@@ -25,6 +25,11 @@ const ABILITY_SLOT: u32 = 20;
 /// `CastingSlot::Discipline`, `CastingSlot::MaxGems`
 const DISCIPLINE_SLOT: u32 = 23;
 const MAX_GEMS: u32 = 12;
+
+/// Mob::StopCasting's `casting_slot`: the gem, -1 for any other casting slot (an item, an AA).
+fn stop_casting_slot(slot: u32) -> i32 {
+    if slot < MAX_GEMS { slot as i32 } else { -1 }
+}
 /// `pTimerDisciplineReuseStart`
 const DISCIPLINE_REUSE_START: u32 = 14;
 pub(crate) const SPELL_LAY_ON_HANDS: u16 = 87;
@@ -48,6 +53,8 @@ pub struct CastingState {
     /// the spell whose cast is finishing: upstream's `casting_spell_id` stays set until `ZeroCastingVars` at the end
     /// of `CastedSpellFinished` (the mana the cast costs is taken, and reported, while it is)
     pub(crate) finishing_spell: u16,
+    /// the AA rank of the cast being finished (`casting_spell_aa_id`)
+    pub(crate) finishing_aa: i32,
     /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
     /// lands there); an NPC keeps the zero vector
     pub(crate) target_ring: [f32; 3],
@@ -531,6 +538,38 @@ impl Server {
         }
     }
 
+    /// What `Mob::SpellFinished` does once the spell has landed on every target: `ApplyHealthTransferDamage`, then
+    /// (for a client caster) BindSight and a spell with hit numbers send the caster's own buff of the spell again
+    /// (`Client::SendBuffNumHitPacket`: the hit count shows in the buff window).
+    pub(crate) async fn spell_finished_tail(&mut self, caster: u16, entry: &SpellData) {
+        self.apply_health_transfer_damage(caster, entry).await;
+        if !self.entity.clients.contains_key(&caster) {
+            return;
+        }
+        let slots: Vec<usize> = self.entity.clients[&caster]
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.as_ref().is_some_and(|b| b.row.spell_id == entry.id))
+            .map(|(i, _)| i)
+            .collect();
+        if entry.formula.effect_id.contains(&73) {
+            for &i in &slots {
+                self.send_buff_num_hit_packet(caster, i);
+            }
+        }
+        if entry.numhits != 0
+            && let Some(&i) = slots.iter().find(|&&i| {
+                self.entity.clients[&caster].buffs.slots[i]
+                    .as_ref()
+                    .is_some_and(|b| b.row.numhits > 0)
+            })
+        {
+            self.send_buff_num_hit_packet(caster, i);
+        }
+    }
+
     async fn spell_finished_body(
         &mut self,
         caster: u16,
@@ -596,7 +635,7 @@ impl Server {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
                 .await;
         }
-        crate::client_packet::heap(|| self.apply_health_transfer_damage(caster, entry)).await;
+        crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -1506,10 +1545,12 @@ impl Server {
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.finishing_spell = cast.spell.id;
+            c.casting.finishing_aa = cast.aa_rank;
         }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.finishing_spell = 0;
+            c.casting.finishing_aa = 0;
             c.casting.item_cast_slot = None;
             // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
             if ok
@@ -1785,7 +1826,7 @@ impl Server {
         let Some(center) = center else {
             // SpellFinished false: CastedSpellFinished's StopCasting (OP_ManaChange only, no interrupt)
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         };
@@ -1809,7 +1850,7 @@ impl Server {
         };
         if targets.is_empty() && !ae {
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         }
@@ -1871,7 +1912,7 @@ impl Server {
             })
         {
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         }
@@ -1888,8 +1929,9 @@ impl Server {
         // DoHPToManaCovert: an SE_HPToMana buff pays the cost in hit points and keeps the mana
         let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(id, i64::from(cost));
         let c = self.entity.clients.get_mut(&id).unwrap();
-        if !paid_in_hp {
-            c.mana = (c.mana - i64::from(cost)).max(0);
+        if !paid_in_hp && cost > 0 {
+            // SetMana(GetMana() - mana_used), for a `mana_used > 0`: the report of CheckManaEndUpdate follows
+            c.set_mana(c.mana - i64::from(cost));
         }
         // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
         // than there is
@@ -1953,6 +1995,18 @@ impl Server {
             && crate::bard::is_bard_song(entry)
             && cast.slot < MAX_GEMS
             && entry.formula.buff_duration != 0xFFFF;
+        // Set Recast Timer on item clicks, including augments
+        if cast.item_slot >= 0 {
+            self.set_item_recast_timer(id, entry.id, cast.item_slot)
+                .await;
+        }
+        // the end of SpellFinished: ApplyHealthTransferDamage, then the caster's buff resent with its hit numbers
+        crate::client_packet::heap(|| self.spell_finished_tail(id, entry)).await;
+        // CastedSpellFinished: the spell bar is enabled first (not for a bard song, which is not a cast that ends), then the
+        // gem's own refresh
+        if !bard_song_mode {
+            self.send_spell_bar_enable(id, i32::from(entry.id));
+        }
         let refresh_gem = casted
             && cast.slot < 720
             && (!bard_song_mode || self.rules.b("Character:EnableBardMelody"));
@@ -1968,12 +2022,6 @@ impl Server {
                     .to_le_bytes(),
             );
             c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
-        }
-        self.send_spell_mana(id, entry.id, cast.slot as i32, false);
-        // Set Recast Timer on item clicks, including augments
-        if cast.item_slot >= 0 {
-            self.set_item_recast_timer(id, entry.id, cast.item_slot)
-                .await;
         }
         // Mob::GetItemSlotToConsumeCharge
         // DeleteChargeFromSlot: an item click that landed uses a charge (or the item, when it has
@@ -2075,6 +2123,7 @@ impl Server {
             aa_rank: rank,
             recast: Some(timer),
         };
+        // (an instant AA of a bard goes to SpellFinished directly: casting_spell_aa_id is not set, no SPELL_NO_HOLD)
         if !self.finish_client_spell_inner(id, &cast, false).await {
             return false;
         }
@@ -2114,6 +2163,24 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
+        // Mob::CastSpell's DoCastingChecksOnTarget(check_on_casting): no target for a spell that needs one cancels
+        // the cast without a word (no cast bar, no message, an AA's timer untouched)
+        if self.entity.mob_ref(requested).is_none()
+            && !self.entity.corpses.contains_key(&requested)
+            && !matches!(
+                f.target_type,
+                crate::spell_targets::st::AE_CLIENT_V1
+                    | crate::spell_targets::st::AE_CASTER
+                    | crate::spell_targets::st::RING
+                    | crate::spell_targets::st::BEAM
+                    | crate::spell_targets::st::GROUP
+                    | crate::spell_targets::st::AE_BARD
+                    | crate::spell_targets::st::GROUP_TELEPORT
+                    | crate::spell_targets::st::SELF
+            )
+        {
+            return false;
+        }
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
             Ok(t) => t,
             Err(why) => {
@@ -2247,7 +2314,8 @@ impl Server {
         melee_block || caster_block
     }
 
-    pub(crate) fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+    /// (`_slot`: InterruptSpell ends with SendSpellBarEnable, which looks the gem up by the spell, not by the casting slot)
+    pub(crate) fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, _slot: u32, message: u32) {
         // an interrupted cast ends the song it started (ZeroBardPulseVars)
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.song = None;
@@ -2278,7 +2346,7 @@ impl Server {
             OP_InterruptCast,
             &packet,
         );
-        self.send_spell_mana(id, spell_id, slot as i32, false);
+        self.send_spell_bar_enable(id, i32::from(spell_id));
     }
 
     /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to
@@ -2380,6 +2448,12 @@ impl Server {
     pub(crate) fn send_spell_mana(&mut self, id: u16, spell: u16, slot: i32, keep_casting: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
+        };
+        // StopCasting: only a gem is named; an AA, an item, a discipline or a potion belt cast says -1
+        let slot = if (0..MAX_GEMS as i32).contains(&slot) {
+            slot
+        } else {
+            -1
         };
         let mut packet = (c.mana as u32).to_le_bytes().to_vec();
         packet.extend((c.endurance as u32).to_le_bytes());
@@ -3091,6 +3165,31 @@ mod knight_tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
         );
+    }
+
+    /// `Mob::StopCasting` (zone/spells.cpp:1364): `casting_slot` of the OP_ManaChange is the gem when the cast came from
+    /// one (`casting_spell_slot < MaxGems`) and -1 for everything else (an AA is slot 0xFF, an item 22).
+    /// Before, the AA and item casts told the client slot 255 / 22.
+    #[tokio::test]
+    async fn the_mana_report_of_an_aa_or_item_cast_names_no_gem() {
+        let (mut s, client, _npc) = world(5);
+        for (slot, wire) in [
+            (3, 3i32),
+            (11, 11),
+            (12, -1),
+            (22, -1),
+            (0xFF, -1),
+            (-1, -1),
+        ] {
+            s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+            s.send_spell_mana(client, 700, slot, false);
+            let (_, mc) = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+                .expect("a mana change");
+            assert_eq!(mc[16..20], wire.to_le_bytes(), "slot {slot}");
+        }
     }
 
     /// `Mob::CastSpell` refuses a cast while one is going on or the last one is still recovering with

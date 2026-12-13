@@ -510,6 +510,161 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
     assert!(timer_runs(&s, id, 5));
 }
 
+/// An instant AA of a self CurrentHP effect of `base` is activated: what its client was sent.
+async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+    instant_aa_outbox_at(base, 6).await
+}
+
+/// `instant_aa_outbox` for a spell of target type `target_type`, nothing targeted.
+async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+    use crate::Server;
+    use crate::client::{ClientState, ConnState};
+    use std::sync::Arc;
+
+    struct Instant;
+    impl crate::hooks::ZoneHooks for Instant {
+        fn aa_instant_cast(&self, _z: &Server, _client: u16, _rank_spell: u16) -> bool {
+            true
+        }
+    }
+
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    // a 15 tic buff of a heal over time (`short_buff` off: it takes a long buff slot), with hit numbers
+    let mut sp = crate::spell_effects::tests::spell(
+        4100,
+        eq_formulas::spells::se::CURRENT_HP,
+        base,
+        15,
+        false,
+    );
+    sp.formula.target_type = target_type;
+    sp.numhits = 10;
+    s.spells.insert_for_test(sp);
+    s.zone.as_mut().unwrap().can_combat = true;
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            ..Default::default()
+        }],
+        vec![AaRanks {
+            spell: 4100,
+            spell_type: 5,
+            recast_time: 60,
+            ..rank(500, 1, 1, -1)
+        }],
+        vec![],
+        vec![],
+    ));
+    // (a pet spell goes the stock way: a 0 cast time AA begins and ends at once)
+    if target_type != 14 {
+        s.hooks = Arc::new(Instant);
+    }
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 2;
+    c.level = 10;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.current_hp = 20;
+    c.max_hp = 100;
+    // mana the client was not told of yet (a regen tic): a cast that costs no mana reports none (SpellFinished calls
+    // SetMana only for a `mana_used > 0`)
+    c.mana = 50;
+    c.max_mana = 100;
+    c.aa.ranks.insert(50, (1, 0));
+    let id = s.entity.add_client(c);
+    s.activate_aa(id, 500, 0).await;
+    s.entity.clients[&id].outbox.to_vec()
+}
+
+/// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem
+/// that holds the spell (`Client::FindMemmedSpellBySpellID`), -1 when it is in none. An AA's casting slot (0xFF) is not
+/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255. A cast that costs no mana sends no
+/// other OP_ManaChange: `SetMana(GetMana() - mana_used)` is only for a `mana_used > 0` (before, the Rust zone reported
+/// the unreported regen at that point).
+#[tokio::test]
+async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
+    let slots: Vec<i32> = instant_aa_outbox(5)
+        .await
+        .iter()
+        .filter(|(op, _)| *op == OP_ManaChange)
+        .map(|(_, p)| i32::from_le_bytes(p[16..20].try_into().unwrap()))
+        .collect();
+    assert_eq!(slots, vec![-1]);
+}
+
+/// `Mob::SpellOnTarget` ends a spell that is no damage spell (lifetap, bind affinity, AE nuke) with "1 damage message":
+/// an OP_Damage of 0 for the spell (type 0xe7) to the clients near the target, the caster's own included. A damage spell
+/// sends none (its hits are real). Before, no spell sent it.
+#[tokio::test]
+async fn a_spell_that_is_no_damage_spell_ends_with_a_zero_damage_packet() {
+    let hits = |out: &[(eq_rof2::EmuOp, Vec<u8>)]| -> Vec<(u16, u16, u8, u16, i32)> {
+        out.iter()
+            .filter(|(op, _)| *op == OP_Damage)
+            .map(|(_, p)| {
+                (
+                    u16::from_le_bytes([p[0], p[1]]),
+                    u16::from_le_bytes([p[2], p[3]]),
+                    p[4],
+                    u16::from_le_bytes([p[5], p[6]]),
+                    i32::from_le_bytes(p[7..11].try_into().unwrap()),
+                )
+            })
+            .collect()
+    };
+    let heal = hits(&instant_aa_outbox(5).await);
+    assert_eq!(heal.len(), 1);
+    assert_eq!((heal[0].2, heal[0].3, heal[0].4), (0xe7, 4100, 0));
+    assert_eq!(
+        heal[0].0, heal[0].1,
+        "a self spell: target and source are the caster"
+    );
+    // (the hit itself is an OP_Damage too, of 5)
+    // (the damage spell here is a damage over time: its hits come with the tics, and none is a zero)
+    assert!(hits(&instant_aa_outbox(-5).await).iter().all(|h| h.4 != 0));
+}
+
+/// `Mob::SpellFinished` ends a client's cast of a spell with hit numbers by sending the caster's own buff of it again
+/// (`Client::SendBuffNumHitPacket`, an OP_BuffCreate of one buff): the hit count shows in the buff window. An AA cast
+/// ends the same way. Before, a client cast sent it only when a hit used one up.
+#[tokio::test]
+async fn an_aa_cast_of_a_spell_with_hit_numbers_resends_the_buff_with_its_hits() {
+    let out = instant_aa_outbox(5).await;
+    let one_buff: Vec<_> = out
+        .iter()
+        .filter(|(op, p)| {
+            *op == OP_BuffCreate
+                && eq_rof2::pod::read::<eq_rof2::structs::emu::BuffIcon_Struct>(p)
+                    .is_ok_and(|h| h.all_buffs == 0 && h.count == 1)
+        })
+        .collect();
+    assert_eq!(one_buff.len(), 1);
+}
+
+/// `Mob::DoCastingChecksOnTarget(check_on_casting)`: with no target, a spell that is no area, group or self spell is
+/// cancelled when the cast starts and without a word (an AA sends no spell bar packet either): a pet AA with no pet
+/// ("You do not have a pet" is `DetermineSpellTargets`, never reached). Before, the zone said NO_PET and interrupted.
+#[tokio::test]
+async fn a_pet_aa_with_no_pet_is_cancelled_quietly() {
+    let out = instant_aa_outbox_at(5, 14).await;
+    let ops: Vec<_> = out.iter().map(|(o, _)| *o).collect();
+    assert!(
+        !ops.iter().any(|o| matches!(
+            *o,
+            OP_InterruptCast | OP_SimpleMessage | OP_ManaChange | OP_BeginCast
+        )),
+        "{ops:?}"
+    );
+}
+
 /// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and
 /// the recast timer.
 #[tokio::test]

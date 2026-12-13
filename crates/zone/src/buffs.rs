@@ -12,7 +12,7 @@ use crate::spell_data::{SpellData, Spells};
 use crate::structs::emu::PlayerProfile_Struct;
 use crate::timer::Timer;
 
-const LONG_SLOTS: usize = 42;
+pub(crate) const LONG_SLOTS: usize = 42;
 /// Client::GetCurrentSongSlots: RoF2's short buff (song) slots
 const SHORT_SLOTS: usize = 20;
 /// RoF2 `DISC_BUFFS`: the one slot after the long and short ones (62) holds a discipline buff
@@ -53,6 +53,8 @@ pub struct Buffs {
     /// `virus_spread_time` per (slot, spell) of a virus buff (seconds to its next spread), and `viral_timer` (1 s)
     pub(crate) virus: Vec<(usize, u16, i32)>,
     pub(crate) viral: Timer,
+    /// the slots whose duration the client is sent at the next buff pass (`Buffs_Struct::UpdateClient`)
+    pub(crate) update_client: Vec<usize>,
     loaded: bool,
     dirty: bool,
 }
@@ -79,6 +81,7 @@ impl Default for Buffs {
             gravity: Timer::new(1000),
             virus: Vec::new(),
             viral: Timer::new(1000),
+            update_client: Vec::new(),
             loaded: false,
             dirty: false,
         }
@@ -721,6 +724,19 @@ impl Server {
         }
         // (no OP_Buff duration packet here: DoBuffTic sends SendBuffDurationPacket only where `UpdateClient` is set,
         // for clients before SoF; this zone serves RoF2 only, spell_effects.cpp:3869-3880)
+        // Mob::AddBuff: UpdateClient for a buff with hit numbers or a duration longer than the spell's own formula gives
+        // (a focus lengthened it): the next buff pass sends the client the duration. shortcut: not for a level override
+        let base = self.rules.f().calc_buff_duration_formula(
+            i32::from(buff.row.caster_level),
+            spell.formula.buff_duration_formula as i32,
+            spell.formula.buff_duration as i32,
+        );
+        if !npc
+            && (buff.row.numhits > 0 || buff.row.ticsremaining > 1 + base)
+            && let Some(b) = self.buffs_mut(id)
+        {
+            b.update_client.push(slot);
+        }
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
         // puts the icon in the buff or song window (OP_Buff only updates a known buff)
@@ -882,7 +898,7 @@ impl Server {
     }
 
     /// Client::MakeBuffFadePacket (fade) and Client::SendBuffDurationPacket (not fade) as OP_Buff
-    fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {
+    pub(crate) fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -893,16 +909,46 @@ impl Server {
         packet.buff.effect_type = 2;
         packet.buff.spellid = u32::from(buff.row.spell_id);
         if !fade {
+            // Client::SendBuffDurationPacket
             packet.buff.duration = buff.row.ticsremaining;
-            packet.buff.level = buff.row.caster_level;
+            packet.buff.level = if buff.row.caster_level > 0 {
+                buff.row.caster_level
+            } else {
+                c.level
+            };
             packet.buff.bard_modifier = buff.row.instrument_mod as u8;
-            packet.buff.counters = buff.row.counters;
+            packet.buff.counters = [
+                buff.row.dot_rune as u32,
+                buff.row.magic_rune,
+                buff.row.melee_rune,
+                buff.row.counters,
+            ]
+            .into_iter()
+            .find(|&v| v != 0)
+            .unwrap_or(0);
             packet.buff.player_id = u32::from(buff.caster);
+            packet.buff.num_hits = buff.row.numhits;
+            packet.buff.y = buff.row.caston_y as f32;
+            packet.buff.x = buff.row.caston_x as f32;
+            packet.buff.z = buff.row.caston_z as f32;
         }
         c.queue(OP_Buff, pod::bytes(&packet).to_vec());
         if fade {
             packet.buff.spellid = u32::MAX;
             c.queue(OP_Buff, pod::bytes(&packet).to_vec());
+            // MakeBuffFadePacket(send_message): the spell's fade text, Chat::Spells (sent even when empty)
+            let text = self
+                .spells
+                .get(buff.row.spell_id)
+                .map_or_else(Vec::new, |sp| {
+                    eq_db_repos::latin1_encode(&sp.extra.spell_fades)
+                });
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                let mut body = 264u32.to_le_bytes().to_vec();
+                body.extend(text);
+                body.push(0);
+                c.queue(eq_rof2::ops::OP_ColoredText, body);
+            }
         }
     }
 }

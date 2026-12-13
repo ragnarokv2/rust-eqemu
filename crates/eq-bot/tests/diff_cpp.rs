@@ -28,6 +28,8 @@ use rust_world::rules::Rules;
 use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
+mod diff_aamelee;
+
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
 
@@ -190,6 +192,21 @@ fn masks() -> Vec<Mask> {
             2,
             false,
             "zone UDP port is assigned per run",
+        ),
+        Mask {
+            op: "OP_ItemPacket",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_item_serials),
+            why: "item serial numbers come from a global counter (one apart between the stacks)",
+        },
+        m(
+            "OP_TargetBuffs",
+            4,
+            4,
+            false,
+            "the time left of the 6 second tic: the tic timers of the two servers run in their own phase",
         ),
         m(
             "OP_TimeOfDay",
@@ -600,7 +617,9 @@ async fn pick_spec(c: &mut mysql_async::Conn, class: u32) -> (CharSpec, String) 
              JOIN char_create_point_allocations a ON a.id = c.allocation_id \
              JOIN zone z ON z.zoneidnumber = c.start_zone AND z.version = 0 \
              WHERE (SELECT COUNT(*) FROM spawn2 s WHERE s.zone = z.short_name AND s.version = 0) > 5 \
-             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1"),
+             AND ({any_start} OR EXISTS (SELECT 1 FROM start_zones t WHERE t.zone_id = c.start_zone AND t.player_race = c.race \
+               AND t.player_class = c.class AND t.player_deity = c.deity AND t.start_zone <> 0 AND (t.x <> 0 OR t.y <> 0))) \
+             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1", any_start = if AA_CLASS.load(std::sync::atomic::Ordering::SeqCst) == 0 { "1 = 1" } else { "1 = 0" }),
         )
         .await
         .unwrap()
@@ -635,7 +654,7 @@ async fn run_bot(
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
-    cfg.request_aa = kind.starts_with("aa");
+    cfg.request_aa = matches!(kind, "aa" | "aabuy");
     let mut steps: Steps = vec![];
     let mut plan = AaPlan::default();
     let err = async {
@@ -685,7 +704,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -919,10 +938,10 @@ fn dump_order(tag: &str, cap: &[Captured]) {
     std::fs::write(Path::new(&dir).join(format!("{tag}.txt")), o).unwrap();
 }
 
-async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str) -> Rows {
+async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str, extra: &[&str]) -> Rows {
     let mut c = pool.get_conn().await.unwrap();
     let mut out = Rows::new();
-    for t in DUMP {
+    for t in DUMP.iter().chain(extra) {
         let rows: Vec<mysql_async::Row> = c
             .query(format!(
                 "SELECT * FROM {db}.`{prefix}{t}`{}",
@@ -1170,6 +1189,64 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
+/// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
+/// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
+/// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
+/// AA by AA (see `aa_step`).
+fn agree_aa(class: u32) {
+    if std::env::var("EQBOT_AA").is_err() {
+        eprintln!("EQBOT_AA not set: skipping the activated AAs of class {class}");
+        return;
+    }
+    // random rolls (a resist, a fizzle) can differ: one more try, as for the spells
+    if std::env::var("EQBOT_AA_ONCE").is_ok() {
+        agree_class("aacast", class);
+    } else if std::panic::catch_unwind(|| agree_class("aacast", class)).is_err() {
+        eprintln!("diff_cpp aacast: the first try differed: trying once more");
+        agree_class("aacast", class);
+    }
+}
+
+#[test]
+fn cpp_and_rust_agree_on_cleric_aas() {
+    agree_aa(2);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_druid_aas() {
+    agree_aa(6);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_shaman_aas() {
+    agree_aa(10);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_necromancer_aas() {
+    agree_aa(11);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_wizard_aas() {
+    agree_aa(12);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_magician_aas() {
+    agree_aa(13);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_enchanter_aas() {
+    agree_aa(14);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_beastlord_aas() {
+    agree_aa(15);
+}
+
 /// One test per class: a level 70 character that owns every AA its class can train, at the top rank
 /// (docs: DIFF.md, "AA scenarios"). The class numbers are upstream's `Class::Warrior`... `Class::Berserker`.
 macro_rules! passive_aa_tests {
@@ -1213,6 +1290,65 @@ fn cpp_and_rust_agree_on_buying_aas_as_a_warrior() {
 #[test]
 fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
     agree_class("aabuy", 12);
+}
+
+/// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
+/// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
+/// next seconds, and of a second activation inside the recast, are compared one AA at a time.
+/// EQBOT_AA_ONCE: no second try (a run takes minutes; for working on a difference).
+fn agree_melee_aas(class: u32) {
+    if std::env::var("EQBOT_AA_ONCE").is_ok() {
+        return agree_class("aamelee", class);
+    }
+    if std::panic::catch_unwind(|| agree_class("aamelee", class)).is_err() {
+        eprintln!("diff_cpp aamelee: the first try differed: trying once more");
+        agree_class("aamelee", class);
+    }
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_warrior() {
+    agree_melee_aas(1);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_paladin() {
+    agree_melee_aas(3);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_ranger() {
+    agree_melee_aas(4);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_shadow_knight() {
+    agree_melee_aas(5);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_monk() {
+    agree_melee_aas(7);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_bard() {
+    agree_melee_aas(8);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_rogue() {
+    agree_melee_aas(9);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_beastlord() {
+    agree_melee_aas(15);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_berserker() {
+    agree_melee_aas(16);
 }
 
 fn agree(kind: &'static str) {
@@ -1282,7 +1418,14 @@ async fn start_rust(
     conn: &mut mysql_async::Conn,
 ) -> RustStack {
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}{kind}{want_class}_", std::process::id());
+    // (a table name is 64 characters at most: "aamelee" and char_create_point_allocations leave 21 for the rest; the
+    // combat statistics' kind is "combat" for the same reason)
+    let tag = if kind == "aamelee" {
+        format!("am{want_class}")
+    } else {
+        format!("{kind}{want_class}")
+    };
+    let prefix = format!("zz_rustzone_eqbot{}{tag}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",
@@ -1407,6 +1550,41 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
+    if kind == "aamelee" {
+        // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
+        // scratch database, the character tables empty
+        let all: Vec<String> = conn
+            .query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'zz%'")
+            .await
+            .unwrap();
+        for t in all {
+            if !tables.contains(&t) {
+                tables.push(t);
+            }
+        }
+    }
+    if kind == "aacast" {
+        for t in [
+            "character_buffs",
+            "character_pet_info",
+            "character_pet_buffs",
+            "character_pet_inventory",
+            "character_exp_modifiers",
+            "character_alt_currency",
+            "horses",
+            // the pets of the class: PetsRepository, the beastlord warder, the equipment of a pet
+            "pets",
+            "pets_beastlord_data",
+            "pets_equipmentset",
+            "pets_equipmentset_entries",
+            "spell_globals",
+            "spell_buckets",
+            "blocked_spells",
+            "damageshieldtypes",
+        ] {
+            tables.push(t.into());
+        }
+    }
     if kind.starts_with("combat") {
         // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
         for t in [
@@ -1475,11 +1653,16 @@ async fn start_rust(
             }
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
+            // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
+            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
-            "spells_new" if kind == "spells" || kind.starts_with("combat") => {
+            "spells_new"
+                if matches!(kind, "spells" | "aacast" | "aamelee")
+                    || kind.starts_with("combat") =>
+            {
                 Some("1=1".to_string())
             }
             "spells_new" => {
@@ -1642,12 +1825,24 @@ async fn run(
     scratch: String,
     c: Creds,
 ) {
+    // pick_spec: the activated-AA scenario wants a start row with coordinates
+    AA_CLASS.store(
+        if matches!(kind, "aacast" | "aamelee") {
+            want_class
+        } else {
+            0
+        },
+        std::sync::atomic::Ordering::SeqCst,
+    );
     let admin = pool(&c, &src);
     seed_database(&admin, &src, &scratch, kind != "basic").await;
     let sp = pool(&c, &scratch);
     let mut conn = sp.get_conn().await.unwrap();
     // spells: the first caster class that has both a self buff and a detrimental spell at level 1
     let mut class = want_class;
+    if kind == "aamelee" {
+        diff_aamelee::load_rows(&mut conn, class).await;
+    }
     if kind == "spells" {
         'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
             let mut ids = vec![];
@@ -1682,6 +1877,9 @@ async fn run(
             "no caster class with both a self buff and a detrimental spell"
         );
     }
+    if kind == "aacast" {
+        aa_prepare(&mut conn, class).await;
+    }
     let (spec, short) = pick_spec(&mut conn, class).await;
     eprintln!(
         "start zone {short}, race {} class {}",
@@ -1708,6 +1906,12 @@ async fn run(
     .await
     .unwrap();
 
+    if kind == "aacast" {
+        // the AAs of every expansion: the stock rules stop at Expansion:CurrentExpansion
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Expansion:UseCurrentExpansionAAOnly', 'false')")
+            .await
+            .unwrap();
+    }
     if kind == "death" {
         conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
             .await
@@ -1759,13 +1963,34 @@ async fn run(
             .await
             .unwrap();
     }
-    if matches!(kind, "quest" | "spells" | "kill" | "death") {
+    if matches!(
+        kind,
+        "quest" | "spells" | "kill" | "death" | "aacast" | "aamelee"
+    ) {
         let name = match kind {
             "quest" => "Questgiver",
             "death" => "Killer",
             _ => "Dummy",
         };
         make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
+        if kind == "aamelee" {
+            // an AA scenario runs in a zone with nothing else in it: a taunt or a leap must not bring the neighbours
+            conn.query_drop(format!(
+                "DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"
+            ))
+            .await
+            .unwrap();
+            // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight
+            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1' WHERE id = 99990001")
+                .await
+                .unwrap();
+        }
+        if kind == "aacast" {
+            // a dummy that does not fight back (its swings would interrupt a long cast at random) and lasts
+            conn.query_drop("UPDATE npc_types SET special_abilities = '39,1', hp = 100000000 WHERE id = 99990001")
+                .await
+                .unwrap();
+        }
     }
 
     // ---- C++ stack
@@ -1786,11 +2011,16 @@ async fn run(
         &patches,
         if kind == "zoning" { 2 } else { 1 },
     );
+    let extra: &[&str] = if kind == "aacast" {
+        &["character_alternate_abilities", "character_buffs"]
+    } else {
+        &[]
+    };
     let (cpp_cap, cpp_err, cpp_steps) =
         run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     dump_order("cpp", &cpp_cap);
-    let cpp_rows = dump(&sp, &scratch, "").await;
+    let cpp_rows = dump(&sp, &scratch, "", extra).await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
         eprintln!(
             "cpp skills {:?}",
@@ -1801,6 +2031,7 @@ async fn run(
         );
     }
     drop(cpp);
+    let cpp_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
 
     let rust = start_rust(
         kind, want_class, &spec, &short, &c, &scratch, &sp, &mut conn,
@@ -1815,7 +2046,7 @@ async fn run(
     .await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     dump_order("rust", &rust_cap);
-    let rust_rows = dump(&sp, &scratch, &rust.prefix).await;
+    let rust_rows = dump(&sp, &scratch, &rust.prefix, extra).await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
         eprintln!(
             "rust skills {:?}",
@@ -1827,6 +2058,19 @@ async fn run(
     }
     rust.world_task.abort();
     let _ = std::fs::remove_dir_all(&rust.ztmp);
+    if kind == "aacast" {
+        let rust_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
+        let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);
+        aa_finish(
+            &cpp_segs,
+            &rust_segs,
+            &rows,
+            (&cpp_err, &rust_err),
+            (&cpp_steps, &rust_steps),
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
 
     // ---- compare
     let full_a = diff::trace(&cpp_cap);
@@ -1990,6 +2234,11 @@ async fn run(
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if kind == "aamelee" {
+        diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     if kind != "basic" {
         scenario_asserts(
             kind,
@@ -2303,6 +2552,31 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             }
             v
         }
+        "aamelee" => diff_aamelee::seed_sql(p, name),
+        "aacast" => {
+            let mut v = vec![format!(
+                "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
+            )];
+            for skill in [4, 5, 13, 14, 18, 25, 47] {
+                v.push(format!(
+                    "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
+                ));
+            }
+            for r in AA_ROWS.lock().unwrap().iter() {
+                v.push(format!(
+                    "REPLACE INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) SELECT id, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
+                    r.first, r.ranks, r.charges
+                ));
+            }
+            if let Some(pet) = *AA_PET.lock().unwrap() {
+                for t in ["character_spells", "character_memmed_spells"] {
+                    v.push(format!(
+                        "REPLACE INTO {p}{t} (id, slot_id, spell_id) SELECT id, 0, {pet} FROM {p}character_data WHERE name = '{name}'"
+                    ));
+                }
+            }
+            v
+        }
         _ => vec![],
     }
 }
@@ -2465,6 +2739,7 @@ fn scenario_asserts(
 }
 
 /// The steps of a scenario after zone-in, say and the first move; each is recorded, not fatal.
+#[allow(clippy::too_many_arguments)]
 async fn scenario_steps(
     bot: &mut Bot,
     kind: &str,
@@ -2472,8 +2747,15 @@ async fn scenario_steps(
     cfg_b: Config,
     spec: &CharSpec,
     plan: &AaPlan,
+    cap: Capture,
+    rust: bool,
 ) {
     match kind {
+        "aamelee" => steps.push((
+            "aamelee",
+            diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),
         "aabuy" => steps.push(("aabuy", aabuy_step(bot, plan).await.err())),
         "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
@@ -2549,7 +2831,7 @@ async fn passive_aa_seed(
         }
     }
     eprintln!(
-        "diff_cpp aa: {} abilities owned by class {}",
+        "diff_cpp aacast: {} abilities owned by class {}",
         rows.len(),
         spec.class
     );
@@ -2835,8 +3117,17 @@ async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
 }
 
 /// A second player on its own account, in the same zone (its packets are not captured).
-async fn second_bot(mut cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String> {
-    cfg.capture = None;
+async fn second_bot(cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String> {
+    second_bot_capturing(cfg, spec, None).await
+}
+
+/// `second_bot`, with what it receives kept in `cap`.
+async fn second_bot_capturing(
+    mut cfg: Config,
+    spec: &CharSpec,
+    cap: Option<Capture>,
+) -> Result<(Bot, String), String> {
+    cfg.capture = cap;
     let mut spec = spec.clone();
     spec.name = format!("{}b", spec.name);
     let mut b = Bot::connect(cfg)
@@ -2977,7 +3268,20 @@ async fn trade_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), Stri
 async fn walk_to_npc(bot: &mut Bot, name: &str, gap: f32) -> Result<u16, String> {
     bot.wait_until(|m| m.spawn_by_name(name).is_some(), Duration::from_secs(10))
         .await
-        .map_err(|e| format!("{name} did not spawn: {e}"))?;
+        .map_err(|e| {
+            let seen = bot.with_model(|m| {
+                (
+                    m.spawns.len(),
+                    m.spawns
+                        .values()
+                        .take(8)
+                        .map(|s| s.info.name.clone())
+                        .collect::<Vec<_>>(),
+                    (m.me.x, m.me.y, m.me.z),
+                )
+            });
+            format!("{name} did not spawn: {e}; {seen:?}")
+        })?;
     let (id, x, y, z) = bot
         .with_model(|m| {
             m.spawn_by_name(name)
@@ -3173,4 +3477,436 @@ async fn death_step(bot: &mut Bot) -> Result<(), String> {
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
     tokio::time::sleep(Duration::from_secs(3)).await;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The activated AAs of a caster class (`agree_aa`)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The class (1 = warrior ... 16 = berserker) of the AA scenario.
+static AA_CLASS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// One AA of the class at its last rank: the ability, the rank that is activated and what its spell is.
+#[derive(Clone, Debug)]
+struct AaRow {
+    aa: u32,
+    name: String,
+    rank: u32,
+    ranks: u32,
+    spell: u32,
+    /// the spell's target type, whether it is a good effect, its cast time in ms
+    tt: i32,
+    good: i32,
+    cast_ms: u32,
+    charges: u32,
+    /// the id of its first rank: what the database keeps in `aa_id`
+    first: u32,
+}
+
+static AA_ROWS: std::sync::Mutex<Vec<AaRow>> = std::sync::Mutex::new(Vec::new());
+/// The pet spell of the class the AAs that act on a pet need (None: the class has none without reagents).
+static AA_PET: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+
+/// What the bots received during one activation.
+#[derive(Clone, Debug)]
+struct AaSeg {
+    name: String,
+    note: String,
+    /// the caster, and the group member
+    a: Vec<Captured>,
+    b: Vec<Captured>,
+}
+static AA_SEGS: std::sync::Mutex<Vec<AaSeg>> = std::sync::Mutex::new(Vec::new());
+
+/// Find the AAs of the class (every AA of the class with a spell at its last rank) and the pet spell.
+async fn aa_prepare(c: &mut mysql_async::Conn, class: u32) {
+    /// (aa, name, ranks, rank id, spell, target type, good, cast ms, charges, leaves the zone, first rank id)
+    type Row = (u32, String, u32, u32, u32, i32, i32, u32, u32, i32, u32);
+    let rows: Vec<Row> = c
+        .query(format!(
+            "WITH RECURSIVE ch AS ( \
+               SELECT a.id aa, a.first_rank_id rid, 1 n FROM aa_ability a \
+                 WHERE a.enabled = 1 AND a.grant_only = 0 AND (a.classes & {bit}) > 0 \
+               UNION ALL SELECT ch.aa, r.next_id, ch.n + 1 FROM ch JOIN aa_ranks r ON r.id = ch.rid WHERE r.next_id > 0 AND ch.n < 40) \
+             SELECT a.id, a.name, ch.n, r.id, r.spell, s.targettype, s.goodEffect, s.cast_time, a.charges, \
+               ((s.effectid1 IN (22, 26, 83, 88, 91, 104, 309, 322) OR s.effectid2 IN (22, 26, 83, 88, 91, 104, 309, 322) OR s.effectid3 IN (22, 26, 83, 88, 91, 104, 309, 322)) \
+                 OR a.name LIKE '%Charm%' OR a.name LIKE '%Teleport%' OR a.name IN ('Life Burn', 'Crippling Apparition')) AS last, a.first_rank_id \
+             FROM ch JOIN aa_ranks r ON r.id = ch.rid JOIN aa_ability a ON a.id = ch.aa JOIN spells_new s ON s.id = r.spell \
+             WHERE r.next_id <= 0 AND r.spell > 0 AND r.level_req <= 100 ORDER BY last, a.id",
+            bit = 1u32 << (class - 1)
+        ))
+        .await
+        .unwrap();
+    // an AA that moves the character to another zone (gate, origin, evacuate, translocate...) ends the scenario for
+    // everything after it: not run here (the `last` column is 1 for those and for the charms)
+    let (list, skipped): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| {
+        r.9 == 0
+            || r.1.contains("Charm")
+            || matches!(r.1.trim(), "Life Burn" | "Crippling Apparition")
+    });
+    eprintln!(
+        "diff_cpp aacast: not activated (they leave the zone): {:?}",
+        skipped
+            .iter()
+            .map(|r| format!("{} {}", r.0, r.1.trim()))
+            .collect::<Vec<_>>()
+    );
+    let list: Vec<AaRow> = list
+        .into_iter()
+        .map(|r| AaRow {
+            aa: r.0,
+            name: r.1.trim().to_string(),
+            ranks: r.2,
+            rank: r.3,
+            spell: r.4,
+            tt: r.5,
+            good: r.6,
+            cast_ms: r.7,
+            charges: r.8,
+            first: r.10,
+        })
+        .collect();
+    // EQBOT_AA_ONLY="70,175": just these abilities (a quick look at one)
+    let list: Vec<AaRow> = match std::env::var("EQBOT_AA_ONLY") {
+        Ok(only) => {
+            let ids: Vec<u32> = only
+                .split(',')
+                .filter_map(|n| n.trim().parse().ok())
+                .collect();
+            list.into_iter().filter(|r| ids.contains(&r.aa)).collect()
+        }
+        Err(_) => list,
+    };
+    eprintln!("diff_cpp aacast: class {class}: {} AAs", list.len());
+    *AA_ROWS.lock().unwrap() = list;
+    // the pet spell: summons a pet (effect 33 or 71), self target (its reagents are taken off)
+    let pet: Option<u32> = c
+        .query_first(format!(
+            "SELECT id FROM spells_new WHERE classes{class} BETWEEN 1 AND 100 AND effectid1 IN (33, 71) AND targettype = 6 \
+             AND mana > 0 AND cast_time <= 8000 ORDER BY classes{class}, id LIMIT 1"
+        ))
+        .await
+        .unwrap();
+    if let Some(pet) = pet {
+        // no reagent: the bot has none (both stacks read this table)
+        c.query_drop(format!(
+            "UPDATE spells_new SET components1 = -1, components2 = -1, components3 = -1, components4 = -1 WHERE id = {pet}"
+        ))
+        .await
+        .unwrap();
+    }
+    eprintln!("diff_cpp aacast: pet spell {pet:?}");
+    *AA_PET.lock().unwrap() = pet;
+}
+
+/// Who an AA is aimed at: (spawn id, a word for the log).
+fn aa_target(r: &AaRow, me: u16, dummy: u16, member: u16, has_pet: bool) -> (u16, &'static str) {
+    match r.tt {
+        // single target, area around a target, undead area...
+        5 | 8 | 24 | 10 | 44 | 50 | 43 | 9 | 13 | 2 => {
+            if r.good == 0 {
+                (dummy, "dummy")
+            } else if matches!(r.tt, 5 | 43) {
+                (member, "group member")
+            } else {
+                (me, "self")
+            }
+        }
+        // pet
+        14 if has_pet => (me, "pet (the server picks it)"),
+        _ => (me, "self"),
+    }
+}
+
+/// The packets of an activation that carry what the AA did, by opcode: bodies with the masks applied and the
+/// digits of the messages blanked (a recast time counts down).
+fn aa_view(cap: &[Captured]) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut m: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let ms = masks();
+    for e in diff::trace(cap) {
+        if e.sent || e.link != "zone" || timing_only(&e) {
+            continue;
+        }
+        // the regeneration tick and the timers of the zone: when they fall is not what an AA does
+        if matches!(
+            e.op.as_str(),
+            "OP_Stamina"
+                | "OP_TimeOfDay"
+                | "OP_Weather"
+                | "OP_EnduranceUpdate"
+                | "OP_MobEnduranceUpdate"
+                | "OP_ManaUpdate"
+                | "OP_MobManaUpdate"
+                | "OP_MoveDoor"
+                | "OP_AggroMeterTargetInfo"
+                | "OP_AggroMeterLockTarget"
+                | "OP_AggroMeterUpdate"
+                | "OP_MobHealth"
+                | "OP_HPUpdate"
+        ) || (e.op == "OP_ManaChange" && e.body.get(8..12) == Some(&[0, 0, 0, 0]))
+        {
+            continue;
+        }
+        let mut b = diff::masked(&e.op, &e.body, &ms);
+        if matches!(e.op.as_str(), "OP_ColoredText" | "OP_SpecialMesg") {
+            for x in b.iter_mut().filter(|x| x.is_ascii_digit()) {
+                *x = b'#';
+            }
+        }
+        m.entry(e.op)
+            .or_default()
+            .push(b.iter().map(|x| format!("{x:02x}")).collect());
+    }
+    for v in m.values_mut() {
+        v.sort();
+    }
+    m
+}
+
+/// What the server said in a segment: string ids of the messages, the interrupts' ids, the text lines.
+fn aa_notes(cap: &[Captured]) -> String {
+    let mut out = vec![];
+    for e in diff::trace(cap) {
+        if e.sent || e.link != "zone" {
+            continue;
+        }
+        let id = |o: usize| {
+            e.body
+                .get(o..o + 4)
+                .map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()))
+        };
+        match e.op.as_str() {
+            "OP_SimpleMessage" => out.push(format!("simple {}", id(0))),
+            "OP_FormattedMessage" => out.push(format!("formatted {}", id(4))),
+            "OP_InterruptCast" => out.push(format!("interrupt {}", id(4))),
+            "OP_ColoredText" | "OP_SpecialMesg" => out.push(format!(
+                "text {:?}",
+                String::from_utf8_lossy(
+                    &e.body[e
+                        .body
+                        .len()
+                        .min(if e.op == "OP_SpecialMesg" { 24 } else { 4 })..]
+                )
+                .trim_end_matches('\0')
+            )),
+            "OP_BeginCast" => out.push(format!("begincast {}", id(0) & 0xffff)),
+            _ => {}
+        }
+    }
+    out.join("; ")
+}
+
+/// The counts of the opcodes of a view, as one line.
+fn aa_counts(v: &std::collections::BTreeMap<String, Vec<String>>) -> String {
+    v.iter()
+        .map(|(k, b)| format!("{}={}", k.trim_start_matches("OP_"), b.len()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The group member joins, the bot walks to the dummy, then every AA is activated, left to run, and activated
+/// again (the recast refusal): what each bot received in between is one segment.
+async fn aa_step(
+    bot: &mut Bot,
+    cap: Capture,
+    cfg_b: Config,
+    spec: &CharSpec,
+) -> Result<(), String> {
+    let rows = AA_ROWS.lock().unwrap().clone();
+    let pet = *AA_PET.lock().unwrap();
+    let capb = Capture::default();
+    let (b, name_b) = second_bot_capturing(cfg_b, spec, Some(capb.clone())).await?;
+    let name_a = bot.with_model(|m| m.me.name.clone());
+    let mut ev_b = b.events();
+    bot.group_invite(&name_b);
+    ev_b.wait_for(
+        |e| matches!(e, Event::GroupInvite { .. }),
+        Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| format!("no invite: {e}"))?;
+    b.group_accept(&name_a);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let me = bot.with_model(|m| m.me.id);
+    let member = bot
+        .with_model(|m| m.spawn_by_name(&name_b).map(|s| s.info.id as u16))
+        .ok_or("the group member is not in the zone")?;
+    let dummy = walk_to_npc(bot, "Dummy", 10.0).await?;
+    let mut has_pet = false;
+    let mut segs: Vec<AaSeg> = vec![];
+    let len = |c: &Capture| c.lock().unwrap().len();
+    let take = |c: &Capture, from: usize| c.lock().unwrap()[from..].to_vec();
+    if let Some(spell) = pet {
+        let (a0, b0) = (len(&cap), len(&capb));
+        bot.target_id(me);
+        nap().await;
+        bot.cast_spell(spell, u32::from(me), 0);
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        segs.push(AaSeg {
+            name: format!("pet spell {spell}"),
+            note: String::new(),
+            a: take(&cap, a0),
+            b: take(&capb, b0),
+        });
+        has_pet = true;
+    }
+    for r in &rows {
+        let (tid, who) = aa_target(r, me, dummy, member, has_pet);
+        let wait = Duration::from_millis(u64::from(r.cast_ms) + 3000);
+        for again in [false, true] {
+            // the dummy is the one that gets moved around by nothing: face it every time
+            let (dx, dy) = bot.with_model(|m| {
+                m.spawns
+                    .get(&dummy)
+                    .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y))
+            });
+            bot.face(dx, dy);
+            bot.target_id(tid);
+            nap().await;
+            let (a0, b0) = (len(&cap), len(&capb));
+            bot.aa_activate(r.rank, u32::from(tid));
+            // the second activation is refused at once, or casts again for as long as the spell takes
+            tokio::time::sleep(if again {
+                Duration::from_millis(u64::from(r.cast_ms) + 1500)
+            } else {
+                wait
+            })
+            .await;
+            segs.push(AaSeg {
+                name: format!("{} {}{}", r.aa, r.name, if again { " (again)" } else { "" }),
+                note: format!(
+                    "rank {} spell {} target type {} good {} cast {} ms, aimed at {who}",
+                    r.rank, r.spell, r.tt, r.good, r.cast_ms
+                ),
+                a: take(&cap, a0),
+                b: take(&capb, b0),
+            });
+            // a spell that takes long to cast is not cast twice in a row
+            if r.cast_ms > 10_000 {
+                break;
+            }
+        }
+    }
+    *AA_SEGS.lock().unwrap() = segs;
+    let _ = b.camp(Duration::from_millis(300)).await;
+    Ok(())
+}
+
+/// Compare the two runs AA by AA, print the table and fail on a difference.
+fn aa_finish(
+    cpp: &[AaSeg],
+    rust: &[AaSeg],
+    rows: &[String],
+    errs: (&Option<String>, &Option<String>),
+    steps: (&Steps, &Steps),
+) {
+    eprintln!(
+        "diff_cpp aacast: steps C++ {:?} Rust {:?}, errors {:?} / {:?}",
+        steps.0, steps.1, errs.0, errs.1
+    );
+    // an AA and its second activation are one group: when a cast ends is not what is compared, what it did is
+    let group = |v: &[AaSeg]| -> Vec<AaSeg> {
+        let mut out: Vec<AaSeg> = vec![];
+        for s in v {
+            let base = s.name.trim_end_matches(" (again)").to_string();
+            match out.last_mut() {
+                Some(l) if l.name == base => {
+                    l.a.extend(s.a.clone());
+                    l.b.extend(s.b.clone());
+                }
+                _ => out.push(AaSeg {
+                    name: base,
+                    ..s.clone()
+                }),
+            }
+        }
+        out
+    };
+    let (cpp, rust) = (&group(cpp), &group(rust));
+    let mut bad = vec![];
+    for (i, c) in cpp.iter().enumerate() {
+        let Some(r) = rust.get(i) else {
+            bad.push(format!("{}: the Rust run has no such step", c.name));
+            continue;
+        };
+        let mut diffs = vec![];
+        for (who, ca, ra) in [("caster", &c.a, &r.a), ("member", &c.b, &r.b)] {
+            let (va, vb) = (aa_view(ca), aa_view(ra));
+            for op in va
+                .keys()
+                .chain(vb.keys())
+                .collect::<std::collections::BTreeSet<_>>()
+            {
+                let (x, y) = (va.get(op), vb.get(op));
+                if x != y {
+                    let show = |v: Option<&Vec<String>>| {
+                        v.map_or("-".to_string(), |v| {
+                            format!(
+                                "{} [{}]",
+                                v.len(),
+                                v.iter()
+                                    .take(3)
+                                    .map(|h| h.chars().take(160).collect::<String>())
+                                    .collect::<Vec<_>>()
+                                    .join(" | ")
+                            )
+                        })
+                    };
+                    diffs.push(format!("{who} {op}: C++ {} / Rust {}", show(x), show(y)));
+                }
+            }
+        }
+        eprintln!(
+            "diff_cpp aacast: {} {} -- {}\n    caster C++ {{{}}} Rust {{{}}}\n    member C++ {{{}}} Rust {{{}}}",
+            c.name,
+            if diffs.is_empty() {
+                "SAME"
+            } else {
+                "DIFFERENT"
+            },
+            c.note,
+            aa_counts(&aa_view(&c.a)),
+            aa_counts(&aa_view(&r.a)),
+            aa_counts(&aa_view(&c.b)),
+            aa_counts(&aa_view(&r.b)),
+        );
+        for d in &diffs {
+            eprintln!("    DIFF {d}");
+        }
+        if !diffs.is_empty() {
+            eprintln!(
+                "    SAID C++ caster [{}] Rust caster [{}]",
+                aa_notes(&c.a),
+                aa_notes(&r.a)
+            );
+        }
+        if !diffs.is_empty() {
+            bad.push(c.name.clone());
+        }
+    }
+    if rust.len() != cpp.len() {
+        bad.push(format!("steps: C++ {} Rust {}", cpp.len(), rust.len()));
+    }
+    for r in rows {
+        eprintln!("diff_cpp aacast: row difference {r}");
+    }
+    // the camp at the end can time out with a pet out (not what is compared)
+    let fatal = |e: &Option<String>| e.as_ref().is_some_and(|e| !e.starts_with("camp:"));
+    assert!(
+        !fatal(errs.0) && !fatal(errs.1),
+        "scenario failed: {:?} / {:?}",
+        errs.0,
+        errs.1
+    );
+    assert!(
+        steps
+            .0
+            .iter()
+            .chain(steps.1.iter())
+            .all(|(_, e)| e.is_none()),
+        "aa steps failed: C++ {:?} Rust {:?}",
+        steps.0,
+        steps.1
+    );
+    assert!(bad.is_empty(), "diff_cpp aacast: AAs that differ: {bad:#?}");
 }

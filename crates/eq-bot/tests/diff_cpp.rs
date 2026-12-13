@@ -26,6 +26,8 @@ use rust_world::rules::Rules;
 use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
+mod diff_aa;
+
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
 
@@ -644,7 +646,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &cap, !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -1104,6 +1106,60 @@ fn cpp_and_rust_agree_on_spells() {
     }
 }
 
+/// An activated-AA scenario (`diff_aa`): the roll of a fizzle or a resist can differ on one stack, so a run that
+/// differs is tried once more; a real difference shows in both tries.
+fn agree_aa(kind: &'static str) {
+    if std::panic::catch_unwind(|| agree(kind)).is_err() {
+        eprintln!("diff_cpp {kind}: the first try differed: trying once more");
+        agree(kind);
+    }
+}
+
+#[test]
+fn cpp_and_rust_agree_on_warrior_aas() {
+    agree_aa("aa_warrior");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_paladin_aas() {
+    agree_aa("aa_paladin");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_ranger_aas() {
+    agree_aa("aa_ranger");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_shadowknight_aas() {
+    agree_aa("aa_shadowknight");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_monk_aas() {
+    agree_aa("aa_monk");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_bard_aas() {
+    agree_aa("aa_bard");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_rogue_aas() {
+    agree_aa("aa_rogue");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_berserker_aas() {
+    agree_aa("aa_berserker");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_beastlord_aas() {
+    agree_aa("aa_beastlord");
+}
+
 #[test]
 fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
     agree("kill");
@@ -1174,6 +1230,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     let mut conn = sp.get_conn().await.unwrap();
     // spells: the first caster class that has both a self buff and a detrimental spell at level 1
     let mut class = 0;
+    if let Some(c) = diff_aa::class_of(kind) {
+        class = c;
+        diff_aa::load_rows(&mut conn, kind, c).await;
+    }
     if kind == "spells" {
         'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
             let mut ids = vec![];
@@ -1278,7 +1338,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             .await
             .unwrap();
     }
-    if matches!(kind, "quest" | "spells" | "kill" | "death") {
+    if matches!(kind, "quest" | "spells" | "kill" | "death") || diff_aa::class_of(kind).is_some() {
         let name = match kind {
             "quest" => "Questgiver",
             "death" => "Killer",
@@ -1433,6 +1493,17 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     ] {
         tables.push(t.into());
     }
+    if diff_aa::class_of(kind).is_some() {
+        for t in [
+            "aa_ability",
+            "aa_ranks",
+            "aa_rank_effects",
+            "aa_rank_prereqs",
+            "character_alternate_abilities",
+        ] {
+            tables.push(t.into());
+        }
+    }
     if kind != "basic" {
         for t in [
             "merchantlist",
@@ -1494,7 +1565,9 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
-            "spells_new" if kind == "spells" => Some("1=1".to_string()),
+            "spells_new" if kind == "spells" || diff_aa::class_of(kind).is_some() => {
+                Some("1=1".to_string())
+            }
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
@@ -1807,6 +1880,11 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if diff_aa::class_of(kind).is_some() {
+        diff_aa::asserts(kind, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     if kind != "basic" {
         scenario_asserts(
             kind,
@@ -2104,6 +2182,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             }
             v
         }
+        k if diff_aa::class_of(k).is_some() => diff_aa::seed_sql(k, p, name),
         _ => vec![],
     }
 }
@@ -2272,8 +2351,16 @@ async fn scenario_steps(
     steps: &mut Steps,
     cfg_b: Config,
     spec: &CharSpec,
+    cap: &Capture,
+    rust: bool,
 ) {
     match kind {
+        k if diff_aa::class_of(k).is_some() => {
+            steps.push((
+                "aa",
+                diff_aa::step(bot, k, cap, rust, cfg_b, spec).await.err(),
+            ));
+        }
         "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
         "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
         "quest" => steps.push(("quest", quest_step(bot).await.err())),

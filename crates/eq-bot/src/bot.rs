@@ -581,6 +581,10 @@ impl Bot {
             wire::cast_spell(spell_id, target_id, slot),
         );
     }
+    /// Activate an AA from its hotkey (OP_AAAction, action 0): `rank_id` is the rank's id, as the hotkey carries it.
+    pub fn activate_aa(&self, rank_id: u32, target_id: u32) {
+        self.send_raw(ops::OP_AAAction, wire::aa_action(0, rank_id, target_id, 0));
+    }
     /// Invite a player to group (OP_GroupInvite).
     pub fn group_invite(&self, target_name: &str) {
         let my_name = self.with_model(|m| m.me.name.clone());

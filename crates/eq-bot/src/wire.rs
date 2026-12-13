@@ -940,6 +940,14 @@ pub fn cast_spell(spell_id: u32, target_id: u32, slot: u32) -> Vec<u8> {
     eq_rof2::pod::bytes(&packet).to_vec()
 }
 
+/// OP_AAAction (AA_Action): `action` 0 activates the AA rank `ability` on `target_id` (uint32 x4, no patch translation).
+pub fn aa_action(action: u32, ability: u32, target_id: u32, exp_value: u32) -> Vec<u8> {
+    [action, ability, target_id, exp_value]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect()
+}
+
 pub fn group_invite(invitee: &str, inviter: &str) -> Vec<u8> {
     let mut gi: eq_rof2::structs::rof2::GroupInvite_Struct = eq_rof2::pod::zeroed();
     str_to_i8_slice(&mut gi.invitee_name, invitee);

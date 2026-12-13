@@ -1,0 +1,368 @@
+//! The activated-AA differential scenarios: one per melee / hybrid class (`aa_warrior`, ...). A level 70 character of
+//! the class owns every activatable AA of its class at the top rank (the last rank of an `aa_ability` whose rank
+//! has a spell and no rank effects), with a target NPC (`Dummy`) in front of it and a group member next to it.
+//! Each AA is activated by OP_AAAction (as the client's hotkey does, with the id of the top rank), the packets of
+//! the next seconds are kept, and a second activation inside the recast is made and kept too. The same script runs
+//! against the C++ and the Rust zone and the two windows of each AA are compared (`compare`).
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use eq_bot::diff;
+use eq_bot::net::Capture;
+use eq_bot::{Bot, CharSpec, Config};
+use mysql_async::prelude::Queryable;
+
+/// The class of a scenario kind (the class ids of `common/classes.h`).
+pub fn class_of(kind: &str) -> Option<u32> {
+    Some(match kind {
+        "aa_warrior" => 1,
+        "aa_paladin" => 3,
+        "aa_ranger" => 4,
+        "aa_shadowknight" => 5,
+        "aa_monk" => 7,
+        "aa_bard" => 8,
+        "aa_rogue" => 9,
+        "aa_beastlord" => 15,
+        "aa_berserker" => 16,
+        _ => return None,
+    })
+}
+
+/// One activatable AA at its top rank.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub ability: u32,
+    pub name: String,
+    pub first_rank: u32,
+    /// the id of the top rank: what the hotkey sends
+    pub rank_id: u32,
+    pub ranks: u32,
+    pub charges: u32,
+    pub spell: u32,
+    pub spell_name: String,
+    pub target_type: u32,
+    pub good: bool,
+    pub cast_time: u32,
+    pub recast: u32,
+    pub effects: String,
+}
+
+static ROWS: Mutex<BTreeMap<String, Vec<Row>>> = Mutex::new(BTreeMap::new());
+
+/// What one AA left on the wire on one stack: the zone packets of the activation and of the second activation.
+#[derive(Clone, Debug, Default)]
+struct Window {
+    first: Vec<diff::Entry>,
+    second: Option<Vec<diff::Entry>>,
+}
+
+static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
+
+/// The AAs of the class: top rank has a spell that exists and no rank effects (a passive is not activated), the
+/// ability is enabled and the class bit (`1 << (class - 1)`) is set. `Origin`-like spells that leave the zone are kept
+/// out (the bot would be gone for the rest of the list): they get a scenario of their own.
+pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str, class: u32) {
+    let q = format!(
+        "WITH RECURSIVE ch AS (\
+           SELECT a.id aid, a.name, a.classes, a.charges, a.first_rank_id, r.id rid, r.next_id, r.spell, r.recast_time, 1 n \
+             FROM aa_ability a JOIN aa_ranks r ON r.id = a.first_rank_id WHERE a.enabled = 1 \
+           UNION ALL \
+           SELECT ch.aid, ch.name, ch.classes, ch.charges, ch.first_rank_id, r.id, r.next_id, r.spell, r.recast_time, ch.n + 1 \
+             FROM ch JOIN aa_ranks r ON r.id = ch.next_id) \
+         SELECT t.aid, t.name, t.first_rank_id, t.rid, t.n, t.charges, t.spell, s.name, s.targettype, s.goodEffect, s.cast_time, \
+                t.recast_time, \
+                CONCAT_WS(',', {fx}) \
+           FROM (SELECT * FROM ch WHERE next_id = -1 AND spell > 0) t JOIN spells_new s ON s.id = t.spell \
+          WHERE (t.classes >> {sh}) & 1 = 1 \
+            AND (SELECT COUNT(*) FROM aa_rank_effects e WHERE e.rank_id = t.rid) = 0 \
+            AND NOT {leaves} \
+          ORDER BY t.aid",
+        fx = (1..=12)
+            .map(|i| format!("IF(s.effectid{i} <> 254, s.effectid{i}, NULL)"))
+            .collect::<Vec<_>>()
+            .join(","),
+        sh = class - 1,
+        // Origin (88), Translocate (104), Gate (26), Teleport (83), Succor (?): ids of effects that move the character
+        leaves = "(s.effectid1 IN (26, 83, 88, 104) OR s.effectid2 IN (26, 83, 88, 104) OR s.effectid3 IN (26, 83, 88, 104) \
+                   OR s.effectid4 IN (26, 83, 88, 104) OR s.effectid5 IN (26, 83, 88, 104) OR s.effectid6 IN (26, 83, 88, 104))",
+    );
+    let rows: Vec<(
+        u32,
+        String,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        String,
+        u32,
+        u32,
+        u32,
+        u32,
+        String,
+    )> = c.query(q).await.unwrap();
+    let v: Vec<Row> = rows
+        .into_iter()
+        .map(|r| Row {
+            ability: r.0,
+            name: r.1,
+            first_rank: r.2,
+            rank_id: r.3,
+            ranks: r.4,
+            charges: r.5,
+            spell: r.6,
+            spell_name: r.7,
+            target_type: r.8,
+            good: r.9 == 1,
+            cast_time: r.10,
+            recast: r.11,
+            effects: r.12,
+        })
+        .collect();
+    eprintln!("diff_cpp {kind}: {} AAs", v.len());
+    ROWS.lock().unwrap().insert(kind.to_string(), v);
+}
+
+fn rows_of(kind: &str) -> Vec<Row> {
+    ROWS.lock().unwrap().get(kind).cloned().unwrap_or_default()
+}
+
+/// The character: level 70, the class, full mana and endurance, every skill trained, every AA at its top rank.
+pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
+    let class = class_of(kind).unwrap();
+    let mut v = vec![format!(
+        "UPDATE {p}character_data SET level = 70, class = {class}, mana = 9999, endurance = 9999, cur_hp = 99999 WHERE name = '{name}'"
+    )];
+    for skill in 0..=77 {
+        v.push(format!(
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
+        ));
+    }
+    for (slot, r) in rows_of(kind).iter().enumerate() {
+        v.push(format!(
+            "REPLACE INTO {p}character_alternate_abilities (id, slot, aa_id, aa_value, charges) \
+             SELECT id, {slot}, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
+            r.first_rank, r.ranks, r.charges
+        ));
+    }
+    v
+}
+
+/// ST_Self, the group types and the point-blank area types need no target; a beneficial single target goes on the
+/// bot itself; the rest on the NPC.
+fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
+    match r.target_type {
+        3 | 6 | 40 | 41 | 45 | 44 | 4 => me,
+        5 if r.good => me,
+        _ => npc,
+    }
+}
+
+fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
+    t.iter()
+        .filter(|e| e.link == "zone" && !(e.sent && e.op != "OP_AAAction"))
+        .filter(|e| !NOISE.contains(&e.op.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// Packets that are no part of what an AA does (timing: movement; or the bot's own movement packets).
+const NOISE: &[&str] = &[
+    "OP_ClientUpdate",
+    "OP_SpawnAppearance",
+    "OP_TimeOfDay",
+    "OP_Weather",
+    "OP_ZoneEntry",
+    "OP_MobHealth",
+    "OP_Animation",
+];
+
+/// The activation: walk to the NPC, group with the second bot, then each AA in turn.
+pub async fn step(
+    bot: &mut Bot,
+    kind: &str,
+    cap: &Capture,
+    rust: bool,
+    cfg_b: Config,
+    spec: &CharSpec,
+) -> Result<(), String> {
+    let rows = rows_of(kind);
+    let (mut b, name_b) = super::second_bot(cfg_b, spec).await?;
+    let name_a = bot.with_model(|m| m.me.name.clone());
+    let mut ev_b = b.events();
+    bot.group_invite(&name_b);
+    ev_b.wait_for(
+        |e| matches!(e, eq_bot::Event::GroupInvite { .. }),
+        Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| format!("no invite: {e}"))?;
+    b.group_accept(&name_a);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let npc = super::walk_to_npc(bot, "Dummy", 4.0).await?;
+    let me = u32::from(bot.with_model(|m| m.me.id));
+    let (home, npc_pos) = bot.with_model(|m| {
+        let s = &m.spawns[&npc].info;
+        ((m.me.x, m.me.y, m.me.z), (s.x, s.y, s.z, s.heading))
+    });
+    let rogue_like = kind == "aa_rogue";
+    // a rogue stands behind the NPC (heading 0 = +y, clockwise toward +x), 3 units off
+    let spot = if rogue_like {
+        let a = (npc_pos.3 * 360.0 / 512.0).to_radians();
+        (
+            npc_pos.0 - 3.0 * a.sin(),
+            npc_pos.1 - 3.0 * a.cos(),
+            npc_pos.2,
+        )
+    } else {
+        home
+    };
+    let mut windows = vec![];
+    for (i, r) in rows.iter().enumerate() {
+        if let Err(e) = bot
+            .move_to_and_wait(spot.0, spot.1, spot.2, Duration::from_secs(20))
+            .await
+        {
+            eprintln!(
+                "diff_cpp {kind}: AA {i} {}: could not go to its spot: {e}",
+                r.name
+            );
+        }
+        bot.face(npc_pos.0, npc_pos.1);
+        let t = target_of(r, me, u32::from(npc));
+        bot.target_id(t as u16);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let start = cap.lock().unwrap().len();
+        bot.activate_aa(r.rank_id, t);
+        let wait = 3000 + u64::from(r.cast_time);
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+        let mid = cap.lock().unwrap().len();
+        let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]));
+        let second = if r.recast >= 10 {
+            bot.activate_aa(r.rank_id, t);
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            let end = cap.lock().unwrap().len();
+            Some(zone_rx(&diff::trace(&cap.lock().unwrap()[mid..end])))
+        } else {
+            None
+        };
+        windows.push(Window { first, second });
+    }
+    WINDOWS
+        .lock()
+        .unwrap()
+        .insert((kind.to_string(), rust), windows);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let _ = b.camp(Duration::from_millis(300)).await;
+    Ok(())
+}
+
+/// Ops whose bodies hold a roll (damage, health after it): only counted.
+const COUNT_ONLY: &[&str] = &[
+    "OP_Damage",
+    "OP_HPUpdate",
+    "OP_ExpUpdate",
+    "OP_Death",
+    "OP_DeleteSpawn",
+    "OP_BecomeCorpse",
+    "OP_SpecialMesg",
+];
+
+/// Compare two windows: the ops that differ, one line each (empty = agree).
+fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+    let (mut ta, mut tb) = (a.to_vec(), b.to_vec());
+    for t in [&mut ta, &mut tb] {
+        for e in t.iter_mut() {
+            if COUNT_ONLY.contains(&e.op.as_str()) {
+                e.body.clear();
+            }
+        }
+    }
+    let rep = diff::compare(&ta, &tb, &super::masks(), &[]);
+    let mut out = vec![];
+    for (k, d) in &rep.ops {
+        if d.count_a != d.count_b {
+            out.push(format!("{k}: C++ {} Rust {}", d.count_a, d.count_b));
+        }
+        for (n, off, la, lb, ha, hb) in d.unexplained.iter().take(2) {
+            out.push(format!(
+                "{k} #{n} at {off:?} len {la}/{lb} C++ {ha} Rust {hb}"
+            ));
+        }
+    }
+    out
+}
+
+/// A one-line sketch of what the C++ window holds, for the report.
+fn sketch(t: &[diff::Entry]) -> String {
+    let mut c: BTreeMap<&str, usize> = BTreeMap::new();
+    for e in t {
+        *c.entry(e.op.as_str()).or_default() += 1;
+    }
+    c.iter()
+        .map(|(k, n)| format!("{k}x{n}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// AAs whose difference is understood: (kind, ability id, why). Anything else fails the test.
+const KNOWN: &[(&str, u32, &str)] = &[];
+
+/// The per-AA table (`AARESULT` lines, one per AA) and the failure when any AA differs.
+pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) {
+    assert!(
+        cpp_err.is_none(),
+        "{kind}: C++ scenario failed: {cpp_err:?}"
+    );
+    assert!(
+        rust_err.is_none(),
+        "{kind}: Rust scenario failed: {rust_err:?}"
+    );
+    let rows = rows_of(kind);
+    let w = WINDOWS.lock().unwrap();
+    let cpp = w
+        .get(&(kind.to_string(), false))
+        .cloned()
+        .unwrap_or_default();
+    let rust = w
+        .get(&(kind.to_string(), true))
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(cpp.len(), rows.len(), "{kind}: the C++ run stopped early");
+    assert_eq!(rust.len(), rows.len(), "{kind}: the Rust run stopped early");
+    let mut failed = vec![];
+    for (i, r) in rows.iter().enumerate() {
+        let mut d = compare(&cpp[i].first, &rust[i].first);
+        if let (Some(a), Some(b)) = (&cpp[i].second, &rust[i].second) {
+            d.extend(compare(a, b).into_iter().map(|x| format!("recast: {x}")));
+        }
+        let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
+        eprintln!(
+            "AARESULT {kind} {} {:?} spell {} {:?} target {} recast {} fx [{}] {verdict} C++ [{}] second [{}] {}",
+            r.ability,
+            r.name,
+            r.spell,
+            r.spell_name,
+            r.target_type,
+            r.recast,
+            r.effects,
+            sketch(&cpp[i].first),
+            cpp[i].second.as_deref().map(sketch).unwrap_or_default(),
+            d.join(" | ")
+        );
+        if !d.is_empty()
+            && !KNOWN
+                .iter()
+                .any(|(k, id, _)| *k == kind && *id == r.ability)
+        {
+            failed.push(format!("{} {:?}: {}", r.ability, r.name, d.join(" | ")));
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "{kind}: AAs that differ:\n{}",
+        failed.join("\n")
+    );
+}

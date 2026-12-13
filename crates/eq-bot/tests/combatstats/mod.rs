@@ -1290,15 +1290,15 @@ fn npc_melee_against_the_player() {
 // ---------------------------------------------------------------------------------------------------------------
 // area 3: NPC spell casting
 
-/// (time, caster, spell) of the OP_BeginCast packets (RoF2 BeginCast_Struct: caster u16, spell u16, cast time u32).
+/// (time, caster, spell) of the OP_BeginCast packets (RoF2 BeginCast_Struct: spell u32, caster u16, cast time u32).
 fn begin_casts(cap: &[Captured]) -> Vec<(Instant, u16, u32)> {
     cap.iter()
-        .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_BeginCast")
+        .filter(|c| !c.sent && c.body.len() >= 10 && op_of(c) == "OP_BeginCast")
         .map(|c| {
             (
                 c.at,
-                u16::from_le_bytes([c.body[0], c.body[1]]),
-                u32::from(u16::from_le_bytes([c.body[2], c.body[3]])),
+                u16::from_le_bytes([c.body[4], c.body[5]]),
+                u32::from_le_bytes([c.body[0], c.body[1], c.body[2], c.body[3]]),
             )
         })
         .collect()
@@ -1308,7 +1308,7 @@ fn begin_casts(cap: &[Captured]) -> Vec<(Instant, u16, u32)> {
 fn spell_setup() -> Vec<String> {
     vec![
         "CREATE TEMPORARY TABLE t_spl SELECT * FROM npc_spells WHERE id = 1".into(),
-        "UPDATE t_spl SET id = 99990001, name = 'cbstats', parent_list = 0, attack_proc = -1, proc_chance = 0, range_proc = -1, rproc_chance = 0, defensive_proc = -1, dproc_chance = 0, fail_recast = 2000, engaged_no_sp_recast_min = 3000, engaged_no_sp_recast_max = 6000, engaged_b_self_chance = 0, engaged_b_other_chance = 0, engaged_d_chance = 0".into(),
+        "UPDATE t_spl SET id = 99990001, name = 'cbstats', parent_list = 0, attack_proc = -1, proc_chance = 0, range_proc = -1, rproc_chance = 0, defensive_proc = -1, dproc_chance = 0, fail_recast = 500, engaged_no_sp_recast_min = 500, engaged_no_sp_recast_max = 1000, engaged_b_self_chance = 0, engaged_b_other_chance = 0, engaged_d_chance = 0".into(),
         "INSERT INTO npc_spells SELECT * FROM t_spl".into(),
         "INSERT INTO npc_spells_entries (npc_spells_id, spellid, type, minlevel, maxlevel, manacost, recast_delay, priority, resist_adjust, min_hp, max_hp) VALUES \
          (99990001, 1639, 1, 1, 255, -1, -1, 1, NULL, 0, 0), (99990001, 1637, 1, 1, 255, -1, -1, 1, NULL, 0, 0), (99990001, 464, 1, 1, 255, -1, -1, 1, NULL, 0, 0)".into(),

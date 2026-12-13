@@ -26,7 +26,7 @@ pub struct ExtraSpellList {
 
 pub trait NpcHooks: Send + Sync {
     /// The instance version the zone's spawn data is read with (spawn2, spawn groups, the bulk
-    /// npc_types load). Vanilla: the zone's instance version.
+    /// npc_types load, the zone points and the doors). Vanilla: the zone's instance version.
     fn content_version(&self, _rules: &Rules, version: u16) -> u16 {
         version
     }

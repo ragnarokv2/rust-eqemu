@@ -362,8 +362,8 @@ fn fix_z(map: Option<&eq_map::Map>, o: &mut Object) {
 
 impl Server {
     fn door_content_filter(&self) -> (String, u16) {
-        let v = self.zone.as_ref().map_or(0, |z| z.instance_version);
-        (self.content.filter_criteria(), v)
+        // a fork's template version of an instance version, as for the spawn data and the zone points
+        (self.content.filter_criteria(), self.content_version())
     }
 
     /// Zone::LoadGroundSpawns

@@ -574,6 +574,65 @@ async fn zone_data_from_the_database() {
     .await;
 }
 
+/// The zone version hook (Z6) that `run` attaches to the zone table is still there after `startup` read
+/// the table: a fork's static instance versions are remapped on every lookup (and the hook can note them).
+#[tokio::test]
+async fn startup_keeps_the_zone_version_hook() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI32, Ordering};
+    struct Seen(Arc<AtomicI32>);
+    impl crate::hooks::ZoneHooks for Seen {
+        fn zone_version(&self, _: &crate::rules::Rules, _: u32, version: i32) -> i32 {
+            self.0.store(version, Ordering::Relaxed);
+            version
+        }
+    }
+    with_scratch(BOOT_TABLES, |db| async move {
+        let seen = Arc::new(AtomicI32::new(-1));
+        let (mut s, _rx) = server(0, db, vec![]);
+        s.store.hooks = Some(Arc::new(Seen(seen.clone())));
+        assert!(s.startup().await);
+        let zid = s.store.zone_id("qeynos2");
+        s.store.zone_with_fallback(&s.rules, zid, 77);
+        assert_eq!(seen.load(Ordering::Relaxed), 77, "the hook saw the lookup");
+    })
+    .await;
+}
+
+/// The doors of an instance are read with the version `NpcHooks::content_version` gives, as the zone points and
+/// the spawn data are: a fork's static instance (version 255) has the doors of its template version.
+#[tokio::test]
+async fn doors_are_read_with_the_content_version() {
+    struct Template;
+    impl crate::npc_hooks::NpcHooks for Template {
+        fn content_version(&self, _: &crate::rules::Rules, version: u16) -> u16 {
+            if version == 255 { 0 } else { version }
+        }
+    }
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.push(("doors", "zone = 'qeynos2' AND version = 0"));
+    with_scratch(&tables, |db| async move {
+        let (mut s, _rx) = server(0, db, vec![]);
+        assert!(s.startup().await);
+        let zid = s.store.zone_id("qeynos2");
+        assert!(s.zone_bootup(zid, 0, false).await);
+        let doors = s.entity.doors.len();
+        assert!(doors > 0, "qeynos2 has doors");
+        let at_255 = |s: &mut Server| {
+            s.entity.doors.clear();
+            s.zone.as_mut().unwrap().instance_version = 255;
+        };
+        at_255(&mut s);
+        s.load_zone_doors().await;
+        assert_eq!(s.entity.doors.len(), 0, "no doors of version 255");
+        at_255(&mut s);
+        s.npc_hooks = std::sync::Arc::new(Template);
+        s.load_zone_doors().await;
+        assert_eq!(s.entity.doors.len(), doors);
+    })
+    .await;
+}
+
 /// Handle_Connect_OP_ZoneEntry calls each LoadCharacter* on its own: a failed potion belt (or any
 /// other) query does not stop the currency reaching the profile. And Save never writes a table
 /// whose load failed (fixed vs C++: the C++ would save zeros over it).

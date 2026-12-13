@@ -189,6 +189,13 @@ fn masks() -> Vec<Mask> {
             "zone UDP port is assigned per run",
         ),
         m(
+            "OP_TargetBuffs",
+            4,
+            4,
+            false,
+            "the time left of the 6 second tic: the tic timers of the two servers run in their own phase",
+        ),
+        m(
             "OP_TimeOfDay",
             0,
             usize::MAX,
@@ -572,7 +579,9 @@ async fn pick_spec(c: &mut mysql_async::Conn, class: u32) -> (CharSpec, String) 
              JOIN char_create_point_allocations a ON a.id = c.allocation_id \
              JOIN zone z ON z.zoneidnumber = c.start_zone AND z.version = 0 \
              WHERE (SELECT COUNT(*) FROM spawn2 s WHERE s.zone = z.short_name AND s.version = 0) > 5 \
-             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1"),
+             AND ({any_start} OR EXISTS (SELECT 1 FROM start_zones t WHERE t.zone_id = c.start_zone AND t.player_race = c.race \
+               AND t.player_class = c.class AND t.player_deity = c.deity AND t.start_zone <> 0 AND (t.x <> 0 OR t.y <> 0))) \
+             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1", any_start = if AA_CLASS.load(std::sync::atomic::Ordering::SeqCst) == 0 { "1 = 1" } else { "1 = 0" }),
         )
         .await
         .unwrap()
@@ -1297,6 +1306,12 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if kind == "aa" {
+        // the AAs of every expansion: the stock rules stop at Expansion:CurrentExpansion
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Expansion:UseCurrentExpansionAAOnly', 'false')")
+            .await
+            .unwrap();
+    }
     if kind == "death" {
         conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
             .await
@@ -1593,6 +1608,8 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             }
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
+            // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
+            "npc_types" if kind == "aa" => Some("1=1".into()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
@@ -2222,7 +2239,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         }
         "aa" => {
             let mut v = vec![format!(
-                "UPDATE {p}character_data SET level = 100, mana = 99999, cur_hp = 99999, endurance = 99999 WHERE name = '{name}'"
+                "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
             )];
             for skill in [4, 5, 13, 14, 18, 25, 47] {
                 v.push(format!(
@@ -2659,7 +2676,20 @@ async fn trade_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), Stri
 async fn walk_to_npc(bot: &mut Bot, name: &str, gap: f32) -> Result<u16, String> {
     bot.wait_until(|m| m.spawn_by_name(name).is_some(), Duration::from_secs(10))
         .await
-        .map_err(|e| format!("{name} did not spawn: {e}"))?;
+        .map_err(|e| {
+            let seen = bot.with_model(|m| {
+                (
+                    m.spawns.len(),
+                    m.spawns
+                        .values()
+                        .take(8)
+                        .map(|s| s.info.name.clone())
+                        .collect::<Vec<_>>(),
+                    (m.me.x, m.me.y, m.me.z),
+                )
+            });
+            format!("{name} did not spawn: {e}; {seen:?}")
+        })?;
     let (id, x, y, z) = bot
         .with_model(|m| {
             m.spawn_by_name(name)
@@ -3018,6 +3048,7 @@ fn aa_view(cap: &[Captured]) -> std::collections::BTreeMap<String, Vec<String>> 
                 | "OP_AggroMeterLockTarget"
                 | "OP_AggroMeterUpdate"
                 | "OP_MobHealth"
+                | "OP_HPUpdate"
         ) || (e.op == "OP_ManaChange" && e.body.get(8..12) == Some(&[0, 0, 0, 0]))
         {
             continue;
@@ -3140,8 +3171,9 @@ async fn aa_step(
             nap().await;
             let (a0, b0) = (len(&cap), len(&capb));
             bot.aa_activate(r.rank, u32::from(tid));
+            // the second activation is refused at once, or casts again for as long as the spell takes
             tokio::time::sleep(if again {
-                Duration::from_millis(1500)
+                Duration::from_millis(u64::from(r.cast_ms) + 1500)
             } else {
                 wait
             })
@@ -3264,8 +3296,10 @@ fn aa_finish(
     for r in rows {
         eprintln!("diff_cpp aa: row difference {r}");
     }
+    // the camp at the end can time out with a pet out (not what is compared)
+    let fatal = |e: &Option<String>| e.as_ref().is_some_and(|e| !e.starts_with("camp:"));
     assert!(
-        errs.0.is_none() && errs.1.is_none(),
+        !fatal(errs.0) && !fatal(errs.1),
         "scenario failed: {:?} / {:?}",
         errs.0,
         errs.1

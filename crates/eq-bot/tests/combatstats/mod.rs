@@ -543,11 +543,9 @@ async fn play_inner(
     for (i, f) in fighters.iter().enumerate() {
         let (mut s, _) = pick_spec(&mut conn, f.class).await;
         assert_eq!(s.class, f.class, "no character of class {}", f.class);
-        s.name = format!(
-            "Cbs{}{}",
-            f.label.replace(|ch: char| !ch.is_ascii_alphabetic(), ""),
-            (b'a' + (i % 26) as u8) as char
-        );
+        // letters only and at most 15 of them: "Cbs" and the index in three letters
+        let l = |d: usize| (b'a' + (d % 26) as u8) as char;
+        s.name = format!("Cbs{}{}{}", l(i / 676), l(i / 26), l(i));
         specs.push(s);
     }
     eprintln!(

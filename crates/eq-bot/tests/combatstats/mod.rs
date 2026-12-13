@@ -627,7 +627,13 @@ pub fn tally(r: &CharRun, from: u16, to: u16) -> Tally {
     t.secs = t1.duration_since(t0).as_secs_f64();
     let mine: Vec<Swing> = swings(&r.cap)
         .into_iter()
-        .filter(|s| s.source == from && s.target == to && s.spell == 0 && s.at >= t0 && s.at <= t1)
+        .filter(|s| {
+            s.source == from
+                && s.target == to
+                && (s.spell == 0 || s.spell >= 0xFFFF)
+                && s.at >= t0
+                && s.at <= t1
+        })
         .collect();
     for s in &mine {
         t.n += 1;

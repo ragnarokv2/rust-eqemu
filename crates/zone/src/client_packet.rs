@@ -1109,7 +1109,8 @@ impl Server {
         c.buffs = buffs;
         c.ptimers = ptimers;
         c.aa = aa_state;
-        c.class_mask = hooks.class_mask(id, pp.class_ as u8);
+        c.class_mask =
+            crate::aa::stored_class_mask(hooks.class_mask(id, pp.class_ as u8), pp.class_ as u8);
         c.pp = pp;
         // Deviation: the character's GM flag counts only with GM status on the account (upstream trusts the
         // flag); the cleared flag is saved with the character
@@ -1124,6 +1125,9 @@ impl Server {
 
         // CalcSpellBonuses reads the buffs LoadBuffs filled: the buff bonuses come first
         self.recalculate_buffs(id);
+        // CalcBonuses' CalcAABonuses: an owned SpellEffect::ForageSkill rank gives a client without Forage one
+        // point (Mob::ApplyAABonuses), before the profile is sent
+        self.grant_forage_skill(id).await;
         // CalcBonuses, the logged-off replenishment, then SetHP/SetMana/SetEndurance (the profile
         // below keeps the saved values: the C++ only changes the mob's current ones)
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1475,13 +1479,13 @@ impl Server {
         }
     }
 
-    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`, for its target window
-    /// (`MakeBuffsPacket()`: OP_TargetBuffs)
+    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`, as the target window takes it
+    /// (`MakeBuffsPacket()` is `for_target`: an OP_TargetBuffs)
     pub(crate) fn send_mob_buffs_to(&mut self, mob: u16, to: u16) {
         if let Some(b) = self.make_buffs_packet(mob, true)
             && let Some(c) = self.cl(to)
         {
-            c.queue(OP_TargetBuffs, b);
+            c.queue(eq_rof2::ops::OP_TargetBuffs, b);
         }
     }
 
@@ -1511,9 +1515,20 @@ impl Server {
     }
 
     /// Mob::MakeBuffsPacket: the body of OP_BuffCreate (`for_target` false: every slot, type 0) or of OP_TargetBuffs
-    /// (`for_target`: a client's song slots are left out, type 5 for a client and 7 for an NPC)
+    /// (`for_target`: the buff slots only, no song window, type 5 for a client and 7 for the rest) for a client or an NPC
     pub(crate) fn make_buffs_packet(&self, id: u16, for_target: bool) -> Option<Vec<u8>> {
         let m = self.entity.mob_ref(id)?;
+        // GetMaxBuffSlots: a client's long buffs, an NPC's MaxBuffSlotsNPC
+        let is_npc = self.entity.npcs.contains_key(&id);
+        let max_slots = if for_target {
+            if is_npc {
+                crate::buffs::NpcSlots::of(&self.rules).buff
+            } else {
+                crate::buffs::LONG_SLOTS
+            }
+        } else {
+            usize::MAX
+        };
         let names: Vec<Vec<u8>> = self
             .entity
             .clients
@@ -1522,14 +1537,7 @@ impl Server {
             .collect();
         let mut entries = vec![];
         let mut name_lengths = 0i32;
-        let is_client = self.entity.clients.contains_key(&id);
-        // GetMaxBuffSlots (RoF2 LONG_BUFFS) of a client; an NPC's has no song window
-        let slots = if for_target && is_client {
-            42
-        } else {
-            usize::MAX
-        };
-        for (slot, b) in m.buffs.slots.iter().enumerate().take(slots) {
+        for (slot, b) in m.buffs.slots.iter().enumerate().take(max_slots) {
             let Some(b) = b else { continue };
             if !self.spells.is_valid(u32::from(b.row.spell_id)) {
                 continue;
@@ -1558,10 +1566,10 @@ impl Server {
             .clients
             .get(&id)
             .map_or(0, |c| c.tic_timer.remaining() as i32);
-        h.r#type = match (for_target, is_client) {
+        h.r#type = match (for_target, is_npc) {
             (false, _) => 0,
-            (true, true) => 5,
-            (true, false) => 7,
+            (true, false) => 5,
+            (true, true) => 7,
         };
         h.name_lengths = name_lengths;
         let mut b = eq_rof2::pod::bytes(&h).to_vec();

@@ -441,7 +441,7 @@ Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:CompoundLifetapHeals	present	crates/zone/src/death.rs	-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
 Spells:FixBeaconHeading	present	crates/zone/src/beacons.rs	-	bool
-Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
+Spells:UseSpellImpliedTargeting	present	crates/zone/src/aa.rs	-	bool
 Spells:BuffsFadeOnDeath	present	crates/zone/src/bot/spawn.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool

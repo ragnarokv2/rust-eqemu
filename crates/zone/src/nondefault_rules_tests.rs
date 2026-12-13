@@ -294,6 +294,54 @@ fn always_send_targets_buffs() {
     }
 }
 
+// Mob::MakeBuffsPacket(for_target = true), which Mob::SendBuffsToClient and Mob::AddBuff use for the target window: an
+// OP_TargetBuffs (type 5 for a client, 7 for any other mob) of the buff slots only, no song window. Before, they
+// sent the OP_BuffCreate of the mob's own list (type 0, every slot).
+#[test]
+fn the_buffs_of_a_target_are_an_op_target_buffs_without_the_songs() {
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, c, npc) = zone_fixture();
+    let long = spell(990, 1, 100, 100, false);
+    let mut song = spell(991, 1, 100, 100, false);
+    song.short_buff = true;
+    for sp in [&long, &song] {
+        s.spells.insert_for_test(sp.clone());
+        let row = buff_row(sp.id);
+        s.add_spell_buff(c, sp, Buff { row, caster: c }).unwrap();
+    }
+    let sp = spell(992, 1, 100, 100, false);
+    s.spells.insert_for_test(sp.clone());
+    s.add_spell_buff(
+        npc,
+        &sp,
+        Buff {
+            row: buff_row(992),
+            caster: c,
+        },
+    )
+    .unwrap();
+    s.rules.set("Spells:AlwaysSendTargetsBuffs", "true");
+    for (target, want_type) in [(c, 5u8), (npc, 7)] {
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.send_target_buffs(c, target);
+        let sent: Vec<_> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| {
+                *op == eq_rof2::ops::OP_TargetBuffs || *op == eq_rof2::ops::OP_BuffCreate
+            })
+            .map(|(op, b)| (*op, b[7], u16::from_le_bytes([b[5], b[6]])))
+            .collect();
+        // the client's songs are left out: one buff of two
+        assert_eq!(
+            sent,
+            [(eq_rof2::ops::OP_TargetBuffs, want_type, 1)],
+            "target {target}"
+        );
+    }
+}
+
 // NPC::GetMaxSongSlots / GetMaxDiscSlots / GetMaxTotalSlots (npc.h): Spells:MaxSongSlotsNPC, MaxDiscSlotsNPC and
 // MaxTotalSlotsNPC; the buff slots of an NPC are the first MaxBuffSlotsNPC of its MaxTotalSlotsNPC.
 #[test]
@@ -908,6 +956,28 @@ fn level_regen_and_the_bonus_races() {
     assert_eq!(c.level_regen(bonus), 12, "a troll at 60: 4 * 3");
     c.pp.race = 1;
     assert_eq!(c.level_regen(bonus), 4);
+}
+
+/// `Mob::SendStatsWindow` sends the window with `Client::SendWindow(0, POPUPID_UPDATE_SHOWSTATSWINDOW, ...)`: the
+/// first button id (`PopupID`) is 0 and the second (`NegativeID`) is the stats refresh id the Update button answers
+/// with. Before, the two were swapped: the refresh id went out as `PopupID` and `NegativeID` was 0.
+#[test]
+fn the_stats_window_sends_the_refresh_id_as_the_second_button() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    s.rules.set("Character:UseNewStatsWindow", "true");
+    s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+    s.show_client_stats(c, c);
+    let outbox = &s.entity.clients[&c].outbox;
+    let (_, b) = outbox
+        .iter()
+        .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        .expect("the window");
+    let word = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    // OnLevelMessage_Struct: Buttons 4224, Duration 4228, PopupID 4232, NegativeID 4236
+    assert_eq!(word(4224), 1, "Buttons");
+    assert_eq!(word(4232), 0, "PopupID");
+    assert_eq!(word(4236), 1_000_000, "NegativeID");
 }
 
 // SendStatsWindow's faction part (the best item faction bonus per faction, the sign printed twice for a cut: a kept

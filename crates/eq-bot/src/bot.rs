@@ -60,6 +60,9 @@ pub struct Config {
     /// answer (upstream too: "failed zone auth check"). A real client needs seconds to get there; a bot
     /// on the same machine got there in 8 ms and lost that race (Acceptance run 47185153625, arm64).
     pub zone_connect_delay: Duration,
+    /// ask for the AA tables during the zone-in like the client does (OP_SendAAStats, OP_SendAATable, OP_UpdateAA);
+    /// off by default: only the AA scenarios want the hundreds of packets
+    pub request_aa: bool,
 }
 
 impl Config {
@@ -74,6 +77,7 @@ impl Config {
             speed: 28.0,
             capture: None,
             zone_connect_delay: Duration::from_millis(150),
+            request_aa: false,
         }
     }
 
@@ -581,9 +585,14 @@ impl Bot {
             wire::cast_spell(spell_id, target_id, slot),
         );
     }
-    /// Activate an AA from its hotkey (OP_AAAction, action 0): `rank_id` is the rank's id, as the hotkey carries it.
-    pub fn activate_aa(&self, rank_id: u32, target_id: u32) {
-        self.send_raw(ops::OP_AAAction, wire::aa_action(0, rank_id, target_id, 0));
+    /// Activate an alternate advancement ability (OP_AAAction, action 0; `rank_id` is the id of the rank
+    /// the client owns, `target_id` the spawn it is aimed at).
+    pub fn aa_activate(&self, rank_id: u32, target_id: u32) {
+        let mut b = 0u32.to_le_bytes().to_vec();
+        b.extend(rank_id.to_le_bytes());
+        b.extend(target_id.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        self.send_raw(ops::OP_AAAction, b);
     }
     /// Invite a player to group (OP_GroupInvite).
     pub fn group_invite(&self, target_name: &str) {
@@ -903,6 +912,11 @@ impl ZoneTask {
                 self.stage = Stage::WaitNewZone
             }
             ops::OP_NewZone if self.stage == Stage::WaitNewZone => {
+                if self.cfg.request_aa {
+                    for op in [ops::OP_SendAAStats, ops::OP_SendAATable, ops::OP_UpdateAA] {
+                        send(&self.zone, op, &[]);
+                    }
+                }
                 send(&self.zone, ops::OP_ReqClientSpawn, &[]);
                 self.stage = Stage::WaitObjects;
             }

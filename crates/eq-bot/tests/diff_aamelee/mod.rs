@@ -1,4 +1,4 @@
-//! The activated-AA differential scenarios: one per melee / hybrid class (`aa_warrior`, ...). A level 70 character of
+//! The activated-AA differential scenarios: kind `aamelee`, one run per melee / hybrid class (the class is the run's `want_class`). A level 70 character of
 //! the class owns every activatable AA of its class at the top rank (the last rank of an `aa_ability` whose rank
 //! has a spell and no rank effects), with a target NPC (`Dummy`) in front of it and a group member next to it.
 //! Each AA is activated by OP_AAAction (as the client's hotkey does, with the id of the top rank), the packets of
@@ -13,22 +13,6 @@ use eq_bot::diff;
 use eq_bot::net::Capture;
 use eq_bot::{Bot, CharSpec, Config};
 use mysql_async::prelude::Queryable;
-
-/// The class of a scenario kind (the class ids of `common/classes.h`).
-pub fn class_of(kind: &str) -> Option<u32> {
-    Some(match kind {
-        "aa_warrior" => 1,
-        "aa_paladin" => 3,
-        "aa_ranger" => 4,
-        "aa_shadowknight" => 5,
-        "aa_monk" => 7,
-        "aa_bard" => 8,
-        "aa_rogue" => 9,
-        "aa_beastlord" => 15,
-        "aa_berserker" => 16,
-        _ => return None,
-    })
-}
 
 /// One activatable AA at its top rank.
 #[derive(Clone, Debug)]
@@ -49,7 +33,7 @@ pub struct Row {
     pub effects: String,
 }
 
-static ROWS: Mutex<BTreeMap<String, Vec<Row>>> = Mutex::new(BTreeMap::new());
+static ROWS: Mutex<BTreeMap<u32, Vec<Row>>> = Mutex::new(BTreeMap::new());
 
 /// What one AA left on the wire on one stack: the zone packets of the activation and of the second activation.
 #[derive(Clone, Debug, Default)]
@@ -58,12 +42,12 @@ struct Window {
     second: Option<Vec<diff::Entry>>,
 }
 
-static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
+static WINDOWS: Mutex<BTreeMap<(u32, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
 
 /// The AAs of the class: top rank has a spell that exists and no rank effects (a passive is not activated), the
 /// ability is enabled and the class bit (`1 << (class - 1)`) is set. `Origin`-like spells that leave the zone are kept
 /// out (the bot would be gone for the rest of the list): they get a scenario of their own.
-pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str, class: u32) {
+pub async fn load_rows(c: &mut mysql_async::Conn, class: u32) {
     let q = format!(
         "WITH RECURSIVE ch AS (\
            SELECT a.id aid, a.name, a.classes, a.charges, a.first_rank_id, r.id rid, r.next_id, r.spell, r.recast_time, 1 n \
@@ -108,17 +92,25 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str, class: u32) {
             effects: t(r, 12),
         })
         .collect();
-    eprintln!("diff_cpp {kind}: {} AAs", v.len());
-    ROWS.lock().unwrap().insert(kind.to_string(), v);
+    eprintln!("diff_cpp aamelee: class {class}: {} AAs", v.len());
+    ROWS.lock().unwrap().insert(class, v);
 }
 
-fn rows_of(kind: &str) -> Vec<Row> {
-    ROWS.lock().unwrap().get(kind).cloned().unwrap_or_default()
+fn class() -> u32 {
+    super::AA_CLASS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn rows_of(class: u32) -> Vec<Row> {
+    ROWS.lock()
+        .unwrap()
+        .get(&class)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// The character: level 70, the class, full mana and endurance, every skill trained, every AA at its top rank.
-pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
-    let class = class_of(kind).unwrap();
+pub fn seed_sql(p: &str, name: &str) -> Vec<String> {
+    let class = class();
     let mut v = vec![format!(
         "UPDATE {p}character_data SET level = 70, class = {class}, mana = 9999, endurance = 9999, cur_hp = 99999 WHERE name = '{name}'"
     )];
@@ -128,7 +120,7 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
         ));
     }
-    for r in rows_of(kind).iter() {
+    for r in rows_of(class).iter() {
         v.push(format!(
             "INSERT INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) \
              SELECT id, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
@@ -209,13 +201,13 @@ const NOISE: &[&str] = &[
 /// The activation: walk to the NPC, group with the second bot, then each AA in turn.
 pub async fn step(
     bot: &mut Bot,
-    kind: &str,
     cap: &Capture,
     rust: bool,
     cfg_b: Config,
     spec: &CharSpec,
 ) -> Result<(), String> {
-    let rows = rows_of(kind);
+    let class = class();
+    let rows = rows_of(class);
     let (b, name_b) = super::second_bot(cfg_b, spec).await?;
     let name_a = bot.with_model(|m| m.me.name.clone());
     let mut ev_b = b.events();
@@ -234,7 +226,7 @@ pub async fn step(
         let s = &m.spawns[&npc].info;
         ((m.me.x, m.me.y, m.me.z), (s.x, s.y, s.z, s.heading))
     });
-    let rogue_like = kind == "aa_rogue";
+    let rogue_like = class == 9;
     // a rogue stands behind the NPC (heading 0 = +y, clockwise toward +x), 3 units off
     let spot = if rogue_like {
         let a = (npc_pos.3 * 360.0 / 512.0).to_radians();
@@ -253,7 +245,7 @@ pub async fn step(
             .await
         {
             eprintln!(
-                "diff_cpp {kind}: AA {i} {}: could not go to its spot: {e}",
+                "diff_cpp aamelee{class}: AA {i} {}: could not go to its spot: {e}",
                 r.name
             );
         }
@@ -262,13 +254,13 @@ pub async fn step(
         bot.target_id(t as u16);
         tokio::time::sleep(Duration::from_millis(300)).await;
         let start = cap.lock().unwrap().len();
-        bot.activate_aa(r.rank_id, t);
+        bot.aa_activate(r.rank_id, t);
         let wait = 3000 + u64::from(r.cast_time);
         tokio::time::sleep(Duration::from_millis(wait)).await;
         let mid = cap.lock().unwrap().len();
         let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc);
         let second = if r.recast >= 10 {
-            bot.activate_aa(r.rank_id, t);
+            bot.aa_activate(r.rank_id, t);
             tokio::time::sleep(Duration::from_millis(1200)).await;
             let end = cap.lock().unwrap().len();
             // a refused activation is a message; regen tics and fades inside a second are no part of it
@@ -283,10 +275,7 @@ pub async fn step(
         };
         windows.push(Window { first, second });
     }
-    WINDOWS
-        .lock()
-        .unwrap()
-        .insert((kind.to_string(), rust), windows);
+    WINDOWS.lock().unwrap().insert((class, rust), windows);
     tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
@@ -344,7 +333,7 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
 
 /// The packets of the ops that differ, both sides, as hex (the first 64 bytes): the reading aid of a FAIL line.
 fn detail(
-    kind: &str,
+    class: u32,
     r: &Row,
     which: &str,
     a: &[diff::Entry],
@@ -360,7 +349,7 @@ fn detail(
             if ops.contains(e.op.as_str()) {
                 let hex: String = e.body.iter().take(64).map(|x| format!("{x:02x}")).collect();
                 eprintln!(
-                    "AADETAIL {kind} {} {which} {side} {} {hex}",
+                    "AADETAIL aamelee{class} {} {which} {side} {} {hex}",
                     r.ability, e.op
                 );
             }
@@ -380,43 +369,45 @@ fn sketch(t: &[diff::Entry]) -> String {
         .join(" ")
 }
 
-/// AAs whose difference is understood: (kind, ability id, why). Anything else fails the test.
-const KNOWN: &[(&str, u32, &str)] = &[];
+/// AAs whose difference is understood: (class, ability id, why). Anything else fails the test.
+const KNOWN: &[(u32, u32, &str)] = &[];
 
 /// The per-AA table (`AARESULT` lines, one per AA) and the failure when any AA differs.
-pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) {
+pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) {
     assert!(
         cpp_err.is_none(),
-        "{kind}: C++ scenario failed: {cpp_err:?}"
+        "aamelee{class}: C++ scenario failed: {cpp_err:?}"
     );
     assert!(
         rust_err.is_none(),
-        "{kind}: Rust scenario failed: {rust_err:?}"
+        "aamelee{class}: Rust scenario failed: {rust_err:?}"
     );
-    let rows = rows_of(kind);
+    let rows = rows_of(class);
     let w = WINDOWS.lock().unwrap();
-    let cpp = w
-        .get(&(kind.to_string(), false))
-        .cloned()
-        .unwrap_or_default();
-    let rust = w
-        .get(&(kind.to_string(), true))
-        .cloned()
-        .unwrap_or_default();
-    assert_eq!(cpp.len(), rows.len(), "{kind}: the C++ run stopped early");
-    assert_eq!(rust.len(), rows.len(), "{kind}: the Rust run stopped early");
+    let cpp = w.get(&(class, false)).cloned().unwrap_or_default();
+    let rust = w.get(&(class, true)).cloned().unwrap_or_default();
+    assert_eq!(
+        cpp.len(),
+        rows.len(),
+        "aamelee {class}: the C++ run stopped early"
+    );
+    assert_eq!(
+        rust.len(),
+        rows.len(),
+        "aamelee {class}: the Rust run stopped early"
+    );
     let mut failed = vec![];
     for (i, r) in rows.iter().enumerate() {
         let mut d = compare(&cpp[i].first, &rust[i].first);
-        detail(kind, r, "first", &cpp[i].first, &rust[i].first, &d);
+        detail(class, r, "first", &cpp[i].first, &rust[i].first, &d);
         if let (Some(a), Some(b)) = (&cpp[i].second, &rust[i].second) {
             let d2 = compare(a, b);
-            detail(kind, r, "second", a, b, &d2);
+            detail(class, r, "second", a, b, &d2);
             d.extend(d2.into_iter().map(|x| format!("recast: {x}")));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
         eprintln!(
-            "AARESULT {kind} {} {:?} spell {} {:?} target {} recast {} fx [{}] {verdict} C++ [{}] second [{}] {}",
+            "AARESULT aamelee{class} {} {:?} spell {} {:?} target {} recast {} fx [{}] {verdict} C++ [{}] second [{}] {}",
             r.ability,
             r.name,
             r.spell,
@@ -431,14 +422,14 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
         if !d.is_empty()
             && !KNOWN
                 .iter()
-                .any(|(k, id, _)| *k == kind && *id == r.ability)
+                .any(|(k, id, _)| *k == class && *id == r.ability)
         {
             failed.push(format!("{} {:?}: {}", r.ability, r.name, d.join(" | ")));
         }
     }
     assert!(
         failed.is_empty(),
-        "{kind}: AAs that differ:\n{}",
+        "aamelee {class}: AAs that differ:\n{}",
         failed.join("\n")
     );
 }

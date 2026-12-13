@@ -1215,7 +1215,7 @@ impl Server {
 
     /// (Mob::TryTriggerOnCastFocusEffect)
     /// `TryTriggerOnCastFocusEffect`: the spells that the SE_TriggerOnCast foci of the caster's worn items, augments and
-    /// buffs (not AA ranks) fire after `spell` (a bard song fires none), with the buff slot that rolled it.
+    /// buffs and the client's AA ranks fire after `spell` (a bard song fires none), with the buff slot that rolled it.
     pub(crate) fn trigger_on_cast_spells(&mut self, caster: u16, spell: &SpellData) -> Vec<u16> {
         if crate::bard::is_bard_song(spell) {
             return vec![];
@@ -1269,6 +1269,50 @@ impl Server {
                 if let Some(slot) = slot {
                     self.numhit_matching(caster, slot);
                 }
+            }
+        }
+        // "Only use one of this focus per AA effect": every purchased rank of a client rolls `CalcAAFocus`; the proc
+        // names no focus spell (`TryTriggerOnCastProc(0, ...)`). A bot holds no AA state here.
+        let aa_ranks: Vec<(i32, Vec<FocusEff>)> = match (
+            self.entity.clients.get(&caster),
+            self.zone.as_ref().map(|z| z.aa.clone()),
+        ) {
+            (Some(c), Some(data)) => {
+                c.aa.ranks
+                    .iter()
+                    .filter_map(|(&id, &(points, _))| data.ability_and_rank(id, points as i32))
+                    .filter(|(_, r)| !r.effects.is_empty())
+                    .map(|(_, r)| {
+                        let effs = r
+                            .effects
+                            .iter()
+                            .map(|e| FocusEff {
+                                id: e.effect_id,
+                                base: e.base_value,
+                                limit: e.limit_value,
+                                max: -1,
+                            })
+                            .collect();
+                        (r.id, effs)
+                    })
+                    .collect()
+            }
+            _ => vec![],
+        };
+        for (rank, effs) in aa_ranks {
+            if !effs.iter().any(|e| e.id == 339) {
+                continue;
+            }
+            let Some(who) = self.focus_who(caster, spell) else {
+                continue;
+            };
+            let who = FocusWho {
+                timer: Some((caster, -rank)),
+                ..who
+            };
+            let proc = self.calc_focus(FocusKind::TriggerOnCast, &effs, spell, &who, false, true);
+            if proc > 0 && i32::from(spell.id) != proc {
+                out.push(proc as u16);
             }
         }
         out
@@ -3630,6 +3674,24 @@ mod tests {
         s.spells.insert_for_test(focus_of(601, 339, 0, 701));
         s.buffs_mut(client).unwrap().slots[0] = None;
         buff_at(&mut s, client, 1, 601, |_| {});
+        assert!(s.trigger_on_cast_spells(client, &nuke()).is_empty());
+    }
+
+    /// `Mob::TryTriggerOnCastFocusEffect` also walks the client's purchased AA ranks (`CalcAAFocus` per rank, then
+    /// `TryTriggerOnCastProc(0, ...)`): an AA rank with SE_TriggerOnCast (339) fires its limit spell after a cast.
+    /// Before, only worn items, augments and buffs were walked.
+    #[test]
+    fn an_aa_rank_with_trigger_on_cast_fires_its_spell() {
+        let (mut s, client, _) = world();
+        assert!(s.trigger_on_cast_spells(client, &nuke()).is_empty());
+        crate::aa_audit_tests::give(&mut s, client, &[(900, &[(1, 339, 100, 700)])]);
+        assert_eq!(s.trigger_on_cast_spells(client, &nuke()), vec![700]);
+        // never the spell that is the proc itself
+        let mut own = nuke();
+        own.id = 700;
+        assert!(s.trigger_on_cast_spells(client, &own).is_empty());
+        // a chance of 0 never rolls
+        crate::aa_audit_tests::give(&mut s, client, &[(901, &[(1, 339, 0, 701)])]);
         assert!(s.trigger_on_cast_spells(client, &nuke()).is_empty());
     }
 

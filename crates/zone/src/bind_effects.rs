@@ -447,6 +447,100 @@ mod tests {
         assert_eq!(flags, [0, 4]);
     }
 
+    /// SpellOnTarget (zone/spells.cpp:4681): "the complete sequence is 2 actions and 1 damage message": a spell that is
+    /// no lifetap, bind affinity or damage spell also sends an OP_Damage of the spell with no damage to the clients
+    /// near the target, unless their "PC spells" filter hides it. Before, the buffs, heals and utility spells
+    /// (and every AA among them) sent the two actions only.
+    #[tokio::test]
+    async fn a_landed_spell_that_does_no_damage_sends_the_spell_message_packet() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        land(&mut s, a, a, spell(2051, 1, 5)).await;
+        let msg: Vec<_> = s
+            .cl(b)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Damage)
+            .map(|(_, p)| (p[0..2].to_vec(), p[2..4].to_vec(), p[4], p[5..7].to_vec()))
+            .collect();
+        // target a, source a, type 231, spell 2051
+        assert_eq!(
+            msg,
+            [(
+                a.to_le_bytes().to_vec(),
+                a.to_le_bytes().to_vec(),
+                0xe7,
+                2051u16.to_le_bytes().to_vec()
+            )]
+        );
+        // a damage spell reports its damage itself
+        s.cl(b).unwrap().outbox.clear();
+        land(&mut s, a, a, spell(2052, 0, -5)).await;
+        assert!(
+            !s.cl(b).unwrap().outbox.iter().any(|(o, p)| *o == OP_Damage
+                && p[5..7] == 2052u16.to_le_bytes()
+                && p[7..11] == [0; 4]),
+            "no empty spell message for a damage spell"
+        );
+        // the filter
+        s.cl(b).unwrap().outbox.clear();
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_PC_SPELLS] = crate::live_opcodes::HIDE;
+        land(&mut s, a, a, spell(2053, 1, 5)).await;
+        assert_eq!(sent(&mut s, b, OP_Damage), 0);
+    }
+
+    /// SpellOnTarget (zone/spells.cpp:3957-4021): "Actual cast action - this causes the caster animation and the
+    /// particles around the target. we do this first, that way we get the particles even if the spell doesn't land":
+    /// a buff the target is too low a level for ("Your spell is too powerful for your intended target.") still
+    /// sends the action with effect_flag 0, and no second one. Before, the action went out only for a spell that got
+    /// past the level restriction.
+    #[tokio::test]
+    async fn a_buff_that_is_too_powerful_for_the_target_still_shows_the_cast_action() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        s.cl(a).unwrap().level = 70;
+        s.cl(b).unwrap().level = 1;
+        let mut sp = spell(2060, 1, 5);
+        sp.formula.target_type = 5;
+        sp.formula.good_effect = 1;
+        sp.formula.buff_duration_formula = 1;
+        sp.formula.buff_duration = 10;
+        sp.formula.classes = [70; 16];
+        land(&mut s, a, b, sp).await;
+        let flags: Vec<u8> = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Action)
+            .map(|(_, p)| p[30])
+            .collect();
+        assert_eq!(flags, [0]);
+        let hit = s.cl(b).unwrap().buffs.slots.iter().flatten().count();
+        assert_eq!(hit, 0, "the buff did not land");
+    }
+
+    /// SpellOnTarget, "check for AE_Undead" (zone/spells.cpp:4297): an undead area spell (target type 24) lands on
+    /// undead, summoned undead and vampires only. Before, it landed on whatever stood in the area (a human NPC, a
+    /// player), mesmerizing it and turning the zone's mobs on the caster.
+    #[tokio::test]
+    async fn an_undead_area_spell_lands_on_undead_only() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        let mut sp = spell(2061, 1, 5);
+        sp.formula.target_type = 24;
+        sp.formula.buff_duration_formula = 1;
+        sp.formula.buff_duration = 10;
+        for (body, lands) in [(1u8, false), (3, true), (8, true), (12, true)] {
+            s.cl(b).unwrap().mob.bodytype = body;
+            s.cl(b).unwrap().buffs.slots.clear();
+            land(&mut s, a, b, sp.clone()).await;
+            let got = s.cl(b).unwrap().buffs.slots.iter().flatten().count();
+            assert_eq!(got == 1, lands, "body type {body}");
+        }
+    }
+
     #[tokio::test]
     async fn bind_affinity_outside_a_city_needs_the_caster_to_be_the_target() {
         let (mut s, a, b) = fixture();

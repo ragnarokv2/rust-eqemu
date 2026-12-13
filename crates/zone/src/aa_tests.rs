@@ -510,11 +510,8 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
     assert!(timer_runs(&s, id, 5));
 }
 
-/// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem
-/// that holds the spell (`Client::FindMemmedSpellBySpellID`), -1 when it is in none. An AA's casting slot (0xFF) is not
-/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255.
-#[tokio::test]
-async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
+/// An instant AA of a self CurrentHP effect of `base` is activated: what its client was sent.
+async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
     use crate::Server;
     use crate::client::{ClientState, ConnState};
     use crate::spell_data::SpellData;
@@ -541,7 +538,7 @@ async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
     sp.formula.effect_id = [254; 12];
     sp.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
     sp.formula.formula[0] = 100;
-    sp.formula.base_value[0] = 5;
+    sp.formula.base_value[0] = base;
     sp.formula.target_type = 6;
     sp.formula.resist_type = 0;
     s.spells.insert_for_test(sp);
@@ -572,13 +569,51 @@ async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
     c.aa.ranks.insert(50, (1, 0));
     let id = s.entity.add_client(c);
     s.activate_aa(id, 500, 0).await;
-    let slots: Vec<i32> = s.entity.clients[&id]
-        .outbox
+    s.entity.clients[&id].outbox.to_vec()
+}
+
+/// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem
+/// that holds the spell (`Client::FindMemmedSpellBySpellID`), -1 when it is in none. An AA's casting slot (0xFF) is not
+/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255.
+#[tokio::test]
+async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
+    let slots: Vec<i32> = instant_aa_outbox(5)
+        .await
         .iter()
         .filter(|(op, _)| *op == OP_ManaChange)
         .map(|(_, p)| i32::from_le_bytes(p[16..20].try_into().unwrap()))
         .collect();
     assert_eq!(slots, vec![-1]);
+}
+
+/// `Mob::SpellOnTarget` ends a spell that is no damage spell (lifetap, bind affinity, AE nuke) with "1 damage message":
+/// an OP_Damage of 0 for the spell (type 0xe7) to the clients near the target, the caster's own included. A damage spell
+/// sends none (its hits are real). Before, no spell sent it.
+#[tokio::test]
+async fn a_spell_that_is_no_damage_spell_ends_with_a_zero_damage_packet() {
+    let hits = |out: &[(eq_rof2::EmuOp, Vec<u8>)]| -> Vec<(u16, u16, u8, u16, i32)> {
+        out.iter()
+            .filter(|(op, _)| *op == OP_Damage)
+            .map(|(_, p)| {
+                (
+                    u16::from_le_bytes([p[0], p[1]]),
+                    u16::from_le_bytes([p[2], p[3]]),
+                    p[4],
+                    u16::from_le_bytes([p[5], p[6]]),
+                    i32::from_le_bytes(p[7..11].try_into().unwrap()),
+                )
+            })
+            .collect()
+    };
+    let heal = hits(&instant_aa_outbox(5).await);
+    assert_eq!(heal.len(), 1);
+    assert_eq!((heal[0].2, heal[0].3, heal[0].4), (0xe7, 4100, 0));
+    assert_eq!(
+        heal[0].0, heal[0].1,
+        "a self spell: target and source are the caster"
+    );
+    // (the hit itself is an OP_Damage too, of 5)
+    assert!(hits(&instant_aa_outbox(-5).await).iter().all(|h| h.4 != 0));
 }
 
 /// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and

@@ -13,7 +13,7 @@ use eq_formulas::{
 use eq_rof2::{
     ops::*,
     pod,
-    structs::emu::{Action_Struct, Stun_Struct},
+    structs::emu::{Action_Struct, CombatDamage_Struct, Stun_Struct},
 };
 
 use crate::Server;
@@ -684,6 +684,41 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.queue_connected(OP_Action, packet.clone());
                 }
+            }
+            // "the complete sequence is 2 actions and 1 damage message": a spell that is no lifetap, bind affinity,
+            // AE nuke or damage spell tells everybody near the target (the target and the caster included, under the
+            // caster's spell filter) a hit of 0 with the action's type, spell, force and heading
+            let plain = {
+                let f = self.rules.f();
+                !f.is_lifetap_spell(entry.id, &entry.formula)
+                    && !(f.is_pure_nuke_spell(entry.id, &entry.formula) && entry.aoe_range > 0.0)
+                    && !f.is_damage_spell(entry.id, &entry.formula)
+            };
+            if plain {
+                let mut cd: CombatDamage_Struct = pod::zeroed();
+                cd.target = target;
+                cd.source = caster;
+                cd.r#type = 0xe7;
+                cd.spellid = entry.id;
+                cd.force = entry.push_back;
+                cd.hit_heading = from.pos[3];
+                cd.hit_pitch = entry.push_up;
+                let owner = self.pet_owner_of(caster).unwrap_or(caster);
+                let filter = if self.entity.clients.contains_key(&owner) {
+                    crate::filtered_msgs::F_PC_SPELLS
+                } else {
+                    crate::filtered_msgs::F_NPC_SPELLS
+                };
+                let range = self.rules.i("Range:SpellMessages") as f32;
+                self.queue_close_filtered(
+                    target,
+                    OP_Damage,
+                    pod::bytes(&cd),
+                    false,
+                    range,
+                    None,
+                    filter,
+                );
             }
         }
     }

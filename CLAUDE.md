@@ -18,6 +18,19 @@ there needs: the method forwarded in `crates/eq-plugin/src/chain_*.rs`, a row in
 raised (minor for a new method with a vanilla default, major otherwise) and `api.txt` rewritten with
 `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; `cargo test -p eq-plugin` fails without them.
 
+## Porting rules
+
+- The spec is upstream EQEmu/Server at 1d9cb5c, in `$EQEMU_UPSTREAM` (default `/home/user/eqemu/eqemu`),
+  read-only (a hook refuses edits there). Read the whole C++ function and its callers before porting;
+  the `cpp-analyst` subagent does that read. The workflow is the `port-fix` skill.
+- Public main matches upstream, quirks included. A fork's behaviour goes behind a hook in its own repo.
+  Guards against data loss, crashes and security holes stay even where the C++ lacks them.
+- Another entity is its `u16` id into `EntityList`; never hold a reference to it (`docs/adr/0001-entity-model.md`).
+  A choice that spans crates gets an ADR in `docs/adr/` (`0000-template.md`).
+- A branch is reviewed by the `parity-reviewer` subagent (and `unsafe-auditor` for unsafe, layout or
+  concurrency) before it lands, never by the session that wrote it; `REVIEW.md` says how hard to look.
+- A Stop hook blocks finishing while Rust changed and fmt or the ledger check fails.
+
 ## The ledger (`docs/ledger/`)
 
 `docs/ledger/` is generated from the source. The last CI command fails when it does not match what the

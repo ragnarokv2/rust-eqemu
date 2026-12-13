@@ -147,8 +147,10 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
     }
 }
 
-fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
+fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
     t.iter()
+        // the Dummy's own swings (0 damage, but a swing is a packet) when a taunt has it fight: a roll, not an AA effect
+        .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
         .filter(|e| e.link == "zone" && !(e.sent && e.op != "OP_AAAction"))
         .filter(|e| !NOISE.contains(&e.op.as_str()))
         .cloned()
@@ -226,12 +228,12 @@ pub async fn step(
         let wait = 3000 + u64::from(r.cast_time);
         tokio::time::sleep(Duration::from_millis(wait)).await;
         let mid = cap.lock().unwrap().len();
-        let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]));
+        let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc);
         let second = if r.recast >= 10 {
             bot.activate_aa(r.rank_id, t);
             tokio::time::sleep(Duration::from_millis(1200)).await;
             let end = cap.lock().unwrap().len();
-            Some(zone_rx(&diff::trace(&cap.lock().unwrap()[mid..end])))
+            Some(zone_rx(&diff::trace(&cap.lock().unwrap()[mid..end]), npc))
         } else {
             None
         };
@@ -282,6 +284,30 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     out
 }
 
+/// The packets of the ops that differ, both sides, as hex (the first 64 bytes): the reading aid of a FAIL line.
+fn detail(
+    kind: &str,
+    r: &Row,
+    which: &str,
+    a: &[diff::Entry],
+    b: &[diff::Entry],
+    diffs: &[String],
+) {
+    let ops: std::collections::BTreeSet<&str> =
+        diffs.iter().filter_map(|d| d.split(' ').nth(2)).collect();
+    for (side, t) in [("C++", a), ("Rust", b)] {
+        for e in t {
+            if ops.contains(e.op.as_str()) {
+                let hex: String = e.body.iter().take(64).map(|x| format!("{x:02x}")).collect();
+                eprintln!(
+                    "AADETAIL {kind} {} {which} {side} {} {hex}",
+                    r.ability, e.op
+                );
+            }
+        }
+    }
+}
+
 /// A one-line sketch of what the C++ window holds, for the report.
 fn sketch(t: &[diff::Entry]) -> String {
     let mut c: BTreeMap<&str, usize> = BTreeMap::new();
@@ -322,8 +348,11 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
     let mut failed = vec![];
     for (i, r) in rows.iter().enumerate() {
         let mut d = compare(&cpp[i].first, &rust[i].first);
+        detail(kind, r, "first", &cpp[i].first, &rust[i].first, &d);
         if let (Some(a), Some(b)) = (&cpp[i].second, &rust[i].second) {
-            d.extend(compare(a, b).into_iter().map(|x| format!("recast: {x}")));
+            let d2 = compare(a, b);
+            detail(kind, r, "second", a, b, &d2);
+            d.extend(d2.into_iter().map(|x| format!("recast: {x}")));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
         eprintln!(

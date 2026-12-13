@@ -2194,7 +2194,7 @@ impl Server {
     /// Spells:UseSpellImpliedTargeting (`Mob::CastSpell`): a client casting a beneficial spell at something that is no
     /// player (or player's pet), or a detrimental one at a player or pet, tries the target's target instead; the
     /// target's target must pass the target checks, else the cast fails (None).
-    fn implied_target(
+    pub(crate) fn implied_target(
         &mut self,
         caster: u16,
         requested: u16,

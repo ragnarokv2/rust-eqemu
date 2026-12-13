@@ -397,6 +397,17 @@ pub struct Subject {
     pub drakkin_heritage: u32,
 }
 
+/// `ZoneHooks::class_mask` as the zone keeps it (`Client::class_mask`, `Subject::class_mask`): a stock character's
+/// answer is its own class bit, which is "0: its one class". Only a mask with other classes is a multiclass one:
+/// it alone makes `rank_packet` tell the client every class may use a rank, as a fork's AA window wants.
+pub(crate) fn stored_class_mask(mask: u32, class: u8) -> u32 {
+    if Some(mask) == 1u32.checked_shl(u32::from(class)) {
+        0
+    } else {
+        mask
+    }
+}
+
 impl Subject {
     pub fn of(c: &Client) -> Subject {
         Subject {
@@ -814,7 +825,7 @@ impl Server {
         }
     }
 
-    /// `ApplyAABonuses` SE_GrantForage (372): an AA that grants Forage gives a client without the skill a point
+    /// `ApplyAABonuses` SpellEffect::ForageSkill (372): an AA that grants Forage gives a client without the skill a point
     /// of it (`SetSkill(SkillForage, 1)` when the raw skill is 0).
     pub(crate) async fn grant_forage_skill(&mut self, id: u16) {
         const SKILL_FORAGE: usize = 27;
@@ -863,6 +874,7 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.calc_bonuses(&self.combat_data, &self.rules);
                 }
+                self.grant_forage_skill(id).await;
                 if !ignore_cost && rank.cost != 0 {
                     self.notify_new_aa_title(id).await;
                 }
@@ -943,6 +955,7 @@ impl Server {
             }
         }
         c.calc_bonuses(&self.combat_data, &self.rules);
+        self.grant_forage_skill(id).await;
         for (rank, prev, next) in bought {
             self.quest_event_player(
                 crate::quest::Event::AaBuy,
@@ -1082,6 +1095,16 @@ impl Server {
                     c.message_string(SPELL_FAILURE, STAND_TO_CAST);
                 }
                 return;
+            }
+        }
+        // Spells:UseSpellImpliedTargeting: `CastSpell` of an AA's spell passes through a target that does not suit it
+        if !toggle
+            && self.rules.b("Spells:UseSpellImpliedTargeting")
+            && let Some(mob) = self.spell_mob_for(id, &entry)
+        {
+            match self.implied_target(id, target_id, &entry, &mob) {
+                Some(t) => target_id = t,
+                None => return,
             }
         }
         if toggle {
@@ -1628,7 +1651,10 @@ impl Server {
             rules: AaRules::from_rules(&self.rules),
             who: Subject {
                 class: pp.class_ as u8,
-                class_mask: self.hooks.class_mask(id, pp.class_ as u8),
+                class_mask: stored_class_mask(
+                    self.hooks.class_mask(id, pp.class_ as u8),
+                    pp.class_ as u8,
+                ),
                 level: pp.level as u8,
                 base_race: pp.race as u16,
                 deity: pp.deity,
@@ -1705,6 +1731,8 @@ impl Server {
             };
             // CalcBonuses: the new rank's bonuses reach the vitals
             c.calc_bonuses(&self.combat_data, &self.rules);
+            // CalcAABonuses: SpellEffect::ForageSkill grants the skill
+            self.grant_forage_skill(id).await;
             if rank.cost != 0 {
                 self.notify_new_aa_title(id).await;
             }

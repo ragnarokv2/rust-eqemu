@@ -958,6 +958,28 @@ fn level_regen_and_the_bonus_races() {
     assert_eq!(c.level_regen(bonus), 4);
 }
 
+/// `Mob::SendStatsWindow` sends the window with `Client::SendWindow(0, POPUPID_UPDATE_SHOWSTATSWINDOW, ...)`: the
+/// first button id (`PopupID`) is 0 and the second (`NegativeID`) is the stats refresh id the Update button answers
+/// with. Before, the two were swapped: the refresh id went out as `PopupID` and `NegativeID` was 0.
+#[test]
+fn the_stats_window_sends_the_refresh_id_as_the_second_button() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    s.rules.set("Character:UseNewStatsWindow", "true");
+    s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+    s.show_client_stats(c, c);
+    let outbox = &s.entity.clients[&c].outbox;
+    let (_, b) = outbox
+        .iter()
+        .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        .expect("the window");
+    let word = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    // OnLevelMessage_Struct: Buttons 4224, Duration 4228, PopupID 4232, NegativeID 4236
+    assert_eq!(word(4224), 1, "Buttons");
+    assert_eq!(word(4232), 0, "PopupID");
+    assert_eq!(word(4236), 1_000_000, "NegativeID");
+}
+
 // SendStatsWindow's faction part (the best item faction bonus per faction, the sign printed twice for a cut: a kept
 // C++ quirk) and the fly mode name.
 #[test]

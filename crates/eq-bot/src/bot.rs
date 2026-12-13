@@ -60,6 +60,9 @@ pub struct Config {
     /// answer (upstream too: "failed zone auth check"). A real client needs seconds to get there; a bot
     /// on the same machine got there in 8 ms and lost that race (Acceptance run 47185153625, arm64).
     pub zone_connect_delay: Duration,
+    /// ask for the AA tables during the zone-in like the client does (OP_SendAAStats, OP_SendAATable, OP_UpdateAA);
+    /// off by default: only the AA scenarios want the hundreds of packets
+    pub request_aa: bool,
 }
 
 impl Config {
@@ -74,6 +77,7 @@ impl Config {
             speed: 28.0,
             capture: None,
             zone_connect_delay: Duration::from_millis(150),
+            request_aa: false,
         }
     }
 
@@ -899,6 +903,11 @@ impl ZoneTask {
                 self.stage = Stage::WaitNewZone
             }
             ops::OP_NewZone if self.stage == Stage::WaitNewZone => {
+                if self.cfg.request_aa {
+                    for op in [ops::OP_SendAAStats, ops::OP_SendAATable, ops::OP_UpdateAA] {
+                        send(&self.zone, op, &[]);
+                    }
+                }
                 send(&self.zone, ops::OP_ReqClientSpawn, &[]);
                 self.stage = Stage::WaitObjects;
             }

@@ -247,6 +247,10 @@ jobs:
         with:
           path: .acceptance/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: More database connections for one process that runs every scenario
+        # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
+        # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
+        run: mysql -h127.0.0.1 -uroot -e "SET GLOBAL max_connections = 3000"
       - name: Differential scenarios, C++ vs Rust
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin

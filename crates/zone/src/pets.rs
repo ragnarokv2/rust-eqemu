@@ -1372,7 +1372,6 @@ impl Server {
                 return None;
             }
         }
-        self.send_pet_buffs(id);
         Some(id)
     }
 

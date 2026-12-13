@@ -687,7 +687,7 @@ impl Server {
             }
             None => m,
         };
-        Box::pin(self.spell_effect(
+        let applied = Box::pin(self.spell_effect(
             caster,
             target,
             m,
@@ -699,6 +699,20 @@ impl Server {
             true,
         ))
         .await;
+        // SpellOnTarget: "could not apply its effects ... most likely a buff that can't stack": an AA cast says so
+        // (SPELL_NO_HOLD) and nothing more of the landing happens: no recourse, no success action
+        if !applied {
+            if self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.casting.finishing_aa != 0)
+                && let Some(c) = self.cl(caster)
+            {
+                c.message_string(289, 263);
+            }
+            return;
+        }
         self.bot_spell_effect_group_hp(target);
         // SpellOnTarget, after CastSpellOnLand: the caster casts the spell's recourse on itself (no mana, resist
         // adjust from the recourse spell: spell_finished's default)
@@ -741,10 +755,13 @@ impl Server {
             // "the complete sequence is 2 actions and 1 damage message": an OP_Damage of the spell with no damage
             // goes to everybody near the target (and the target), under the spell filter of the caster's owner, for
             // a spell that is no lifetap, bind affinity or damage spell (those report their own damage)
-            let f = self.rules.f();
-            if !f.is_lifetap_spell(entry.id, &entry.formula)
-                && !f.is_damage_spell(entry.id, &entry.formula)
-            {
+            let plain = {
+                let f = self.rules.f();
+                !f.is_lifetap_spell(entry.id, &entry.formula)
+                    && !(f.is_pure_nuke_spell(entry.id, &entry.formula) && entry.aoe_range > 0.0)
+                    && !f.is_damage_spell(entry.id, &entry.formula)
+            };
+            if plain {
                 let owner = self.pet_owner_of(caster).unwrap_or(caster);
                 let filter = if self.entity.clients.contains_key(&owner) {
                     crate::filtered_msgs::F_PC_SPELLS
@@ -791,7 +808,7 @@ impl Server {
         imod: u32,
         reflect_effectiveness: i32,
         on_target: bool,
-    ) {
+    ) -> bool {
         let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
@@ -836,8 +853,9 @@ impl Server {
                 caster,
             };
             self.init_buff_runes(&mut buff, entry, defender, caster);
+            // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let Some(slot) = self.add_spell_buff(target, entry, buff) else {
-                return;
+                return false;
             };
             buff_slot = slot as i32;
             self.start_virus(target, slot, entry);
@@ -929,7 +947,7 @@ impl Server {
             );
             if self.quest_event_spell(event, target, entry.id, &data) != 0 {
                 self.recalculate_buffs(target);
-                return;
+                return true;
             }
         }
         let summoned = Box::pin(self.land_effects(
@@ -947,6 +965,7 @@ impl Server {
         .await;
         Box::pin(self.finish_summoned_item(target, summoned)).await;
         Box::pin(self.cast_spell_on_land(target, caster, entry)).await;
+        true
     }
 
     /// The effect loop of `Mob::SpellEffect` for one landing, apart from `land_spell_full`: every temporary of
@@ -1975,12 +1994,11 @@ impl Server {
             .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
             .max
             .max(0);
+        // the client's SetMana: the packets of CheckManaEndUpdate (mana, endurance, and the OP_ManaChange that names the spell
+        // being cast) follow at once
         let c = self.entity.clients.get_mut(&id).unwrap();
         let previous = c.mana;
-        c.mana = previous.saturating_add(delta).clamp(0, max.max(previous));
-        if c.mana != previous {
-            self.send_spell_mana(id, 0, -1, true);
-        }
+        c.set_mana(previous.saturating_add(delta).clamp(0, max.max(previous)));
     }
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
@@ -2374,13 +2392,11 @@ impl Server {
                     .zone
                     .as_ref()
                     .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
-                if matches!(entry.formula.buff_duration_formula, 50 | 51)
+                let skip = matches!(entry.formula.buff_duration_formula, 50 | 51)
                     || buff.row.ticsremaining == crate::quest_act::PERMANENT_BUFF_DURATION
-                    || (suspended && entry.suspendable)
-                {
-                    continue;
-                }
-                if let Some(buffs) = self.buffs_mut(id)
+                    || (suspended && entry.suspendable);
+                if !skip
+                    && let Some(buffs) = self.buffs_mut(id)
                     && let Some(b) = buffs.slots.get_mut(slot).and_then(Option::as_mut)
                 {
                     b.row.ticsremaining -= 1;
@@ -2389,6 +2405,16 @@ impl Server {
                     if expired {
                         self.fade_spell_buff(id, slot);
                     }
+                }
+                // BuffProcess: a client is told the duration of a buff whose duration it cannot work out
+                // (`UpdateClient`, set by AddBuff): `SendBuffDurationPacket`
+                let pending = self.entity.clients.get_mut(&id).and_then(|c| {
+                    let at = c.buffs.update_client.iter().position(|&s| s == slot)?;
+                    c.buffs.update_client.swap_remove(at);
+                    c.buffs.slots.get(slot).cloned().flatten()
+                });
+                if let Some(b) = pending {
+                    self.queue_buff_packet(id, slot, &b, false);
                 }
             }
             if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {
@@ -2580,6 +2606,140 @@ pub(crate) mod tests {
         spell
     }
 
+    /// `Client::SetMana` (a mana effect: SE_CurrentMana, a mana tap) ends in `CheckManaEndUpdate`: OP_ManaUpdate,
+    /// OP_EnduranceUpdate and an OP_ManaChange (keepcasting 1) whose spell is `casting_spell_id`. Before, the effect sent
+    /// an OP_ManaChange of spell 0 and nothing else.
+    #[tokio::test]
+    async fn a_mana_effect_reports_the_mana_as_check_mana_end_update_does() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.max_mana = 100;
+        c.mana = 10;
+        c.casting.finishing_spell = 777;
+        c.outbox.clear();
+        s.change_spell_mana(caster, 20);
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.mana, 30);
+        let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
+        assert!(
+            ops.contains(&OP_ManaUpdate) && ops.contains(&OP_EnduranceUpdate),
+            "{ops:?}"
+        );
+        let (_, p) = c.outbox.iter().find(|(o, _)| *o == OP_ManaChange).unwrap();
+        assert_eq!(u32::from_le_bytes(p[8..12].try_into().unwrap()), 777);
+    }
+
+    /// `Mob::SpellOnTarget`: when `SpellEffect` returns false (a buff that cannot stack) the landing stops: an AA cast
+    /// tells the caster "Your spell did not take hold." (SPELL_NO_HOLD, 263) and no second action or zero damage packet
+    /// goes out. Before, the zone sent both as if the spell had landed, and no message.
+    #[tokio::test]
+    async fn a_buff_that_does_not_stack_stops_the_landing_and_an_aa_cast_says_so() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let strong = spell(990, 1, 100, 100, false);
+        let weak = spell(991, 1, 5, 15, false);
+        for sp in [&strong, &weak] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        s.add_spell_buff(
+            caster,
+            &strong,
+            Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 990,
+                    ticsremaining: 100,
+                    caster_level: 10,
+                    ..Default::default()
+                },
+                caster,
+            },
+        )
+        .unwrap();
+        let m = s.spell_mob(caster).unwrap();
+        for (aa, says) in [(0, false), (7, true)] {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.casting.finishing_aa = aa;
+            c.outbox.clear();
+            s.land_spell(caster, caster, &m, &weak).await;
+            let out = &s.entity.clients[&caster].outbox;
+            let told = out
+                .iter()
+                .any(|(op, p)| *op == OP_SimpleMessage && p[..4] == 263u32.to_le_bytes());
+            assert_eq!(told, says, "aa {aa}");
+            assert!(
+                !out.iter().any(|(op, _)| *op == OP_Damage),
+                "no zero damage packet"
+            );
+        }
+    }
+
+    /// `Mob::AddBuff` sets `UpdateClient` on a buff with hit numbers (or a lengthened duration); the next `BuffProcess`
+    /// sends the client the buff's duration (`Client::SendBuffDurationPacket`, an OP_Buff of effect_type 2, not a fade)
+    /// and clears the flag. Before, a RoF2 client was never sent one.
+    #[tokio::test]
+    async fn a_buff_with_hit_numbers_is_sent_its_duration_at_the_next_buff_pass() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = spell(995, 1, 5, 100, false);
+        sp.numhits = 10;
+        s.spells.insert_for_test(sp.clone());
+        let c = &mut s.entity.clients.get_mut(&caster).unwrap();
+        c.outbox.clear();
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &m, &sp).await;
+        let duration = |s: &crate::Server| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(op, p)| {
+                    *op == OP_Buff
+                        && pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p).is_ok_and(
+                            |b| {
+                                // SendBuffDurationPacket carries the hits left
+                                b.bufffade == 0 && b.buff.spellid == 995 && b.buff.num_hits == 10
+                            },
+                        )
+                })
+                .count()
+        };
+        assert_eq!(duration(&s), 0, "not at once");
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert_eq!(duration(&s), 1);
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        assert_eq!(duration(&s), 1, "once");
+    }
+
+    /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by
+    /// sending the caster's own buff of it again (`Client::SendBuffNumHitPacket`, a one entry OP_BuffCreate): the hit
+    /// count shows in the buff window. Before, only a hit that used one up sent it.
+    #[tokio::test]
+    async fn a_spell_with_hit_numbers_resends_the_casters_buff_with_its_hits() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = spell(995, 1, 5, 100, false);
+        sp.formula.target_type = 6;
+        sp.numhits = 10;
+        sp.numhits_type = 6;
+        sp.formula.effect_id[1] = 162;
+        sp.formula.base_value[1] = 100;
+        sp.formula.max_value[1] = 100;
+        sp.formula.effect_id[2] = 373;
+        let sp = std::sync::Arc::new(sp);
+        s.spells.insert_for_test((*sp).clone());
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.spell_finished(caster, caster, &sp).await;
+        let single: Vec<_> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, p)| {
+                // BuffIcon_Struct: all_buffs 0 is the packet of one buff
+                *op == OP_BuffCreate
+                    && pod::read::<eq_rof2::structs::emu::BuffIcon_Struct>(p)
+                        .is_ok_and(|h| h.all_buffs == 0 && h.count == 1)
+            })
+            .collect();
+        assert_eq!(single.len(), 1);
+    }
+
     /// SpellFinished -> SpellOnTarget(.., use_resist_adjust = true, resist_difficulty): a single target spell between
     /// two players is resisted with its resist_difficulty, not pvp_resist_base. Before, a player's nuke on a player
     /// used pvp_resist_base (here: always resisted).
@@ -2627,6 +2787,8 @@ pub(crate) mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.current_hp = 20;
         c.mana = 50;
+        // Client::SetMana holds the mana to the maximum
+        c.max_mana = 1000;
         let caster = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(
             Arc::new(NpcType {

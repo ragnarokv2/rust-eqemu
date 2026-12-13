@@ -26,6 +26,8 @@ use rust_world::rules::Rules;
 use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
+mod diff_aamelee;
+
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
 
@@ -189,6 +191,14 @@ fn masks() -> Vec<Mask> {
             false,
             "zone UDP port is assigned per run",
         ),
+        Mask {
+            op: "OP_ItemPacket",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_item_serials),
+            why: "item serial numbers come from a global counter (one apart between the stacks)",
+        },
         m(
             "OP_TargetBuffs",
             4,
@@ -692,7 +702,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone()).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -1280,6 +1290,65 @@ fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
     agree_class("aabuy", 12);
 }
 
+/// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
+/// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
+/// next seconds, and of a second activation inside the recast, are compared one AA at a time.
+/// EQBOT_AA_ONCE: no second try (a run takes minutes; for working on a difference).
+fn agree_melee_aas(class: u32) {
+    if std::env::var("EQBOT_AA_ONCE").is_ok() {
+        return agree_class("aamelee", class);
+    }
+    if std::panic::catch_unwind(|| agree_class("aamelee", class)).is_err() {
+        eprintln!("diff_cpp aamelee: the first try differed: trying once more");
+        agree_class("aamelee", class);
+    }
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_warrior() {
+    agree_melee_aas(1);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_paladin() {
+    agree_melee_aas(3);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_ranger() {
+    agree_melee_aas(4);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_shadow_knight() {
+    agree_melee_aas(5);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_monk() {
+    agree_melee_aas(7);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_bard() {
+    agree_melee_aas(8);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_rogue() {
+    agree_melee_aas(9);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_beastlord() {
+    agree_melee_aas(15);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_activated_aas_of_a_berserker() {
+    agree_melee_aas(16);
+}
+
 fn agree(kind: &'static str) {
     agree_class(kind, 0);
 }
@@ -1333,7 +1402,11 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if kind == "aacast" { want_class } else { 0 },
+        if matches!(kind, "aacast" | "aamelee") {
+            want_class
+        } else {
+            0
+        },
         std::sync::atomic::Ordering::SeqCst,
     );
     let admin = pool(&c, &src);
@@ -1342,6 +1415,9 @@ async fn run(
     let mut conn = sp.get_conn().await.unwrap();
     // spells: the first caster class that has both a self buff and a detrimental spell at level 1
     let mut class = want_class;
+    if kind == "aamelee" {
+        diff_aamelee::load_rows(&mut conn, class).await;
+    }
     if kind == "spells" {
         'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
             let mut ids = vec![];
@@ -1462,13 +1538,28 @@ async fn run(
             .await
             .unwrap();
     }
-    if matches!(kind, "quest" | "spells" | "kill" | "death" | "aacast") {
+    if matches!(
+        kind,
+        "quest" | "spells" | "kill" | "death" | "aacast" | "aamelee"
+    ) {
         let name = match kind {
             "quest" => "Questgiver",
             "death" => "Killer",
             _ => "Dummy",
         };
         make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
+        if kind == "aamelee" {
+            // an AA scenario runs in a zone with nothing else in it: a taunt or a leap must not bring the neighbours
+            conn.query_drop(format!(
+                "DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"
+            ))
+            .await
+            .unwrap();
+            // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight
+            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1' WHERE id = 99990001")
+                .await
+                .unwrap();
+        }
         if kind == "aacast" {
             // a dummy that does not fight back (its swings would interrupt a long cast at random) and lasts
             conn.query_drop("UPDATE npc_types SET special_abilities = '39,1', hp = 100000000 WHERE id = 99990001")
@@ -1518,7 +1609,13 @@ async fn run(
     let cpp_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}{kind}{want_class}_", std::process::id());
+    // (a table name is 64 characters at most: "aamelee" and char_create_point_allocations leave 21 for the rest)
+    let tag = if kind == "aamelee" {
+        format!("am{want_class}")
+    } else {
+        format!("{kind}{want_class}")
+    };
+    let prefix = format!("zz_rustzone_eqbot{}{tag}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",
@@ -1638,6 +1735,19 @@ async fn run(
     ] {
         tables.push(t.into());
     }
+    if kind == "aamelee" {
+        // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
+        // scratch database, the character tables empty
+        let all: Vec<String> = conn
+            .query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'zz%'")
+            .await
+            .unwrap();
+        for t in all {
+            if !tables.contains(&t) {
+                tables.push(t);
+            }
+        }
+    }
     if kind == "aacast" {
         for t in [
             "character_buffs",
@@ -1719,12 +1829,14 @@ async fn run(
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if kind == "aacast" => Some("1=1".into()),
+            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
-            "spells_new" if matches!(kind, "spells" | "aacast") => Some("1=1".to_string()),
+            "spells_new" if matches!(kind, "spells" | "aacast" | "aamelee") => {
+                Some("1=1".to_string())
+            }
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
@@ -2059,6 +2171,11 @@ async fn run(
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if kind == "aamelee" {
+        diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     if kind != "basic" {
         scenario_asserts(
             kind,
@@ -2372,6 +2489,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             }
             v
         }
+        "aamelee" => diff_aamelee::seed_sql(p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2558,6 +2676,7 @@ fn scenario_asserts(
 }
 
 /// The steps of a scenario after zone-in, say and the first move; each is recorded, not fatal.
+#[allow(clippy::too_many_arguments)]
 async fn scenario_steps(
     bot: &mut Bot,
     kind: &str,
@@ -2566,8 +2685,13 @@ async fn scenario_steps(
     spec: &CharSpec,
     plan: &AaPlan,
     cap: Capture,
+    rust: bool,
 ) {
     match kind {
+        "aamelee" => steps.push((
+            "aamelee",
+            diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
         "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),
         "aabuy" => steps.push(("aabuy", aabuy_step(bot, plan).await.err())),

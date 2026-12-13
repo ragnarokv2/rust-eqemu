@@ -1873,8 +1873,15 @@ impl Server {
         let is_bot = n.bot.is_some();
         // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
         if !n.combat.timers.primary.enabled() {
-            n.combat.timers.primary.start(delay);
-            n.combat.timers.primary.trigger();
+            if is_bot {
+                n.combat.timers.primary.start(delay);
+                n.combat.timers.primary.trigger();
+            } else {
+                // NPC::SetAttackTimer (attack.cpp:6727): `SetAtTrigger(speed, true, true)` leaves the clock of
+                // `attack_timer(2000)` (mob.cpp:105) running from the NPC's making, so a freshly made NPC swings
+                // `delay` after it appeared, an older one at once
+                n.combat.timers.primary.set_trigger(delay, true, true);
+            }
         } else if is_bot {
             n.combat.timers.primary.set_attack_delay(delay);
         }
@@ -3776,6 +3783,60 @@ mod tests {
         s.rules.set("Combat:EnableFearPathing", "false");
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// NPC::SetAttackTimer (attack.cpp:6727) sets the timer of `attack_timer(2000)` (mob.cpp:105) with
+    /// `SetAtTrigger(speed, true, true)` (timer.cpp:147), which does not restart the clock: an NPC that has just
+    /// appeared swings once its delay has run since its making (a swing that shows in the timer's restart), an older
+    /// one at its first tick.
+    #[tokio::test]
+    async fn a_new_npcs_first_swing_waits_for_its_delay() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.0, 6.0, 3.0, 0.0];
+        c.current_hp = 50_000;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            runspeed: 1.25,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(id);
+        // 100 ms after its making: the delay (at least the 400 ms of Combat:MinHastedDelay) has not run
+        crate::timer::set_for_test(1100);
+        s.npc_melee_tick(npc).await;
+        let t = &s.entity.npcs[&npc].combat.timers.primary;
+        let delay = t.at_trigger();
+        assert!(t.enabled() && delay >= 400);
+        assert_eq!(
+            t.remaining(),
+            delay - 100,
+            "no swing yet: the clock was not restarted"
+        );
+        // once the delay has run since its making it swings and the clock restarts
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.npc_melee_tick(npc).await;
+        assert_eq!(s.entity.npcs[&npc].combat.timers.primary.remaining(), delay);
     }
 
     /// `Mob::CheckWillAggro`: an underwater-only NPC does not aggro a client out of the water; in the water it does.

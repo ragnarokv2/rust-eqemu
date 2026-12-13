@@ -2030,7 +2030,7 @@ impl Server {
         appearance: &mut Vec<(u16, u8)>,
     ) {
         let Some(p) = n.pet.as_ref() else { return };
-        if p.stop || n.buffs.rooted || !n.ai_movement_timer.check() {
+        if p.stop || n.is_rooted() || !n.ai_movement_timer.check() {
             return;
         }
         match p.order {

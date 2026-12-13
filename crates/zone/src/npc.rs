@@ -556,6 +556,7 @@ impl Npc {
                 size,
                 runspeed,
                 walkspeed,
+                perma_rooted: runspeed <= 0.0,
                 current_hp: t.max_hp,
                 combat_record: Default::default(),
                 max_hp: t.max_hp,

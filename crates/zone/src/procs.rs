@@ -1519,7 +1519,7 @@ mod tests {
             c.combat.auto_attack = true;
         }
         s.refresh_client_attack_timers(client);
-        let delay = s.entity.clients[&client].combat.timers.primary.duration();
+        let delay = s.entity.clients[&client].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(10_000 + delay + 1);
         s.client_melee_tick(client).await;
         assert!(

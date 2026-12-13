@@ -198,6 +198,10 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
 - Not done: bind / death / respawn, skill-ups (only the casting skills of the spells scenario are looked at).
 
+## Combat statistics
+
+`DIFF_COMBAT.md`: the opt-in `EQBOT_COMBAT=1` scenarios that compare the numbers of melee, NPC spells, hate and kills between the two stacks over many rounds (two-proportion, chi-square and Welch tests at p < 0.001), with their counts, power and what they found.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

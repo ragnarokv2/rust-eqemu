@@ -1403,7 +1403,7 @@ impl Server {
         });
         if let Some(m) = self.entity.mob_ref(target) {
             d.moving = m.moving;
-            d.rooted = m.buffs.rooted;
+            d.rooted = m.is_rooted();
         }
         a.chaotic_stab = self.chaotic_stab;
         a.backstab_haste_correction = self.rules.b("Combat:RogueBackstabHasteCorrection");

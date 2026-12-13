@@ -1493,7 +1493,7 @@ impl Server {
                         n.follow_can_run = true;
                         continue;
                     };
-                    if n.buffs.rooted || !n.ai_movement_timer.check() {
+                    if n.is_rooted() || !n.ai_movement_timer.check() {
                         continue;
                     }
                     let d = {

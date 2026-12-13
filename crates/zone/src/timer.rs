@@ -61,6 +61,12 @@ impl Timer {
         }
     }
 
+    /// The timer disabled, its clock and time as they were made.
+    pub fn off(mut self) -> Timer {
+        self.enabled = false;
+        self
+    }
+
     /// Check(true)
     pub fn check(&mut self) -> bool {
         self.check_reset(true)
@@ -123,6 +129,20 @@ impl Timer {
         }
     }
 
+    /// `Timer::SetAtTrigger(trigger, iEnableIfDisabled, ChangeTimerTime)` (timer.cpp:147): the interval of the rounds
+    /// after the next one; a disabled timer is enabled when asked to, without restarting its clock (a timer that is
+    /// switched on has run since it was started, so it is due at once when its time is up); the time of the current
+    /// round changes only when asked to.
+    pub fn set_trigger(&mut self, trigger: u32, enable_if_disabled: bool, change_timer_time: bool) {
+        self.set_at_trigger = trigger;
+        if !self.enabled && enable_if_disabled {
+            self.enabled = true;
+        }
+        if change_timer_time {
+            self.timer_time = trigger;
+        }
+    }
+
     /// Set the interval for the next round and initialize a disabled attack timer.
     pub(crate) fn set_attack_delay(&mut self, ms: u32) {
         if self.enabled {
@@ -130,6 +150,12 @@ impl Timer {
         } else {
             self.start(ms);
         }
+    }
+
+    /// The interval set for the rounds after the next one (what `SetAtTrigger` was given); a test's "the delay"
+    #[cfg(test)]
+    pub(crate) fn at_trigger(&self) -> u32 {
+        self.set_at_trigger
     }
 
     pub fn duration(&self) -> u32 {

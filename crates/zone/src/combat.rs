@@ -39,8 +39,13 @@ pub struct AttackTimers {
 impl Default for AttackTimers {
     fn default() -> Self {
         Self {
-            primary: Timer::disabled(),
-            secondary: Timer::disabled(),
+            // `attack_timer(2000)` and `attack_dw_timer(2000)` of Mob::Mob (mob.cpp:105): the clock runs from the mob's
+            // making. Off here (the NPC code reads `enabled()` as "the fight began"); switching a timer on does not
+            // restart it. Shortcut: C++ has the off hand timer on from the start, so a client that dual wields and
+            // swings within its first 2 s in the zone gets its off hand delay at once (benign); the NPC path
+            // (`start()` + `trigger()` at the first fight, haste not re-applied) is left as it was
+            primary: Timer::new(2000).off(),
+            secondary: Timer::new(2000).off(),
             animation: Timer::new(100),
         }
     }
@@ -1321,12 +1326,18 @@ impl Server {
         let secondary = speed(SLOT_SECONDARY);
         let dual = can_dual_wield(c, &self.combat_data);
         c.combat.same_delay_wield = u8::from(dual && primary == secondary);
-        c.combat.timers.primary.set_attack_delay(primary.max(min));
+        // Client::SetAttackTimer (attack.cpp:6625): the primary timer is switched on first (4000), so its own pass
+        // never re-initialises it; the clock is not restarted, so the first swing after /autoattack comes at once when
+        // the timer's time is up (it is, since it was made in the zone: 2000 ms, then the delay of the last swing)
+        c.combat.timers.primary.set_trigger(4000, true, false);
+        c.combat
+            .timers
+            .primary
+            .set_trigger(primary.max(min), false, false);
         if dual {
-            c.combat
-                .timers
-                .secondary
-                .set_attack_delay(secondary.max(min));
+            let t = &mut c.combat.timers.secondary;
+            let reinit = !t.enabled();
+            t.set_trigger(secondary.max(min), reinit, reinit);
         } else {
             c.combat.timers.secondary.disable();
         }
@@ -1808,7 +1819,7 @@ impl Server {
         // rooted one, or a blind one with its enemy in reach, fights where it stands
         if self.rules.b("Combat:EnableFearPathing")
             && n.ai.currently_fleeing
-            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && reach))
+            && !(n.is_rooted() || (n.mob.buffs.stats.more.is_blind && reach))
         {
             return;
         }
@@ -2722,7 +2733,7 @@ impl Server {
         heading: f32,
     ) -> f32 {
         let target_client = self.entity.clients.contains_key(&target);
-        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.buffs.rooted);
+        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.is_rooted());
         if !self.rules.b("Combat:MeleePush")
             || hit.damage_done <= 0
             || rooted
@@ -3012,7 +3023,7 @@ impl Server {
                     engaged: !n.combat.hate.is_empty(),
                     proximity_aggro: special[PROXIMITY_AGGRO] != 0,
                     undead: n.bodytype == 3,
-                    frustrated: n.buffs.rooted
+                    frustrated: n.is_rooted()
                         && target_in_reach.is_none_or(|t| !in_range(a, t, hitbox, true)),
                     in_combat_range: in_range(a, b, hitbox, true),
                     npc_level: n.level,
@@ -3066,7 +3077,7 @@ impl Server {
             // `Mob::AI_Process`: a rooted NPC (without `SpecialAbility::IgnoreRootAggroRules`) or a blind one
             // fights the closest entity of its hate list (`HateList::GetClosestEntOnHateList`: the distance
             // without z; of two at the same distance the later entry), whatever the hate
-            if (n.buffs.rooted && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
+            if (n.is_rooted() && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
                 || n.mob.buffs.stats.more.is_blind
             {
                 let mut closest: Option<(u16, f32)> = None;
@@ -3742,6 +3753,8 @@ mod tests {
             level: 1,
             max_hp: 1000,
             current_hp: 1000,
+            // a mobile NPC: a run speed of 0 roots it for good and it fights where it stands
+            runspeed: 1.25,
             ..Default::default()
         };
         let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
@@ -3852,7 +3865,7 @@ mod tests {
         c.combat.auto_attack = true;
         c.buffs.divine_aura = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(1000 + delay + 1);
         s.client_melee_tick(id).await;
         let out = &s.entity.clients[&id].outbox;
@@ -3867,6 +3880,50 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = false;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Client::Handle_OP_AutoAttack` + `Client::SetAttackTimer` (client_packet.cpp:3537, attack.cpp:6625): `Timer::SetAtTrigger`
+    /// switches the attack timer on without restarting it, so the first swing comes at once when /autoattack is turned
+    /// on in a zone the client has been in for more than the 2000 ms the timer was made with (a monk with a fist delay of
+    /// 3.5 s swings at once, not 3.5 s later), and turning it off and on again does not hurry the next swing: the
+    /// time left of the last one stays. Found by the combat statistics (the first swing of a fight: C++ 0.05 s,
+    /// Rust one full delay).
+    #[tokio::test]
+    async fn the_first_swing_after_auto_attack_comes_at_once() {
+        use crate::client::{ClientState, ConnState};
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 7;
+        c.level = 20;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        // ten seconds in the zone
+        crate::timer::set_for_test(11_000);
+        s.handle_auto_attack(id, &[1, 0, 0, 0]);
+        let t = &s.entity.clients[&id].combat.timers.primary;
+        assert!(t.enabled());
+        assert_eq!(t.remaining(), 0, "due at once");
+        // the swing: the next one is a delay away (a monk's fists, 3.5 s at level 20)
+        let t = &mut s.entity.clients.get_mut(&id).unwrap().combat.timers.primary;
+        assert!(t.check());
+        assert!(t.remaining() > 3000, "{}", t.remaining());
+        // off and on again 100 ms later: the rest of the delay, not a new one and not none
+        crate::timer::set_for_test(11_100);
+        s.handle_auto_attack(id, &[0, 0, 0, 0]);
+        assert!(!s.entity.clients[&id].combat.timers.primary.enabled());
+        s.handle_auto_attack(id, &[1, 0, 0, 0]);
+        let left = s.entity.clients[&id].combat.timers.primary.remaining();
+        assert!((3000..3500).contains(&left), "{left}");
     }
 
     /// `Mob::IsMeleeDisabled` (the flag of Lua `SetDisableMelee`): `Client::Process` does not swing and the NPC's
@@ -3909,7 +3966,7 @@ mod tests {
         c.combat.auto_attack = true;
         c.combat.melee_disabled = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(1000 + delay + 1);
         s.client_melee_tick(id).await;
         assert!(
@@ -3978,7 +4035,7 @@ mod tests {
         c.combat.target = Some(npc);
         c.combat.auto_attack = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(1000 + delay + 1);
         s.entity
             .clients
@@ -4039,7 +4096,7 @@ mod tests {
         c.combat.target = Some(id);
         c.combat.auto_attack = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(1000 + delay + 1);
         s.client_melee_tick(id).await;
         let out = &s.entity.clients[&id].outbox;
@@ -4084,7 +4141,7 @@ mod tests {
         c.combat.target = Some(npc);
         c.combat.auto_attack = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         let damage = |s: &mut crate::Server| {
             s.entity.clients[&id]
                 .outbox
@@ -4165,7 +4222,7 @@ mod tests {
         c.combat.target = Some(npc);
         c.combat.auto_attack = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         crate::timer::set_for_test(1000 + delay + 1);
         s.client_melee_tick(id).await;
         let lost = 100_000 - s.entity.npcs[&npc].current_hp;
@@ -4208,7 +4265,7 @@ mod tests {
         c.combat.target = Some(npc);
         c.combat.auto_attack = true;
         s.refresh_client_attack_timers(id);
-        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let delay = s.entity.clients[&id].combat.timers.primary.at_trigger();
         // the client's own swings: Damage_Struct source (offset 2) is the client
         let swings = |s: &mut crate::Server| {
             let c = s.entity.clients.get_mut(&id).unwrap();

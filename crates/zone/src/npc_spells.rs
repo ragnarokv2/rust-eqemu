@@ -960,8 +960,8 @@ impl Server {
         self.entity
             .npcs
             .get(&id)
-            .map(|n| n.buffs.rooted)
-            .or_else(|| self.entity.clients.get(&id).map(|c| c.buffs.rooted))
+            .map(|n| n.is_rooted())
+            .or_else(|| self.entity.clients.get(&id).map(|c| c.is_rooted()))
             .unwrap_or(false)
     }
 
@@ -1217,7 +1217,7 @@ impl Server {
                 if self.rules.b("Combat:EnableFearPathing")
                     && self.entity.npcs.get(&id).is_some_and(|n| {
                         n.ai.currently_fleeing
-                            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && close))
+                            && !(n.is_rooted() || (n.mob.buffs.stats.more.is_blind && close))
                     })
                 {
                     continue;

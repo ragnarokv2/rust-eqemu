@@ -10,6 +10,8 @@
 //! The Rust servers use `zz_rustzone_eqbot<pid>_*` tables inside it; the C++ servers use the plain
 //! tables. Nothing of the server folder is started, stopped or written.
 
+mod combatstats;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -1392,6 +1394,429 @@ fn agree_class(kind: &'static str, class: u32) {
     });
 }
 
+/// Everything a Rust stack (login binary, world, zone threads) needs to stay alive while a bot plays.
+struct RustStack {
+    cfg: Config,
+    prefix: String,
+    world_task: tokio::task::JoinHandle<World>,
+    ztmp: PathBuf,
+    _login: Guard,
+    _zone_threads: Vec<std::thread::JoinHandle<i32>>,
+}
+
+/// Copy the scenario's tables to `zz_rustzone_*` copies in the scratch database and start the Rust login, world
+/// and zone(s) on them.
+#[allow(clippy::too_many_arguments)]
+async fn start_rust(
+    kind: &str,
+    want_class: u32,
+    spec: &CharSpec,
+    short: &str,
+    c: &Creds,
+    scratch: &str,
+    sp: &mysql_async::Pool,
+    conn: &mut mysql_async::Conn,
+) -> RustStack {
+    // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
+    // (a table name is 64 characters at most: "aamelee" and char_create_point_allocations leave 21 for the rest; the
+    // combat statistics' kind is "combat" for the same reason)
+    let tag = if kind == "aamelee" {
+        format!("am{want_class}")
+    } else {
+        format!("{kind}{want_class}")
+    };
+    let prefix = format!("zz_rustzone_eqbot{}{tag}_", std::process::id());
+    let mut tables: Vec<String> = vec![];
+    for t in [
+        "zone",
+        "zone_points",
+        "start_zones",
+        "starting_items",
+        "char_create_combinations",
+        "char_create_point_allocations",
+        "skill_caps",
+        "content_flags",
+        "name_filter",
+        "rule_sets",
+        "rule_values",
+        "variables",
+        "items",
+        "spells_new",
+        "spawn2",
+        "spawngroup",
+        "spawnentry",
+        "npc_types",
+        "npc_types_tint",
+        "grid",
+        "grid_entries",
+        "spawn2_disabled",
+        "spawn_conditions",
+        "spawn_condition_values",
+        "spawn_events",
+        "respawn_times",
+        "base_data",
+        "npc_faction",
+        "faction_list",
+        "faction_list_mod",
+        "doors",
+        "object",
+        "ground_spawns",
+        "banned_ips",
+        "adventure_stats",
+        "adventure_template",
+        "adventure_template_entry",
+        "dynamic_zones",
+        "faction_association",
+        "faction_base_data",
+        "guild_permissions",
+        "guild_ranks",
+        "items_evolving_details",
+        "npc_faction_entries",
+        "server_scheduled_events",
+        "shared_task_activity_state",
+        "shared_task_dynamic_zones",
+        "shared_task_members",
+        "shared_tasks",
+        "task_activities",
+        "tasks",
+        // the NPC stat scaling the zone loads at boot: without it the Rust NPCs have no ATK, Accuracy or Avoidance of
+        // their level, which the C++ ones take from the table
+        "npc_scale_global_base",
+        // the zone's experience by level (`Zone:LevelBasedEXPMods` is on in the PEQ rule set)
+        "level_exp_mods",
+        // the AA tables the zone loads at boot (a table that is missing leaves the Rust zone without any AA)
+        "aa_ability",
+        "aa_ranks",
+        "aa_rank_effects",
+        "aa_rank_prereqs",
+    ] {
+        tables.push(t.into());
+    }
+    for t in [
+        "account",
+        "character_tribute",
+        "faction_values",
+        "character_data",
+        "character_bind",
+        "character_skills",
+        "character_languages",
+        "character_material",
+        "character_leadership_abilities",
+        "character_currency",
+        "character_spells",
+        "character_memmed_spells",
+        "character_alternate_abilities",
+        "character_bandolier",
+        "character_potionbelt",
+        "zone_flags",
+        "trader",
+        "inventory",
+        "sharedbank",
+        "character_item_recast",
+        "character_evolving_items",
+        "inventory_snapshots",
+        "data_buckets",
+        "guild_members",
+        "guilds",
+        "guild_tributes",
+        "tribute_levels",
+        "character_pet_name",
+        "account_ip",
+        "account_alt_currency",
+        "group_id",
+        "group_leaders",
+        "instance_list",
+        "instance_list_player",
+        "character_instance_safereturns",
+        "player_event_log_settings",
+        "login_accounts",
+        "login_world_servers",
+        "login_server_admins",
+        "login_api_tokens",
+        "raid_details",
+        "raid_leaders",
+        "raid_members",
+        "character_corpses",
+        "character_corpse_items",
+        "character_expedition_lockouts",
+        "character_task_timers",
+        "launcher",
+        "launcher_zones",
+        "eqtime",
+        "buyer",
+        "buyer_buy_lines",
+        "buyer_trade_items",
+        "merchantlist_temp",
+    ] {
+        tables.push(t.into());
+    }
+    if kind == "aamelee" {
+        // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
+        // scratch database, the character tables empty
+        let all: Vec<String> = conn
+            .query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'zz%'")
+            .await
+            .unwrap();
+        for t in all {
+            if !tables.contains(&t) {
+                tables.push(t);
+            }
+        }
+    }
+    if kind == "aacast" {
+        for t in [
+            "character_buffs",
+            "character_pet_info",
+            "character_pet_buffs",
+            "character_pet_inventory",
+            "character_exp_modifiers",
+            "character_alt_currency",
+            "horses",
+            // the pets of the class: PetsRepository, the beastlord warder, the equipment of a pet
+            "pets",
+            "pets_beastlord_data",
+            "pets_equipmentset",
+            "pets_equipmentset_entries",
+            "spell_globals",
+            "spell_buckets",
+            "blocked_spells",
+            "damageshieldtypes",
+        ] {
+            tables.push(t.into());
+        }
+    }
+    if kind.starts_with("combat") {
+        // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
+        for t in [
+            "npc_spells",
+            "npc_spells_entries",
+            "npc_spells_effects",
+            "npc_spells_effects_entries",
+        ] {
+            tables.push(t.into());
+        }
+    }
+    if kind != "basic" {
+        for t in [
+            "merchantlist",
+            "loottable",
+            "loottable_entries",
+            "lootdrop",
+            "lootdrop_entries",
+        ] {
+            tables.push(t.into());
+        }
+    }
+    let content = [
+        "spawn2",
+        "spawngroup",
+        "spawnentry",
+        "npc_types",
+        "npc_types_tint",
+        "grid",
+        "grid_entries",
+        "spawn2_disabled",
+        "spawn_conditions",
+        "spawn_condition_values",
+        "spawn_events",
+        "respawn_times",
+        "spells_new",
+    ];
+    let zid = spec.start_zone;
+    // zoning: the destination zone's content too
+    let (zones_sql, zids_sql) = match DEST_ZONE.get() {
+        Some((id, dest)) if kind == "zoning" => {
+            (format!("'{short}', '{dest}'"), format!("{zid}, {id}"))
+        }
+        _ => (format!("'{short}'"), zid.to_string()),
+    };
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone IN ({zones_sql})");
+    for t in &tables {
+        // a table the port names that this PEQ dump does not have (account_alt_currency): nothing to copy
+        let there: Option<String> = conn
+            .query_first(format!("SHOW TABLES LIKE '{t}'"))
+            .await
+            .unwrap();
+        if there.is_none() {
+            continue;
+        }
+        let z = format!("{prefix}{t}");
+        conn.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        conn.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+        let filter = match t.as_str() {
+            "spawn2" | "spawn_conditions" | "spawn_condition_values" | "spawn_events" => {
+                Some(format!("zone IN ({zones_sql})"))
+            }
+            "spawngroup" => Some(format!("id IN ({groups})")),
+            "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
+            // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
+            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
+            "npc_types" => Some(format!(
+                "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
+            )),
+            "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
+            "spells_new"
+                if matches!(kind, "spells" | "aacast" | "aamelee")
+                    || kind.starts_with("combat") =>
+            {
+                Some("1=1".to_string())
+            }
+            "spells_new" => {
+                Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
+            }
+            "spawn2_disabled" | "respawn_times" => None,
+            // the loot of the scenario's own NPC only
+            "loottable" | "lootdrop" => Some("id >= 99990001".to_string()),
+            "loottable_entries" => Some("loottable_id >= 99990001".to_string()),
+            "lootdrop_entries" => Some("lootdrop_id >= 99990001".to_string()),
+            "npc_types_tint" => Some("1=1".into()),
+            _ if !content.contains(&t.as_str())
+                && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
+            {
+                Some("1=1".into())
+            }
+            _ => None,
+        };
+        if let Some(f) = filter {
+            conn.query_drop(format!("INSERT INTO {z} SELECT * FROM {t} WHERE {f}"))
+                .await
+                .unwrap();
+        }
+    }
+    let ltcp = free_tcp();
+    let sod = free_udp();
+    let ztmp = std::env::temp_dir().join(format!(
+        "eqbot-rustlogin-{}-{kind}{want_class}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&ztmp).unwrap();
+    let login = serde_json::json!({
+        "database": {"host": c.host, "port": c.port, "db": scratch, "user": c.user, "password": c.pass},
+        "account": {"auto_create_accounts": true},
+        "worldservers": {"unregistered_allowed": true},
+        "web_api": {"enabled": false}, "security": {"mode": 14},
+        "general": {"listen_port": ltcp, "bind_address": "127.0.0.1"},
+        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
+                                 "display_expansions": true, "max_expansions_mask": 524287}});
+    std::fs::write(ztmp.join("login.json"), login.to_string()).unwrap();
+    let sodconf = include_str!("../../loginserver/tests/sod_opcodes.conf");
+    for f in [
+        "login_opcodes.conf",
+        "login_opcodes_sod.conf",
+        "login_opcodes_larion.conf",
+    ] {
+        std::fs::write(ztmp.join(f), sodconf).unwrap();
+    }
+    let log = std::fs::File::create(ztmp.join("rust-login.log")).unwrap();
+    let _login = Guard(
+        Command::new(rust_login_binary())
+            .arg(&ztmp)
+            .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+            .stdout(Stdio::from(log))
+            .spawn()
+            .unwrap(),
+    );
+    assert!(wait_log(
+        &ztmp.join("rust-login.log"),
+        "[main] server started",
+        20
+    ));
+
+    let zone_ports = free_udp();
+    let wdb = WorldDb::with_scratch_prefix(sp.clone(), &prefix);
+    let json = format!(
+        r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
+        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+        "loginserver1":{{"host":"127.0.0.1","port":"{ltcp}","account":"a","password":"p"}}}},
+        "ucs":{{"host":"127.0.0.1","port":"{}"}},
+        "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
+        free_tcp(),
+        zone_ports + 8
+    );
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut w = World::new(
+        WorldConfig::parse(&json).unwrap(),
+        Rules::default(),
+        wdb,
+        tx.clone(),
+    );
+    // the binary's startup (variables, zones, rule set from the database, char create, ...)
+    rust_world::boot(&mut w).await.expect("world boot");
+    let udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let world_udp = udp.local_addr().unwrap();
+    w.attach_client_socket(udp);
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let world_tcp = l.local_addr().unwrap().port();
+    tokio::spawn(world::servertalk_server(
+        l,
+        KEY.as_bytes().to_vec(),
+        tx.clone(),
+    ));
+    tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ltcp, tx.clone()));
+    let world_task = tokio::spawn(world::run(w, rx));
+    assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
+    write_quests(kind, &ztmp, short);
+    // zoning needs a second zone process for the destination, on both stacks
+    let mut _zone_threads = vec![];
+    for n in 0..if kind == "zoning" { 2 } else { 1 } {
+        let zcfg = rust_zone::config::Config {
+            dir: ztmp.clone(),
+            quest_dir: "quests/".into(),
+            shared_key: KEY.into(),
+            world_ip: "127.0.0.1".into(),
+            world_tcp_port: world_tcp,
+            qs_host: "127.0.0.1".into(),
+            qs_port: 0,
+            bind_address: "127.0.0.1".into(),
+            ..Default::default()
+        };
+        let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+        let mut s = rust_zone::Server::new(
+            zcfg,
+            rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
+            ztx,
+        );
+        s.launcher_name = "NONE".into();
+        s.launched_name = if n == 0 {
+            "dynamic_eqbot".into()
+        } else {
+            format!("dynamic_eqbot{}", n + 1)
+        };
+        s.rules.set("Logging:PlayerEventsQSProcess", "false");
+        s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+        assert!(s.startup().await, "zone startup");
+        // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+        // current-thread runtime instead of the shared multi-thread one
+        _zone_threads.push(
+            std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn(move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap()
+                        .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                })
+                .unwrap(),
+        );
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut cfg = Config::new(world_udp);
+    cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+    RustStack {
+        cfg,
+        prefix,
+        world_task,
+        ztmp,
+        _login,
+        _zone_threads,
+    }
+}
+
 async fn run(
     kind: &'static str,
     want_class: u32,
@@ -1608,382 +2033,20 @@ async fn run(
     drop(cpp);
     let cpp_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
 
-    // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    // (a table name is 64 characters at most: "aamelee" and char_create_point_allocations leave 21 for the rest)
-    let tag = if kind == "aamelee" {
-        format!("am{want_class}")
-    } else {
-        format!("{kind}{want_class}")
-    };
-    let prefix = format!("zz_rustzone_eqbot{}{tag}_", std::process::id());
-    let mut tables: Vec<String> = vec![];
-    for t in [
-        "zone",
-        "zone_points",
-        "start_zones",
-        "starting_items",
-        "char_create_combinations",
-        "char_create_point_allocations",
-        "skill_caps",
-        "content_flags",
-        "name_filter",
-        "rule_sets",
-        "rule_values",
-        "variables",
-        "items",
-        "spells_new",
-        "spawn2",
-        "spawngroup",
-        "spawnentry",
-        "npc_types",
-        "npc_types_tint",
-        "grid",
-        "grid_entries",
-        "spawn2_disabled",
-        "spawn_conditions",
-        "spawn_condition_values",
-        "spawn_events",
-        "respawn_times",
-        "base_data",
-        "npc_faction",
-        "faction_list",
-        "faction_list_mod",
-        "doors",
-        "object",
-        "ground_spawns",
-        "banned_ips",
-        "adventure_stats",
-        "adventure_template",
-        "adventure_template_entry",
-        "dynamic_zones",
-        "faction_association",
-        "faction_base_data",
-        "guild_permissions",
-        "guild_ranks",
-        "items_evolving_details",
-        "npc_faction_entries",
-        "server_scheduled_events",
-        "shared_task_activity_state",
-        "shared_task_dynamic_zones",
-        "shared_task_members",
-        "shared_tasks",
-        "task_activities",
-        "tasks",
-        // the AA tables the zone loads at boot (a table that is missing leaves the Rust zone without any AA)
-        "aa_ability",
-        "aa_ranks",
-        "aa_rank_effects",
-        "aa_rank_prereqs",
-    ] {
-        tables.push(t.into());
-    }
-    for t in [
-        "account",
-        "character_tribute",
-        "faction_values",
-        "character_data",
-        "character_bind",
-        "character_skills",
-        "character_languages",
-        "character_material",
-        "character_leadership_abilities",
-        "character_currency",
-        "character_spells",
-        "character_memmed_spells",
-        "character_alternate_abilities",
-        "character_bandolier",
-        "character_potionbelt",
-        "zone_flags",
-        "trader",
-        "inventory",
-        "sharedbank",
-        "character_item_recast",
-        "character_evolving_items",
-        "inventory_snapshots",
-        "data_buckets",
-        "guild_members",
-        "guilds",
-        "guild_tributes",
-        "tribute_levels",
-        "character_pet_name",
-        "account_ip",
-        "account_alt_currency",
-        "group_id",
-        "group_leaders",
-        "instance_list",
-        "instance_list_player",
-        "character_instance_safereturns",
-        "player_event_log_settings",
-        "login_accounts",
-        "login_world_servers",
-        "login_server_admins",
-        "login_api_tokens",
-        "raid_details",
-        "raid_leaders",
-        "raid_members",
-        "character_corpses",
-        "character_corpse_items",
-        "character_expedition_lockouts",
-        "character_task_timers",
-        "launcher",
-        "launcher_zones",
-        "eqtime",
-        "buyer",
-        "buyer_buy_lines",
-        "buyer_trade_items",
-        "merchantlist_temp",
-    ] {
-        tables.push(t.into());
-    }
-    if kind == "aamelee" {
-        // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
-        // scratch database, the character tables empty
-        let all: Vec<String> = conn
-            .query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'zz%'")
-            .await
-            .unwrap();
-        for t in all {
-            if !tables.contains(&t) {
-                tables.push(t);
-            }
-        }
-    }
-    if kind == "aacast" {
-        for t in [
-            "character_buffs",
-            "character_pet_info",
-            "character_pet_buffs",
-            "character_pet_inventory",
-            "character_exp_modifiers",
-            "character_alt_currency",
-            "horses",
-            // the pets of the class: PetsRepository, the beastlord warder, the equipment of a pet
-            "pets",
-            "pets_beastlord_data",
-            "pets_equipmentset",
-            "pets_equipmentset_entries",
-            "spell_globals",
-            "spell_buckets",
-            "blocked_spells",
-            "damageshieldtypes",
-            "npc_scale_global_base",
-        ] {
-            tables.push(t.into());
-        }
-    }
-    if kind != "basic" {
-        for t in [
-            "merchantlist",
-            "loottable",
-            "loottable_entries",
-            "lootdrop",
-            "lootdrop_entries",
-        ] {
-            tables.push(t.into());
-        }
-    }
-    let content = [
-        "spawn2",
-        "spawngroup",
-        "spawnentry",
-        "npc_types",
-        "npc_types_tint",
-        "grid",
-        "grid_entries",
-        "spawn2_disabled",
-        "spawn_conditions",
-        "spawn_condition_values",
-        "spawn_events",
-        "respawn_times",
-        "spells_new",
-    ];
-    let zid = spec.start_zone;
-    // zoning: the destination zone's content too
-    let (zones_sql, zids_sql) = match DEST_ZONE.get() {
-        Some((id, dest)) if kind == "zoning" => {
-            (format!("'{short}', '{dest}'"), format!("{zid}, {id}"))
-        }
-        _ => (format!("'{short}'"), zid.to_string()),
-    };
-    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone IN ({zones_sql})");
-    for t in &tables {
-        // a table the port names that this PEQ dump does not have (account_alt_currency): nothing to copy
-        let there: Option<String> = conn
-            .query_first(format!("SHOW TABLES LIKE '{t}'"))
-            .await
-            .unwrap();
-        if there.is_none() {
-            continue;
-        }
-        let z = format!("{prefix}{t}");
-        conn.query_drop(format!("DROP TABLE IF EXISTS {z}"))
-            .await
-            .unwrap();
-        conn.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
-            .await
-            .unwrap();
-        let filter = match t.as_str() {
-            "spawn2" | "spawn_conditions" | "spawn_condition_values" | "spawn_events" => {
-                Some(format!("zone IN ({zones_sql})"))
-            }
-            "spawngroup" => Some(format!("id IN ({groups})")),
-            "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
-            // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
-            "npc_types" => Some(format!(
-                "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
-            )),
-            "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
-            "spells_new" if matches!(kind, "spells" | "aacast" | "aamelee") => {
-                Some("1=1".to_string())
-            }
-            "spells_new" => {
-                Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
-            }
-            "spawn2_disabled" | "respawn_times" => None,
-            // the loot of the scenario's own NPC only
-            "loottable" | "lootdrop" => Some("id = 99990001".to_string()),
-            "loottable_entries" => Some("loottable_id = 99990001".to_string()),
-            "lootdrop_entries" => Some("lootdrop_id = 99990001".to_string()),
-            "npc_types_tint" => Some("1=1".into()),
-            _ if !content.contains(&t.as_str())
-                && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
-            {
-                Some("1=1".into())
-            }
-            _ => None,
-        };
-        if let Some(f) = filter {
-            conn.query_drop(format!("INSERT INTO {z} SELECT * FROM {t} WHERE {f}"))
-                .await
-                .unwrap();
-        }
-    }
-    let ltcp = free_tcp();
-    let sod = free_udp();
-    let ztmp = std::env::temp_dir().join(format!(
-        "eqbot-rustlogin-{}-{kind}{want_class}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&ztmp).unwrap();
-    let login = serde_json::json!({
-        "database": {"host": c.host, "port": c.port, "db": scratch, "user": c.user, "password": c.pass},
-        "account": {"auto_create_accounts": true},
-        "worldservers": {"unregistered_allowed": true},
-        "web_api": {"enabled": false}, "security": {"mode": 14},
-        "general": {"listen_port": ltcp, "bind_address": "127.0.0.1"},
-        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
-                                 "display_expansions": true, "max_expansions_mask": 524287}});
-    std::fs::write(ztmp.join("login.json"), login.to_string()).unwrap();
-    let sodconf = include_str!("../../loginserver/tests/sod_opcodes.conf");
-    for f in [
-        "login_opcodes.conf",
-        "login_opcodes_sod.conf",
-        "login_opcodes_larion.conf",
-    ] {
-        std::fs::write(ztmp.join(f), sodconf).unwrap();
-    }
-    let log = std::fs::File::create(ztmp.join("rust-login.log")).unwrap();
-    let _login = Guard(
-        Command::new(rust_login_binary())
-            .arg(&ztmp)
-            .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
-            .stdout(Stdio::from(log))
-            .spawn()
-            .unwrap(),
-    );
-    assert!(wait_log(
-        &ztmp.join("rust-login.log"),
-        "[main] server started",
-        20
-    ));
-
-    let zone_ports = free_udp();
-    let wdb = WorldDb::with_scratch_prefix(sp.clone(), &prefix);
-    let json = format!(
-        r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
-        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
-        "loginserver1":{{"host":"127.0.0.1","port":"{ltcp}","account":"a","password":"p"}}}},
-        "ucs":{{"host":"127.0.0.1","port":"{}"}},
-        "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
-        free_tcp(),
-        zone_ports + 8
-    );
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut w = World::new(
-        WorldConfig::parse(&json).unwrap(),
-        Rules::default(),
-        wdb,
-        tx.clone(),
-    );
-    // the binary's startup (variables, zones, rule set from the database, char create, ...)
-    rust_world::boot(&mut w).await.expect("world boot");
-    let udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
-    let world_udp = udp.local_addr().unwrap();
-    w.attach_client_socket(udp);
-    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let world_tcp = l.local_addr().unwrap().port();
-    tokio::spawn(world::servertalk_server(
-        l,
-        KEY.as_bytes().to_vec(),
-        tx.clone(),
-    ));
-    tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ltcp, tx.clone()));
-    let world_task = tokio::spawn(world::run(w, rx));
-    assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
-    write_quests(kind, &ztmp, &short);
-    // zoning needs a second zone process for the destination, on both stacks
-    let mut _zone_threads = vec![];
-    for n in 0..if kind == "zoning" { 2 } else { 1 } {
-        let zcfg = rust_zone::config::Config {
-            dir: ztmp.clone(),
-            quest_dir: "quests/".into(),
-            shared_key: KEY.into(),
-            world_ip: "127.0.0.1".into(),
-            world_tcp_port: world_tcp,
-            qs_host: "127.0.0.1".into(),
-            qs_port: 0,
-            bind_address: "127.0.0.1".into(),
-            ..Default::default()
-        };
-        let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
-        let mut s = rust_zone::Server::new(
-            zcfg,
-            rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
-            ztx,
-        );
-        s.launcher_name = "NONE".into();
-        s.launched_name = if n == 0 {
-            "dynamic_eqbot".into()
-        } else {
-            format!("dynamic_eqbot{}", n + 1)
-        };
-        s.rules.set("Logging:PlayerEventsQSProcess", "false");
-        s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
-        assert!(s.startup().await, "zone startup");
-        // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
-        // current-thread runtime instead of the shared multi-thread one
-        _zone_threads.push(
-            std::thread::Builder::new()
-                .stack_size(64 << 20)
-                .spawn(move || {
-                    tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .unwrap()
-                        .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
-                })
-                .unwrap(),
-        );
-    }
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let mut rcfg = Config::new(world_udp);
-    rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
-    let (rust_cap, rust_err, rust_steps) =
-        run_bot(rcfg, &spec, kind, (sp.clone(), prefix.clone())).await;
+    let rust = start_rust(
+        kind, want_class, &spec, &short, &c, &scratch, &sp, &mut conn,
+    )
+    .await;
+    let (rust_cap, rust_err, rust_steps) = run_bot(
+        rust.cfg.clone(),
+        &spec,
+        kind,
+        (sp.clone(), rust.prefix.clone()),
+    )
+    .await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     dump_order("rust", &rust_cap);
-    let rust_rows = dump(&sp, &scratch, &prefix, extra).await;
+    let rust_rows = dump(&sp, &scratch, &rust.prefix, extra).await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
         eprintln!(
             "rust skills {:?}",
@@ -1993,8 +2056,8 @@ async fn run(
                 .collect::<Vec<_>>()
         );
     }
-    world_task.abort();
-    let _ = std::fs::remove_dir_all(&ztmp);
+    rust.world_task.abort();
+    let _ = std::fs::remove_dir_all(&rust.ztmp);
     if kind == "aacast" {
         let rust_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
         let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);

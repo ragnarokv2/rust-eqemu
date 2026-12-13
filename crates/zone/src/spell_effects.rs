@@ -2796,6 +2796,8 @@ pub(crate) mod tests {
                 level: 10,
                 max_hp: 100,
                 current_hp: 100,
+                // a mobile NPC: a run speed of 0 roots it for good
+                runspeed: 1.25,
                 ..Default::default()
             }),
             0,

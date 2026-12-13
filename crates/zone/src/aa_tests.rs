@@ -850,3 +850,101 @@ fn timer_slots_are_asked_for_every_class_ability_a_multiclass_character_can_use(
     e.who.class_mask = 0b110;
     assert_eq!(e.timer_slot_abilities(), vec![131, 507]);
 }
+
+/// `Spells:UseSpellImpliedTargeting` (`CastSpell` of an AA's spell): a beneficial AA aimed at an NPC that is fighting a player goes
+/// to that player; with the rule off (stock) it stays at what the client sent.
+#[tokio::test]
+async fn an_aa_spell_follows_the_implied_targeting_rule() {
+    use crate::Server;
+    use crate::client::{ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::spell_data::SpellData;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::Arc;
+
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    // a heal of 5 on a target (type 5), beneficial, a 3 s cast so the cast in progress names its target
+    let mut sp = SpellData::from_row(SpellsNew::default(), 4100);
+    sp.formula.effect_id = [254; 12];
+    sp.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
+    sp.formula.formula[0] = 100;
+    sp.formula.base_value[0] = 5;
+    sp.formula.target_type = 5;
+    sp.formula.cast_time = 3000;
+    sp.range = 200.0;
+    sp.formula.classes = [1; 16];
+    sp.formula.resist_type = 0;
+    sp.formula.detrimental = false;
+    sp.formula.good_effect = 1;
+    s.spells.insert_for_test(sp);
+    s.zone.as_mut().unwrap().can_combat = true;
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![AaRanks {
+            spell: 4100,
+            spell_type: 5,
+            recast_time: 60,
+            ..rank(500, 1, 1, -1)
+        }],
+        vec![],
+        vec![],
+    ));
+    let client = |s: &mut Server| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 2;
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.current_hp = 20;
+        c.max_hp = 100;
+        c.aa.ranks.insert(50, (1, 0));
+        s.entity.add_client(c)
+    };
+    let target_of = |s: &Server, id: u16| {
+        s.entity.clients[&id]
+            .casting
+            .active
+            .as_ref()
+            .and_then(|c| c.target)
+    };
+    let (me, friend) = (client(&mut s), client(&mut s));
+    let npc = s.add_npc(Npc::new(
+        Arc::new(crate::npc_types::NpcType {
+            max_hp: 1000,
+            current_hp: 1000,
+            level: 30,
+            ..Default::default()
+        }),
+        0,
+        [1.0, 1.0, 0.0, 0.0],
+        None,
+    ));
+    // the NPC is fighting `friend`
+    s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(friend);
+
+    s.activate_aa(me, 500, npc).await;
+    assert_ne!(target_of(&s, me), Some(friend), "stock: not passed through");
+    s.entity.clients.get_mut(&me).unwrap().casting = Default::default();
+    s.entity.clients.get_mut(&me).unwrap().ptimers = Default::default();
+
+    s.rules.set("Spells:UseSpellImpliedTargeting", "true");
+    s.activate_aa(me, 500, npc).await;
+    assert_eq!(
+        target_of(&s, me),
+        Some(friend),
+        "the rule on: the NPC's target"
+    );
+}

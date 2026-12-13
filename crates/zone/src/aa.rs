@@ -1084,6 +1084,16 @@ impl Server {
                 return;
             }
         }
+        // Spells:UseSpellImpliedTargeting: `CastSpell` of an AA's spell passes through a target that does not suit it
+        if !toggle
+            && self.rules.b("Spells:UseSpellImpliedTargeting")
+            && let Some(mob) = self.spell_mob_for(id, &entry)
+        {
+            match self.implied_target(id, target_id, &entry, &mob) {
+                Some(t) => target_id = t,
+                None => return,
+            }
+        }
         if toggle {
             self.toggle_passive_aa(id, &data, rank, ability.id).await;
         } else if self.caster_requirement_fails(id, &entry) {

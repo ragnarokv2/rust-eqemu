@@ -10916,7 +10916,7 @@ zone/spells.cpp Mob::SendSpellBarDisable	excluded	never called upstream	-	eviden
 zone/spells.cpp Mob::SendSpellBarEnable	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::SetHP	present	crates/zone/src/combat_record.rs	-	
 zone/spells.cpp Mob::SpellFinished	present	crates/zone/src/aa.rs	-	
-zone/spells.cpp Mob::SpellOnTarget	present	crates/zone/src/spell_effects.rs	-	
+zone/spells.cpp Mob::SpellOnTarget	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::SpellProcess	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::StopCastSpell	present	crates/zone/src/spells.rs	-	

@@ -1890,6 +1890,41 @@ mod tests {
         assert_eq!(buff(&s), Some((41, 9)));
     }
 
+    /// `Mob::SpellOnTarget`: the spell's recourse_link is cast by the caster on itself; a recourse equal to the
+    /// spell's own id does nothing.
+    #[tokio::test]
+    async fn recourse_link_casts_the_recourse_on_the_caster() {
+        let (mut s, client, nid) = fixture();
+        let mut buff = nuke(906);
+        buff.formula.detrimental = false;
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        buff.formula.effect_id[0] = 1;
+        buff.formula.base_value[0] = 10;
+        buff.formula.buff_duration_formula = 3;
+        buff.formula.buff_duration = 50;
+        s.spells.insert_for_test(buff);
+        let mut a = nuke(904);
+        a.extra.ints.recourse_link = 906;
+        s.spells.insert_for_test(a);
+        let mut own = nuke(905);
+        own.extra.ints.recourse_link = 905;
+        s.spells.insert_for_test(own);
+        let has = |s: &Server| {
+            s.entity.clients[&client]
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 906)
+        };
+        assert!(s.spell_on_target(client, nid, 905).await);
+        assert!(!has(&s), "a recourse of its own id does nothing");
+        assert!(s.spell_on_target(client, nid, 904).await);
+        assert!(has(&s), "the caster got the recourse buff");
+    }
+
     /// `Mob:BuffFadeBySlot(slot, recalc_bonuses)` (lua_mob.cpp:2183): without the recalculation the faded root still holds
     /// the mob until the next one.
     #[tokio::test]

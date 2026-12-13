@@ -647,6 +647,17 @@ impl Server {
         ))
         .await;
         self.bot_spell_effect_group_hp(target);
+        // SpellOnTarget, after CastSpellOnLand: the caster casts the spell's recourse on itself (no mana, resist
+        // adjust from the recourse spell: spell_finished's default)
+        let recourse = entry.extra.ints.recourse_link;
+        // IsValidSpell: ids 0 and 1 are never spells
+        if recourse >= 2
+            && recourse != i32::from(entry.id)
+            && let Ok(id) = u16::try_from(recourse)
+            && let Some(r) = self.spells.get(id).cloned()
+        {
+            Box::pin(self.spell_finished(caster, caster, &r)).await;
+        }
         // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
         // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
         // around, and not for a bind affinity (that sends its own)

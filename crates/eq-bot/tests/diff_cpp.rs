@@ -1109,6 +1109,10 @@ fn cpp_and_rust_agree_on_spells() {
 /// An activated-AA scenario (`diff_aa`): the roll of a fizzle or a resist can differ on one stack, so a run that
 /// differs is tried once more; a real difference shows in both tries.
 fn agree_aa(kind: &'static str) {
+    // EQBOT_AA_ONCE: no second try (a run takes minutes; for working on a difference)
+    if std::env::var("EQBOT_AA_ONCE").is_ok() {
+        return agree(kind);
+    }
     if std::panic::catch_unwind(|| agree(kind)).is_err() {
         eprintln!("diff_cpp {kind}: the first try differed: trying once more");
         agree(kind);
@@ -1345,6 +1349,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             _ => "Dummy",
         };
         make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
+        // an AA scenario runs in a zone with nothing else in it: a taunt or a leap must not bring the neighbours
+        if diff_aa::class_of(kind).is_some() {
+            conn.query_drop(format!(
+                "DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"
+            ))
+            .await
+            .unwrap();
+        }
     }
 
     // ---- C++ stack

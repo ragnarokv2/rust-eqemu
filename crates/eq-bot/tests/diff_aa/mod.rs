@@ -84,9 +84,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str, class: u32) {
             .collect::<Vec<_>>()
             .join(","),
         sh = class - 1,
-        // Origin (88), Translocate (104), Gate (26), Teleport (83), Succor (?): ids of effects that move the character
-        leaves = "(s.effectid1 IN (26, 83, 88, 104) OR s.effectid2 IN (26, 83, 88, 104) OR s.effectid3 IN (26, 83, 88, 104) \
-                   OR s.effectid4 IN (26, 83, 88, 104) OR s.effectid5 IN (26, 83, 88, 104) OR s.effectid6 IN (26, 83, 88, 104))",
+        // the effects that move the character out of the zone: Gate, Teleport, Succor, Translocate, Teleport2, GateCastersBindpoint, GateToHomeCity, TeleporttoAnchor
+        leaves = "(s.effectid1 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid2 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid3 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid4 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid5 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid6 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid7 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid8 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid9 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid10 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid11 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437) OR s.effectid12 IN (26, 83, 88, 100, 102, 104, 145, 309, 322, 437))",
     );
     let rows: Vec<mysql_async::Row> = c.query(q).await.unwrap();
     let n = |r: &mysql_async::Row, i: usize| r.get::<i64, _>(i).unwrap_or(0) as u32;

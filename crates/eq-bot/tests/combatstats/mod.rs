@@ -588,6 +588,16 @@ async fn play_inner(
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let patches = Path::new(src).join("utils/patches");
+    // EQBOT_COMBAT_CPP_LOG=<folder>: the C++ zone logs its hate list (category 80) and aggro (3) to its log folder,
+    // which is copied there afterwards
+    let cpp_log = std::env::var("EQBOT_COMBAT_CPP_LOG").ok();
+    if cpp_log.is_some() {
+        conn.query_drop(
+            "UPDATE logsys_categories SET log_to_file = 3 WHERE log_category_id IN (80, 3)",
+        )
+        .await
+        .unwrap();
+    }
     // EQBOT_COMBAT_ONLY=rust|cpp runs one stack (to look at a side while the other is not at hand)
     let only = std::env::var("EQBOT_COMBAT_ONLY").unwrap_or_default();
     let cpp_runs = if only == "rust" {
@@ -615,6 +625,16 @@ async fn play_inner(
 
     // ---- Rust
     let t1 = Instant::now();
+    if let Some(to) = &cpp_log {
+        let _ = std::fs::create_dir_all(to);
+        for f in std::fs::read_dir(tmp.join("logs"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let _ = std::fs::copy(f.path(), Path::new(to).join(f.file_name()));
+        }
+    }
     let rust_runs = if only == "cpp" {
         vec![]
     } else {

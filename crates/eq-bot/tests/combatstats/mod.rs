@@ -1839,11 +1839,29 @@ fn what_a_kill_gives() {
             for r in runs {
                 let k = kills_of(r);
                 let gain = r.exp_db as i64 - exp_floor(40) as i64;
+                // deaths of the player, and what hit it: (source id, swings) of the top three
+                let died = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_Death")
+                    .filter(|c| u16::from_le_bytes([c.body[0], c.body[1]]) == r.me)
+                    .count();
+                let mut from = std::collections::BTreeMap::<u16, u32>::new();
+                for sw in swings(&r.cap)
+                    .into_iter()
+                    .filter(|s| s.target == r.me && s.dmg > 0)
+                {
+                    *from.entry(sw.source).or_default() += 1;
+                }
+                let mut from: Vec<(u16, u32)> = from.into_iter().collect();
+                from.sort_by_key(|f| std::cmp::Reverse(f.1));
+                from.truncate(3);
                 eprintln!(
-                    "combatstats kills per bot: {side} {} kills {k} exp gain {gain} per kill {:.0} factions {:?}",
+                    "combatstats kills per bot: {side} {} kills {k} exp gain {gain} per kill {:.0} factions {:?} deaths {died} hit by (id, hits) {from:?} (npc {})",
                     r.name,
                     gain as f64 / k.max(1) as f64,
-                    r.factions
+                    r.factions,
+                    r.npc
                 );
             }
         }

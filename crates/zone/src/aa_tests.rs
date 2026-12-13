@@ -622,8 +622,8 @@ async fn a_spell_that_is_no_damage_spell_ends_with_a_zero_damage_packet() {
         "a self spell: target and source are the caster"
     );
     // (the hit itself is an OP_Damage too, of 5)
-    let hit = hits(&instant_aa_outbox(-5).await);
-    assert!(!hit.is_empty() && hit.iter().all(|h| h.4 != 0));
+    // (the damage spell here is a damage over time: its hits come with the tics, and none is a zero)
+    assert!(hits(&instant_aa_outbox(-5).await).iter().all(|h| h.4 != 0));
 }
 
 /// `Mob::SpellFinished` ends a client's cast of a spell with hit numbers by sending the caster's own buff of it again

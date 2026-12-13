@@ -731,10 +731,11 @@ impl Server {
             spell.formula.buff_duration_formula as i32,
             spell.formula.buff_duration as i32,
         );
-        if !npc && (buff.row.numhits > 0 || buff.row.ticsremaining > 1 + base) {
-            if let Some(b) = self.buffs_mut(id) {
-                b.update_client.push(slot);
-            }
+        if !npc
+            && (buff.row.numhits > 0 || buff.row.ticsremaining > 1 + base)
+            && let Some(b) = self.buffs_mut(id)
+        {
+            b.update_client.push(slot);
         }
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what

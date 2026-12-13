@@ -2676,6 +2676,7 @@ fn scenario_asserts(
 }
 
 /// The steps of a scenario after zone-in, say and the first move; each is recorded, not fatal.
+#[allow(clippy::too_many_arguments)]
 async fn scenario_steps(
     bot: &mut Bot,
     kind: &str,

@@ -13,7 +13,7 @@ use eq_formulas::{
 use eq_rof2::{
     ops::*,
     pod,
-    structs::emu::{Action_Struct, CombatDamage_Struct, Stun_Struct},
+    structs::emu::{Action_Struct, Stun_Struct},
 };
 
 use crate::Server;
@@ -2787,6 +2787,8 @@ pub(crate) mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.current_hp = 20;
         c.mana = 50;
+        // Client::SetMana holds the mana to the maximum
+        c.max_mana = 1000;
         let caster = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(
             Arc::new(NpcType {

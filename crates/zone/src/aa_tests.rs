@@ -510,6 +510,77 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
     assert!(timer_runs(&s, id, 5));
 }
 
+/// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem
+/// that holds the spell (`Client::FindMemmedSpellBySpellID`), -1 when it is in none. An AA's casting slot (0xFF) is not
+/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255.
+#[tokio::test]
+async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
+    use crate::Server;
+    use crate::client::{ClientState, ConnState};
+    use crate::spell_data::SpellData;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::Arc;
+
+    struct Instant;
+    impl crate::hooks::ZoneHooks for Instant {
+        fn aa_instant_cast(&self, _z: &Server, _client: u16, _rank_spell: u16) -> bool {
+            true
+        }
+    }
+
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let mut sp = SpellData::from_row(SpellsNew::default(), 4100);
+    sp.formula.effect_id = [254; 12];
+    sp.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
+    sp.formula.formula[0] = 100;
+    sp.formula.base_value[0] = 5;
+    sp.formula.target_type = 6;
+    sp.formula.resist_type = 0;
+    s.spells.insert_for_test(sp);
+    s.zone.as_mut().unwrap().can_combat = true;
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            ..Default::default()
+        }],
+        vec![AaRanks {
+            spell: 4100,
+            spell_type: 5,
+            recast_time: 60,
+            ..rank(500, 1, 1, -1)
+        }],
+        vec![],
+        vec![],
+    ));
+    s.hooks = Arc::new(Instant);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 2;
+    c.level = 10;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.current_hp = 20;
+    c.max_hp = 100;
+    c.aa.ranks.insert(50, (1, 0));
+    let id = s.entity.add_client(c);
+    s.activate_aa(id, 500, 0).await;
+    let slots: Vec<i32> = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == OP_ManaChange)
+        .map(|(_, p)| i32::from_le_bytes(p[16..20].try_into().unwrap()))
+        .collect();
+    assert_eq!(slots, vec![-1]);
+}
+
 /// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and
 /// the recast timer.
 #[tokio::test]

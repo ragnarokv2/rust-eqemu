@@ -293,8 +293,10 @@ fn detail(
     b: &[diff::Entry],
     diffs: &[String],
 ) {
-    let ops: std::collections::BTreeSet<&str> =
-        diffs.iter().filter_map(|d| d.split(' ').nth(2)).collect();
+    let ops: std::collections::BTreeSet<&str> = diffs
+        .iter()
+        .filter_map(|d| d.split(' ').nth(2).map(|o| o.trim_end_matches(':')))
+        .collect();
     for (side, t) in [("C++", a), ("Rust", b)] {
         for e in t {
             if ops.contains(e.op.as_str()) {

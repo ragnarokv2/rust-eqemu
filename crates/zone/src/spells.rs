@@ -25,6 +25,11 @@ const ABILITY_SLOT: u32 = 20;
 /// `CastingSlot::Discipline`, `CastingSlot::MaxGems`
 const DISCIPLINE_SLOT: u32 = 23;
 const MAX_GEMS: u32 = 12;
+
+/// Mob::StopCasting's `casting_slot`: the gem, -1 for any other casting slot (an item, an AA).
+fn stop_casting_slot(slot: u32) -> i32 {
+    if slot < MAX_GEMS { slot as i32 } else { -1 }
+}
 /// `pTimerDisciplineReuseStart`
 const DISCIPLINE_REUSE_START: u32 = 14;
 pub(crate) const SPELL_LAY_ON_HANDS: u16 = 87;
@@ -1785,7 +1790,7 @@ impl Server {
         let Some(center) = center else {
             // SpellFinished false: CastedSpellFinished's StopCasting (OP_ManaChange only, no interrupt)
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         };
@@ -1809,7 +1814,7 @@ impl Server {
         };
         if targets.is_empty() && !ae {
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         }
@@ -1871,7 +1876,7 @@ impl Server {
             })
         {
             if casted {
-                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+                self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
             return false;
         }
@@ -1969,7 +1974,7 @@ impl Server {
             );
             c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
         }
-        self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+        self.send_spell_bar_enable(id, i32::from(entry.id));
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {
             self.set_item_recast_timer(id, entry.id, cast.item_slot)
@@ -2247,7 +2252,8 @@ impl Server {
         melee_block || caster_block
     }
 
-    pub(crate) fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+    /// (`_slot`: InterruptSpell ends with SendSpellBarEnable, which looks the gem up by the spell, not by the casting slot)
+    pub(crate) fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, _slot: u32, message: u32) {
         // an interrupted cast ends the song it started (ZeroBardPulseVars)
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.song = None;
@@ -2278,7 +2284,7 @@ impl Server {
             OP_InterruptCast,
             &packet,
         );
-        self.send_spell_mana(id, spell_id, slot as i32, false);
+        self.send_spell_bar_enable(id, i32::from(spell_id));
     }
 
     /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to

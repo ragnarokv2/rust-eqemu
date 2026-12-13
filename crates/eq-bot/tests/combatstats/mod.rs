@@ -543,9 +543,10 @@ async fn play_inner(
     for (i, f) in fighters.iter().enumerate() {
         let (mut s, _) = pick_spec(&mut conn, f.class).await;
         assert_eq!(s.class, f.class, "no character of class {}", f.class);
-        // letters only and at most 15 of them: "Cbs" and the index in three letters
+        // letters only, at most 15, and never three of one in a row (the name filter): "Cb", the index in two
+        // letters with an "s" and an "x" between them and after
         let l = |d: usize| (b'a' + (d % 26) as u8) as char;
-        s.name = format!("Cbs{}{}{}", l(i / 676), l(i / 26), l(i));
+        s.name = format!("Cb{}s{}x", l(i), l(i / 26));
         specs.push(s);
     }
     eprintln!(

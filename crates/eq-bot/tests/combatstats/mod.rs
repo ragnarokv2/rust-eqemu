@@ -43,7 +43,7 @@ fn bots_per_config() -> usize {
 // what a scenario is made of
 
 /// The fixed NPC row: every field of `npc_types` that matters to combat, the others cloned from a stock row.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Npc {
     pub level: u32,
     pub class: u32,
@@ -54,6 +54,13 @@ pub struct Npc {
     pub delay: u32,
     /// `special_abilities`, "id,value^id,value"
     pub special: String,
+    pub mana: u64,
+    /// `npc_spells_id`, `loottable_id`, `npc_faction_id` (0: none); rows of those ids come from `play`'s setup SQL
+    pub spells: u32,
+    pub loot: u32,
+    pub faction: u32,
+    /// seconds until the spawn point makes another one
+    pub respawn: u32,
 }
 
 /// What the bot does with its NPC.
@@ -63,6 +70,10 @@ pub enum Mode {
     Melee,
     /// auto attack for the first seconds to start the fight, then stand and let the NPC swing
     Provoke(u64),
+    /// (second, auto attack on or off) from the start of the fight, for fights of two players
+    Script(&'static [(u64, bool)]),
+    /// kill the NPC as it respawns, look into its corpse each time, for the whole fight
+    Kills,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +86,8 @@ pub struct Fighter {
     /// a worn item with 20000 hit points, so that the NPC's damage cannot kill the bot
     pub tank: bool,
     pub secs: u64,
+    /// the arena slot (the NPC) this bot fights: bots of one slot fight the same NPC (the first one's row is used)
+    pub slot: usize,
 }
 
 /// The weapon (a 1H slashing sword, damage 12, no delay worth the name) and the hit point item.
@@ -94,6 +107,11 @@ pub struct CharRun {
     pub err: Option<String>,
     /// when the fight started and ended, as the bot saw it
     pub window: Option<(Instant, Instant)>,
+    /// `Mode::Kills`: when each corpse was looked into
+    pub marks: Vec<Instant>,
+    /// `Mode::Kills`: the character's experience and faction values after it camped (from the database)
+    pub exp_db: u64,
+    pub factions: Vec<(u32, i64)>,
 }
 
 pub struct Played {
@@ -120,6 +138,7 @@ async fn make_arena(
     short: &str,
     start: (f32, f32, f32, f32),
     fighters: &[Fighter],
+    setup: &[String],
 ) {
     let (x, y, z, h) = start;
     let mut qs: Vec<String> = vec![
@@ -144,11 +163,29 @@ async fn make_arena(
             "UPDATE t_tank SET id = {TANK_ID}, Name = 'Test Plate', itemtype = 10, damage = 0, delay = 0, classes = 65535, races = 65535, slots = 131072, magic = 0, nodrop = 1, proceffect = 0, proctype = 0, clickeffect = 0, worneffect = 0, focuseffect = 0, ac = 0, attack = 0, haste = 0, hp = 20000, mana = 0, astr = 0, asta = 0, aagi = 0, adex = 0, acha = 0, aint = 0, awis = 0, augslot1type = 0, augslot2type = 0, augslot3type = 0, augslot4type = 0, augslot5type = 0, augslot6type = 0, banedmgamt = 0, banedmgraceamt = 0, elemdmgamt = 0, extradmgamt = 0, backstabdmg = 0, reqlevel = 0, reclevel = 0, bagslots = 0, loregroup = 0, `lore` = 'Test Plate'"
         ),
         "INSERT INTO items SELECT * FROM t_tank".to_string(),
+        // four things a corpse can hold, told apart by their names in the item packet
+        "CREATE TEMPORARY TABLE t_loot SELECT * FROM items WHERE id = 5644".to_string(),
+        "UPDATE t_loot SET id = 99990011 + (SELECT 0), Name = 'TestLootAlpha', `lore` = 'TestLootAlpha', damage = 0, delay = 0, nodrop = 1, norent = 1, slots = 0, itemtype = 11, proceffect = 0, proctype = 0, clickeffect = 0, worneffect = 0, focuseffect = 0, weight = 1".to_string(),
+        "INSERT INTO items SELECT * FROM t_loot".to_string(),
+        "UPDATE t_loot SET id = 99990012, Name = 'TestLootBeta', `lore` = 'TestLootBeta'".to_string(),
+        "INSERT INTO items SELECT * FROM t_loot".to_string(),
+        "UPDATE t_loot SET id = 99990013, Name = 'TestLootGamma', `lore` = 'TestLootGamma'".to_string(),
+        "INSERT INTO items SELECT * FROM t_loot".to_string(),
+        "UPDATE t_loot SET id = 99990014, Name = 'TestLootDelta', `lore` = 'TestLootDelta'".to_string(),
+        "INSERT INTO items SELECT * FROM t_loot".to_string(),
     ];
-    let n = fighters.len();
-    for (i, f) in fighters.iter().enumerate() {
+    qs.extend(setup.iter().cloned());
+    // one NPC per slot, from the first fighter of the slot
+    let mut slots: Vec<(usize, &Fighter)> = vec![];
+    for f in fighters {
+        if !slots.iter().any(|(s, _)| *s == f.slot) {
+            slots.push((f.slot, f));
+        }
+    }
+    let n = slots.len();
+    for (k, (i, f)) in slots.into_iter().enumerate() {
         let id = 99_990_001 + i as u32;
-        let ang = std::f32::consts::TAU * i as f32 / n as f32;
+        let ang = std::f32::consts::TAU * k as f32 / n as f32;
         let (nx, ny) = (x + 20.0 * ang.cos(), y + 20.0 * ang.sin());
         let nm = npc_name(i);
         let t = format!("t_n{i}");
@@ -156,10 +193,10 @@ async fn make_arena(
             format!("CREATE TEMPORARY TABLE {t} SELECT * FROM t_tpl"),
             format!(
                 "UPDATE {t} SET id = {id}, name = '{nm}', lastname = '', level = {l}, maxlevel = {l}, race = 1, gender = 0, \
-                 class = {cl}, bodytype = 1, hp = {hp}, mana = 0, hp_regen_rate = 0, hp_regen_per_second = 0, mana_regen_rate = 0, \
+                 class = {cl}, bodytype = 1, hp = {hp}, mana = {mana}, hp_regen_rate = 0, hp_regen_per_second = 0, mana_regen_rate = 0, \
                  AC = {ac}, mindmg = {mn}, maxdmg = {mx}, attack_delay = {dl}, attack_count = -1, npcspecialattks = '', \
                  special_abilities = '{sp}', runspeed = 0, walkspeed = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, always_aggro = 0, \
-                 loottable_id = 0, merchant_id = 0, npc_faction_id = 0, npc_spells_id = 0, npc_spells_effects_id = 0, \
+                 loottable_id = {lt}, merchant_id = 0, npc_faction_id = {fa}, npc_spells_id = {sps}, npc_spells_effects_id = 0, \
                  MR = 0, CR = 0, DR = 0, FR = 0, PR = 0, Corrup = 0, PhR = 0, ATK = 0, Accuracy = 0, Avoidance = 0, slow_mitigation = 0, \
                  STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
                  exp_mod = 100, scalerate = 100, spellscale = 100, healscale = 100, heroic_strikethrough = 0, adventure_template_id = 0, trap_template = 0, emoteid = 0",
@@ -171,6 +208,10 @@ async fn make_arena(
                 mx = f.npc.dmg.1,
                 dl = f.npc.delay,
                 sp = f.npc.special,
+                mana = f.npc.mana,
+                lt = f.npc.loot,
+                fa = f.npc.faction,
+                sps = f.npc.spells,
             ),
             format!("INSERT INTO npc_types SELECT * FROM {t}"),
             format!("CREATE TEMPORARY TABLE t_g{i} SELECT * FROM t_sgtpl"),
@@ -178,7 +219,7 @@ async fn make_arena(
             format!("INSERT INTO spawngroup SELECT * FROM t_g{i}"),
             format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
             format!("CREATE TEMPORARY TABLE t_s{i} SELECT * FROM t_sptpl"),
-            format!("UPDATE t_s{i} SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = {h}, respawntime = 640000, variance = 0, pathgrid = 0"),
+            format!("UPDATE t_s{i} SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = {h}, respawntime = {resp}, variance = 0, pathgrid = 0", resp = if f.npc.respawn > 0 { f.npc.respawn } else { 640000 }),
             format!("INSERT INTO spawn2 SELECT * FROM t_s{i}"),
         ]);
     }
@@ -226,11 +267,14 @@ async fn flow(
     db: (mysql_async::Pool, String),
     zone: (u32, f32, f32, f32, f32),
 ) -> Vec<CharRun> {
-    let bar = Arc::new(tokio::sync::Barrier::new(fighters.len()));
+    let bars = (
+        Arc::new(tokio::sync::Barrier::new(fighters.len())),
+        Arc::new(tokio::sync::Barrier::new(fighters.len())),
+    );
     let mut hs = vec![];
     for (i, f) in fighters.iter().cloned().enumerate() {
-        let (cfg, spec, db, bar) = (cfg.clone(), specs[i].clone(), db.clone(), bar.clone());
-        hs.push(tokio::spawn(one_bot(cfg, i, spec, f, db, zone, bar)));
+        let (cfg, spec, db, bars) = (cfg.clone(), specs[i].clone(), db.clone(), bars.clone());
+        hs.push(tokio::spawn(one_bot(cfg, i, spec, f, db, zone, bars)));
     }
     let mut out = vec![];
     for h in hs {
@@ -246,7 +290,7 @@ async fn one_bot(
     f: Fighter,
     db: (mysql_async::Pool, String),
     zone: (u32, f32, f32, f32, f32),
-    bar: Arc<tokio::sync::Barrier>,
+    bars: (Arc<tokio::sync::Barrier>, Arc<tokio::sync::Barrier>),
 ) -> CharRun {
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
@@ -254,7 +298,7 @@ async fn one_bot(
     let mut run = CharRun {
         label: f.label.clone(),
         name: spec.name.clone(),
-        npc_name: npc_name(i),
+        npc_name: npc_name(f.slot),
         ..Default::default()
     };
     let ready = async {
@@ -292,7 +336,7 @@ async fn one_bot(
         bot.enter_world(&spec.name)
             .await
             .map_err(|e| format!("enter_world: {e}"))?;
-        let nm = npc_name(i);
+        let nm = npc_name(f.slot);
         bot.wait_until(|m| m.spawn_by_name(&nm).is_some(), Duration::from_secs(20))
             .await
             .map_err(|e| format!("{nm} did not spawn: {e}"))?;
@@ -300,24 +344,88 @@ async fn one_bot(
         Ok::<Bot, String>(bot)
     }
     .await;
-    // every bot gets here, a failed one too, or the others would wait for it forever
-    bar.wait().await;
-    let r: Result<(), String> = async {
+    // every bot gets to the barriers, a failed one too, or the others would wait for it forever
+    bars.0.wait().await;
+    let walked: Result<(Bot, u16), String> = async {
         let mut bot = ready?;
         run.me = bot.with_model(|m| m.me.id);
-        let id = walk_to_npc(&mut bot, &npc_name(i), 2.0).await?;
+        let id = walk_to_npc(&mut bot, &npc_name(f.slot), 2.0).await?;
         run.npc = id;
-        // the bots of one scenario start together; one turn to the NPC, the target, then the swings
         bot.target_id(id);
         nap().await;
+        Ok((bot, id))
+    }
+    .await;
+    bars.1.wait().await;
+    let r: Result<(), String> = async {
+        let (bot, id) = walked?;
         let t0 = Instant::now();
-        bot.auto_attack(true);
+        let at = |s: u64| t0 + Duration::from_secs(s);
         match f.mode {
-            Mode::Melee => tokio::time::sleep(Duration::from_secs(f.secs)).await,
+            Mode::Melee => {
+                bot.auto_attack(true);
+                tokio::time::sleep_until(at(f.secs).into()).await;
+            }
             Mode::Provoke(open) => {
-                tokio::time::sleep(Duration::from_secs(open)).await;
+                bot.auto_attack(true);
+                tokio::time::sleep_until(at(open).into()).await;
                 bot.auto_attack(false);
-                tokio::time::sleep(Duration::from_secs(f.secs.saturating_sub(open))).await;
+                tokio::time::sleep_until(at(f.secs).into()).await;
+            }
+            Mode::Script(steps) => {
+                for (when, on) in steps {
+                    tokio::time::sleep_until(at(*when).into()).await;
+                    bot.auto_attack(*on);
+                }
+                tokio::time::sleep_until(at(f.secs).into()).await;
+            }
+            Mode::Kills => {
+                let nm = npc_name(f.slot).to_lowercase();
+                // the live NPC: not the corpse, whose name holds the NPC's
+                let alive = move |m: &eq_bot::model::Model| {
+                    m.spawns
+                        .values()
+                        .find(|s| {
+                            let n = s.info.name.to_lowercase();
+                            n.contains(&nm) && !n.contains("corpse") && s.info.hp_pct > 0
+                        })
+                        .map(|s| s.info.id as u16)
+                };
+                let mut id = id;
+                while Instant::now() < at(f.secs) {
+                    let a2 = alive.clone();
+                    if bot
+                        .wait_until(move |m| a2(m).is_some(), Duration::from_secs(20))
+                        .await
+                        .is_err()
+                    {
+                        continue;
+                    }
+                    id = bot.with_model(&alive).unwrap_or(id);
+                    bot.target_id(id);
+                    nap().await;
+                    bot.auto_attack(true);
+                    let dead = bot
+                        .wait_until(
+                            move |m| {
+                                m.dead.contains_key(&id)
+                                    || m.spawns.get(&id).is_none_or(|s| s.info.hp_pct == 0)
+                            },
+                            Duration::from_secs(30),
+                        )
+                        .await;
+                    bot.auto_attack(false);
+                    if dead.is_err() {
+                        continue;
+                    }
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    run.marks.push(Instant::now());
+                    // the corpse keeps the entity id of the NPC that died
+                    bot.loot_request(u32::from(id));
+                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    bot.end_loot(u32::from(id));
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
             }
         }
         bot.auto_attack(false);
@@ -325,6 +433,29 @@ async fn one_bot(
         // the last packets of the fight
         tokio::time::sleep(Duration::from_secs(1)).await;
         run.window = Some((t0, t1));
+        if f.mode == Mode::Kills {
+            // camped: experience and faction are in the database
+            let _ = bot.camp(Duration::from_secs(25)).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
+            run.exp_db = c
+                .query_first(format!(
+                    "SELECT exp FROM {p}character_data WHERE name = '{}'",
+                    spec.name,
+                    p = db.1
+                ))
+                .await
+                .map_err(|e| format!("exp: {e}"))?
+                .unwrap_or(0);
+            run.factions = c
+                .query(format!(
+                    "SELECT fv.faction_id, fv.current_value FROM {p}faction_values fv JOIN {p}character_data cd ON cd.id = fv.char_id WHERE cd.name = '{}'",
+                    spec.name,
+                    p = db.1
+                ))
+                .await
+                .map_err(|e| format!("faction: {e}"))?;
+        }
         Ok(())
     }
     .await;
@@ -334,7 +465,7 @@ async fn one_bot(
 }
 
 /// Both stacks, one after the other, on the same scratch database. None when the C++ servers are not configured.
-pub fn play(tag: &'static str, fighters: Vec<Fighter>) -> Option<Played> {
+pub fn play(tag: &'static str, fighters: Vec<Fighter>, setup: Vec<String>) -> Option<Played> {
     let (Ok(dir), Ok(bin), Ok(src)) = (
         std::env::var("EQEMU_SERVER_DIR"),
         std::env::var("EQBOT_CPP_BIN"),
@@ -346,7 +477,7 @@ pub fn play(tag: &'static str, fighters: Vec<Fighter>) -> Option<Played> {
         return None;
     };
     Some(rust_world::run_big_stack(play_async(
-        tag, dir, bin, src, fighters,
+        tag, dir, bin, src, fighters, setup,
     )))
 }
 
@@ -356,6 +487,7 @@ async fn play_async(
     bin: String,
     src: String,
     fighters: Vec<Fighter>,
+    setup: Vec<String>,
 ) -> Played {
     let c = creds(&dir);
     let scratch = format!("test_eqbot_diff_{}_{tag}", std::process::id());
@@ -365,7 +497,7 @@ async fn play_async(
     }
     let res = tokio::spawn({
         let scratch = scratch.clone();
-        async move { play_inner(tag, &c, &scratch, &bin, &src, &fighters).await }
+        async move { play_inner(tag, &c, &scratch, &bin, &src, &fighters, &setup).await }
     })
     .await;
     // the scratch database goes whatever happened
@@ -388,6 +520,7 @@ async fn play_inner(
     bin: &str,
     src: &str,
     fighters: &[Fighter],
+    setup: &[String],
 ) -> Played {
     let admin = pool(c, &c.db);
     let kind = "combat";
@@ -421,7 +554,7 @@ async fn play_inner(
         "combatstats {tag}: start zone {short}, {} fighters",
         fighters.len()
     );
-    make_arena(&mut conn, &short, start, fighters).await;
+    make_arena(&mut conn, &short, start, fighters, setup).await;
 
     // ---- C++
     let t0 = Instant::now();
@@ -849,6 +982,56 @@ impl Table {
         }
     }
 
+    /// Events per second on each stack: with the same exposure the two counts are halves of one binomial (the
+    /// conditional test of two Poisson rates; casts cluster a little, so a failing row is looked at, not believed).
+    pub fn rate(&mut self, cfg: &str, stat: &str, k: (u64, u64), secs: (f64, f64)) {
+        let n = k.0 + k.1;
+        let p0 = secs.0 / (secs.0 + secs.1);
+        let sd = (n as f64 * p0 * (1.0 - p0)).sqrt();
+        let p = if n < MIN_SAMPLE / 2 || sd == 0.0 {
+            None
+        } else {
+            Some(normal_p((k.0 as f64 - n as f64 * p0) / sd))
+        };
+        let f = |k: u64, s: f64| format!("{k} in {s:.0} s = {:.3} per s", k as f64 / s.max(1.0));
+        self.push(
+            cfg,
+            stat,
+            f(k.0, secs.0),
+            f(k.1, secs.1),
+            "z (2 Poisson rates)",
+            p,
+            "-".into(),
+        );
+    }
+
+    /// A per-kill number that has no dice in it (experience, faction): equal within `tol` of the C++ value.
+    pub fn exact(&mut self, cfg: &str, stat: &str, a: f64, b: f64, tol: f64) {
+        let ok = (a - b).abs() <= tol * a.abs().max(1.0);
+        self.push(
+            cfg,
+            stat,
+            format!("{a:.3}"),
+            format!("{b:.3}"),
+            &format!("equal within {:.1} %", tol * 100.0),
+            Some(if ok { 1.0 } else { 0.0 }),
+            "-".into(),
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_info_p(
+        &mut self,
+        cfg: &str,
+        stat: &str,
+        a: String,
+        b: String,
+        test: &str,
+        p: Option<f64>,
+    ) {
+        self.push(cfg, stat, a, b, test, p, "-".into());
+    }
+
     pub fn note(&mut self, cfg: &str, stat: &str, a: String, b: String) {
         self.rows
             .push(format!("| {cfg} | {stat} | {a} | {b} | - | - | - | info |"));
@@ -914,6 +1097,7 @@ fn fighters(npc: impl Fn(u32, u32) -> Npc, mode: Mode, tank: bool) -> Vec<Fighte
                     mode,
                     tank,
                     secs: fight_secs(),
+                    slot: v.len(),
                 });
             }
         }
@@ -1017,12 +1201,14 @@ fn player_melee_against_a_fixed_npc() {
             ac: level * 5,
             dmg: (1, 2),
             delay: 30,
-            special: String::new(),
+            ..Default::default()
         },
         Mode::Melee,
         false,
     );
-    let Some(p) = play("melee", f) else { return };
+    let Some(p) = play("melee", f, vec![]) else {
+        return;
+    };
     assert_runs_ok(&p);
     let mut t = Table::new(
         "area 1: player melee against a fixed NPC (a level 20 / 60 warrior-class NPC of 100 million HP, AC 5 x level)",
@@ -1056,7 +1242,7 @@ fn npc_melee_against_the_player() {
         ac: level * 5,
         dmg: (1, 30),
         delay: 4,
-        special: String::new(),
+        ..Default::default()
     };
     let mut f = fighters(plain, Mode::Provoke(2), true);
     // one more config: the level 60 NPC with enrage, rampage and flurry
@@ -1073,9 +1259,12 @@ fn npc_melee_against_the_player() {
             mode: Mode::Provoke(2),
             tank: true,
             secs: fight_secs(),
+            slot: f.len(),
         });
     }
-    let Some(p) = play("npcmelee", f) else { return };
+    let Some(p) = play("npcmelee", f, vec![]) else {
+        return;
+    };
     assert_runs_ok(&p);
     let mut t = Table::new(
         "area 2: NPC melee against the player (a warrior-class NPC, damage 1-30, AC 5 x level; the player starts the fight and stops swinging after 2 s)",
@@ -1097,4 +1286,381 @@ fn npc_melee_against_the_player() {
         }
     }
     t.finish(p.secs, 4);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area 3: NPC spell casting
+
+/// (time, caster, spell) of the OP_BeginCast packets (RoF2 BeginCast_Struct: caster u16, spell u16, cast time u32).
+fn begin_casts(cap: &[Captured]) -> Vec<(Instant, u16, u32)> {
+    cap.iter()
+        .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_BeginCast")
+        .map(|c| {
+            (
+                c.at,
+                u16::from_le_bytes([c.body[0], c.body[1]]),
+                u32::from(u16::from_le_bytes([c.body[2], c.body[3]])),
+            )
+        })
+        .collect()
+}
+
+/// The NPC's list: three single target nukes of a wizard (magic, fire and cold), all the same priority, type 1.
+fn spell_setup() -> Vec<String> {
+    vec![
+        "CREATE TEMPORARY TABLE t_spl SELECT * FROM npc_spells WHERE id = 1".into(),
+        "UPDATE t_spl SET id = 99990001, name = 'cbstats', parent_list = 0, attack_proc = -1, proc_chance = 0, range_proc = -1, rproc_chance = 0, defensive_proc = -1, dproc_chance = 0, fail_recast = 2000, engaged_no_sp_recast_min = 3000, engaged_no_sp_recast_max = 6000, engaged_b_self_chance = 0, engaged_b_other_chance = 0, engaged_d_chance = 0".into(),
+        "INSERT INTO npc_spells SELECT * FROM t_spl".into(),
+        "INSERT INTO npc_spells_entries (npc_spells_id, spellid, type, minlevel, maxlevel, manacost, recast_delay, priority, resist_adjust, min_hp, max_hp) VALUES \
+         (99990001, 1639, 1, 1, 255, -1, -1, 1, NULL, 0, 0), (99990001, 1637, 1, 1, 255, -1, -1, 1, NULL, 0, 0), (99990001, 464, 1, 1, 255, -1, -1, 1, NULL, 0, 0)".into(),
+    ]
+}
+
+const NUKES: [u32; 3] = [1639, 1637, 464];
+
+#[test]
+fn npc_spell_casting() {
+    if !enabled() {
+        eprintln!("combatstats: EQBOT_COMBAT=1 not set, skipping");
+        return;
+    }
+    let mut f = vec![];
+    for i in 0..bots_per_config() * 3 {
+        f.push(Fighter {
+            label: "caster60".into(),
+            class: 1,
+            level: 60,
+            npc: Npc {
+                level: 60,
+                class: 12,
+                hp: 100_000_000,
+                dmg: (0, 1),
+                delay: 30,
+                mana: 10_000_000,
+                spells: 99_990_001,
+                ..Default::default()
+            },
+            mode: Mode::Provoke(2),
+            tank: true,
+            secs: fight_secs(),
+            slot: i,
+        });
+    }
+    let Some(p) = play("npcspells", f, spell_setup()) else {
+        return;
+    };
+    assert_runs_ok(&p);
+    let mut t = Table::new(
+        "area 3: NPC spell casting (a level 60 wizard NPC with a list of three nukes: 1639 magic, 1637 fire, 464 cold; a level 60 warrior with 20000 extra HP as the target)",
+    );
+    // per stack: casts per spell, landed per spell (damage packets of that spell at the player), seconds
+    let count = |runs: &[CharRun]| {
+        let mut casts = [0u64; 3];
+        let mut landed = [0u64; 3];
+        let mut dmg: Vec<f64> = vec![];
+        let mut secs = 0.0;
+        for r in runs {
+            let Some((t0, t1)) = r.window else { continue };
+            secs += t1.duration_since(t0).as_secs_f64();
+            for (at, who, sp) in begin_casts(&r.cap) {
+                if who == r.npc
+                    && at >= t0
+                    && at <= t1
+                    && let Some(k) = NUKES.iter().position(|n| *n == sp)
+                {
+                    casts[k] += 1;
+                }
+            }
+            for sw in swings(&r.cap) {
+                if sw.source == r.npc
+                    && sw.target == r.me
+                    && sw.at >= t0
+                    && sw.at <= t1
+                    && let Some(k) = NUKES.iter().position(|n| *n == sw.spell)
+                {
+                    landed[k] += 1;
+                    dmg.push(sw.dmg as f64);
+                }
+            }
+        }
+        (casts, landed, dmg, secs)
+    };
+    let (ca, la, da, sa) = count(&p.cpp);
+    let (cb, lb, db, sb) = count(&p.rust);
+    let cfg = "caster60";
+    let (ta, tb): (u64, u64) = (ca.iter().sum(), cb.iter().sum());
+    t.rate(
+        cfg,
+        "nuke casts (OP_BeginCast of the NPC)",
+        (ta, tb),
+        (sa, sb),
+    );
+    let (_, df, pv) = chi2_hist(&ca, &cb);
+    let mixed = ta >= MIN_SAMPLE && tb >= MIN_SAMPLE;
+    t.push_info_p(
+        cfg,
+        "which spell: casts of 1639 / 1637 / 464",
+        format!("{ca:?}"),
+        format!("{cb:?}"),
+        &format!("chi-square, {df} df"),
+        mixed.then_some(pv),
+    );
+    for (k, id) in NUKES.iter().enumerate() {
+        t.prop(
+            cfg,
+            &format!("spell {id} landed (damage packets per cast)"),
+            (la[k], lb[k]),
+            (ca[k], cb[k]),
+        );
+    }
+    t.prop(
+        cfg,
+        "any nuke landed",
+        (la.iter().sum(), lb.iter().sum()),
+        (ta, tb),
+    );
+    t.values(cfg, "damage of a landed nuke", &da, &db);
+    t.finish(p.secs, 3);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area 4: hate and aggro
+
+/// Four phases of 40 s: A alone (0-40), A and B (40-80), B alone (80-120), A alone again (120-160).
+const SCRIPT_A: &[(u64, bool)] = &[(0, true), (80, false), (120, true)];
+const SCRIPT_B: &[(u64, bool)] = &[(40, true), (120, false)];
+const PHASES: [(u64, u64); 4] = [(0, 40), (40, 80), (80, 120), (120, 160)];
+
+#[test]
+fn hate_and_aggro_of_two_players() {
+    if !enabled() {
+        eprintln!("combatstats: EQBOT_COMBAT=1 not set, skipping");
+        return;
+    }
+    let npc = Npc {
+        level: 60,
+        class: 1,
+        hp: 100_000_000,
+        ac: 100,
+        dmg: (1, 2),
+        delay: 4,
+        ..Default::default()
+    };
+    let mut f = vec![];
+    for slot in 0..bots_per_config() * 3 {
+        for (label, class, script) in [("hateA", 1u32, SCRIPT_A), ("hateB", 7, SCRIPT_B)] {
+            f.push(Fighter {
+                label: label.into(),
+                class,
+                level: 60,
+                npc: npc.clone(),
+                mode: Mode::Script(script),
+                tank: true,
+                secs: 160,
+                slot,
+            });
+        }
+    }
+    let Some(p) = play("hate", f, vec![]) else {
+        return;
+    };
+    assert_runs_ok(&p);
+    let mut t = Table::new(
+        "area 4: hate and aggro (a level 60 warrior A and a level 60 monk B on one level 60 NPC; A swings 0-80 s and from 120 s, B 40-120 s; the table counts whom the NPC swings at)",
+    );
+    // per stack and phase: (NPC swings at A or B, of them at A)
+    let share = |runs: &[CharRun]| {
+        let mut out = [(0u64, 0u64); 4];
+        for a in runs.iter().filter(|r| r.label == "hateA") {
+            let Some(b) = runs.iter().find(|r| r.label == "hateB" && r.npc == a.npc) else {
+                continue;
+            };
+            let Some((t0, _)) = a.window else { continue };
+            for sw in swings(&a.cap) {
+                if sw.source != a.npc || (sw.target != a.me && sw.target != b.me) {
+                    continue;
+                }
+                let dt = sw.at.saturating_duration_since(t0).as_secs();
+                if let Some(k) = PHASES
+                    .iter()
+                    .position(|(from, to)| (*from..*to).contains(&dt))
+                {
+                    out[k].0 += 1;
+                    if sw.target == a.me {
+                        out[k].1 += 1;
+                    }
+                }
+            }
+        }
+        out
+    };
+    let (a, b) = (share(&p.cpp), share(&p.rust));
+    let names = ["A alone", "A and B", "B alone", "A alone again"];
+    for k in 0..4 {
+        t.prop(
+            "pair",
+            &format!(
+                "phase {} ({}-{} s): NPC swings at A",
+                names[k], PHASES[k].0, PHASES[k].1
+            ),
+            (a[k].1, b[k].1),
+            (a[k].0, b[k].0),
+        );
+    }
+    t.finish(p.secs, 2);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// area 5: what a kill gives
+
+/// The corpse's loot table (coin between 100 and 2000 copper around an average of 500; four items at 100, 50, 25
+/// and 10 percent) and the NPC's faction (a hit of 5 with the lowest faction id above 10).
+fn kill_setup() -> Vec<String> {
+    vec![
+        "INSERT INTO loottable (id, name, mincash, maxcash, avgcoin) VALUES (99990001, 'cbstats', 100, 2000, 500)".into(),
+        "INSERT INTO lootdrop (id, name) VALUES (99990001, 'cbstats')".into(),
+        "INSERT INTO lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance) VALUES \
+         (99990001, 99990011, 1, 0, 100), (99990001, 99990012, 1, 0, 50), (99990001, 99990013, 1, 0, 25), (99990001, 99990014, 1, 0, 10)".into(),
+        "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (99990001, 99990001, 1, 0, 0, 100)".into(),
+        "INSERT INTO npc_faction (id, name, primaryfaction, ignore_primary_assist) SELECT 99990001, 'cbstats', MIN(id), 0 FROM faction_list WHERE id > 10".into(),
+        "INSERT INTO npc_faction_entries (npc_faction_id, faction_id, value, npc_value, temp) SELECT 99990001, MIN(id), -5, 1, 0 FROM faction_list WHERE id > 10".into(),
+    ]
+}
+
+const LOOT_NAMES: [&str; 4] = [
+    "TestLootAlpha",
+    "TestLootBeta",
+    "TestLootGamma",
+    "TestLootDelta",
+];
+
+/// One corpse looked into: the coin in copper and which of the four items it held.
+#[derive(Clone, Debug)]
+struct Corpse {
+    copper: f64,
+    items: [bool; 4],
+}
+
+fn corpses(r: &CharRun) -> Vec<Corpse> {
+    let mut out = vec![];
+    for (i, from) in r.marks.iter().enumerate() {
+        let to = r
+            .marks
+            .get(i + 1)
+            .copied()
+            .unwrap_or(*from + Duration::from_secs(3));
+        let mut c = Corpse {
+            copper: 0.0,
+            items: [false; 4],
+        };
+        for cap in r
+            .cap
+            .iter()
+            .filter(|c| !c.sent && c.at >= *from && c.at < to)
+        {
+            match op_of(cap).as_str() {
+                // MoneyOnCorpse_Struct: response, 3 bytes, then platinum, gold, silver, copper
+                "OP_MoneyOnCorpse" if cap.body.len() >= 20 => {
+                    let u = |o: usize| {
+                        u32::from_le_bytes(cap.body[o..o + 4].try_into().unwrap()) as f64
+                    };
+                    c.copper = u(4) * 1000.0 + u(8) * 100.0 + u(12) * 10.0 + u(16);
+                }
+                "OP_ItemPacket" => {
+                    for (k, n) in LOOT_NAMES.iter().enumerate() {
+                        if cap.body.windows(n.len()).any(|w| w == n.as_bytes()) {
+                            c.items[k] = true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[test]
+fn what_a_kill_gives() {
+    if !enabled() {
+        eprintln!("combatstats: EQBOT_COMBAT=1 not set, skipping");
+        return;
+    }
+    let mut f = vec![];
+    for slot in 0..bots_per_config() * 4 {
+        f.push(Fighter {
+            label: "warrior40".into(),
+            class: 1,
+            level: 40,
+            npc: Npc {
+                level: 40,
+                class: 1,
+                hp: 5,
+                dmg: (0, 1),
+                delay: 30,
+                loot: 99_990_001,
+                faction: 99_990_001,
+                respawn: 3,
+                ..Default::default()
+            },
+            mode: Mode::Kills,
+            tank: false,
+            secs: fight_secs(),
+            slot,
+        });
+    }
+    let Some(p) = play("kills", f, kill_setup()) else {
+        return;
+    };
+    assert_runs_ok(&p);
+    let mut t = Table::new(
+        "area 5: what a kill gives (a level 40 warrior kills a level 40 NPC of 5 HP over and over; it respawns after 3 s; the corpse is looked into, not emptied)",
+    );
+    let cfg = "warrior40";
+    let all = |runs: &[CharRun]| runs.iter().flat_map(corpses).collect::<Vec<_>>();
+    let (ka, kb) = (all(&p.cpp), all(&p.rust));
+    t.note(
+        cfg,
+        "kills (corpses looked into)",
+        ka.len().to_string(),
+        kb.len().to_string(),
+    );
+    let (na, nb) = (ka.len() as u64, kb.len() as u64);
+    for (k, chance) in [100, 50, 25, 10].iter().enumerate() {
+        let c = |v: &[Corpse]| v.iter().filter(|c| c.items[k]).count() as u64;
+        t.prop(
+            cfg,
+            &format!("{} held ({chance} % in the table)", LOOT_NAMES[k]),
+            (c(&ka), c(&kb)),
+            (na, nb),
+        );
+    }
+    let coin = |v: &[Corpse]| v.iter().map(|c| c.copper).collect::<Vec<_>>();
+    t.values(cfg, "coin per corpse, copper", &coin(&ka), &coin(&kb));
+    // experience and faction per kill: no dice in them, so equal within 2 %
+    let per = |runs: &[CharRun], f: &dyn Fn(&CharRun) -> f64| {
+        let (mut v, mut k) = (0.0, 0.0);
+        for r in runs {
+            v += f(r);
+            k += r.marks.len() as f64;
+        }
+        v / k.max(1.0)
+    };
+    t.exact(
+        cfg,
+        "experience per kill (character_data.exp after camping)",
+        per(&p.cpp, &|r| r.exp_db as f64),
+        per(&p.rust, &|r| r.exp_db as f64),
+        0.02,
+    );
+    let fac = |r: &CharRun| r.factions.iter().map(|(_, v)| *v as f64).sum::<f64>();
+    t.exact(
+        cfg,
+        "faction change per kill (all faction values summed)",
+        per(&p.cpp, &fac),
+        per(&p.rust, &fac),
+        0.02,
+    );
+    t.finish(p.secs, 3);
 }

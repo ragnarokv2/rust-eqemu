@@ -369,6 +369,8 @@ async fn npcs_turn_to_the_client_that_is_nearly_dead() {
     for &id in &npcs {
         let n = s.entity.npcs.get_mut(&id).unwrap();
         n.spawned = true;
+        // a mobile NPC (a run speed of 0 roots it for good: it takes the closest hater)
+        n.perma_rooted = false;
         n.position = [2.0, 5.0, 0.0, 0.0];
         s.npc_add_to_hate_list(id, strong, 1000, false);
         s.npc_add_to_hate_list(id, weak, 600, false);
@@ -408,6 +410,7 @@ async fn improved_taunt_locks_the_npc_on_the_caster() {
     let npc = *s.entity.npcs.keys().next().unwrap();
     let n = s.entity.npcs.get_mut(&npc).unwrap();
     n.spawned = true;
+    n.perma_rooted = false;
     n.position = [2.0, 5.0, 0.0, 0.0];
     n.level = 10;
     s.npc_add_to_hate_list(npc, strong, 1000, false);
@@ -532,13 +535,14 @@ async fn an_npc_without_a_run_speed_is_rooted_for_good() {
     assert_eq!(target(&mut s, false), Some(far), "mobile: the hate top");
     assert_eq!(target(&mut s, true), Some(near), "run speed 0: the closest");
     // the flag is set from the type when the NPC is made, and a client has none
-    let mut t = crate::npc_types::NpcType::default();
-    t.runspeed = 0.0;
-    let n = crate::npc::Npc::new(std::sync::Arc::new(t.clone()), 0, [0.0; 4], None);
-    assert!(n.perma_rooted);
-    t.runspeed = 1.25;
-    let n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
-    assert!(!n.perma_rooted);
+    for (speed, rooted) in [(0.0, true), (1.25, false)] {
+        let t = crate::npc_types::NpcType {
+            runspeed: speed,
+            ..Default::default()
+        };
+        let n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+        assert_eq!(n.perma_rooted, rooted, "run speed {speed}");
+    }
     assert!(!s.entity.clients[&near].is_rooted());
 }
 
@@ -560,6 +564,7 @@ async fn a_pet_does_not_hold_the_mob_while_a_player_is_in_melee_range() {
     for (id, x) in [(npc, 2.0), (pet, 3.0)] {
         let n = s.entity.npcs.get_mut(&id).unwrap();
         n.spawned = true;
+        n.perma_rooted = false;
         n.position = [x, 5.0, 0.0, 0.0];
     }
     s.npc_add_to_hate_list(npc, pet, 1000, false);

@@ -62,6 +62,8 @@ impl Server {
         };
         (n.current_hp, n.max_hp) = (hp, max);
         n.buffs.rooted = c.buffs.rooted;
+        // Mob::Mob of a client: run speed 0.7, so not rooted for good
+        n.perma_rooted = c.perma_rooted;
         // a charmed client's stand-in only walks where the charm AI sends it (client_charm.rs)
         n.buffs.feared = c.charmed_by.is_none() || c.buffs.feared;
         n.buffs.speed = c.buffs.speed;

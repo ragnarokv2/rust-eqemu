@@ -3742,6 +3742,8 @@ mod tests {
             level: 1,
             max_hp: 1000,
             current_hp: 1000,
+            // a mobile NPC: a run speed of 0 roots it for good and it fights where it stands
+            runspeed: 1.25,
             ..Default::default()
         };
         let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));

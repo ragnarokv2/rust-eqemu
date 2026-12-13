@@ -88,37 +88,25 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str, class: u32) {
         leaves = "(s.effectid1 IN (26, 83, 88, 104) OR s.effectid2 IN (26, 83, 88, 104) OR s.effectid3 IN (26, 83, 88, 104) \
                    OR s.effectid4 IN (26, 83, 88, 104) OR s.effectid5 IN (26, 83, 88, 104) OR s.effectid6 IN (26, 83, 88, 104))",
     );
-    let rows: Vec<(
-        u32,
-        String,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        String,
-        u32,
-        u32,
-        u32,
-        u32,
-        String,
-    )> = c.query(q).await.unwrap();
+    let rows: Vec<mysql_async::Row> = c.query(q).await.unwrap();
+    let n = |r: &mysql_async::Row, i: usize| r.get::<i64, _>(i).unwrap_or(0) as u32;
+    let t = |r: &mysql_async::Row, i: usize| r.get::<String, _>(i).unwrap_or_default();
     let v: Vec<Row> = rows
-        .into_iter()
+        .iter()
         .map(|r| Row {
-            ability: r.0,
-            name: r.1,
-            first_rank: r.2,
-            rank_id: r.3,
-            ranks: r.4,
-            charges: r.5,
-            spell: r.6,
-            spell_name: r.7,
-            target_type: r.8,
-            good: r.9 == 1,
-            cast_time: r.10,
-            recast: r.11,
-            effects: r.12,
+            ability: n(r, 0),
+            name: t(r, 1),
+            first_rank: n(r, 2),
+            rank_id: n(r, 3),
+            ranks: n(r, 4),
+            charges: n(r, 5),
+            spell: n(r, 6),
+            spell_name: t(r, 7),
+            target_type: n(r, 8),
+            good: n(r, 9) == 1,
+            cast_time: n(r, 10),
+            recast: n(r, 11),
+            effects: t(r, 12),
         })
         .collect();
     eprintln!("diff_cpp {kind}: {} AAs", v.len());
@@ -189,7 +177,7 @@ pub async fn step(
     spec: &CharSpec,
 ) -> Result<(), String> {
     let rows = rows_of(kind);
-    let (mut b, name_b) = super::second_bot(cfg_b, spec).await?;
+    let (b, name_b) = super::second_bot(cfg_b, spec).await?;
     let name_a = bot.with_model(|m| m.me.name.clone());
     let mut ev_b = b.events();
     bot.group_invite(&name_b);

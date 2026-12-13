@@ -371,6 +371,9 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
 
 /// Cast the pet spell until the pet's spawn arrives (RoF2 sends a new spawn as OP_ZoneEntry). A fizzle is cast
 /// again, also when the spawn of another mob came first: that spawn says nothing about the cast.
+///
+/// `Mob::MakePet` sends the owner no OP_PetBuffWindow (only a buff that lands on the pet does, `Mob::AddBuff`):
+/// one before the pet's spawn fails the test. Before, the zone sent an empty one when it made the pet.
 async fn summon_pet(client: &mut FakeClient, myself: u32, pet_name: &str) -> u32 {
     cast(client, 0, PET_SPELL, myself);
     for _ in 0..64 {
@@ -379,8 +382,14 @@ async fn summon_pet(client: &mut FakeClient, myself: u32, pet_name: &str) -> u32
                 ops::OP_ZoneEntry,
                 ops::OP_SimpleMessage,
                 ops::OP_InterruptCast,
+                ops::OP_PetBuffWindow,
             ])
             .await;
+        assert_ne!(
+            op,
+            ops::OP_PetBuffWindow,
+            "no pet buff window for a new pet"
+        );
         if op == ops::OP_InterruptCast {
             eprintln!("the pet cast was interrupted: casting again");
             cast(client, 0, PET_SPELL, myself);

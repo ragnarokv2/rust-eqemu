@@ -1701,6 +1701,29 @@ fn kills_of(r: &CharRun) -> usize {
         .count()
 }
 
+/// Seconds from each of the player's kills to the next spawn of its NPC (OP_ZoneEntry with the NPC's name).
+fn respawn_delays(r: &CharRun) -> Vec<f64> {
+    let nm = r.npc_name.as_bytes();
+    let mut out = vec![];
+    let mut died: Option<Instant> = None;
+    for c in r.cap.iter().filter(|c| !c.sent) {
+        match op_of(c).as_str() {
+            "OP_Death"
+                if c.body.len() >= 8 && u16::from_le_bytes([c.body[4], c.body[5]]) == r.me =>
+            {
+                died = Some(c.at)
+            }
+            "OP_ZoneEntry" if c.body.starts_with(nm) => {
+                if let Some(d) = died.take() {
+                    out.push(c.at.duration_since(d).as_secs_f64());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn corpses(r: &CharRun) -> Vec<Corpse> {
     let mut out = vec![];
     for (i, from) in r.marks.iter().enumerate() {
@@ -1749,7 +1772,7 @@ fn what_a_kill_gives() {
         return;
     }
     let mut f = vec![];
-    for slot in 0..bots_per_config() * 4 {
+    for slot in 0..bots_per_config() * 6 {
         f.push(Fighter {
             label: "warrior40".into(),
             class: 1,
@@ -1765,7 +1788,9 @@ fn what_a_kill_gives() {
                 respawn: 3,
                 ..Default::default()
             },
-            mode: Mode::Kills(45),
+            // 28 kills: the faction hit of a kill grows after some 30 of them (on both stacks), so the same
+            // number of kills is what the totals can be compared at
+            mode: Mode::Kills(28),
             tank: false,
             secs: fight_secs(),
             slot,
@@ -1859,6 +1884,13 @@ fn what_a_kill_gives() {
             (na, nb),
         );
     }
+    let delays = |runs: &[CharRun]| runs.iter().flat_map(respawn_delays).collect::<Vec<_>>();
+    t.values(
+        cfg,
+        "seconds from a kill to the NPC's next spawn",
+        &delays(&p.cpp),
+        &delays(&p.rust),
+    );
     let coin = |v: &[Corpse]| v.iter().map(|c| c.copper).collect::<Vec<_>>();
     t.values(cfg, "coin per corpse, copper", &coin(&ka), &coin(&kb));
     // experience and faction per kill: no dice in them, so equal within 2 %

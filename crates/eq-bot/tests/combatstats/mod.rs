@@ -627,13 +627,11 @@ async fn play_inner(
     let t1 = Instant::now();
     if let Some(to) = &cpp_log {
         let _ = std::fs::create_dir_all(to);
-        for f in std::fs::read_dir(tmp.join("logs"))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let _ = std::fs::copy(f.path(), Path::new(to).join(f.file_name()));
-        }
+        let _ = Command::new("cp")
+            .arg("-r")
+            .arg(tmp.join("logs"))
+            .arg(to)
+            .status();
     }
     let rust_runs = if only == "cpp" {
         vec![]

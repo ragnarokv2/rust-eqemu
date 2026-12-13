@@ -346,6 +346,48 @@ impl Server {
         already
     }
 
+    /// SpellOnTarget's "actual cast action" (zone/spells.cpp:3957-4021): "we do this first, that way we get the
+    /// particles even if the spell doesn't land": the caster, the target and those near the target get the action
+    /// (effect_flag 0) before the checks that can end the landing (the target's level for a buff, a blocked buff,
+    /// invulnerability, double invisibility, resists...).
+    fn send_spell_action(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        imod: u32,
+    ) {
+        let Some(from) = self.combat_body(caster) else {
+            return;
+        };
+        let mut action: Action_Struct = pod::zeroed();
+        action.target = target;
+        action.source = caster;
+        action.level = u16::from(m.level);
+        action.instrument_mod = imod as _;
+        action.hit_heading = from.pos[3];
+        action.force = entry.push_back;
+        action.hit_pitch = entry.push_up;
+        action.r#type = 0xe7;
+        action.spell = entry.id;
+        action.spell_level = m.level;
+        action.effect_flag = 0; // the success flag goes out with the second action
+        let area = self.combat_body(target).unwrap_or(from);
+        let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
+        let packet = pod::bytes(&action);
+        for c in self.entity.clients.values_mut() {
+            let distance: f32 = c.position[..3]
+                .iter()
+                .zip(area.pos[..3].iter())
+                .map(|(x, y)| (x - y).powi(2))
+                .sum();
+            if c.id == caster || c.id == target || distance < squared_range {
+                c.queue_connected(OP_Action, packet.to_vec());
+            }
+        }
+    }
+
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     pub(crate) async fn land_spell_with(
         &mut self,
@@ -382,6 +424,8 @@ impl Server {
         if self.pcnpc_refusal(target, entry).is_some() {
             return;
         }
+        let imod = self.instrument_mod(caster, entry);
+        self.send_spell_action(caster, target, m, entry, imod);
         // SpellOnTarget: DoCastingChecksOnTarget again, "to account for AE checks" (spells.cpp:4038)
         if self.cast_restriction_stops(caster, target, entry)
             || self.target_combat_state_stops(caster, target, entry)
@@ -427,7 +471,6 @@ impl Server {
             }
             return;
         }
-        let imod = self.instrument_mod(caster, entry);
         // SpellOnTarget: a detrimental spell on a target the caster may not attack (the PVP flags or a duel, the
         // NPC damage immunities) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster
         // passes ("GMs can cast on anything", the whole check is skipped). A beneficial spell between players
@@ -802,31 +845,7 @@ impl Server {
 
         let from = self.combat_body(caster).filter(|_| on_target);
         if let Some(from) = from {
-            let mut action: Action_Struct = pod::zeroed();
-            action.target = target;
-            action.source = caster;
-            action.level = u16::from(m.level);
-            action.instrument_mod = imod as _;
-            action.hit_heading = from.pos[3];
-            action.force = entry.push_back;
-            action.hit_pitch = entry.push_up;
-            action.r#type = 0xe7;
-            action.spell = entry.id;
-            action.spell_level = m.level;
-            action.effect_flag = 0; // the success flag goes out with the second action (SpellOnTarget)
-            let area = self.combat_body(target).unwrap_or(from);
-            let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
-            let packet = pod::bytes(&action);
-            for c in self.entity.clients.values_mut() {
-                let distance: f32 = c.position[..3]
-                    .iter()
-                    .zip(area.pos[..3].iter())
-                    .map(|(x, y)| (x - y).powi(2))
-                    .sum();
-                if c.id == caster || c.id == target || distance < squared_range {
-                    c.queue_connected(OP_Action, packet.to_vec());
-                }
-            }
+            // (the first action went out at the top of SpellOnTarget: `send_spell_action`)
             // a pushing spell shoves an NPC (a client moves itself by the action's force)
             if (entry.push_back != 0.0 || entry.push_up != 0.0)
                 && self.rules.b("Spells:NPCSpellPush")

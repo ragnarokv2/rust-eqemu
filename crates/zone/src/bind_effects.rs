@@ -490,6 +490,37 @@ mod tests {
         assert_eq!(sent(&mut s, b, OP_Damage), 0);
     }
 
+    /// SpellOnTarget (zone/spells.cpp:3957-4021): "Actual cast action - this causes the caster animation and the
+    /// particles around the target. we do this first, that way we get the particles even if the spell doesn't land":
+    /// a buff the target is too low a level for ("Your spell is too powerful for your intended target.") still
+    /// sends the action with effect_flag 0, and no second one. Before, the action went out only for a spell that got
+    /// past the level restriction.
+    #[tokio::test]
+    async fn a_buff_that_is_too_powerful_for_the_target_still_shows_the_cast_action() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        s.cl(a).unwrap().level = 70;
+        s.cl(b).unwrap().level = 1;
+        let mut sp = spell(2060, 1, 5);
+        sp.formula.target_type = 5;
+        sp.formula.good_effect = 1;
+        sp.formula.buff_duration_formula = 1;
+        sp.formula.buff_duration = 10;
+        sp.formula.classes = [70; 16];
+        land(&mut s, a, b, sp).await;
+        let flags: Vec<u8> = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Action)
+            .map(|(_, p)| p[30])
+            .collect();
+        assert_eq!(flags, [0]);
+        let hit = s.cl(b).unwrap().buffs.slots.iter().flatten().count();
+        assert_eq!(hit, 0, "the buff did not land");
+    }
+
     #[tokio::test]
     async fn bind_affinity_outside_a_city_needs_the_caster_to_be_the_target() {
         let (mut s, a, b) = fixture();

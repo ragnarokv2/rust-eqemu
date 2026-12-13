@@ -1468,19 +1468,20 @@ impl Server {
 
     /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
     pub(crate) fn send_buffs_packet(&mut self, id: u16) {
-        if let Some(b) = self.make_buffs_packet(id)
+        if let Some(b) = self.make_buffs_packet(id, false)
             && let Some(c) = self.cl(id)
         {
             c.queue(OP_BuffCreate, b);
         }
     }
 
-    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`
+    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`, as the target window takes it
+    /// (`MakeBuffsPacket()` is `for_target`: an OP_TargetBuffs)
     pub(crate) fn send_mob_buffs_to(&mut self, mob: u16, to: u16) {
-        if let Some(b) = self.make_buffs_packet(mob)
+        if let Some(b) = self.make_buffs_packet(mob, true)
             && let Some(c) = self.cl(to)
         {
-            c.queue(OP_BuffCreate, b);
+            c.queue(eq_rof2::ops::OP_TargetBuffs, b);
         }
     }
 
@@ -1509,9 +1510,21 @@ impl Server {
         c.queue(OP_BuffCreate, p);
     }
 
-    /// Mob::MakeBuffsPacket(for_target = false): the body of OP_BuffCreate for a client or an NPC
-    pub(crate) fn make_buffs_packet(&self, id: u16) -> Option<Vec<u8>> {
+    /// Mob::MakeBuffsPacket: the body of OP_BuffCreate (`for_target` false: every slot, type 0) or of OP_TargetBuffs
+    /// (`for_target`: the buff slots only, no song window, type 5 for a client and 7 for the rest) for a client or an NPC
+    pub(crate) fn make_buffs_packet(&self, id: u16, for_target: bool) -> Option<Vec<u8>> {
         let m = self.entity.mob_ref(id)?;
+        // GetMaxBuffSlots: a client's long buffs, an NPC's MaxBuffSlotsNPC
+        let is_npc = self.entity.npcs.contains_key(&id);
+        let max_slots = if for_target {
+            if is_npc {
+                crate::buffs::NpcSlots::of(&self.rules).buff
+            } else {
+                crate::buffs::LONG_SLOTS
+            }
+        } else {
+            usize::MAX
+        };
         let names: Vec<Vec<u8>> = self
             .entity
             .clients
@@ -1520,7 +1533,7 @@ impl Server {
             .collect();
         let mut entries = vec![];
         let mut name_lengths = 0i32;
-        for (slot, b) in m.buffs.slots.iter().enumerate() {
+        for (slot, b) in m.buffs.slots.iter().enumerate().take(max_slots) {
             let Some(b) = b else { continue };
             if !self.spells.is_valid(u32::from(b.row.spell_id)) {
                 continue;
@@ -1549,7 +1562,11 @@ impl Server {
             .clients
             .get(&id)
             .map_or(0, |c| c.tic_timer.remaining() as i32);
-        h.r#type = 0;
+        h.r#type = match (for_target, is_npc) {
+            (false, _) => 0,
+            (true, false) => 5,
+            (true, true) => 7,
+        };
         h.name_lengths = name_lengths;
         let mut b = eq_rof2::pod::bytes(&h).to_vec();
         for e in &entries {

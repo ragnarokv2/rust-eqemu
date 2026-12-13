@@ -270,7 +270,7 @@ fn always_send_targets_buffs() {
             .unwrap()
             .outbox
             .drain(..)
-            .filter(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_TargetBuffs)
             .count()
     };
     for (value, gm, expect) in [("false", 0, 0), ("true", 0, 1), ("false", 1, 1)] {
@@ -291,6 +291,54 @@ fn always_send_targets_buffs() {
         // targeting it: the list at once
         s.send_target_buffs(c, npc);
         assert_eq!(buff_creates(&mut s, c), expect, "{value} gm {gm}: target");
+    }
+}
+
+// Mob::MakeBuffsPacket(for_target = true), which Mob::SendBuffsToClient and Mob::AddBuff use for the target window: an
+// OP_TargetBuffs (type 5 for a client, 7 for any other mob) of the buff slots only, no song window. Before, they
+// sent the OP_BuffCreate of the mob's own list (type 0, every slot).
+#[test]
+fn the_buffs_of_a_target_are_an_op_target_buffs_without_the_songs() {
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, c, npc) = zone_fixture();
+    let long = spell(990, 1, 100, 100, false);
+    let mut song = spell(991, 1, 100, 100, false);
+    song.short_buff = true;
+    for sp in [&long, &song] {
+        s.spells.insert_for_test(sp.clone());
+        let row = buff_row(sp.id);
+        s.add_spell_buff(c, sp, Buff { row, caster: c }).unwrap();
+    }
+    let sp = spell(992, 1, 100, 100, false);
+    s.spells.insert_for_test(sp.clone());
+    s.add_spell_buff(
+        npc,
+        &sp,
+        Buff {
+            row: buff_row(992),
+            caster: c,
+        },
+    )
+    .unwrap();
+    s.rules.set("Spells:AlwaysSendTargetsBuffs", "true");
+    for (target, want_type) in [(c, 5u8), (npc, 7)] {
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.send_target_buffs(c, target);
+        let sent: Vec<_> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| {
+                *op == eq_rof2::ops::OP_TargetBuffs || *op == eq_rof2::ops::OP_BuffCreate
+            })
+            .map(|(op, b)| (*op, b[7], u16::from_le_bytes([b[5], b[6]])))
+            .collect();
+        // the client's songs are left out: one buff of two
+        assert_eq!(
+            sent,
+            [(eq_rof2::ops::OP_TargetBuffs, want_type, 1)],
+            "target {target}"
+        );
     }
 }
 

@@ -1410,7 +1410,9 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     drop(cpp);
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}{kind}_", std::process::id());
+    // (a table name is 64 characters at most: "aa_shadowknight" and char_create_point_allocations do not fit)
+    let tag = diff_aa::class_of(kind).map_or(kind.to_string(), |c| format!("aa{c}"));
+    let prefix = format!("zz_rustzone_eqbot{}{tag}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",

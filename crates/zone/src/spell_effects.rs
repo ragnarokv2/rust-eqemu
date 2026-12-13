@@ -634,7 +634,7 @@ impl Server {
             }
             None => m,
         };
-        Box::pin(self.spell_effect(
+        let applied = Box::pin(self.spell_effect(
             caster,
             target,
             m,
@@ -646,6 +646,20 @@ impl Server {
             true,
         ))
         .await;
+        // SpellOnTarget: "could not apply its effects ... most likely a buff that can't stack": an AA cast says so
+        // (SPELL_NO_HOLD) and nothing more of the landing happens: no recourse, no success action
+        if !applied {
+            if self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.casting.finishing_aa != 0)
+                && let Some(c) = self.cl(caster)
+            {
+                c.message_string(289, 263);
+            }
+            return;
+        }
         self.bot_spell_effect_group_hp(target);
         // SpellOnTarget, after CastSpellOnLand: the caster casts the spell's recourse on itself (no mana, resist
         // adjust from the recourse spell: spell_finished's default)
@@ -738,7 +752,7 @@ impl Server {
         imod: u32,
         reflect_effectiveness: i32,
         on_target: bool,
-    ) {
+    ) -> bool {
         let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
@@ -783,8 +797,9 @@ impl Server {
                 caster,
             };
             self.init_buff_runes(&mut buff, entry, defender, caster);
+            // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let Some(slot) = self.add_spell_buff(target, entry, buff) else {
-                return;
+                return false;
             };
             buff_slot = slot as i32;
             self.start_virus(target, slot, entry);
@@ -900,7 +915,7 @@ impl Server {
             );
             if self.quest_event_spell(event, target, entry.id, &data) != 0 {
                 self.recalculate_buffs(target);
-                return;
+                return true;
             }
         }
         let summoned = Box::pin(self.land_effects(
@@ -918,6 +933,7 @@ impl Server {
         .await;
         Box::pin(self.finish_summoned_item(target, summoned)).await;
         Box::pin(self.cast_spell_on_land(target, caster, entry)).await;
+        true
     }
 
     /// The effect loop of `Mob::SpellEffect` for one landing, apart from `land_spell_full`: every temporary of
@@ -1946,12 +1962,11 @@ impl Server {
             .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
             .max
             .max(0);
+        // Client::SetMana: the packets of CheckManaEndUpdate (mana, endurance, and the OP_ManaChange that names the spell
+        // being cast) follow at once
         let c = self.entity.clients.get_mut(&id).unwrap();
         let previous = c.mana;
-        c.mana = previous.saturating_add(delta).clamp(0, max.max(previous));
-        if c.mana != previous {
-            self.send_spell_mana(id, 0, -1, true);
-        }
+        c.set_mana(previous.saturating_add(delta).clamp(0, max.max(previous)));
     }
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
@@ -2549,6 +2564,72 @@ pub(crate) mod tests {
         spell.formula.detrimental = detrimental;
         spell.formula.resist_type = 0;
         spell
+    }
+
+    /// `Client::SetMana` (a mana effect: SE_CurrentMana, a mana tap) ends in `CheckManaEndUpdate`: OP_ManaUpdate,
+    /// OP_EnduranceUpdate and an OP_ManaChange (keepcasting 1) whose spell is `casting_spell_id`. Before, the effect sent
+    /// an OP_ManaChange of spell 0 and nothing else.
+    #[tokio::test]
+    async fn a_mana_effect_reports_the_mana_as_check_mana_end_update_does() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.max_mana = 100;
+        c.mana = 10;
+        c.casting.finishing_spell = 777;
+        c.outbox.clear();
+        s.change_spell_mana(caster, 20);
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.mana, 30);
+        let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
+        assert!(
+            ops.contains(&OP_ManaUpdate) && ops.contains(&OP_EnduranceUpdate),
+            "{ops:?}"
+        );
+        let (_, p) = c.outbox.iter().find(|(o, _)| *o == OP_ManaChange).unwrap();
+        assert_eq!(u32::from_le_bytes(p[8..12].try_into().unwrap()), 777);
+    }
+
+    /// `Mob::SpellOnTarget`: when `SpellEffect` returns false (a buff that cannot stack) the landing stops: an AA cast
+    /// tells the caster "Your spell did not take hold." (SPELL_NO_HOLD, 263) and no second action or zero damage packet
+    /// goes out. Before, the zone sent both as if the spell had landed, and no message.
+    #[tokio::test]
+    async fn a_buff_that_does_not_stack_stops_the_landing_and_an_aa_cast_says_so() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let strong = spell(990, 1, 100, 100, false);
+        let weak = spell(991, 1, 5, 15, false);
+        for sp in [&strong, &weak] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        s.add_spell_buff(
+            caster,
+            &strong,
+            Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 990,
+                    ticsremaining: 100,
+                    caster_level: 10,
+                    ..Default::default()
+                },
+                caster,
+            },
+        )
+        .unwrap();
+        let m = s.spell_mob(caster).unwrap();
+        for (aa, says) in [(0, false), (7, true)] {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.casting.finishing_aa = aa;
+            c.outbox.clear();
+            s.land_spell(caster, caster, &m, &weak).await;
+            let out = &s.entity.clients[&caster].outbox;
+            let told = out
+                .iter()
+                .any(|(op, p)| *op == OP_SimpleMessage && p[..4] == 263u32.to_le_bytes());
+            assert_eq!(told, says, "aa {aa}");
+            assert!(
+                !out.iter().any(|(op, _)| *op == OP_Damage),
+                "no zero damage packet"
+            );
+        }
     }
 
     /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by

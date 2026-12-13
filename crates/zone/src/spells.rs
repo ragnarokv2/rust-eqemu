@@ -53,6 +53,8 @@ pub struct CastingState {
     /// the spell whose cast is finishing: upstream's `casting_spell_id` stays set until `ZeroCastingVars` at the end
     /// of `CastedSpellFinished` (the mana the cast costs is taken, and reported, while it is)
     pub(crate) finishing_spell: u16,
+    /// the AA rank of the cast being finished (`casting_spell_aa_id`)
+    pub(crate) finishing_aa: i32,
     /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
     /// lands there); an NPC keeps the zero vector
     pub(crate) target_ring: [f32; 3],
@@ -1543,10 +1545,12 @@ impl Server {
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.finishing_spell = cast.spell.id;
+            c.casting.finishing_aa = cast.aa_rank;
         }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.finishing_spell = 0;
+            c.casting.finishing_aa = 0;
             c.casting.item_cast_slot = None;
             // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
             if ok
@@ -2113,7 +2117,14 @@ impl Server {
             aa_rank: rank,
             recast: Some(timer),
         };
-        if !self.finish_client_spell_inner(id, &cast, false).await {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_aa = rank;
+        }
+        let ok = self.finish_client_spell_inner(id, &cast, false).await;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_aa = 0;
+        }
+        if !ok {
             return false;
         }
         self.aa_cast_finished(id, rank, cast.recast).await;

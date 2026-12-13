@@ -154,6 +154,14 @@ fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
         .filter(|e| e.link == "zone" && !(e.sent && e.op != "OP_AAAction"))
         .filter(|e| !NOISE.contains(&e.op.as_str()))
+        // a buff of an earlier AA running out ("Your intensity fades.", spell_fades): when it ends is timing
+        .filter(|e| {
+            !(e.op == "OP_ColoredText"
+                && e.body.get(4..).is_some_and(|t| {
+                    let t = String::from_utf8_lossy(t);
+                    t.contains("fades") || t.contains("wear")
+                }))
+        })
         .cloned()
         .collect()
 }

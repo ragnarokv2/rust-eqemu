@@ -60,10 +60,10 @@ impl Server {
     }
 
     fn set_mana_sent(&mut self, id: u16, mana: i64) {
+        // Client::SetMana: CheckManaEndUpdate follows
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.mana = mana;
+            c.set_mana(mana);
         }
-        self.send_spell_mana(id, 0, -1, true);
     }
 
     /// `HealDamage(amount)` without the spell's messages: the hit points go up to the maximum.

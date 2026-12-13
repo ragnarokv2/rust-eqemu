@@ -521,6 +521,26 @@ mod tests {
         assert_eq!(hit, 0, "the buff did not land");
     }
 
+    /// SpellOnTarget, "check for AE_Undead" (zone/spells.cpp:4297): an undead area spell (target type 24) lands on
+    /// undead, summoned undead and vampires only. Before, it landed on whatever stood in the area (a human NPC, a
+    /// player), mesmerizing it and turning the zone's mobs on the caster.
+    #[tokio::test]
+    async fn an_undead_area_spell_lands_on_undead_only() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        let mut sp = spell(2061, 1, 5);
+        sp.formula.target_type = 24;
+        sp.formula.buff_duration_formula = 1;
+        sp.formula.buff_duration = 10;
+        for (body, lands) in [(1u8, false), (3, true), (8, true), (12, true)] {
+            s.cl(b).unwrap().mob.bodytype = body;
+            s.cl(b).unwrap().buffs.slots.clear();
+            land(&mut s, a, b, sp.clone()).await;
+            let got = s.cl(b).unwrap().buffs.slots.iter().flatten().count();
+            assert_eq!(got == 1, lands, "body type {body}");
+        }
+    }
+
     #[tokio::test]
     async fn bind_affinity_outside_a_city_needs_the_caster_to_be_the_target() {
         let (mut s, a, b) = fixture();

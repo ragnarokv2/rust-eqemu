@@ -2938,7 +2938,7 @@ async fn aa_prepare(c: &mut mysql_async::Conn, class: u32) {
                UNION ALL SELECT ch.aa, r.next_id, ch.n + 1 FROM ch JOIN aa_ranks r ON r.id = ch.rid WHERE r.next_id > 0 AND ch.n < 40) \
              SELECT a.id, a.name, ch.n, r.id, r.spell, s.targettype, s.goodEffect, s.cast_time, a.charges, \
                ((s.effectid1 IN (22, 26, 83, 88, 91, 104, 309, 322) OR s.effectid2 IN (22, 26, 83, 88, 91, 104, 309, 322) OR s.effectid3 IN (22, 26, 83, 88, 91, 104, 309, 322)) \
-                 OR a.name LIKE '%Charm%' OR a.name LIKE '%Teleport%') AS last, a.first_rank_id \
+                 OR a.name LIKE '%Charm%' OR a.name LIKE '%Teleport%' OR a.name IN ('Life Burn', 'Crippling Apparition')) AS last, a.first_rank_id \
              FROM ch JOIN aa_ranks r ON r.id = ch.rid JOIN aa_ability a ON a.id = ch.aa JOIN spells_new s ON s.id = r.spell \
              WHERE r.next_id <= 0 AND r.spell > 0 AND r.level_req <= 100 ORDER BY last, a.id",
             bit = 1u32 << (class - 1)
@@ -2947,9 +2947,11 @@ async fn aa_prepare(c: &mut mysql_async::Conn, class: u32) {
         .unwrap();
     // an AA that moves the character to another zone (gate, origin, evacuate, translocate...) ends the scenario for
     // everything after it: not run here (the `last` column is 1 for those and for the charms)
-    let (list, skipped): (Vec<_>, Vec<_>) = rows
-        .into_iter()
-        .partition(|r| r.9 == 0 || r.1.contains("Charm"));
+    let (list, skipped): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| {
+        r.9 == 0
+            || r.1.contains("Charm")
+            || matches!(r.1.trim(), "Life Burn" | "Crippling Apparition")
+    });
     eprintln!(
         "diff_cpp aa: not activated (they leave the zone): {:?}",
         skipped

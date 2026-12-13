@@ -426,6 +426,16 @@ impl Server {
         }
         let imod = self.instrument_mod(caster, entry);
         self.send_spell_action(caster, target, m, entry, imod);
+        // SpellOnTarget "check for AE_Undead": an undead area spell touches undead, summoned undead and vampires only
+        // (zone/spells.cpp:4297; after the cast action, without a word)
+        if entry.formula.target_type == crate::spell_targets::st::UNDEAD_AE
+            && !self
+                .entity
+                .mob_ref(target)
+                .is_some_and(|t| matches!(t.bodytype, 3 | 8 | 12))
+        {
+            return;
+        }
         // SpellOnTarget: DoCastingChecksOnTarget again, "to account for AE checks" (spells.cpp:4038)
         if self.cast_restriction_stops(caster, target, entry)
             || self.target_combat_state_stops(caster, target, entry)

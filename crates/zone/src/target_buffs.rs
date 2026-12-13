@@ -7,7 +7,7 @@
 //!
 //! Not ported: bots and mercenaries (no pets of theirs), and the SoD+ client mask (RoF2 only).
 
-use eq_rof2::ops::OP_BuffCreate;
+use eq_rof2::ops::OP_TargetBuffs;
 
 use crate::Server;
 use crate::leadership::GROUP_AA_INSPECT_BUFFS;
@@ -51,7 +51,7 @@ impl Server {
     /// Mob::AddBuff / BuffFadeBySlot: the buff list of `mob` to every client that targets it and may see it
     /// (`QueueClientsByTarget`), and to the mob itself when it targets itself.
     pub(crate) fn queue_buffs_to_targeters(&mut self, mob: u16) {
-        let Some(packet) = self.make_buffs_packet(mob) else {
+        let Some(packet) = self.make_buffs_packet(mob, true) else {
             return;
         };
         let public = self.buffs_are_public(mob);
@@ -92,7 +92,7 @@ impl Server {
         }
         for cid in sends {
             if let Some(c) = self.cl(cid) {
-                c.queue(OP_BuffCreate, packet.clone());
+                c.queue(OP_TargetBuffs, packet.clone());
             }
         }
         // IsClient() && GetTarget() == this
@@ -101,7 +101,76 @@ impl Server {
             && self.entity.clients[&mob].combat.target == Some(mob)
             && let Some(c) = self.cl(mob)
         {
-            c.queue(OP_BuffCreate, packet);
+            c.queue(OP_TargetBuffs, packet);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eq_rof2::ops::{OP_BuffCreate, OP_TargetBuffs};
+
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// `Mob::MakeBuffsPacket()` (`for_target` defaults to true) builds what `AddBuff` and `SendBuffsToClient` send to
+    /// the clients that target a mob: an OP_TargetBuffs of type 5 for a client and 7 for an NPC, the song slots of a
+    /// client left out (`GetMaxBuffSlots`); `MakeBuffsPacket(false)` is the OP_BuffCreate of the client's own window.
+    /// Before, the zone sent the own-window OP_BuffCreate (type 0, every slot) to the targeting clients.
+    #[test]
+    fn the_target_window_gets_op_target_buffs_with_the_target_type() {
+        let (mut s, c, npc) = zone_fixture();
+        let sp = spell(990, 1, 100, 100, false);
+        s.spells.insert_for_test(sp.clone());
+        let row = |slot_spell| eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: slot_spell,
+            ticsremaining: 10,
+            caster_level: 10,
+            ..Default::default()
+        };
+        // a long buff (slot 0) and a song in a song slot (42 is the first of them)
+        s.add_spell_buff(
+            c,
+            &sp,
+            Buff {
+                row: row(990),
+                caster: c,
+            },
+        )
+        .unwrap();
+        let slots = &mut s.entity.clients.get_mut(&c).unwrap().buffs.slots;
+        slots.resize(43, None);
+        slots[42] = Some(Buff {
+            row: row(990),
+            caster: c,
+        });
+        let header =
+            |b: &[u8]| eq_rof2::pod::read::<eq_rof2::structs::emu::BuffIcon_Struct>(b).unwrap();
+        let own = header(&s.make_buffs_packet(c, false).unwrap());
+        let target = header(&s.make_buffs_packet(c, true).unwrap());
+        assert_eq!((own.r#type, own.count), (0, 2));
+        assert_eq!((target.r#type, target.count), (5, 1), "no song slot");
+        let sp_npc = s.add_spell_buff(
+            npc,
+            &sp,
+            Buff {
+                row: row(990),
+                caster: c,
+            },
+        );
+        assert!(sp_npc.is_some());
+        assert_eq!(header(&s.make_buffs_packet(npc, true).unwrap()).r#type, 7);
+        // the client that targets itself is told once, as a target window update
+        let me = s.entity.clients.get_mut(&c).unwrap();
+        me.combat.target = Some(c);
+        me.outbox.clear();
+        s.queue_buffs_to_targeters(c);
+        let ops: Vec<_> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .map(|(o, _)| *o)
+            .collect();
+        assert_eq!(ops, vec![OP_TargetBuffs]);
+        assert!(!ops.contains(&OP_BuffCreate));
     }
 }

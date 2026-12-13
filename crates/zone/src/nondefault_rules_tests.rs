@@ -270,7 +270,7 @@ fn always_send_targets_buffs() {
             .unwrap()
             .outbox
             .drain(..)
-            .filter(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_TargetBuffs)
             .count()
     };
     for (value, gm, expect) in [("false", 0, 0), ("true", 0, 1), ("false", 1, 1)] {

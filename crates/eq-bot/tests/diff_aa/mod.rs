@@ -128,10 +128,10 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
         ));
     }
-    for (slot, r) in rows_of(kind).iter().enumerate() {
+    for r in rows_of(kind).iter() {
         v.push(format!(
-            "REPLACE INTO {p}character_alternate_abilities (id, slot, aa_id, aa_value, charges) \
-             SELECT id, {slot}, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
+            "INSERT INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) \
+             SELECT id, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
             r.first_rank, r.ranks, r.charges
         ));
     }

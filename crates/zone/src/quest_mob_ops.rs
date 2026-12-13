@@ -2560,6 +2560,8 @@ mod tests {
     async fn a_following_npc_walks_to_its_target_and_forgets_a_missing_one() {
         crate::timer::set_for_test(10_000);
         let (mut s, nid) = server_with_npc();
+        // a mobile NPC: a run speed of 0 roots it for good, and a rooted NPC does not walk
+        s.entity.npcs.get_mut(&nid).unwrap().perma_rooted = false;
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));

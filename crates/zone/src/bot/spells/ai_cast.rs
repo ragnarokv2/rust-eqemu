@@ -553,7 +553,7 @@ impl Server {
         }
         Some(TargetView {
             dead,
-            rooted: m.buffs.rooted,
+            rooted: m.is_rooted(),
             snared,
             dispellable,
         })

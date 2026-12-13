@@ -1455,7 +1455,7 @@ impl crate::Server {
         let allowed = self.attack_allowed(bot, tar);
         let m = self.entity.mob_ref(tar)?;
         let (pos, size, race) = (m.position, m.size, m.race);
-        let (mezzed, feared, rooted) = (m.buffs.mezzed, m.buffs.feared, m.buffs.rooted);
+        let (mezzed, feared, rooted) = (m.buffs.mezzed, m.buffs.feared, m.is_rooted());
         let owned_by_player = {
             let o = self.ultimate_owner(tar);
             self.entity.clients.contains_key(&o)

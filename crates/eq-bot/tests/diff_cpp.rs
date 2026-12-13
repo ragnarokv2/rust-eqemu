@@ -1336,6 +1336,9 @@ async fn start_rust(
         "shared_tasks",
         "task_activities",
         "tasks",
+        // the NPC stat scaling the zone loads at boot: without it the Rust NPCs have no ATK, Accuracy or Avoidance of
+        // their level, which the C++ ones take from the table
+        "npc_scale_global_base",
         // the AA tables the zone loads at boot (a table that is missing leaves the Rust zone without any AA)
         "aa_ability",
         "aa_ranks",

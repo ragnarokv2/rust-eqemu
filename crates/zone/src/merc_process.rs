@@ -379,7 +379,7 @@ impl Server {
                 || mob.buffs.feared
                 || mob.buffs.mezzed
                 || mob.combat.stun.is_active()
-                || mob.buffs.rooted
+                || mob.is_rooted()
                 || mob
                     .pet
                     .as_ref()
@@ -734,7 +734,7 @@ impl Server {
                 .entity
                 .npcs
                 .get(&t)
-                .map(|n| (n.buffs.feared, n.combat.stun.is_active(), n.buffs.rooted))
+                .map(|n| (n.buffs.feared, n.combat.stun.is_active(), n.is_rooted()))
                 .or_else(|| {
                     self.entity
                         .clients

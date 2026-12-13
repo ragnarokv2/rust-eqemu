@@ -805,7 +805,7 @@ impl Server {
             "is_pet_stop": pet.is_some_and(|p| p.stop),
             "is_rare_spawn": t.is_some_and(|t| t.rare_spawn),
             "is_roamer": n.is_some_and(|n| n.wp.roamer),
-            "is_rooted": m.buffs.rooted,
+            "is_rooted": m.is_rooted(),
             "is_running": n.map_or_else(|| c.is_some_and(|c| c.runmode), |n| n.is_running),
             "is_silenced": m.buffs.silenced,
             "is_tarable": n.is_none_or(|n| n.targetable),

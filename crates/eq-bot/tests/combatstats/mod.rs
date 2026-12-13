@@ -61,6 +61,9 @@ pub struct Npc {
     pub faction: u32,
     /// seconds until the spawn point makes another one
     pub respawn: u32,
+    /// `runspeed`: 0 (the default) is a stationary NPC, which upstream roots for good (it fights the closest of its
+    /// haters, whatever the hate); a mobile one picks its target by hate
+    pub runspeed: f32,
 }
 
 /// What the bot does with its NPC.
@@ -72,8 +75,8 @@ pub enum Mode {
     Provoke(u64),
     /// (second, auto attack on or off) from the start of the fight, for fights of two players
     Script(&'static [(u64, bool)]),
-    /// kill the NPC as it respawns, look into its corpse each time, for the whole fight
-    Kills,
+    /// kill the NPC as it respawns and look into its corpse each time, up to this many kills (or the fight's seconds)
+    Kills(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -195,7 +198,7 @@ async fn make_arena(
                 "UPDATE {t} SET id = {id}, name = '{nm}', lastname = '', level = {l}, maxlevel = {l}, race = 1, gender = 0, \
                  class = {cl}, bodytype = 1, hp = {hp}, mana = {mana}, hp_regen_rate = 0, hp_regen_per_second = 0, mana_regen_rate = 0, \
                  AC = {ac}, mindmg = {mn}, maxdmg = {mx}, attack_delay = {dl}, attack_count = -1, npcspecialattks = '', \
-                 special_abilities = '{sp}', runspeed = 0, walkspeed = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, always_aggro = 0, \
+                 special_abilities = '{sp}', runspeed = {rs}, walkspeed = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, always_aggro = 0, \
                  loottable_id = {lt}, merchant_id = 0, npc_faction_id = {fa}, npc_spells_id = {sps}, npc_spells_effects_id = 0, \
                  MR = 0, CR = 0, DR = 0, FR = 0, PR = 0, Corrup = 0, PhR = 0, ATK = 0, Accuracy = 0, Avoidance = 0, slow_mitigation = 0, \
                  STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
@@ -212,6 +215,7 @@ async fn make_arena(
                 lt = f.npc.loot,
                 fa = f.npc.faction,
                 sps = f.npc.spells,
+                rs = f.npc.runspeed,
             ),
             format!("INSERT INTO npc_types SELECT * FROM {t}"),
             format!("CREATE TEMPORARY TABLE t_g{i} SELECT * FROM t_sgtpl"),
@@ -259,7 +263,7 @@ fn char_sql(p: &str, name: &str, f: &Fighter, zone: (u32, f32, f32, f32, f32)) -
              JOIN {p}skill_caps sc ON sc.class_id = cd.class AND sc.level = cd.level WHERE cd.name = '{name}'"
         ),
     ];
-    if f.mode == Mode::Kills {
+    if matches!(f.mode, Mode::Kills(_)) {
         v.push(format!(
             "UPDATE {p}character_data SET exp = {} WHERE name = '{name}'",
             exp_floor(f.level)
@@ -399,13 +403,13 @@ async fn one_bot(
                 }
                 tokio::time::sleep_until(at(f.secs).into()).await;
             }
-            Mode::Kills => {
+            Mode::Kills(max) => {
                 // Deaths and respawns are read from the packets: the bot's model keeps a dead NPC's entry (the Rust
                 // zone sends no rename to the corpse's name), and a zone may give the next spawn the same id.
                 let nm = npc_name(f.slot);
                 let mut id = id;
                 let mut seen = cap.lock().unwrap().len();
-                while Instant::now() < at(f.secs) {
+                while Instant::now() < at(f.secs) && run.marks.len() < max as usize {
                     bot.target_id(id);
                     nap().await;
                     bot.auto_attack(true);
@@ -460,7 +464,7 @@ async fn one_bot(
         // the last packets of the fight
         tokio::time::sleep(Duration::from_secs(1)).await;
         run.window = Some((t0, t1));
-        if f.mode == Mode::Kills {
+        if matches!(f.mode, Mode::Kills(_)) {
             // camped: experience and faction are in the database
             let _ = bot.camp(Duration::from_secs(25)).await;
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1094,7 +1098,14 @@ impl Table {
         eprintln!("{text}");
         if let Ok(dir) = std::env::var("EQBOT_COMBAT_OUT") {
             let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(format!("{dir}/{}.md", self.area), &text);
+            // "area 1: player melee..." is written to area-1.md
+            let slug = self
+                .area
+                .split(':')
+                .next()
+                .unwrap_or("area")
+                .replace(' ', "-");
+            let _ = std::fs::write(format!("{dir}/{slug}.md"), &text);
         }
         assert!(
             self.judged >= min_judged,
@@ -1310,6 +1321,54 @@ fn npc_melee_against_the_player() {
         return;
     };
     assert_runs_ok(&p);
+    if std::env::var("EQBOT_COMBAT_DEBUG").is_ok() {
+        // per bot: the NPC's swings at it in the window, when the first and the last came
+        for (side, runs) in [("C++", &p.cpp), ("Rust", &p.rust)] {
+            for r in runs {
+                let Some((t0, t1)) = r.window else { continue };
+                let v: Vec<f64> = swings(&r.cap)
+                    .into_iter()
+                    .filter(|s| s.source == r.npc && s.target == r.me && s.at >= t0 && s.at <= t1)
+                    .map(|s| s.at.duration_since(t0).as_secs_f64())
+                    .collect();
+                // swings per 20 s of the fight
+                let mut bins = [0u32; 12];
+                for x in &v {
+                    bins[((*x / 20.0) as usize).min(11)] += 1;
+                }
+                // the first swings of either side, who at whom
+                let first: Vec<String> = swings(&r.cap)
+                    .into_iter()
+                    .filter(|s| {
+                        (s.source == r.npc && s.target == r.me)
+                            || (s.source == r.me && s.target == r.npc)
+                    })
+                    .filter(|s| s.at >= t0)
+                    .take(6)
+                    .map(|s| {
+                        format!(
+                            "{:.2}s {}->{} {}",
+                            s.at.duration_since(t0).as_secs_f64(),
+                            if s.source == r.me { "me" } else { "npc" },
+                            if s.target == r.me { "me" } else { "npc" },
+                            s.dmg
+                        )
+                    })
+                    .collect();
+                eprintln!(
+                    "combatstats npcmelee: {side} {} first swings {first:?}",
+                    r.label
+                );
+                eprintln!(
+                    "combatstats npcmelee: {side} {} swings {} first {:.1} last {:.1} per 20 s {bins:?}",
+                    r.label,
+                    v.len(),
+                    v.first().copied().unwrap_or(0.0),
+                    v.last().copied().unwrap_or(0.0)
+                );
+            }
+        }
+    }
     let mut t = Table::new(
         "area 2: NPC melee against the player (a warrior-class NPC, damage 1-30, AC 5 x level; the player starts the fight and stops swinging after 2 s)",
     );
@@ -1470,10 +1529,18 @@ fn npc_spell_casting() {
 // ---------------------------------------------------------------------------------------------------------------
 // area 4: hate and aggro
 
-/// Four phases of 40 s: A alone (0-40), A and B (40-80), B alone (80-120), A alone again (120-160).
-const SCRIPT_A: &[(u64, bool)] = &[(0, true), (80, false), (120, true)];
-const SCRIPT_B: &[(u64, bool)] = &[(40, true), (120, false)];
-const PHASES: [(u64, u64); 4] = [(0, 40), (40, 80), (80, 120), (120, 160)];
+/// Six phases of 30 s. A swings for the first 30 s, B from then on: the NPC's hate for A is ahead at first, B's grows as
+/// fast and passes it some 30 s into B's fight.
+const SCRIPT_A: &[(u64, bool)] = &[(0, true), (30, false)];
+const SCRIPT_B: &[(u64, bool)] = &[(30, true)];
+const PHASES: [(u64, u64); 6] = [
+    (0, 30),
+    (30, 60),
+    (60, 90),
+    (90, 120),
+    (120, 150),
+    (150, 180),
+];
 
 #[test]
 fn hate_and_aggro_of_two_players() {
@@ -1488,13 +1555,15 @@ fn hate_and_aggro_of_two_players() {
         ac: 100,
         dmg: (1, 2),
         delay: 4,
+        // a mobile NPC: it takes its target by hate
+        runspeed: 1.25,
         ..Default::default()
     };
     let mut f = vec![];
     for slot in 0..bots_per_config() * 3 {
         // EQBOT_HATE_CLASSES="1,7": the classes of A and B (to see whether the class matters)
         let cls: Vec<u32> = std::env::var("EQBOT_HATE_CLASSES")
-            .unwrap_or_else(|_| "1,7".into())
+            .unwrap_or_else(|_| "1,1".into())
             .split(',')
             .map(|c| c.parse().unwrap())
             .collect();
@@ -1506,7 +1575,7 @@ fn hate_and_aggro_of_two_players() {
                 npc: npc.clone(),
                 mode: Mode::Script(script),
                 tank: true,
-                secs: 160,
+                secs: 180,
                 slot,
             });
         }
@@ -1516,11 +1585,11 @@ fn hate_and_aggro_of_two_players() {
     };
     assert_runs_ok(&p);
     let mut t = Table::new(
-        "area 4: hate and aggro (a level 60 warrior A and a level 60 monk B on one level 60 NPC; A swings 0-80 s and from 120 s, B 40-120 s; the table counts whom the NPC swings at)",
+        "area 4: hate and aggro (two level 60 warriors on one mobile level 60 NPC; A swings 0-30 s, B from 30 s on; the table counts whom the NPC swings at, in phases of 30 s)",
     );
     // per stack and phase: (NPC swings at A or B, of them at A)
     let share = |runs: &[CharRun]| {
-        let mut out = [(0u64, 0u64); 4];
+        let mut out = [(0u64, 0u64); PHASES.len()];
         for a in runs.iter().filter(|r| r.label == "hateA") {
             let Some(b) = runs.iter().find(|r| r.label == "hateB" && r.npc == a.npc) else {
                 continue;
@@ -1576,8 +1645,8 @@ fn hate_and_aggro_of_two_players() {
         }
     }
     let (a, b) = (share(&p.cpp), share(&p.rust));
-    let names = ["A alone", "A and B", "B alone", "A alone again"];
-    for k in 0..4 {
+    let names = ["A alone", "B starts", "B passes A", "B", "B", "B"];
+    for k in 0..PHASES.len() {
         t.prop(
             "pair",
             &format!(
@@ -1620,6 +1689,16 @@ const LOOT_NAMES: [&str; 4] = [
 struct Corpse {
     copper: f64,
     items: [bool; 4],
+}
+
+/// The deaths the character's client saw with the character as the killer (OP_Death: spawn id, killer id): what
+/// experience and faction were given for.
+fn kills_of(r: &CharRun) -> usize {
+    r.cap
+        .iter()
+        .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_Death")
+        .filter(|c| u16::from_le_bytes([c.body[4], c.body[5]]) == r.me)
+        .count()
 }
 
 fn corpses(r: &CharRun) -> Vec<Corpse> {
@@ -1686,7 +1765,7 @@ fn what_a_kill_gives() {
                 respawn: 3,
                 ..Default::default()
             },
-            mode: Mode::Kills,
+            mode: Mode::Kills(45),
             tank: false,
             secs: fight_secs(),
             slot,
@@ -1763,6 +1842,13 @@ fn what_a_kill_gives() {
         ka.len().to_string(),
         kb.len().to_string(),
     );
+    let deaths = |runs: &[CharRun]| runs.iter().map(kills_of).sum::<usize>();
+    t.note(
+        cfg,
+        "kills (OP_Death with the player as the killer)",
+        deaths(&p.cpp).to_string(),
+        deaths(&p.rust).to_string(),
+    );
     let (na, nb) = (ka.len() as u64, kb.len() as u64);
     for (k, chance) in [100, 50, 25, 10].iter().enumerate() {
         let c = |v: &[Corpse]| v.iter().filter(|c| c.items[k]).count() as u64;
@@ -1780,7 +1866,7 @@ fn what_a_kill_gives() {
         let (mut v, mut k) = (0.0, 0.0);
         for r in runs {
             v += f(r);
-            k += r.marks.len() as f64;
+            k += kills_of(r) as f64;
         }
         v / k.max(1.0)
     };

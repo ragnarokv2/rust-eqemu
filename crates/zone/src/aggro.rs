@@ -578,8 +578,9 @@ impl Server {
             engaged: !n.combat.hate.is_empty(),
             proximity_aggro: n.ai.special[PROXIMITY_AGGRO] != 0,
             undead: n.bodytype == UNDEAD,
+            // CombatRange(nullptr) is false: no target at all is out of reach
             frustrated: n.is_rooted()
-                && n.combat.target.is_some_and(|t| {
+                && n.combat.target.is_none_or(|t| {
                     self.combat_body(t)
                         .is_none_or(|tb| !in_range(a, tb, self.rules.r("Combat:HitBoxMod"), true))
                 }),

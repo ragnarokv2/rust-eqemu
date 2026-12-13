@@ -157,7 +157,12 @@ impl Server {
                 n.combat.stun.is_active(),
                 n.ai.is_feared(),
                 n.combat.enraged,
-            ) | if n.combat.melee_disabled {
+            ) | if n.perma_rooted {
+                // Mob::IsRooted() is `rooted || permarooted`
+                eq_quest_lua::STATE_ROOTED
+            } else {
+                0
+            } | if n.combat.melee_disabled {
                 eq_quest_lua::STATE_MELEE_DISABLED
             } else {
                 0

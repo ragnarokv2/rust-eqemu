@@ -253,12 +253,26 @@ async fn one_bot(
         ..Default::default()
     };
     let ready = async {
-        let mut bot = Bot::connect(cfg)
-            .await
-            .map_err(|e| format!("connect: {e}"))?;
-        bot.login(&format!("cbstats{i}"), "botpass")
-            .await
-            .map_err(|e| format!("login: {e}"))?;
+        // a dozen bots log in at once: the login server answers one now and then late, so a second try
+        let mut bot = None;
+        let mut last = String::new();
+        for _ in 0..3 {
+            let mut b = match Bot::connect(cfg.clone()).await {
+                Ok(b) => b,
+                Err(e) => {
+                    last = format!("connect: {e}");
+                    continue;
+                }
+            };
+            match b.login(&format!("cbstats{i}"), "botpass").await {
+                Ok(_) => {
+                    bot = Some(b);
+                    break;
+                }
+                Err(e) => last = format!("login: {e}"),
+            }
+        }
+        let mut bot = bot.ok_or(last)?;
         bot.create_character(&spec)
             .await
             .map_err(|e| format!("create: {e}"))?;

@@ -158,6 +158,20 @@ fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         .collect()
 }
 
+/// What the second activation (inside the recast) is compared on.
+const SECOND_OPS: &[&str] = &[
+    "OP_AAAction",
+    "OP_SpecialMesg",
+    "OP_SimpleMessage",
+    "OP_FormattedMessage",
+    "OP_BeginCast",
+    "OP_Action",
+    "OP_InterruptCast",
+    "OP_Buff",
+    "OP_BuffCreate",
+    "OP_TargetBuffs",
+];
+
 /// Packets that are no part of what an AA does (timing: movement; or the bot's own movement packets).
 const NOISE: &[&str] = &[
     "OP_ClientUpdate",
@@ -242,7 +256,13 @@ pub async fn step(
             bot.activate_aa(r.rank_id, t);
             tokio::time::sleep(Duration::from_millis(1200)).await;
             let end = cap.lock().unwrap().len();
-            Some(zone_rx(&diff::trace(&cap.lock().unwrap()[mid..end]), npc))
+            // a refused activation is a message; regen tics and fades inside a second are no part of it
+            Some(
+                zone_rx(&diff::trace(&cap.lock().unwrap()[mid..end]), npc)
+                    .into_iter()
+                    .filter(|e| SECOND_OPS.contains(&e.op.as_str()))
+                    .collect(),
+            )
         } else {
             None
         };

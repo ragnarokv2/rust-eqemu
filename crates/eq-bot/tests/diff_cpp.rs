@@ -93,6 +93,7 @@ const DUMP: &[&str] = &[
     "character_leadership_abilities",
     "character_spells",
     "character_memmed_spells",
+    "character_alternate_abilities",
     "inventory",
     "guild_members",
     "character_corpses",
@@ -608,6 +609,7 @@ async fn run_bot(
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
     let mut steps: Steps = vec![];
+    let mut plan = AaPlan::default();
     let err = async {
         let mut bot = Bot::connect(cfg)
             .await
@@ -623,6 +625,17 @@ async fn run_bot(
             let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
             for q in seed_sql(kind, &db.1, &spec.name) {
                 c.query_drop(q).await.map_err(|e| format!("seed: {e}"))?;
+            }
+            if kind == "aa" {
+                for q in passive_aa_seed(&mut c, &db.1, spec).await? {
+                    c.query_drop(q).await.map_err(|e| format!("seed: {e}"))?;
+                }
+            }
+            if kind == "aabuy" {
+                plan = aabuy_plan(&mut c, &db.1, spec).await?;
+                for q in aabuy_seed(&db.1, &spec.name, &plan) {
+                    c.query_drop(q).await.map_err(|e| format!("seed: {e}"))?;
+                }
             }
         }
         bot.enter_world(&spec.name)
@@ -644,7 +657,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -1129,7 +1142,56 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
+/// One test per class: a level 70 character that owns every AA its class can train, at the top rank
+/// (docs: DIFF.md, "AA scenarios"). The class numbers are upstream's `Class::Warrior`... `Class::Berserker`.
+macro_rules! passive_aa_tests {
+    ($($name:ident: $class:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                agree_class("aa", $class);
+            }
+        )*
+    };
+}
+
+passive_aa_tests! {
+    cpp_and_rust_agree_on_the_passive_aas_of_a_warrior: 1,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_cleric: 2,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_paladin: 3,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_ranger: 4,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_shadow_knight: 5,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_druid: 6,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_monk: 7,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_bard: 8,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_rogue: 9,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_shaman: 10,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_necromancer: 11,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_wizard: 12,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_magician: 13,
+    cpp_and_rust_agree_on_the_passive_aas_of_an_enchanter: 14,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_beastlord: 15,
+    cpp_and_rust_agree_on_the_passive_aas_of_a_berserker: 16,
+}
+
+/// AA purchases (OP_AAAction buy): a plain rank, the next rank, one already owned, a rank without its
+/// predecessor, the level requirement's edge on both sides, a missing prerequisite (then met), an ability the
+/// class cannot use, one rank past the maximum, a rank that costs more than the points left.
+#[test]
+fn cpp_and_rust_agree_on_buying_aas_as_a_warrior() {
+    agree_class("aabuy", 1);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
+    agree_class("aabuy", 12);
+}
+
 fn agree(kind: &'static str) {
+    agree_class(kind, 0);
+}
+
+fn agree_class(kind: &'static str, class: u32) {
     rust_world::run_big_stack(async move {
         let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
@@ -1142,13 +1204,14 @@ fn agree(kind: &'static str) {
             return;
         };
         let c = creds(&dir);
-        let scratch = format!("test_eqbot_diff_{}_{kind}", std::process::id());
+        let scratch = format!("test_eqbot_diff_{}_{kind}{class}", std::process::id());
         let admin = pool(&c, &c.db);
         if admin.get_conn().await.is_err() {
             eq_db_repos::conn::database_unreachable("the C++ diff");
         }
         let res = tokio::spawn(run(
             kind,
+            class,
             bin,
             c.db.clone(),
             scratch.clone(),
@@ -1167,13 +1230,20 @@ fn agree(kind: &'static str) {
     });
 }
 
-async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: Creds) {
+async fn run(
+    kind: &'static str,
+    want_class: u32,
+    bin: String,
+    src: String,
+    scratch: String,
+    c: Creds,
+) {
     let admin = pool(&c, &src);
     seed_database(&admin, &src, &scratch, kind != "basic").await;
     let sp = pool(&c, &scratch);
     let mut conn = sp.get_conn().await.unwrap();
     // spells: the first caster class that has both a self buff and a detrimental spell at level 1
-    let mut class = 0;
+    let mut class = want_class;
     if kind == "spells" {
         'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
             let mut ids = vec![];
@@ -1288,7 +1358,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     }
 
     // ---- C++ stack
-    let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-{kind}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!(
+        "eqbot-cpp-{}-{kind}{want_class}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
@@ -1319,7 +1392,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     drop(cpp);
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}{kind}_", std::process::id());
+    let prefix = format!("zz_rustzone_eqbot{}{kind}{want_class}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",
@@ -1373,6 +1446,11 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         "shared_tasks",
         "task_activities",
         "tasks",
+        // the AA tables the zone loads at boot (a table that is missing leaves the Rust zone without any AA)
+        "aa_ability",
+        "aa_ranks",
+        "aa_rank_effects",
+        "aa_rank_prereqs",
     ] {
         tables.push(t.into());
     }
@@ -1389,6 +1467,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         "character_currency",
         "character_spells",
         "character_memmed_spells",
+        "character_alternate_abilities",
         "character_bandolier",
         "character_potionbelt",
         "zone_flags",
@@ -1519,7 +1598,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     }
     let ltcp = free_tcp();
     let sod = free_udp();
-    let ztmp = std::env::temp_dir().join(format!("eqbot-rustlogin-{}-{kind}", std::process::id()));
+    let ztmp = std::env::temp_dir().join(format!(
+        "eqbot-rustlogin-{}-{kind}{want_class}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&ztmp).unwrap();
     let login = serde_json::json!({
         "database": {"host": c.host, "port": c.port, "db": scratch, "user": c.user, "password": c.pass},
@@ -1679,9 +1761,15 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     }
     let spawns = diff::compare_spawns(&ta, &tb);
     // fight packets depend on the damage rolls: counted, not compared byte for byte
+    // the AA scenarios have no fight: their HP updates and messages are compared
+    let combat_ops: &[&str] = if kind.starts_with("aa") {
+        &[]
+    } else {
+        COMBAT_OPS
+    };
     let mut counts: std::collections::BTreeMap<String, [usize; 2]> = Default::default();
     for (i, t) in [&ta, &tb].into_iter().enumerate() {
-        for e in t.iter().filter(|e| COMBAT_OPS.contains(&e.op.as_str())) {
+        for e in t.iter().filter(|e| combat_ops.contains(&e.op.as_str())) {
             counts.entry(e.op.clone()).or_default()[i] += 1;
         }
     }
@@ -1690,8 +1778,8 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         .map(|(k, v)| (k.clone(), serde_json::json!({"cpp": v[0], "rust": v[1]})))
         .collect::<serde_json::Map<_, _>>()
         .into();
-    ta.retain(|e| !COMBAT_OPS.contains(&e.op.as_str()));
-    tb.retain(|e| !COMBAT_OPS.contains(&e.op.as_str()));
+    ta.retain(|e| !combat_ops.contains(&e.op.as_str()));
+    tb.retain(|e| !combat_ops.contains(&e.op.as_str()));
     ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
@@ -2012,6 +2100,21 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_SimpleMessage",
         ],
         "skillup" => &["OP_SkillUpdate", "OP_SimpleMessage", "OP_FormattedMessage"],
+        "aa" | "aabuy" => &[
+            "OP_SendAATable",
+            "OP_RespondAA",
+            "OP_AAExpUpdate",
+            "OP_PlayerProfile",
+            "OP_HPUpdate",
+            "OP_ManaUpdate",
+            "OP_EnduranceUpdate",
+            "OP_ManaChange",
+            "OP_OnLevelMessage",
+            "OP_FormattedMessage",
+            "OP_SimpleMessage",
+            "OP_SendTitleList",
+            "OP_SetTitle",
+        ],
         "zoning" => &[
             "OP_ZoneChange",
             "OP_RequestClientZoneChange",
@@ -2272,8 +2375,11 @@ async fn scenario_steps(
     steps: &mut Steps,
     cfg_b: Config,
     spec: &CharSpec,
+    plan: &AaPlan,
 ) {
     match kind {
+        "aa" => steps.push(("aa", stats_window_step(bot).await.err())),
+        "aabuy" => steps.push(("aabuy", aabuy_step(bot, plan).await.err())),
         "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
         "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
         "quest" => steps.push(("quest", quest_step(bot).await.err())),
@@ -2299,6 +2405,272 @@ async fn scenario_steps(
         }
         _ => steps.push(("unknown scenario", Some(kind.to_string()))),
     }
+}
+
+/// The AA scenarios' rows: a level 70 character (full health, mana and endurance, so no regen tick races the
+/// comparison) that owns every enabled AA its class may have, at the highest rank of the chain. What the zone does
+/// with rows it cannot use (level, expansion, shroud, charges) is part of what is compared.
+async fn passive_aa_seed(
+    c: &mut mysql_async::Conn,
+    p: &str,
+    spec: &CharSpec,
+) -> Result<Vec<String>, String> {
+    let bit = 1u32 << spec.class;
+    let abilities: Vec<(u32, u32, u32)> = c
+        .query(format!(
+            "SELECT id, first_rank_id, charges FROM {p}aa_ability WHERE enabled = 1 AND (classes & {bit}) != 0 ORDER BY id"
+        ))
+        .await
+        .map_err(|e| format!("aa seed: {e}"))?;
+    let next: std::collections::HashMap<u32, i64> = c
+        .query::<(u32, i64), _>(format!("SELECT id, next_id FROM {p}aa_ranks"))
+        .await
+        .map_err(|e| format!("aa seed: {e}"))?
+        .into_iter()
+        .collect();
+    let cid: u32 = c
+        .query_first(format!(
+            "SELECT id FROM {p}character_data WHERE name = '{}'",
+            spec.name
+        ))
+        .await
+        .map_err(|e| format!("aa seed: {e}"))?
+        .ok_or("aa seed: no character")?;
+    let mut rows = vec![];
+    for (_, first, charges) in abilities {
+        // the chain: the value stored is the rank's number in it (1 for the first rank)
+        let (mut n, mut at) = (1u32, first);
+        while let Some(&nx) = next.get(&at) {
+            if nx <= 0 || n > 64 {
+                break;
+            }
+            n += 1;
+            at = nx as u32;
+        }
+        if next.contains_key(&first) {
+            rows.push(format!("({cid}, {first}, {n}, {charges})"));
+        }
+    }
+    eprintln!(
+        "diff_cpp aa: {} abilities owned by class {}",
+        rows.len(),
+        spec.class
+    );
+    let mut v = vec![format!(
+        "UPDATE {p}character_data SET level = 70, cur_hp = 999999, mana = 999999, endurance = 999999 WHERE id = {cid}"
+    )];
+    for chunk in rows.chunks(200) {
+        v.push(format!(
+            "REPLACE INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) VALUES {}",
+            chunk.join(", ")
+        ));
+    }
+    Ok(v)
+}
+
+/// A client asks for its stats window (the stats button: OP_PopupResponse with POPUPID_UPDATE_SHOWSTATSWINDOW,
+/// `Mob::SendStatsWindow`): the report carries the computed AC, ATK, regen, resists, haste, HP, mana and endurance.
+async fn stats_window_step(bot: &mut Bot) -> Result<(), String> {
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let before = bot.op_count(eq_rof2::ops::OP_OnLevelMessage);
+    let mut b = vec![];
+    b.extend(0u32.to_le_bytes());
+    b.extend(1_000_000u32.to_le_bytes());
+    bot.send_raw(eq_rof2::ops::OP_PopupResponse, b);
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_OnLevelMessage,
+            before,
+            Duration::from_secs(5),
+        )
+        .await
+    {
+        return Err("no stats window".into());
+    }
+    nap().await;
+    Ok(())
+}
+
+/// One purchase attempt: what it is for and the rank id sent.
+#[derive(Default, Clone)]
+struct AaPlan {
+    level: u32,
+    points: u32,
+    buys: Vec<(String, u32)>,
+}
+
+/// An `aa_ability` row: (id, first rank id, classes).
+type AbilityRow = (u32, u32, u32);
+
+/// The ranks of one ability: (id, cost, level_req, expansion), first to last.
+type Chain = Vec<(u32, u32, u32, u32)>;
+
+/// The purchase scenario's plan for the class, from the AA tables. The character's level `level` has an ability
+/// whose first rank wants exactly that level and another that wants one more; the points cover exactly the
+/// purchases that should succeed, plus one.
+async fn aabuy_plan(c: &mut mysql_async::Conn, p: &str, spec: &CharSpec) -> Result<AaPlan, String> {
+    let q = |e: mysql_async::Error| format!("aa plan: {e}");
+    let bit = 1u32 << spec.class;
+    // (ability id, first rank id, classes)
+    let abilities: Vec<(u32, u32, u32)> = c
+        .query(format!(
+            "SELECT id, first_rank_id, classes FROM {p}aa_ability \
+             WHERE enabled = 1 AND grant_only = 0 AND charges = 0 AND category = 1 AND races = 65535 AND deities = 131071 \
+             AND status = 0 ORDER BY id"
+        ))
+        .await
+        .map_err(q)?;
+    let ranks: std::collections::HashMap<u32, (u32, u32, u32, i64)> = c
+        .query::<(u32, u32, u32, u32, i64), _>(format!(
+            "SELECT id, cost, level_req, expansion, next_id FROM {p}aa_ranks"
+        ))
+        .await
+        .map_err(q)?
+        .into_iter()
+        .map(|(id, cost, lv, ex, nx)| (id, (cost, lv, ex, nx)))
+        .collect();
+    // rank id -> [(ability id, points)]
+    let mut prereqs: std::collections::HashMap<u32, Vec<(u32, u32)>> = Default::default();
+    for (rank, ab, pts) in c
+        .query::<(u32, u32, u32), _>(format!(
+            "SELECT rank_id, aa_id, points FROM {p}aa_rank_prereqs"
+        ))
+        .await
+        .map_err(q)?
+    {
+        prereqs.entry(rank).or_default().push((ab, pts));
+    }
+    let chain = |first: u32| -> Chain {
+        let mut v = vec![];
+        let mut at = first as i64;
+        while let Some(&(cost, lv, ex, nx)) = ranks.get(&(at as u32)) {
+            v.push((at as u32, cost, lv, ex));
+            if nx <= 0 || v.len() > 64 {
+                break;
+            }
+            at = nx;
+        }
+        v
+    };
+    // usable here: every rank within the expansions of the profile (19 bits), no prerequisite on the first rank
+    let simple = |first: u32| {
+        let ch = chain(first);
+        !ch.is_empty()
+            && ch.iter().all(|r| r.3 <= 19)
+            && prereqs.get(&first).is_none_or(|v| v.is_empty())
+    };
+    let mine: Vec<&(u32, u32, u32)> = abilities
+        .iter()
+        .filter(|a| a.2 & bit != 0 && simple(a.1))
+        .collect();
+    let first_of = |a: &&(u32, u32, u32)| chain(a.1)[0];
+    // the level: one where a first rank wants it and another wants one more
+    let level = (51..=100u32)
+        .find(|l| {
+            mine.iter().any(|a| first_of(a).2 == *l) && mine.iter().any(|a| first_of(a).2 == *l + 1)
+        })
+        .ok_or("aa plan: no level with an ability at it and one above it")?;
+    let mut used = std::collections::HashSet::new();
+    let mut pick = |f: &dyn Fn(&AbilityRow, &Chain) -> bool| -> Option<(u32, Chain)> {
+        let a = mine.iter().find(|a| {
+            let ch = chain(a.1);
+            !used.contains(&a.0) && f(a, &ch)
+        })?;
+        used.insert(a.0);
+        Some((a.0, chain(a.1)))
+    };
+    let within = |ch: &Chain, n: usize| ch.len() >= n && ch[..n].iter().all(|r| r.2 <= level);
+    let a1 = pick(&|_, ch| within(ch, 3)).ok_or("aa plan: no ability with three ranks")?;
+    let a2 = pick(&|_, ch| within(ch, 2)).ok_or("aa plan: no ability with two ranks")?;
+    let m =
+        pick(&|_, ch| ch.len() == 2 && within(ch, 2)).ok_or("aa plan: no ability of two ranks")?;
+    let e1 = pick(&|_, ch| ch[0].2 == level).ok_or("aa plan: no ability at the level")?;
+    let e2 = pick(&|_, ch| ch[0].2 == level + 1).ok_or("aa plan: no ability above the level")?;
+    // the rank that costs more than the one point that is left
+    let x = pick(&|_, ch| ch[0].2 <= level && ch[0].1 >= 2).ok_or("aa plan: no costly ability")?;
+    // an ability of the class whose first rank has one prerequisite of one rank, the prerequisite being simple
+    let (pre, pre_first) = abilities
+        .iter()
+        .filter(|a| a.2 & bit != 0)
+        .find_map(|a| {
+            let ch = chain(a.1);
+            if ch.is_empty() || ch[0].2 > level || ch.iter().any(|r| r.3 > 19) {
+                return None;
+            }
+            let pr = prereqs.get(&a.1)?;
+            if pr.len() != 1 || pr[0].1 != 1 {
+                return None;
+            }
+            let pa = abilities
+                .iter()
+                .find(|b| b.0 == pr[0].0 && b.2 & bit != 0)?;
+            let pch = chain(pa.1);
+            (simple(pa.1) && pch[0].2 <= level && !used.contains(&pa.0) && !used.contains(&a.0))
+                .then_some(((a.0, ch), (pa.0, pch)))
+        })
+        .ok_or("aa plan: no ability with a prerequisite")?;
+    // an ability the class cannot use
+    let u = abilities
+        .iter()
+        .filter(|a| a.2 & bit == 0)
+        .map(|a| (a.0, chain(a.1)))
+        .find(|(_, ch)| !ch.is_empty() && ch[0].2 <= level && ch[0].3 <= 19)
+        .ok_or("aa plan: no ability of another class")?;
+    let beyond = ranks.keys().max().copied().unwrap_or(0) + 1000;
+    let mut buys: Vec<(String, u32)> = vec![];
+    let mut cost = 0;
+    let mut ok = |label: &str, ch: &Chain, i: usize, buys: &mut Vec<(String, u32)>| {
+        cost += ch[i].1;
+        buys.push((label.to_string(), ch[i].0));
+    };
+    ok("first rank", &a1.1, 0, &mut buys);
+    ok("second rank", &a1.1, 1, &mut buys);
+    buys.push(("a rank already owned".into(), a1.1[1].0));
+    // the second rank of another ability without its first
+    buys.push(("a rank without its predecessor".into(), a2.1[1].0));
+    ok("then its first rank", &a2.1, 0, &mut buys);
+    ok("then its second", &a2.1, 1, &mut buys);
+    ok("a rank at the level requirement", &e1.1, 0, &mut buys);
+    buys.push(("a rank one level above the character".into(), e2.1[0].0));
+    buys.push(("a rank without its prerequisite".into(), pre.1[0].0));
+    ok("the prerequisite", &pre_first.1, 0, &mut buys);
+    ok("now the rank with the prerequisite", &pre.1, 0, &mut buys);
+    buys.push(("an ability of another class".into(), u.1[0].0));
+    ok("first of two ranks", &m.1, 0, &mut buys);
+    ok("last rank", &m.1, 1, &mut buys);
+    buys.push(("the last rank again".into(), m.1[1].0));
+    buys.push(("a rank past the last one".into(), beyond));
+    buys.push((
+        "a rank that costs more than the points left".into(),
+        x.1[0].0,
+    ));
+    Ok(AaPlan {
+        level,
+        points: cost + 1,
+        buys,
+    })
+}
+
+fn aabuy_seed(p: &str, name: &str, plan: &AaPlan) -> Vec<String> {
+    vec![format!(
+        "UPDATE {p}character_data SET level = {}, aa_points = {}, cur_hp = 999999, mana = 999999, endurance = 999999 WHERE name = '{name}'",
+        plan.level, plan.points
+    )]
+}
+
+/// Each purchase is an `AA_Action` (buy = 3, the rank id): the replies and the saved rows are compared.
+async fn aabuy_step(bot: &mut Bot, plan: &AaPlan) -> Result<(), String> {
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    for (what, rank) in &plan.buys {
+        eprintln!("diff_cpp aabuy: {what}: rank {rank}");
+        let mut b = vec![];
+        for w in [3u32, *rank, 0, 0] {
+            b.extend(w.to_le_bytes());
+        }
+        bot.send_raw(eq_rof2::ops::OP_AAAction, b);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+    }
+    stats_window_step(bot).await
 }
 
 /// Walk to the nearest merchant (class 41), open the window, sell the first carried item, buy the first

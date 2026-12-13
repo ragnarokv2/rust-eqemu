@@ -400,46 +400,29 @@ async fn one_bot(
                 tokio::time::sleep_until(at(f.secs).into()).await;
             }
             Mode::Kills => {
-                let nm = npc_name(f.slot).to_lowercase();
-                // the live NPC: not the corpse, whose name holds the NPC's
-                let alive = move |m: &eq_bot::model::Model| {
-                    m.spawns
-                        .values()
-                        .find(|s| {
-                            let n = s.info.name.to_lowercase();
-                            n.contains(&nm) && !n.contains("corpse") && s.info.hp_pct > 0
-                        })
-                        .map(|s| s.info.id as u16)
-                };
+                // Deaths and respawns are read from the packets: the bot's model keeps a dead NPC's entry (the Rust
+                // zone sends no rename to the corpse's name), and a zone may give the next spawn the same id.
+                let nm = npc_name(f.slot);
                 let mut id = id;
+                let mut seen = cap.lock().unwrap().len();
                 while Instant::now() < at(f.secs) {
-                    let a2 = alive.clone();
-                    if bot
-                        .wait_until(move |m| a2(m).is_some(), Duration::from_secs(20))
-                        .await
-                        .is_err()
-                    {
-                        continue;
-                    }
-                    id = bot.with_model(&alive).unwrap_or(id);
                     bot.target_id(id);
                     nap().await;
                     bot.auto_attack(true);
-                    let dead = bot
-                        .wait_until(
-                            // the spawn of that id is gone, at no hit points or a corpse now (an id is used again by
-                            // the next spawn, so `m.dead` would stay true)
-                            move |m| {
-                                m.spawns.get(&id).is_none_or(|s| {
-                                    s.info.hp_pct == 0
-                                        || s.info.name.to_lowercase().contains("corpse")
-                                })
-                            },
-                            Duration::from_secs(30),
-                        )
-                        .await;
+                    let give_up = Instant::now() + Duration::from_secs(30);
+                    let mut dead = false;
+                    while !dead && Instant::now() < give_up {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        let c = cap.lock().unwrap();
+                        dead = c[seen..].iter().any(|p| {
+                            !p.sent
+                                && p.body.len() >= 4
+                                && op_of(p) == "OP_Death"
+                                && u16::from_le_bytes([p.body[0], p.body[1]]) == id
+                        });
+                    }
                     bot.auto_attack(false);
-                    if dead.is_err() {
+                    if !dead {
                         continue;
                     }
                     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -448,7 +431,27 @@ async fn one_bot(
                     bot.loot_request(u32::from(id));
                     tokio::time::sleep(Duration::from_millis(900)).await;
                     bot.end_loot(u32::from(id));
-                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    seen = cap.lock().unwrap().len();
+                    // the next spawn of the NPC: a new OP_ZoneEntry with its name
+                    let respawned = Instant::now() + Duration::from_secs(20);
+                    let mut next = None;
+                    while next.is_none() && Instant::now() < respawned {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        let c = cap.lock().unwrap();
+                        next = c[seen..].iter().find_map(|p| {
+                            if p.sent || op_of(p) != "OP_ZoneEntry" || !p.body.starts_with(nm.as_bytes()) {
+                                return None;
+                            }
+                            let z = p.body.iter().position(|&x| x == 0)?;
+                            let b = p.body.get(z + 1..z + 5)?;
+                            Some(u16::from_le_bytes([b[0], b[1]]))
+                        });
+                    }
+                    match next {
+                        Some(n) => id = n,
+                        None => continue,
+                    }
+                    seen = cap.lock().unwrap().len();
                 }
             }
         }
@@ -1471,7 +1474,13 @@ fn hate_and_aggro_of_two_players() {
     };
     let mut f = vec![];
     for slot in 0..bots_per_config() * 3 {
-        for (label, class, script) in [("hateA", 1u32, SCRIPT_A), ("hateB", 7, SCRIPT_B)] {
+        // EQBOT_HATE_CLASSES="1,7": the classes of A and B (to see whether the class matters)
+        let cls: Vec<u32> = std::env::var("EQBOT_HATE_CLASSES")
+            .unwrap_or_else(|_| "1,7".into())
+            .split(',')
+            .map(|c| c.parse().unwrap())
+            .collect();
+        for (label, class, script) in [("hateA", cls[0], SCRIPT_A), ("hateB", cls[1], SCRIPT_B)] {
             f.push(Fighter {
                 label: label.into(),
                 class,

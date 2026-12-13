@@ -230,6 +230,20 @@ async fn make_arena(
     }
 }
 
+/// `Client::GetEXPForLevel` without the race and class penalties (off by default): what the experience of a character
+/// of level `l` must at least be, or its first kill takes it down to the level its experience fits.
+fn exp_floor(l: u32) -> u64 {
+    let m = match l {
+        0..=30 => 1.0f32,
+        31..=35 => 1.1,
+        36..=40 => 1.2,
+        41..=45 => 1.3,
+        _ => 1.4,
+    };
+    let c = (l - 1) as f32;
+    (c * c * c * m * 1000.0) as u64
+}
+
 /// The rows of one bot, run on its tables (`p` is the table prefix: empty for the C++ stack).
 fn char_sql(p: &str, name: &str, f: &Fighter, zone: (u32, f32, f32, f32, f32)) -> Vec<String> {
     let (zid, x, y, z, h) = zone;
@@ -245,6 +259,12 @@ fn char_sql(p: &str, name: &str, f: &Fighter, zone: (u32, f32, f32, f32, f32)) -
              JOIN {p}skill_caps sc ON sc.class_id = cd.class AND sc.level = cd.level WHERE cd.name = '{name}'"
         ),
     ];
+    if f.mode == Mode::Kills {
+        v.push(format!(
+            "UPDATE {p}character_data SET exp = {} WHERE name = '{name}'",
+            exp_floor(f.level)
+        ));
+    }
     // a monk fights with its fists
     if f.class != 7 {
         v.push(format!(
@@ -407,9 +427,13 @@ async fn one_bot(
                     bot.auto_attack(true);
                     let dead = bot
                         .wait_until(
+                            // the spawn of that id is gone, at no hit points or a corpse now (an id is used again by
+                            // the next spawn, so `m.dead` would stay true)
                             move |m| {
-                                m.dead.contains_key(&id)
-                                    || m.spawns.get(&id).is_none_or(|s| s.info.hp_pct == 0)
+                                m.spawns.get(&id).is_none_or(|s| {
+                                    s.info.hp_pct == 0
+                                        || s.info.name.to_lowercase().contains("corpse")
+                                })
                             },
                             Duration::from_secs(30),
                         )
@@ -1493,6 +1517,37 @@ fn hate_and_aggro_of_two_players() {
         }
         out
     };
+    if std::env::var("EQBOT_COMBAT_DEBUG").is_ok() {
+        // the first pair on each stack: when the NPC changes whom it swings at
+        for (side, runs) in [("C++", &p.cpp), ("Rust", &p.rust)] {
+            let Some(a) = runs.iter().find(|r| r.label == "hateA") else {
+                continue;
+            };
+            let Some(b) = runs.iter().find(|r| r.label == "hateB" && r.npc == a.npc) else {
+                continue;
+            };
+            let Some((t0, _)) = a.window else { continue };
+            let mut last = 0u16;
+            let mut line = vec![];
+            for sw in swings(&a.cap) {
+                if sw.source == a.npc
+                    && (sw.target == a.me || sw.target == b.me)
+                    && sw.target != last
+                {
+                    last = sw.target;
+                    line.push(format!(
+                        "{}{}",
+                        sw.at.saturating_duration_since(t0).as_secs(),
+                        if sw.target == a.me { "A" } else { "B" }
+                    ));
+                }
+            }
+            eprintln!(
+                "combatstats hate: {side} NPC target changes (second, whom): {}",
+                line.join(" ")
+            );
+        }
+    }
     let (a, b) = (share(&p.cpp), share(&p.rust));
     let names = ["A alone", "A and B", "B alone", "A alone again"];
     for k in 0..4 {
@@ -1559,7 +1614,8 @@ fn corpses(r: &CharRun) -> Vec<Corpse> {
         {
             match op_of(cap).as_str() {
                 // MoneyOnCorpse_Struct: response, 3 bytes, then platinum, gold, silver, copper
-                "OP_MoneyOnCorpse" if cap.body.len() >= 20 => {
+                // the answer to the request (response 1); the one after the loot (6) is empty
+                "OP_MoneyOnCorpse" if cap.body.len() >= 20 && cap.body[0] == 1 => {
                     let u = |o: usize| {
                         u32::from_le_bytes(cap.body[o..o + 4].try_into().unwrap()) as f64
                     };

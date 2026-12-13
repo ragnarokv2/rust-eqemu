@@ -705,6 +705,8 @@ pub struct Swing {
     pub at: Instant,
     pub target: u16,
     pub source: u16,
+    /// the damage type byte (the skill's)
+    pub kind: u8,
     /// 0 primary hand, 1 secondary
     pub hand: u8,
     pub spell: u32,
@@ -733,6 +735,7 @@ pub fn swings(cap: &[Captured]) -> Vec<Swing> {
                 at: c.at,
                 target: u16::from_le_bytes([d[0], d[1]]),
                 source: u16::from_le_bytes([d[2], d[3]]),
+                kind: d[4],
                 spell: u32::from_le_bytes([d[5], d[6], d[7], d[8]]),
                 dmg: i32::from_le_bytes([d[9], d[10], d[11], d[12]]),
                 hand: d[25],
@@ -1876,6 +1879,34 @@ fn what_a_kill_gives() {
                     "combatstats kills per bot: {side} {} died: {how:?} env damage packets {env}",
                     r.name
                 );
+                if !how.is_empty() {
+                    // the last hits it took before the end
+                    let t0 = r.window.map(|w| w.0);
+                    let mine: Vec<_> = swings(&r.cap)
+                        .into_iter()
+                        .filter(|s| s.target == r.me)
+                        .collect();
+                    let tail: Vec<String> = mine
+                        .iter()
+                        .rev()
+                        .take(12)
+                        .rev()
+                        .map(|s| {
+                            format!(
+                                "{:.1}s src {} type {} dmg {} spell {:#x}",
+                                t0.map_or(0.0, |t| s.at.saturating_duration_since(t).as_secs_f64()),
+                                s.source,
+                                s.kind,
+                                s.dmg,
+                                s.spell
+                            )
+                        })
+                        .collect();
+                    eprintln!(
+                        "combatstats kills per bot: {side} {} last hits {tail:?}",
+                        r.name
+                    );
+                }
                 let mut from = std::collections::BTreeMap::<u16, u32>::new();
                 for sw in swings(&r.cap)
                     .into_iter()

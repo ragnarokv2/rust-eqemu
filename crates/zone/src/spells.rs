@@ -1929,8 +1929,8 @@ impl Server {
         // DoHPToManaCovert: an SE_HPToMana buff pays the cost in hit points and keeps the mana
         let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(id, i64::from(cost));
         let c = self.entity.clients.get_mut(&id).unwrap();
-        if !paid_in_hp {
-            // SetMana(GetMana() - mana_used): the report of CheckManaEndUpdate follows
+        if !paid_in_hp && cost > 0 {
+            // SetMana(GetMana() - mana_used), for a `mana_used > 0`: the report of CheckManaEndUpdate follows
             c.set_mana(c.mana - i64::from(cost));
         }
         // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more

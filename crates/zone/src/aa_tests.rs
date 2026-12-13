@@ -575,6 +575,10 @@ async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuO
     c.conn_state = ConnState::ClientConnectFinished;
     c.current_hp = 20;
     c.max_hp = 100;
+    // mana the client was not told of yet (a regen tic): a cast that costs no mana reports none (SpellFinished calls
+    // SetMana only for a `mana_used > 0`)
+    c.mana = 50;
+    c.max_mana = 100;
     c.aa.ranks.insert(50, (1, 0));
     let id = s.entity.add_client(c);
     s.activate_aa(id, 500, 0).await;
@@ -583,7 +587,9 @@ async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuO
 
 /// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem
 /// that holds the spell (`Client::FindMemmedSpellBySpellID`), -1 when it is in none. An AA's casting slot (0xFF) is not
-/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255.
+/// a gem. Before, the Rust zone sent the casting slot, so an AA's packet said 255. A cast that costs no mana sends no
+/// other OP_ManaChange: `SetMana(GetMana() - mana_used)` is only for a `mana_used > 0` (before, the Rust zone reported
+/// the unreported regen at that point).
 #[tokio::test]
 async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
     let slots: Vec<i32> = instant_aa_outbox(5)

@@ -1527,29 +1527,16 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         tables.push(t.into());
     }
     if diff_aa::class_of(kind).is_some() {
-        for t in [
-            "aa_ability",
-            "aa_ranks",
-            "aa_rank_effects",
-            "aa_rank_prereqs",
-            "character_alternate_abilities",
-            "pets",
-            "pets_equipmentset",
-            "pets_equipmentset_entries",
-            "pets_beastlord_data",
-            "auras",
-            "spell_globals",
-            "character_buffs",
-            "character_disciplines",
-            "character_pet_info",
-            "character_pet_buffs",
-            "character_pet_inventory",
-            "timers",
-            "graveyard",
-            "npc_emotes",
-            "damageshieldtypes",
-        ] {
-            tables.push(t.into());
+        // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
+        // scratch database, the character tables empty
+        let all: Vec<String> = conn
+            .query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'zz%'")
+            .await
+            .unwrap();
+        for t in all {
+            if !tables.contains(&t) {
+                tables.push(t);
+            }
         }
     }
     if kind != "basic" {

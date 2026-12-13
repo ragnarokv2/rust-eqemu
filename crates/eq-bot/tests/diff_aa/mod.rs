@@ -154,12 +154,19 @@ fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
         .filter(|e| e.link == "zone" && !(e.sent && e.op != "OP_AAAction"))
         .filter(|e| !NOISE.contains(&e.op.as_str()))
+        // OP_ManaChange of a regen tic (keepcasting 1, no spell): when the tic falls is timing
+        .filter(|e| {
+            !(e.op == "OP_ManaChange"
+                && e.body.len() >= 13
+                && e.body[8..12] == [0; 4]
+                && e.body[12] == 1)
+        })
         // a buff of an earlier AA running out ("Your intensity fades.", spell_fades): when it ends is timing
         .filter(|e| {
             !(e.op == "OP_ColoredText"
                 && e.body.get(4..).is_some_and(|t| {
                     let t = String::from_utf8_lossy(t);
-                    t.contains("fades") || t.contains("wear")
+                    t.trim_matches('\0').is_empty() || t.contains("fades") || t.contains("wear")
                 }))
         })
         .cloned()
@@ -175,9 +182,6 @@ const SECOND_OPS: &[&str] = &[
     "OP_BeginCast",
     "OP_Action",
     "OP_InterruptCast",
-    "OP_Buff",
-    "OP_BuffCreate",
-    "OP_TargetBuffs",
 ];
 
 /// Packets that are no part of what an AA does (timing: movement; or the bot's own movement packets).
@@ -197,6 +201,9 @@ const NOISE: &[&str] = &[
     // the vitals of the group member and the target, sent by their regen tics (timing)
     "OP_MobManaUpdate",
     "OP_MobEnduranceUpdate",
+    // the regen tics of the caster's own mana and endurance (the AA's cost is in the OP_ManaChange of its spell)
+    "OP_ManaUpdate",
+    "OP_EnduranceUpdate",
 ];
 
 /// The activation: walk to the NPC, group with the second bot, then each AA in turn.

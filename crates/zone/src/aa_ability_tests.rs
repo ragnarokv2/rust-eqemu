@@ -397,3 +397,40 @@ async fn a_pet_aa_pressed_without_a_pet_is_cancelled_silently() {
             .expired(crate::ptimer::AA_START + 2, false, crate::unix_now() as u32)
     );
 }
+
+/// Client::MakeBuffFadePacket (zone/spells.cpp:5845, `send_message` defaults to true): the end of a buff of a client
+/// is two OP_Buff and an OP_ColoredText (Chat::Spells) with the spell's fade text. Before, the text never came
+/// ("Your skin stops tingling." and the others).
+#[tokio::test]
+async fn the_end_of_a_buff_tells_the_client_the_fade_text_of_the_spell() {
+    let (mut s, client, _npc) = world(2, 70);
+    let mut sp = peq_spell(2741, &[(1, 10, 0, 100)], (3, 20));
+    sp.extra.spell_fades = "Your skin stops tingling.".into();
+    s.spells.insert_for_test(sp.clone());
+    let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+        spell_id: 2741,
+        ticsremaining: 5,
+        ..Default::default()
+    };
+    let slot = s
+        .add_spell_buff(
+            client,
+            &sp,
+            crate::buffs::Buff {
+                row,
+                caster: client,
+            },
+        )
+        .unwrap();
+    s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+    s.fade_spell_buff(client, slot);
+    let text: Vec<_> = s.entity.clients[&client]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == eq_rof2::ops::OP_ColoredText)
+        .map(|(_, b)| b.clone())
+        .collect();
+    let mut want = 264u32.to_le_bytes().to_vec();
+    want.extend(b"Your skin stops tingling.\0");
+    assert_eq!(text, [want]);
+}

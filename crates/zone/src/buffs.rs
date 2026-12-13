@@ -53,6 +53,8 @@ pub struct Buffs {
     /// `virus_spread_time` per (slot, spell) of a virus buff (seconds to its next spread), and `viral_timer` (1 s)
     pub(crate) virus: Vec<(usize, u16, i32)>,
     pub(crate) viral: Timer,
+    /// the slots whose duration the client is sent at the next buff pass (`Buffs_Struct::UpdateClient`)
+    pub(crate) update_client: Vec<usize>,
     loaded: bool,
     dirty: bool,
 }
@@ -79,6 +81,7 @@ impl Default for Buffs {
             gravity: Timer::new(1000),
             virus: Vec::new(),
             viral: Timer::new(1000),
+            update_client: Vec::new(),
             loaded: false,
             dirty: false,
         }
@@ -721,6 +724,18 @@ impl Server {
         }
         // (no OP_Buff duration packet here: DoBuffTic sends SendBuffDurationPacket only where `UpdateClient` is set,
         // for clients before SoF; this zone serves RoF2 only, spell_effects.cpp:3869-3880)
+        // Mob::AddBuff: UpdateClient for a buff with hit numbers or a duration longer than the spell's own formula gives
+        // (a focus lengthened it): the next buff pass sends the client the duration. shortcut: not for a level override
+        let base = self.rules.f().calc_buff_duration_formula(
+            i32::from(buff.row.caster_level),
+            spell.formula.buff_duration_formula as i32,
+            spell.formula.buff_duration as i32,
+        );
+        if !npc && (buff.row.numhits > 0 || buff.row.ticsremaining > 1 + base) {
+            if let Some(b) = self.buffs_mut(id) {
+                b.update_client.push(slot);
+            }
+        }
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
         // puts the icon in the buff or song window (OP_Buff only updates a known buff)
@@ -882,7 +897,7 @@ impl Server {
     }
 
     /// Client::MakeBuffFadePacket (fade) and Client::SendBuffDurationPacket (not fade) as OP_Buff
-    fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {
+    pub(crate) fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

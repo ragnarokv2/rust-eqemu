@@ -2360,13 +2360,11 @@ impl Server {
                     .zone
                     .as_ref()
                     .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
-                if matches!(entry.formula.buff_duration_formula, 50 | 51)
+                let skip = matches!(entry.formula.buff_duration_formula, 50 | 51)
                     || buff.row.ticsremaining == crate::quest_act::PERMANENT_BUFF_DURATION
-                    || (suspended && entry.suspendable)
-                {
-                    continue;
-                }
-                if let Some(buffs) = self.buffs_mut(id)
+                    || (suspended && entry.suspendable);
+                if !skip
+                    && let Some(buffs) = self.buffs_mut(id)
                     && let Some(b) = buffs.slots.get_mut(slot).and_then(Option::as_mut)
                 {
                     b.row.ticsremaining -= 1;
@@ -2375,6 +2373,16 @@ impl Server {
                     if expired {
                         self.fade_spell_buff(id, slot);
                     }
+                }
+                // BuffProcess: a client is told the duration of a buff whose duration it cannot work out
+                // (`UpdateClient`, set by AddBuff): `SendBuffDurationPacket`
+                let pending = self.entity.clients.get_mut(&id).and_then(|c| {
+                    let at = c.buffs.update_client.iter().position(|&s| s == slot)?;
+                    c.buffs.update_client.swap_remove(at);
+                    c.buffs.slots.get(slot).cloned().flatten()
+                });
+                if let Some(b) = pending {
+                    self.queue_buff_packet(id, slot, &b, false);
                 }
             }
             if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {
@@ -2630,6 +2638,39 @@ pub(crate) mod tests {
                 "no zero damage packet"
             );
         }
+    }
+
+    /// `Mob::AddBuff` sets `UpdateClient` on a buff with hit numbers (or a lengthened duration); the next `BuffProcess`
+    /// sends the client the buff's duration (`Client::SendBuffDurationPacket`, an OP_Buff of effect_type 2, not a fade)
+    /// and clears the flag. Before, a RoF2 client was never sent one.
+    #[tokio::test]
+    async fn a_buff_with_hit_numbers_is_sent_its_duration_at_the_next_buff_pass() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = spell(995, 1, 5, 100, false);
+        sp.numhits = 10;
+        s.spells.insert_for_test(sp.clone());
+        let c = &mut s.entity.clients.get_mut(&caster).unwrap();
+        c.outbox.clear();
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &m, &sp).await;
+        let duration = |s: &crate::Server| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(op, p)| {
+                    *op == OP_Buff
+                        && pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p)
+                            .is_ok_and(|b| b.bufffade == 0 && b.buff.spellid == 995)
+                })
+                .count()
+        };
+        assert_eq!(duration(&s), 0, "not at once");
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert_eq!(duration(&s), 1);
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        assert_eq!(duration(&s), 1, "once");
     }
 
     /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by

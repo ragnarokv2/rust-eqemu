@@ -673,6 +673,12 @@ async fn buying_a_forage_rank_gives_a_client_without_the_skill_one_point() {
                 && b[..8] == [27, 0, 0, 0, 1, 0, 0, 0]),
         "the skill update"
     );
+    // GrantAlternateAdvancementAbility ends in the same CalcBonuses (quest grantaa, #grantaa)
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    c.pp.skills[FORAGE] = 0;
+    c.aa.ranks.clear();
+    assert!(s.grant_aa(id, 50, 1, true).await);
+    assert_eq!({ s.entity.clients[&id].pp.skills[FORAGE] }, 1, "granted");
 }
 
 /// `Client::SendAlternateAdvancementRank` sends `ability->classes` as it is. The stock `ZoneHooks::class_mask` answer

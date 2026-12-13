@@ -2143,6 +2143,7 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_EnduranceUpdate",
             "OP_ManaChange",
             "OP_OnLevelMessage",
+            "OP_SkillUpdate",
             "OP_FormattedMessage",
             "OP_SimpleMessage",
             "OP_SendTitleList",

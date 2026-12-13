@@ -825,7 +825,7 @@ impl Server {
         }
     }
 
-    /// `ApplyAABonuses` SE_GrantForage (372): an AA that grants Forage gives a client without the skill a point
+    /// `ApplyAABonuses` SpellEffect::ForageSkill (372): an AA that grants Forage gives a client without the skill a point
     /// of it (`SetSkill(SkillForage, 1)` when the raw skill is 0).
     pub(crate) async fn grant_forage_skill(&mut self, id: u16) {
         const SKILL_FORAGE: usize = 27;
@@ -874,6 +874,7 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.calc_bonuses(&self.combat_data, &self.rules);
                 }
+                self.grant_forage_skill(id).await;
                 if !ignore_cost && rank.cost != 0 {
                     self.notify_new_aa_title(id).await;
                 }
@@ -954,6 +955,7 @@ impl Server {
             }
         }
         c.calc_bonuses(&self.combat_data, &self.rules);
+        self.grant_forage_skill(id).await;
         for (rank, prev, next) in bought {
             self.quest_event_player(
                 crate::quest::Event::AaBuy,

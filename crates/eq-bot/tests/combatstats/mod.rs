@@ -600,9 +600,11 @@ async fn play_inner(
     // which is copied there afterwards
     let cpp_log = std::env::var("EQBOT_COMBAT_CPP_LOG").ok();
     if cpp_log.is_some() {
-        conn.query_drop(
-            "UPDATE logsys_categories SET log_to_file = 3 WHERE log_category_id IN (80, 3)",
-        )
+        // EQBOT_COMBAT_CPP_LOG_CATS="80, 3": the categories (default: hate list and aggro)
+        let cats = std::env::var("EQBOT_COMBAT_CPP_LOG_CATS").unwrap_or("80, 3".into());
+        conn.query_drop(format!(
+            "UPDATE logsys_categories SET log_to_file = 3 WHERE log_category_id IN ({cats})"
+        ))
         .await
         .unwrap();
     }

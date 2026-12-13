@@ -171,6 +171,9 @@ impl Server {
         if self.skip_npc_load {
             return true;
         }
+        // Zone::Init (zone.cpp:1164): `npc_scale_manager->LoadScaleData()` comes before LoadGrids and
+        // PopulateZoneSpawnList, so the NPCs of the first spawn pass are scaled
+        self.load_npc_scale_data().await;
         self.load_grids().await;
         // RespawnTimesRepository::ClearExpiredRespawnTimers
         let _ = self

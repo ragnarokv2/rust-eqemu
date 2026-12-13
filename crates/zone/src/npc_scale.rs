@@ -481,6 +481,23 @@ mod tests {
         assert_eq!(class_level_damage_mod(36, 99), 220);
     }
 
+    /// Zone::Init (zone.cpp:1164) loads the scale data before PopulateZoneSpawnList (zone.cpp:1192), so what the
+    /// first spawn pass makes is scaled; the port loaded it after the spawn groups and the first NPCs went unscaled.
+    #[tokio::test]
+    async fn the_scale_data_is_loaded_with_the_spawn_list() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert!(!s.npc_scale.loaded);
+        s.zone_init_npcs().await;
+        assert!(s.npc_scale.loaded);
+    }
+
     #[tokio::test]
     async fn spawning_scales_the_stats_a_type_leaves_at_zero() {
         let (mut s, a, _b) = gm();

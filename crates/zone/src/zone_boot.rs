@@ -49,6 +49,15 @@ impl Server {
     /// its content with the other zones of its process takes what one of them read, when the tables are
     /// still the same, and reads only what is its own (the content flags, the guilds).
     pub async fn startup(&mut self) -> bool {
+        // the zone table is read (or taken from another zone) as a new store: it comes without the hooks
+        // that `run` attached to the one before it
+        let hooks = self.store.hooks.clone();
+        let started = self.startup_content().await;
+        self.store.hooks = hooks;
+        started
+    }
+
+    async fn startup_content(&mut self) -> bool {
         let Some(cache) = self.hosted.as_ref().and_then(|h| h.content.clone()) else {
             return self.startup_read().await;
         };

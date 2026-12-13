@@ -1896,8 +1896,13 @@ impl Server {
                 .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
         let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
         if dual && !n.combat.timers.secondary.enabled() {
-            n.combat.timers.secondary.start(delay2);
-            n.combat.timers.secondary.trigger();
+            if is_bot {
+                n.combat.timers.secondary.start(delay2);
+                n.combat.timers.secondary.trigger();
+            } else {
+                // `attack_dw_timer(2000)` runs from the NPC's making too (see the primary timer above)
+                n.combat.timers.secondary.set_trigger(delay2, true, true);
+            }
         } else if dual && is_bot {
             n.combat.timers.secondary.set_attack_delay(delay2);
         }

@@ -64,6 +64,9 @@ pub struct Npc {
     /// `runspeed`: 0 (the default) is a stationary NPC, which upstream roots for good (it fights the closest of its
     /// haters, whatever the hate); a mobile one picks its target by hate
     pub runspeed: f32,
+    /// `aggroradius` and `assistradius`: 0 (the default) is the zone's 70 (a type with 0 or less gets 70, zonedb.cpp:1783),
+    /// which for NPCs 7 units apart puts a neighbour's bot on the hate list
+    pub aggro_radius: u32,
 }
 
 /// What the bot does with its NPC.
@@ -198,7 +201,7 @@ async fn make_arena(
                 "UPDATE {t} SET id = {id}, name = '{nm}', lastname = '', level = {l}, maxlevel = {l}, race = 1, gender = 0, \
                  class = {cl}, bodytype = 1, hp = {hp}, mana = {mana}, hp_regen_rate = 0, hp_regen_per_second = 0, mana_regen_rate = 0, \
                  AC = {ac}, mindmg = {mn}, maxdmg = {mx}, attack_delay = {dl}, attack_count = -1, npcspecialattks = '', \
-                 special_abilities = '{sp}', runspeed = {rs}, walkspeed = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, always_aggro = 0, \
+                 special_abilities = '{sp}', runspeed = {rs}, walkspeed = 0, aggroradius = {ar}, assistradius = {ar}, npc_aggro = 0, always_aggro = 0, \
                  loottable_id = {lt}, merchant_id = 0, npc_faction_id = {fa}, npc_spells_id = {sps}, npc_spells_effects_id = 0, \
                  MR = 0, CR = 0, DR = 0, FR = 0, PR = 0, Corrup = 0, PhR = 0, ATK = 0, Accuracy = 0, Avoidance = 0, slow_mitigation = 0, \
                  STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
@@ -216,6 +219,7 @@ async fn make_arena(
                 fa = f.npc.faction,
                 sps = f.npc.spells,
                 rs = f.npc.runspeed,
+                ar = f.npc.aggro_radius,
             ),
             format!("INSERT INTO npc_types SELECT * FROM {t}"),
             format!("CREATE TEMPORARY TABLE t_g{i} SELECT * FROM t_sgtpl"),
@@ -701,6 +705,8 @@ pub struct Swing {
     pub at: Instant,
     pub target: u16,
     pub source: u16,
+    /// the damage type byte (the skill's)
+    pub kind: u8,
     /// 0 primary hand, 1 secondary
     pub hand: u8,
     pub spell: u32,
@@ -729,6 +735,7 @@ pub fn swings(cap: &[Captured]) -> Vec<Swing> {
                 at: c.at,
                 target: u16::from_le_bytes([d[0], d[1]]),
                 source: u16::from_le_bytes([d[2], d[3]]),
+                kind: d[4],
                 spell: u32::from_le_bytes([d[5], d[6], d[7], d[8]]),
                 dmg: i32::from_le_bytes([d[9], d[10], d[11], d[12]]),
                 hand: d[25],
@@ -1724,6 +1731,28 @@ fn respawn_delays(r: &CharRun) -> Vec<f64> {
     out
 }
 
+/// Seconds from each spawn of the player's NPC (OP_ZoneEntry with its name) to its death by the player's hand: the bot
+/// walks up, swings until a hit (the NPC has 5 HP).
+fn kill_times(r: &CharRun) -> Vec<f64> {
+    let nm = r.npc_name.as_bytes();
+    let mut out = vec![];
+    let mut born: Option<Instant> = None;
+    for c in r.cap.iter().filter(|c| !c.sent) {
+        match op_of(c).as_str() {
+            "OP_ZoneEntry" if c.body.starts_with(nm) => born = Some(c.at),
+            "OP_Death"
+                if c.body.len() >= 8 && u16::from_le_bytes([c.body[4], c.body[5]]) == r.me =>
+            {
+                if let Some(b) = born.take() {
+                    out.push(c.at.duration_since(b).as_secs_f64());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn corpses(r: &CharRun) -> Vec<Corpse> {
     let mut out = vec![];
     for (i, from) in r.marks.iter().enumerate() {
@@ -1786,6 +1815,9 @@ fn what_a_kill_gives() {
                 loot: 99_990_001,
                 faction: 99_990_001,
                 respawn: 3,
+                // only its own bot can be on the NPC's hate list: the faction hit and the experience of a kill go to
+                // everyone on it
+                aggro_radius: 1,
                 ..Default::default()
             },
             // 28 kills: the faction hit of a kill grows after some 30 of them (on both stacks), so the same
@@ -1805,6 +1837,95 @@ fn what_a_kill_gives() {
     );
     let cfg = "warrior40";
     if std::env::var("EQBOT_COMBAT_DEBUG").is_ok() {
+        // per bot: kills, experience gained since the level's floor, per kill, the faction values
+        for (side, runs) in [("C++", &p.cpp), ("Rust", &p.rust)] {
+            for r in runs {
+                let k = kills_of(r);
+                let gain = r.exp_db as i64 - exp_floor(40) as i64;
+                // deaths of the player, and what hit it: (source id, swings) of the top three
+                let died = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_Death")
+                    .filter(|c| u16::from_le_bytes([c.body[0], c.body[1]]) == r.me)
+                    .count();
+                // how it died: OP_Death (spawn id u32, killer u32, corpse u32, bind zone u32, spell u32, skill u32, damage u32)
+                let how: Vec<String> = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && c.body.len() >= 28 && op_of(c) == "OP_Death")
+                    .filter(|c| u16::from_le_bytes([c.body[0], c.body[1]]) == r.me)
+                    .map(|c| {
+                        let u = |o: usize| u32::from_le_bytes(c.body[o..o + 4].try_into().unwrap());
+                        format!(
+                            "killer {} spell {:#x} skill {} damage {} at {:.1}s",
+                            u(4),
+                            u(16),
+                            u(20),
+                            u(24),
+                            r.window.map_or(0.0, |(t0, _)| c
+                                .at
+                                .saturating_duration_since(t0)
+                                .as_secs_f64())
+                        )
+                    })
+                    .collect();
+                let env = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && op_of(c) == "OP_EnvDamage")
+                    .count();
+                eprintln!(
+                    "combatstats kills per bot: {side} {} died: {how:?} env damage packets {env}",
+                    r.name
+                );
+                if !how.is_empty() {
+                    // the last hits it took before the end
+                    let t0 = r.window.map(|w| w.0);
+                    let mine: Vec<_> = swings(&r.cap)
+                        .into_iter()
+                        .filter(|s| s.target == r.me)
+                        .collect();
+                    let tail: Vec<String> = mine
+                        .iter()
+                        .rev()
+                        .take(12)
+                        .rev()
+                        .map(|s| {
+                            format!(
+                                "{:.1}s src {} type {} dmg {} spell {:#x}",
+                                t0.map_or(0.0, |t| s.at.saturating_duration_since(t).as_secs_f64()),
+                                s.source,
+                                s.kind,
+                                s.dmg,
+                                s.spell
+                            )
+                        })
+                        .collect();
+                    eprintln!(
+                        "combatstats kills per bot: {side} {} last hits {tail:?}",
+                        r.name
+                    );
+                }
+                let mut from = std::collections::BTreeMap::<u16, u32>::new();
+                for sw in swings(&r.cap)
+                    .into_iter()
+                    .filter(|s| s.target == r.me && s.dmg > 0)
+                {
+                    *from.entry(sw.source).or_default() += 1;
+                }
+                let mut from: Vec<(u16, u32)> = from.into_iter().collect();
+                from.sort_by_key(|f| std::cmp::Reverse(f.1));
+                from.truncate(3);
+                eprintln!(
+                    "combatstats kills per bot: {side} {} kills {k} exp gain {gain} per kill {:.0} factions {:?} deaths {died} hit by (id, hits) {from:?} (npc {})",
+                    r.name,
+                    gain as f64 / k.max(1) as f64,
+                    r.factions,
+                    r.npc
+                );
+            }
+        }
         for (side, runs) in [("C++", &p.cpp), ("Rust", &p.rust)] {
             let Some(r) = runs.iter().find(|r| r.marks.len() > 2) else {
                 continue;
@@ -1890,6 +2011,13 @@ fn what_a_kill_gives() {
         "seconds from a kill to the NPC's next spawn",
         &delays(&p.cpp),
         &delays(&p.rust),
+    );
+    let times = |runs: &[CharRun]| runs.iter().flat_map(kill_times).collect::<Vec<_>>();
+    t.values(
+        cfg,
+        "seconds from the NPC's spawn to its death",
+        &times(&p.cpp),
+        &times(&p.rust),
     );
     let coin = |v: &[Corpse]| v.iter().map(|c| c.copper).collect::<Vec<_>>();
     t.values(cfg, "coin per corpse, copper", &coin(&ka), &coin(&kb));

@@ -536,6 +536,38 @@ impl Server {
         }
     }
 
+    /// What `Mob::SpellFinished` does once the spell has landed on every target: `ApplyHealthTransferDamage`, then
+    /// (for a client caster) BindSight and a spell with hit numbers send the caster's own buff of the spell again
+    /// (`Client::SendBuffNumHitPacket`: the hit count shows in the buff window).
+    pub(crate) async fn spell_finished_tail(&mut self, caster: u16, entry: &SpellData) {
+        self.apply_health_transfer_damage(caster, entry).await;
+        if !self.entity.clients.contains_key(&caster) {
+            return;
+        }
+        let slots: Vec<usize> = self.entity.clients[&caster]
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.as_ref().is_some_and(|b| b.row.spell_id == entry.id))
+            .map(|(i, _)| i)
+            .collect();
+        if entry.formula.effect_id.contains(&73) {
+            for &i in &slots {
+                self.send_buff_num_hit_packet(caster, i);
+            }
+        }
+        if entry.numhits != 0
+            && let Some(&i) = slots.iter().find(|&&i| {
+                self.entity.clients[&caster].buffs.slots[i]
+                    .as_ref()
+                    .is_some_and(|b| b.row.numhits > 0)
+            })
+        {
+            self.send_buff_num_hit_packet(caster, i);
+        }
+    }
+
     async fn spell_finished_body(
         &mut self,
         caster: u16,
@@ -601,7 +633,7 @@ impl Server {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
                 .await;
         }
-        crate::client_packet::heap(|| self.apply_health_transfer_damage(caster, entry)).await;
+        crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -1880,6 +1912,7 @@ impl Server {
             }
             return false;
         }
+        crate::client_packet::heap(|| self.spell_finished_tail(id, entry)).await;
         // the landing may have killed the caster (a damage shield, a reflect): nothing more to take from it
         if !self.entity.clients.contains_key(&id) {
             return false;

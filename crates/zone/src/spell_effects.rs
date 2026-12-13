@@ -2551,6 +2551,37 @@ pub(crate) mod tests {
         spell
     }
 
+    /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by
+    /// sending the caster's own buff of it again (`Client::SendBuffNumHitPacket`, a one entry OP_BuffCreate): the hit
+    /// count shows in the buff window. Before, only a hit that used one up sent it.
+    #[tokio::test]
+    async fn a_spell_with_hit_numbers_resends_the_casters_buff_with_its_hits() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = spell(995, 1, 5, 100, false);
+        sp.formula.target_type = 6;
+        sp.numhits = 10;
+        sp.numhits_type = 6;
+        sp.formula.effect_id[1] = 162;
+        sp.formula.base_value[1] = 100;
+        sp.formula.max_value[1] = 100;
+        sp.formula.effect_id[2] = 373;
+        let sp = std::sync::Arc::new(sp);
+        s.spells.insert_for_test((*sp).clone());
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.spell_finished(caster, caster, &sp).await;
+        let single: Vec<_> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, p)| {
+                // BuffIcon_Struct: all_buffs 0 is the packet of one buff
+                *op == OP_BuffCreate
+                    && pod::read::<eq_rof2::structs::emu::BuffIcon_Struct>(p)
+                        .is_ok_and(|h| h.all_buffs == 0 && h.count == 1)
+            })
+            .collect();
+        assert_eq!(single.len(), 1);
+    }
+
     /// SpellFinished -> SpellOnTarget(.., use_resist_adjust = true, resist_difficulty): a single target spell between
     /// two players is resisted with its resist_difficulty, not pvp_resist_base. Before, a player's nuke on a player
     /// used pvp_resist_base (here: always resisted).

@@ -214,6 +214,21 @@ fn masks() -> Vec<Mask> {
             false,
             "entity id, and the ms left to the next buff tic (timing)",
         ),
+        m(
+            "OP_TargetBuffs",
+            0,
+            8,
+            false,
+            "entity id, and the ms left to the next buff tic (timing)",
+        ),
+        Mask {
+            op: "OP_ItemPacket",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_item_serials),
+            why: "item serial numbers come from a global counter (one apart between the stacks)",
+        },
         m("OP_SendFindableNPCs", 4, 4, false, "spawn (entity) id"),
         Mask {
             op: "OP_MobRename",
@@ -1356,6 +1371,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             ))
             .await
             .unwrap();
+            // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight
+            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1' WHERE id = 99990001")
+                .await
+                .unwrap();
         }
     }
 
@@ -1512,6 +1531,21 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             "aa_rank_effects",
             "aa_rank_prereqs",
             "character_alternate_abilities",
+            "pets",
+            "pets_equipmentset",
+            "pets_equipmentset_entries",
+            "pets_beastlord_data",
+            "auras",
+            "spell_globals",
+            "character_buffs",
+            "character_disciplines",
+            "character_pet_info",
+            "character_pet_buffs",
+            "character_pet_inventory",
+            "timers",
+            "graveyard",
+            "npc_emotes",
+            "damageshieldtypes",
         ] {
             tables.push(t.into());
         }
@@ -1573,6 +1607,8 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             }
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
+            // an AA scenario summons pets and swarms: every NPC type
+            "npc_types" if diff_aa::class_of(kind).is_some() => Some("1=1".to_string()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),

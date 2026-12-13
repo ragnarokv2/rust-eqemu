@@ -122,7 +122,8 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     let mut v = vec![format!(
         "UPDATE {p}character_data SET level = 70, class = {class}, mana = 9999, endurance = 9999, cur_hp = 99999 WHERE name = '{name}'"
     )];
-    for skill in 0..=77 {
+    // not the specializations (43 to 47): upstream resets them to 1 when more than one is above 50, at a time of its own
+    for skill in (0..=77).filter(|s| !(43..=47).contains(s)) {
         v.push(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
         ));
@@ -166,6 +167,14 @@ const NOISE: &[&str] = &[
     "OP_ZoneEntry",
     "OP_MobHealth",
     "OP_Animation",
+    // the Dummy's target and hate state: when the zone's AI tic comes (timing)
+    // food and drink tics
+    "OP_Stamina",
+    "OP_AggroMeterTargetInfo",
+    "OP_AggroMeterUpdate",
+    // the vitals of the group member and the target, sent by their regen tics (timing)
+    "OP_MobManaUpdate",
+    "OP_MobEnduranceUpdate",
 ];
 
 /// The activation: walk to the NPC, group with the second bot, then each AA in turn.
@@ -266,6 +275,20 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
         for e in t.iter_mut() {
             if COUNT_ONLY.contains(&e.op.as_str()) {
                 e.body.clear();
+            }
+            // OP_RespondAA (SendAlternateAdvancementPoints): the 24 byte header, then (aa, value, charges) in the order
+            // of the client's table, which upstream fills from an unordered map: compared as a set of the AAs that have a value
+            if e.op == "OP_RespondAA" && e.body.len() > 24 {
+                let mut rows: Vec<&[u8]> = e.body[24..]
+                    .chunks(12)
+                    .filter(|r| r.len() == 12 && r[4..8] != [0; 4])
+                    .collect();
+                rows.sort();
+                let mut b = e.body[..24].to_vec();
+                for r in rows {
+                    b.extend_from_slice(r);
+                }
+                e.body = b;
             }
         }
     }

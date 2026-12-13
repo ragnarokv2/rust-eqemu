@@ -534,13 +534,16 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
     s.zone = Some(crate::zone::Zone::new(
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
     ));
-    let mut sp = SpellData::from_row(SpellsNew::default(), 4100);
-    sp.formula.effect_id = [254; 12];
-    sp.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
-    sp.formula.formula[0] = 100;
-    sp.formula.base_value[0] = base;
+    // a 15 tic buff of a heal over time (`short_buff` off: it takes a long buff slot), with hit numbers
+    let mut sp = crate::spell_effects::tests::spell(
+        4100,
+        eq_formulas::spells::se::CURRENT_HP,
+        base,
+        15,
+        false,
+    );
     sp.formula.target_type = 6;
-    sp.formula.resist_type = 0;
+    sp.numhits = 10;
     s.spells.insert_for_test(sp);
     s.zone.as_mut().unwrap().can_combat = true;
     s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
@@ -569,6 +572,21 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
     c.aa.ranks.insert(50, (1, 0));
     let id = s.entity.add_client(c);
     s.activate_aa(id, 500, 0).await;
+    eprintln!(
+        "DBG {:?} {:?}",
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(o, p)| (*o, p.len()))
+            .collect::<Vec<_>>(),
+        s.entity.clients[&id]
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| (b.row.spell_id, b.row.numhits))
+            .collect::<Vec<_>>()
+    );
     s.entity.clients[&id].outbox.to_vec()
 }
 
@@ -614,6 +632,23 @@ async fn a_spell_that_is_no_damage_spell_ends_with_a_zero_damage_packet() {
     );
     // (the hit itself is an OP_Damage too, of 5)
     assert!(hits(&instant_aa_outbox(-5).await).iter().all(|h| h.4 != 0));
+}
+
+/// `Mob::SpellFinished` ends a client's cast of a spell with hit numbers by sending the caster's own buff of it again
+/// (`Client::SendBuffNumHitPacket`, an OP_BuffCreate of one buff): the hit count shows in the buff window. An AA cast
+/// ends the same way. Before, a client cast sent it only when a hit used one up.
+#[tokio::test]
+async fn an_aa_cast_of_a_spell_with_hit_numbers_resends_the_buff_with_its_hits() {
+    let out = instant_aa_outbox(5).await;
+    let one_buff: Vec<_> = out
+        .iter()
+        .filter(|(op, p)| {
+            *op == OP_BuffCreate
+                && eq_rof2::pod::read::<eq_rof2::structs::emu::BuffIcon_Struct>(p)
+                    .is_ok_and(|h| h.all_buffs == 0 && h.count == 1)
+        })
+        .collect();
+    assert_eq!(one_buff.len(), 1);
 }
 
 /// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and

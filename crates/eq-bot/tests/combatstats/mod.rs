@@ -485,6 +485,17 @@ async fn play_inner(
                     *h.entry(op_of(c)).or_default() += 1;
                 }
                 eprintln!("combatstats {tag}: {side} {} received: {h:?}", r.label);
+                let mut pairs = std::collections::BTreeMap::<(u16, u16, u32, bool), usize>::new();
+                for sw in swings(&r.cap) {
+                    let inside = r.window.is_some_and(|(a, b)| sw.at >= a && sw.at <= b);
+                    *pairs
+                        .entry((sw.source, sw.target, sw.spell, inside))
+                        .or_default() += 1;
+                }
+                eprintln!(
+                    "combatstats {tag}: {side} {} me {} npc {} (source, target, spell, in window): {pairs:?}",
+                    r.label, r.me, r.npc
+                );
             }
         }
     }

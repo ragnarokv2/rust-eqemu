@@ -1617,6 +1617,61 @@ fn what_a_kill_gives() {
         "area 5: what a kill gives (a level 40 warrior kills a level 40 NPC of 5 HP over and over; it respawns after 3 s; the corpse is looked into, not emptied)",
     );
     let cfg = "warrior40";
+    if std::env::var("EQBOT_COMBAT_DEBUG").is_ok() {
+        for (side, runs) in [("C++", &p.cpp), ("Rust", &p.rust)] {
+            let Some(r) = runs.iter().find(|r| r.marks.len() > 2) else {
+                continue;
+            };
+            for (i, from) in r.marks.iter().take(3).enumerate() {
+                let to = r
+                    .marks
+                    .get(i + 1)
+                    .copied()
+                    .unwrap_or(*from + Duration::from_secs(3));
+                for c in r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && c.at >= *from && c.at < to)
+                {
+                    let op = op_of(c);
+                    if matches!(
+                        op.as_str(),
+                        "OP_Damage"
+                            | "OP_Animation"
+                            | "OP_ClientUpdate"
+                            | "OP_HPUpdate"
+                            | "OP_MobHealth"
+                    ) {
+                        continue;
+                    }
+                    let hex: String = c.body.iter().take(48).map(|b| format!("{b:02x}")).collect();
+                    eprintln!(
+                        "combatstats kills: {side} corpse {i} {op} len {} {hex}",
+                        c.body.len()
+                    );
+                }
+            }
+            eprintln!(
+                "combatstats kills: {side} exp updates {:?}",
+                r.cap
+                    .iter()
+                    .filter(|c| !c.sent && op_of(c) == "OP_ExpUpdate")
+                    .map(|c| c
+                        .body
+                        .iter()
+                        .take(8)
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<String>())
+                    .collect::<Vec<_>>()
+            );
+            eprintln!(
+                "combatstats kills: {side} db exp {} factions {:?} kills {}",
+                r.exp_db,
+                r.factions,
+                r.marks.len()
+            );
+        }
+    }
     let all = |runs: &[CharRun]| runs.iter().flat_map(corpses).collect::<Vec<_>>();
     let (ka, kb) = (all(&p.cpp), all(&p.rust));
     t.note(

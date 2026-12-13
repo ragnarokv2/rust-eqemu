@@ -2114,6 +2114,24 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
+        // Mob::CastSpell's DoCastingChecksOnTarget(check_on_casting): no target for a spell that needs one cancels
+        // the cast without a word (no cast bar, no message, an AA's timer untouched)
+        if self.entity.mob_ref(requested).is_none()
+            && !self.entity.corpses.contains_key(&requested)
+            && !matches!(
+                f.target_type,
+                crate::spell_targets::st::AE_CLIENT_V1
+                    | crate::spell_targets::st::AE_CASTER
+                    | crate::spell_targets::st::RING
+                    | crate::spell_targets::st::BEAM
+                    | crate::spell_targets::st::GROUP
+                    | crate::spell_targets::st::AE_BARD
+                    | crate::spell_targets::st::GROUP_TELEPORT
+                    | crate::spell_targets::st::SELF
+            )
+        {
+            return false;
+        }
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
             Ok(t) => t,
             Err(why) => {

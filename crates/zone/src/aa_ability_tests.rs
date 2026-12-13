@@ -350,3 +350,50 @@ async fn an_aa_without_a_slot_takes_one_when_it_is_activated() {
     assert_eq!(slots.len(), 2);
     assert_ne!(slots[&131], slots[&507]);
 }
+
+/// Mob::CastSpell, DoCastingChecksOnTarget(check_on_casting) (zone/spells.cpp:741): an AA whose spell needs a target
+/// (a pet spell, target type 14) pressed with no target (no pet) is cancelled without a word: no cast bar
+/// (OP_BeginCast), no interrupt, no message, and the AA's timer does not start. Before, the client was told "You
+/// do not have a pet." and sent an interrupt.
+#[tokio::test]
+async fn a_pet_aa_pressed_without_a_pet_is_cancelled_silently() {
+    let (mut s, client, _npc) = world(15, 85);
+    let mut sp = peq_spell(2752, &[(0, 100, 0, 100)], (0, 0));
+    sp.formula.target_type = 14;
+    s.spells.insert_for_test(sp);
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 58,
+            first_rank_id: 163,
+            classes: 1 << 14,
+            ..Default::default()
+        }],
+        vec![AaRanks {
+            id: 163,
+            cost: 1,
+            level_req: 59,
+            spell: 2752,
+            spell_type: 2,
+            recast_time: 2160,
+            next_id: -1,
+            prev_id: -1,
+            ..Default::default()
+        }],
+        vec![],
+        vec![],
+    ));
+    let c = s.entity.clients.get_mut(&client).unwrap();
+    c.aa.ranks.insert(58, (1, 0));
+    c.outbox.clear();
+    s.activate_aa(client, 163, 0).await;
+    let c = s.entity.clients.get_mut(&client).unwrap();
+    assert!(
+        c.outbox.is_empty(),
+        "silent: {:?}",
+        c.outbox.iter().map(|o| o.0).collect::<Vec<_>>()
+    );
+    assert!(
+        c.ptimers
+            .expired(crate::ptimer::AA_START + 2, false, crate::unix_now() as u32)
+    );
+}

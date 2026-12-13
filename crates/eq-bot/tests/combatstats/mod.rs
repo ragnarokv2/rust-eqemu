@@ -1846,6 +1846,36 @@ fn what_a_kill_gives() {
                     .filter(|c| !c.sent && c.body.len() >= 8 && op_of(c) == "OP_Death")
                     .filter(|c| u16::from_le_bytes([c.body[0], c.body[1]]) == r.me)
                     .count();
+                // how it died: OP_Death (spawn id u32, killer u32, corpse u32, bind zone u32, spell u32, skill u32, damage u32)
+                let how: Vec<String> = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && c.body.len() >= 28 && op_of(c) == "OP_Death")
+                    .filter(|c| u16::from_le_bytes([c.body[0], c.body[1]]) == r.me)
+                    .map(|c| {
+                        let u = |o: usize| u32::from_le_bytes(c.body[o..o + 4].try_into().unwrap());
+                        format!(
+                            "killer {} spell {:#x} skill {} damage {} at {:.1}s",
+                            u(4),
+                            u(16),
+                            u(20),
+                            u(24),
+                            r.window.map_or(0.0, |(t0, _)| c
+                                .at
+                                .saturating_duration_since(t0)
+                                .as_secs_f64())
+                        )
+                    })
+                    .collect();
+                let env = r
+                    .cap
+                    .iter()
+                    .filter(|c| !c.sent && op_of(c) == "OP_EnvDamage")
+                    .count();
+                eprintln!(
+                    "combatstats kills per bot: {side} {} died: {how:?} env damage packets {env}",
+                    r.name
+                );
                 let mut from = std::collections::BTreeMap::<u16, u32>::new();
                 for sw in swings(&r.cap)
                     .into_iter()

@@ -18,6 +18,8 @@ pub struct Captured {
     pub wire: u16,
     /// the body after the 2 byte opcode
     pub body: Vec<u8>,
+    /// when the bot saw it (the statistical scenarios group swings of one tick)
+    pub at: std::time::Instant,
 }
 pub type Capture = std::sync::Arc<std::sync::Mutex<Vec<Captured>>>;
 
@@ -104,6 +106,7 @@ impl Link {
                 sent,
                 wire,
                 body: body.to_vec(),
+                at: std::time::Instant::now(),
             });
         }
     }

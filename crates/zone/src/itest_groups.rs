@@ -278,19 +278,11 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     client_a.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
 
     let start = Instant::now();
-    // the kill's experience may come in the same batch as the death, before or after it: keep what comes
-    let mut exp_a = false;
     loop {
         assert!(start.elapsed() < Duration::from_secs(50), "NPC did not die");
         let (_, (op, _)) = client_a
-            .wait_for_any(&[
-                ops::OP_Damage,
-                ops::OP_HPUpdate,
-                ops::OP_Death,
-                ops::OP_ExpUpdate,
-            ])
+            .wait_for_any(&[ops::OP_Damage, ops::OP_HPUpdate, ops::OP_Death])
             .await;
-        exp_a |= op == ops::OP_ExpUpdate;
         if op == ops::OP_Death {
             break;
         }
@@ -298,9 +290,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     client_a.send(ops::OP_AutoAttack, &[0, 0, 0, 0]);
 
     // Both clients receive OP_ExpUpdate!
-    if !exp_a {
-        client_a.wait_for(ops::OP_ExpUpdate).await;
-    }
+    client_a.wait_for(ops::OP_ExpUpdate).await;
     client_b.wait_for(ops::OP_ExpUpdate).await;
 
     // Check DB: both characters' exp > 100

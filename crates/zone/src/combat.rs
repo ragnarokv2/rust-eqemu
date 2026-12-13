@@ -40,8 +40,10 @@ impl Default for AttackTimers {
     fn default() -> Self {
         Self {
             // `attack_timer(2000)` and `attack_dw_timer(2000)` of Mob::Mob (mob.cpp:105): the clock runs from the mob's
-            // making. Off here (the zone reads `enabled()` as "the fight began"), and it does not matter: switching
-            // a timer on does not restart it
+            // making. Off here (the NPC code reads `enabled()` as "the fight began"); switching a timer on does not
+            // restart it. Shortcut: C++ has the off hand timer on from the start, so a client that dual wields and
+            // swings within its first 2 s in the zone gets its off hand delay at once (benign); the NPC path
+            // (`start()` + `trigger()` at the first fight, haste not re-applied) is left as it was
             primary: Timer::new(2000).off(),
             secondary: Timer::new(2000).off(),
             animation: Timer::new(100),

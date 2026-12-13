@@ -300,6 +300,11 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
             if COUNT_ONLY.contains(&e.op.as_str()) {
                 e.body.clear();
             }
+            // OP_AAAction the zone sends (SendAlternateAdvancementTimer: begin, ability, end): an expendable AA's
+            // timer carries the wall clock of the run
+            if e.op == "OP_AAAction" && !e.sent && e.body.len() >= 12 {
+                e.body[8..12].fill(0);
+            }
             // OP_RespondAA (SendAlternateAdvancementPoints): the 24 byte header, then (aa, value, charges) in the order
             // of the client's table, which upstream fills from an unordered map: compared as a set of the AAs that have a value
             if e.op == "OP_RespondAA" && e.body.len() > 24 {

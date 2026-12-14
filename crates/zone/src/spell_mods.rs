@@ -60,6 +60,40 @@ const FF_OVERRIDE_NOT_FOCUSABLE: i32 = 460;
 /// Chat::FocusEffect
 const FOCUS_EFFECT_COLOR: u32 = 333;
 
+thread_local! {
+    /// Which focus messages ("Your X feels alive with power.") `focus_effect` may send now: `(true, kinds)` only those
+    /// kinds, `(false, kinds)` all but those. A cast reads its foci twice here (when it begins and when it finishes),
+    /// where upstream asks each when the number is used: the cast time at DoCastSpell, the rest from SpellFinished on.
+    static FOCUS_MESSAGES: std::cell::Cell<Option<(bool, &'static [FocusKind])>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// The foci DoCastSpell reads (`GetActSpellCasttime`, spells.cpp:372-385), the only ones whose message goes out as a
+/// cast begins.
+pub(crate) const CAST_TIME_FOCI: &[FocusKind] = &[
+    FocusKind::Haste,
+    FocusKind::CastTimeMod2,
+    FocusKind::CastTimeAmt,
+];
+
+/// Run `f` with the focus messages limited to (`only`) or without (`!only`) the `kinds`.
+pub(crate) fn with_focus_messages<T>(
+    only: bool,
+    kinds: &'static [FocusKind],
+    f: impl FnOnce() -> T,
+) -> T {
+    let before = FOCUS_MESSAGES.replace(Some((only, kinds)));
+    let out = f();
+    FOCUS_MESSAGES.set(before);
+    out
+}
+
+fn focus_message_allowed(kind: FocusKind) -> bool {
+    FOCUS_MESSAGES
+        .get()
+        .is_none_or(|(only, kinds)| kinds.contains(&kind) == only)
+}
+
 /// What a hit is, for `reduce_damage`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DamageKind {
@@ -1099,6 +1133,7 @@ impl Server {
         // "Your <item> feels alive with power."
         if let Some((_, Some(name))) = used_item
             && (rand_effectiveness || total_items != 0)
+            && focus_message_allowed(kind)
         {
             let string = kind.message(total_items != 0);
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -2262,6 +2297,27 @@ pub(crate) fn sympathetic_proc_chance(
 mod tests {
     use super::*;
     use eq_db_repos::tables::spells_new::SpellsNew;
+
+    /// A cast asks for its cast time focus as it begins and for the rest as it finishes (spells.cpp:372, 2518-2765): the
+    /// message of a focus goes out at the moment its number is used, once.
+    #[test]
+    fn a_focus_message_goes_out_when_its_number_is_used() {
+        assert!(
+            focus_message_allowed(FocusKind::Duration),
+            "outside a cast: all"
+        );
+        with_focus_messages(true, CAST_TIME_FOCI, || {
+            assert!(focus_message_allowed(FocusKind::Haste));
+            assert!(!focus_message_allowed(FocusKind::Duration));
+            assert!(!focus_message_allowed(FocusKind::ManaCost));
+        });
+        with_focus_messages(false, CAST_TIME_FOCI, || {
+            assert!(!focus_message_allowed(FocusKind::Haste));
+            assert!(focus_message_allowed(FocusKind::Range));
+            assert!(focus_message_allowed(FocusKind::Duration));
+        });
+        assert!(focus_message_allowed(FocusKind::Haste), "restored");
+    }
 
     fn sp(id: u16) -> SpellData {
         let mut s = SpellData::from_row(SpellsNew::default(), id);

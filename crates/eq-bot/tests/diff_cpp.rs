@@ -30,6 +30,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
 mod diff_cast;
+mod diff_casting;
 mod diff_death;
 mod diff_economy;
 mod diff_items;
@@ -718,6 +719,7 @@ async fn run_bot(
         if kind != "basic" {
             diff_death::set_db(&db);
             diff_economy::set_db(&db);
+            diff_casting::set_db(&db);
             diff_quest::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
         } else {
@@ -1252,6 +1254,61 @@ fn diff_death_corpse_drag_and_consent() {
 #[test]
 fn diff_death_aa_experience_from_kills() {
     agree_death("dxpaa");
+}
+
+/// Casting mechanics and focus effects (`diff_casting`, DIFF_CASTING.md): `EQBOT_CASTING=1` to run them (nine
+/// scenarios of a few minutes each on both stacks).
+fn agree_casting(kind: &'static str) {
+    if std::env::var("EQBOT_CASTING").is_err() {
+        eprintln!("EQBOT_CASTING not set: skipping {kind}");
+        return;
+    }
+    agree_class(kind, diff_casting::class_of(kind));
+}
+
+#[test]
+fn diff_casting_memorize_and_scribe() {
+    agree_casting("cmem");
+}
+
+#[test]
+fn diff_casting_refusals_and_interruptions() {
+    agree_casting("crefuse");
+}
+
+#[test]
+fn diff_casting_mana_cost() {
+    agree_casting("cmana");
+}
+
+#[test]
+fn diff_casting_item_clicks() {
+    agree_casting("cclick");
+}
+
+#[test]
+fn diff_casting_bard_songs() {
+    agree_casting("cbard");
+}
+
+#[test]
+fn diff_casting_focus_effects() {
+    agree_casting("cfocus");
+}
+
+#[test]
+fn diff_casting_fizzle_rate() {
+    agree_casting("cfizzle");
+}
+
+#[test]
+fn diff_casting_channeling_rate() {
+    agree_casting("cchannel");
+}
+
+#[test]
+fn diff_casting_skill_up_rate() {
+    agree_casting("cskill");
 }
 
 /// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
@@ -1957,7 +2014,11 @@ async fn start_rust(
     if diff_economy::owns(kind) {
         tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
-    if kind == "aacast" || diff_death::owns(kind) || diff_quest::owns(kind) {
+    if kind == "aacast"
+        || diff_death::owns(kind)
+        || diff_quest::owns(kind)
+        || diff_casting::owns(kind)
+    {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -2091,7 +2152,8 @@ async fn start_rust(
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
                     || diff_cast::is(kind)
-                    || diff_quest::owns(kind) =>
+                    || diff_quest::owns(kind)
+                    || diff_casting::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -2264,7 +2326,7 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") {
+        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") || diff_casting::owns(kind) {
             want_class
         } else {
             0
@@ -2397,6 +2459,11 @@ async fn run(
     }
     if diff_economy::owns(kind) {
         diff_economy::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_casting::owns(kind) {
+        diff_casting::prepare(&mut conn, &short, &spec, kind)
             .await
             .unwrap();
     }
@@ -2754,6 +2821,11 @@ async fn run(
         }
         return;
     }
+    if diff_casting::owns(kind) {
+        diff_casting::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     if diff_quest::owns(kind) {
         diff_quest::asserts(kind, &cpp_err, &rust_err, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
@@ -3105,6 +3177,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
+        k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
         k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
         k if diff_quest::owns(k) => diff_quest::seed_sql(k, p, name),
@@ -3333,6 +3406,12 @@ async fn scenario_steps(
         k if diff_economy::owns(k) => steps.push((
             diff_economy::name(k),
             diff_economy::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
+        k if diff_casting::owns(k) => steps.push((
+            diff_casting::name(k),
+            diff_casting::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
         )),

@@ -256,7 +256,7 @@ a second patch, and the calls on the two stacks would not line up anyway):
   jobs, `differential, C++ vs Rust (linux-arm64-scenarios | -aas-1 | -aas-2 | -aas-3)`, each with its own C++ build (cached) and a
   150 minute limit.
 - The melee scenarios seed every skill at 600 (a tiger claw was skilled up from 250: the cap of a level 60 monk is higher).
-- The spell scenarios seed Evocation (24) as well: the necromancer's damage spells use it, and a fizzle on one stack spoils a try.
+- The spell scenarios seed the casting skills at 600 (Evocation 24 included) and no specialization: Ignite Blood (level 47) at 200 still fizzled one cast in five, on both stacks, which spoiled a try.
 
 ## Combat statistics
 

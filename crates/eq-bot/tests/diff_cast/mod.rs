@@ -6,8 +6,8 @@
 //! - Whether a spell lands is `Mob::ResistSpell` (spells.cpp:5282): the roll (0..200) must beat the resist chance, which
 //!   is the target's resist stat plus a level term. An NPC with every resist at -1000 is never resisted, one with 30000
 //!   always is (a partial resist of 150 * (chance - roll) / chance is over 100 then).
-//! - The caster has the casting skills at 200, so a fizzle is at its floor of a percent or two: a run that differs is
-//!   tried once more (a real difference shows up twice).
+//! - The caster has the casting skills at 600, so a fizzle is at its floor of 1 %: a run that differs is tried again, up to
+//!   three times (a real difference shows up every time).
 //! - The NPCs neither fight (special ability 39) nor aggro, and are the only spawns of the zone (equal entity ids).
 //! - The nuke damage and the damage over time have no dice in them for a character without focus effects or critical
 //!   chances; the packets are compared as they are.
@@ -152,10 +152,12 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     let mut v = vec![format!(
         "UPDATE {p}character_data SET level = 60, mana = 9999, endurance = 9999, cur_hp = 99999 WHERE name = '{name}'"
     )];
-    // 24 is evocation, which the necromancer's damage spells use; 47 the evocation specialization
-    for skill in [4, 5, 13, 14, 18, 24, 25, 47] {
+    // The casting skills (24 is evocation) far above what a level 60 spell asks of them: `Client::CheckFizzle` (spells.cpp:1048)
+    // then ends at its floor of 1 %, where Ignite Blood (a level 47 spell) at 200 still fizzled one cast in five. No
+    // specialization (it draws a roll of its own).
+    for skill in [4, 5, 13, 14, 18, 24, 25] {
         v.push(format!(
-            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 600 FROM {p}character_data WHERE name = '{name}'"
         ));
     }
     // a pet spell wants its reagent and its focus item in the bags (slots 23 and up)

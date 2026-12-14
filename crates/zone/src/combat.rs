@@ -618,8 +618,10 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
         m.skill[i] = v as u16;
         // Client::HasSkill (client.cpp:3171): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`; CanHaveSkill is the
-        // class's cap at `Character:MaxLevel` (shortcut: left out, a class that has a skill value has a cap), so a skill
-        // at 0 is not had however high the cap of the class is at this level
+        // class's cap at `Character:MaxLevel`. A skill at 0 is not had however high the cap of the class is at this level.
+        // shortcut: the cap term is left out, so a skill set by #setskill or a script on a class with no cap at MaxLevel (or
+        // a lower MaxLevel rule) counts as had here and not upstream; add `client_cap(.., MaxLevel, i) != 0` (the fixtures
+        // of three tests then need caps) when that matters
         m.has_skill[i] = v != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);

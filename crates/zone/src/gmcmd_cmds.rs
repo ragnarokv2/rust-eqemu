@@ -282,7 +282,7 @@ impl Server {
             "SetHPFull" => self.set_hp_full_cmd(id),
             "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
             "SetSkill" => self.set_skill_cmd(id, sep),
-            "SetEXP" => self.set_exp_cmd(id, sep),
+            "SetEXP" => Box::pin(self.set_exp_cmd(id, sep)).await,
             "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
             "SetTime" => self.set_time_cmd(id, sep),
             "SetWeather" => self.set_weather_cmd(id, sep),
@@ -1386,7 +1386,7 @@ impl Server {
         }
     }
 
-    fn set_exp_cmd(&mut self, id: u16, sep: &Sep) {
+    async fn set_exp_cmd(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 3 || !sep.is_number(3) {
             self.gm_msg(id, "Usage: #set exp [aa|exp] [Amount]");
             return;
@@ -1407,7 +1407,8 @@ impl Server {
                 c.pp.expAA = amount;
             }
         } else {
-            self.client_set_exp(t, amount, crate::death::EXP_SOURCE_GM);
+            self.client_set_exp(t, amount, crate::death::EXP_SOURCE_GM)
+                .await;
         }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
@@ -1422,7 +1423,7 @@ impl Server {
     }
 
     /// Client::SetEXP(set_exp, same AA): the level the experience is worth
-    pub(crate) fn client_set_exp(&mut self, t: u16, set_exp: u32, source: u8) {
+    pub(crate) async fn client_set_exp(&mut self, t: u16, set_exp: u32, source: u8) {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
@@ -1473,12 +1474,13 @@ impl Server {
                 exp_for(max_level)
             };
         }
-        c.pp.exp = set_exp;
+        // exp.cpp:823 SetLevel runs before 848 `m_pp.exp = set_exp`: the level packet's experience is the old one
         if u16::from(c.level) != check && check < max_level {
             c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
         }
+        c.pp.exp = set_exp;
         // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN, EVENT_EXP_GAIN; the new level to the zone, the guild and world
-        self.client_exp_changed(t, old_level, old_exp);
+        self.client_exp_changed(t, old_level, old_exp).await;
     }
 
     fn set_time_cmd(&mut self, id: u16, sep: &Sep) {

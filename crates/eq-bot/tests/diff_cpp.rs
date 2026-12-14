@@ -29,6 +29,7 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_death;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -102,6 +103,7 @@ const DUMP: &[&str] = &[
     "guild_members",
     "character_corpses",
     "character_corpse_items",
+    "faction_values",
 ];
 
 /// Columns that legitimately differ between two runs: ids, timestamps, the session key.
@@ -704,6 +706,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
+            diff_death::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -1189,6 +1192,56 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
+/// Death, experience, faction and quest hand-ins (`diff_death`, DIFF_DEATH.md): `EQBOT_DEATH=1` to run them (eight
+/// scenarios of a few minutes each on both stacks).
+fn agree_death(kind: &'static str) {
+    if std::env::var("EQBOT_DEATH").is_err() {
+        eprintln!("EQBOT_DEATH not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_death_experience_of_a_kill_at_every_level_gap() {
+    agree_death("dxp");
+}
+
+#[test]
+fn diff_death_experience_of_a_group_and_a_raid() {
+    agree_death("dgroup");
+}
+
+#[test]
+fn diff_death_experience_loss_and_the_corpse() {
+    agree_death("ddeath");
+}
+
+#[test]
+fn diff_death_resurrection_by_spell() {
+    agree_death("drez");
+}
+
+#[test]
+fn diff_death_faction_hits_and_cons() {
+    agree_death("dfaction");
+}
+
+#[test]
+fn diff_death_quest_hand_ins() {
+    agree_death("dhandin");
+}
+
+#[test]
+fn diff_death_corpse_drag_and_consent() {
+    agree_death("dcorpse");
+}
+
+#[test]
+fn diff_death_aa_experience_from_kills() {
+    agree_death("dxpaa");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1468,6 +1521,8 @@ async fn start_rust(
         "dynamic_zones",
         "faction_association",
         "faction_base_data",
+        // the phrases of the say links of a Say (`Saylink::Create`): empty at the start, both stacks fill it
+        "saylink",
         "guild_permissions",
         "guild_ranks",
         "items_evolving_details",
@@ -1563,7 +1618,7 @@ async fn start_rust(
             }
         }
     }
-    if kind == "aacast" {
+    if kind == "aacast" || diff_death::owns(kind) {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -1661,7 +1716,8 @@ async fn start_rust(
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
                 if matches!(kind, "spells" | "aacast" | "aamelee")
-                    || kind.starts_with("combat") =>
+                    || kind.starts_with("combat")
+                    || diff_death::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -1766,6 +1822,8 @@ async fn start_rust(
         let zcfg = rust_zone::config::Config {
             dir: ztmp.clone(),
             quest_dir: "quests/".into(),
+            // the server's `lua_modules` folder, where the C++ zone also finds the PEQ quests' modules
+            lua_module_dir: "lua_modules/".into(),
             shared_key: KEY.into(),
             world_ip: "127.0.0.1".into(),
             world_tcp_port: world_tcp,
@@ -1777,7 +1835,12 @@ async fn start_rust(
         let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
         let mut s = rust_zone::Server::new(
             zcfg,
-            rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
+            // `with_opts`: the quest engine's thread runs its own runtime and asks for a connection pool of its own
+            // (`Db::detached`); without the options it shares this one, and a `Say` with a [link] in it (a saylink row
+            // is looked up) blocks that thread for good
+            rust_zone::db::Db::with_prefix(sp.clone(), &prefix).with_opts(mysql_async::Opts::from(
+                eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, scratch),
+            )),
             ztx,
         );
         s.launcher_name = "NONE".into();
@@ -1949,6 +2012,11 @@ async fn run(
         .await
         .unwrap();
         DEST_ZONE.set(dest).ok();
+    }
+    if diff_death::owns(kind) {
+        diff_death::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
     }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
@@ -2237,6 +2305,16 @@ async fn run(
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
         let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_death::owns(kind) {
+        diff_death::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        // EQBOT_KEEP=1: the C++ servers' folder (their logs) is left for a look; a run that fails leaves it anyway
+        if std::env::var("EQBOT_KEEP").is_ok() {
+            eprintln!("C++ logs kept in {}", tmp.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if kind != "basic" {
@@ -2553,6 +2631,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             v
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
+        k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2586,6 +2665,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 
 /// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
 fn write_quests(kind: &str, dir: &Path, short: &str) {
+    diff_death::write_quests(kind, dir, short);
     if kind != "quest" {
         return;
     }
@@ -2754,6 +2834,12 @@ async fn scenario_steps(
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_death::owns(k) => steps.push((
+            diff_death::name(k),
+            diff_death::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
         )),
         "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),

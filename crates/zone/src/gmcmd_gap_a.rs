@@ -296,12 +296,11 @@ impl Server {
             };
             let name = crate::chat::clean_mob_name(&crate::pod::cstr(&c.spawn.spawn.name));
             let (x, y) = (c.position[0], c.position[1]);
-            c.position[3] = me[3];
             self.gm_msg(
                 id,
                 &format!("Attempting to fix {}.", eq_db_repos::latin1_decode(&name)),
             );
-            self.gm_move_corpse(corpse, [x, y, z]);
+            self.gm_move_corpse_to(corpse, [x, y, z, me[3]]);
         }
         if near.is_empty() {
             self.gm_msg(id, "There were no nearby NPC corpses to fix.");

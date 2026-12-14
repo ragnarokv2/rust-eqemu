@@ -373,7 +373,11 @@ impl Server {
         action.spell = entry.id;
         action.spell_level = m.level;
         action.effect_flag = 0; // the success flag goes out with the second action
+        // the clients near the target (spells.cpp:4013 `QueueCloseClients(spelltar, ...)`): a corpse has no list of
+        // close mobs (only clients, NPCs and bots are scanned, entity.cpp:2902), so nobody but the caster sees the
+        // action of a spell cast at one
         let area = self.combat_body(target).unwrap_or(from);
+        let near_target = !self.entity.corpses.contains_key(&target);
         let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
         let packet = pod::bytes(&action);
         for c in self.entity.clients.values_mut() {
@@ -382,7 +386,7 @@ impl Server {
                 .zip(area.pos[..3].iter())
                 .map(|(x, y)| (x - y).powi(2))
                 .sum();
-            if c.id == caster || c.id == target || distance < squared_range {
+            if c.id == caster || c.id == target || (near_target && distance < squared_range) {
                 c.queue_connected(OP_Action, packet.to_vec());
             }
         }
@@ -415,9 +419,13 @@ impl Server {
         if self.bot_spell_on_target_refused(caster, target, entry) {
             return;
         }
-        // a revive spell on a player corpse
+        // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make
+        // the offer (`Corpse::CastRezz`) and the success action follows (4673), as for any target
         if self.entity.corpses.contains_key(&target) {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, target, m, entry, imod);
             Box::pin(self.corpse_land(caster, target, entry)).await;
+            self.send_spell_success_action(caster, target, m, entry, imod);
             return;
         }
         // SpellOnTarget: pcnpc_only_flag
@@ -725,6 +733,18 @@ impl Server {
         {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
         }
+        self.send_spell_success_action(caster, target, m, entry, imod);
+    }
+
+    /// SpellOnTarget's second action (zone/spells.cpp:4647), after the effects landed.
+    fn send_spell_success_action(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        imod: u32,
+    ) {
         // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
         // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
         // around, and not for a bind affinity (that sends its own)
@@ -761,7 +781,8 @@ impl Server {
                     && !(f.is_pure_nuke_spell(entry.id, &entry.formula) && entry.aoe_range > 0.0)
                     && !f.is_damage_spell(entry.id, &entry.formula)
             };
-            if plain {
+            // (a corpse has no close mobs, spells.cpp:4698: nobody gets it)
+            if plain && !self.entity.corpses.contains_key(&target) {
                 let owner = self.pet_owner_of(caster).unwrap_or(caster);
                 let filter = if self.entity.clients.contains_key(&owner) {
                     crate::filtered_msgs::F_PC_SPELLS

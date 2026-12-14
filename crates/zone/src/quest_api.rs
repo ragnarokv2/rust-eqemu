@@ -1966,35 +1966,8 @@ impl Server {
                 augments,
                 attuned,
             } => {
-                // Client::SummonItemIntoInventory: SummonItem to FindFreeSlot(is a bag, try the
-                // cursor, size, is an arrow); nothing for an unknown item
-                self.load_items(vec![item_id]).await;
-                let Some(data) = self.get_item(item_id) else {
-                    return;
-                };
-                use crate::item_data::ItemDataExt as _;
-                let Some(cl) = self.cl(client as u16) else {
-                    return;
-                };
-                let slot = cl.items.inv.find_free_slot(
-                    data.is_class_bag(),
-                    true,
-                    data.Size,
-                    data.ItemType == crate::item_data::item::ITEM_TYPE_ARROW,
-                );
-                if slot == crate::inventory_profile::INVALID_INDEX {
-                    return;
-                }
-                self.summon_item(
-                    client as u16,
-                    item_id,
-                    charges,
-                    augments,
-                    attuned,
-                    slot as u16,
-                    (0, 0, 0),
-                )
-                .await;
+                self.summon_item_into_inventory(client as u16, item_id, charges, augments, attuned)
+                    .await;
             }
             HostAction::CreateGroundObject {
                 item,

@@ -1049,7 +1049,7 @@ impl Server {
     }
 
     /// Client::TryStacking(item, ItemPacketTrade, try_worn, try_cursor)
-    async fn try_stacking(
+    pub(crate) async fn try_stacking(
         &mut self,
         id: u16,
         inst: &mut ItemInstance,

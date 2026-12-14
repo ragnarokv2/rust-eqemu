@@ -823,13 +823,15 @@ impl crate::Server {
     /// (a kill alone, in a group or a raid, a script, a death, a resurrection): for a new level
     /// `client_level_changed` and EVENT_LEVEL_UP / EVENT_LEVEL_DOWN with the number of levels, then
     /// EVENT_EXP_GAIN with the change (the C++ subtracts two unsigned 64 bit numbers: a loss wraps).
-    pub(crate) fn client_exp_changed(&mut self, id: u16, old_level: u8, old_exp: u32) {
+    pub(crate) async fn client_exp_changed(&mut self, id: u16, old_level: u8, old_exp: u32) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let (level, exp) = (c.level, c.pp.exp);
         if level != old_level {
             self.client_level_changed(id);
+            // Client::SetLevel (exp.cpp:989): DoTributeUpdate, the tribute packets of every level change
+            Box::pin(self.do_tribute_update(id)).await;
             let (event, by) = if level > old_level {
                 (crate::quest::Event::LevelUp, level - old_level)
             } else {

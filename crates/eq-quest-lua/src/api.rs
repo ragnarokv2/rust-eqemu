@@ -4329,16 +4329,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             });
         }
         for &item in items.iter().filter(|&&i| i > 0) {
-            e.host.client_summon_item(
-                e.r.id,
-                &crate::host::SummonItem {
-                    item_id: item as u32,
-                    charges: -1,
-                    augments: [0; 5],
-                    attuned: false,
-                    to_slot: -1,
-                },
-            );
+            // Client::SummonItemIntoInventory(item, -1, 0 ...)
+            e.host.act(HostAction::SummonItemIntoInventory {
+                client: e.r.id,
+                item_id: item as u32,
+                charges: -1,
+                augments: [0; 6],
+                attuned: false,
+            });
         }
         e.host.act(HostAction::QuestReward {
             client: e.r.id,

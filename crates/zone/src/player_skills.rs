@@ -1439,7 +1439,7 @@ impl Server {
                 left,
                 crate::death::EXP_SOURCE_SACRIFICE,
             );
-            self.client_exp_changed(id, old_level, old_exp);
+            self.client_exp_changed(id, old_level, old_exp).await;
         }
         let c = self.entity.clients.get_mut(&id).unwrap();
         c.send_logout_packets();

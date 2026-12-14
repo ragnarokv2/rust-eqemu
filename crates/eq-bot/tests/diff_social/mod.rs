@@ -740,7 +740,10 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
             bad += 1;
         }
     }
-    let rows = diff::compare_rows(&cpp.rows, &rust.rows, VOLATILE_COLS);
+    // the time a task was accepted is the stacks' own clock
+    let mut volatile = VOLATILE_COLS.to_vec();
+    volatile.extend(["acceptedtime", "accepted_time"]);
+    let rows = diff::compare_rows(&cpp.rows, &rust.rows, &volatile);
     for r in &rows {
         eprintln!("diff_social {tag} rows: {r}");
     }

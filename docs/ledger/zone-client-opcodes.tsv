@@ -42,7 +42,7 @@ OP_Bug	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tes
 OP_Camp	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x28ec; upstream's handler reads nothing
 OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x39f0; upstream's handler tests app->size!=sizeof(CancelTask_Struct)
 OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x354c; upstream's handler tests app->size!=sizeof(CancelTrade_Struct)
-OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
+OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_casting/mod.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
 OP_ChangePetName	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5dab; upstream's handler tests app->size!=sizeof(ChangePetName_Struct)
 OP_ChannelMessage	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/scenarios/gm_events_language.rs	connected; RoF2 0x2b2d; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(ChannelMessage_Struct)
 OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x34cb; upstream's handler tests app->size!=1
@@ -194,7 +194,7 @@ OP_Logout	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x
 OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/scenarios/quest_events_more_g7b.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
 OP_LootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x0adf; upstream's handler tests app->size!=sizeof(uint32)
 OP_ManaChange	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5467; upstream's handler tests app->size==0
-OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x217c
+OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	tests/diff_casting/mod.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x217c
 OP_Mend	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecf; upstream's handler reads nothing
 OP_MercenaryCommand	present	crates/zone/src/client_packet.rs	tests/scenarios/merc_fight.rs tests/scenarios/merc_zoned.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x27f2; upstream's handler tests app->size!=sizeof(MercenaryCommand_Struct)
 OP_MercenaryDataRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x11c1; upstream's handler tests app->size!=sizeof(MercenaryMerchantShopRequest_Struct)

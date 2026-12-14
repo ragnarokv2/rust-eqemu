@@ -104,7 +104,7 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         &["song1", "song2", "song3", "song4"]
     } else {
         &[
-            "nuke", "heal", "selfbuff", "recast", "longcast", "cheap", "bigheal",
+            "nuke", "heal", "selfbuff", "recast", "longcast", "cheap", "bigheal", "selfonly",
         ]
     };
     let memmed = if kind == "cmem" { 2 } else { book.len() };
@@ -164,8 +164,12 @@ pub async fn prepare(
                 "targettype = 5 AND goodEffect = 1 AND mana > 0 AND cast_time BETWEEN 1000 AND 3000 AND recast_time <= 3000 AND effectid1 = 0",
             ),
             (
+                "selfonly",
+                "targettype = 6 AND goodEffect = 1 AND mana > 0 AND cast_time BETWEEN 500 AND 3000 AND recast_time <= 3000",
+            ),
+            (
                 "selfbuff",
-                "targettype = 6 AND goodEffect = 1 AND mana > 0 AND cast_time BETWEEN 500 AND 3000 AND recast_time <= 3000 AND buffduration > 0",
+                "targettype = 5 AND goodEffect = 1 AND mana > 0 AND cast_time BETWEEN 500 AND 3000 AND recast_time <= 3000 AND buffduration > 0",
             ),
             (
                 "recast",
@@ -258,7 +262,6 @@ pub async fn prepare(
                 y + dy
             ),
             "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
-            format!("DELETE FROM t_sg WHERE id = {id}"),
         ];
         for q in qs {
             c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
@@ -488,7 +491,7 @@ async fn script(
     let (d, f) = (u32::from(dummy), u32::from(far));
     tokio::time::sleep(Duration::from_secs(1)).await;
     match kind {
-        "cmem" => mem(bot, cap, w).await,
+        "cmem" => mem(bot, cap, w, me).await,
         "crefuse" => refuse(bot, cap, w, d, f, me).await,
         "cmana" => mana(bot, cap, w, d).await,
         "cclick" | "cfocus" | "cbard" => items::script(kind, bot, cap, w, d, me).await,
@@ -498,7 +501,7 @@ async fn script(
 }
 
 /// Scribe and memorize: what the zone answers, and the book and gem rows it saves.
-async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) {
+async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, me: u32) {
     let (selfbuff, recast, heal, nuke) =
         (pick("selfbuff"), pick("recast"), pick("heal"), pick("nuke"));
     let (above, unscribed, scroll) = (pick("above"), pick("unscribed"), pick("scroll"));
@@ -546,10 +549,6 @@ async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) {
             "a spell id that does not exist",
             vec![Act::Mem(5, 99_999_999, 1), Act::Wait(700)],
         ),
-        (
-            "scribe with nothing on the cursor",
-            vec![Act::Mem(10, unscribed, 0), Act::Wait(700)],
-        ),
     ] {
         win(bot, cap, w, name, "", &acts).await;
         // the rows each step leaves: book and gems
@@ -558,11 +557,11 @@ async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) {
             last.notes = notes;
         }
     }
-    // the scroll of `unscribed` is on the cursor from here: wrong spell, then the right one, then the book
+    // the scroll of `unscribed` has been on the cursor since the character entered: wrong spell, the right one, then none
     super::nap().await;
     for (name, acts) in [
         (
-            "scribe a scroll for another spell",
+            "scribe with a scroll of another spell",
             vec![Act::Mem(10, nuke, 0), Act::Wait(700)],
         ),
         (
@@ -574,8 +573,16 @@ async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) {
             vec![Act::Mem(5, unscribed, 1), Act::Wait(700)],
         ),
         (
-            "scribe again with an empty cursor",
+            "scribe with nothing on the cursor",
             vec![Act::Mem(11, unscribed, 0), Act::Wait(700)],
+        ),
+        (
+            "cast a spell memorized into gem 3",
+            vec![Act::Cast(recast, me, 3), Act::Wait(4500)],
+        ),
+        (
+            "cast from a gem that was forgotten",
+            vec![Act::Cast(selfbuff, me, 4), Act::Wait(1500)],
         ),
     ] {
         win(bot, cap, w, name, "", &acts).await;
@@ -588,10 +595,10 @@ async fn mem(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>) {
 
 /// Casts that are refused or cut short, one window each.
 async fn refuse(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32, f: u32, me: u32) {
-    let (nuke, heal, selfbuff, recast, longcast) = (
+    let (nuke, heal, selfonly, recast, longcast) = (
         pick("nuke"),
         pick("heal"),
-        pick("selfbuff"),
+        pick("selfonly"),
         pick("recast"),
         pick("longcast"),
     );
@@ -625,14 +632,14 @@ async fn refuse(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32, f: u3
                 t,
             ],
         ),
-        s("an empty gem", vec![Act::Cast(nuke, d, 7), Act::Wait(1500)]),
+        s("an empty gem", vec![Act::Cast(nuke, d, 9), Act::Wait(1500)]),
         s(
             "a gem that holds another spell",
             vec![Act::Cast(heal, d, 0), Act::Wait(1500)],
         ),
         s(
             "a self spell aimed at the dummy",
-            vec![Act::Cast(selfbuff, d, 2), Act::Wait(4500)],
+            vec![Act::Cast(selfonly, d, 7), Act::Wait(4500)],
         ),
         s(
             "a spell with a recast time",
@@ -657,8 +664,19 @@ async fn refuse(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32, f: u3
                 Act::Cast(longcast, d, 4),
                 Act::Wait(1000),
                 Act::Walk(0.0, -6.0),
-                Act::Wait(1500),
-                Act::Walk(0.0, 6.0),
+                Act::Wait(7000),
+            ],
+        ),
+        s("walk back", vec![Act::Walk(0.0, 6.0), Act::Wait(500)]),
+        // the same distance, a cast of 3 s: a short walk that stays under the threshold
+        s(
+            "a cast that a short step does not interrupt",
+            vec![
+                Act::Cast(nuke, d, 0),
+                Act::Wait(500),
+                Act::Walk(0.0, -1.0),
+                Act::Wait(4000),
+                Act::Walk(0.0, 1.0),
             ],
         ),
         s(

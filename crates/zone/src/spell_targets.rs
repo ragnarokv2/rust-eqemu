@@ -691,20 +691,23 @@ impl Server {
         }
         // a single target cast keeps the caster as its own target (a self buff, a self damage spell), and a
         // script's NPC (eq.cast_spell) any target: `Mob::SpellFinished` hands a single target to `SpellOnTarget`
-        // as it is ("let NPCs do beneficial spells on anybody", spells.cpp:4170), a plain NPC may hurt another NPC
+        // as it is (spells.cpp:2574), and that decides ("let NPCs do beneficial spells on anybody", "GMs can cast on
+        // anything", SPELL_NO_HOLD to a client whose beneficial spell may not land: spells.cpp:4166-4170). A
+        // beneficial one stays in the list for that reason; a detrimental one on the caster's own side (IsAttackAllowed,
+        // which `land_spell` only has in part) is still left out here.
         let plain_npc = self
             .entity
             .npcs
             .get(&caster)
             .is_some_and(|n| n.pet.is_none());
-        // and a GM's: "GMs can cast on anything" (spells.cpp:4166 skips the whole check of SpellOnTarget)
         let gm_caster = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
         out.retain(|&m| {
-            (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
+            (action == CastAction::Single
+                && (m == caster || plain_npc || gm_caster || !detrimental))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -910,8 +913,10 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
     }
 
-    /// `Mob::SpellOnTarget` (spells.cpp:4166): "GMs can cast on anything": a GM's beneficial single target spell is
-    /// cast on an NPC that is not on the players' side, a player's is not. Before, the target list dropped it.
+    /// `Mob::SpellFinished` (spells.cpp:2574) hands a single target to `SpellOnTarget` whoever it is, and that decides
+    /// ("GMs can cast on anything", SPELL_NO_HOLD to a player: spells.cpp:4166-4170): a beneficial single target spell
+    /// aimed at an NPC that is not on the players' side stays in the target list for a player and for a GM. Before,
+    /// the target list dropped it for a player and the cast ended with no word.
     #[tokio::test]
     async fn a_gm_casts_a_beneficial_spell_on_an_npc() {
         let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
@@ -919,7 +924,7 @@ mod tests {
         buff.formula.target_type = st::TARGET;
         buff.formula.detrimental = false;
         let buff = Arc::new(buff);
-        assert!(s.spell_target_list(caster, npc, &buff).is_empty());
+        assert_eq!(s.spell_target_list(caster, npc, &buff), vec![npc]);
         s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
         assert_eq!(s.spell_target_list(caster, npc, &buff), vec![npc]);
     }

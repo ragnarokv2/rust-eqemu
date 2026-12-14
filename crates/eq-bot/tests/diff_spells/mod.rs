@@ -86,8 +86,38 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
         .map(|i| format!("IF(s.effectid{i} <> 254, s.effectid{i}, NULL)"))
         .collect::<Vec<_>>()
         .join(",");
+    // EQBOT_SPELL_IDS=35,143: only these spells (any spell by its id), for working on a difference
+    let only: Vec<u32> = std::env::var("EQBOT_SPELL_IDS")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|x| x.trim().parse().ok())
+        .collect();
     let rows: Vec<Row> = if kind_is_stack(kind) {
         stack_pairs(c, batch).await
+    } else if !only.is_empty() {
+        let list = only
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let all: Vec<mysql_async::Row> = c
+            .query(format!(
+                "SELECT s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {fx_list}) FROM spells_new s \
+                 WHERE s.id IN ({list}) ORDER BY s.id"
+            ))
+            .await
+            .unwrap();
+        all.iter()
+            .map(|r| Row {
+                why: "by id".into(),
+                spell: r.get::<i64, _>(0).unwrap_or(0) as u32,
+                name: r.get::<String, _>(1).unwrap_or_default(),
+                target_type: r.get::<i64, _>(2).unwrap_or(0) as u32,
+                good: r.get::<i64, _>(3).unwrap_or(0) == 1,
+                fx: r.get::<String, _>(4).unwrap_or_default(),
+                second: None,
+            })
+            .collect()
     } else {
         let q = format!(
             "SELECT t.seq, s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {fx_list}) FROM \
@@ -103,19 +133,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
         let all: Vec<mysql_async::Row> = c.query(q).await.unwrap();
         let n = |r: &mysql_async::Row, i: usize| r.get::<i64, _>(i).unwrap_or(0) as u32;
         let t = |r: &mysql_async::Row, i: usize| r.get::<String, _>(i).unwrap_or_default();
-        // EQBOT_SPELL_IDS=35,143: only these spells (of the ones the batches pick), for working on a difference
-        let only: Vec<u32> = std::env::var("EQBOT_SPELL_IDS")
-            .unwrap_or_default()
-            .split(',')
-            .filter_map(|x| x.trim().parse().ok())
-            .collect();
-        let (skip, take) = if only.is_empty() {
-            (batch * batch_size(), batch_size())
-        } else {
-            (0, usize::MAX)
-        };
+        let (skip, take) = (batch * batch_size(), batch_size());
         all.iter()
-            .filter(|r| only.is_empty() || only.contains(&n(r, 1)))
             .skip(skip)
             .take(take)
             .map(|r| Row {
@@ -547,6 +566,12 @@ batches! {
     cpp_and_rust_agree_on_spell_effects_batch_7: "spfx" 7,
     cpp_and_rust_agree_on_buff_stacking_a_then_b: "spst" 0,
     cpp_and_rust_agree_on_buff_stacking_b_then_a: "spst" 1,
+    cpp_and_rust_agree_on_buff_stacking_more_pairs_a_then_b: "spst" 2,
+    cpp_and_rust_agree_on_buff_stacking_more_pairs_b_then_a: "spst" 3,
+    cpp_and_rust_agree_on_buff_stacking_same_group_a_then_b: "spst" 4,
+    cpp_and_rust_agree_on_buff_stacking_same_group_b_then_a: "spst" 5,
+    cpp_and_rust_agree_on_buff_stacking_unrelated_a_then_b: "spst" 6,
+    cpp_and_rust_agree_on_buff_stacking_unrelated_b_then_a: "spst" 7,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

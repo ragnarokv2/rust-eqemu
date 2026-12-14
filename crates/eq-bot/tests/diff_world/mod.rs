@@ -6,6 +6,9 @@
 //!
 //! Opt-in: `EQBOT_WORLD=1` (minutes per test), with the variables of the other `diff_cpp` scenarios.
 
+pub mod audience;
+pub mod clock;
+pub mod respawn;
 pub mod skills;
 pub mod spawns;
 #[path = "../combatstats/stats.rs"]
@@ -76,6 +79,7 @@ pub fn play<T, F, Fut>(
     tag: &'static str,
     zones: &[&str],
     prep: impl FnOnce(&Arena) -> Vec<String> + Send + 'static,
+    pre: Vec<String>,
     drive: F,
 ) -> Option<Played<T>>
 where
@@ -98,7 +102,7 @@ where
     };
     let zones: Vec<String> = zones.iter().map(|s| s.to_string()).collect();
     Some(rust_world::run_big_stack(play_async(
-        tag, dir, bin, src, zones, prep, drive,
+        tag, dir, bin, src, zones, prep, pre, drive,
     )))
 }
 
@@ -109,6 +113,7 @@ async fn play_async<T, F, Fut>(
     src: String,
     zones: Vec<String>,
     prep: impl FnOnce(&Arena) -> Vec<String> + Send + 'static,
+    pre: Vec<String>,
     drive: F,
 ) -> Played<T>
 where
@@ -124,7 +129,7 @@ where
     }
     let res = tokio::spawn({
         let scratch = scratch.clone();
-        async move { play_inner(tag, &c, &scratch, &bin, &src, &zones, prep, drive).await }
+        async move { play_inner(tag, &c, &scratch, &bin, &src, &zones, prep, &pre, drive).await }
     })
     .await;
     // the scratch database goes whatever happened
@@ -149,6 +154,7 @@ async fn play_inner<T, F, Fut>(
     src: &str,
     zones: &[String],
     prep: impl FnOnce(&Arena) -> Vec<String>,
+    pre: &[String],
     drive: F,
 ) -> Played<T>
 where
@@ -214,6 +220,12 @@ where
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let patches = Path::new(src).join("utils/patches");
+    // what each stack starts from: the world clock reads its table when the world boots
+    for q in pre {
+        conn.query_drop(q)
+            .await
+            .unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
     let cpp = start_cpp(Path::new(bin), &tmp, c, scratch, &patches, 1);
     let cpp_out = drive(Side {
         cfg: cpp.cfg.clone(),
@@ -236,6 +248,11 @@ where
         t0.elapsed().as_secs_f64()
     );
     let t1 = Instant::now();
+    for q in pre {
+        conn.query_drop(q)
+            .await
+            .unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
     let rust = start_rust("world", 0, &spec, &short, c, scratch, &sp, &mut conn).await;
     let rust_out = drive(Side {
         cfg: rust.cfg.clone(),
@@ -388,4 +405,68 @@ pub fn skill_updates(pk: &[(String, Vec<u8>)]) -> Vec<(u32, u32)> {
             )
         })
         .collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the arena: a zone with nothing in it but the scenario's NPCs
+
+/// Templates of the zone's first NPC, spawn group and spawn point, and no other spawn point in the zone.
+pub fn arena_head(short: &str) -> Vec<String> {
+    vec![
+        format!(
+            "CREATE TEMPORARY TABLE t_tpl SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = '{short}' AND version = 0))"
+        ),
+        format!(
+            "CREATE TEMPORARY TABLE t_sgtpl SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"
+        ),
+        format!(
+            "CREATE TEMPORARY TABLE t_sptpl SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"
+        ),
+        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+    ]
+}
+
+/// A harmless stationary NPC (no damage, no aggro, no resists, hit points to spare) of its own spawn point:
+/// `at` x, y, z; `respawn` (seconds, variance); `loot` the loot table id (0: none). The NPC type, the spawn group and
+/// the spawn point share the id 99990001 + idx.
+pub fn npc_rows(
+    idx: usize,
+    name: &str,
+    level: u32,
+    at: (f32, f32, f32),
+    respawn: (u32, u32),
+    loot: u32,
+) -> Vec<String> {
+    let id = 99_990_001 + idx as u32;
+    let t = format!("t_n{idx}");
+    vec![
+        format!("CREATE TEMPORARY TABLE {t} SELECT * FROM t_tpl"),
+        format!(
+            "UPDATE {t} SET id = {id}, name = '{name}', lastname = '', level = {level}, maxlevel = {level}, race = 1, gender = 0, class = 1, bodytype = 1, \
+             hp = 100000, mana = 0, hp_regen_rate = 0, hp_regen_per_second = 0, mindmg = 0, maxdmg = 0, attack_delay = 30, attack_count = -1, \
+             npcspecialattks = '', special_abilities = '', runspeed = 0, walkspeed = 0, aggroradius = 1, assistradius = 1, npc_aggro = 0, always_aggro = 0, \
+             loottable_id = {loot}, merchant_id = 0, npc_faction_id = 0, npc_spells_id = 0, npc_spells_effects_id = 0, \
+             STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
+             exp_mod = 0, scalerate = 100, spellscale = 100, healscale = 100, heroic_strikethrough = 0, adventure_template_id = 0, trap_template = 0, emoteid = 0"
+        ),
+        format!("INSERT INTO npc_types SELECT * FROM {t}"),
+        format!("CREATE TEMPORARY TABLE t_g{idx} SELECT * FROM t_sgtpl"),
+        format!("UPDATE t_g{idx} SET id = {id}, name = 'wldsg{idx}'"),
+        format!("INSERT INTO spawngroup SELECT * FROM t_g{idx}"),
+        format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
+        format!("CREATE TEMPORARY TABLE t_s{idx} SELECT * FROM t_sptpl"),
+        format!(
+            "UPDATE t_s{idx} SET id = {id}, spawngroupID = {id}, x = {}, y = {}, z = {}, heading = 0, respawntime = {}, variance = {}, pathgrid = 0",
+            at.0, at.1, at.2, respawn.0, respawn.1
+        ),
+        format!("INSERT INTO spawn2 SELECT * FROM t_s{idx}"),
+    ]
+}
+
+/// Make the account of bot `i` a GM (status 250) for the commands that need one.
+pub fn gm_sql(p: &str, i: usize) -> String {
+    format!(
+        "UPDATE {p}account SET status = 250 WHERE name = '{}'",
+        bot_names(i).0
+    )
 }

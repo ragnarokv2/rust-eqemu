@@ -4020,6 +4020,7 @@ fn diff_world_spawns_at_boot() {
         "spawns",
         &zones,
         |_| vec![],
+        vec![],
         move |side| diff_world::spawns::drive(side, zv2.clone(), boots),
     ) else {
         return;
@@ -4061,6 +4062,7 @@ fn diff_world_non_combat_skills() {
             *pl_prep.lock().unwrap() = p;
             q
         },
+        vec![],
         move |side| {
             let p = pl_drive.lock().unwrap().clone();
             diff_world::skills::drive(side, p, secs)
@@ -4070,4 +4072,85 @@ fn diff_world_non_combat_skills() {
     };
     let bad = diff_world::skills::compare(&r.cpp, &r.rust);
     assert!(bad.is_empty(), "skills differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_respawn_timers() {
+    let (n, secs) = (
+        diff_world::env_num("EQBOT_WORLD_KILLS", 10) as usize,
+        diff_world::env_num("EQBOT_WORLD_SECS", 420),
+    );
+    let Some(r) = diff_world::play(
+        "respawn",
+        &[],
+        diff_world::respawn::prep,
+        vec![],
+        move |side| diff_world::respawn::kills(side, n, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::respawn::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "respawn timers differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_respawn_across_a_zone_restart() {
+    let Some(r) = diff_world::play("restart", &[], diff_world::respawn::prep, vec![], |side| {
+        diff_world::respawn::restart(side, 60)
+    }) else {
+        return;
+    };
+    let bad = diff_world::respawn::compare_restart(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "respawn timers differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_zone_time_and_weather() {
+    let secs = diff_world::env_num("EQBOT_WORLD_WEATHER_SECS", 330);
+    let Some(r) = diff_world::play(
+        "clock",
+        &[],
+        diff_world::clock::prep_weather,
+        diff_world::clock::pre_clock(17, 30),
+        move |side| diff_world::clock::time_and_weather(side, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::clock::compare(&r.cpp, &r.rust, 17, 30);
+    assert!(bad.is_empty(), "the clock or the weather differs: {bad:#?}");
+}
+
+#[test]
+fn diff_world_day_and_night_spawn_conditions() {
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 150);
+    let Some(r) = diff_world::play(
+        "conditions",
+        &["southkarana"],
+        diff_world::clock::prep_conditions,
+        diff_world::clock::pre_clock(20, 50),
+        move |side| diff_world::clock::conditions(side, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::clock::compare_conditions(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "spawn conditions differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_who_hears_a_failed_feign_death() {
+    let n = diff_world::env_num("EQBOT_WORLD_ATTEMPTS", 25) as usize;
+    let Some(r) = diff_world::play(
+        "audience",
+        &[],
+        |a| diff_world::arena_head(&a.short),
+        vec![],
+        move |side| diff_world::audience::run(side, n),
+    ) else {
+        return;
+    };
+    let bad = diff_world::audience::compare(&r.cpp, &r.rust);
+    assert!(
+        bad.is_empty(),
+        "who hears a failed feign death differs: {bad:#?}"
+    );
 }

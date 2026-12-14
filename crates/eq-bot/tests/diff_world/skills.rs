@@ -116,7 +116,7 @@ pub const SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Forage,
         key: "forage",
-        class: 1,
+        class: 4,
         skill: 27,
         modi: 5,
         timer: 49,
@@ -180,7 +180,6 @@ pub struct Plan {
 }
 
 const LEVEL: u32 = 60;
-const FIRST_NPC: u32 = 99_990_001;
 
 pub fn plans(
     caps: &BTreeMap<usize, u32>,
@@ -224,48 +223,30 @@ pub fn plans(
 /// What the scenario needs in the database: no other NPCs in the zone, one NPC per bot that wants a target, the loot
 /// table with the coin, the fishing and bind wound items' rows are the stock ones.
 pub fn prep(arena: &Arena, plans: &[Plan]) -> Vec<String> {
-    let short = &arena.short;
-    let mut q = vec![
-        format!("CREATE TEMPORARY TABLE t_tpl SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = '{short}' AND version = 0))"),
-        format!("CREATE TEMPORARY TABLE t_sgtpl SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
-        format!("CREATE TEMPORARY TABLE t_sptpl SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
-        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+    let mut q = arena_head(&arena.short);
+    q.extend([
         // Sense Heading trains on every use
         "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Skills:TrainSenseHeading', 'true')".into(),
         // a loot table with plenty of coin: a thief takes some and the NPC has more
         "INSERT INTO loottable (id, name, mincash, maxcash, avgcoin) VALUES (99990001, 'diffworld', 999999, 999999, 0)".into(),
-    ];
+        // a loot table without a loot drop is not loaded at all (Zone::LoadLootTables returns before the cash is kept): one
+        // drop that never drops anything
+        "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diffworld')".into(),
+        "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) VALUES (99990001, 13019, 0)".into(),
+        "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (99990001, 99990001, 1, 0, 0, 0)".into(),
+    ]);
     for p in plans {
         let sp = &SPECS[p.spec];
-        if !matches!(sp.kind, Kind::Beg | Kind::Pick) {
-            continue;
+        if matches!(sp.kind, Kind::Beg | Kind::Pick) {
+            q.extend(npc_rows(
+                p.idx,
+                &format!("Wn{}", letters(p.idx)),
+                sp.npc_level,
+                (p.x, p.y + 4.0, arena.z),
+                (640000, 0),
+                99990001,
+            ));
         }
-        let id = FIRST_NPC + p.idx as u32;
-        let t = format!("t_n{}", p.idx);
-        q.extend([
-            format!("CREATE TEMPORARY TABLE {t} SELECT * FROM t_tpl"),
-            format!(
-                "UPDATE {t} SET id = {id}, name = 'Wn{l}', lastname = '', level = {lv}, maxlevel = {lv}, race = 1, gender = 0, class = 1, bodytype = 1, \
-                 hp = 100000, mana = 0, hp_regen_rate = 0, hp_regen_per_second = 0, mindmg = 0, maxdmg = 0, attack_delay = 30, attack_count = -1, \
-                 npcspecialattks = '', special_abilities = '', runspeed = 0, walkspeed = 0, aggroradius = 1, assistradius = 1, npc_aggro = 0, always_aggro = 0, \
-                 loottable_id = 99990001, merchant_id = 0, npc_faction_id = 0, npc_spells_id = 0, npc_spells_effects_id = 0, \
-                 STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
-                 exp_mod = 100, scalerate = 100, spellscale = 100, healscale = 100, heroic_strikethrough = 0, adventure_template_id = 0, trap_template = 0, emoteid = 0",
-                l = letters(p.idx),
-                lv = sp.npc_level,
-            ),
-            format!("INSERT INTO npc_types SELECT * FROM {t}"),
-            format!("CREATE TEMPORARY TABLE t_g{} SELECT * FROM t_sgtpl", p.idx),
-            format!("UPDATE t_g{} SET id = {id}, name = 'wldsg{}'", p.idx, p.idx),
-            format!("INSERT INTO spawngroup SELECT * FROM t_g{}", p.idx),
-            format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
-            format!("CREATE TEMPORARY TABLE t_s{} SELECT * FROM t_sptpl", p.idx),
-            format!(
-                "UPDATE t_s{} SET id = {id}, spawngroupID = {id}, x = {}, y = {}, z = {}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0",
-                p.idx, p.x, p.y + 4.0, arena.z
-            ),
-            format!("INSERT INTO spawn2 SELECT * FROM t_s{}", p.idx),
-        ]);
     }
     q
 }
@@ -348,6 +329,8 @@ pub fn p_skill_up(skill: u32, cap: u32, modi: i32) -> f64 {
 struct State {
     skill: u32,
     sneaking: bool,
+    /// which way the last step went
+    flip: bool,
 }
 
 fn op_names(pk: &[(String, Vec<u8>)]) -> String {
@@ -384,6 +367,22 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     let me = bot.with_model(|m| m.me.id);
+    if sp.kind == Kind::Hide {
+        // `hidden` stays set after a hide that worked and a failed one still says "you have hidden yourself": a step
+        // clears it (Handle_OP_ClientUpdate, a change of x or y), so every try starts unhidden
+        let (x, y, z) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+        st.flip = !st.flip;
+        let _ = bot
+            .move_to_and_wait(
+                if st.flip { x + 3.0 } else { x - 3.0 },
+                y,
+                z,
+                Duration::from_secs(3),
+            )
+            .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let from = cap_len(cap);
     match sp.kind {
         Kind::Hide => bot.send_raw(ops::OP_Hide, vec![]),
         Kind::Sneak => bot.send_raw(ops::OP_Sneak, vec![]),
@@ -440,7 +439,20 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
     rec.p_up = p_skill_up(before, plan.cap, sp.modi);
     st.skill = after;
     let ids = string_ids(&pk);
-    rec.note = format!("{ids:?}");
+    let texts: Vec<String> = pk
+        .iter()
+        .filter(|(n, _)| n == "OP_SpecialMesg")
+        .map(|(_, b)| {
+            String::from_utf8_lossy(b)
+                .chars()
+                .filter(|c| c.is_ascii_graphic() || *c == ' ')
+                .collect::<String>()
+        })
+        .collect();
+    rec.note = format!("{ids:?} {texts:?}");
+    if ids.is_empty() && texts.is_empty() {
+        rec.note = format!("ops {}", op_names(&pk));
+    }
     if has_refusal(&pk) {
         rec.note = format!("refused {}", rec.note);
         return rec;
@@ -480,7 +492,26 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         }
         Kind::Fd => {
             // success is silence, a failure says "has fallen to the ground" (1456) to everyone near
-            rec.ok = Some(!ids.contains(&1456));
+            // everyone within 200 units hears a failure, with the name of the one who failed first: only mine count
+            let mine = bot.with_model(|m| m.me.name.clone());
+            let says = |who: &str| {
+                pk.iter().any(|(n, b)| {
+                    n == "OP_FormattedMessage"
+                        && b.len() > 12
+                        && u32::from_le_bytes(b[4..8].try_into().unwrap()) == 1456
+                        && formatted_args(b).first().is_some_and(|a| a == who)
+                })
+            };
+            rec.ok = Some(!says(&mine));
+            let heard = pk
+                .iter()
+                .filter(|(n, b)| {
+                    n == "OP_FormattedMessage"
+                        && b.len() > 12
+                        && u32::from_le_bytes(b[4..8].try_into().unwrap()) == 1456
+                })
+                .count();
+            rec.tag = heard as i64;
             let s = before;
             let total = if s > 100 { 100 + (s - 100) / 2 } else { s };
             rec.p = Some(f64::from(total.min(160)) / 160.0);
@@ -592,6 +623,8 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
                 .find(|(n, _)| n == "OP_Track")
                 .map(|(_, b)| track_list(b))
                 .unwrap_or_default();
+            // the players in the zone come and go: only the NPCs are the same on both stacks
+            let list: Vec<_> = list.into_iter().filter(|e| e.2 != 0).collect();
             rec.ok = Some(!list.is_empty());
             rec.tag = list.len() as i64;
             rec.note = format!("{list:?}");
@@ -618,6 +651,16 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         }
     }
     rec
+}
+
+/// The arguments of an OP_FormattedMessage body: {i32 0, i32 string id, i32 type, args each ended by a NUL}.
+pub fn formatted_args(b: &[u8]) -> Vec<String> {
+    b.get(12..)
+        .unwrap_or(&[])
+        .split(|c| *c == 0)
+        .filter(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).to_string())
+        .collect()
 }
 
 /// OP_Track body (RoF2): u16 count, then per entry u32 id, f32 distance, u8 level, u8 is_npc, name, u8 pet, u8 merc.
@@ -684,6 +727,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         let mut st = State {
             skill: plan.skill,
             sneaking: false,
+            flip: false,
         };
         let mut n = 0;
         while n < sp.per_login && Instant::now() < end {
@@ -695,12 +739,14 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
             {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(if sp.timer > 0 {
-                sp.timer + 2
-            } else {
-                1
-            }))
-            .await;
+            if n < sp.per_login {
+                tokio::time::sleep(Duration::from_secs(if sp.timer > 0 {
+                    sp.timer + 2
+                } else {
+                    1
+                }))
+                .await;
+            }
         }
         drop(bot);
         // linkdead (2 s) and the save of the character
@@ -754,6 +800,35 @@ fn z_of(k: usize, ps: &[f64]) -> f64 {
 /// The table of the run and the rows that differ.
 pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
     let mut bad = vec![];
+    // a feign death that failed is heard by everyone within 200 units (message 1456): the bots of the other skills
+    // heard some on a stack that sends it to those near
+    let heard = |r: &Results| {
+        r.iter()
+            .filter(|(k, _)| SPECS[k.0].kind != Kind::Fd)
+            .flat_map(|(_, v)| v.iter())
+            .filter(|r| r.note.contains("1456"))
+            .count()
+    };
+    let fails = |r: &Results| {
+        r.iter()
+            .filter(|(k, _)| SPECS[k.0].kind == Kind::Fd)
+            .flat_map(|(_, v)| v.iter())
+            .filter(|r| r.ok == Some(false))
+            .count()
+    };
+    eprintln!(
+        "SKILL heard a feign death failure (1456) by bots of other skills: C++ {} (of {} failures), Rust {} (of {})",
+        heard(cpp),
+        fails(cpp),
+        heard(rust),
+        fails(rust)
+    );
+    if heard(cpp) >= 3 && heard(rust) == 0 {
+        bad.push(
+            "a failed feign death is heard by others within 200 units on C++ and not on Rust"
+                .into(),
+        );
+    }
     eprintln!(
         "SKILL table: group, attempts (refused/silent) C++ | Rust, success C++ | Rust (expected), p between stacks, skill-ups C++ | Rust (expected)"
     );
@@ -768,7 +843,12 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
         let a = real(a);
         let b = real(&rust.get(key).cloned().unwrap_or_default());
         let sp = &SPECS[key.0];
-        let name = format!("{} tier {}", sp.key, key.1);
+        let name = format!(
+            "{} tier {} (skill {})",
+            sp.key,
+            key.1,
+            a.first().map_or(0, |r| r.skill)
+        );
         let stat = |v: &Vec<Rec>| {
             let done: Vec<&Rec> = v.iter().filter(|r| r.ok.is_some()).collect();
             let k = done.iter().filter(|r| r.ok == Some(true)).count();
@@ -795,6 +875,42 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
             )
         };
         let (sa, sb) = (stat(&a), stat(&b));
+        for (side, v) in [("C++", &a), ("Rust", &b)] {
+            let silent: Vec<&str> = v
+                .iter()
+                .filter(|r| r.ok.is_none())
+                .take(2)
+                .map(|r| r.note.as_str())
+                .collect();
+            if !silent.is_empty() {
+                eprintln!("SKILL {name}: silent on {side}: {silent:?}");
+            }
+            if matches!(sp.kind, Kind::Pick | Kind::Beg) {
+                let first: Vec<String> = v
+                    .iter()
+                    .take(3)
+                    .map(|r| format!("{:?} {} {}", r.ok, r.tag, r.note))
+                    .collect();
+                eprintln!("SKILL {name}: first on {side}: {first:?}");
+            }
+        }
+        if matches!(sp.kind, Kind::Track) {
+            let (la, lb) = (
+                a.first().map(|r| r.note.clone()).unwrap_or_default(),
+                b.first().map(|r| r.note.clone()).unwrap_or_default(),
+            );
+            let mut ta: Vec<&str> = la.split("), (").collect();
+            let mut tb: Vec<&str> = lb.split("), (").collect();
+            ta.sort();
+            tb.sort();
+            let only_a: Vec<&&str> = ta.iter().filter(|x| !tb.contains(x)).collect();
+            let only_b: Vec<&&str> = tb.iter().filter(|x| !ta.contains(x)).collect();
+            eprintln!(
+                "SKILL {name}: first list: {} entries on C++, {} on Rust; only C++ {only_a:?}; only Rust {only_b:?}",
+                ta.len(),
+                tb.len()
+            );
+        }
         let (zz, p) = two_prop(sa.2 as u64, sa.0 as u64, sb.2 as u64, sb.0 as u64);
         let (zu, pu) = two_prop(sa.5 as u64, a.len() as u64, sb.5 as u64, b.len() as u64);
         eprintln!(

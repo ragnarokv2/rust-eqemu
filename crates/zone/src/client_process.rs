@@ -419,21 +419,28 @@ impl Server {
                 self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
             }
         }
-        // client_packet.cpp:4988-5002: a step (x or y changed) breaks hide unless the client is sneaking, and tells
-        // the others it is visible again (AT_Invis 0) when it was not invisible besides
-        if let Some(c) = self.cl(id)
-            && (cy != c.position[1] || cx != c.position[0])
-            && (c.combat.hidden || c.combat.improved_hidden)
-            && !c.combat.sneaking
+        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is not
+        // here: the buyer toggle is async), hide is broken unless the client is sneaking and the others are told it is
+        // visible again (AT_Invis 0) when it was not invisible besides, and the /rewind lockout starts
+        if self
+            .cl(id)
+            .is_some_and(|c| cy != c.position[1] || cx != c.position[0])
         {
-            c.combat.hidden = false;
-            c.combat.improved_hidden = false;
-            if c.invisible == 0 {
-                let mut p = id.to_le_bytes().to_vec();
-                p.extend(3u16.to_le_bytes());
-                p.extend(0u32.to_le_bytes());
-                self.entity
-                    .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
+            self.trader_end_trader_now(id);
+            if let Some(c) = self.cl(id) {
+                let broke = (c.combat.hidden || c.combat.improved_hidden) && !c.combat.sneaking;
+                if broke {
+                    c.combat.hidden = false;
+                    c.combat.improved_hidden = false;
+                }
+                c.tracking.rewind_timer.start_change(30000, true);
+                if broke && c.invisible == 0 {
+                    let mut p = id.to_le_bytes().to_vec();
+                    p.extend(3u16.to_le_bytes());
+                    p.extend(0u32.to_le_bytes());
+                    self.entity
+                        .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
+                }
             }
         }
         let Some(c) = self.cl(id) else { return };
@@ -1225,6 +1232,23 @@ mod tests {
         s.handle_client_update(a, pod::bytes(&ppu));
         assert!(!s.entity.clients[&a].combat.hidden);
         assert_eq!(appearances(&mut s), 0);
+    }
+
+    /// client_packet.cpp:4980 and 5003: a step ends trader mode and starts the /rewind lockout; standing still does neither.
+    #[tokio::test]
+    async fn a_step_ends_trader_mode_and_starts_the_rewind_lockout() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        s.cl(a).unwrap().bazaar.trader = true;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert!(s.entity.clients[&a].bazaar.trader, "no step");
+        assert!(!s.entity.clients[&a].tracking.rewind_timer.enabled());
+        ppu.y_pos = 3.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert!(!s.entity.clients[&a].bazaar.trader, "a step ends trading");
+        assert!(s.entity.clients[&a].tracking.rewind_timer.enabled());
     }
 
     /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond

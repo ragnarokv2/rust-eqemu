@@ -37,6 +37,8 @@ const NAME: &str = "Eqbotdiff";
 /// Tables created empty in the scratch database (the scenario writes them; no real characters).
 const EMPTY_PREFIX: &[&str] = &[
     "character_",
+    // the recipes a character has made (diff_items): the C++ run writes it before the Rust tables are copied
+    "char_recipe_list",
     "account",
     "inventory",
     "guild",
@@ -1534,6 +1536,8 @@ async fn start_rust(
         "tradeskill_recipe",
         "tradeskill_recipe_entries",
         "char_recipe_list",
+        // door keys the character opened (Client::KeyRingAdd)
+        "keyring",
         // the NPC stat scaling the zone loads at boot: without it the Rust NPCs have no ATK, Accuracy or Avoidance of
         // their level, which the C++ ones take from the table
         "npc_scale_global_base",

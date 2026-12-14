@@ -49,8 +49,8 @@ pub async fn prepare(conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec)
         .unwrap()
         .expect("the start point");
     conn.query_drop(format!(
-        "CREATE TEMPORARY TABLE t_door SELECT * FROM doors WHERE zone = '{short}' AND version = 0 AND opentype = 5 \
-         AND lockpick = 0 AND keyitem = 0 AND guild = 0 AND dest_zone = 'NONE' ORDER BY id LIMIT 1"
+        "CREATE TEMPORARY TABLE t_door SELECT * FROM doors WHERE opentype = 5 AND lockpick = 0 AND keyitem = 0 \
+         AND guild = 0 AND dest_zone = 'NONE' AND doorid < 200 ORDER BY id LIMIT 1"
     ))
     .await
     .unwrap();
@@ -59,21 +59,15 @@ pub async fn prepare(conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec)
         .iter()
         .map(|(id, cols)| (*id, cols.to_string(), 4.0 + n_inc(&mut n)))
         .collect();
-    // a door out of reach (more than Range:MaxDistanceToClickDoors away), and a teleport door inside the zone
+    // a door out of reach (more than Range:MaxDistanceToClickDoors away); a teleport door inside the zone is a zoning
+    // matter (the C++ re-zones the client into the zone it is in) and left to the zoning scenario
     all.push((212, "opentype = 5, lockpick = 0, keyitem = 0".into(), 900.0));
-    all.push((
-        213,
-        format!(
-            "opentype = 57, lockpick = 0, keyitem = 0, dest_zone = '{short}', dest_x = {}, dest_y = {}, dest_z = {z}, dest_heading = 0",
-            x + 30.0,
-            y + 30.0
-        ),
-        4.0 + n_inc(&mut n),
-    ));
     for (id, cols, off) in all {
         // a door row has a name and a model; the stock door provides them
         conn.query_drop(format!(
-            "UPDATE t_door SET id = {}, doorid = {id}, pos_x = {}, pos_y = {}, pos_z = {z}, heading = {h}, {cols}",
+            "UPDATE t_door SET id = {}, doorid = {id}, zone = '{short}', version = 0, dest_zone = 'NONE', guild = 0, invert_state = 0, disable_timer = 0, close_timer_ms = 0, \
+             nokeyring = 0, opentype = 5, lockpick = 0, keyitem = 0, pos_x = {}, pos_y = {}, pos_z = {z}, \
+             heading = {h}, {cols}",
             990000 + id,
             x + off,
             y + 3.0
@@ -122,14 +116,16 @@ pub async fn step(
         label: label.into(),
         act: Act::Raw(eq_rof2::ops::OP_ClickDoor, click(id, me, item)),
         wait,
+        expect: "",
     };
     let mv = |label: &str, from: u32, to: u32| Op {
         label: label.into(),
         act: Act::Move(from, to, 0),
         wait: 500,
+        expect: "",
     };
     let s = vec![
-        c("plain door, open", 201, 0, 700),
+        c("plain door, open", 201, 0, 700).expecting("OP_MoveDoor"),
         c("plain door, click again", 201, 0, 700),
         c(
             "plain door, click again (after the close timer)",
@@ -140,13 +136,13 @@ pub async fn step(
         c("a door that does not exist", 250, 0, 700),
         c("key door with nothing", 202, 0, 700),
         mv("key to the cursor", 23, 33),
-        c("key door with the key on the cursor", 202, KEY, 700),
+        c("key door with the key on the cursor", 202, KEY, 700).expecting("OP_MoveDoor"),
         c("key door again (it is open now)", 202, KEY, 700),
         mv("key back", 33, 23),
         c("key door with the key in the bag", 202, 0, 700),
         c("a door that takes a key, no key ring", 211, 0, 700),
         mv("lockpicks to the cursor", 24, 33),
-        c("lockpick door, skill enough", 203, LOCKPICKS, 1200),
+        c("lockpick door, skill enough", 203, LOCKPICKS, 1200).expecting("OP_MoveDoor"),
         c("lockpick door again, inside the timer", 203, LOCKPICKS, 300),
         c("lockpick door, skill not enough", 204, LOCKPICKS, 1200),
         c("key and lockpick door with lockpicks", 205, LOCKPICKS, 1200),
@@ -158,15 +154,14 @@ pub async fn step(
         ),
         c("guild door, not a member", 206, 0, 700),
         mv("lockpicks back", 33, 24),
-        c("inverted door", 207, 0, 700),
+        c("inverted door", 207, 0, 700).expecting("OP_MoveDoor"),
         c("inverted door again", 207, 0, 700),
-        c("the always open type", 208, 0, 700),
+        c("the always open type", 208, 0, 700).expecting("OP_MoveDoor"),
         c("the always open type again", 208, 0, 700),
-        c("a door with a short close timer", 209, 0, 3500),
-        c("a door without a close timer", 210, 0, 700),
+        c("a door with a short close timer", 209, 0, 3500).expecting("OP_MoveDoor"),
+        c("a door without a close timer", 210, 0, 700).expecting("OP_MoveDoor"),
         c("the same again", 210, 0, 700),
         c("a door out of reach", 212, 0, 700),
-        c("a teleport door inside the zone", 213, 0, 2500),
     ];
     run_script("doors", bot, cap, rust, db, s, NoCustom).await
 }

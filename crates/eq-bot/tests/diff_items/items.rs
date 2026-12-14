@@ -114,6 +114,7 @@ fn op(label: &str, act: Act) -> Op {
         label: label.into(),
         act,
         wait: 600,
+        expect: "",
     }
 }
 
@@ -304,16 +305,17 @@ fn script_bags() -> Vec<Op> {
     s.push(mv("an item into the cursor bag's slot", 23, 6010, 0));
     s.push(mv("an item out of the cursor bag's slot", 6010, 23, 0));
     s.push(mv("the cursor bag back", CURSOR, 29, 0));
-    // a bag into its own slots: upstream aliases the bag (use after free or the bag lost), the Rust zone refuses
-    // (`InventoryProfile::swap_item`, "fixed: a container and one of its own slots would alias one item")
-    s.push(mv("a bag into its own slot", 30, bag(30, 0), 0));
-    s.push(mv("the cursor bag onto its own slot", 29, CURSOR, 0));
+    // a bag into its own slots: upstream aliases the bag (the bag and what it holds are gone from the database), the
+    // Rust zone refuses (`InventoryProfile::swap_item`, "fixed: a container and one of its own slots would alias one
+    // item"); last, because the two stacks differ after them
+    s.push(mv("the bag to the cursor again", 29, CURSOR, 0));
     s.push(mv(
         "the cursor bag into the cursor bag's slot",
         CURSOR,
         6010,
         0,
     ));
+    s.push(mv("a bag into its own slot", 30, bag(30, 0), 0));
     s
 }
 

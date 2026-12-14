@@ -382,6 +382,7 @@ fn mv(label: &str, from: u32, to: u32, count: u32) -> Op {
         label: label.into(),
         act: Act::Move(from, to, count),
         wait: 450,
+        expect: "",
     }
 }
 
@@ -393,6 +394,7 @@ fn combine(label: &str, slot: i16) -> Op {
             eq_bot::wire::combine(slot),
         ),
         wait: 900,
+        expect: "",
     }
 }
 
@@ -404,6 +406,7 @@ fn combine_world(label: &str) -> Op {
             eq_bot::wire::combine_slot(1000),
         ),
         wait: 900,
+        expect: "",
     }
 }
 
@@ -412,6 +415,7 @@ fn destroy(label: &str) -> Op {
         label: label.into(),
         act: Act::Destroy(33),
         wait: 400,
+        expect: "",
     }
 }
 
@@ -527,6 +531,7 @@ pub async fn step(
         label: "click the forge".into(),
         act: Act::Custom(0),
         wait: 900,
+        expect: "",
     });
     s.push(mv("A into the forge", 25, 4000, 1));
     s.push(mv("B into the forge", 26, 4001, 1));
@@ -540,6 +545,7 @@ pub async fn step(
         label: "close the forge (what is left comes back)".into(),
         act: Act::Raw(eq_rof2::ops::OP_ClickObjectAction, vec![]),
         wait: 900,
+        expect: "",
     });
     run_script("tskill", bot, cap, rust, db, s, Forge).await
 }
@@ -577,28 +583,71 @@ pub async fn step_objects(
         label: label.into(),
         act: Act::Custom(n),
         wait: 900,
+        expect: "",
     };
+    let seen: Vec<String> = bot.with_model(|m| {
+        m.objects
+            .values()
+            .map(|o| {
+                format!(
+                    "{} kind {} drop {} at {:.0},{:.0}",
+                    o.name, o.kind, o.drop_id, o.x, o.y
+                )
+            })
+            .collect()
+    });
+    eprintln!("OBJECTS rust {rust}: {seen:?}");
     let s = vec![
-        click("click the cap on the ground", 0),
-        click("click the cap again (it is gone)", 0),
-        click("click the lore item, cursor busy (it is queued)", 1),
+        click("click the cap on the ground", 0).expecting("OP_ClickObject"),
         mv("the cap away to a general slot", 33, 25, 0),
-        mv("the queued lore item to a slot", 33, 26, 0),
-        click("click the lore item the character holds", 2),
-        click("click the stack on the ground", 3),
+        click("click the lore item", 1).expecting("OP_ClickObject"),
+        click("click the stack, the cursor is busy (it is queued)", 3).expecting("OP_ClickObject"),
+        mv(
+            "the lore item to a slot (the queued stack comes up)",
+            33,
+            26,
+            0,
+        ),
+        mv("the stack away", 33, 27, 0),
         click("click an object that does not exist", 4),
         // the ground spawns respawn after 20 s
         Op {
             label: "wait for the respawn".into(),
             act: Act::Custom(5),
-            wait: 24000,
+            wait: 500,
+            expect: "OP_GroundSpawn",
         },
-        click("click the cap after its respawn", 0),
+        click("click the cap after its respawn", 0).expecting("OP_ClickObject"),
+        mv("the cap away again", 33, 29, 0),
+        // the C++ lets a click on a ground spawn already picked up give the item again (the entity stays until its
+        // timer runs out), so a stale click duplicates the item; the Rust zone refuses (a guard)
+        click("a stale click on the cap picked up", 0),
+        // upstream puts a lore duplicate on the cursor queue and then deletes a charge of the item in front of it (the
+        // player's own item when the cursor is busy, and the duplicate stays); the Rust zone drops the duplicate
+        click(
+            "click the lore item the character holds, the cursor is busy",
+            2,
+        ),
     ];
-    run_script("objs", bot, cap, rust, db, s, GroundSpawns).await
+    let mut ids = [0u32; 4];
+    for (n, name) in ["IT63", "IT64", "IT65", "IT66"].into_iter().enumerate() {
+        ids[n] = bot
+            .with_model(|m| {
+                m.objects
+                    .values()
+                    .find(|o| o.name.trim_end_matches("_ACTORDEF") == name)
+                    .map(|o| o.drop_id)
+            })
+            .ok_or(format!("no ground spawn {name} seen"))?;
+    }
+    run_script("objs", bot, cap, rust, db, s, GroundSpawns { ids }).await
 }
 
-struct GroundSpawns;
+/// The ground spawns: their entity ids as the bot saw them before the first click (a click on one that is gone is
+/// still sent: the zone answers it too), and the model's id when it has the object again (after a respawn).
+struct GroundSpawns {
+    ids: [u32; 4],
+}
 impl AsyncCustom for GroundSpawns {
     fn call<'a>(
         &'a mut self,
@@ -611,18 +660,24 @@ impl AsyncCustom for GroundSpawns {
                 return Ok(());
             }
             if i == 5 {
+                // the cap's respawn timer is 20 s: wait for it to come back (90 s at most), and say how long it took
+                let t0 = std::time::Instant::now();
+                let back =
+                    |m: &eq_bot::Model| m.objects.values().any(|o| o.name.starts_with("IT63"));
+                bot.wait_until(back, std::time::Duration::from_secs(90))
+                    .await
+                    .map_err(|e| format!("the cap did not respawn: {e}"))?;
+                eprintln!("RESPAWN: {:.1} s", t0.elapsed().as_secs_f32());
                 return Ok(());
             }
             let name = ["IT63", "IT64", "IT65", "IT66"][i];
-            let obj = bot
-                .with_model(|m| {
-                    m.objects
-                        .values()
-                        .find(|o| o.name.trim_end_matches("_ACTORDEF") == name)
-                        .cloned()
-                })
-                .ok_or(format!("no ground spawn {name} seen"))?;
-            bot.click_object(obj.drop_id);
+            let now = bot.with_model(|m| {
+                m.objects
+                    .values()
+                    .find(|o| o.name.trim_end_matches("_ACTORDEF") == name)
+                    .map(|o| o.drop_id)
+            });
+            bot.click_object(now.unwrap_or(self.ids[i]));
             Ok(())
         })
     }

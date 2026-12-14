@@ -37,6 +37,17 @@ pub struct Op {
     pub act: Act,
     /// how long to listen after it, milliseconds
     pub wait: u64,
+    /// a packet the C++ zone must send in this window (an op name): a scenario whose first click finds no door fails
+    /// here instead of comparing two zones that both did nothing
+    pub expect: &'static str,
+}
+
+impl Op {
+    /// The C++ zone must send this packet in the window (see `expect`).
+    pub fn expecting(mut self, op: &'static str) -> Op {
+        self.expect = op;
+        self
+    }
 }
 
 pub enum Act {
@@ -60,6 +71,7 @@ pub enum Act {
 #[derive(Clone, Default)]
 pub struct Window {
     pub label: String,
+    pub expect: &'static str,
     pub packets: Vec<diff::Entry>,
     pub rows: Vec<String>,
 }
@@ -88,6 +100,8 @@ const NOISE: &[&str] = &[
     "OP_Death",
     "OP_DeleteSpawn",
     "OP_RestState",
+    // a skill-up is a random roll (tsrate and tsup count them)
+    "OP_SkillUpdate",
 ];
 
 /// The packets of a window the zone sent (not the bot's own).
@@ -124,7 +138,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec
     if std::env::var("EQBOT_ITEMS_LOG").is_ok() {
         conn.query_drop(
             "UPDATE logsys_categories SET log_to_file = 3, log_to_console = 0 \
-             WHERE log_category_description IN ('Inventory', 'Tradeskills', 'Doors')",
+             WHERE log_category_description IN ('Inventory', 'Tradeskills', 'Doors', 'MySQL Error', 'Error', 'Skills')",
         )
         .await
         .unwrap();
@@ -170,6 +184,12 @@ pub async fn snapshot(db: &(mysql_async::Pool, String), name: &str) -> Vec<Strin
             "SELECT CONCAT('coin ', cc.platinum, '/', cc.gold, '/', cc.silver, '/', cc.copper, ' bank ', cc.platinum_bank, '/', \
              cc.gold_bank, '/', cc.silver_bank, '/', cc.copper_bank, ' cursor ', cc.platinum_cursor, '/', cc.gold_cursor, '/', \
              cc.silver_cursor, '/', cc.copper_cursor) FROM {p}character_currency cc JOIN {p}character_data c ON c.id = cc.id WHERE c.name = '{name}'"
+        ),
+        format!(
+            "SELECT CONCAT('keyring ', k.item_id) FROM {p}keyring k JOIN {p}character_data c ON c.id = k.char_id WHERE c.name = '{name}' ORDER BY k.item_id"
+        ),
+        format!(
+            "SELECT CONCAT('recipe ', r.recipe_id, ' made ', r.madecount) FROM {p}char_recipe_list r JOIN {p}character_data c ON c.id = r.char_id WHERE c.name = '{name}' ORDER BY r.recipe_id"
         ),
         format!(
             "SELECT CONCAT('account shared plat ', a.sharedplat) FROM {p}account a JOIN {p}character_data c ON c.account_id = a.id WHERE c.name = '{name}'"
@@ -258,6 +278,7 @@ pub async fn run_script(
     // the state before the first operation, so the report shows what the rows looked like
     windows.push(Window {
         label: "start".into(),
+        expect: "",
         packets: vec![],
         rows: snapshot(db, &name).await,
     });
@@ -286,6 +307,7 @@ pub async fn run_script(
         let rows = snapshot(db, &name).await;
         windows.push(Window {
             label: op.label,
+            expect: op.expect,
             packets,
             rows,
         });
@@ -385,6 +407,18 @@ fn sketch(t: &[diff::Entry]) -> String {
 /// Differences that are understood: (kind, operation label, why). Anything else fails the test.
 const KNOWN: &[(&str, &str, &str)] = &[
     (
+        "objs",
+        "click the lore item the character holds, the cursor is busy",
+        // upstream deletes the wrong item (the cursor's, with the duplicate lore item queued behind it)
+        "guard",
+    ),
+    (
+        "objs",
+        "a stale click on the cap picked up",
+        // item duplication guard
+        "guard",
+    ),
+    (
         "itbag",
         "a bag into its own slot",
         // memory safety guard (the C++ puts the bag inside itself)
@@ -444,6 +478,12 @@ pub fn asserts(
         }
         for r in rows_b.difference(&rows_a) {
             d.push(format!("row only in Rust: {r}"));
+        }
+        if !a.expect.is_empty() && !a.packets.iter().any(|e| e.op == a.expect) {
+            failed.push(format!(
+                "{:?}: the C++ zone sent no {} (the scenario does not do what it says)",
+                a.label, a.expect
+            ));
         }
         let verdict = if d.is_empty() { "SAME" } else { "DIFF" };
         if a.label == "start" {

@@ -456,6 +456,15 @@ mod tests {
             1,
             "bag to bag: nothing"
         );
+        // `Client::SwapItem` ends with `CalcBonuses()` whatever the move (inventory.cpp:2233): the AGI the cached AC
+        // reads is the one the calculation before left
+        s.cl(me).unwrap().vitals.agi_field = 123;
+        s.handle_move_item(me, &mv(25, 26)).await;
+        assert_eq!(
+            s.cl(me).unwrap().vitals.ac_agi,
+            123,
+            "a move of no worn item is a calculation too"
+        );
     }
 
     fn dye(chest: u32) -> Vec<u8> {

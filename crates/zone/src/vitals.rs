@@ -63,6 +63,8 @@ pub struct Vitals {
     /// the AGI the cached mitigation AC was calculated with: the AGI of the calculation before the last `calc_bonuses`
     /// (`Client::CalcBonuses` runs `CalcAC` before `CalcAGI`); 0 until there was one
     pub ac_agi: i32,
+    /// the AGI field (`CalcAGI`) at the end of the last `calc_bonuses`
+    pub agi_field: i32,
 }
 
 /// AppearanceType::WhoLevel: the level a spawn shows in the zone's /who and to a consider (22 is the guild)
@@ -93,6 +95,7 @@ impl Default for Vitals {
             weight: 0,
             stats: [0; 7],
             ac_agi: 0,
+            agi_field: 0,
         }
     }
 }
@@ -274,11 +277,12 @@ impl Client {
     /// `Mob::CalcBonuses`
     pub fn calc_bonuses(&mut self, data: &CombatData, rules: &Rules) {
         // bonuses.cpp:77: `CalcAC()` comes before `CalcAGI()`, so the AC of this calculation has the AGI of the last one
-        let prior_agi = self.vitals.stats[3];
+        let prior_agi = self.vitals.agi_field;
         self.vitals.item = ItemBonuses::calc(self, rules);
         self.vitals.weight = current_weight(self);
         self.vitals.ac_agi = prior_agi;
         self.calc_max_values(data, rules);
+        self.vitals.agi_field = self.vitals.stats[3];
     }
 
     /// CalcSTR..CalcCHA, CalcMaxHP, CalcMaxMana and CalcMaxEndurance (client_mod.cpp). The current

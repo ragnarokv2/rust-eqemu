@@ -890,6 +890,13 @@ end"#,
         s.handle_move_coin(cid, &mv(1, 0)).await;
         let c = &s.entity.clients[&cid];
         assert_eq!(({ c.pp.platinum }, { c.pp.platinum_cursor }), (0, 5000));
+        // client_process.cpp:1609: OPMoveCoin ends with SaveCurrency(), no OP_MoneyUpdate (the client moved the coin)
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_MoneyUpdate),
+            "no money update after a coin move"
+        );
         s.handle_move_coin(cid, &mv(0, 3)).await;
         let c = &s.entity.clients[&cid];
         assert_eq!(({ c.pp.platinum_cursor }, c.trade.coin[3]), (0, 5000));

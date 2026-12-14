@@ -252,11 +252,11 @@ impl Server {
             self.save_world_container(oid, id).await;
         }
         for it in left {
-            self.move_item_to_inventory(id, it).await;
+            self.move_item_to_inventory(id, it, true).await;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            // ClearObject_Struct {Clear}
-            c.queue(OP_ClearObject, 1u32.to_le_bytes().to_vec());
+            // ClearObject_Struct {Clear, Unknown001[7]}: 8 bytes (object.cpp:452)
+            c.queue(OP_ClearObject, vec![1, 0, 0, 0, 0, 0, 0, 0]);
         }
     }
 

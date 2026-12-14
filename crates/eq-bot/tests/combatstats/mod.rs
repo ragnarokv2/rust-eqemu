@@ -11,7 +11,7 @@
 //! `EQBOT_COMBAT_BOTS` (bots per class and level, default 3). Each test prints its table (the rows of
 //! DIFF_COMBAT.md) and writes it to `$EQBOT_COMBAT_OUT/<area>.md` when that is set.
 
-mod stats;
+pub mod stats;
 
 use super::*;
 use stats::*;

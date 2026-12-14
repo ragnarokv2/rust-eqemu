@@ -31,6 +31,7 @@ use tokio::net::{TcpListener, UdpSocket};
 mod diff_aamelee;
 mod diff_cast;
 mod diff_death;
+mod diff_items;
 mod diff_melee;
 mod diff_spells;
 mod diff_world;
@@ -41,6 +42,8 @@ const NAME: &str = "Eqbotdiff";
 /// Tables created empty in the scratch database (the scenario writes them; no real characters).
 const EMPTY_PREFIX: &[&str] = &[
     "character_",
+    // the recipes a character has made (diff_items): the C++ run writes it before the Rust tables are copied
+    "char_recipe_list",
     "account",
     "inventory",
     "guild",
@@ -711,7 +714,7 @@ async fn run_bot(
 
         if kind != "basic" {
             diff_death::set_db(&db);
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -1246,6 +1249,72 @@ fn diff_death_aa_experience_from_kills() {
     agree_death("dxpaa");
 }
 
+/// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
+#[test]
+fn cpp_and_rust_agree_on_item_moves() {
+    agree("itgen");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_bags() {
+    agree("itbag");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_bank() {
+    agree("itbank");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_coin() {
+    agree("itcoin");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_augments() {
+    agree("augment");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_tradeskill_combines() {
+    agree("tskill");
+}
+
+/// Success and skill-up rates of a combine (`EQBOT_TSRATE=<combines per stack>`, minutes per stack).
+#[test]
+fn cpp_and_rust_agree_on_tradeskill_rates() {
+    if diff_items::rate_combines().is_some() {
+        // EQBOT_TSKINDS=tslow,tsup: only these
+        let only = std::env::var("EQBOT_TSKINDS").unwrap_or_default();
+        for kind in ["tsrate", "tslow", "tsup"] {
+            if only.is_empty() || only.split(',').any(|k| k == kind) {
+                agree(kind);
+            }
+        }
+    }
+}
+
+#[test]
+fn cpp_and_rust_agree_on_auto_combines() {
+    agree("tsauto");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_doors() {
+    agree("doors");
+}
+
+/// The classic door rule: the key must be on the cursor.
+#[test]
+fn cpp_and_rust_agree_on_doors_with_the_key_on_the_cursor() {
+    agree("doorsc");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_object_pickups() {
+    agree("objs");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1719,6 +1788,12 @@ async fn start_rust(
         "shared_tasks",
         "task_activities",
         "tasks",
+        // diff_items: the combines read the recipes and the ones the character has made
+        "tradeskill_recipe",
+        "tradeskill_recipe_entries",
+        "char_recipe_list",
+        // door keys the character opened (Client::KeyRingAdd)
+        "keyring",
         // the NPC stat scaling the zone loads at boot: without it the Rust NPCs have no ATK, Accuracy or Avoidance of
         // their level, which the C++ ones take from the table
         "npc_scale_global_base",
@@ -2289,6 +2364,10 @@ async fn run(
         }
     }
 
+    if diff_items::is_kind(kind) {
+        diff_items::prepare(kind, &mut conn, &short, &spec).await;
+    }
+
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!(
         "eqbot-cpp-{}-{kind}{want_class}",
@@ -2573,6 +2652,14 @@ async fn run(
         if std::env::var("EQBOT_KEEP").is_ok() {
             eprintln!("C++ logs kept in {}", tmp.display());
         } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
+    if diff_items::is_kind(kind) {
+        diff_items::asserts(kind, (&cpp_err, &cpp_steps), (&rust_err, &rust_steps));
+        // EQBOT_ITEMS_LOG keeps the C++ zone's log folder
+        if std::env::var("EQBOT_ITEMS_LOG").is_err() {
             let _ = std::fs::remove_dir_all(&tmp);
         }
         return;
@@ -2905,6 +2992,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
+        k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -3115,6 +3203,7 @@ async fn scenario_steps(
     plan: &AaPlan,
     cap: Capture,
     rust: bool,
+    db: &(mysql_async::Pool, String),
 ) {
     match kind {
         k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k).await.err())),
@@ -3134,6 +3223,10 @@ async fn scenario_steps(
             diff_spells::step(bot, &cap, kind, rust, cfg_b, spec)
                 .await
                 .err(),
+        )),
+        k if diff_items::is_kind(k) => steps.push((
+            "items",
+            diff_items::step(k, bot, &cap, rust, db).await.err(),
         )),
         "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),

@@ -25,6 +25,33 @@ use crate::buffs::Buff;
 use crate::combat::{FormulaRandom, mob_health};
 use crate::spell_data::SpellData;
 
+/// The effect ids with a `case` in `Mob::SpellEffect` (spell_effects.cpp:44-3421, taken from the 1d9cb5c source): any
+/// other effect falls to its `default`, which tells the target "Unknown spell effect N in spell X (id Y)" (:3427).
+const SPELL_EFFECT_CASES: [i32; 430] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+    28, 29, 30, 31, 32, 33, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55,
+    56, 57, 58, 59, 61, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76, 77, 78, 79, 81, 82, 83, 84,
+    85, 86, 87, 88, 89, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108,
+    109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127,
+    128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147,
+    148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166,
+    168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186,
+    187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205,
+    206, 207, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 222, 223, 224, 225, 227,
+    231, 232, 233, 235, 237, 242, 243, 244, 249, 250, 251, 252, 253, 258, 259, 260, 261, 262, 265,
+    266, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 282, 283, 286, 287, 289, 290,
+    291, 292, 293, 294, 296, 297, 298, 299, 300, 301, 302, 303, 305, 306, 309, 310, 311, 312, 313,
+    314, 315, 316, 319, 320, 321, 322, 323, 324, 328, 329, 330, 331, 332, 333, 334, 335, 337, 338,
+    339, 340, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 357, 358, 360, 361, 364, 365, 367,
+    369, 370, 371, 373, 374, 375, 377, 378, 379, 380, 382, 383, 384, 385, 386, 387, 388, 389, 390,
+    391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 406, 407, 408, 409, 410, 411,
+    412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 423, 424, 427, 428, 429, 434, 435, 439, 440,
+    441, 442, 443, 446, 447, 448, 449, 450, 451, 452, 455, 458, 459, 461, 462, 463, 467, 468, 469,
+    470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 489, 490,
+    491, 492, 493, 494, 495, 496, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510,
+    511, 512, 515, 516, 518, 521, 522, 523, 524, 525, 526,
+];
+
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const INTERRUPT_CASTING: i32 = 343;
@@ -1006,6 +1033,19 @@ impl Server {
                     c.message(13, "Part or all of this spell has lost its effectiveness.");
                 }
                 continue;
+            }
+            // an effect that has no case upstream says so to the target (a client; spell_effects.cpp:3427)
+            if !crate::quest_spell_preds::is_blank(entry, i)
+                && !SPELL_EFFECT_CASES.contains(&effect)
+                && let Some(c) = self.entity.clients.get_mut(&target)
+            {
+                c.message(
+                    crate::inventory::chat_color::WHITE,
+                    &format!(
+                        "Unknown spell effect {effect} in spell {} (id {})",
+                        entry.name, entry.id
+                    ),
+                );
             }
             // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
             // the ones a client casts
@@ -5111,5 +5151,35 @@ end"#,
             .filter(|(op, _)| *op == eq_rof2::ops::OP_SpellEffect)
             .count();
         assert_eq!(n, 1);
+    }
+
+    /// An effect with no `case` in `Mob::SpellEffect` (307 here) falls to its `default`, which tells the target
+    /// "Unknown spell effect N in spell X (id Y)" (spell_effects.cpp:3427); found by the `spfx` scenario.
+    #[tokio::test]
+    async fn an_effect_without_a_case_is_announced_to_the_target() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7005);
+        sp.name = "Test Appraisal".into();
+        sp.formula.target_type = 6;
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = 307;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7006;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        let entry = s.spells.get(7005).unwrap().clone();
+        s.spell_finished(caster, caster, &entry).await;
+        let told: String = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect();
+        assert!(
+            told.contains("Unknown spell effect 307 in spell Test Appraisal (id 7005)"),
+            "{told}"
+        );
+        // an effect that has its case says nothing
+        assert!(SPELL_EFFECT_CASES.contains(&0) && !SPELL_EFFECT_CASES.contains(&307));
     }
 }

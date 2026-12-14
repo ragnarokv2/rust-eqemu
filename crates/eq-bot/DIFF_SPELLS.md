@@ -76,7 +76,7 @@ that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`
 |---|---:|---:|---:|
 | `spfx`: one spell per effect id (346 effect ids, 8 batches) | 346 | 310 | 36 |
 | `spst`: 35 pairs of buffs, both orders | 70 | 67 | 3 |
-| resists by type, level gap and resist value | see below | | |
+| resists by type, level gap and resist value (6 types x 5 configs) | 30 | 25 | 5 (chromatic) |
 
 The stacking pairs that agree are the pairs of the same effect (the higher one overwrites, the lower is refused or coexists
 by slot), the pairs of one spell group and unrelated buffs: the slot each buff takes, the `OP_BuffCreate` list after each
@@ -115,4 +115,26 @@ A second run of the same spell can pass; they are listed because they do not pas
 
 ## Resists
 
-RESISTS_PLACEHOLDER
+`resist_rates_by_resist_type_level_gap_and_resist_value` (opt-in, `EQBOT_COMBAT=1`, the method and the tests of `DIFF_COMBAT.md`: two-proportion z test and
+Welch / chi-square on the damage, p < 0.001). A level 60 wizard on a GM account casts one nuke of each resist type at an NPC (`#castspell <id>` every 500 ms, 150 s,
+about 300 casts a config on each stack, 100 million hit points, no spells, `Mode::Cast` of `combatstats`) and the bot counts the casts that did damage (not fully resisted) and
+the damage of those that did (a partial resist scales it). Nukes: magic 1639 Voltaic Draught, fire 1637 Draught of Fire, cold 1641 Draught of Ice, poison 7995 Call for Blood,
+disease 5334 Spear of Muram, chromatic 8006 Chromastrike (prismatic has no player nuke). NPCs: level 50, 60 and 70 with resist 0 (a gap of -10, 0 and +10 levels) and level 60 with
+resist 100 and 200 (all six resists set to it). Three runs of ten bots (`EQBOT_RESIST_ONLY=magic,fire` / `cold,poison` / `disease,chromatic`): with all thirty at once the debug build of the Rust zone
+drops some bots under the packet load (about 7000 packets a second; nine went linkdead and stopped landing at 37 s), which is the harness, not a rate.
+
+| type | configs | landed rate | damage mean and histogram | result |
+|---|---:|---|---|---|
+| magic | 5 | 100 / 93 / 88 / 84 / 69 % on C++, 100 / 89 / 91 / 87 / 65 % on Rust | equal | **pass** every row |
+| fire | 5 | 100 / 93 / 87 / 79 / 63 % on C++, 100 / 92 / 89 / 83 / 67 % | equal | **pass** |
+| cold | 5 | 100 / 92 / 89 / 82 / 67 %, 100 / 96 / 89 / 82 / 68 % | equal | **pass** |
+| poison | 5 | 100 / 94 / 87 / 88 / 61 %, 100 / 93 / 92 / 83 / 62 % | equal | **pass** |
+| disease | 5 | 100 / 96 / 91 / 84 / 64 %, 100 / 91 / 85 / 83 / 69 % | equal | **pass** |
+| chromatic | 5 | 100 / 93 / 85 / 83 / 64 % on C++ | 73 to 74 casts of 300 land on Rust in every config | **DIFFERS** (below) |
+
+The rate falls with the level gap and with the resist value the same way on both stacks (full resists, partial resists and the level 60 falloff included); the five types that pass are
+the formula of `ResistSpell` (`spells.cpp:5282`, `eq_formulas::spells::resist_spell`) as a whole.
+
+**Open: chromatic.** On Rust the chromatic bots land about 74 casts (the first 37 s, every cast) and none after that, in every config including resist 200, while they keep casting and receiving
+packets (9.9 thousand, as many as the bots that land); the C++ bots land throughout. A run of the magic nuke alone, or of ten bots, does not show it; the first four magic bots of the thirty-bot run showed it too, so it is
+not the chromatic formula (`min` of the five resists is the same code as `get_resist` for the others) but something that stops a bot's casts from landing at a fixed time after the fight begins. Not traced.

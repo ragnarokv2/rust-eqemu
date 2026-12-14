@@ -147,6 +147,7 @@ const AI_IGNORE: &[&str] = &[
     "OP_Death",
     "OP_ChannelMessage",
     "OP_DeleteSpawn",
+    "OP_MoveDoor",
     // what a fight does to the bot: stuns of an NPC's bash, the aggro meter, the state flags of who fights
     "OP_Stun",
     "OP_AggroMeterTargetInfo",
@@ -241,6 +242,139 @@ fn cpp_and_rust_agree_on_social_aggro() {
     let mut sc = Scenario::new("ast", 1, assist_script);
     sc.setup = factions();
     sc.npcs = rows(ASSIST_NPCS, 1, 99_990_400);
+    sc.ignore = AI_IGNORE;
+    agree(sc);
+}
+
+// ---- flee ------------------------------------------------------------------------------------------------------
+
+const FLEE_NPCS: &[Def] = &[
+    ("Fleedefault", (30.0, 0.0), 30, FRIEND, 1, ", hp = 1000"),
+    (
+        "Fleepercent",
+        (-30.0, 0.0),
+        30,
+        FRIEND,
+        1,
+        ", hp = 1000, special_abilities = '37,1,50'",
+    ),
+    (
+        "Alwaysflee",
+        (0.0, 30.0),
+        30,
+        FRIEND,
+        1,
+        ", hp = 1000, special_abilities = '36,1'",
+    ),
+    (
+        "Noflee",
+        (0.0, -30.0),
+        30,
+        FRIEND,
+        1,
+        ", hp = 1000, special_abilities = '21,1'",
+    ),
+];
+
+fn flee_script(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
+        let z = c.bots[0].with_model(|m| m.me.z);
+        for (name, off, ..) in FLEE_NPCS {
+            let id = c.npc_id(0, name).ok_or("an NPC did not spawn")?;
+            c.bots[0]
+                .move_to_and_wait(
+                    start.0 + off.0 + 3.0,
+                    start.1 + off.1,
+                    z,
+                    Duration::from_secs(20),
+                )
+                .await
+                .map_err(|e| format!("walk to {name}: {e}"))?;
+            c.bots[0].target_id(id);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            // hate first (#damage adds none the NPC would answer), then the hit points down by the GM command
+            c.bots[0].auto_attack(true);
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            c.bots[0].auto_attack(false);
+            c.bots[0].say("#damage 600");
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            observe(c, &[(name, *off)], start, "at 40% ");
+            c.bots[0].say("#damage 150");
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            observe(c, &[(name, *off)], start, "at 20% ");
+            c.step(&format!("fought {name}")).await;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn cpp_and_rust_agree_on_fleeing() {
+    let mut sc = Scenario::new("fle", 1, flee_script);
+    sc.status = 250;
+    sc.setup = factions();
+    sc.npcs = rows(FLEE_NPCS, 1, 99_990_500);
+    sc.ignore = AI_IGNORE;
+    agree(sc);
+}
+
+// ---- leash and tether ------------------------------------------------------------------------------------------
+
+const LEASH_NPCS: &[Def] = &[
+    ("Leashplain", (0.0, 30.0), 30, HOSTILE, 60, ""),
+    (
+        "Leashed",
+        (0.0, -30.0),
+        30,
+        HOSTILE,
+        60,
+        ", special_abilities = '32,1,100'",
+    ),
+    (
+        "Tethered",
+        (-30.0, 0.0),
+        30,
+        HOSTILE,
+        60,
+        ", special_abilities = '33,1,100'",
+    ),
+];
+
+fn leash_script(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
+        let z = c.bots[0].with_model(|m| m.me.z);
+        // they aggro the bot where it stands; then it walks away, far past the leash
+        tokio::time::sleep(Duration::from_secs(12)).await;
+        c.step("pulled").await;
+        for step in 1..=6 {
+            c.bots[0]
+                .move_to_and_wait(
+                    start.0 + 60.0 * step as f32,
+                    start.1,
+                    z,
+                    Duration::from_secs(20),
+                )
+                .await
+                .map_err(|e| format!("walk away: {e}"))?;
+        }
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        c.step("far away").await;
+        observe(c, &offsets(LEASH_NPCS), start, "far ");
+        // and it stands there long enough for the leashed ones to be home again
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        c.step("later").await;
+        observe(c, &offsets(LEASH_NPCS), start, "later ");
+        Ok(())
+    })
+}
+
+#[test]
+fn cpp_and_rust_agree_on_leash_and_tether() {
+    let mut sc = Scenario::new("lsh", 1, leash_script);
+    sc.setup = factions();
+    sc.npcs = rows(LEASH_NPCS, 1, 99_990_600);
     sc.ignore = AI_IGNORE;
     agree(sc);
 }

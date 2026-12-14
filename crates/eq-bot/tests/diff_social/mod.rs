@@ -519,6 +519,17 @@ async fn stack_run(
                         .map_err(|e| format!("seed {q}: {e}"))?;
                 }
             }
+            if sc.status > 0 {
+                // the Rust world reads the account's status at the login: log in again after it was set
+                drop(bot);
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                bot = Bot::connect(cfg.clone())
+                    .await
+                    .map_err(|e| format!("connect again: {e}"))?;
+                bot.login(&format!("sc{}{i}", sc.tag), "botpass")
+                    .await
+                    .map_err(|e| format!("login again: {e}"))?;
+            }
             bot.enter_world(&spec.name)
                 .await
                 .map_err(|e| format!("enter_world: {e}"))?;

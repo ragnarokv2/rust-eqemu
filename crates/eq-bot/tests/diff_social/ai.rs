@@ -148,6 +148,8 @@ const AI_IGNORE: &[&str] = &[
     "OP_ChannelMessage",
     "OP_DeleteSpawn",
     "OP_MoveDoor",
+    // the GM window a target opens (it reads the hit points of that moment)
+    "OP_OnLevelMessage",
     // what a fight does to the bot: stuns of an NPC's bash, the aggro meter, the state flags of who fights
     "OP_Stun",
     "OP_AggroMeterTargetInfo",
@@ -248,31 +250,40 @@ fn cpp_and_rust_agree_on_social_aggro() {
 
 // ---- flee ------------------------------------------------------------------------------------------------------
 
+// a fleeing NPC must be alone (`Combat:FleeIfNotAlone`, `EntityList::FleeAllyCount` counts NPCs of its faction or
+// race near it): each of these has a race of its own and no faction
 const FLEE_NPCS: &[Def] = &[
-    ("Fleedefault", (30.0, 0.0), 30, FRIEND, 1, ", hp = 1000"),
+    (
+        "Fleedefault",
+        (30.0, 0.0),
+        30,
+        0,
+        1,
+        ", hp = 1000, race = 2",
+    ),
     (
         "Fleepercent",
         (-30.0, 0.0),
         30,
-        FRIEND,
+        0,
         1,
-        ", hp = 1000, special_abilities = '37,1,50'",
+        ", hp = 1000, race = 3, special_abilities = '37,1,50'",
     ),
     (
         "Alwaysflee",
         (0.0, 30.0),
         30,
-        FRIEND,
+        0,
         1,
-        ", hp = 1000, special_abilities = '36,1'",
+        ", hp = 1000, race = 4, special_abilities = '36,1'",
     ),
     (
         "Noflee",
         (0.0, -30.0),
         30,
-        FRIEND,
+        0,
         1,
-        ", hp = 1000, special_abilities = '21,1'",
+        ", hp = 1000, race = 5, special_abilities = '21,1'",
     ),
 ];
 

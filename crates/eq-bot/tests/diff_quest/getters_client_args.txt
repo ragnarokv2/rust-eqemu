@@ -1,0 +1,77 @@
+CanEnterZone|s:a
+CanEnterZone|s:a i:1
+CanHaveSkill|i:0
+CheckIncreaseSkill|i:0 S
+CheckIncreaseSkill|i:0 S i:1
+CheckSpecializeIncrease|i:1
+CountAugmentEquippedByID|i:13945
+CountItemEquippedByID|i:13945
+CountItem|i:13945
+FindMemmedSpellBySlot|i:23
+FindMemmedSpellBySpellID|i:1
+FindSpellBookSlotBySpellID|i:1
+GetAAEXPModifier|i:2
+GetAAEXPModifier|i:2 i:1
+GetAccountBucketExpires|s:a
+GetAccountBucketRemaining|s:a
+GetAccountBucket|s:a
+GetAccountFlag|s:a
+GetAlternateCurrencyValue|i:1
+GetAugmentIDAt|i:23 i:23
+GetBandolierItemID|i:23 i:23
+GetBandolierItemIcon|i:23 i:23
+GetBandolierItemName|i:23 i:23
+GetBandolierName|i:23
+GetBindHeading|i:1
+GetBindX|i:1
+GetBindY|i:1
+GetBindZoneID|i:1
+GetBindZ|i:1
+GetBotCreationLimit|i:1
+GetBotRequiredLevel|i:1
+GetBotSpawnLimit|i:1
+GetBucketExpires|s:a
+GetBucketRemaining|s:a
+GetBucket|s:a
+GetCharacterFactionLevel|i:262
+GetCorpseID|i:1
+GetCorpseItemAt|i:1 i:23
+GetDiscSlotBySpellID|i:1
+GetDisciplineTimer|i:1
+GetEXPForLevel|i:10
+GetEXPModifier|i:2
+GetEXPModifier|i:2 i:1
+GetFactionLevel|i:1 i:99990001 i:1 i:1 i:140 i:262 S
+GetInstrumentMod|i:1
+GetItemCooldown|i:13945
+GetItemIDAt|i:23
+GetLDoNLossesTheme|i:1
+GetLDoNPointsTheme|i:1
+GetLDoNWinsTheme|i:1
+GetLanguageSkill|i:0
+GetLockoutExpeditionUUID|s:a s:a
+GetModCharacterFactionLevel|i:262
+GetMoney|i:0 i:0
+GetNextAvailableDisciplineSlot|i:23
+GetNextAvailableSpellBookSlot|i:1
+GetPotionBeltItemID|i:23
+GetPotionBeltItemIcon|i:23
+GetPotionBeltItemName|i:23
+GetRawSkill|i:0
+GetRecipeMadeCount|i:1
+GetSkillTrainLevel|i:0
+GetSpellIDByBookSlot|i:23
+HasAugmentEquippedByID|i:13945
+HasDisciplineLearned|i:1
+HasExpeditionLockout|s:a s:a
+HasItemEquippedByID|i:13945
+HasItemOnCorpse|i:13945
+HasPEQZoneFlag|i:2
+HasRecipeLearned|i:1
+HasSkill|i:0
+HasSpellScribed|i:1
+HasZoneFlag|i:2
+IsTaskActive|i:1
+IsTaskActivityActive|i:1 i:1
+IsTaskCompleted|i:1
+MaxSkill|i:0

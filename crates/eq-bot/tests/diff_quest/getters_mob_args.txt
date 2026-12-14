@@ -1,0 +1,86 @@
+CalculateDistance|S
+CalculateDistance|f:1 f:1 f:1
+CalculateHeadingToTarget|f:1 f:1
+CanBuffStack|i:1 i:10
+CanBuffStack|i:1 i:10 b:false
+CanClassEquipItem|i:13945
+CanRaceEquipItem|i:13945
+CheckAggroAmount|i:1
+CheckAggroAmount|i:1 b:false
+CheckAggro|S
+CheckHealAggroAmount|i:1
+CheckHealAggroAmount|i:1 i:1
+CheckLoSToLoc|f:1 f:1 f:1
+CheckLoSToLoc|f:1 f:1 f:1 f:1
+CheckLoS|S
+CheckNumHitsRemaining|i:0 i:23 i:1
+FindBuffBySlot|i:23
+FindBuff|i:1
+FindBuff|i:1 i:1
+FindGroundZ|f:1 f:1
+FindGroundZ|f:1 f:1 f:1
+FindType|i:0
+FindType|i:0 b:false
+FindType|i:0 b:false i:1
+GetAAByAAID|i:1
+GetAA|i:1
+GetActDoTDamage|i:1 i:1 S
+GetActDoTDamage|i:1 i:1 S b:false
+GetActReflectedSpellDamage|i:1 i:1 i:1
+GetActSpellCasttime|i:1 i:1
+GetActSpellCost|i:1 i:1
+GetActSpellDamage|i:1 i:1
+GetActSpellDamage|i:1 i:1 S
+GetActSpellDuration|i:1 i:1
+GetActSpellHealing|i:1 i:1
+GetActSpellHealing|i:1 i:1 S
+GetActSpellHealing|i:1 i:1 S b:false
+GetActSpellRange|i:1 f:1
+GetBucketExpires|s:a
+GetBucketRemaining|s:a
+GetBucket|s:a
+GetBuffSlotFromType|i:23
+GetCasterLevel|i:1
+GetCloseMobList|f:1
+GetCloseMobList|f:1 b:false
+GetConsiderColor|S
+GetConsiderColor|i:10
+GetDamageAmount|S
+GetDefaultRaceSize|i:1
+GetDefaultRaceSize|i:1 i:1
+GetEntityVariable|s:a
+GetFcDamageAmtIncoming|S i:1
+GetHateAmount|S
+GetHateAmount|S b:false
+GetHateClosestBot|b:false
+GetHateClosestClient|b:false
+GetHateClosestNPC|b:false
+GetHateClosest|b:false
+GetHateDamageTop|S
+GetHateListBots|i:1
+GetHateListByDistance|i:1
+GetHateListClients|i:1
+GetHateListNPCs|i:1
+GetHerosForgeModel|i:23
+GetItemStat|i:13945 s:a
+GetLevelCon|i:1
+GetLevelCon|i:1 i:1
+GetMeleeDamageMod_SE|i:0
+GetMeleeMinDamageMod_SE|i:0
+GetModSkillDmgTaken|i:0
+GetModVulnerability|i:1
+GetResist|i:0
+GetReverseFactionCon|S
+GetSkillDmgAmt|i:0
+GetSkillDmgTaken|i:0
+GetSkill|i:0
+GetSpecialAbilityParam|i:1 i:1
+GetSpecialAbility|i:1
+GetSpecializeSkillValue|i:1
+HasSpellEffect|i:1
+IsAttackAllowed|S
+IsAttackAllowed|S b:false
+IsBeneficialAllowed|S
+IsEliteMaterialItem|i:23
+IsImmuneToSpell|i:1 S
+IsInvisible|S

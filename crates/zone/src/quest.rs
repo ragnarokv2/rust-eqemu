@@ -91,6 +91,39 @@ struct VarOverlay {
 }
 
 impl Action {
+    /// The zone does this one while the script runs (`ThreadHost::push`): chat, the variable writes and the mob
+    /// operations that are not async (`quest_api::mob_op_is_sync`).
+    fn runs_now(&self) -> bool {
+        match self {
+            Action::Say(..)
+            | Action::Shout(..)
+            | Action::Emote(..)
+            | Action::Message(..)
+            | Action::Var(_) => true,
+            Action::Do(HostAction::MobOp { op, .. }) => crate::quest_api::mob_op_is_sync(op),
+            // (`Server::quest_now_ok` looks at the mob: an NPC with a hit point event armed, or a client's level, waits)
+            Action::Do(
+                HostAction::SetHp { .. }
+                | HostAction::SetLevel { .. }
+                | HostAction::Teleport { .. },
+            ) => true,
+            _ => false,
+        }
+    }
+
+    /// The entities whose state this action changes: the script reads them again after it ran.
+    fn touched(&self) -> Vec<u32> {
+        match self {
+            Action::Do(
+                HostAction::MobOp { id, .. }
+                | HostAction::SetHp { id, .. }
+                | HostAction::SetLevel { id, .. }
+                | HostAction::Teleport { id, .. },
+            ) => vec![*id],
+            _ => vec![],
+        }
+    }
+
     /// A queued action that works on this client (it must not outlive the client's entity id).
     pub fn names_client(&self, id: u32) -> bool {
         match self {
@@ -430,6 +463,26 @@ struct ThreadHost {
 }
 
 impl ThreadHost {
+    /// What a script asks for. The C++ acts inside the call, so a script that reads right after a write sees it
+    /// and what the player receives comes in the script's order: an action the zone can do synchronously
+    /// (`Action::runs_now`) is done now, on the zone thread (`ask`), and the entities it touched are read again.
+    /// Once something is queued (an action that needs the database) everything after it queues too, so the
+    /// order of the script holds; with no server to ask (the engine run alone) everything queues.
+    fn push(&self, a: Action) {
+        if self.actions.borrow().is_empty() && a.runs_now() {
+            let touched = a.touched();
+            let now = a.clone();
+            if let Some(Some(fresh)) = self.ask(move |s| s.quest_apply_now(now, &touched)) {
+                let mut cur = self.cur.borrow_mut();
+                for (id, e) in fresh {
+                    cur.insert(id, Rc::new(e));
+                }
+                return;
+            }
+        }
+        self.actions.borrow_mut().push(a);
+    }
+
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
         self.ent(id).map_or(default, |e| f(&e))
     }
@@ -893,22 +946,16 @@ impl QuestHost for ThreadHost {
         self.get(id, |e| e.level, 0)
     }
     fn mob_say(&self, id: u32, msg: &str, _language: Option<u8>) {
-        self.actions.borrow_mut().push(Action::Say(id, msg.into()));
+        self.push(Action::Say(id, msg.into()));
     }
     fn mob_shout(&self, id: u32, msg: &str, _language: Option<u8>) {
-        self.actions
-            .borrow_mut()
-            .push(Action::Shout(id, msg.into()));
+        self.push(Action::Shout(id, msg.into()));
     }
     fn mob_emote(&self, id: u32, msg: &str) {
-        self.actions
-            .borrow_mut()
-            .push(Action::Emote(id, msg.into()));
+        self.push(Action::Emote(id, msg.into()));
     }
     fn mob_message(&self, id: u32, msg_type: u32, msg: &str) {
-        self.actions
-            .borrow_mut()
-            .push(Action::Message(id, msg_type, msg.into()));
+        self.push(Action::Message(id, msg_type, msg.into()));
     }
     fn client_add_exp(&self, id: u32, exp: u32) {
         self.actions.borrow_mut().push(Action::AddExp(id, exp));
@@ -937,7 +984,7 @@ impl QuestHost for ThreadHost {
         v
     }
     fn act(&self, action: HostAction) {
-        self.actions.borrow_mut().push(Action::Do(action));
+        self.push(Action::Do(action));
     }
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
@@ -1169,7 +1216,7 @@ impl QuestHost for ThreadHost {
             .borrow_mut()
             .entity
             .insert((id, name.to_string()), Some(value.to_string()));
-        self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
+        self.push(Action::Var(VarWrite::Entity(
             id,
             name.to_string(),
             Some(value.to_string()),
@@ -1182,11 +1229,7 @@ impl QuestHost for ThreadHost {
                 .borrow_mut()
                 .entity
                 .insert((id, name.to_string()), None);
-            self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
-                id,
-                name.to_string(),
-                None,
-            )));
+            self.push(Action::Var(VarWrite::Entity(id, name.to_string(), None)));
         }
         existed
     }
@@ -1228,9 +1271,7 @@ impl QuestHost for ThreadHost {
         o.entity.retain(|(m, _), _| *m != id16);
         o.entity_cleared.insert(id16);
         drop(o);
-        self.actions
-            .borrow_mut()
-            .push(Action::Var(VarWrite::EntityClear(id16)));
+        self.push(Action::Var(VarWrite::EntityClear(id16)));
         had
     }
     fn zone_var(&self, name: &str) -> Option<String> {
@@ -1252,7 +1293,7 @@ impl QuestHost for ThreadHost {
             .borrow_mut()
             .zone
             .insert(name.to_string(), Some(value.to_string()));
-        self.actions.borrow_mut().push(Action::Var(VarWrite::Zone(
+        self.push(Action::Var(VarWrite::Zone(
             name.to_string(),
             Some(value.to_string()),
         )));
@@ -1263,9 +1304,7 @@ impl QuestHost for ThreadHost {
             .borrow_mut()
             .zone
             .insert(name.to_string(), None);
-        self.actions
-            .borrow_mut()
-            .push(Action::Var(VarWrite::Zone(name.to_string(), None)));
+        self.push(Action::Var(VarWrite::Zone(name.to_string(), None)));
         existed
     }
     fn clear_zone_vars(&self) -> bool {
@@ -1274,9 +1313,7 @@ impl QuestHost for ThreadHost {
         o.zone.clear();
         o.zone_cleared = true;
         drop(o);
-        self.actions
-            .borrow_mut()
-            .push(Action::Var(VarWrite::ZoneClear));
+        self.push(Action::Var(VarWrite::ZoneClear));
         had
     }
     fn zone_var_names(&self) -> Vec<String> {

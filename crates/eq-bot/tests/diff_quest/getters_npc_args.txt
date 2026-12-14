@@ -1,0 +1,13 @@
+CheckNPCFactionAlly|i:262
+CountItem|i:13945
+GetBucketExpires|s:a
+GetBucketRemaining|s:a
+GetBucket|s:a
+GetFirstLootSlotByItemID|i:13945
+GetLootItemIDBySlot|i:23
+GetMaxDamage|i:10
+GetNPCHate|S
+GetNPCStat|s:a
+HasAISpellEffect|i:1
+HasItem|i:13945
+IsOnHatelist|S

@@ -422,7 +422,9 @@ async fn play_inner(
         )
         .await
     };
-    let _ = std::fs::remove_dir_all(&tmp);
+    if std::env::var("EQBOT_SOCIAL_KEEP").is_err() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     // ---- Rust
     let rust_run = if only == "cpp" {

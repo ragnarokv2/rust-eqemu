@@ -7,11 +7,12 @@ use super::*;
 pub const QUESTS: &[(&str, &str)] = &[(
     "Taskgiver.lua",
     r#"function event_say(e)
-  if e.message:findi("quests") then
+  local m = e.message:lower()
+  if m:find("quests", 1, true) then
     eq.task_selector({99990101, 99990102})
-  elseif e.message:findi("shared") then
+  elseif m:find("shared", 1, true) then
     eq.task_selector({99990103})
-  elseif e.message:findi("assign") then
+  elseif m:find("assign", 1, true) then
     e.other:AssignTask(99990101)
   end
 end
@@ -51,12 +52,7 @@ fn setup() -> Vec<String> {
         act(99_990_101, 1, 1, 5, "0, 0, 0, 0, 0, 0"),
         task(99_990_102, 0, "Social task", (0, 0)),
         act(99_990_102, 0, 0, 4, "0, 0, 0, 0, 0, 0"),
-        task(
-            99_990_103,
-            1,
-            "Social shared task",
-            ", min_players = 1, max_players = 6",
-        ),
+        task(99_990_103, 1, "Social shared task", (1, 6)),
         act(99_990_103, 0, 0, 4, "0, 0, 0, 0, 0, 0"),
     ]
 }

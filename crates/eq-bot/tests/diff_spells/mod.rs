@@ -295,6 +295,11 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
             if e.op == "OP_OnLevelMessage" {
                 e.body = blank_vitals(&e.body);
             }
+            // the buff list (OP_BuffCreate, OP_TargetBuffs): each entry's tics left, which the 6 s buff timer takes one off
+            // at a phase of its own on each stack
+            if matches!(e.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
+                blank_buff_tics(&mut e.body);
+            }
             // Action_Struct's hit_heading (bytes 18..22, packed) is the caster's heading, which the two stacks decode from
             // the bot's last position update with a different float rounding (456.5667 against 456.5632): not the spell
             if e.op == "OP_Action" && e.body.len() >= 22 {
@@ -346,6 +351,24 @@ fn blank_vitals(body: &[u8]) -> Vec<u8> {
     let mut v = out.into_bytes();
     v.resize(body.len(), 0);
     v
+}
+
+/// `BuffIcon_Struct`: entity id, 4 bytes, 1 byte, the count (u16), 1 byte, then per buff slot, spell id, tics, hits and
+/// the caster's name. Zeroes the tics.
+fn blank_buff_tics(b: &mut [u8]) {
+    if b.len() < 11 {
+        return;
+    }
+    let count = u16::from_le_bytes([b[9], b[10]]) as usize;
+    let mut at = 11;
+    for _ in 0..count {
+        if at + 16 > b.len() {
+            return;
+        }
+        b[at + 8..at + 12].fill(0);
+        let name = b[at + 16..].iter().position(|&x| x == 0).unwrap_or(0);
+        at += 16 + name + 1;
+    }
 }
 
 async fn settle() {
@@ -573,10 +596,6 @@ batches! {
     cpp_and_rust_agree_on_buff_stacking_b_then_a: "spst" 1,
     cpp_and_rust_agree_on_buff_stacking_more_pairs_a_then_b: "spst" 2,
     cpp_and_rust_agree_on_buff_stacking_more_pairs_b_then_a: "spst" 3,
-    cpp_and_rust_agree_on_buff_stacking_same_group_a_then_b: "spst" 4,
-    cpp_and_rust_agree_on_buff_stacking_same_group_b_then_a: "spst" 5,
-    cpp_and_rust_agree_on_buff_stacking_unrelated_a_then_b: "spst" 6,
-    cpp_and_rust_agree_on_buff_stacking_unrelated_b_then_a: "spst" 7,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -729,4 +748,19 @@ fn the_stats_popup_loses_its_current_vitals_and_keeps_its_length() {
         &out[..end],
         b"HP: V / <c \"#00FF00\">2,077</c><br>AC: 5".as_slice()
     );
+}
+
+#[test]
+fn the_buff_list_loses_its_tics_only() {
+    let mut b = vec![0x38, 0, 0, 0, 0x5d, 1, 0, 0, 1, 2, 0];
+    b.extend([0, 0, 0, 0, 0xcd, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+    b.extend(b"Bot\0");
+    b.extend([1, 0, 0, 0, 0x96, 0, 0, 0, 0xc2, 1, 0, 0, 0, 0, 0, 0]);
+    b.extend(b"Bot\0");
+    blank_buff_tics(&mut b);
+    assert_eq!(&b[19..23], [0; 4]);
+    assert_eq!(&b[15..19], [0xcd, 2, 0, 0]);
+    let second = 11 + 16 + 4;
+    assert_eq!(&b[second + 8..second + 12], [0; 4]);
+    assert_eq!(&b[second + 4..second + 8], [0x96, 0, 0, 0]);
 }

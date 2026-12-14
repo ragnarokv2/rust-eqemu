@@ -52,6 +52,29 @@ impl Server {
             .or_else(|| self.entity.npcs.get(&id).and_then(|n| n.combat.target))
     }
 
+    /// `Mob::SetFaceAppearance` with the look the mob has and a new Drakkin heritage: OP_SetFace to every client
+    /// (the sender too). shortcut: the heritage is sent, not kept on the mob (`Mob::drakkin_heritage`), so a later
+    /// illusion packet shows the old one.
+    fn set_face_appearance(&mut self, id: u16, heritage: u32) {
+        let Some(cur) = self.illusion_cur(id) else {
+            return;
+        };
+        let mut b = vec![0u8; 24];
+        b[0] = cur.hair_color;
+        b[1] = cur.beard_color;
+        b[2] = cur.eye1;
+        b[3] = cur.eye2;
+        b[4] = cur.hair;
+        b[5] = cur.beard;
+        b[6] = cur.face;
+        b[8..12].copy_from_slice(&heritage.to_le_bytes());
+        b[12..16].copy_from_slice(&cur.tattoo.to_le_bytes());
+        b[16..20].copy_from_slice(&cur.details.to_le_bytes());
+        b[20..24].copy_from_slice(&u32::from(id).to_le_bytes());
+        self.entity
+            .queue_clients(None, false, eq_rof2::ops::OP_SetFace, &b);
+    }
+
     fn wear_changes(&mut self, id: u16) {
         for slot in 0..=LAST_TINTABLE_TEXTURE {
             self.send_wear_change(id, slot);
@@ -157,8 +180,14 @@ impl Server {
                 .map(|n| n.gender)
                 .or_else(|| self.entity.clients.get(&target).map(|c| c.gender))
                 .unwrap_or(0);
-            let (a, race_size) = racial_illusion(base, limit, max, current_gender);
+            let (mut a, race_size) = racial_illusion(base, limit, max, current_gender);
+            // a Drakkin takes its heritage with a second packet, OP_SetFace (`SetFaceAppearance`, spell_effects.cpp:10532):
+            // the illusion packet itself keeps the heritage the mob has
+            let heritage = std::mem::replace(&mut a.drakkin_heritage, u32::MAX);
             self.send_illusion(target, &a);
+            if base == RACE_DRAKKIN {
+                self.set_face_appearance(target, heritage);
+            }
             self.send_appearance(target, AT_SIZE, race_size as u32, true);
         }
         self.wear_changes(target);
@@ -273,6 +302,28 @@ mod tests {
     use crate::client::{Client, ClientState};
     use crate::death::Corpse;
     use crate::player_corpse::PlayerCorpseData;
+
+    /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's
+    /// (spell_effects.cpp:10532-10548; found by the `spst` scenario with Illusion: Drakkin of Draton`ra).
+    #[test]
+    fn a_drakkin_illusion_sets_the_heritage_with_a_face_packet() {
+        let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.apply_spell_effect_illusion(10605, c, c, -1, (522, 1, 0));
+        let out = &s.entity.clients[&c].outbox;
+        let ill = out
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_Illusion)
+            .expect("an illusion");
+        // Illusion_Struct.drakkin_heritage (244): the mob's own, not the spell's
+        assert_eq!(&ill.1[244..248], [0, 0, 0, 0]);
+        let face = out
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_SetFace)
+            .expect("a face change");
+        assert_eq!(&face.1[8..12], [1, 0, 0, 0]);
+        assert_eq!(&face.1[20..24], u32::from(c).to_le_bytes());
+    }
 
     /// `EntityList::SendIllusionWearChange`: a client that zones in gets the slot looks of an NPC under an
     /// illusion buff (one wear change per tintable slot), and none of an NPC without one.

@@ -30,6 +30,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
 mod diff_death;
+mod diff_spells;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -1475,6 +1476,9 @@ async fn start_rust(
     // combat statistics' kind is "combat" for the same reason)
     let tag = if kind == "aamelee" {
         format!("am{want_class}")
+    } else if matches!(kind, "spfx" | "spst") {
+        // the longest copied table name leaves 5 characters for a 5 digit process id and the tag
+        format!("{}{want_class}", if kind == "spfx" { "sx" } else { "ss" })
     } else {
         format!("{kind}{want_class}")
     };
@@ -1605,7 +1609,7 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
-    if kind == "aamelee" {
+    if matches!(kind, "aamelee" | "spfx" | "spst") {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
         let all: Vec<String> = conn
@@ -1709,13 +1713,15 @@ async fn start_rust(
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
+            "npc_types" if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") => {
+                Some("1=1".into())
+            }
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
-                if matches!(kind, "spells" | "aacast" | "aamelee")
+                if matches!(kind, "spells" | "aacast" | "aamelee" | "spfx" | "spst")
                     || kind.starts_with("combat")
                     || diff_death::owns(kind) =>
             {
@@ -1890,7 +1896,7 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if matches!(kind, "aacast" | "aamelee") {
+        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") {
             want_class
         } else {
             0
@@ -1905,6 +1911,9 @@ async fn run(
     let mut class = want_class;
     if kind == "aamelee" {
         diff_aamelee::load_rows(&mut conn, class).await;
+    }
+    if matches!(kind, "spfx" | "spst") {
+        diff_spells::load_rows(&mut conn, kind).await;
     }
     if kind == "spells" {
         'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
@@ -2033,7 +2042,7 @@ async fn run(
     }
     if matches!(
         kind,
-        "quest" | "spells" | "kill" | "death" | "aacast" | "aamelee"
+        "quest" | "spells" | "kill" | "death" | "aacast" | "aamelee" | "spfx" | "spst"
     ) {
         let name = match kind {
             "quest" => "Questgiver",
@@ -2052,6 +2061,11 @@ async fn run(
             conn.query_drop("UPDATE npc_types SET special_abilities = '28,1' WHERE id = 99990001")
                 .await
                 .unwrap();
+        }
+        if matches!(kind, "spfx" | "spst") {
+            for q in diff_spells::dummy_sql(&short) {
+                conn.query_drop(q).await.unwrap();
+            }
         }
         if kind == "aacast" {
             // a dummy that does not fight back (its swings would interrupt a long cast at random) and lasts
@@ -2302,6 +2316,11 @@ async fn run(
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if matches!(kind, "spfx" | "spst") {
+        diff_spells::asserts(kind, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
         let _ = std::fs::remove_dir_all(&tmp);
@@ -2632,6 +2651,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
+        "spfx" | "spst" => diff_spells::seed_sql(p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2838,6 +2858,12 @@ async fn scenario_steps(
         k if diff_death::owns(k) => steps.push((
             diff_death::name(k),
             diff_death::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
+        "spfx" | "spst" => steps.push((
+            "spells",
+            diff_spells::step(bot, &cap, kind, rust, cfg_b, spec)
                 .await
                 .err(),
         )),

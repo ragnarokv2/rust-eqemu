@@ -67,6 +67,8 @@ pub struct Npc {
     /// `aggroradius` and `assistradius`: 0 (the default) is the zone's 70 (a type with 0 or less gets 70, zonedb.cpp:1783),
     /// which for NPCs 7 units apart puts a neighbour's bot on the hate list
     pub aggro_radius: u32,
+    /// the six resists (`MR` ... `Corrup`, and physical): 0 is the default
+    pub resist: u32,
 }
 
 /// What the bot does with its NPC.
@@ -80,6 +82,9 @@ pub enum Mode {
     Script(&'static [(u64, bool)]),
     /// kill the NPC as it respawns and look into its corpse each time, up to this many kills (or the fight's seconds)
     Kills(u32),
+    /// a GM account: the bot says this command every so many milliseconds for the whole fight (`#castspell <id>`, which
+    /// the zone casts on the bot's target at once), and notes each in `CharRun::marks`
+    Cast(&'static str, u64),
 }
 
 #[derive(Clone, Debug)]
@@ -203,7 +208,7 @@ async fn make_arena(
                  AC = {ac}, mindmg = {mn}, maxdmg = {mx}, attack_delay = {dl}, attack_count = -1, npcspecialattks = '', \
                  special_abilities = '{sp}', runspeed = {rs}, walkspeed = 0, aggroradius = {ar}, assistradius = {ar}, npc_aggro = 0, always_aggro = 0, \
                  loottable_id = {lt}, merchant_id = 0, npc_faction_id = {fa}, npc_spells_id = {sps}, npc_spells_effects_id = 0, \
-                 MR = 0, CR = 0, DR = 0, FR = 0, PR = 0, Corrup = 0, PhR = 0, ATK = 0, Accuracy = 0, Avoidance = 0, slow_mitigation = 0, \
+                 MR = {res}, CR = {res}, DR = {res}, FR = {res}, PR = {res}, Corrup = {res}, PhR = {res}, ATK = 0, Accuracy = 0, Avoidance = 0, slow_mitigation = 0, \
                  STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
                  exp_mod = 100, scalerate = 100, spellscale = 100, healscale = 100, heroic_strikethrough = 0, adventure_template_id = 0, trap_template = 0, emoteid = 0",
                 l = f.npc.level,
@@ -220,6 +225,7 @@ async fn make_arena(
                 sps = f.npc.spells,
                 rs = f.npc.runspeed,
                 ar = f.npc.aggro_radius,
+                res = f.npc.resist,
             ),
             format!("INSERT INTO npc_types SELECT * FROM {t}"),
             format!("CREATE TEMPORARY TABLE t_g{i} SELECT * FROM t_sgtpl"),
@@ -267,6 +273,11 @@ fn char_sql(p: &str, name: &str, f: &Fighter, zone: (u32, f32, f32, f32, f32)) -
              JOIN {p}skill_caps sc ON sc.class_id = cd.class AND sc.level = cd.level WHERE cd.name = '{name}'"
         ),
     ];
+    if matches!(f.mode, Mode::Cast(..)) {
+        v.push(format!(
+            "UPDATE {p}account SET status = 250 WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{name}')"
+        ));
+    }
     if matches!(f.mode, Mode::Kills(_)) {
         v.push(format!(
             "UPDATE {p}character_data SET exp = {} WHERE name = '{name}'",
@@ -406,6 +417,13 @@ async fn one_bot(
                     bot.auto_attack(*on);
                 }
                 tokio::time::sleep_until(at(f.secs).into()).await;
+            }
+            Mode::Cast(cmd, every) => {
+                while Instant::now() < at(f.secs) {
+                    bot.say(cmd);
+                    run.marks.push(Instant::now());
+                    tokio::time::sleep(Duration::from_millis(every)).await;
+                }
             }
             Mode::Kills(max) => {
                 // Deaths and respawns are read from the packets: the bot's model keeps a dead NPC's entry (the Rust

@@ -140,7 +140,7 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
     }
 }
 
-fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
+pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
     t.iter()
         // the Dummy's own swings (0 damage, but a swing is a packet) when a taunt has it fight: a roll, not an AA effect
         .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
@@ -177,7 +177,7 @@ const SECOND_OPS: &[&str] = &[
 ];
 
 /// Packets that are no part of what an AA does (timing: movement; or the bot's own movement packets).
-const NOISE: &[&str] = &[
+pub(super) const NOISE: &[&str] = &[
     "OP_ClientUpdate",
     "OP_SpawnAppearance",
     "OP_TimeOfDay",
@@ -293,7 +293,7 @@ const COUNT_ONLY: &[&str] = &[
 ];
 
 /// Compare two windows: the ops that differ, one line each (empty = agree).
-fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+pub(super) fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     let (mut ta, mut tb) = (a.to_vec(), b.to_vec());
     for t in [&mut ta, &mut tb] {
         for e in t.iter_mut() {
@@ -363,7 +363,7 @@ fn detail(
 }
 
 /// A one-line sketch of what the C++ window holds, for the report.
-fn sketch(t: &[diff::Entry]) -> String {
+pub(super) fn sketch(t: &[diff::Entry]) -> String {
     let mut c: BTreeMap<&str, usize> = BTreeMap::new();
     for e in t {
         *c.entry(e.op.as_str()).or_default() += 1;

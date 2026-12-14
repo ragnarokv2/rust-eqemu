@@ -587,7 +587,24 @@ impl Server {
             mob.aabonuses.more.effective_casting_level = 0;
             mob.spellbonuses.more.effective_casting_level = 0;
         }
-        let Some(center) = self.spell_aim(caster, target, entry) else {
+        // DetermineSpellTargets tells the caster why it has no target (spells.cpp:1936-2262)
+        let aimed = self.spell_aim(caster, target, entry);
+        let refusal = match aimed {
+            Some(a) => self.aim_refusal(caster, a, entry),
+            None if entry.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
+                && self.pet_owner_of(target).is_some() =>
+            {
+                Some(NO_CAST_ON_PET)
+            }
+            None => self
+                .body_target_refusal(caster, target, entry)
+                .or(Some(self.no_target_string(target, entry))),
+        };
+        if let Some(m) = refusal {
+            self.tell_cast_refused(caster, m);
+            return;
+        }
+        let Some(center) = aimed else {
             return;
         };
         if entry.formula.detrimental && caster != target {
@@ -619,6 +636,32 @@ impl Server {
             return;
         }
         let targets = self.spell_target_list(caster, center, entry);
+        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
+        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
+        if targets.is_empty()
+            && center != caster
+            && !entry.formula.detrimental
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.pp.gm == 0)
+            && self.entity.mob_ref(center).is_some()
+            && self.pcnpc_refusal(center, entry).is_none()
+        {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, center, &mob, entry, imod);
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                // Chat::SpellFailure, SPELL_NO_HOLD
+                c.message_string(289, 263);
+            }
+            // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
+            if entry.formula.buff_duration != 0 {
+                return;
+            }
+        }
         self.note_distance_mods(caster, center, entry, &targets);
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
         // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a
@@ -636,6 +679,9 @@ impl Server {
                 .await;
         }
         crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
+        // SpellFinished ends with the nimbus of the spell (spells.cpp:2745), whoever called it (a cast does the same in
+        // `finish_client_spell`)
+        self.send_spell_nimbus(caster, entry.id);
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -1440,6 +1486,9 @@ impl Server {
                 self.no_target_string(requested, spell)
             },
         )?;
+        if let Some(m) = self.aim_refusal(caster, aim, spell) {
+            return Err(m);
+        }
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (Some(c), Some(p)) = (
@@ -1522,6 +1571,7 @@ impl Server {
         for id in ids {
             // a cast that ended earlier in this pass may have taken the client out of the list: it left
             // the zone, or it died and its corpse keeps the id (the client has a new one)
+            self.sync_stun_state(id);
             let Some(c) = self.entity.clients.get_mut(&id) else {
                 continue;
             };

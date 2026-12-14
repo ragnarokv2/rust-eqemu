@@ -554,6 +554,10 @@ impl Server {
             return;
         }
         let engaged = !n.combat.hate.is_empty();
+        self.sync_stun_state(id);
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
         if engaged && !n.ai.engaged {
             self.ai_event_engaged(id);
         } else if !engaged && n.ai.engaged {

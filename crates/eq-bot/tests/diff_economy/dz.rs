@@ -134,6 +134,9 @@ pub async fn step(
     spec: &CharSpec,
 ) -> Result<Vec<Window>, (Vec<Window>, String)> {
     let mut w = vec![];
+    // the Rust copy of `instance_list` is made after the C++ run, with what that run left (the instance of its
+    // expedition, shortened by world when it emptied): the Rust stack starts from the table as the C++ stack did
+    rows("DELETE FROM {p}instance_list WHERE id > 100").await;
     let (mut b, name_b, cap_b) = match second_character(cfg_b, spec, &[]).await {
         Ok(x) => x,
         Err(e) => return Err((w, e)),

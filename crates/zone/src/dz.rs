@@ -74,6 +74,14 @@ fn text(c: &mut crate::client::Client, color: u32, id: u32, args: &[&str]) {
     c.message_string_args(color, id, &a);
 }
 
+/// `FormatName` (common/strings.cpp): lower case with a capital first letter, as world names a character.
+fn dz_format_name(name: &str) -> String {
+    let mut c = name.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase())
+        .unwrap_or_default()
+}
+
 /// `DynamicZone::ChooseNewLeader`: the first member other than the leader that is online or in the dynamic
 /// zone (`DynamicZoneMember::IsOnline`), else the first other member
 fn dz_next_leader(dz: &Dz) -> Option<u32> {
@@ -1437,10 +1445,14 @@ impl Server {
         }
         let fail = |s: &mut Self, msg: Option<u32>| {
             if let Some(c) = s.entity.clients.get_mut(&id) {
-                if let Some(m) = msg {
-                    text(c, RED, m, &[add_name]);
+                match msg {
+                    // DZADD_NOT_ALLOWING takes no argument (dynamic_zone.cpp:447): a plain string message
+                    Some(3585) => c.message_string(RED, 3585),
+                    Some(m) => text(c, RED, m, &[add_name]),
+                    None => {}
                 }
-                text(c, RED, 3511, &[add_name]);
+                // DZADD_INVITE_FAIL names the character as `FormatName` does
+                text(c, RED, 3511, &[&dz_format_name(add_name)]);
             }
         };
         if dz.locked {
@@ -1734,11 +1746,27 @@ impl Server {
             .member_by_name(&name)
             .filter(|m| self.dz_client_by_char(m.id).is_some())
             .map(|m| m.id);
+        // the answer world gives (dynamic_zone.cpp:704): DZ_LEADER_NAME to the old leader on success, else DZ_NOT_MEMBER for
+        // a character that is online and DZ_LEADER_OFFLINE for one that is not
+        let online = self.entity.by_name(name.as_bytes()).is_some();
         match new {
-            Some(n) => self.dz_set_leader(dz.id, n).await,
+            Some(n) => {
+                self.dz_set_leader(dz.id, n).await;
+                let shown = dz
+                    .member_by_name(&name)
+                    .map_or(name.clone(), |m| m.name.clone());
+                if let Some(c) = self.cl(id) {
+                    text(c, YELLOW, str_id::DZ_LEADER_NAME, &[&shown]);
+                }
+            }
             None => {
                 if let Some(c) = self.cl(id) {
-                    text(c, RED, str_id::DZ_LEADER_OFFLINE, &[&name]);
+                    let which = if online {
+                        str_id::DZ_NOT_MEMBER
+                    } else {
+                        str_id::DZ_LEADER_OFFLINE
+                    };
+                    text(c, RED, which, &[&name]);
                 }
             }
         }
@@ -2113,6 +2141,12 @@ mod tests {
     /// DynamicZoneBase::SyncCharacterLockouts: a member entering the expedition's instance gets
     /// the expedition's event lockouts it lacks, and a shorter one from elsewhere is lengthened.
     /// Before, the character kept only the lockouts it had earned itself.
+    #[test]
+    fn a_name_is_formatted_with_a_capital_and_lower_case() {
+        assert_eq!(super::dz_format_name("nObodyHERE"), "Nobodyhere");
+        assert_eq!(super::dz_format_name(""), "");
+    }
+
     #[test]
     fn sync_adds_missing_event_lockouts_and_lengthens_shorter_ones() {
         let lock = |event: &str, expire_time, uuid: &str| DzLockout {
@@ -2530,6 +2564,27 @@ mod tests {
         upd.extend(90u32.to_le_bytes());
         s.world_handle_dz_message(OP_DZ_DURATION_UPDATE, &upd).await;
         assert_eq!(s.dzs[&10].duration, 90);
+    }
+
+    /// A locked expedition refuses an invite with DZADD_NOT_ALLOWING (a message without an argument) and then
+    /// DZADD_INVITE_FAIL naming the player the way `FormatName` does (dynamic_zone.cpp:441-478).
+    #[tokio::test]
+    async fn an_invite_to_a_locked_expedition_is_refused_with_two_messages() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 1;
+        s.dzs.insert(
+            5,
+            Dz {
+                locked: true,
+                kind: DZ_TYPE_EXPEDITION,
+                ..dz()
+            },
+        );
+        s.cl(client).unwrap().outbox.clear();
+        s.handle_dz_add_player(client, "nobodyHERE", "").await;
+        let sent: Vec<_> = s.cl(client).unwrap().outbox.iter().map(|o| o.0).collect();
+        use eq_rof2::ops::{OP_FormattedMessage, OP_SimpleMessage};
+        assert_eq!(sent, [OP_SimpleMessage, OP_FormattedMessage]);
     }
 
     /// `DynamicZone:EnableInDynamicZoneStatus`: in the dynamic zone's instance a member is online, not "in the

@@ -1795,7 +1795,17 @@ impl Server {
                 .mob_ref(target)
                 .map_or(0, |m| amount.min((max - m.current_hp).max(0)));
             let caster_mob = self.entity.mob_ref(caster).map(|_| caster);
-            self.heal_damage_messages(target, caster_mob, spell, acthealed);
+            // upstream passes the spell to HealDamage only from the HealOverTime tic (spell_effects.cpp:3973); every other
+            // heal calls HealDamage(amount, caster), so its lines are those of a plain heal, not of a buff
+            // (YOU_HEAL, not HOT_HEAL_SELF). shortcut: a tic of a spell that has a HealOverTime effect counts as that
+            // effect's tic; no other tic heal of such a spell is told apart
+            let hot_tic = tick
+                && self
+                    .spells
+                    .get(spell)
+                    .is_some_and(|s| s.formula.effect_id.contains(&HEAL_OVER_TIME));
+            let message_spell = if hot_tic { spell } else { u16::MAX };
+            self.heal_damage_messages(target, caster_mob, message_spell, acthealed);
             if let Some(m) = self.entity.mob_mut(target) {
                 let hp = m
                     .current_hp
@@ -5048,5 +5058,35 @@ end"#,
             crate::vitals::STATS_HP
         );
         assert_eq!(c.vitals.last_hp, c.current_hp);
+    }
+
+    /// A heal that lands with a cast calls `HealDamage(amount, caster)` upstream, with no spell, so a buff that heals once
+    /// (Aegolism) says "You have healed X for N points of damage." (YOU_HEAL 9068) and not the heal over time line
+    /// HOT_HEAL_SELF 12976; found by the `spfx` scenario.
+    #[tokio::test]
+    async fn a_heal_of_a_cast_uses_the_plain_heal_line() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7001);
+        sp.name = "Test Aegis".into();
+        sp.formula.buff_duration = 100;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7002;
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.max_hp = 1000;
+            c.current_hp = 1;
+            c.filters = [crate::live_opcodes::SHOW; crate::live_opcodes::FILTER_COUNT];
+            c.outbox.clear();
+        }
+        s.spell_hit_points(caster, caster, 100_000, 7001, false)
+            .await;
+        let ids: Vec<u32> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[4..8].try_into().unwrap()))
+            .collect();
+        assert_eq!(ids, [9068]);
     }
 }

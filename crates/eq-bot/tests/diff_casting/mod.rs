@@ -388,6 +388,8 @@ pub enum Act {
     Walk(f32, f32),
     /// move an item of the possession slots (from, to)
     Move(u32, u32),
+    /// sit down or stand up (`OP_SpawnAppearance`, `AT_Anim` 110 / 100)
+    Sit(bool),
     Wait(u64),
 }
 
@@ -419,6 +421,13 @@ async fn act(bot: &mut Bot, a: Act) {
                 .await;
         }
         Act::Move(from, to) => bot.move_item_slot(from, to, 0),
+        Act::Sit(down) => {
+            let me = bot.with_model(|m| m.me.id);
+            let mut b = me.to_le_bytes().to_vec();
+            b.extend(14u16.to_le_bytes());
+            b.extend((if down { 110u32 } else { 100 }).to_le_bytes());
+            bot.send_raw(eq_rof2::ops::OP_SpawnAppearance, b);
+        }
         Act::Wait(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
     }
 }
@@ -682,6 +691,23 @@ async fn refuse(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32, f: u3
                 Act::Walk(0.0, 1.0),
             ],
         ),
+        s("sit down", vec![Act::Sit(true), Act::Wait(1000)]),
+        s(
+            "a nuke while sitting",
+            vec![Act::Cast(nuke, d, 0), Act::Wait(4000)],
+        ),
+        s("stand up", vec![Act::Sit(false), Act::Wait(1000)]),
+        s(
+            "sit down in the middle of a cast",
+            vec![
+                Act::Cast(longcast, d, 4),
+                Act::Wait(1000),
+                Act::Sit(true),
+                Act::Wait(6500),
+                Act::Sit(false),
+                Act::Wait(500),
+            ],
+        ),
         s(
             "the gem right after the interrupt",
             vec![Act::Cast(nuke, d, 0), Act::Wait(4000)],
@@ -740,11 +766,12 @@ fn describe(e: &diff::Entry) -> String {
             u32_at(b, 8),
             String::from_utf8_lossy(b.get(12..).unwrap_or_default()).replace('\0', "|")
         ),
+        // BeginCast_Struct: spell (u32), caster (u16), cast time in ms (u32, packed)
         "OP_BeginCast" => format!(
-            "OP_BeginCast(caster {} spell {} time {})",
-            u16::from_le_bytes([b[0], b[1]]),
-            u16::from_le_bytes([b[2], b[3]]),
-            u32_at(b, 4)
+            "OP_BeginCast(spell {} caster {} time {})",
+            u32_at(b, 0),
+            u16::from_le_bytes([b[4], b[5]]),
+            u32_at(b, 6)
         ),
         "OP_InterruptCast" => format!(
             "OP_InterruptCast(msg {} {:?})",

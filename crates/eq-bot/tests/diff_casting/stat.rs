@@ -49,14 +49,17 @@ fn count(cap: &Capture, from: usize, me: u32) -> Counts {
     for e in t.iter().filter(|e| e.link == "zone" && !e.sent) {
         match e.op.as_str() {
             // our own begin of a cast (the others' casts reach us too)
-            "OP_BeginCast" if u32::from(u16::from_le_bytes([e.body[0], e.body[1]])) == me => {
+            "OP_BeginCast"
+                if e.body.len() >= 6
+                    && u32::from(u16::from_le_bytes([e.body[4], e.body[5]])) == me =>
+            {
                 c.casts += 1
             }
             "OP_SimpleMessage" if matches!(u32_at(&e.body, 0), 173 | 180) => c.fizzles += 1,
             "OP_SkillUpdate" => c.skillups += 1,
             "OP_InterruptCast" => c.interrupts += 1,
             // the spell landed: OP_Action with the effect flag of the success (4)
-            "OP_Action" if e.body.get(18) == Some(&4) => c.done += 1,
+            "OP_Action" if e.body.get(38) == Some(&4) => c.done += 1,
             _ => {}
         }
     }
@@ -93,12 +96,16 @@ pub async fn script(
         )
         .collect();
     // every bot casts in turn; the loops run one after the other in slices (a bot is not Send across tasks here)
-    let (s1, s2) = (super::pick("song1"), super::pick("song2"));
-    let (cheap,) = (if kind == "cchannel" {
+    let (s1, s2) = if kind == "cchannel" {
+        (0, 0)
+    } else {
+        (super::pick("song1"), super::pick("song2"))
+    };
+    let cheap = if kind == "cchannel" {
         super::pick("cheap")
     } else {
         0
-    },);
+    };
     let mut n = 0u32;
     while Instant::now() < end {
         n += 1;
@@ -147,8 +154,13 @@ pub async fn script(
     w.push(Window {
         name: format!("{kind}: {n} rounds of {} bots", ids.len()),
         notes: vec![format!(
-            "casts={} fizzles={} skillups={} interrupts={} done={}",
-            tot.casts, tot.fizzles, tot.skillups, tot.interrupts, tot.done
+            "casts={} fizzles={} skillups={} interrupts={} done={} finished={}",
+            tot.casts,
+            tot.fizzles,
+            tot.skillups,
+            tot.interrupts,
+            tot.done,
+            tot.casts.saturating_sub(tot.fizzles + tot.interrupts)
         )],
         bots: vec![vec![]],
     });
@@ -199,7 +211,7 @@ pub fn judge(kind: &str, a: &Window, b: &Window) -> (Vec<String>, Vec<String>) {
     let g = |m: &std::collections::BTreeMap<String, u64>, k: &str| m.get(k).copied().unwrap_or(0);
     let rows: Vec<(&str, &str, &str)> = match kind {
         "cfizzle" => vec![("fizzled", "fizzles", "casts")],
-        "cskill" => vec![("skill-up per landed cast", "skillups", "done")],
+        "cskill" => vec![("skill-up per cast that finished", "skillups", "finished")],
         _ => vec![
             ("interrupted", "interrupts", "casts"),
             ("landed", "done", "casts"),

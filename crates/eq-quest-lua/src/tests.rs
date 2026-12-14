@@ -1765,13 +1765,21 @@ end"#,
             }
         ]
     );
-    assert_eq!(
-        host.calls()
-            .iter()
-            .filter(|c| c.starts_with("summon 3"))
-            .count(),
-        3
-    );
+    // Client::QuestReward puts its items in with SummonItemIntoInventory (charges -1)
+    let summoned: Vec<u32> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::SummonItemIntoInventory {
+                item_id, charges, ..
+            } => {
+                assert_eq!(charges, -1);
+                Some(item_id)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(summoned, vec![11, 12, 13]);
 }
 
 fn item(id: u32, charges: i32) -> ItemInfo {

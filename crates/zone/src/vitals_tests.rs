@@ -644,6 +644,16 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
             .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
     };
     assert!(text(&s, id, &format!("up {}", level - 1)), "EVENT_LEVEL_UP");
+    // exp.cpp:989 `SetLevel` ends with DoTributeUpdate: the tribute window and its timer (differential run, DIFF_DEATH.md)
+    let ops_of = |who: u16| -> Vec<_> {
+        s.entity.clients[&who]
+            .outbox
+            .iter()
+            .map(|(op, _)| *op)
+            .collect()
+    };
+    assert!(ops_of(id).contains(&eq_rof2::ops::OP_TributeUpdate));
+    assert!(ops_of(id).contains(&eq_rof2::ops::OP_TributeTimer));
     assert!(text(&s, id, &format!("exp {exp}")), "EVENT_EXP_GAIN");
     // SpawnAppearance_Struct {spawn_id, type 1 (who level), parameter}: to the zone and to the client
     let mut sa = id.to_le_bytes().to_vec();

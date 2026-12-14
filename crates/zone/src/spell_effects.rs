@@ -373,7 +373,11 @@ impl Server {
         action.spell = entry.id;
         action.spell_level = m.level;
         action.effect_flag = 0; // the success flag goes out with the second action
+        // the clients near the target (spells.cpp:4013 `QueueCloseClients(spelltar, ...)`): a corpse has no list of
+        // close mobs (only clients, NPCs and bots are scanned, entity.cpp:2902), so nobody but the caster sees the
+        // action of a spell cast at one
         let area = self.combat_body(target).unwrap_or(from);
+        let near_target = !self.entity.corpses.contains_key(&target);
         let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
         let packet = pod::bytes(&action);
         for c in self.entity.clients.values_mut() {
@@ -382,7 +386,14 @@ impl Server {
                 .zip(area.pos[..3].iter())
                 .map(|(x, y)| (x - y).powi(2))
                 .sum();
-            if c.id == caster || c.id == target || distance < squared_range {
+            eprintln!(
+                "ZZDBG action client {} id {} pos {:?} area {:?} caster {caster} target {target} d2 {distance} r2 {squared_range}",
+                String::from_utf8_lossy(&c.name),
+                c.id,
+                c.position,
+                area.pos
+            );
+            if c.id == caster || c.id == target || (near_target && distance < squared_range) {
                 c.queue_connected(OP_Action, packet.to_vec());
             }
         }

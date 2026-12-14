@@ -205,9 +205,12 @@ async fn scenario(
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
     tokio::time::sleep(Duration::from_secs(4)).await;
+    let (px, py) = bot.with_model(|m| (m.me.x, m.me.y));
+    let mut respawn_notes = notes(name_a).await;
+    respawn_notes.push(format!("player at {px:.0}, {py:.0}"));
     w.push(Window {
         name: "respawn at the bind point".into(),
-        notes: notes(name_a).await,
+        notes: respawn_notes,
         bots: vec![since(cap, fa), since(cap_b, fb)],
     });
     if kind == "ddeath" {

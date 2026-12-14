@@ -668,6 +668,39 @@ mod tests {
         assert!(rezzed(&s));
     }
 
+    /// The action of a spell reaches the clients in the target's list of close mobs (`QueueCloseClients(spelltar, ...)`)
+    /// and a corpse has none (entity.cpp:2902 scans clients, NPCs and bots only): of a rez, the caster alone sees the
+    /// actions, whoever stands by the corpse or by the caster.
+    #[tokio::test]
+    async fn the_action_of_a_rez_goes_to_the_caster_alone() {
+        let (mut s, caster, _) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().client_state =
+            crate::client::ClientState::Connected;
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        let mut ids = vec![];
+        for at in [[2.0, 2.0, 0.0, 0.0], [3001.0, 3000.0, 0.0, 0.0]] {
+            let mut by = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            by.client_state = crate::client::ClientState::Connected;
+            by.position = at;
+            ids.push(s.entity.add_client(by));
+        }
+        let corpse = corpse_of(&mut s, 7, [3000.0, 3000.0, 0.0, 0.0]);
+        let mut rez = spell(913, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        s.spell_finished(caster, corpse, &std::sync::Arc::new(rez))
+            .await;
+        let actions = |s: &Server, id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_Action)
+                .count()
+        };
+        assert_eq!(actions(&s, caster), 2);
+        assert_eq!(ids.iter().map(|&i| actions(&s, i)).sum::<usize>(), 0);
+    }
+
     /// SE_SummonCorpse brings the target's corpse to the caster when the target's level is within the spell's.
     #[tokio::test]
     async fn summon_corpse_moves_the_corpse() {

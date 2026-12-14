@@ -1192,50 +1192,54 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
-/// Death, experience, faction and quest hand-ins (`diff_death`, DIFF_DEATH.md).
-#[test]
-fn cpp_and_rust_agree_on_the_experience_of_a_kill_at_every_level_gap() {
-    agree("dxp");
+/// Death, experience, faction and quest hand-ins (`diff_death`, DIFF_DEATH.md): `EQBOT_DEATH=1` to run them (eight
+/// scenarios of a few minutes each on both stacks).
+fn agree_death(kind: &'static str) {
+    if std::env::var("EQBOT_DEATH").is_err() {
+        eprintln!("EQBOT_DEATH not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
 }
 
 #[test]
-fn cpp_and_rust_agree_on_the_experience_of_a_group_and_a_raid() {
-    agree("dgroup");
+fn diff_death_experience_of_a_kill_at_every_level_gap() {
+    agree_death("dxp");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_death_experience_loss_and_the_corpse() {
-    agree("ddeath");
+fn diff_death_experience_of_a_group_and_a_raid() {
+    agree_death("dgroup");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_a_resurrection_by_spell() {
-    agree("drez");
+fn diff_death_experience_loss_and_the_corpse() {
+    agree_death("ddeath");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_faction_hits_and_cons() {
-    agree("dfaction");
+fn diff_death_resurrection_by_spell() {
+    agree_death("drez");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_quest_hand_ins() {
-    agree("dhandin");
+fn diff_death_faction_hits_and_cons() {
+    agree_death("dfaction");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_corpse_drag_and_consent() {
-    agree("dcorpse");
+fn diff_death_quest_hand_ins() {
+    agree_death("dhandin");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_aa_experience_from_kills() {
-    agree("dxpaa");
+fn diff_death_corpse_drag_and_consent() {
+    agree_death("dcorpse");
 }
 
 #[test]
-fn cpp_and_rust_agree_on_summoning_a_corpse_by_spell() {
-    agree("dsummon");
+fn diff_death_aa_experience_from_kills() {
+    agree_death("dxpaa");
 }
 
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a

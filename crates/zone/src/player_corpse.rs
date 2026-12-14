@@ -2293,6 +2293,40 @@ mod tests {
         assert_eq!(p.rezzed_exp, 0);
     }
 
+    /// corpse.cpp:471: `DeleteItemInInventory(slot, 0, true, false)` for every item the corpse takes: the slot is empty
+    /// then, so the client is told with an OP_MoveItem from the slot to nowhere (inventory.cpp:1022). The differential run
+    /// (DIFF_DEATH.md) counted seven of them in the C++ and none in this zone.
+    #[tokio::test]
+    async fn a_corpse_takes_the_items_from_the_client_with_a_move_to_nowhere_each() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        for slot in [13i16, 23] {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001 + slot as u32;
+            let inst = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.items.inv.put_item(slot, inst);
+        }
+        s.cl(c).unwrap().outbox.clear();
+        s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let moves: Vec<Vec<u8>> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_MoveItem)
+            .map(|(_, b)| b.clone())
+            .collect();
+        let want = |slot: u32| {
+            let mut b = slot.to_le_bytes().to_vec();
+            b.extend([0xFF; 8]);
+            b
+        };
+        assert_eq!(moves, vec![want(13), want(23)]);
+    }
+
     /// A corpse save that cannot get a connection leaves the death's writes for the next try: lost, the corpse
     /// would be written with the items while the character's own rows still hold them.
     #[tokio::test]

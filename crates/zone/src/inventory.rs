@@ -1004,6 +1004,60 @@ impl Server {
         true
     }
 
+    /// Client::SummonItemIntoInventory (inventory.cpp:4581): the item is created with the charges as given (-1 stays
+    /// -1), stacked or put into the first free slot that fits it by PutItemInInventoryWithStacking (inventory.cpp:4673),
+    /// which has no lore check; only when that fails is it a SummonItem to FindFreeSlot (the cursor when full).
+    pub async fn summon_item_into_inventory(
+        &mut self,
+        id: u16,
+        item_id: u32,
+        charges: i16,
+        augs: [u32; 6],
+        attuned: bool,
+    ) {
+        use crate::item_data::ItemDataExt as _;
+        let mut ids = vec![item_id];
+        ids.extend(augs);
+        self.load_items(ids).await;
+        let Some(item) = self.get_item(item_id) else {
+            return;
+        };
+        let aug_items: Vec<_> = augs.iter().map(|&a| self.get_item(a)).collect();
+        let mut inst = ItemInstance::create_base(item.clone(), charges, &mut self.items.serials);
+        for (i, a) in aug_items.into_iter().enumerate() {
+            if let Some(a) = a {
+                let aug = ItemInstance::create_base(a, 0, &mut self.items.serials);
+                inst.put_augment(i as u8, aug);
+            }
+        }
+        if attuned && item.Attuneable != 0 {
+            inst.attuned = true;
+        }
+        let Some(cl) = self.cl(id) else { return };
+        let free = cl.items.inv.find_first_free_slot_that_fits_item(&item);
+        if inst.is_stackable() && self.try_stacking(id, &mut inst, true, false).await {
+            return;
+        }
+        if free != INVALID_INDEX
+            && !(invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&free)
+            && self.put_item_in_inventory(id, free, inst, true).await
+        {
+            return;
+        }
+        let Some(cl) = self.cl(id) else { return };
+        let slot = cl.items.inv.find_free_slot(
+            item.is_class_bag(),
+            true,
+            item.Size,
+            item.ItemType == item::ITEM_TYPE_ARROW,
+        );
+        if slot == INVALID_INDEX {
+            return;
+        }
+        self.summon_item(id, item_id, charges, augs, attuned, slot as u16, (0, 0, 0))
+            .await;
+    }
+
     /// Client::RemoveNoRent
     pub async fn remove_no_rent(&mut self, id: u16, client_update: bool) {
         use invbag::*;
@@ -2281,6 +2335,30 @@ mod tests {
             !s.inv_save(id, Save::Cursor).await,
             "no write without a load"
         );
+    }
+
+    /// Client::SummonItemIntoInventory (what QuestReward uses) has no lore check and keeps its charges of -1: a lore
+    /// item already carried is given again into the next free slot (inventory.cpp:4673).
+    #[tokio::test]
+    async fn summon_into_inventory_puts_a_second_lore_item_in_with_the_charges_as_given() {
+        let (mut s, id) = server_with_client();
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13520;
+        d.LoreFlag = 1;
+        d.LoreGroup = -1;
+        d.Size = 2;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.summon_item_into_inventory(id, 13520, -1, [0; 6], false)
+            .await;
+        s.summon_item_into_inventory(id, 13520, -1, [0; 6], false)
+            .await;
+        let inv = &s.cl(id).unwrap().items.inv;
+        let got: Vec<_> = (23..=30)
+            .filter_map(|sl| inv.get(sl).map(|i| (sl, i.id(), i.charges)))
+            .collect();
+        assert_eq!(got, vec![(23, 13520, -1), (24, 13520, -1)]);
     }
 
     #[tokio::test]

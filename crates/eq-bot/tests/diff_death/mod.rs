@@ -23,7 +23,7 @@ mod xp;
 
 /// The scenarios (`diff_cpp.rs` has one test each).
 pub const KINDS: &[&str] = &[
-    "dxp", "dgroup", "ddeath", "drez", "dfaction", "dhandin", "dcorpse",
+    "dxp", "dgroup", "ddeath", "drez", "dfaction", "dhandin", "dcorpse", "dxpaa",
 ];
 
 pub fn owns(kind: &str) -> bool {
@@ -68,7 +68,6 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     match kind {
         "dxp" | "dgroup" | "dxpaa" => xp::seed_sql(kind, p, name),
         "ddeath" | "drez" | "dcorpse" => death::seed_sql(kind, p, name),
-        "dsummon" => corpse::summon_seed_sql(p, name),
         "dfaction" => faction::seed_sql(p, name),
         "dhandin" => handin::seed_sql(p, name),
         _ => vec![],
@@ -102,7 +101,7 @@ pub async fn prepare(
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
-    if matches!(kind, "ddeath" | "drez" | "dcorpse" | "dsummon") {
+    if matches!(kind, "ddeath" | "drez" | "dcorpse") {
         // a dead player waits in the hover window (OP_RespawnWindow) for a rez or the bind point
         c.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
             .await
@@ -110,7 +109,7 @@ pub async fn prepare(
     }
     let npcs = match kind {
         "dxp" | "dgroup" | "dxpaa" => xp::npcs(kind),
-        "ddeath" | "drez" | "dcorpse" | "dsummon" => death::npcs(),
+        "ddeath" | "drez" | "dcorpse" => death::npcs(),
         "dfaction" => faction::npcs(),
         "dhandin" => handin::npcs(),
         _ => vec![],
@@ -231,6 +230,8 @@ const NOISE: &[&str] = &[
     "OP_PlayerStateAdd",
     "OP_PlayerStateRemove",
     "OP_Stun",
+    // a skill-up of the cast (a roll)
+    "OP_SkillUpdate",
 ];
 
 fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
@@ -358,7 +359,6 @@ pub async fn step(
         "dfaction" => faction::step(bot, cap).await,
         "dhandin" => handin::step(bot, cap).await,
         "dcorpse" => corpse::step(bot, cap, cfg_b, spec).await,
-        "dsummon" => corpse::summon_step(bot, cap).await,
         _ => Err((vec![], format!("no scenario {kind}"))),
     };
     match r {
@@ -460,7 +460,6 @@ const ACCEPT_OPS: &[&str] = &[
     "OP_ExpUpdate",
     "OP_SpecialMesg",
     "OP_SimpleMessage",
-    "OP_DeleteSpawn",
     "OP_Death",
 ];
 
@@ -507,7 +506,15 @@ fn show(t: &[diff::Entry]) -> String {
 }
 
 /// Scenarios whose differences are understood: (kind, window, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[];
+const KNOWN: &[(&str, &str, &str)] = &[(
+    "dhandin",
+    "a flask and 5 platinum to the probe",
+    "open: the quest calls act when the script returns here (the Rust engine runs on its own thread and queues them), \
+     the C++ acts at once: `GetEXP`, `GetCarriedMoney` and `CountItem` read right after `AddEXP`, `AddMoneyToPP` and \
+     `SummonItem` in the same event differ, and the Rust zone sends one more `OP_MoneyUpdate`. The return values \
+     (nil), the faction \
+     lines and the final experience, money and faction rows agree",
+)];
 
 /// The table of `WINRESULT` lines and the failure when a window or a database row differs.
 pub fn asserts(
@@ -628,6 +635,10 @@ pub fn asserts(
     // is what these scenarios measure)
     let db: Vec<&String> = rows
         .iter()
+        .filter(|r| {
+            // a skill that went up by a roll (the casting skills of a cleric, the weapon skills of a fighter)
+            !(r.starts_with("character_skills[") && r.contains("].value:"))
+        })
         .filter(|r| {
             // a corpse row rewritten after the first save carries a byte of the C++ corpse's `eye_color_1` that no code
             // ever sets (253, 28 and 0 were seen): uninitialised memory

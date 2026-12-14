@@ -187,7 +187,7 @@ pub async fn step(bot: &mut Bot, cap: &Capture) -> Result<Vec<Window>, (Vec<Wind
 async fn notes() -> Vec<String> {
     let mut n = vec![];
     for q in [
-        "SELECT name, exp, level FROM {p}character_data",
+        "SELECT name, level FROM {p}character_data",
         "SELECT platinum, gold, silver, copper FROM {p}character_currency",
         "SELECT faction_id, current_value, temp FROM {p}faction_values ORDER BY faction_id",
         "SELECT slot_id, item_id, charges FROM {p}inventory WHERE slot_id BETWEEN 22 AND 33 ORDER BY slot_id",

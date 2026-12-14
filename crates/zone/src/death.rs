@@ -2405,10 +2405,34 @@ mod tests {
         assert_eq!(c.combat.target, None);
         assert_eq!(c.position[0], 10.0);
         assert_eq!(s.entity.npcs[&2].combat.hate.target(), None);
-        let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
+        // the NPC that hit the player counts it in at once (OP_RestState 1, before the death: hate_list.cpp:250,
+        // client.cpp:5408) and out when the player leaves its hate list (OP_RestState 0 and the rest timer)
+        let rest: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_RestState)
+            .collect();
+        assert_eq!(
+            rest.len(),
+            2,
+            "{:?}",
+            c.outbox.iter().map(|(o, _)| *o).collect::<Vec<_>>()
+        );
+        assert_eq!(rest[0].1, vec![1u8]);
+        assert_eq!((rest[1].1.len(), rest[1].1[0]), (5, 0));
+        let ops: Vec<_> = c
+            .outbox
+            .iter()
+            .map(|&(op, _)| op)
+            .filter(|op| *op != OP_RestState)
+            .collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
         // the packet carries the bind point (x, y, z, heading) like ZonePC's
-        let (_, body) = c.outbox.last().unwrap();
+        let (_, body) = c
+            .outbox
+            .iter()
+            .rfind(|(op, _)| *op == OP_ZonePlayerToBind)
+            .unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
     }

@@ -74,9 +74,17 @@ fn count(cap: &Capture, from: usize, me: u32) -> Counts {
             {
                 c.hits += 1
             }
-            "OP_InterruptCast" => c.interrupts += 1,
+            // our own interrupt (InterruptCast_Struct of 8 bytes: spawn id, message), not the line the others get with the name
+            "OP_InterruptCast" if e.body.len() == 8 && u32_at(&e.body, 0) == me => {
+                c.interrupts += 1
+            }
             // the spell landed: OP_Action with the effect flag of the success (4)
-            "OP_Action" if e.body.get(38) == Some(&4) => c.done += 1,
+            "OP_Action"
+                if e.body.get(38) == Some(&4)
+                    && u16::from_le_bytes([e.body[2], e.body[3]]) as u32 == me =>
+            {
+                c.done += 1
+            }
             _ => {}
         }
     }

@@ -92,9 +92,25 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
     number is used (range and mana in `SpellFinished`, duration in `AddBuff`). The first read now speaks only for the
     cast time foci (`with_focus_messages`). Test: `a_focus_message_goes_out_when_its_number_is_used`.
 
-## Result
+## Result (linux x86_64 build of 1d9cb5c, PEQ dump of 2026-12-14, 4 core container)
 
-(see the run table at the end of the file)
+| test | windows or rates | verdict |
+|---|---|---|
+| `cmem` | 16 SAME, 0 DIFF | pass |
+| `crefuse` | 18 SAME, 0 DIFF | pass (after fixes 1-4; the short-step window was dropped: the regain-concentration roll is random, `cchannel` counts it) |
+| `cmana` | 4 SAME, 0 DIFF | pass |
+| `cclick` | 14 SAME, 0 DIFF | pass (after fixes 5-7) |
+| `cbard` | 4 SAME, 0 DIFF | pass (after fix 8) |
+| `cfocus` | 27 SAME, 1 known DIFF (order only, see Open) | pass (after fixes 9, 10); foci 124, 125, 128, 129, 132 applied on both stacks and said the same line, 127 (two items) applied on neither: their limits exclude every spell the cleric has |
+| `cfizzle` | 4 bards, 150 s: fizzled 41.6 % (47/113) against 42.9 % (48/112), p = 0.85; 6 bots, 300 s (`cskill` run): 32.4 % against 28.5 % | pass; resolution about 16 points at n = 112 |
+| `cskill` | 6 bots, 300 s: skill-up per finished cast 31.4 % (76/242) against 26.1 % (69/264), p = 0.19 | pass; one earlier 4-bot run read 17.9 % against 33.1 % (p = 0.0036) and the one before it the other way round: noise |
+| `cchannel` | 4 clerics, 150 s: interrupted 11.8 % (19/161) against 11.7 % (19/162), p = 0.98 | pass; power is low (a hitter fights one or two of the bots), a difference under about 15 points is not excluded |
+
+The formulas behind the rates were also read against the C++ (`CheckIncreaseSkill`, `CheckSpecializeIncrease`,
+`CheckSongSkillIncrease` with its two rolls per song, `GetMaxSkillAfterSpecializationRules`, the regain-concentration
+roll with `attacked_count` clamped to 15 and the difference-of-absolute-coordinates movement term): the Rust
+`skill_up_chance`, `check_increase_skill`, `check_specialize_increase`, `song_skill_increase` and `interrupt_chance` match
+line by line, so the rates agree by construction and the statistics only guard the plumbing around them.
 
 ## Open
 
@@ -102,5 +118,11 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
   after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`.
 - A detrimental single-target spell of a player on its own side (own bot, a player outside PvP) is dropped by the target
   list without the "did not take hold" line (`IsAttackAllowed` is only in part in `land_spell`).
+- A cast refused for another reason (stun, mez, silence, level, recency) can still print a cast-time focus's "feels alive
+  with power" line: the focus values are read before those refusals, upstream reads them in `DoCastSpell` after them
+  (found by the parity review).
+- A bot or NPC bard's pulse still fades the buff it refreshes (`from_bard_song_pulse` is looked up on clients only).
+- `SetItemCooldown(item, true)` takes the saved ready time from the character's recast rows upstream and from the
+  persistent timers here (the same value unless a row was edited).
 - Not looked at: line of sight (the harness has no map on either stack), silenced/stunned/feared/mezzed casters (an NPC would
   have to cast the debuff), AA foci (`cfocus` wears items), reagents, the interruption by sitting, casting while stunned.

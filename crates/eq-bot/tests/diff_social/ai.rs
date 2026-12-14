@@ -218,6 +218,12 @@ fn assist_script(c: &mut Ctx) -> Fut<'_> {
         c.step("quiet").await;
         observe(c, &offsets(ASSIST_NPCS), start, "before ");
         let id = c.npc_id(0, "Victim").ok_or("no victim")?;
+        // melee range: the bot walks up to the victim (30 units east of where it stood)
+        let z = c.bots[0].with_model(|m| m.me.z);
+        c.bots[0]
+            .move_to_and_wait(start.0 + 26.0, start.1, z, Duration::from_secs(20))
+            .await
+            .map_err(|e| format!("walk to the victim: {e}"))?;
         c.bots[0].target_id(id);
         tokio::time::sleep(Duration::from_millis(500)).await;
         c.bots[0].auto_attack(true);

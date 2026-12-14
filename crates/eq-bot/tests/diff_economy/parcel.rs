@@ -175,6 +175,9 @@ async fn run(
         .map_err(|e| format!("no parcel merchant: {e}"))
         .map(|_| a.with_model(|m| m.spawn_by_name("Eparcel").map(|s| s.info.id)))?
         .ok_or("no merchant spawn")?;
+    // the delivery timer starts when the client is made (parcels.cpp:330: the first Check() is true only once the delay has
+    // passed since then): both stacks are given the time, or the first send's timing depends on how fast the zone-in was
+    tokio::time::sleep(Duration::from_secs(8)).await;
     let (ia, ib) = (
         u32::from(a.with_model(|m| m.me.id)),
         u32::from(b.with_model(|m| m.me.id)),

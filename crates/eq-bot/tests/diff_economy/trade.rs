@@ -204,8 +204,12 @@ async fn run(
         nap().await;
         a.move_item_slot(33, 3000, 0);
     });
-    window!(w, "A cancels", cap, cap_b, {
+    // the real client answers a cancel with a cancel of its own, which the C++ waits for before it returns the
+    // other side (the Rust zone returns both at once: a client that never answers must not keep the coin)
+    window!(w, "A cancels, B's client answers", cap, cap_b, {
         a.trade_cancel(id_b);
+        nap().await;
+        b.trade_cancel(id_a);
     });
     // a third trade for the bag: B takes it
     window!(w, "a third trade for the bag", cap, cap_b, {

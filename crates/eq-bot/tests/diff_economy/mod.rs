@@ -198,6 +198,8 @@ const NOISE: &[&str] = &[
     "OP_ManaUpdate",
     "OP_EnduranceUpdate",
     "OP_XTargetResponse",
+    // the cast-stopped mana report that item moves, merchant windows and parcel sends cause: its timing, not its content
+    "OP_ManaChange",
     "OP_HPUpdate",
     "OP_TargetHoTT",
 ];

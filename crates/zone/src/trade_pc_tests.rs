@@ -272,6 +272,22 @@ async fn disconnect_zone_and_death_return_both_sides() {
     }
 }
 
+/// A player who dies in a trade has both sides returned and the partner told (a guard: upstream's `Death` does nothing for it).
+#[tokio::test(flavor = "current_thread")]
+async fn a_death_in_a_trade_returns_both_sides_and_tells_the_partner() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(GEM, 8));
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3002).await);
+    count(&mut s, b, OP_CancelTrade);
+    s.trade_cancel_for_death(a).await;
+    assert_eq!(count(&mut s, b, OP_CancelTrade), 1);
+    assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
+    assert_eq!(totals(&s, &v), before);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_lore_conflict_cancels_and_returns() {
     let (mut s, v) = world(2);

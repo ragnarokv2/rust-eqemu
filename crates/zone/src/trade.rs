@@ -596,6 +596,17 @@ impl Server {
         }
     }
 
+    /// A player dies in a trade: both sides are returned as `Client::OnDisconnect` does, and the partner is told with an
+    /// `OP_CancelTrade` as well. (Upstream has no trade handling in `Death`; the return is a guard and the notice
+    /// keeps the partner's window from staying open on a trade the server forgot.)
+    pub(crate) async fn trade_cancel_for_death(&mut self, id: u16) {
+        let partner = self.cl(id).and_then(|c| c.trade.with);
+        match partner.filter(|p| self.entity.clients.contains_key(p)) {
+            Some(p) => self.trade_cancel_clients(id, p, true).await,
+            None => self.trade_cancel_for(id, false).await,
+        }
+    }
+
     /// Cancel an open NPC trade: the coin and items return to the player. Also for a player who
     /// disconnects, zones or dies with the window open (the coin would otherwise be gone for good).
     pub(crate) async fn trade_cancel_for(&mut self, id: u16, notify: bool) {

@@ -77,8 +77,9 @@ fn text(c: &mut crate::client::Client, color: u32, id: u32, args: &[&str]) {
 /// `FormatName` (common/strings.cpp): lower case with a capital first letter, as world names a character.
 fn dz_format_name(name: &str) -> String {
     let mut c = name.chars();
+    // ::tolower / ::toupper are per byte (ASCII)
     c.next()
-        .map(|f| f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase())
+        .map(|f| f.to_ascii_uppercase().to_string() + &c.as_str().to_ascii_lowercase())
         .unwrap_or_default()
 }
 
@@ -319,10 +320,10 @@ impl Server {
         };
         // SendUpdatesToZoneMembers / CompleteConnect: the compass first (dynamic_zone.cpp:1229)
         c.queue(OP_DzCompass, compass);
-        // only expeditions use the dz window (dynamic_zone.cpp:1215)
-        if dz.as_ref().is_none_or(|d| d.kind == DZ_TYPE_EXPEDITION) {
-            c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
-            c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        // only an expedition has the window (SendDynamicZoneUpdates: `if (GetExpedition())`, client.cpp:10175)
+        if let Some(d) = dz.as_ref().filter(|d| d.kind == DZ_TYPE_EXPEDITION) {
+            c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(Some(d)));
+            c.queue(OP_DzMemberList, Self::dz_member_list_packet(Some(d)));
         }
     }
 
@@ -510,10 +511,17 @@ impl Server {
                 }
             }
             // gone (expired or emptied): every member is cleared, silently (`SendUpdatesToZoneMembers(true, true)`)
-            (Some(_), None) => {
+            (Some(b), None) => {
+                // the clear info also clears the member list (dynamic_zone.cpp:1215-1218): no list is sent
                 for char_id in old {
                     if let Some(cid) = self.dz_client_by_char(char_id) {
-                        self.dz_send_window(cid);
+                        let compass = self.dz_compass_packet(char_id, None);
+                        if let Some(c) = self.cl(cid) {
+                            c.queue(OP_DzCompass, compass);
+                            if b.kind == DZ_TYPE_EXPEDITION {
+                                c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(None));
+                            }
+                        }
                     }
                 }
             }
@@ -595,7 +603,7 @@ impl Server {
                 }
             }
         }
-        if before.compass != after.compass {
+        if before.compass != after.compass || before.switch_id != after.switch_id {
             for m in &after.members {
                 if let Some(cid) = self.dz_client_by_char(m.id) {
                     let compass = self.dz_compass_packet(m.id, None);
@@ -1661,6 +1669,9 @@ impl Server {
             return;
         }
         tell(self, YELLOW, str_id::DZ_INVITE_ACCEPTED, &[&name]);
+        // `AddDzLockout(replay_timer, true)` (dynamic_zone.cpp:545-553) when the character has no replay timer of the
+        // expedition yet: stored with a fresh time and sent to the client at once (client.cpp:10267)
+        let mut replay_added = false;
         if dz.replay_on_join
             && let Some(l) = dz
                 .lockouts
@@ -1668,9 +1679,21 @@ impl Server {
                 .find(|l| l.is_replay() && l.uuid == dz.uuid)
         {
             let now = unix_now() as i64;
-            let mut fresh = l.clone();
-            fresh.expire_time = now + i64::from(l.duration);
-            self.db.dz_add_character_lockout(&[char_id], &fresh).await;
+            let has = self
+                .db
+                .dz_character_lockouts(char_id)
+                .await
+                .iter()
+                .any(|x| x.expedition == dz.name && x.is_replay() && !x.is_expired(now));
+            if !has {
+                let mut fresh = l.clone();
+                fresh.expire_time = now + i64::from(l.duration);
+                self.db.dz_add_character_lockout(&[char_id], &fresh).await;
+                replay_added = true;
+            }
+        }
+        if replay_added {
+            self.dz_send_lockout_timers(id).await;
         }
         if !swap.is_empty()
             && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
@@ -1682,8 +1705,7 @@ impl Server {
             name: name.clone(),
             status: status::ONLINE,
         };
-        // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED; the new member's lockout timers are read
-        // again at its next zone-in, not sent now
+        // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED
         if self.dz_add_member(dz.id, add).await {
             tell(self, YELLOW, str_id::DZ_ADDED, &[&name, &dz.name]);
         }
@@ -1747,7 +1769,8 @@ impl Server {
             .filter(|m| self.dz_client_by_char(m.id).is_some())
             .map(|m| m.id);
         // the answer world gives (dynamic_zone.cpp:704): DZ_LEADER_NAME to the old leader on success, else DZ_NOT_MEMBER for
-        // a character that is online and DZ_LEADER_OFFLINE for one that is not
+        // a character that is online and DZ_LEADER_OFFLINE for one that is not. Only this zone is looked at (world knows
+        // every zone): a member online elsewhere is still answered as offline, as before
         let online = self.entity.by_name(name.as_bytes()).is_some();
         match new {
             Some(n) => {
@@ -2138,15 +2161,15 @@ fn replay_timers(l: &[DzLockout], now: i64) -> Vec<&DzLockout> {
 mod tests {
     use super::*;
 
-    /// DynamicZoneBase::SyncCharacterLockouts: a member entering the expedition's instance gets
-    /// the expedition's event lockouts it lacks, and a shorter one from elsewhere is lengthened.
-    /// Before, the character kept only the lockouts it had earned itself.
     #[test]
     fn a_name_is_formatted_with_a_capital_and_lower_case() {
         assert_eq!(super::dz_format_name("nObodyHERE"), "Nobodyhere");
         assert_eq!(super::dz_format_name(""), "");
     }
 
+    /// DynamicZoneBase::SyncCharacterLockouts: a member entering the expedition's instance gets
+    /// the expedition's event lockouts it lacks, and a shorter one from elsewhere is lengthened.
+    /// Before, the character kept only the lockouts it had earned itself.
     #[test]
     fn sync_adds_missing_event_lockouts_and_lengthens_shorter_ones() {
         let lock = |event: &str, expire_time, uuid: &str| DzLockout {
@@ -2564,6 +2587,40 @@ mod tests {
         upd.extend(90u32.to_le_bytes());
         s.world_handle_dz_message(OP_DZ_DURATION_UPDATE, &upd).await;
         assert_eq!(s.dzs[&10].duration, 90);
+    }
+
+    /// `DynamicZone::ProcessMemberAddRemove` (dynamic_zone.cpp:1255): the member that is added gets its compass, the window
+    /// info and DZ_ADDED, then everybody the member list; one that is removed gets the compass, a cleared info and DZ_REMOVED.
+    #[test]
+    fn a_member_added_or_removed_gets_the_compass_info_and_a_message() {
+        use eq_rof2::ops::OP_FormattedMessage;
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 2;
+        let full = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            ..dz()
+        };
+        let mut lone = full.clone();
+        lone.members.retain(|m| m.id == 1);
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_member_changes(&lone, &full, &[1], &[1, 2]);
+        let ops: Vec<_> = s.cl(client).unwrap().outbox.iter().map(|o| o.0).collect();
+        assert_eq!(
+            ops,
+            [
+                OP_DzCompass,
+                OP_DzExpeditionInfo,
+                OP_FormattedMessage,
+                OP_DzMemberList
+            ]
+        );
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_member_changes(&full, &lone, &[1, 2], &[1]);
+        let ops: Vec<_> = s.cl(client).unwrap().outbox.iter().map(|o| o.0).collect();
+        assert_eq!(
+            ops,
+            [OP_DzCompass, OP_DzExpeditionInfo, OP_FormattedMessage]
+        );
     }
 
     /// A locked expedition refuses an invite with DZADD_NOT_ALLOWING (a message without an argument) and then

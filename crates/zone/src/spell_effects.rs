@@ -680,7 +680,9 @@ impl Server {
         if !self.check_spell_level_restriction(target, caster, entry) {
             return;
         }
-        // Mob::SpellEffect: a click of an item with a click level (`Click.Level`) casts at that level
+        // Mob::SpellEffect: a click of an item with a click level (`Click.Level`) casts at that level. The action
+        // packet keeps the caster's own level: SpellOnTarget's `caster_level` is GetCasterLevel (spells.cpp:3952)
+        let action_mob = m;
         let clicked = self.click_level_override(caster, target);
         let overridden;
         let m = match clicked {
@@ -733,7 +735,7 @@ impl Server {
         {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
         }
-        self.send_spell_success_action(caster, target, m, entry, imod);
+        self.send_spell_success_action(caster, target, action_mob, entry, imod);
     }
 
     /// SpellOnTarget's second action (zone/spells.cpp:4647), after the effects landed.
@@ -4106,6 +4108,23 @@ pub(crate) mod tests {
         s.land_spell(caster, caster, &mob, &heal).await;
         let clicked = s.entity.clients[&caster].combat_hp();
         assert!(clicked > plain, "{clicked} {plain}");
+        // the animation packet of the landing says the caster's own level (spells.cpp:3952, spells.cpp:3995), not the
+        // click level: `Action_Struct.level` at byte 4
+        let own = u32::from(mob.level);
+        let c = s.cl(caster).unwrap();
+        c.outbox.clear();
+        c.casting.item_cast_slot = Some(23);
+        s.land_spell(caster, caster, &mob, &heal).await;
+        let c = s.cl(caster).unwrap();
+        let success: Vec<u32> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Action)
+            .filter_map(|(_, b)| pod::read::<Action_Struct>(b).ok())
+            .filter(|a| a.effect_flag == 4)
+            .map(|a| u32::from(a.level))
+            .collect();
+        assert_eq!(success, vec![own]);
     }
 
     /// `SpellEffect::CurrentHPOnce` (SPELL_MANA_BURN, SPELL_LIFE_BURN): Mana Burn deals three times the caster's

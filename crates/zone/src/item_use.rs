@@ -120,7 +120,24 @@ impl Server {
                     c.message_string(chat_color::RED, SPELL_RECAST);
                 }
             } else {
-                // SetItemCooldown: the client greys the item out for the time left
+                // SetItemCooldown(item, use_saved_timer): the saved ready time goes into every copy of the item, which
+                // is resent (a charm update), then the client greys the item out for the time left
+                let now = crate::unix_now() as u32;
+                let left = self.entity.clients.get(&id).map_or(0, |c| {
+                    match c
+                        .ptimers
+                        .remaining(crate::ptimer::item_timer_id(recast_type, item_id), now)
+                    {
+                        u32::MAX => 0,
+                        n => n,
+                    }
+                });
+                self.rewrite_item_recast_stamps_of(
+                    id,
+                    item_id,
+                    recast_type,
+                    now.wrapping_add(left),
+                );
                 self.send_item_recast_timer(id, recast_type, item_id, 0, true);
             }
             self.send_spell_bar_enable(id, effect);
@@ -237,7 +254,8 @@ impl Server {
         }
         let mut p = delay.to_le_bytes().to_vec();
         p.extend((recast_type as u32).to_le_bytes());
-        p.extend([u8::from(ignore_casting_requirement), 0, 0, 0]);
+        // ItemRecastDelay_Struct is packed: 9 bytes
+        p.push(u8::from(ignore_casting_requirement));
         c.queue(OP_ItemRecastDelay, p);
     }
 
@@ -1164,6 +1182,7 @@ mod tests {
         );
         let sent = out(&mut s, id, OP_ItemRecastDelay);
         assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].len(), 9, "ItemRecastDelay_Struct is packed");
         assert_eq!(&sent[0][0..4], &60u32.to_le_bytes());
         assert_eq!(&sent[0][4..8], &5u32.to_le_bytes());
         // the second click is refused: no cast, the spell bar is enabled, the client is told the time left
@@ -1173,7 +1192,15 @@ mod tests {
             .await;
         assert!(out(&mut s, id, OP_BeginCast).is_empty());
         assert_eq!(out(&mut s, id, OP_ManaChange).len(), 1);
-        assert_eq!(out(&mut s, id, OP_ItemRecastDelay).len(), 1);
+        // SetItemCooldown: the item is sent again (a charm update, 0x6E) and the time left is 9 bytes (packed struct)
+        let packets = out(&mut s, id, eq_rof2::ops::OP_ItemPacket);
+        assert!(
+            packets.iter().any(|b| b[..4] == 0x6Eu32.to_le_bytes()),
+            "the item is resent"
+        );
+        let delays = out(&mut s, id, OP_ItemRecastDelay);
+        assert_eq!(delays.len(), 1);
+        assert_eq!(delays[0].len(), 9);
         // the timer id of an item without a shared recast type is per item
         assert_eq!(crate::ptimer::item_timer_id(-1, 77), 77u32.wrapping_neg());
         assert_eq!(crate::ptimer::item_timer_id(5, 77), 105);

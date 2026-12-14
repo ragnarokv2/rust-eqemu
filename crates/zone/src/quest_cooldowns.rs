@@ -18,11 +18,20 @@ impl Server {
     /// The loop of `Client::SetItemCooldown` / `ResetItemCooldown`: every inventory item with that id (or,
     /// as the C++ precedence reads, a linked recast type equal to the item's) gets `stamp` as its recast
     /// timestamp and is resent as a charm update.
-    fn rewrite_item_recast_stamps(&mut self, id: u16, item_id: u32, stamp: u32) {
-        let Some(d) = self.get_item(item_id) else {
-            return;
-        };
-        let recast_type = d.RecastType;
+    pub(crate) fn rewrite_item_recast_stamps(&mut self, id: u16, item_id: u32, stamp: u32) {
+        if let Some(d) = self.get_item(item_id) {
+            self.rewrite_item_recast_stamps_of(id, item_id, d.RecastType, stamp);
+        }
+    }
+
+    /// `rewrite_item_recast_stamps` for an item whose recast type is known.
+    pub(crate) fn rewrite_item_recast_stamps_of(
+        &mut self,
+        id: u16,
+        item_id: u32,
+        recast_type: i32,
+        stamp: u32,
+    ) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

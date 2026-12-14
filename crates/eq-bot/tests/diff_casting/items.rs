@@ -38,10 +38,11 @@ pub fn seed_sql(kind: &str, p: &str, me: &str) -> Vec<String> {
         // the scroll the scribe windows use is on the cursor
         "cmem" => v.push(put(33, picks["scroll"], 1)),
         "cclick" => {
-            for (i, k) in CLICKS.iter().enumerate() {
+            for k in CLICKS {
                 if let Some(id) = picks.get(k) {
                     let charges = picks.get(&*format!("{k}_charges")).copied().unwrap_or(1);
-                    v.push(put(23 + i as u32, *id, charges));
+                    let slot = picks[&*format!("{k}_slot")];
+                    v.push(put(slot, *id, charges));
                 }
             }
         }
@@ -87,7 +88,7 @@ pub async fn pick_all(
         }
         "cclick" => {
             // (name, the item's click type, further conditions): the click effect is a spell of the right target
-            for (k, ty, w) in [
+            for (i, (k, ty, w)) in [
                 ("click_a", 1, "i.maxcharges > 0 AND i.casttime > 0"),
                 (
                     "click_b",
@@ -96,19 +97,29 @@ pub async fn pick_all(
                 ),
                 ("click_c", 3, "i.stackable = 0 AND i.casttime >= 0"),
                 ("click_d", 4, "i.casttime >= 0"),
-            ] {
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let q = format!(
-                    "SELECT i.id, i.clickeffect, i.maxcharges FROM items i JOIN spells_new s ON s.id = i.clickeffect \
-                     WHERE {usable} AND i.clicktype = {ty} AND i.clicklevel <= {} AND s.targettype IN (6) AND {w} \
-                     AND i.slots > 0 AND i.nodrop = 1 AND i.norent = 1 ORDER BY i.id LIMIT 1",
+                    "SELECT i.id, i.clickeffect, i.maxcharges, i.slots FROM items i JOIN spells_new s ON s.id = i.clickeffect \
+                     WHERE {usable} AND i.clicktype = {ty} AND i.clicklevel <= {} AND s.targettype IN (5, 6) AND s.goodEffect = 1 AND {w} \
+                     AND i.slots > 0 AND i.stackable = 0 ORDER BY i.id LIMIT 1",
                     super::LEVEL
                 );
-                let (id, spell, charges): (u32, u32, i32) = c
+                let (id, spell, charges, slots): (u32, u32, i32, u32) = c
                     .query_first(&q)
                     .await
                     .map_err(|e| format!("{q}: {e}"))?
                     .ok_or(format!("no item for {q}"))?;
                 let k: &'static str = k;
+                // an item whose click needs it worn goes to its equipment slot, the others to a general slot
+                let slot = if ty == 4 {
+                    worn_slot(slots)
+                } else {
+                    23 + i as u32
+                };
+                picks.insert(Box::leak(format!("{k}_slot").into_boxed_str()), slot);
                 picks.insert(k, id);
                 picks.insert(Box::leak(format!("{k}_spell").into_boxed_str()), spell);
                 picks.insert(
@@ -152,7 +163,7 @@ pub async fn script(
     match kind {
         "cclick" => {
             for (i, k) in CLICKS.iter().enumerate() {
-                let slot = 23 + i as i16;
+                let slot = pick(&format!("{k}_slot")) as i16;
                 let spell = pick(&format!("{k}_spell"));
                 let tries = if i == 0 { 5 } else { 3 };
                 for n in 1..=tries {

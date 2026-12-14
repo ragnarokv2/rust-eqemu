@@ -372,7 +372,7 @@ fn fizzled(t: &[diff::Entry]) -> bool {
 pub enum Act {
     /// OP_CastSpell: spell, target spawn id, gem
     Cast(u32, u32, u32),
-    /// OP_CastSpell of an item click: the item's spell, target, the item's slot
+    /// OP_ItemVerifyRequest (the click of an item): (unused), target, the item's slot
     Click(u32, u32, i16),
     /// OP_MemorizeSpell: slot, spell, 0 scribe / 1 memorize / 2 forget
     Mem(u32, u32, u32),
@@ -389,17 +389,14 @@ async fn act(bot: &mut Bot, a: Act) {
     use eq_rof2::ops::{OP_CastSpell, OP_MemorizeSpell};
     match a {
         Act::Cast(s, t, g) => bot.cast_spell(s, t, g),
-        Act::Click(s, t, slot) => {
-            // CastSpell_Struct (RoF2): slot 12 (item), spell, InventorySlot_Struct (type 0, slot), target, 8 unknown, y x z
-            let mut b = Vec::with_capacity(44);
-            b.extend(12u32.to_le_bytes());
-            b.extend(s.to_le_bytes());
+        Act::Click(_, t, slot) => {
+            // a RoF2 client clicks an item with OP_ItemVerifyRequest: InventorySlot_Struct (type 0, slot), target
+            let mut b = Vec::with_capacity(16);
             for v in [0i16, 0, slot, -1, -1, -1] {
                 b.extend(v.to_le_bytes());
             }
             b.extend(t.to_le_bytes());
-            b.extend([0u8; 8 + 12]);
-            bot.send_raw(OP_CastSpell, b);
+            bot.send_raw(eq_rof2::ops::OP_ItemVerifyRequest, b);
         }
         Act::Mem(slot, s, how) => {
             let mut b = vec![];
@@ -778,6 +775,27 @@ fn show(t: &[diff::Entry]) -> String {
 
 /// The ops that differ between two windows, one line each (empty: they agree).
 fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+    // OP_ItemRecastDelay carries the seconds left of a timer that runs while the bot waits: one second apart is the
+    // moment the packet was made, not behaviour
+    let (mut a, mut b) = (a.to_vec(), b.to_vec());
+    for (x, y) in a
+        .iter_mut()
+        .filter(|e| e.op == "OP_ItemRecastDelay")
+        .zip(b.iter_mut().filter(|e| e.op == "OP_ItemRecastDelay"))
+    {
+        let (p, q) = (u32_at(&x.body, 0), u32_at(&y.body, 0));
+        if p.abs_diff(q) <= 1 && x.body.len() >= 4 && y.body.len() >= 4 {
+            y.body[..4].copy_from_slice(&x.body[..4]);
+        }
+    }
+    // the item's recast timestamp (a unix time at byte 56 of the serialized item after the 4 byte packet type) is
+    // the wall clock of the run, and the two stacks run one after the other
+    for e in a.iter_mut().chain(b.iter_mut()) {
+        if e.op == "OP_ItemPacket" && e.body.len() >= 60 {
+            e.body[56..60].fill(0);
+        }
+    }
+    let (a, b) = (&a[..], &b[..]);
     let rep = diff::compare(a, b, &super::masks(), &[]);
     let mut out = vec![];
     for (k, d) in &rep.ops {

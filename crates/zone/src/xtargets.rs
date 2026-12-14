@@ -375,6 +375,28 @@ impl Server {
         }
     }
 
+    /// `Client::RemoveAutoXTargets` (client.cpp:7725) as `LeaveGroupXTargets` and `LeaveRaidXTargets` call it
+    /// (client.cpp:7869, 7885): every Auto slot below MaxXTargets is emptied and sent, one packet each,
+    /// whether it held anything or not.
+    pub(crate) fn remove_auto_xtargets(&mut self, cid: u16) {
+        if !self.xtarget_available() {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&cid) else {
+            return;
+        };
+        let slots: Vec<usize> = (0..usize::from(c.xt.max).min(HARDCAP))
+            .filter(|&i| c.xt.slots[i].kind == kind::AUTO)
+            .collect();
+        for &i in &slots {
+            c.xt.slots[i].id = 0;
+            c.xt.slots[i].name.clear();
+        }
+        for i in slots {
+            self.send_xtarget_slot(cid, i);
+        }
+    }
+
     /// `Client::RemoveXTarget(mob)`: one client's slots that hold `mob` let go.
     pub(crate) fn client_remove_xtarget(&mut self, cid: u16, mob: u16) {
         let slots: Vec<usize> = {

@@ -323,7 +323,7 @@ impl Server {
     /// (the leader and the leader's abilities, the other members), then the roles, the marks and
     /// the role targets. Upstream copies a sixth name past the five the packet holds; here the list
     /// stops at five.
-    async fn refresh_group_from_db(&mut self, id: u16, gid: u32) {
+    pub(crate) async fn refresh_group_from_db(&mut self, id: u16, gid: u32) {
         use eq_rof2::structs::emu::{GroupLeadershipAA_Struct, GroupUpdate2_Struct};
 
         use crate::group_roles::Role;

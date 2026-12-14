@@ -1,0 +1,234 @@
+//! NPC AI: who aggros (radius, level, faction), who assists, who flees at low health, who goes home (DIFF_SOCIAL.md,
+//! area 1). The bot stands still and the NPCs around it are looked at: whether each one hit the bot, and where it
+//! stood in the end (rounded to 25 units: the stacks move NPCs on their own clocks).
+
+use super::*;
+
+const HOSTILE: u32 = 99_990_001;
+const FRIEND: u32 = 99_990_002;
+const OTHER: u32 = 99_990_003;
+
+/// Three factions: a base of -2000 (every player is KOS to it), +2000 (every player is an ally) and a second
+/// hostile one (the NPC that must not answer a call for help of the first).
+fn factions() -> Vec<String> {
+    let mut v = vec![];
+    for (id, name, base) in [
+        (HOSTILE, "SocialHostile", -2000),
+        (FRIEND, "SocialFriend", 2000),
+        (OTHER, "SocialOther", -2000),
+    ] {
+        v.push(format!("DELETE FROM faction_list WHERE id = {id}"));
+        v.push(format!(
+            "INSERT INTO faction_list (id, name, base) VALUES ({id}, '{name}', {base})"
+        ));
+        v.push(format!("DELETE FROM npc_faction WHERE id = {id}"));
+        v.push(format!(
+            "INSERT INTO npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES ({id}, '{name}', {id}, 0)"
+        ));
+    }
+    v
+}
+
+/// What every AI NPC has: it walks (a run speed of 0 roots it for good), hits for 1 or 2, has the hit points of a
+/// tank, and its call for help reaches `assist` units.
+fn base(level: u32, faction: u32, aggro: u32, assist: u32, extra: &str) -> String {
+    format!(
+        "level = {level}, maxlevel = {level}, hp = 100000, runspeed = 1.25, walkspeed = 1.25, mindmg = 1, maxdmg = 2, attack_delay = 30, \
+         npc_faction_id = {faction}, aggroradius = {aggro}, assistradius = {assist}{extra}"
+    )
+}
+
+fn round25(v: f32) -> i32 {
+    ((v / 25.0).round() * 25.0) as i32
+}
+
+/// A note per NPC: did it hit the bot, how far from the bot and from its spawn point did it end (rounded).
+fn observe(c: &mut Ctx, npcs: &[(&str, (f32, f32))], start: (f32, f32), prefix: &str) {
+    let me = c.id(0);
+    let (mx, my) = c.bots[0].with_model(|m| (m.me.x, m.me.y));
+    for (n, off) in npcs {
+        let Some(id) = c.npc_id(0, n) else {
+            c.note(format!("{prefix}{n}"), "not seen");
+            continue;
+        };
+        let hits = c.hits(0, id, me);
+        let (x, y) = c.npc_at(0, n).unwrap_or((0.0, 0.0));
+        let home = (start.0 + off.0, start.1 + off.1);
+        c.note(
+            format!("{prefix}{n}"),
+            format!(
+                "hit the bot: {}, {} from the bot, {} from its spawn point",
+                hits > 0,
+                round25((x - mx).hypot(y - my)),
+                round25((x - home.0).hypot(y - home.1))
+            ),
+        );
+    }
+}
+
+type Def = (&'static str, (f32, f32), u32, u32, u32, &'static str);
+
+fn rows(defs: &[Def], assist: u32, id0: u32) -> Vec<NpcRow> {
+    defs.iter()
+        .enumerate()
+        .map(|(i, (name, off, level, faction, radius, extra))| {
+            NpcRow::new(
+                id0 + i as u32,
+                name,
+                *off,
+                &base(*level, *faction, *radius, assist, extra),
+            )
+        })
+        .collect()
+}
+
+fn offsets(defs: &[Def]) -> Vec<(&'static str, (f32, f32))> {
+    defs.iter().map(|d| (d.0, d.1)).collect()
+}
+
+// ---- aggro ----------------------------------------------------------------------------------------------------
+
+const AGGRO_NPCS: &[Def] = &[
+    // name, offset from the bot, level, faction, aggro radius, extra
+    ("Hostilein", (30.0, 0.0), 30, HOSTILE, 60, ""),
+    ("Hostileout", (0.0, 90.0), 30, HOSTILE, 60, ""),
+    ("Hostilegray", (-30.0, 0.0), 8, HOSTILE, 60, ""),
+    ("Hostilegreen", (0.0, -30.0), 20, HOSTILE, 60, ""),
+    ("Hostilered", (21.0, 21.0), 45, HOSTILE, 60, ""),
+    ("Nofaction", (-21.0, 21.0), 30, 0, 60, ""),
+    (
+        "Alwaysaggro",
+        (-21.0, -21.0),
+        30,
+        0,
+        60,
+        ", always_aggro = 1",
+    ),
+    ("Friendly", (21.0, -21.0), 30, FRIEND, 60, ""),
+    ("Edgein", (49.0, 20.0), 30, HOSTILE, 50, ""),
+    ("Edgeout", (-51.0, 20.0), 30, HOSTILE, 50, ""),
+];
+
+fn aggro_script(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
+        // the NPCs scan for somebody to fight on their own timers
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        c.step("stand").await;
+        observe(c, &offsets(AGGRO_NPCS), start, "");
+        Ok(())
+    })
+}
+
+#[test]
+fn cpp_and_rust_agree_on_who_aggros() {
+    let mut sc = Scenario::new("agr", 1, aggro_script);
+    sc.setup = factions();
+    sc.npcs = rows(AGGRO_NPCS, 1, 99_990_300);
+    sc.ignore = AI_IGNORE;
+    agree(sc);
+}
+
+/// What the combat of the NPCs sends is not compared packet by packet (the damage rolls are random): the notes say who
+/// hit whom.
+const AI_IGNORE: &[&str] = &[
+    "OP_Damage",
+    "OP_Animation",
+    "OP_FormattedMessage",
+    "OP_SimpleMessage",
+    "OP_Action",
+    "OP_Consider",
+    "OP_TargetBuffs",
+    "OP_TargetHoTT",
+    "OP_MobHealth",
+    "OP_XTargetResponse",
+    "OP_SpecialMesg",
+    "OP_BeginCast",
+    "OP_Death",
+    "OP_ChannelMessage",
+    "OP_DeleteSpawn",
+];
+
+// ---- assist ---------------------------------------------------------------------------------------------------
+
+const ASSIST_NPCS: &[Def] = &[
+    // the NPC the bot hits, 30 units east
+    ("Victim", (30.0, 0.0), 30, FRIEND, 1, ", assistradius = 80"),
+    (
+        "Samefaction",
+        (30.0, 40.0),
+        30,
+        FRIEND,
+        1,
+        ", assistradius = 80",
+    ),
+    (
+        "Samefarout",
+        (30.0, 200.0),
+        30,
+        FRIEND,
+        1,
+        ", assistradius = 80",
+    ),
+    (
+        "Otherfaction",
+        (30.0, -40.0),
+        30,
+        OTHER,
+        1,
+        ", assistradius = 80",
+    ),
+    ("Nofaction", (80.0, 0.0), 30, 0, 1, ", assistradius = 80"),
+    (
+        "Samehighlvl",
+        (80.0, 40.0),
+        60,
+        FRIEND,
+        1,
+        ", assistradius = 80",
+    ),
+    (
+        "Samegray",
+        (80.0, -40.0),
+        5,
+        FRIEND,
+        1,
+        ", assistradius = 80",
+    ),
+    (
+        "Samenoassist",
+        (-30.0, 0.0),
+        30,
+        FRIEND,
+        1,
+        ", assistradius = 80, special_abilities = '35,1'",
+    ),
+];
+
+fn assist_script(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        c.step("quiet").await;
+        observe(c, &offsets(ASSIST_NPCS), start, "before ");
+        let id = c.npc_id(0, "Victim").ok_or("no victim")?;
+        c.bots[0].target_id(id);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        c.bots[0].auto_attack(true);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        c.bots[0].auto_attack(false);
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        c.step("pulled").await;
+        observe(c, &offsets(ASSIST_NPCS), start, "after ");
+        Ok(())
+    })
+}
+
+#[test]
+fn cpp_and_rust_agree_on_social_aggro() {
+    let mut sc = Scenario::new("ast", 1, assist_script);
+    sc.setup = factions();
+    sc.npcs = rows(ASSIST_NPCS, 1, 99_990_400);
+    sc.ignore = AI_IGNORE;
+    agree(sc);
+}

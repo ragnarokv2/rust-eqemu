@@ -381,9 +381,15 @@ pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Grou
     client.queue(OP_GroupUpdate, to_vec(&gu));
 }
 
-pub fn send_group_join_packet(client: &mut crate::client::Client, member_name: &str) {
+/// `Group::AddMember`'s join packet (groups.cpp:278: `gj->leader_aas = LeaderAbilities`).
+pub fn send_group_join_packet(
+    client: &mut crate::client::Client,
+    member_name: &str,
+    leader_aas: [u32; 16],
+) {
     let mut gj: GroupJoin_Struct = pod::zeroed();
     gj.action = GROUP_ACT_JOIN;
+    gj.leader_aas = GroupLeadershipAA_Struct { ranks: leader_aas };
     strcpy(&mut gj.yourname, &client.name);
     strcpy(&mut gj.membername, member_name.as_bytes());
     client.queue(OP_GroupUpdate, to_vec(&gj));
@@ -785,23 +791,33 @@ impl Server {
             if let Some(invitee) = self.cl(id) {
                 send_group_acknowledge(invitee);
             }
-            // Send group updates to all members
+            // Group::AddMember (groups.cpp:288): the join packet to every member that was there
             if let Some(group) = self.groups.get_group(gid).cloned() {
                 for m in &group.members {
-                    if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
-                        if let Some(c) = self.cl(mid) {
-                            send_group_update_packet(c, &group);
-                        }
+                    if m.name.eq_ignore_ascii_case(&invitee_name) {
+                        continue;
+                    }
+                    if let Some(mid) = self.entity.by_name(m.name.as_bytes())
+                        && let Some(c) = self.cl(mid)
+                    {
+                        send_group_join_packet(c, &invitee_name, group.leader_aas);
                     }
                 }
             }
-            // Send HP updates
-            // Group::AddMember / the zone-in: both ways
+            // Group::AddMember: both ways
             self.send_hp_mana_end_packets_to(id);
             self.send_hp_packets_from(id);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
-            self.group_aas_changed(gid).await;
+            // no OP_GroupLeadershipAAUpdate here: SendLeadershipAAUpdate is not on the join path (client.cpp:5151
+            // only UpdateGroupAAs)
+            self.update_group_aas(gid).await;
+            self.refresh_lead_bonuses();
+            // Client::GroupFollow (client.cpp:5210-5226): the inviter and the invitee are sent the group as the
+            // database has it (with OP_SetGroupTarget), and the invitee the others' percents again
+            self.refresh_group_from_db(inviter_id, gid).await;
+            self.refresh_group_from_db(id, gid).await;
+            self.send_hp_mana_end_packets_to(id);
             // an inviter who is looking for players tells world the group as it is now
             self.update_lfp(inviter_id).await;
             // Inform world about the join
@@ -961,6 +977,8 @@ impl Server {
                     send_group_disband_packet(c);
                 }
                 self.remove_group_xtargets(mid);
+                // Client::LeaveGroupXTargets (groups.cpp:948)
+                self.remove_auto_xtargets(mid);
             }
         }
         if send_world {
@@ -1035,6 +1053,8 @@ impl Server {
         }
         if let Some(mid) = leaver {
             self.remove_group_xtargets(mid);
+            // Client::LeaveGroupXTargets (groups.cpp:794)
+            self.remove_auto_xtargets(mid);
         }
         self.group_member_leaving(gid, member_name, leaver).await;
         self.group_check_small(gid).await;
@@ -1080,7 +1100,8 @@ impl Server {
         if should_disband {
             self.disband_group(gid, true).await;
         } else {
-            self.group_aas_changed(gid).await;
+            // Group::DelMember (groups.cpp:649) sends the others no leadership update, only the leave packet
+            self.update_group_aas(gid).await;
         }
         self.refresh_lead_bonuses();
     }
@@ -1506,7 +1527,7 @@ impl Server {
                     let cname = String::from_utf8_lossy(&c.name).to_string();
                     if let Some(group) = self.groups.get_group(gj.gid) {
                         if group.has_member(&cname) {
-                            send_group_join_packet(c, &member_name);
+                            send_group_join_packet(c, &member_name, group.leader_aas);
                         }
                     }
                 }

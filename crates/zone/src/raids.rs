@@ -821,6 +821,10 @@ impl Server {
             .await;
         // Raid::RemoveMember: a bot follows its owner again
         self.bot_left_raid(name);
+        // Client::LeaveRaidXTargets (raids.cpp:280)
+        if let Some(mid) = mid {
+            self.remove_auto_xtargets(mid);
+        }
         if let Some(n) = new_group_leader {
             self.raid_db_set_flags(rid, &n).await;
             self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
@@ -1714,7 +1718,7 @@ impl Server {
                 for i in to {
                     if let Some(c) = self.cl(i) {
                         if op == OP_RAID_GROUP_ADD {
-                            crate::groups::send_group_join_packet(c, &member);
+                            crate::groups::send_group_join_packet(c, &member, [0; 16]);
                         } else {
                             crate::groups::send_group_leave_packet(c, &member);
                         }

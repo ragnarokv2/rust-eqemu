@@ -29,6 +29,7 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_social;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -1596,6 +1597,11 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
+    tables.extend(
+        diff_social::extra_tables(kind)
+            .iter()
+            .map(|t| t.to_string()),
+    );
     if kind != "basic" {
         for t in [
             "merchantlist",
@@ -2587,6 +2593,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 /// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
 fn write_quests(kind: &str, dir: &Path, short: &str) {
     if kind != "quest" {
+        diff_social::write_quests(kind, dir, short);
         return;
     }
     let q = dir.join("quests").join(short);

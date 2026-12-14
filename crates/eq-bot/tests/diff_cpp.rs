@@ -29,6 +29,7 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_casting;
 mod diff_death;
 
 const KEY: &str = "eqbotdiffkey";
@@ -707,6 +708,7 @@ async fn run_bot(
 
         if kind != "basic" {
             diff_death::set_db(&db);
+            diff_casting::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -1242,6 +1244,61 @@ fn diff_death_aa_experience_from_kills() {
     agree_death("dxpaa");
 }
 
+/// Casting mechanics and focus effects (`diff_casting`, DIFF_CASTING.md): `EQBOT_CASTING=1` to run them (nine
+/// scenarios of a few minutes each on both stacks).
+fn agree_casting(kind: &'static str) {
+    if std::env::var("EQBOT_CASTING").is_err() {
+        eprintln!("EQBOT_CASTING not set: skipping {kind}");
+        return;
+    }
+    agree_class(kind, diff_casting::class_of(kind));
+}
+
+#[test]
+fn diff_casting_memorize_and_scribe() {
+    agree_casting("cmem");
+}
+
+#[test]
+fn diff_casting_refusals_and_interruptions() {
+    agree_casting("crefuse");
+}
+
+#[test]
+fn diff_casting_mana_cost() {
+    agree_casting("cmana");
+}
+
+#[test]
+fn diff_casting_item_clicks() {
+    agree_casting("cclick");
+}
+
+#[test]
+fn diff_casting_bard_songs() {
+    agree_casting("cbard");
+}
+
+#[test]
+fn diff_casting_focus_effects() {
+    agree_casting("cfocus");
+}
+
+#[test]
+fn diff_casting_fizzle_rate() {
+    agree_casting("cfizzle");
+}
+
+#[test]
+fn diff_casting_channeling_rate() {
+    agree_casting("cchannel");
+}
+
+#[test]
+fn diff_casting_skill_up_rate() {
+    agree_casting("cskill");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1618,7 +1675,7 @@ async fn start_rust(
             }
         }
     }
-    if kind == "aacast" || diff_death::owns(kind) {
+    if kind == "aacast" || diff_death::owns(kind) || diff_casting::owns(kind) {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -1717,7 +1774,8 @@ async fn start_rust(
             "spells_new"
                 if matches!(kind, "spells" | "aacast" | "aamelee")
                     || kind.starts_with("combat")
-                    || diff_death::owns(kind) =>
+                    || diff_death::owns(kind)
+                    || diff_casting::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -1890,7 +1948,7 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if matches!(kind, "aacast" | "aamelee") {
+        if matches!(kind, "aacast" | "aamelee") || diff_casting::owns(kind) {
             want_class
         } else {
             0
@@ -2015,6 +2073,11 @@ async fn run(
     }
     if diff_death::owns(kind) {
         diff_death::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_casting::owns(kind) {
+        diff_casting::prepare(&mut conn, &short, &spec, kind)
             .await
             .unwrap();
     }
@@ -2304,6 +2367,11 @@ async fn run(
     );
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_casting::owns(kind) {
+        diff_casting::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
@@ -2632,6 +2700,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
+        k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2834,6 +2903,12 @@ async fn scenario_steps(
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_casting::owns(k) => steps.push((
+            diff_casting::name(k),
+            diff_casting::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
         )),
         k if diff_death::owns(k) => steps.push((
             diff_death::name(k),

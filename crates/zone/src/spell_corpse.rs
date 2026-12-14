@@ -699,6 +699,19 @@ mod tests {
         };
         assert_eq!(actions(&s, caster), 2);
         assert_eq!(ids.iter().map(|&i| actions(&s, i)).sum::<usize>(), 0);
+        let damages = |s: &Server| {
+            s.entity
+                .clients
+                .values()
+                .flat_map(|c| c.outbox.iter())
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_Damage)
+                .count()
+        };
+        assert_eq!(
+            damages(&s),
+            0,
+            "the empty damage line goes to nobody either"
+        );
     }
 
     /// SE_SummonCorpse brings the target's corpse to the caster when the target's level is within the spell's.

@@ -386,13 +386,6 @@ impl Server {
                 .zip(area.pos[..3].iter())
                 .map(|(x, y)| (x - y).powi(2))
                 .sum();
-            eprintln!(
-                "ZZDBG action client {} id {} pos {:?} area {:?} caster {caster} target {target} d2 {distance} r2 {squared_range}",
-                String::from_utf8_lossy(&c.name),
-                c.id,
-                c.position,
-                area.pos
-            );
             if c.id == caster || c.id == target || (near_target && distance < squared_range) {
                 c.queue_connected(OP_Action, packet.to_vec());
             }
@@ -788,7 +781,8 @@ impl Server {
                     && !(f.is_pure_nuke_spell(entry.id, &entry.formula) && entry.aoe_range > 0.0)
                     && !f.is_damage_spell(entry.id, &entry.formula)
             };
-            if plain {
+            // (a corpse has no close mobs, spells.cpp:4698: nobody gets it)
+            if plain && !self.entity.corpses.contains_key(&target) {
                 let owner = self.pet_owner_of(caster).unwrap_or(caster);
                 let filter = if self.entity.clients.contains_key(&owner) {
                     crate::filtered_msgs::F_PC_SPELLS

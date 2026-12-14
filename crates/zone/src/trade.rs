@@ -1909,6 +1909,7 @@ end"#,
         s.process_corpses().await;
         assert!(!s.entity.corpses.contains_key(&id));
     }
+
     /// client_process.cpp:1609: a coin move into the give window of an NPC saves the purse and sends nothing back
     /// (the client moved the coin itself). Before, this zone answered with an OP_MoneyUpdate of its own.
     #[tokio::test]

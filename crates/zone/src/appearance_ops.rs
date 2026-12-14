@@ -22,6 +22,9 @@ const LAST_TINTABLE_TEXTURE: usize = 6;
 /// `FACE_ACCEPTED`
 const FACE_ACCEPTED: u32 = 12028;
 
+/// The cache entry that holds the race it was made for (no material slot is 254).
+const RACE_MARK: u8 = 254;
+
 /// The `build_key` of `Mob::SendWearChange` (mob_appearance.cpp:403): material (12 bits), elite material (1), hero's
 /// forge model (20), race (16) and the color times 17, folded to a byte.
 fn wear_change_key(w: &[u8], race: u16) -> u64 {
@@ -51,12 +54,14 @@ impl Server {
         let race = self.entity.clients.get(&id).map_or(0, |c| c.race);
         let key = wear_change_key(&w, race);
         for c in self.entity.clients.values_mut() {
-            let last = c
-                .last_seen_wearchange
-                .entry(u32::from(id))
-                .or_default()
-                .entry(slot as u8)
-                .or_insert(0);
+            let seen = c.last_seen_wearchange.entry(u32::from(id)).or_default();
+            // mob_appearance.cpp:394-397: a race other than the one the cache was made for empties it (the race is
+            // kept in the entry of the unused slot 254)
+            if seen.get(&RACE_MARK).copied() != Some(u64::from(race)) {
+                seen.clear();
+                seen.insert(RACE_MARK, u64::from(race));
+            }
+            let last = seen.entry(slot as u8).or_insert(0);
             if *last == key {
                 continue;
             }
@@ -506,19 +511,27 @@ mod tests {
     async fn the_look_of_a_slot_is_sent_once() {
         let (mut s, me, other) = world();
         let mut src = DbItems::default();
-        for (id, material) in [(1001u32, 7u8), (1002, 0), (1003, 8)] {
+        for (id, material, slots) in [
+            (1001u32, 7u8, invslot::slotChest),
+            (1002, 0, invslot::slotChest),
+            (1003, 8, invslot::slotChest),
+            (1004, 0, invslot::slotHead),
+            (1005, 0, invslot::slotAmmo),
+        ] {
             let mut vest: ItemData = eq_rof2::pod::zeroed();
             vest.ID = id;
             vest.Material = material;
-            vest.Slots = 1 << invslot::slotChest;
+            vest.Slots = 1 << slots;
             vest.Races = 65535;
             vest.Classes = 65535;
             src.insert(vest);
         }
         s.items.source = Box::new(src);
         s.cl(me).unwrap().pp.race = 1;
+        // the race of the mob (the cache key holds it)
+        s.cl(me).unwrap().race = 1;
         s.cl(me).unwrap().class_ = 1;
-        for (slot, item) in [(23, 1001), (24, 1002), (25, 1003)] {
+        for (slot, item) in [(23, 1001), (24, 1002), (25, 1003), (26, 1004), (27, 1005)] {
             give(&mut s, me, slot, item, 0);
         }
         let mv = |from: u32, to: u32| {
@@ -540,15 +553,33 @@ mod tests {
         s.handle_move_item(me, &mv(chest, 23)).await;
         s.handle_move_item(me, &mv(25, chest)).await;
         assert_eq!(count(&mut s, other, OP_WearChange), 2, "another material");
-        // a worn slot's wear change is also what a move onto another slot sends (SlotConvert2 gives 0, the head): a
-        // head that looks as it did is not sent again
+        // a move onto another worn slot also sends the head's look (SlotConvert2 gives 0 for any slot but armor): once
+        // the head was sent, a head that looks as it did is not sent again
         s.handle_move_item(me, &mv(chest, 25)).await;
-        s.handle_move_item(me, &mv(24, 22)).await;
+        s.handle_move_item(me, &mv(26, invslot::slotHead as u32))
+            .await;
         assert_eq!(
             count(&mut s, other, OP_WearChange),
-            2,
+            3,
+            "the head, first time"
+        );
+        s.handle_move_item(me, &mv(invslot::slotHead as u32, 26))
+            .await;
+        s.handle_move_item(me, &mv(27, invslot::slotAmmo as u32))
+            .await;
+        assert!(s.cl(me).unwrap().items.inv.get(invslot::slotAmmo).is_some());
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            3,
             "the head looks as it did"
         );
+        // a new race empties the cache (mob_appearance.cpp:394): the same look is sent again
+        s.handle_move_item(me, &mv(invslot::slotAmmo as u32, 27))
+            .await;
+        s.cl(me).unwrap().race = 2;
+        s.handle_move_item(me, &mv(27, invslot::slotAmmo as u32))
+            .await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 4, "a new race");
     }
 
     fn dye(chest: u32) -> Vec<u8> {

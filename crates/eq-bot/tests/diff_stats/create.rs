@@ -181,6 +181,7 @@ pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
         }
     } else {
         refused(ctx, &all, &mut obs).await;
+        odd(ctx, &all, &mut obs).await;
     }
     // what the world wrote for every character it made (`sprofile` compares the rows after the camp instead)
     if kind == "screate" {
@@ -281,6 +282,93 @@ async fn refused(ctx: &Ctx, all: &[Combo], obs: &mut Vec<Obs>) {
     }
 }
 
+/// Requests no client sends but a forged one: each on an account of its own, what world answers and whether it
+/// ends the session.
+async fn odd(ctx: &Ctx, all: &[Combo], obs: &mut Vec<Obs>) {
+    let base = all
+        .iter()
+        .find(|c| c.race == 1 && c.class == 1)
+        .expect("a human warrior")
+        .clone();
+    let name = |what: &str| format!("odd {what}");
+    let approve = |n: &str, race: u32, class: u32| {
+        let mut na = vec![0u8; 72];
+        na[..n.len()].copy_from_slice(n.as_bytes());
+        na[64..68].copy_from_slice(&race.to_le_bytes());
+        na[68..72].copy_from_slice(&class.to_le_bytes());
+        na
+    };
+    let create = |c: &Combo| {
+        let mut cc: eq_rof2::structs::rof2::CharCreate_Struct = eq_rof2::pod::zeroed();
+        (cc.gender, cc.race, cc.class_, cc.deity, cc.start_zone) =
+            (0, c.race, c.class, c.deity, c.zone);
+        (cc.STR, cc.DEX, cc.AGI, cc.STA, cc.INT, cc.WIS, cc.CHA) = (
+            c.base[0], c.base[1], c.base[2], c.base[3], c.base[4], c.base[5], c.base[6],
+        );
+        eq_rof2::pod::bytes(&cc).to_vec()
+    };
+    // (what, packets to send in order: (op, body))
+    type Sends = Vec<(eq_rof2::EmuOp, Vec<u8>)>;
+    let cases: Vec<(&str, Sends)> = vec![
+        (
+            "a create without an approved name",
+            vec![(ops::OP_CharacterCreate, create(&base))],
+        ),
+        (
+            "an approval of a race that is not a player race",
+            vec![(ops::OP_ApproveName, approve("Oddrace", 15, 1))],
+        ),
+        (
+            "an approval of class 0",
+            vec![(ops::OP_ApproveName, approve("Oddclassz", 1, 0))],
+        ),
+        (
+            "an approval of class 17",
+            vec![(ops::OP_ApproveName, approve("Oddclassx", 1, 17))],
+        ),
+        (
+            "a create of the wrong size",
+            vec![
+                (ops::OP_ApproveName, approve("Oddsize", 1, 1)),
+                (ops::OP_CharacterCreate, create(&base)[..40].to_vec()),
+            ],
+        ),
+        (
+            "a create after the approval of another race",
+            vec![
+                (ops::OP_ApproveName, approve("Oddother", 2, 1)),
+                (ops::OP_CharacterCreate, create(&base)),
+            ],
+        ),
+    ];
+    for (n, (what, sends)) in cases.iter().enumerate() {
+        let (mut bot, cap) = account(ctx, &format!("odd{n:03}")).await;
+        let from = mark(&cap);
+        for (op, body) in sends {
+            let _ = bot.world_send(*op, body);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+        let closed = bot.world_closed(Duration::from_secs(2)).await;
+        obs.push(Obs {
+            label: name(what),
+            entries: since(&cap, from, "world"),
+            notes: vec![format!("session closed: {closed}")],
+        });
+    }
+    // more characters than the list holds (RoF2: 12): the list stops and the creates go on
+    let (mut bot, cap) = account(ctx, "full000").await;
+    for k in 0..14usize {
+        let from = mark(&cap);
+        let s = spec(&name_of(3000 + k), &base, 0, base.base);
+        let r = try_create(&mut bot, &s).await;
+        obs.push(Obs {
+            label: format!("overfull account, character {k}"),
+            entries: since(&cap, from, "world"),
+            notes: vec![format!("created: {r:?}")],
+        });
+    }
+}
+
 /// Enter the world as `s` in the scenario's zone (level 1, no gear) and camp: what the zone sent, then the rows.
 async fn zone_in(ctx: &Ctx, acct: usize, c: &Combo, s: &CharSpec, label: &str) -> Vec<Obs> {
     let plan = super::stats::Plan {
@@ -288,6 +376,7 @@ async fn zone_in(ctx: &Ctx, acct: usize, c: &Combo, s: &CharSpec, label: &str) -
         combo: c.clone(),
         level: 1,
         gear: vec![],
+        swap: vec![],
     };
     super::stats::one(ctx, acct, &plan, s).await
 }

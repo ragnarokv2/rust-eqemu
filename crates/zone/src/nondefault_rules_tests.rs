@@ -980,6 +980,31 @@ fn the_stats_window_sends_the_refresh_id_as_the_second_button() {
     assert_eq!(word(4236), 1_000_000, "NegativeID");
 }
 
+/// mob.cpp:2834: the base race line is the end of `SendStatsWindow` itself, so the stats button's update
+/// (`OP_PopupResponse`, which calls `SendStatsWindow` and not `ShowStats`) gets it after the window too.
+#[test]
+fn the_stats_windows_own_update_ends_with_the_base_race_line() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+    s.send_stats_window(c, c, true);
+    let outbox = &s.entity.clients[&c].outbox;
+    let has = |b: &[u8], n: &[u8]| b.windows(n.len()).any(|w| w == n);
+    assert!(
+        outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+    );
+    assert_eq!(
+        outbox
+            .iter()
+            .filter(|(_, b)| has(b, b"Base Race: "))
+            .count(),
+        1,
+        "one base race line, after the window"
+    );
+}
+
 // SendStatsWindow's faction part (the best item faction bonus per faction, the sign printed twice for a cut: a kept
 // C++ quirk) and the fly mode name.
 #[test]

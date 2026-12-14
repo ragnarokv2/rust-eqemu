@@ -85,6 +85,18 @@ pub fn window_lines(entries: &[eq_bot::diff::Entry]) -> Vec<String> {
     if !line.trim().is_empty() {
         out.push(line.trim().to_string());
     }
+    // the current hit points, mana and endurance move with the regeneration tick (6 seconds, on the zone's own clock):
+    // the maximum is the number that follows from the character
+    out.iter_mut().for_each(|l| {
+        if ["| Health", "| Mana", "| Endurance"]
+            .iter()
+            .any(|p| l.starts_with(p))
+            && let Some((head, tail)) = l.split_once(" / ")
+        {
+            let name = head.split('|').nth(1).unwrap_or("").trim();
+            *l = format!("| {name} | max {tail}");
+        }
+    });
     out
 }
 
@@ -94,6 +106,8 @@ pub struct Plan {
     pub combo: Combo,
     pub level: u32,
     pub gear: Vec<(u32, u32)>,
+    /// (worn slot, item) of the items a character carries in the general slots 23.. and wears after the zone-in
+    pub swap: Vec<(u32, u32)>,
 }
 
 const CLASSES: u32 = 16;
@@ -217,15 +231,28 @@ pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
     let mut plans: Vec<Plan> = vec![];
     for (i, (label, c, level, set)) in plans_of(kind).into_iter().enumerate() {
         let combo = pick(&all, c.class, i / CLASSES as usize + i);
-        let gear = match set {
-            Some(s) => gear(ctx, s, level, combo.class).await,
-            None => vec![],
+        let (worn, swap) = match set {
+            Some(s) => {
+                // the set after it in the list is what the character puts on once it is in the zone
+                let at = SETS.iter().position(|(n, _)| *n == s).unwrap();
+                let other = SETS[(at + 1) % SETS.len()].0;
+                let swap = gear(ctx, other, level, combo.class).await;
+                (
+                    gear(ctx, s, level, combo.class).await,
+                    swap.into_iter()
+                        .filter(|(slot, _)| *slot != 22)
+                        .take(4)
+                        .collect(),
+                )
+            }
+            None => (vec![], vec![]),
         };
         plans.push(Plan {
             label: format!("{label} race {}", combo.race),
             combo,
             level,
-            gear,
+            gear: worn,
+            swap,
         });
     }
     if kind == "sstat" {
@@ -239,6 +266,7 @@ pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
                     combo: c.clone(),
                     level: 50,
                     gear: vec![],
+                    swap: vec![],
                 });
             }
         }
@@ -297,6 +325,13 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
             "REPLACE INTO {{p}}inventory (character_id, slot_id, item_id, charges) SELECT id, {slot}, {item}, 1 FROM {{p}}character_data WHERE name = '{name}'"
         ));
     }
+    // what it puts on once it is in: the general slots from 23
+    for (i, (_, item)) in p.swap.iter().enumerate() {
+        qs.push(format!(
+            "REPLACE INTO {{p}}inventory (character_id, slot_id, item_id, charges) SELECT id, {}, {item}, 1 FROM {{p}}character_data WHERE name = '{name}'",
+            23 + i
+        ));
+    }
     ctx.sqls(&qs).await.expect("seed");
     let (cfg, cap): (_, Capture) = ctx.capturing();
     let mut bot = Bot::connect(cfg).await.expect("connect");
@@ -329,6 +364,41 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         entries: vec![],
         notes: window_lines(&window),
     });
+    if !p.swap.is_empty() {
+        // wear the carried items (the stats are recalculated at each: CalcBonuses), then take one off again
+        let from = mark(&cap);
+        for (i, (slot, _)) in p.swap.iter().enumerate() {
+            put_on(&bot, 23 + i as u32, *slot).await;
+        }
+        settle().await;
+        out.push(Obs {
+            label: format!("equipping {}", p.label),
+            entries: since(&cap, from, "zone"),
+            notes: vec![],
+        });
+        let w_from = mark(&cap);
+        let _ = stats_window(&mut bot).await;
+        out.push(Obs {
+            label: format!("stats window after equipping {}", p.label),
+            entries: vec![],
+            notes: window_lines(&since(&cap, w_from, "zone")),
+        });
+        let from = mark(&cap);
+        put_on(&bot, p.swap[0].0, 23).await;
+        settle().await;
+        out.push(Obs {
+            label: format!("taking one off {}", p.label),
+            entries: since(&cap, from, "zone"),
+            notes: vec![],
+        });
+        let w_from = mark(&cap);
+        let _ = stats_window(&mut bot).await;
+        out.push(Obs {
+            label: format!("stats window after taking one off {}", p.label),
+            entries: vec![],
+            notes: window_lines(&since(&cap, w_from, "zone")),
+        });
+    }
     let _ = bot.camp(Duration::from_millis(300)).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     out.push(Obs {
@@ -337,4 +407,222 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         notes: all_rows(ctx, name).await,
     });
     out
+}
+
+/// A bit more than the zone's 6 second tick: the C++ recalculates the attack rating, the maximums and the regeneration
+/// on that tick (`Client::Process`), so a window asked for sooner shows a state that depends on where the tick fell.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(6600)).await;
+}
+
+/// What a client does to move an item: up to the cursor (slot 33), then down to where it goes.
+async fn put_on(bot: &Bot, from: u32, to: u32) {
+    bot.move_item_slot(from, 33, 0);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    bot.move_item_slot(33, to, 0);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+}
+
+/// What `sitem` tries one at a time: a column of `items` and the item that has the most of it among those every race
+/// and class may wear (so that a difference of the stats window names the property that carries it).
+const PROPERTIES: &[&str] = &[
+    "astr",
+    "asta",
+    "aagi",
+    "adex",
+    "aint",
+    "awis",
+    "acha",
+    "hp",
+    "mana",
+    "endur",
+    "ac",
+    "attack",
+    "haste",
+    "regen",
+    "manaregen",
+    "enduranceregen",
+    "mr",
+    "cr",
+    "dr",
+    "fr",
+    "pr",
+    "svcorruption",
+    "heroic_str",
+    "heroic_sta",
+    "heroic_agi",
+    "heroic_dex",
+    "heroic_int",
+    "heroic_wis",
+    "heroic_cha",
+    "heroic_mr",
+    "heroic_cr",
+    "heroic_dr",
+    "heroic_fr",
+    "heroic_pr",
+    "heroic_svcorrup",
+    "accuracy",
+    "avoidance",
+    "shielding",
+    "spellshield",
+    "strikethrough",
+    "stunresist",
+    "dotshielding",
+    "damageshield",
+    "dsmitigation",
+    "healamt",
+    "spelldmg",
+    "combateffects",
+    "clairvoyance",
+    "backstabdmg",
+    "extradmgamt",
+    "worneffect",
+    "focuseffect",
+    "proceffect",
+];
+
+/// The item of `property` (the highest value) that fits `slot`-less: any worn slot but the ammo and the power source.
+async fn item_of(ctx: &Ctx, property: &str, level: u32) -> Option<(u32, u32, i64)> {
+    let mut c = ctx.pool.get_conn().await.unwrap();
+    // the effect columns are spell ids: the lowest valid id is as good as any, a stat the highest value
+    let order = if matches!(property, "worneffect" | "focuseffect" | "proceffect") {
+        "id"
+    } else {
+        property
+    };
+    let q = format!(
+        "SELECT id, slots, {property} FROM items WHERE itemclass = 0 AND races = 65535 AND classes = 65535 AND reqlevel <= {level} \
+         AND bagslots = 0 AND augtype = 0 AND stackable = 0 AND (slots & 0x1FFFFF) <> 0 AND {property} > 0 AND {property} < 30000 \
+         ORDER BY {order} DESC, id LIMIT 1"
+    );
+    let r: Option<(u32, u32, i64)> = c.query_first(q).await.unwrap();
+    r.map(|(id, slots, v)| (id, (slots & 0x1FFFFF).trailing_zeros(), v))
+}
+
+/// `sitem`: one character per class in `CLASSES_OF_SITEM`, naked, zones in and wears the items of `PROPERTIES` one after
+/// the other (eight to a session, carried in the general slots 23..30), asking for the stats window with each on and
+/// with none on.
+pub async fn items(ctx: &Ctx) -> Vec<Obs> {
+    let all = combos(ctx).await;
+    let mut found = vec![];
+    for p in PROPERTIES {
+        if let Some((id, slot, v)) = item_of(ctx, p, 65).await {
+            found.push((*p, id, slot, v));
+        }
+    }
+    eprintln!("diff_stats sitem: {} items {:?}", found.len(), found);
+    let mut plans = vec![];
+    for class in [1u32, 12] {
+        for (n, chunk) in found.chunks(8).enumerate() {
+            plans.push((
+                Plan {
+                    label: format!("class {class} items {n}"),
+                    combo: pick(&all, class, 0),
+                    level: 65,
+                    gear: vec![],
+                    swap: chunk.iter().map(|(_, id, slot, _)| (*slot, *id)).collect(),
+                },
+                chunk.to_vec(),
+            ));
+        }
+    }
+    plans.truncate(super::limit());
+    let ps: Vec<Plan> = plans
+        .iter()
+        .map(|(p, _)| Plan {
+            label: p.label.clone(),
+            combo: p.combo.clone(),
+            level: p.level,
+            gear: vec![],
+            swap: p.swap.clone(),
+        })
+        .collect();
+    let (made, mut obs) = make(ctx, &ps, 8).await;
+    for (acct, label, s) in &made {
+        let (p, chunk) = plans.iter().find(|(p, _)| &p.label == label).unwrap();
+        let name = &s.name;
+        assert!(seed_position(ctx, name).await);
+        let mut qs = vec![format!(
+            "UPDATE {{p}}character_data SET level = {} WHERE name = '{name}'",
+            p.level
+        )];
+        for (i, (_, item)) in p.swap.iter().enumerate() {
+            qs.push(format!(
+                "REPLACE INTO {{p}}inventory (character_id, slot_id, item_id, charges) SELECT id, {}, {item}, 1 FROM {{p}}character_data WHERE name = '{name}'",
+                23 + i
+            ));
+        }
+        ctx.sqls(&qs).await.expect("seed");
+        let (cfg, cap): (_, Capture) = ctx.capturing();
+        let mut bot = Bot::connect(cfg).await.expect("connect");
+        bot.login(&format!("stat{acct:03}"), "botpass")
+            .await
+            .expect("login");
+        if let Err(e) = bot.enter_world(name).await {
+            obs.push(Obs {
+                label: format!("zone-in {label}"),
+                entries: vec![],
+                notes: vec![format!("did not enter: {e}")],
+            });
+            continue;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        eprintln!(
+            "diff_stats sitem: {label}: the bot's inventory {:?}",
+            bot.with_model(|m| m.inv.clone())
+        );
+        let from = mark(&cap);
+        let _ = stats_window(&mut bot).await;
+        obs.push(Obs {
+            label: format!("naked {label}"),
+            entries: vec![],
+            notes: window_lines(&since(&cap, from, "zone")),
+        });
+        for (i, (prop, id, slot, _)) in chunk.iter().enumerate() {
+            let from = mark(&cap);
+            put_on(&bot, 23 + i as u32, *slot).await;
+            settle().await;
+            let _ = stats_window(&mut bot).await;
+            let seen = since(&cap, from, "zone");
+            // what the zone said of the maximums (the current values move with the regeneration tick)
+            let me = bot.with_model(|m| m.me.id);
+            let mut notes = window_lines(&seen);
+            for (name, op) in [
+                ("hp", "OP_HPUpdate"),
+                ("mana", "OP_ManaUpdate"),
+                ("endurance", "OP_EnduranceUpdate"),
+            ] {
+                let max: std::collections::BTreeSet<i64> = super::regen::series(&seen, op, me)
+                    .iter()
+                    .map(|x| x.1)
+                    .collect();
+                notes.push(format!("reported {name} maximum: {max:?}"));
+            }
+            obs.push(Obs {
+                label: format!("wearing {prop} {id} in {slot}, {label}"),
+                entries: seen
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e.op.as_str(),
+                            "OP_SpecialMesg" | "OP_FormattedMessage" | "OP_Buff" | "OP_BuffCreate"
+                        )
+                    })
+                    .cloned()
+                    .collect(),
+                notes,
+            });
+            put_on(&bot, *slot, 23 + i as u32).await;
+        }
+        let from = mark(&cap);
+        let _ = stats_window(&mut bot).await;
+        obs.push(Obs {
+            label: format!("naked again {label}"),
+            entries: vec![],
+            notes: window_lines(&since(&cap, from, "zone")),
+        });
+        let _ = bot.camp(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    obs
 }

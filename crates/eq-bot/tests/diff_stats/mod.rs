@@ -19,11 +19,11 @@ mod regen;
 mod stats;
 
 /// The scenarios (one test each, below).
-pub const KINDS: &[&str] = &["screate", "sprofile", "sstat", "sgear", "sregen"];
+pub const KINDS: &[&str] = &["screate", "sprofile", "sstat", "sgear", "sregen", "sitem"];
 
 /// The short name `start_rust` gets of each scenario: the Rust copies of the tables are named `zz_rustzone_eqbot<pid><tag>_`
 /// and a table name is 64 characters at most (the longest table of the zone is 36).
-const TAGS: &[&str] = &["sc", "sp", "ss", "sg", "sr"];
+const TAGS: &[&str] = &["sc", "sp", "ss", "sg", "sr", "si"];
 
 fn tag(kind: &str) -> &'static str {
     TAGS[KINDS
@@ -198,6 +198,7 @@ async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
         "screate" | "sprofile" => create::play(kind, ctx).await,
         "sstat" | "sgear" => stats::play(kind, ctx).await,
         "sregen" => regen::play(ctx).await,
+        "sitem" => stats::items(ctx).await,
         _ => panic!("no scenario {kind}"),
     }
 }
@@ -326,10 +327,30 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: s
     }
     if rust_only {
         for o in &rust_obs {
+            let ops: Vec<String> = o
+                .entries
+                .iter()
+                .map(|e| {
+                    format!(
+                        "{}{}",
+                        e.op,
+                        if e.op == "OP_SpecialMesg" {
+                            format!(
+                                "({})",
+                                String::from_utf8_lossy(&e.body[24.min(e.body.len())..])
+                                    .trim_end_matches('\0')
+                            )
+                        } else {
+                            String::new()
+                        }
+                    )
+                })
+                .collect();
             eprintln!(
-                "STATRUST {kind} {:?}: {} packets, notes {:?}",
+                "STATRUST {kind} {:?}: {} packets {:?}, notes {:?}",
                 o.label,
                 o.entries.len(),
+                ops,
                 o.notes.iter().take(40).collect::<Vec<_>>()
             );
         }
@@ -372,6 +393,17 @@ fn blank_zone_controller_z(b: &mut [u8]) {
     }
 }
 
+/// The zone-in experience bar of a character below the base experience of its level (the scenarios set a level
+/// without the experience): the float bar is negative and `(uint32)(330.0f * bar)` of a negative float is undefined in
+/// C++: x86-64 wraps it (0xffffd5e4), arm64, the server's platform, makes it 0, which is what Rust makes of it.
+fn blank_negative_exp_bar(b: &mut [u8]) {
+    if let Some(v) = b.get_mut(..4)
+        && u32::from_le_bytes([v[0], v[1], v[2], v[3]]) >= 0x8000_0000
+    {
+        v.fill(0);
+    }
+}
+
 /// The masks of the harness and the ones of these scenarios.
 fn masks() -> Vec<diff::Mask> {
     let mut m = super::masks();
@@ -388,6 +420,14 @@ fn masks() -> Vec<diff::Mask> {
             why: "the list's LastLogin of each character: the time it was made",
         },
     );
+    m.push(diff::Mask {
+        op: "OP_ExpUpdate",
+        from: 0,
+        len: 0,
+        after_name: false,
+        custom: Some(blank_negative_exp_bar),
+        why: "a negative experience bar converted to unsigned: undefined in C++ (x86-64 wraps, arm64 gives 0)",
+    });
     m.push(diff::Mask {
         op: "OP_ZoneEntry",
         from: 0,
@@ -436,7 +476,7 @@ fn compare(a: &Obs, b: &Obs) -> Vec<String> {
         let only = |x: &[String], y: &[String]| -> Vec<String> {
             x.iter()
                 .filter(|l| !y.contains(l))
-                .take(12)
+                .take(60)
                 .cloned()
                 .collect()
         };
@@ -447,6 +487,16 @@ fn compare(a: &Obs, b: &Obs) -> Vec<String> {
         ));
     }
     out
+}
+
+/// True for the first three packets of an op that `EQBOT_DIFF_DUMP` writes out.
+fn first_of_op(op: &str) -> bool {
+    static SEEN: std::sync::Mutex<std::collections::BTreeMap<String, usize>> =
+        std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let mut m = SEEN.lock().unwrap();
+    let n = m.entry(op.to_string()).or_default();
+    *n += 1;
+    *n <= 6
 }
 
 fn hex(b: &[u8]) -> String {
@@ -502,7 +552,8 @@ fn report(kind: &str, cpp: &[Obs], rust: &[Obs]) {
                 {
                     eprintln!("STATHEX {kind} {label:?} {side} {} {}", e.op, hex(&e.body));
                     // EQBOT_DIFF_DUMP=<dir>: the whole packets of the first observations that differ
-                    if let (Ok(dir), true) = (std::env::var("EQBOT_DIFF_DUMP"), diffs <= 3) {
+                    if let (Ok(dir), true) = (std::env::var("EQBOT_DIFF_DUMP"), first_of_op(&e.op))
+                    {
                         let _ = std::fs::create_dir_all(&dir);
                         let tag: String = label
                             .chars()
@@ -550,6 +601,11 @@ fn diff_stats_vitals_and_stats_window_by_race_class_and_level() {
 #[test]
 fn diff_stats_vitals_and_stats_window_with_gear() {
     agree("sgear");
+}
+
+#[test]
+fn diff_stats_one_item_at_a_time() {
+    agree("sitem");
 }
 
 #[test]

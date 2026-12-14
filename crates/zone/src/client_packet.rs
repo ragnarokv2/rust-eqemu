@@ -1444,7 +1444,9 @@ impl Server {
         );
         // the C++ guards the divide by zero and the error value of GetEXPForLevel
         if next != this && next != u32::MAX && this != u32::MAX {
-            let bar = (c.pp.exp.wrapping_sub(this)) as f32 / next.wrapping_sub(this) as f32;
+            // client.cpp:849: float arithmetic, so a character below the base experience of its level (a level set
+            // by hand) has a negative bar; the unsigned subtraction made it a huge positive one
+            let bar = (c.pp.exp as f32 - this as f32) / (next as f32 - this as f32);
             let mut b = ((330.0f32 * bar) as u32).to_le_bytes().to_vec();
             b.extend(0u32.to_le_bytes());
             if let Some(c) = self.cl(id) {
@@ -3181,6 +3183,9 @@ mod exp_bar_tests {
             u32::from_le_bytes(b[..4].try_into().unwrap())
         };
         assert_eq!(bar(&mut s, floor), 0, "at the level's base: an empty bar");
+        // below the base (a level set by hand): the float bar is negative and converts to 0 (client.cpp:849); the
+        // unsigned subtraction before gave a huge positive bar
+        assert_eq!(bar(&mut s, 0), 0, "below the level's base: an empty bar");
         let half = floor + (next - floor) / 2;
         let steps = bar(&mut s, half);
         assert!(

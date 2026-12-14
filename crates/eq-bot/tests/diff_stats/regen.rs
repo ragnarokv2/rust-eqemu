@@ -171,7 +171,7 @@ const WHO: &[Who] = &[
 ];
 
 /// (cur, max) of every packet `op` in `entries` (hit points, mana and endurance reports start with the two numbers).
-fn series(entries: &[eq_bot::diff::Entry], op: &str, me: u16) -> Vec<(i64, i64)> {
+pub fn series(entries: &[eq_bot::diff::Entry], op: &str, me: u16) -> Vec<(i64, i64)> {
     let i = |b: &[u8], at: usize| {
         b.get(at..at + 4)
             .map_or(0, |x| i32::from_le_bytes(x.try_into().unwrap()) as i64)
@@ -358,7 +358,17 @@ async fn run_script(
     out.push(Obs {
         label: label("rows"),
         entries: vec![],
-        notes: all_rows(&ctx, &s.name).await,
+        // a sitting caster's Meditate can go up by a skill-up roll (random on both stacks): the value is not compared
+        notes: all_rows(&ctx, &s.name)
+            .await
+            .into_iter()
+            .map(
+                |l| match l.strip_prefix("character_skills: skill_id='31' value=") {
+                    Some(_) => "character_skills: skill_id='31' (a skill-up roll)".to_string(),
+                    None => l,
+                },
+            )
+            .collect(),
     });
     out
 }
@@ -381,6 +391,7 @@ pub async fn play(ctx: &Ctx) -> Vec<Obs> {
             combo,
             level: w.level,
             gear,
+            swap: vec![],
         });
     }
     let (made, mut obs) = make(ctx, &plans, 1).await;

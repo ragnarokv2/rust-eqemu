@@ -199,7 +199,7 @@ function M.order_chat(e)
 	n:Say("chat 10: end")
 end
 
-function M.api(what, e)
+function M.api(e, what)
 	local o, n = e.other, e.self
 	if what == "client" then
 		methods("client", o, L.client)

@@ -135,8 +135,6 @@ function event_say(e)
 	if not cmd then return end
 	if C[cmd] then
 		C[cmd](e, arg)
-	elseif cmd == "api" then
-		C.api(arg, e)
 	elseif D[cmd] then
 		D[cmd](e, arg)
 	else

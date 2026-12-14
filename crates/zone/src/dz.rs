@@ -13,7 +13,8 @@ use std::collections::HashMap;
 
 use eq_rof2::ops::{
     OP_DzCompass, OP_DzExpeditionEndsWarning, OP_DzExpeditionInfo, OP_DzExpeditionInvite,
-    OP_DzExpeditionLockoutTimers, OP_DzMemberList, OP_DzMemberListStatus, OP_DzSetLeaderName,
+    OP_DzExpeditionLockoutTimers, OP_DzMemberList, OP_DzMemberListName, OP_DzMemberListStatus,
+    OP_DzSetLeaderName,
 };
 use eq_rof2::structs::emu::{
     DynamicZoneInfo_Struct, DynamicZoneLeaderName_Struct, DynamicZoneMemberEntry_Struct,
@@ -206,7 +207,6 @@ impl Server {
         b
     }
 
-    #[allow(dead_code)] // the member list is resent whole instead
     fn dz_member_name_packet(name: &str, remove: bool) -> Vec<u8> {
         let mut p: DynamicZoneMemberListName_Struct = pod::zeroed();
         p.add_name = u32::from(!remove);
@@ -308,9 +308,13 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
-        c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        // SendUpdatesToZoneMembers / CompleteConnect: the compass first (dynamic_zone.cpp:1229)
         c.queue(OP_DzCompass, compass);
+        // only expeditions use the dz window (dynamic_zone.cpp:1215)
+        if dz.as_ref().is_none_or(|d| d.kind == DZ_TYPE_EXPEDITION) {
+            c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
+            c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        }
     }
 
     /// Client::SendDynamicZoneUpdates: everything a client who zones in needs about its
@@ -456,14 +460,13 @@ impl Server {
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
     /// in this zone it concerns (its old and new members).
     pub async fn dz_reload(&mut self, dz_id: u32) {
-        let old: Vec<u32> = self
-            .dzs
-            .get(&dz_id)
+        let before = self.dzs.get(&dz_id).cloned();
+        let old: Vec<u32> = before
+            .as_ref()
             .map(|d| d.members.iter().map(|m| m.id).collect())
             .unwrap_or_default();
-        let old_status: HashMap<u32, u8> = self
-            .dzs
-            .get(&dz_id)
+        let old_status: HashMap<u32, u8> = before
+            .as_ref()
             .map(|d| d.members.iter().map(|m| (m.id, m.status)).collect())
             .unwrap_or_default();
         match self.db.dz_load(dz_id).await {
@@ -483,14 +486,114 @@ impl Server {
                 self.dzs.remove(&dz_id);
             }
         }
-        let new: Vec<u32> = self
-            .dzs
-            .get(&dz_id)
+        let after = self.dzs.get(&dz_id).cloned();
+        let new: Vec<u32> = after
+            .as_ref()
             .map(|d| d.members.iter().map(|m| m.id).collect())
             .unwrap_or_default();
-        for char_id in old.into_iter().chain(new) {
-            if let Some(cid) = self.dz_client_by_char(char_id) {
-                self.dz_send_window(cid);
+        match (&before, &after) {
+            // a dynamic zone this zone has not had: `SendUpdatesToZoneMembers`, the whole window of every member here
+            (None, Some(_)) => {
+                for char_id in new {
+                    if let Some(cid) = self.dz_client_by_char(char_id) {
+                        self.dz_send_window(cid);
+                    }
+                }
+            }
+            // gone (expired or emptied): every member is cleared, silently (`SendUpdatesToZoneMembers(true, true)`)
+            (Some(_), None) => {
+                for char_id in old {
+                    if let Some(cid) = self.dz_client_by_char(char_id) {
+                        self.dz_send_window(cid);
+                    }
+                }
+            }
+            (Some(b), Some(a)) => self.dz_member_changes(b, a, &old, &new),
+            (None, None) => {}
+        }
+    }
+
+    /// `DynamicZone::ProcessMemberAddRemove` for each member that came or went between two states of a dynamic zone
+    /// (dynamic_zone.cpp:1255): the affected client gets its compass, a window info (cleared for a removed one) and
+    /// DZ_ADDED / DZ_REMOVED; when adding, every member gets the member list, when removing the others get the name
+    /// to take out. A compass that changed is sent to the members (`SendCompassUpdateToZoneMembers`).
+    fn dz_member_changes(&mut self, before: &Dz, after: &Dz, old: &[u32], new: &[u32]) {
+        let expedition = after.kind == DZ_TYPE_EXPEDITION;
+        let dz_name = after.name.clone();
+        for m in before.members.iter().filter(|m| !new.contains(&m.id)) {
+            if let Some(cid) = self.dz_client_by_char(m.id) {
+                let compass = self.dz_compass_packet(m.id, None);
+                let own = self
+                    .cl(cid)
+                    .map(|c| String::from_utf8_lossy(&c.name).to_string());
+                if let Some(c) = self.cl(cid) {
+                    c.queue(OP_DzCompass, compass);
+                    if expedition {
+                        c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(None));
+                        text(
+                            c,
+                            YELLOW,
+                            str_id::DZ_REMOVED,
+                            &[&own.unwrap_or_default(), &dz_name],
+                        );
+                    }
+                }
+            }
+            if expedition {
+                let p = Self::dz_member_name_packet(&m.name, true);
+                let ids: Vec<u16> = after
+                    .members
+                    .iter()
+                    .filter_map(|k| self.dz_client_by_char(k.id))
+                    .collect();
+                for k in ids {
+                    if let Some(c) = self.cl(k) {
+                        c.queue(OP_DzMemberListName, p.clone());
+                    }
+                }
+            }
+        }
+        for m in after.members.iter().filter(|m| !old.contains(&m.id)) {
+            if let Some(cid) = self.dz_client_by_char(m.id) {
+                let compass = self.dz_compass_packet(m.id, None);
+                let own = self
+                    .cl(cid)
+                    .map(|c| String::from_utf8_lossy(&c.name).to_string());
+                if let Some(c) = self.cl(cid) {
+                    c.queue(OP_DzCompass, compass);
+                    if expedition {
+                        c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(Some(after)));
+                        text(
+                            c,
+                            YELLOW,
+                            str_id::DZ_ADDED,
+                            &[&own.unwrap_or_default(), &dz_name],
+                        );
+                    }
+                }
+            }
+            if expedition {
+                let p = Self::dz_member_list_packet(Some(after));
+                let ids: Vec<u16> = after
+                    .members
+                    .iter()
+                    .filter_map(|k| self.dz_client_by_char(k.id))
+                    .collect();
+                for k in ids {
+                    if let Some(c) = self.cl(k) {
+                        c.queue(OP_DzMemberList, p.clone());
+                    }
+                }
+            }
+        }
+        if before.compass != after.compass {
+            for m in &after.members {
+                if let Some(cid) = self.dz_client_by_char(m.id) {
+                    let compass = self.dz_compass_packet(m.id, None);
+                    if let Some(c) = self.cl(cid) {
+                        c.queue(OP_DzCompass, compass);
+                    }
+                }
             }
         }
     }
@@ -1566,9 +1669,10 @@ impl Server {
             name: name.clone(),
             status: status::ONLINE,
         };
+        // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED; the new member's lockout timers are read
+        // again at its next zone-in, not sent now
         if self.dz_add_member(dz.id, add).await {
             tell(self, YELLOW, str_id::DZ_ADDED, &[&name, &dz.name]);
-            self.dz_send_lockout_timers(id).await;
         }
     }
 

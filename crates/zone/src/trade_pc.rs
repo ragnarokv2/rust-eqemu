@@ -26,8 +26,6 @@
 //! - an OP_TradeRequestAck only opens a trade when that player asked, neither is already in a trade
 //!   (a second `Start` zeroes the coin of the first), and the moves out of the trade slots and
 //!   bags while trading with a player are refused.
-//! - the partner is sent the contents of a bag put in the window (the C++ reads them from the slots
-//!   the bag is not in yet, so it never sends any).
 //!
 //! Kept C++ behavior: no distance check between the two players (the client enforces it), the
 //! trade coin lives only in memory (a zone crash while a window is open loses it, as in the C++),
@@ -350,19 +348,9 @@ impl Server {
             inst,
             packet_type::TRADE_VIEW,
         );
-        if inst.item.ItemClass == 1 {
-            for i in invbag::SLOT_BEGIN..=invbag::SLOT_END {
-                let bag_slot = InventoryProfile::calc_slot_id2(dest, i as u8);
-                if let Some(b) = inst.get(i as u8) {
-                    self.send_item_packet(
-                        w,
-                        bag_slot - invslot::TRADE_BEGIN,
-                        b,
-                        packet_type::TRADE_VIEW,
-                    );
-                }
-            }
-        }
+        // trading.cpp:176-184 then looks for the bag's contents in the trade bag slots with `GetInv().GetItem(bagslot_id)`,
+        // where nothing is yet (the bag's contents are moved after this call): no extra item packet follows. The bag's
+        // own packet carries what is in it.
     }
 
     /// `Handle_OP_TradeAcceptClick` between two players.
@@ -793,7 +781,7 @@ impl Server {
 
     /// `Handle_OP_CancelTrade` (and the cleanup of a disconnect, zone change or death) for a player
     /// trade: both sides get their coin and items back and the partner is told.
-    pub(crate) async fn trade_cancel_clients(&mut self, id: u16, partner: u16) {
+    pub(crate) async fn trade_cancel_clients(&mut self, id: u16, partner: u16, tell: bool) {
         let both = self
             .entity
             .clients
@@ -801,6 +789,11 @@ impl Server {
             .is_some_and(|p| p.trade.with == Some(id));
         if both {
             self.trade_return_both(id, partner).await;
+            // `Client::OnDisconnect` (client_process.cpp:715-726) returns both sides with FinishTrade and Reset and
+            // sends the partner no OP_CancelTrade: only the client's own cancel (Handle_OP_CancelTrade) does
+            if !tell {
+                return;
+            }
             // the cancel goes on to the partner as it came, with the partner's own id as `fromid`
             let action = self.trade_cancel_action;
             let mut b = put_u32(u32::from(partner)).to_vec();

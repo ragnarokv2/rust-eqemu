@@ -130,6 +130,14 @@ fn serial_of(tb: &TraderBuy_Struct) -> u64 {
         .unwrap_or(0)
 }
 
+/// BulkSendTraderInventory (trading.cpp:1024): the merchant slot (and count) of the packet are set for a stackable only;
+/// `LoadSingleTraderItem` (zonedb.cpp:373) sets the slot for every item.
+fn bulk_item_slot(inst: &mut ItemInstance) {
+    if !inst.is_stackable() {
+        inst.merchant_slot = 0;
+    }
+}
+
 impl Server {
     // ---- the satchels -----------------------------------------------------------------------
 
@@ -864,9 +872,10 @@ impl Server {
             if item.NoDrop == 0 {
                 continue;
             }
-            let Some(inst) = self.trader_row_item(r, true) else {
+            let Some(mut inst) = self.trader_row_item(r, true) else {
                 continue;
             };
+            bulk_item_slot(&mut inst);
             self.send_item_packet(customer, invslot::slotCursor, &inst, packet_type::MERCHANT);
         }
     }
@@ -1211,6 +1220,11 @@ impl Server {
             let (cid, pp) = (c.character_id, c.pp.clone());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
+        // `Trader->AddMoneyToPP(.., true)` comes right after the buyer's payment (trading.cpp:1463): the trader's money update
+        // is the first packet of a sale; the saves of both are submitted below, in the order that cannot lose an item
+        if let Some(c) = self.cl(trader) {
+            c.add_money_to_pp(total, true);
+        }
         // ReturnTraderReq: the customer's answer (item id 0 for RoF+, as the C++ passes it)
         let mut ret = *tbs;
         ret.item_id = 0;
@@ -1266,18 +1280,16 @@ impl Server {
         // trader is paid
         // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
         // on separate queues), so a crash duplicates at worst and never loses
+        // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
+        self.send_trader_item(id, buy.id(), give, &t).await;
         self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
         let trader_out = self.take_held_saves(true);
-        self.send_trader_item(id, buy.id(), give, &t).await;
         let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let (buyer_cid, trader_cid) = (cid(self, id), cid(self, trader));
         self.writer.flush_at(buyer_cid, "bazaar buy").await;
         self.submit_held_saves(trader_cid, trader_out).await;
-        if let Some(c) = self.cl(trader) {
-            c.add_money_to_pp(total, true);
-        }
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {
             if let Some(cl) = self.entity.clients.get(&who) {
@@ -2152,6 +2164,31 @@ fn u32le(d: &[u8], i: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use super::bulk_item_slot;
+    #[test]
+    fn the_bulk_list_gives_a_merchant_slot_to_stackables_only() {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1;
+        let mut one = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        one.merchant_slot = 77;
+        bulk_item_slot(&mut one);
+        assert_eq!(one.merchant_slot, 0);
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let mut stack = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            5,
+            &mut crate::item_instance::Serials::default(),
+        );
+        stack.merchant_slot = 77;
+        bulk_item_slot(&mut stack);
+        assert_eq!(stack.merchant_slot, 77);
+    }
+
     use crate::itest::{dead_db, server};
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).

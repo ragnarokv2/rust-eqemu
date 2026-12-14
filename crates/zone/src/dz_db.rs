@@ -128,6 +128,16 @@ pub struct Dz {
 }
 
 impl Dz {
+    /// A dynamic zone about to be made as an expedition: `DynamicZoneBase::m_add_replay` starts true
+    /// (dynamic_zone_base.h:242), the replay timer is given to members that join.
+    pub fn new_expedition() -> Dz {
+        Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            replay_on_join: true,
+            ..Default::default()
+        }
+    }
+
     pub fn seconds_remaining(&self, now: i64) -> u32 {
         if self.never_expires {
             return 0;
@@ -933,6 +943,13 @@ mod tests {
             ..Default::default()
         };
         assert!(r.is_replay() && !l.is_replay());
+    }
+
+    #[test]
+    fn a_new_expedition_gives_the_replay_timer_to_members_that_join() {
+        let dz = Dz::new_expedition();
+        assert!(dz.replay_on_join);
+        assert_eq!(dz.kind, DZ_TYPE_EXPEDITION);
     }
 
     #[test]

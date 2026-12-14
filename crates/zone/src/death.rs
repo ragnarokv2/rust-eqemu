@@ -1196,7 +1196,7 @@ impl Server {
         {
             self.depop_pet_of(target);
             // coin and items in an open trade window go back before the corpse takes the rest
-            self.trade_cancel_for(target, false).await;
+            self.trade_cancel_for_death(target).await;
         }
         // a dead shielder or shielded mob ends the /shield on both sides
         self.shield_clear_variables(target);

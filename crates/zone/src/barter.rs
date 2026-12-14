@@ -749,10 +749,10 @@ impl Server {
             let n = if stackable { left.min(stack) } else { 1 };
             let mut inst = ItemInstance::new(item.clone(), n as i16, &mut self.items.serials);
             if !self.try_stacking_buy(id, &mut inst).await {
+                // PutItemInInventoryWithStacking (inventory.cpp:4675): FindFirstFreeSlotThatFitsItem, which takes the
+                // first general slot in order, a bag with room in it counting as that slot
                 let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
-                    c.items
-                        .inv
-                        .find_free_slot(false, false, inst.item.Size, false)
+                    c.items.inv.find_first_free_slot_that_fits_item(&inst.item)
                 });
                 if free == INVALID_INDEX {
                     // undo what was written
@@ -1243,7 +1243,8 @@ impl Server {
         for b in rows {
             let entity = self.entity.by_char_id(b.char_id);
             let zone = entity.and(self.zone.as_ref()).map_or(0, |z| z.zone_id);
-            let mut p = vec![0u8; 84];
+            // BuyerAddBuyertoBarterWindow_Struct: 4 + 4 + 4 + 4 + 64 = 80 bytes (trading.cpp:3449)
+            let mut p = vec![0u8; 80];
             p[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
             p[4..8].copy_from_slice(&zone.to_le_bytes());
             p[8..12].copy_from_slice(&b.char_id.to_le_bytes());
@@ -1459,9 +1460,10 @@ impl Server {
             c.buyer.touch();
         }
         self.buyer_db_date(cid).await;
-        for l in &lines {
+        // trading.cpp:3256-3265: each line is answered as the client sent it (its enabled and toggle bytes)
+        for (l, r) in lines.iter().zip(&raw) {
             self.buyer_db_line(cid, l, true).await;
-            self.send_buy_line_update(id, &l.wire(true, true));
+            self.send_buy_line_update(id, &l.wire(r.enabled != 0, r.item_toggle != 0));
         }
         self.barter_message(
             id,
@@ -1920,13 +1922,14 @@ impl Server {
         self.writer.flush_at(seller_cid, "barter").await;
         self.submit_held_saves(seller_cid, seller_out).await;
         self.submit_held_saves(buyer_cid, buyer_out).await;
-        // and last the coin
+        // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
+        // neither tells the client
         if let Some(b) = self.cl(buyer) {
-            b.take_money_from_pp(total, true);
+            b.take_money_from_pp(total, false);
         }
         // the purse was checked against the same plan: nothing is left over
         if let Some(s) = self.cl(seller) {
-            let unpaid = s.add_money_what_fits(total, true);
+            let unpaid = s.add_money_what_fits(total, false);
             debug_assert_eq!(unpaid, 0);
         }
         Ok(Sale {
@@ -2116,7 +2119,8 @@ impl Server {
         }
         match le(d, 0) {
             act::ADD_TO_WINDOW => {
-                let mut p = vec![0u8; 84];
+                // worldserver.cpp:3833: sizeof(BuyerAddBuyertoBarterWindow_Struct) = 80
+                let mut p = vec![0u8; 80];
                 p[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
                 p[4..8].copy_from_slice(&le(d, 8).to_le_bytes());
                 p[8..12].copy_from_slice(&le(d, 12).to_le_bytes());
@@ -4233,5 +4237,93 @@ mod tests {
             (held(&mut a, seller, ORE), held(&mut b, buyer, ORE)),
             (1, 3)
         );
+    }
+
+    /// `CreateStartingBuyLines` (trading.cpp:3256-3265) answers each line as the client sent it: a line sent with
+    /// the toggle byte at 0 comes back with 0 (it was always 1 here).
+    #[tokio::test]
+    async fn a_new_buy_line_is_answered_with_the_flags_the_client_sent() {
+        async fn answer(toggle: u8) -> Vec<u8> {
+            let (mut s, _rx, buyer, _seller) = world();
+            s.load_items(vec![SWORD, ORE, GEM, NOTRADE, JUNK]).await;
+            s.cl(buyer).unwrap().buyer.active = true;
+            let mut l = line(3, ORE, 5, 100, &[]);
+            l.item_toggle = toggle;
+            s.handle_barter(buyer, &lines_packet(act::ITEM_START, &[l]))
+                .await;
+            let c = s.cl(buyer).unwrap();
+            c.outbox
+                .iter()
+                .find(|(op, _)| *op == OP_BuyerItems)
+                .map(|(_, d)| d.to_vec())
+                .expect("the line is answered")
+        }
+        let (off, on) = (answer(0).await, answer(1).await);
+        assert_eq!(off.len(), on.len());
+        let differ: Vec<usize> = (0..off.len()).filter(|&i| off[i] != on[i]).collect();
+        assert_eq!(differ.len(), 1, "only the toggle byte differs");
+        assert_eq!((off[differ[0]], on[differ[0]]), (0, 1));
+    }
+
+    /// `BuyerAddBuyertoBarterWindow_Struct` is 80 bytes (worldserver.cpp:3833).
+    #[tokio::test]
+    async fn the_barter_window_entry_of_a_buyer_in_another_zone_is_80_bytes() {
+        let (mut s, _rx, buyer, _seller) = world();
+        let mut d = vec![0u8; 248];
+        d[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
+        s.world_buyer_messaging(&d).await;
+        let c = s.cl(buyer).unwrap();
+        let p = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_Barter)
+            .expect("the entry");
+        assert_eq!(p.1.len(), 80);
+    }
+
+    /// A sale puts what the seller sold where `PutItemInInventoryWithStacking` does (inventory.cpp:4675): the first general
+    /// slot in order, a bag with room counting as its slot, so a bag in slot 23 is filled before the empty slot 24.
+    #[tokio::test]
+    async fn a_sold_item_goes_into_the_first_bag_with_room_before_a_later_empty_slot() {
+        let (mut s, _rx, buyer, _seller) = world();
+        let mut bag = item(7006, "Pouch", 1, 1);
+        bag.ItemClass = 1;
+        bag.BagSlots = 10;
+        bag.BagSize = 5;
+        let mut src = DbItems::default();
+        for it in [item(SWORD, "Sword", 1, 1), item(ORE, "Ore", 20, 1), bag] {
+            src.insert(it);
+        }
+        s.items.source = Box::new(src);
+        s.load_items(vec![SWORD, ORE, 7006]).await;
+        give(&mut s, buyer, 23, 7006, 1);
+        assert!(s.barter_give(buyer, ORE, 4).await);
+        let c = s.cl(buyer).unwrap();
+        assert!(
+            c.items.inv.get(24).is_none(),
+            "the empty slot after the bag stays empty"
+        );
+        assert_eq!(c.items.inv.get(4010).map(|i| i.item.ID), Some(ORE));
+    }
+
+    /// A sale in the buyer's zone moves the coin without a money update to either (trading.cpp:1995-1996).
+    #[tokio::test]
+    async fn a_local_sale_sends_no_money_update() {
+        let (mut s, _rx, buyer, seller) = world();
+        stocked(&mut s, buyer, seller, 5, 100, &[]).await;
+        give(&mut s, seller, 23, ORE, 4);
+        for id in [buyer, seller] {
+            s.cl(id).unwrap().outbox.clear();
+        }
+        s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, IN_BAZAAR, 100))
+            .await;
+        assert_eq!(held(&mut s, seller, ORE), 1, "the sale went through");
+        for id in [buyer, seller] {
+            let c = s.cl(id).unwrap();
+            assert!(
+                !c.outbox.iter().any(|(op, _)| *op == OP_MoneyUpdate),
+                "no money update"
+            );
+        }
     }
 }

@@ -270,6 +270,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_WORLD.md`: the opt-in `EQBOT_WORLD=1` scenarios (`tests/diff_world/`) for spawns at zone boot, respawn timers (fixed and with variance, across a zone restart), spawn conditions and events, NPC grids and wander types, zone time and weather, and the success rates, items and skill-ups of hide, sneak, feign death, mend, begging, pick pockets, forage, fishing, bind wound, alcohol tolerance, sense heading and tracking, with the divergences they found and the ones left open.
 
+## Economy, expeditions, `/who`
+
+`DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

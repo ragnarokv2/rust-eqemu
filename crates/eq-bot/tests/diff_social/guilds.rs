@@ -91,5 +91,21 @@ fn cpp_and_rust_agree_on_guild_membership() {
     let mut sc = Scenario::new("gld", 3, script);
     sc.status = 250;
     sc.dump = &["guilds"];
+    // the notification model: Rust refreshes the whole guild where the C++ sends one member packet (DIFF_SOCIAL.md,
+    // "Open")
+    sc.open = &[
+        "create",
+        "invite_b",
+        "join_b",
+        "join_c",
+        "guild_say",
+        "promote_b_officer",
+        "demote_b_member",
+        "promote_c_senior",
+        "leader_to_b",
+        "remove_c",
+        "a_leaves",
+        "delete",
+    ];
     agree(sc);
 }

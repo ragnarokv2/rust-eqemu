@@ -3023,6 +3023,16 @@ impl Server {
         };
         n.combat.target = Some(top);
         let (name, pos) = (clean_name(&n.name), n.position);
+        // the summon immunity of a client (Combat:SummonImmunitySeconds): no second pull while it runs
+        let immunity = self.hooks.summon_immunity_seconds(self);
+        if immunity > 0
+            && let Some(c) = self.entity.clients.get_mut(&top)
+        {
+            if c.summon_immunity.duration() != 0 && !c.summon_immunity.check_reset(false) {
+                return false;
+            }
+            c.summon_immunity.start(immunity.saturating_mul(1000));
+        }
         let Some(tname) = self.mob_name(top) else {
             return false;
         };
@@ -5721,6 +5731,38 @@ mod tests {
         s.entity.npcs.get_mut(&h).unwrap().combat.target = Some(c);
         assert!(!s.hate_summon(h));
         assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
+    }
+
+    /// `Combat:SummonImmunitySeconds` (hook): a pulled client cannot be pulled again until the window ends;
+    /// stock (hook 0) has no window.
+    #[tokio::test]
+    async fn a_summoned_client_is_immune_for_the_hook_seconds() {
+        struct Ten;
+        impl crate::hooks::ZoneHooks for Ten {
+            fn summon_immunity_seconds(&self, _z: &Server) -> u32 {
+                10
+            }
+        }
+        let pull = |s: &mut Server, c: u16| {
+            let m = add_npc(s, 50, 100, "1,1", NEAR);
+            s.entity.npcs.get_mut(&m).unwrap().current_hp = 50;
+            hate(s, m, c, 10);
+            s.entity.npcs.get_mut(&m).unwrap().combat.target = Some(c);
+            s.hate_summon(m)
+        };
+        for (hook, second, third) in [(false, true, true), (true, false, true)] {
+            let mut s = server_with_zone(&[]);
+            let t0 = crate::timer::current_time();
+            if hook {
+                s.hooks = Arc::new(Ten);
+            }
+            let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+            assert!(pull(&mut s, c), "the first summon works");
+            crate::timer::set_for_test(t0 + 5000);
+            assert_eq!(pull(&mut s, c), second, "5 s later (hook {hook})");
+            crate::timer::set_for_test(t0 + 11_000);
+            assert_eq!(pull(&mut s, c), third, "11 s later (hook {hook})");
+        }
     }
 
     /// AI_Process: an NPC with DisableMelee still summons a target out of its reach (`HateSummon` is tried before

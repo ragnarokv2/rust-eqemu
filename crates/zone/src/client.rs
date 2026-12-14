@@ -222,6 +222,8 @@ pub struct Client {
     pub afk_idle: bool,
     /// `KarmaUpdateTimer` (`Chat:KarmaUpdateIntervalMS`): the account karma grows by one each time it runs out
     pub karma_timer: Timer,
+    /// `m_summon_immunity_timer`: running after an NPC summon (`ZoneHooks::summon_immunity_seconds`)
+    pub summon_immunity: Timer,
     /// `task_request_timer` (`TaskSystem:RequestCooldownTimerSeconds`): no new task selector while it runs
     pub task_request_timer: Timer,
     // Mob
@@ -512,6 +514,7 @@ impl Client {
             ingame: false,
             is_afk: false,
             afk_idle: false,
+            summon_immunity: Timer::disabled(),
             karma_timer: Timer::new(rules.i("Chat:KarmaUpdateIntervalMS").max(1) as u32),
             task_request_timer: Timer::disabled(),
             animation: 0,

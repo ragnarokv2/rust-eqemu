@@ -152,6 +152,12 @@ pub trait ZoneHooks: Send + Sync {
         false
     }
 
+    /// Mob::HateSummon: seconds a client is immune to another NPC summon after one pulled it (the
+    /// C++ `Combat:SummonImmunitySeconds`); stock 0 = no immunity window
+    fn summon_immunity_seconds(&self, z: &Server) -> u32 {
+        0
+    }
+
     /// Percent of extra experience (and AA experience) a kill pays this client on top of the
     /// stock amount, as Client::SetEXP adds a bonus once the gain is known; stock pays none
     fn exp_bonus_percent(&self, z: &Server, client: u16) -> u32 {

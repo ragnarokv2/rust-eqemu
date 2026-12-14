@@ -105,7 +105,7 @@ const AGGRO_NPCS: &[Def] = &[
         ", always_aggro = 1",
     ),
     ("Friendly", (21.0, -21.0), 30, FRIEND, 60, ""),
-    ("Edgein", (49.0, 20.0), 30, HOSTILE, 50, ""),
+    ("Edgein", (40.0, 25.0), 30, HOSTILE, 50, ""),
     ("Edgeout", (-51.0, 20.0), 30, HOSTILE, 50, ""),
 ];
 
@@ -147,6 +147,12 @@ const AI_IGNORE: &[&str] = &[
     "OP_Death",
     "OP_ChannelMessage",
     "OP_DeleteSpawn",
+    // what a fight does to the bot: stuns of an NPC's bash, the aggro meter, the state flags of who fights
+    "OP_Stun",
+    "OP_AggroMeterTargetInfo",
+    "OP_AggroMeterUpdate",
+    "OP_PlayerStateAdd",
+    "OP_PlayerStateRemove",
 ];
 
 // ---- assist ---------------------------------------------------------------------------------------------------

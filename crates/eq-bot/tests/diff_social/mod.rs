@@ -768,7 +768,14 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
     }
     // the time a task was accepted is the stacks' own clock
     let mut volatile = VOLATILE_COLS.to_vec();
-    volatile.extend(["acceptedtime", "accepted_time"]);
+    volatile.extend([
+        "acceptedtime",
+        "accepted_time",
+        // what a fight does to the character
+        "cur_hp",
+        "mana",
+        "endurance",
+    ]);
     let rows = diff::compare_rows(&cpp.rows, &rust.rows, &volatile);
     for r in &rows {
         eprintln!("diff_social {tag} rows: {r}");

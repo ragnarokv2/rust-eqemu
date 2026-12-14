@@ -23,13 +23,14 @@ const GIVER: u32 = 99_990_201;
 /// The tasks: a quest task (speak with the giver, then explore a box 40 units east, cash and experience), a task
 /// (one activity, to abandon) and a shared task (speak with the giver).
 fn setup() -> Vec<String> {
-    let task = |id: u32, ty: u32, title: &str, extra: &str| {
+    let task = |id: u32, ty: u32, title: &str, players: (u32, u32)| {
         format!(
             "INSERT INTO tasks (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, \
              reward_method, reward_points, reward_point_type, min_level, max_level, level_spread, min_players, max_players, repeatable, \
              faction_reward, completion_emote, replay_timer_group, replay_timer_seconds, request_timer_group, request_timer_seconds, \
              dz_template_id, lock_activity_id, faction_amount, enabled) \
-             VALUES ({id}, {ty}, 0, 0, '{title}', 'Social task {id}', 'a reward', '', 1234, 77, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 'done', 0, 0, 0, 0, 0, -1, 0, 1){extra}"
+             VALUES ({id}, {ty}, 0, 0, '{title}', 'Social task {id}', 'a reward', '', 1234, 77, 0, 0, 0, 0, 0, 0, {}, {}, 1, 0, 'done', 0, 0, 0, 0, 0, -1, 0, 1)",
+            players.0, players.1
         )
     };
     let act = |task: u32, id: u32, step: u32, ty: u32, extra: &str| {
@@ -43,12 +44,12 @@ fn setup() -> Vec<String> {
     vec![
         "DELETE FROM tasks WHERE id >= 99990101".into(),
         "DELETE FROM task_activities WHERE taskid >= 99990101".into(),
-        task(99_990_101, 2, "Social quest", ""),
+        task(99_990_101, 2, "Social quest", (0, 0)),
         // speak with the giver, then explore (a box 30 to 50 units east of the start point: `{BOX}` is filled in by the
         // script's own SQL through `explore_box`)
         act(99_990_101, 0, 0, 4, "0, 0, 0, 0, 0, 0"),
         act(99_990_101, 1, 1, 5, "0, 0, 0, 0, 0, 0"),
-        task(99_990_102, 0, "Social task", ""),
+        task(99_990_102, 0, "Social task", (0, 0)),
         act(99_990_102, 0, 0, 4, "0, 0, 0, 0, 0, 0"),
         task(
             99_990_103,

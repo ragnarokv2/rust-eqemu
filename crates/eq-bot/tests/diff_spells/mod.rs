@@ -92,7 +92,8 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
         let q = format!(
             "SELECT t.seq, s.id, s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {fx_list}) FROM \
                (SELECT n.seq, (SELECT s.id FROM spells_new s WHERE ({hit}) AND NOT ({skip}) \
-                 ORDER BY ({castable}) DESC, (s.effectid1 = n.seq) DESC, (s.effectid2 = 254) DESC, s.id LIMIT 1) AS id \
+                 ORDER BY ({castable}) DESC, (s.effectid1 = n.seq) DESC, (s.effectid2 = 254) DESC, \
+                          (s.buffduration BETWEEN 1 AND 3) ASC, s.id LIMIT 1) AS id \
                 FROM seq_0_to_600 n WHERE n.seq NOT IN ({SKIP_EFFECTS})) t \
              JOIN spells_new s ON s.id = t.id ORDER BY t.seq",
             hit = any_slot("{} = n.seq"),
@@ -277,6 +278,12 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
             }
             e
         })
+        // the combat record's "[Stop]" line comes when the zone's combat timer runs out: timing
+        .filter(|e| {
+            !(e.op == "OP_SpecialMesg"
+                && String::from_utf8_lossy(e.body.get(24..).unwrap_or_default())
+                    .starts_with("[CombatRecord]"))
+        })
         .filter(|e| {
             !(e.op == "OP_FormattedMessage"
                 && e.body.len() >= 8
@@ -381,7 +388,21 @@ pub async fn step(
         let end = cap.lock().unwrap().len();
         let (c, cb) = (cap.lock().unwrap(), cap_b.lock().unwrap());
         let cast = rx(&diff::trace(&c[start..mid]), npc);
-        let stats = rx(&diff::trace(&c[mid..end]), npc);
+        // the second window is the stats popup: the regen tics (HP, mana and endurance updates) and the damage of a
+        // damage over time tic that fall in it are the buff and regen timers' phase, not the effect
+        let stats: Vec<diff::Entry> = rx(&diff::trace(&c[mid..end]), npc)
+            .into_iter()
+            .filter(|e| {
+                !matches!(
+                    e.op.as_str(),
+                    "OP_HPUpdate"
+                        | "OP_Damage"
+                        | "OP_ManaUpdate"
+                        | "OP_EnduranceUpdate"
+                        | "OP_Action"
+                )
+            })
+            .collect();
         let member = rx(&diff::trace(&cb[start_b..mid_b]), npc);
         drop((c, cb));
         windows.push(Window {

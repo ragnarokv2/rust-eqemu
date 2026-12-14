@@ -5089,4 +5089,27 @@ end"#,
             .collect();
         assert_eq!(ids, [9068]);
     }
+
+    /// `SpellFinished` ends with the spell's nimbus whoever calls it (spells.cpp:2745): a GM's `#castspell` shows it too.
+    #[tokio::test]
+    async fn a_direct_spell_finished_shows_the_nimbus() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7003);
+        sp.name = "Test Crown".into();
+        sp.formula.target_type = 6;
+        sp.formula.effect_id = [254; 12];
+        sp.extra.ints.nimbus_effect = 251;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7004;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        let entry = s.spells.get(7003).unwrap().clone();
+        s.spell_finished(caster, caster, &entry).await;
+        let n = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpellEffect)
+            .count();
+        assert_eq!(n, 1);
+    }
 }

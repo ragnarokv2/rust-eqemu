@@ -653,6 +653,9 @@ impl Server {
                 .await;
         }
         crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
+        // SpellFinished ends with the nimbus of the spell (spells.cpp:2745), whoever called it (a cast does the same in
+        // `finish_client_spell`)
+        self.send_spell_nimbus(caster, entry.id);
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)

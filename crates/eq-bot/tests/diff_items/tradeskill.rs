@@ -3,19 +3,19 @@
 //! `tsrate.rs`.
 //!
 //! The recipes are rows of the scenario's own (ids 99990001 and up, made in `prepare`), so both stacks read the same
-//! thing and the result does not depend on what the PEQ dump holds: components are stackable items (Shade Silk and
-//! its kin, a stack of 30 each, one charge split off for each combine), the containers a Fletching Kit (a bag in the
+//! thing and the result does not depend on what the PEQ dump holds: components are stackable items no stock recipe
+//! uses (a Shattering Hammer, Nifilik Barbs, Tiny Brass Shuriken ..., a stack of 30 each, one charge split off for each combine), the containers a Fletching Kit (a bag in the
 //! inventory, `bagtype` 18) and an object of type 16 next to the start point.
 
 use super::items::{bag, give};
 use super::*;
 
 /// The components (stacks of 100 or 50) and what a combine makes.
-pub const A: u32 = 2790;
-pub const B: u32 = 2791;
-pub const C: u32 = 2793;
-pub const D: u32 = 2794;
-pub const E: u32 = 2789;
+pub const A: u32 = 1726;
+pub const B: u32 = 5598;
+pub const C: u32 = 6915;
+pub const D: u32 = 8007;
+pub const E: u32 = 8013;
 const KIT: u32 = 17128;
 const MORTAR: u32 = 17139;
 const OUT: u32 = 9124;
@@ -219,10 +219,24 @@ const R: &[Recipe] = &[
         fail: (9125, 1),
     },
     Recipe {
+        id: 99990022,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 470,
+        nofail: 0,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, B],
+        success: (OUT, 1),
+        fail: (9125, 1),
+    },
+    Recipe {
         id: 99990021,
         tradeskill: 60,
         needed: 0,
-        trivial: 150,
+        trivial: 140,
         nofail: 0,
         replace: 0,
         must_learn: 0,
@@ -243,8 +257,21 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spe
         .await
         .unwrap()
         .expect("the start point");
-    if matches!(kind, "tskill" | "tsrate" | "tsup") {
-        for r in R {
+    if matches!(kind, "tskill" | "tsrate" | "tslow" | "tsup") {
+        // the statistical kinds know only their own recipes (the others would match the same components)
+        let want = match kind {
+            "tsrate" => 99990020,
+            "tsup" => 99990021,
+            "tslow" => 99990022,
+            _ => 0,
+        };
+        for r in R.iter().filter(|r| {
+            if kind == "tskill" {
+                r.id < 99990020
+            } else {
+                r.id == want
+            }
+        }) {
             conn.query_drop(format!(
                 "REPLACE INTO tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, learned_by_item_id, quest, enabled) \
                  VALUES ({}, 'Diff recipe {}', {}, {}, {}, {}, {}, '', {}, 0, {}, 1)",

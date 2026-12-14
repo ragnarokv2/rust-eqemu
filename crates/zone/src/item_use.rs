@@ -1231,6 +1231,12 @@ mod tests {
         d.extend(0xFFFF_FFFFu32.to_le_bytes());
         d.extend(1u32.to_le_bytes());
         s.handle_delete_item(id, &d).await;
+        // client_packet.cpp:5725: DeleteItemInInventory(from_slot, 1) with client_update false: the client already
+        // took the item out of its window and is told nothing (found by the item differential)
+        assert!(
+            out(&mut s, id, eq_rof2::ops::OP_DeleteItem).is_empty(),
+            "no OP_DeleteItem back to the client"
+        );
         let c = &s.entity.clients[&id];
         // (270 - 70) * 0.111111108 + 10, truncated
         assert_eq!({ c.pp.intoxication }, 32);

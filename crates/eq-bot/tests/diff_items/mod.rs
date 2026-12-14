@@ -1,11 +1,14 @@
-//! Inventory, tradeskill and door differential scenarios (DIFF_ITEMS.md): kinds `items` (every kind of item move, bank
-//! money, delete), `augment` (insert, swap, remove with a distiller, destroy), `tskill` (tradeskill combines), `doors` and `objs` (click pickups).
+//! Inventory, tradeskill and door differential scenarios (DIFF_ITEMS.md): kinds `itgen`, `itbag`, `itbank`, `itcoin` (item
+//! moves, bags, the bank, money, delete), `augment` (insert, swap, remove with a distiller, destroy), `tskill` (tradeskill
+//! combines), `tsrate`, `tslow` and `tsup` (their rates), `doors`, `doorsc` and `objs` (click pickups).
 //!
 //! Each scenario is a script of operations. After each one the bot waits, and what the zone sent in that time (the
 //! packets the bot received, per op) and the character's `inventory`, `sharedbank` and `character_currency` rows are
 //! kept as one window per operation. The same script runs against the C++ zone and the Rust zone; `asserts` then
 //! compares the windows one by one (the packets with the masks of `diff_cpp.rs`, the rows as text) and names the
 //! operation that differs. The rest of the run (zone-in, camp) is not compared: it is the other scenarios' business.
+// the scripts are long lists of `push`es, one operation per call, with labels worth a line each
+#![allow(clippy::vec_init_then_push)]
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -22,7 +25,8 @@ mod tradeskill;
 mod tsrate;
 
 pub const KINDS: &[&str] = &[
-    "itgen", "itbag", "itbank", "itcoin", "augment", "tskill", "tsrate", "tsup", "doors", "objs",
+    "itgen", "itbag", "itbank", "itcoin", "augment", "tskill", "tsrate", "tslow", "tsup", "doors",
+    "doorsc", "objs",
 ];
 
 pub fn is_kind(kind: &str) -> bool {
@@ -125,7 +129,10 @@ pub fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
 /// are copied (so both stacks see them).
 pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec) {
     // a banker next to the start point: every bank move and every bank coin move asks for one (SwapItem, OPMoveCoin)
-    if matches!(kind, "itbank" | "itcoin" | "tskill" | "tsrate" | "tsup") {
+    if matches!(
+        kind,
+        "itbank" | "itcoin" | "tskill" | "tsrate" | "tslow" | "tsup"
+    ) {
         super::make_npc(conn, short, spec, "Banker", false).await;
         conn.query_drop(
             "UPDATE npc_types SET class = 40, special_abilities = '' WHERE id = 99990001",
@@ -144,8 +151,10 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec
         .unwrap();
     }
     match kind {
-        "doors" => doors::prepare(conn, short, spec).await,
-        "tskill" | "tsrate" | "tsup" | "objs" => tradeskill::prepare(kind, conn, short, spec).await,
+        "doors" | "doorsc" => doors::prepare(kind, conn, short, spec).await,
+        "tskill" | "tsrate" | "tslow" | "tsup" | "objs" => {
+            tradeskill::prepare(kind, conn, short, spec).await
+        }
         _ => {}
     }
 }
@@ -155,8 +164,8 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "itgen" | "itbag" | "itbank" | "itcoin" => items::seed(kind, p, name),
         "augment" => items::seed_augment(p, name),
         "tskill" => tradeskill::seed(p, name),
-        "tsrate" | "tsup" => tsrate::seed(kind, p, name),
-        "doors" => doors::seed(p, name),
+        "tsrate" | "tslow" | "tsup" => tsrate::seed(kind, p, name),
+        "doors" | "doorsc" => doors::seed(p, name),
         "objs" => tradeskill::seed_objects(p, name),
         _ => vec![],
     }
@@ -352,8 +361,8 @@ pub async fn step(
         "itgen" | "itbag" | "itbank" | "itcoin" => items::step(kind, bot, cap, rust, db).await,
         "augment" => items::step_augment(bot, cap, rust, db).await,
         "tskill" => tradeskill::step(bot, cap, rust, db).await,
-        "tsrate" | "tsup" => tsrate::step(kind, bot, cap, rust, db).await,
-        "doors" => doors::step(bot, cap, rust, db).await,
+        "tsrate" | "tslow" | "tsup" => tsrate::step(kind, bot, cap, rust, db).await,
+        "doors" | "doorsc" => doors::step(kind, bot, cap, rust, db).await,
         "objs" => tradeskill::step_objects(bot, cap, rust, db).await,
         _ => Err(format!("no scenario {kind}")),
     }
@@ -450,7 +459,7 @@ pub fn asserts(
         let bad: Vec<_> = steps.iter().filter(|s| s.1.is_some()).collect();
         assert!(bad.is_empty(), "{kind}: {side} steps failed: {bad:?}");
     }
-    if matches!(kind, "tsrate" | "tsup") {
+    if matches!(kind, "tsrate" | "tslow" | "tsup") {
         return tsrate::asserts(kind);
     }
     let w = WINDOWS.lock().unwrap();

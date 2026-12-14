@@ -1227,14 +1227,25 @@ fn cpp_and_rust_agree_on_tradeskill_combines() {
 #[test]
 fn cpp_and_rust_agree_on_tradeskill_rates() {
     if diff_items::rate_combines().is_some() {
-        agree("tsrate");
-        agree("tsup");
+        // EQBOT_TSKINDS=tslow,tsup: only these
+        let only = std::env::var("EQBOT_TSKINDS").unwrap_or_default();
+        for kind in ["tsrate", "tslow", "tsup"] {
+            if only.is_empty() || only.split(',').any(|k| k == kind) {
+                agree(kind);
+            }
+        }
     }
 }
 
 #[test]
 fn cpp_and_rust_agree_on_doors() {
     agree("doors");
+}
+
+/// The classic door rule: the key must be on the cursor.
+#[test]
+fn cpp_and_rust_agree_on_doors_with_the_key_on_the_cursor() {
+    agree("doorsc");
 }
 
 #[test]
@@ -2304,7 +2315,10 @@ async fn run(
     }
     if diff_items::is_kind(kind) {
         diff_items::asserts(kind, (&cpp_err, &cpp_steps), (&rust_err, &rust_steps));
-        let _ = std::fs::remove_dir_all(&tmp);
+        // EQBOT_ITEMS_LOG keeps the C++ zone's log folder
+        if std::env::var("EQBOT_ITEMS_LOG").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if kind != "basic" {

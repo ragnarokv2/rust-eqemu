@@ -39,7 +39,15 @@ const DOORS: &[(u32, &str)] = &[
     ),
 ];
 
-pub async fn prepare(conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec) {
+pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec) {
+    // `doorsc`: the classic rule, the key must be on the cursor (a key in the bag opens nothing)
+    if kind == "doorsc" {
+        conn.query_drop(
+            "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Doors:RequireKeyOnCursor', 'true')",
+        )
+        .await
+        .unwrap();
+    }
     let (x, y, z, h): (f32, f32, f32, f32) = conn
         .query_first(format!(
             "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
@@ -48,10 +56,10 @@ pub async fn prepare(conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec)
         .await
         .unwrap()
         .expect("the start point");
-    conn.query_drop(format!(
+    conn.query_drop(
         "CREATE TEMPORARY TABLE t_door SELECT * FROM doors WHERE opentype = 5 AND lockpick = 0 AND keyitem = 0 \
-         AND guild = 0 AND dest_zone = 'NONE' AND doorid < 200 ORDER BY id LIMIT 1"
-    ))
+         AND guild = 0 AND dest_zone = 'NONE' AND doorid < 200 ORDER BY id LIMIT 1",
+    )
     .await
     .unwrap();
     let mut n = 0;
@@ -106,6 +114,7 @@ fn click(id: u8, me: u16, item: u32) -> Vec<u8> {
 }
 
 pub async fn step(
+    kind: &str,
     bot: &mut Bot,
     cap: &Capture,
     rust: bool,
@@ -163,5 +172,5 @@ pub async fn step(
         c("the same again", 210, 0, 700),
         c("a door out of reach", 212, 0, 700),
     ];
-    run_script("doors", bot, cap, rust, db, s, NoCustom).await
+    run_script(kind, bot, cap, rust, db, s, NoCustom).await
 }

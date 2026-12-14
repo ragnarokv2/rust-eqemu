@@ -749,10 +749,10 @@ impl Server {
             let n = if stackable { left.min(stack) } else { 1 };
             let mut inst = ItemInstance::new(item.clone(), n as i16, &mut self.items.serials);
             if !self.try_stacking_buy(id, &mut inst).await {
+                // PutItemInInventoryWithStacking (inventory.cpp:4675): FindFirstFreeSlotThatFitsItem, which takes the
+                // first general slot in order, a bag with room in it counting as that slot
                 let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
-                    c.items
-                        .inv
-                        .find_free_slot(false, false, inst.item.Size, false)
+                    c.items.inv.find_first_free_slot_that_fits_item(&inst.item)
                 });
                 if free == INVALID_INDEX {
                     // undo what was written
@@ -1922,13 +1922,14 @@ impl Server {
         self.writer.flush_at(seller_cid, "barter").await;
         self.submit_held_saves(seller_cid, seller_out).await;
         self.submit_held_saves(buyer_cid, buyer_out).await;
-        // and last the coin
+        // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
+        // neither tells the client
         if let Some(b) = self.cl(buyer) {
-            b.take_money_from_pp(total, true);
+            b.take_money_from_pp(total, false);
         }
         // the purse was checked against the same plan: nothing is left over
         if let Some(s) = self.cl(seller) {
-            let unpaid = s.add_money_what_fits(total, true);
+            let unpaid = s.add_money_what_fits(total, false);
             debug_assert_eq!(unpaid, 0);
         }
         Ok(Sale {
@@ -4278,5 +4279,51 @@ mod tests {
             .find(|(op, _)| *op == OP_Barter)
             .expect("the entry");
         assert_eq!(p.1.len(), 80);
+    }
+
+    /// A sale puts what the seller sold where `PutItemInInventoryWithStacking` does (inventory.cpp:4675): the first general
+    /// slot in order, a bag with room counting as its slot, so a bag in slot 23 is filled before the empty slot 24.
+    #[tokio::test]
+    async fn a_sold_item_goes_into_the_first_bag_with_room_before_a_later_empty_slot() {
+        let (mut s, _rx, buyer, _seller) = world();
+        let mut bag = item(7006, "Pouch", 1, 1);
+        bag.ItemClass = 1;
+        bag.BagSlots = 10;
+        bag.BagSize = 5;
+        let mut src = DbItems::default();
+        for it in [item(SWORD, "Sword", 1, 1), item(ORE, "Ore", 20, 1), bag] {
+            src.insert(it);
+        }
+        s.items.source = Box::new(src);
+        s.load_items(vec![SWORD, ORE, 7006]).await;
+        give(&mut s, buyer, 23, 7006, 1);
+        assert!(s.barter_give(buyer, ORE, 4).await);
+        let c = s.cl(buyer).unwrap();
+        assert!(
+            c.items.inv.get(24).is_none(),
+            "the empty slot after the bag stays empty"
+        );
+        assert_eq!(c.items.inv.get(4010).map(|i| i.item.ID), Some(ORE));
+    }
+
+    /// A sale in the buyer's zone moves the coin without a money update to either (trading.cpp:1995-1996).
+    #[tokio::test]
+    async fn a_local_sale_sends_no_money_update() {
+        let (mut s, _rx, buyer, seller) = world();
+        stocked(&mut s, buyer, seller, 5, 100, &[]).await;
+        give(&mut s, seller, 23, ORE, 4);
+        for id in [buyer, seller] {
+            s.cl(id).unwrap().outbox.clear();
+        }
+        s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, IN_BAZAAR, 100))
+            .await;
+        assert_eq!(held(&mut s, seller, ORE), 1, "the sale went through");
+        for id in [buyer, seller] {
+            let c = s.cl(id).unwrap();
+            assert!(
+                !c.outbox.iter().any(|(op, _)| *op == OP_MoneyUpdate),
+                "no money update"
+            );
+        }
     }
 }

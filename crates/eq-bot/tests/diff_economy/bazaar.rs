@@ -60,6 +60,10 @@ pub async fn prepare(
         ));
         qs.push("INSERT INTO doors SELECT * FROM t_door".to_string());
     }
+    if std::env::var("EQBOT_ECON_LOG").is_ok() {
+        // the C++ zone's own account of a refused purchase (the logs of EQBOT_KEEP=1)
+        qs.push("UPDATE logsys_categories SET log_to_file = 3, log_to_console = 0 WHERE log_category_description IN ('Trading', 'Error')".to_string());
+    }
     for q in qs {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
@@ -142,6 +146,31 @@ fn serial_in(results: &[super::diff::Entry], name: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The serials of what is in the Trader's Satchel in slot 23, in bag order, as the zone's `OP_CharInventory` told the
+/// client (a header is the serial, the stack size and a word, the slot type, then the slot, the bag slot and the aug slot):
+/// the server prices item `i` of its own list with the client's serial `i`, so the client's list starts with them.
+fn satchel_serials(cap: &Capture) -> Vec<u64> {
+    let mut found = vec![];
+    for e in super::diff::trace(&cap.lock().unwrap())
+        .iter()
+        .filter(|e| e.op == "OP_CharInventory" && !e.sent)
+    {
+        let b = &e.body;
+        for i in 0..b.len().saturating_sub(31) {
+            if b[i..i + 16].iter().all(u8::is_ascii_digit) && b[i + 16] == 0 && b[i + 25] == 0 {
+                let main = u16::from_le_bytes([b[i + 26], b[i + 27]]);
+                let sub = i16::from_le_bytes([b[i + 28], b[i + 29]]);
+                if main == 23 && (0..10).contains(&sub) {
+                    let n: u64 = String::from_utf8_lossy(&b[i..i + 16]).parse().unwrap_or(0);
+                    found.push((sub, n));
+                }
+            }
+        }
+    }
+    found.sort();
+    found.into_iter().map(|(_, n)| n).collect()
 }
 
 async fn notes() -> Vec<String> {
@@ -242,7 +271,10 @@ async fn trader(
         u32::from(a.with_model(|m| m.me.id)),
         u32::from(b.with_model(|m| m.me.id)),
     );
-    let serials = a.with_model(|m| m.item_serials.clone());
+    let serials = satchel_serials(cap);
+    if serials.len() < 2 {
+        return Err(format!("the satchel's serials: {serials:?}"));
+    }
     // the items inside the satchel, in slot order: the sword (20 platinum), the stack (1 silver each)
     let ids: Vec<u32> =
         rows("SELECT item_id FROM {p}inventory WHERE slot_id IN (4010, 4011) ORDER BY slot_id")

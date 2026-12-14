@@ -404,6 +404,14 @@ fn masks() -> Vec<diff::Mask> {
         });
     }
     v.push(diff::Mask {
+        op: "OP_ItemPacket",
+        from: 0,
+        len: 0,
+        after_name: false,
+        custom: Some(blank_parcel_time),
+        why: "the time a parcel was sent",
+    });
+    v.push(diff::Mask {
         op: "OP_DzExpeditionLockoutTimers",
         from: 24,
         len: 4,
@@ -412,6 +420,22 @@ fn masks() -> Vec<diff::Mask> {
         why: "seconds left on a lockout: the clock's second the packet was made in",
     });
     v
+}
+
+/// The `sent_time` of a parcel's item packet (`OP_ItemPacket` type 0x73: the item, the time, the sender's name and the
+/// note), found in front of the sender's name, which is the first length-prefixed string of the tail.
+fn blank_parcel_time(b: &mut [u8]) {
+    if b.len() < 24 || b[..4] != 0x73u32.to_le_bytes() {
+        return;
+    }
+    let needle = [
+        9u8, 0, 0, 0, b'E', b'q', b'b', b'o', b't', b'd', b'i', b'f', b'f',
+    ];
+    if let Some(p) = b.windows(needle.len()).rposition(|w| w == needle) {
+        if p >= 4 {
+            b[p - 4..p].fill(0);
+        }
+    }
 }
 
 /// A run of exactly 16 digits (a serial number) is blanked.
@@ -429,7 +453,13 @@ fn blank_digit_runs(b: &mut [u8]) {
 type Steps<'a> = &'a [(&'static str, Option<String>)];
 
 /// Windows whose differences are understood and left open: (kind, window, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[];
+const KNOWN: &[(&str, &str, &str)] = &[(
+    "ebuyer",
+    "B sells an item it does not have",
+    "guard kept: the C++ trusts the item id of the sell packet (trading.cpp:3817 asks only whether the seller holds that item, \
+     and sends the failure with error 6 first), the Rust zone also checks that the buyer's line is for that item and \
+     refuses at once with the generic failure; a seller could otherwise sell any junk item into a line",
+)];
 
 /// The table of `WINRESULT` lines and the failure when a window or a database row differs.
 pub fn asserts(
@@ -475,9 +505,14 @@ pub fn asserts(
             );
         }
         if a.notes != b.notes {
+            // only the rows one side has
+            let only = |x: &[String], y: &[String]| -> Vec<String> {
+                x.iter().filter(|r| !y.contains(r)).cloned().collect()
+            };
             d.push(format!(
-                "database notes: C++ {:?} Rust {:?}",
-                a.notes, b.notes
+                "database notes: only C++ {:?} only Rust {:?}",
+                only(&a.notes, &b.notes),
+                only(&b.notes, &a.notes)
             ));
         }
         eprintln!(

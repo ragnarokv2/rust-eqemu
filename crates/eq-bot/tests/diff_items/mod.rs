@@ -19,12 +19,17 @@ use mysql_async::prelude::Queryable;
 mod doors;
 mod items;
 mod tradeskill;
+mod tsrate;
 
-pub const KINDS: &[&str] = &["items", "augment", "tskill", "doors", "objs"];
+pub const KINDS: &[&str] = &[
+    "itgen", "itbag", "itbank", "itcoin", "augment", "tskill", "tsrate", "tsup", "doors", "objs",
+];
 
 pub fn is_kind(kind: &str) -> bool {
     KINDS.contains(&kind)
 }
+
+pub use tsrate::combines as rate_combines;
 
 /// One scripted operation: a label for the report and what the bot does.
 pub struct Op {
@@ -39,14 +44,14 @@ pub enum Act {
     Move(u32, u32, u32),
     /// OP_MoveCoin (from, to, coin type of the source, coin type of the destination, amount)
     Coin(i32, i32, i32, i32, i32),
-    /// OP_DeleteItem for the cursor (the client's destroy) or for any slot
+    /// OP_MoveItem to no slot: the client's destroy of the item in this slot (the cursor)
     Destroy(u32),
+    /// OP_DeleteItem for this slot (the client sends it for an item it used up: a drink)
+    Delete(u32),
     /// OP_AugmentItem: the item's slot, the augment index, the distiller's slot (-1: none), the action
     Augment(u32, u32, i64, i32),
     /// a raw packet
     Raw(eq_rof2::EmuOp, Vec<u8>),
-    /// the bot says this (a command line)
-    Say(String),
     /// anything the scenario module does itself (door clicks, combines): an index into its own table
     Custom(usize),
 }
@@ -106,7 +111,7 @@ pub fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
 /// are copied (so both stacks see them).
 pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec: &CharSpec) {
     // a banker next to the start point: every bank move and every bank coin move asks for one (SwapItem, OPMoveCoin)
-    if matches!(kind, "items" | "tskill") {
+    if matches!(kind, "itbank" | "itcoin" | "tskill" | "tsrate" | "tsup") {
         super::make_npc(conn, short, spec, "Banker", false).await;
         conn.query_drop(
             "UPDATE npc_types SET class = 40, special_abilities = '' WHERE id = 99990001",
@@ -114,18 +119,29 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec
         .await
         .unwrap();
     }
+    // EQBOT_ITEMS_LOG=1: the C++ zone's Inventory, Tradeskills and Doors categories go to its log file (in the
+    // scenario's temp folder, `logs/`), for reading why the C++ did what it did
+    if std::env::var("EQBOT_ITEMS_LOG").is_ok() {
+        conn.query_drop(
+            "UPDATE logsys_categories SET log_to_file = 3, log_to_console = 0 \
+             WHERE log_category_description IN ('Inventory', 'Tradeskills', 'Doors')",
+        )
+        .await
+        .unwrap();
+    }
     match kind {
         "doors" => doors::prepare(conn, short, spec).await,
-        "tskill" | "objs" => tradeskill::prepare(kind, conn, short, spec).await,
+        "tskill" | "tsrate" | "tsup" | "objs" => tradeskill::prepare(kind, conn, short, spec).await,
         _ => {}
     }
 }
 
 pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     match kind {
-        "items" => items::seed(p, name),
+        "itgen" | "itbag" | "itbank" | "itcoin" => items::seed(kind, p, name),
         "augment" => items::seed_augment(p, name),
         "tskill" => tradeskill::seed(p, name),
+        "tsrate" | "tsup" => tsrate::seed(kind, p, name),
         "doors" => doors::seed(p, name),
         "objs" => tradeskill::seed_objects(p, name),
         _ => vec![],
@@ -218,6 +234,14 @@ pub fn delete_bytes(from: u32) -> Vec<u8> {
     b
 }
 
+/// OP_MoveItem (RoF2 `MoveItem_Struct`) from a slot to no slot at all: the client's way to destroy the cursor.
+pub fn destroy_bytes(from: u32) -> Vec<u8> {
+    let mut b = slot_bytes(from as i64);
+    b.extend(slot_bytes(-1));
+    b.extend(0u32.to_le_bytes());
+    b
+}
+
 /// Run a script: each operation, then its window (the zone's packets and the rows).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_script(
@@ -247,13 +271,13 @@ pub async fn run_script(
             Act::Coin(f, t, t1, t2, n) => {
                 bot.send_raw(eq_rof2::ops::OP_MoveCoin, coin_bytes(*f, *t, *t1, *t2, *n))
             }
-            Act::Destroy(slot) => bot.send_raw(eq_rof2::ops::OP_DeleteItem, delete_bytes(*slot)),
+            Act::Destroy(slot) => bot.send_raw(eq_rof2::ops::OP_MoveItem, destroy_bytes(*slot)),
+            Act::Delete(slot) => bot.send_raw(eq_rof2::ops::OP_DeleteItem, delete_bytes(*slot)),
             Act::Augment(slot, idx, dist, action) => bot.send_raw(
                 eq_rof2::ops::OP_AugmentItem,
                 augment_bytes(*slot, *idx, *dist, *action),
             ),
             Act::Raw(op, body) => bot.send_raw(*op, body.clone()),
-            Act::Say(t) => bot.say(t),
             Act::Custom(i) => custom.call(*i, bot).await?,
         }
         tokio::time::sleep(Duration::from_millis(op.wait)).await;
@@ -303,9 +327,10 @@ pub async fn step(
     db: &(mysql_async::Pool, String),
 ) -> Result<(), String> {
     match kind {
-        "items" => items::step(bot, cap, rust, db).await,
+        "itgen" | "itbag" | "itbank" | "itcoin" => items::step(kind, bot, cap, rust, db).await,
         "augment" => items::step_augment(bot, cap, rust, db).await,
         "tskill" => tradeskill::step(bot, cap, rust, db).await,
+        "tsrate" | "tsup" => tsrate::step(kind, bot, cap, rust, db).await,
         "doors" => doors::step(bot, cap, rust, db).await,
         "objs" => tradeskill::step_objects(bot, cap, rust, db).await,
         _ => Err(format!("no scenario {kind}")),
@@ -358,7 +383,27 @@ fn sketch(t: &[diff::Entry]) -> String {
 }
 
 /// Differences that are understood: (kind, operation label, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[];
+const KNOWN: &[(&str, &str, &str)] = &[
+    (
+        "itbag",
+        "a bag into its own slot",
+        // memory safety guard (the C++ puts the bag inside itself)
+        "guard",
+    ),
+    (
+        "itbag",
+        "the cursor bag into the cursor bag's slot",
+        "guard",
+    ),
+    (
+        "itcoin",
+        "coin: into the trade window (no trader: a parcel)",
+        // the Rust zone takes coin into the parcel window only while one is open (parcels.rs `parcel_move_coin`, a
+        // documented shortcut that keeps a character from losing coin to a counter nothing ever pays out); the C++
+        // takes it from the purse and keeps it in `m_parcel_platinum` with no window open
+        "data-loss guard",
+    ),
+];
 
 /// The per-operation table (`ITEMRESULT` lines) and the failure when an operation differs.
 pub fn asserts(
@@ -370,6 +415,9 @@ pub fn asserts(
         assert!(err.is_none(), "{kind}: {side} scenario failed: {err:?}");
         let bad: Vec<_> = steps.iter().filter(|s| s.1.is_some()).collect();
         assert!(bad.is_empty(), "{kind}: {side} steps failed: {bad:?}");
+    }
+    if matches!(kind, "tsrate" | "tsup") {
+        return tsrate::asserts(kind);
     }
     let w = WINDOWS.lock().unwrap();
     let cpp = w
@@ -398,6 +446,13 @@ pub fn asserts(
             d.push(format!("row only in Rust: {r}"));
         }
         let verdict = if d.is_empty() { "SAME" } else { "DIFF" };
+        if a.label == "start" {
+            eprintln!(
+                "ITEMSTART {kind} C++ {} ;; Rust {}",
+                a.rows.join(" ; "),
+                b.rows.join(" ; ")
+            );
+        }
         eprintln!(
             "ITEMRESULT {kind} {:?} {verdict} C++ [{}] Rust [{}] {}",
             a.label,
@@ -406,6 +461,9 @@ pub fn asserts(
             d.join(" | ")
         );
         if !d.is_empty() {
+            for (side, rows) in [("C++", &a.rows), ("Rust", &b.rows)] {
+                eprintln!("ITEMROWS {kind} {:?} {side} {}", a.label, rows.join(" ; "));
+            }
             for (side, t) in [("C++", &a.packets), ("Rust", &b.packets)] {
                 for e in t.iter() {
                     let hex: String = e.body.iter().take(96).map(|x| format!("{x:02x}")).collect();

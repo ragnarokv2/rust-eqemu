@@ -1193,7 +1193,22 @@ fn cpp_and_rust_agree_on_a_trade() {
 /// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
 #[test]
 fn cpp_and_rust_agree_on_item_moves() {
-    agree("items");
+    agree("itgen");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_bags() {
+    agree("itbag");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_bank() {
+    agree("itbank");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_coin() {
+    agree("itcoin");
 }
 
 #[test]
@@ -1204,6 +1219,15 @@ fn cpp_and_rust_agree_on_augments() {
 #[test]
 fn cpp_and_rust_agree_on_tradeskill_combines() {
     agree("tskill");
+}
+
+/// Success and skill-up rates of a combine (`EQBOT_TSRATE=<combines per stack>`, minutes per stack).
+#[test]
+fn cpp_and_rust_agree_on_tradeskill_rates() {
+    if diff_items::rate_combines().is_some() {
+        agree("tsrate");
+        agree("tsup");
+    }
 }
 
 #[test]

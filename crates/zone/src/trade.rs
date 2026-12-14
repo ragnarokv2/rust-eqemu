@@ -14,8 +14,7 @@
 //! inventory too (`handle_move_coin`).
 
 use eq_rof2::ops::{
-    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_MoneyUpdate,
-    OP_TradeRequestAck,
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_TradeRequestAck,
 };
 
 use crate::Server;
@@ -217,16 +216,10 @@ impl Server {
                 );
             }
         }
-        // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
+        // OPMoveCoin ends with SaveCurrency() (client_process.cpp:1609) and sends nothing: the client moved the coin
+        // itself (found by the item differential: no OP_MoneyUpdate came from the C++ zone)
         if !saved {
             self.save_coin(id).await;
-        }
-        if let Some(c) = self.cl(id) {
-            let b: Vec<u8> = [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper]
-                .iter()
-                .flat_map(|v| v.to_le_bytes())
-                .collect();
-            c.queue(OP_MoneyUpdate, b);
         }
     }
 
@@ -897,6 +890,13 @@ end"#,
         s.handle_move_coin(cid, &mv(1, 0)).await;
         let c = &s.entity.clients[&cid];
         assert_eq!(({ c.pp.platinum }, { c.pp.platinum_cursor }), (0, 5000));
+        // client_process.cpp:1609: OPMoveCoin ends with SaveCurrency(), no OP_MoneyUpdate (the client moved the coin)
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_MoneyUpdate),
+            "no money update after a coin move"
+        );
         s.handle_move_coin(cid, &mv(0, 3)).await;
         let c = &s.entity.clients[&cid];
         assert_eq!(({ c.pp.platinum_cursor }, c.trade.coin[3]), (0, 5000));

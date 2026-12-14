@@ -576,6 +576,8 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn wear_changes_and_light_go_out() {
         let (mut s, id) = gm(0);
+        // a player has a race: the cache of the looks a client was sent (mob_appearance.cpp:399) keys on it
+        s.entity.clients.get_mut(&id).unwrap().race = 1;
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
         s.send_wear_change_and_lighting(id);
         let ops: Vec<eq_rof2::EmuOp> = s.entity.clients[&id]

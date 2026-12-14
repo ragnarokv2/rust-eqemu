@@ -22,12 +22,46 @@ const LAST_TINTABLE_TEXTURE: usize = 6;
 /// `FACE_ACCEPTED`
 const FACE_ACCEPTED: u32 = 12028;
 
+/// The `build_key` of `Mob::SendWearChange` (mob_appearance.cpp:403): material (12 bits), elite material (1), hero's
+/// forge model (20), race (16) and the color times 17, folded to a byte.
+fn wear_change_key(w: &[u8], race: u16) -> u64 {
+    let wc: WearChange_Struct = eq_rof2::pod::read(w).expect("a wear change packet");
+    let (material, elite, hero, color) = (
+        u64::from({ wc.material }),
+        u64::from({ wc.elite_material }),
+        u64::from({ wc.hero_forge_model }),
+        u64::from({ wc.color.Color }),
+    );
+    (material & 0xFFF)
+        | (elite & 1) << 12
+        | (hero & 0xF_FFFF) << 13
+        | u64::from(race) << 33
+        | (color.wrapping_mul(17) & 0xFF) << 49
+}
+
 impl Server {
     /// `Mob::SendWearChange(material_slot)` for a client: the look of one slot to everybody in the zone.
+    ///
+    /// mob_appearance.cpp:399-438: a client that was last sent the same look of this slot (material, elite
+    /// material, hero's forge model, race and a fold of the color) is not sent it again.
     pub(crate) fn send_wear_change(&mut self, id: u16, slot: usize) {
-        if let Some(w) = self.wear_change_packet(id, slot) {
-            self.entity
-                .queue_clients(Some(id), false, OP_WearChange, &w);
+        let Some(w) = self.wear_change_packet(id, slot) else {
+            return;
+        };
+        let race = self.entity.clients.get(&id).map_or(0, |c| c.race);
+        let key = wear_change_key(&w, race);
+        for c in self.entity.clients.values_mut() {
+            let last = c
+                .last_seen_wearchange
+                .entry(u32::from(id))
+                .or_default()
+                .entry(slot as u8)
+                .or_insert(0);
+            if *last == key {
+                continue;
+            }
+            *last = key;
+            c.queue_connected(OP_WearChange, w.clone());
         }
     }
 
@@ -69,13 +103,19 @@ impl Server {
         let c = self.entity.clients.get(&id)?;
         let mut s: Spawn_Struct = crate::pod::zeroed();
         c.fill_equipment(&mut s);
-        let m = s.equipment.Slot[slot];
+        // a slot past the nine looks shows nothing (the augment code sends the invalid slot 255)
+        let m = s
+            .equipment
+            .Slot
+            .get(slot)
+            .copied()
+            .unwrap_or_else(crate::pod::zeroed);
         let mut w: WearChange_Struct = eq_rof2::pod::zeroed();
         w.spawn_id = id;
         w.material = m.Material;
         w.elite_material = m.EliteModel;
         w.hero_forge_model = m.HerosForgeModel;
-        w.color.Color = s.equipment_tint.Slot[slot].Color;
+        w.color.Color = s.equipment_tint.Slot.get(slot).map_or(0, |t| t.Color);
         w.wear_slot_id = slot as u8;
         Some(eq_rof2::pod::bytes(&w).to_vec())
     }
@@ -455,6 +495,59 @@ mod tests {
             count(&mut s, other, OP_WearChange),
             1,
             "bag to bag: nothing"
+        );
+    }
+
+    /// Mob::SendWearChange (mob_appearance.cpp:399-438): a client is not sent the look of a slot it was last
+    /// sent (material, race, color); wearing the same piece again, or a piece that looks the same as what the slot
+    /// showed (a cap of material 0 on a bare head), sends nothing. The bot of the item differential saw it: a
+    /// move onto the ammo slot made Rust send the head's wear change again.
+    #[tokio::test]
+    async fn the_look_of_a_slot_is_sent_once() {
+        let (mut s, me, other) = world();
+        let mut src = DbItems::default();
+        for (id, material) in [(1001u32, 7u8), (1002, 0), (1003, 8)] {
+            let mut vest: ItemData = eq_rof2::pod::zeroed();
+            vest.ID = id;
+            vest.Material = material;
+            vest.Slots = 1 << invslot::slotChest;
+            vest.Races = 65535;
+            vest.Classes = 65535;
+            src.insert(vest);
+        }
+        s.items.source = Box::new(src);
+        s.cl(me).unwrap().pp.race = 1;
+        s.cl(me).unwrap().class_ = 1;
+        for (slot, item) in [(23, 1001), (24, 1002), (25, 1003)] {
+            give(&mut s, me, slot, item, 0);
+        }
+        let mv = |from: u32, to: u32| {
+            let mut d = from.to_le_bytes().to_vec();
+            d.extend(to.to_le_bytes());
+            d.extend(0u32.to_le_bytes());
+            d
+        };
+        let chest = invslot::slotChest as u32;
+        s.handle_move_item(me, &mv(23, chest)).await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 1, "a new look");
+        s.handle_move_item(me, &mv(chest, 23)).await;
+        s.handle_move_item(me, &mv(23, chest)).await;
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            1,
+            "the same piece again"
+        );
+        s.handle_move_item(me, &mv(chest, 23)).await;
+        s.handle_move_item(me, &mv(25, chest)).await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 2, "another material");
+        // a worn slot's wear change is also what a move onto another slot sends (SlotConvert2 gives 0, the head): a
+        // head that looks as it did is not sent again
+        s.handle_move_item(me, &mv(chest, 25)).await;
+        s.handle_move_item(me, &mv(24, 22)).await;
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            2,
+            "the head looks as it did"
         );
     }
 

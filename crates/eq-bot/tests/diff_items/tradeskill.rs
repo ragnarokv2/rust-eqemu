@@ -37,6 +37,7 @@ struct Recipe {
     container: u32,
     comps: &'static [u32],
     success: (u32, u32),
+    fail: (u32, u32),
 }
 
 const R: &[Recipe] = &[
@@ -53,6 +54,7 @@ const R: &[Recipe] = &[
         container: FORGE,
         comps: &[A, B],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     Recipe {
         id: 99990002,
@@ -66,6 +68,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[A, B],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     // replaces the container
     Recipe {
@@ -80,6 +83,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[A, C],
         success: (OUT, 2),
+        fail: (0, 0),
     },
     // must be learnt first (bit 1)
     Recipe {
@@ -94,6 +98,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[B, C],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     // skill 300 needed
     Recipe {
@@ -108,6 +113,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[A, D],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     // alchemy (shamans only), tinkering (gnomes), poison making (rogues)
     Recipe {
@@ -122,6 +128,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[A, E],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     Recipe {
         id: 99990010,
@@ -135,6 +142,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[B, D],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     Recipe {
         id: 99990011,
@@ -148,6 +156,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[B, E],
         success: (OUT, 1),
+        fail: (0, 0),
     },
     // makes a lore item the character already holds
     Recipe {
@@ -162,6 +171,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[C, D],
         success: (LORE, 1),
+        fail: (0, 0),
     },
     // a quest recipe (no success item)
     Recipe {
@@ -176,6 +186,7 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[D, E],
         success: (0, 0),
+        fail: (0, 0),
     },
     // several items at once, tradeskill 255 (an unknown skill)
     Recipe {
@@ -190,6 +201,36 @@ const R: &[Recipe] = &[
         container: KIT,
         comps: &[C, E],
         success: (OUT, 3),
+        fail: (0, 0),
+    },
+    // the statistical ones (`tsrate`, `tsup`): a roll to win, a failure that returns a claw
+    Recipe {
+        id: 99990020,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 400,
+        nofail: 0,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, B],
+        success: (OUT, 1),
+        fail: (9125, 1),
+    },
+    Recipe {
+        id: 99990021,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 150,
+        nofail: 0,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[C, D],
+        success: (OUT, 1),
+        fail: (9125, 1),
     },
 ];
 
@@ -202,7 +243,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spe
         .await
         .unwrap()
         .expect("the start point");
-    if kind == "tskill" || kind == "tsrate" {
+    if matches!(kind, "tskill" | "tsrate" | "tsup") {
         for r in R {
             conn.query_drop(format!(
                 "REPLACE INTO tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, learned_by_item_id, quest, enabled) \
@@ -238,6 +279,15 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spe
                     "INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) \
                      VALUES ({}, {}, {}, 0, 0, 0, 0)",
                     r.id, r.success.0, r.success.1
+                ))
+                .await
+                .unwrap();
+            }
+            if r.fail.0 != 0 {
+                conn.query_drop(format!(
+                    "INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) \
+                     VALUES ({}, {}, 0, {}, 0, 0, 0)",
+                    r.id, r.fail.0, r.fail.1
                 ))
                 .await
                 .unwrap();

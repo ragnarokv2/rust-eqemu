@@ -13,6 +13,7 @@ pub mod respawn;
 pub mod skills;
 pub mod spawns;
 #[path = "../combatstats/stats.rs"]
+#[allow(clippy::duplicate_mod)]
 pub mod stats;
 
 use super::*;
@@ -47,7 +48,6 @@ pub struct Arena {
     pub x: f32,
     pub y: f32,
     pub z: f32,
-    pub h: f32,
 }
 
 /// What a `drive` closure gets: one stack.
@@ -107,6 +107,7 @@ where
     )))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn play_async<T, F, Fut>(
     tag: &'static str,
     dir: String,
@@ -187,7 +188,7 @@ where
         .await
         .unwrap();
     let (spec, start_short) = pick_spec(&mut conn, 1).await;
-    let (x, y, z, h): (f32, f32, f32, f32) = conn
+    let (x, y, z, _h): (f32, f32, f32, f32) = conn
         .query_first(format!(
             "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
             spec.start_zone, spec.race, spec.class, spec.deity
@@ -201,7 +202,6 @@ where
         x,
         y,
         z,
-        h,
     };
     for q in prep(&arena) {
         conn.query_drop(&q)

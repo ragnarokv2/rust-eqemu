@@ -244,8 +244,6 @@ pub struct Restart {
     pub err: Option<String>,
 }
 
-pub const LONG: &str = "Wrzeroa";
-
 pub async fn restart(side: Side, wait: u64) -> Restart {
     let mut out = Restart::default();
     let r: Result<(), String> = async {

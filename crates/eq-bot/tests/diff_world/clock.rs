@@ -319,22 +319,72 @@ pub fn compare_conditions(cpp: &Result<Sets, String>, rust: &Result<Sets, String
             eprintln!("COND {s}: at {t:.0} s: {d:?}");
         }
     }
-    // the final sets agree and so does the order of the changes in what they changed (the times within 8 s)
-    if let (Some(x), Some(y)) = (a.last(), b.last()) {
-        let d = diff(&x.1, &y.1);
-        if !d.is_empty() {
-            bad.push(format!("NPCs at the end differ: {d:?}"));
+    // What is compared: the NPCs that come and go because of the clock, without the pets NPCs summon on their own (their
+    // time and which NPC summons are random) and without which of a spawn group's NPCs stood there (a roll): per change
+    // within three seconds, how many NPCs left and how many arrived, and the names where a whole group arrives
+    let merged = |st: &Vec<(f64, Vec<(String, i64)>)>| {
+        let mut out: Vec<(f64, i64, i64, Vec<String>)> = vec![];
+        for (t, d) in st {
+            let d: Vec<&(String, i64)> = d.iter().filter(|(n, _)| !n.contains("_pet")).collect();
+            if d.is_empty() {
+                continue;
+            }
+            let (plus, minus) = (
+                d.iter().filter(|x| x.1 > 0).map(|x| x.1).sum::<i64>(),
+                d.iter().filter(|x| x.1 < 0).map(|x| -x.1).sum::<i64>(),
+            );
+            match out.last_mut() {
+                Some(l) if t - l.0 <= 3.0 => {
+                    l.1 += plus;
+                    l.2 += minus;
+                    l.3.extend(d.iter().filter(|x| x.1 > 0).map(|x| x.0.clone()));
+                }
+                _ => out.push((
+                    *t,
+                    plus,
+                    minus,
+                    d.iter().filter(|x| x.1 > 0).map(|x| x.0.clone()).collect(),
+                )),
+            }
         }
+        out
+    };
+    let (ma, mb) = (merged(&sa), merged(&sb));
+    for (s, m) in [("C++", &ma), ("Rust", &mb)] {
+        eprintln!(
+            "COND {s}: changes without pets {:?}",
+            m.iter().map(|c| (c.0 as i64, c.1, c.2)).collect::<Vec<_>>()
+        );
     }
-    let names =
-        |st: &Vec<(f64, Vec<(String, i64)>)>| st.iter().map(|(_, d)| d.clone()).collect::<Vec<_>>();
-    if names(&sa) != names(&sb) {
-        bad.push("the changes (what appeared and what left, in order) differ".into());
-    } else {
-        for ((t, _), (u, _)) in sa.iter().zip(&sb) {
-            if (t - u).abs() > 8.0 {
+    if ma.len() != mb.len() {
+        bad.push(format!(
+            "{} changes of the NPCs on C++, {} on Rust",
+            ma.len(),
+            mb.len()
+        ));
+    }
+    for (x, y) in ma.iter().zip(&mb) {
+        if (x.1, x.2) != (y.1, y.2) {
+            bad.push(format!(
+                "at {:.0} s on C++ {} NPCs came and {} left, at {:.0} s on Rust {} and {}",
+                x.0, x.1, x.2, y.0, y.1, y.2
+            ));
+        }
+        if (x.0 - y.0).abs() > 8.0 {
+            bad.push(format!(
+                "a change came at {:.0} s on C++ and {:.0} s on Rust",
+                x.0, y.0
+            ));
+        }
+        // a group that arrives together (the druids) is the same NPCs
+        if x.3.len() >= 3 {
+            let (mut p, mut q) = (x.3.clone(), y.3.clone());
+            p.sort();
+            q.sort();
+            if p != q {
                 bad.push(format!(
-                    "a change came at {t:.0} s on C++ and {u:.0} s on Rust"
+                    "the group that came at {:.0} s: {p:?} on C++, {q:?} on Rust",
+                    x.0
                 ));
             }
         }

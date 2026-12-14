@@ -104,12 +104,11 @@ pub async fn watch(side: Side, secs: u64) -> Walk {
         let mut by_id = std::collections::BTreeMap::<u16, usize>::new();
         for c in cap.lock().unwrap().iter().filter(|c| !c.sent && op_name(c) == "OP_ZoneEntry") {
             for (i, (n, ..)) in GRIDS.iter().enumerate() {
-                if c.body.starts_with(n.as_bytes()) {
-                    if let Some(z) = c.body.iter().position(|&x| x == 0) {
-                        if let Some(b) = c.body.get(z + 1..z + 3) {
-                            by_id.insert(u16::from_le_bytes([b[0], b[1]]), i);
-                        }
-                    }
+                if c.body.starts_with(n.as_bytes())
+                    && let Some(z) = c.body.iter().position(|&x| x == 0)
+                    && let Some(b) = c.body.get(z + 1..z + 3)
+                {
+                    by_id.insert(u16::from_le_bytes([b[0], b[1]]), i);
                 }
             }
         }

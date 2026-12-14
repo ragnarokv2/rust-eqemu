@@ -1654,7 +1654,17 @@ async fn start_rust(
     }
     if kind == "world" {
         // diff_world: the skill tables, the timers and the zone state a zone saves when it shuts down
-        for t in ["forage", "fishing", "timers", "zone_state_spawns"] {
+        for t in [
+            "forage",
+            "fishing",
+            "timers",
+            "zone_state_spawns",
+            // the pets an NPC summons when it is idle (PetsRepository, the equipment of a pet)
+            "pets",
+            "pets_beastlord_data",
+            "pets_equipmentset",
+            "pets_equipmentset_entries",
+        ] {
             tables.push(t.into());
         }
     }
@@ -1716,7 +1726,7 @@ async fn start_rust(
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
+            "npc_types" if matches!(kind, "aacast" | "aamelee" | "world") => Some("1=1".into()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
@@ -1725,7 +1735,7 @@ async fn start_rust(
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
-                if matches!(kind, "spells" | "aacast" | "aamelee")
+                if matches!(kind, "spells" | "aacast" | "aamelee" | "world")
                     || kind.starts_with("combat")
                     || diff_death::owns(kind) =>
             {

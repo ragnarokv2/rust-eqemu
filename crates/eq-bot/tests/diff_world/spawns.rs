@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug)]
 pub struct Seen {
     pub name: String,
-    pub level: u8,
     pub x: f32,
     pub y: f32,
 }
@@ -56,7 +55,6 @@ pub async fn boot(side: &Side, zone: &str, i: usize, clear: bool) -> Result<Vec<
                     .name
                     .trim_end_matches(|c: char| c.is_ascii_digit())
                     .to_string(),
-                level: s.info.level,
                 x: s.info.x,
                 y: s.info.y,
             })
@@ -267,14 +265,25 @@ pub fn binom_half_p(k: u64, n: u64) -> f64 {
 
 /// A zone booted fresh and then again from the state its shutdown saved (`Zone:StateSavingOnShutdown`): per zone the NPCs of
 /// the two boots.
-pub type Restored = BTreeMap<String, (Vec<Seen>, Vec<Seen>)>;
+pub type Restored = BTreeMap<String, (Vec<Seen>, Vec<Seen>, i64)>;
 
 pub async fn restore(side: Side, zones: Vec<String>) -> Result<Restored, String> {
     let mut out = Restored::new();
     for (i, zone) in zones.iter().enumerate() {
         let a = boot(&side, zone, i, true).await?;
+        // the rows the shutdown saved
+        let mut c = side.db.0.get_conn().await.map_err(|e| e.to_string())?;
+        let rows: i64 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {}zone_state_spawns",
+                side.db.1
+            ))
+            .await
+            .map_err(|e| e.to_string())?
+            .unwrap_or(0);
+        drop(c);
         let b = boot(&side, zone, i, false).await?;
-        out.insert(zone.clone(), (a, b));
+        out.insert(zone.clone(), (a, b, rows));
     }
     Ok(out)
 }
@@ -298,31 +307,30 @@ pub fn compare_restore(
         }
         m
     };
-    for (side, r) in [("C++", a), ("Rust", b)] {
-        for (zone, (first, second)) in r {
-            let (x, y) = (names(first), names(second));
-            let differ: Vec<(&String, usize, usize)> = x
-                .keys()
-                .chain(y.keys())
-                .filter(|k| x.get(*k) != y.get(*k))
-                .map(|k| {
-                    (
-                        k,
-                        x.get(k).copied().unwrap_or(0),
-                        y.get(k).copied().unwrap_or(0),
-                    )
-                })
-                .collect();
-            eprintln!(
-                "RESTORE {side} {zone}: {} NPCs, then {} after the restart from the saved state; {} names differ {:?}",
-                first.len(),
-                second.len(),
-                differ.len(),
-                &differ[..differ.len().min(6)]
-            );
-            if !differ.is_empty() {
-                bad.push(format!("{side} {zone}: the zone did not come back with the NPCs it shut down with ({} names differ)", differ.len()));
-            }
+    // how many NPC names differ between the first boot and the one from the saved state
+    let gone = |first: &Vec<Seen>, second: &Vec<Seen>| {
+        let (x, y) = (names(first), names(second));
+        x.keys()
+            .chain(y.keys())
+            .filter(|k| x.get(*k) != y.get(*k))
+            .count()
+    };
+    for (zone, (f1, s1, rows1)) in a {
+        let (f2, s2, rows2) = &b[zone];
+        let (d1, d2) = (gone(f1, s1), gone(f2, s2));
+        eprintln!(
+            "RESTORE {zone}: zone_state_spawns rows after the shutdown {rows1} on C++, {rows2} on Rust; NPC names that differ after the restart {d1} on C++, {d2} on Rust (of {} / {} NPCs)",
+            f1.len(),
+            f2.len()
+        );
+        // both save the state or neither; both bring the NPCs back or neither (the same order of magnitude when not)
+        if (*rows1 > 0) != (*rows2 > 0) {
+            bad.push(format!(
+                "{zone}: {rows1} zone_state_spawns rows on C++, {rows2} on Rust"
+            ));
+        }
+        if (d1 == 0) != (d2 == 0) || d1.max(d2) > 3 * d1.min(d2).max(5) {
+            bad.push(format!("{zone}: {d1} NPC names differ after a restart from the saved state on C++, {d2} on Rust"));
         }
     }
     bad

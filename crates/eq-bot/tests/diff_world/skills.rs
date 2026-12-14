@@ -261,6 +261,19 @@ pub fn prep(arena: &Arena, plans: &[Plan]) -> Vec<String> {
         "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) VALUES (99990001, 13019, 0)".into(),
         "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (99990001, 99990001, 1, 0, 0, 0)".into(),
     ]);
+    // the zone's forage and fishing rows (the stock zone has none): a table pick comes from these, weighted by chance, and
+    // only the rows whose level is within the skill
+    let z = arena.zone_id;
+    for (item, level, chance) in [(13015, 0, 1), (13020, 0, 3), (13022, 100, 6)] {
+        q.push(format!(
+            "INSERT INTO forage (zoneid, Itemid, level, chance) VALUES ({z}, {item}, {level}, {chance})"
+        ));
+    }
+    for (item, level, chance) in [(13021, 0, 1), (13050, 0, 2), (13049, 100, 3)] {
+        q.push(format!(
+            "INSERT INTO fishing (zoneid, Itemid, skill_level, chance, npc_id, npc_chance) VALUES ({z}, {item}, {level}, {chance}, 0, 0)"
+        ));
+    }
     for p in plans {
         let sp = &SPECS[p.spec];
         if matches!(sp.kind, Kind::Beg | Kind::Pick) {
@@ -343,6 +356,8 @@ pub struct Rec {
     pub note: String,
     /// the bytes after the skill and its value in the OP_SkillUpdate (RoF2 adds 01 50 88 36)
     pub up_tail: Vec<u8>,
+    /// the same skill used again at once: refused with "Ability recovery time not yet met."
+    pub refused_again: Option<bool>,
 }
 
 /// `CheckIncreaseSkill`: the chance of a skill-up at `skill` with `modi` (rules at their defaults), as a probability
@@ -378,6 +393,41 @@ fn op_names(pk: &[(String, Vec<u8>)]) -> String {
 fn has_refusal(pk: &[(String, Vec<u8>)]) -> bool {
     pk.iter()
         .any(|(n, b)| n == "OP_SpecialMesg" && String::from_utf8_lossy(b).contains("recovery time"))
+}
+
+/// Send the client's opcode for the skill (`me` is the bot's entity id, `npc` its target).
+fn send_action(bot: &Bot, sp: &Spec, me: u16, npc: Option<u16>) {
+    match sp.kind {
+        Kind::Hide => bot.send_raw(ops::OP_Hide, vec![]),
+        Kind::Sneak => bot.send_raw(ops::OP_Sneak, vec![]),
+        Kind::Fd => bot.send_raw(ops::OP_FeignDeath, vec![]),
+        Kind::Mend => bot.send_raw(ops::OP_Mend, vec![]),
+        Kind::Forage => bot.send_raw(ops::OP_Forage, vec![]),
+        Kind::Fish => bot.send_raw(ops::OP_Fishing, vec![]),
+        Kind::Sense => bot.send_raw(ops::OP_SenseHeading, vec![]),
+        Kind::Alcohol => {
+            // the client drinks and then deletes the bottle: DeleteItem_Struct from slot 23 (the first bag slot), one
+            let mut b = Vec::with_capacity(28);
+            for v in [0i16, 0, 23, -1, -1, 0, -1, 0, -1, -1, -1, 0] {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend(1u32.to_le_bytes());
+            bot.send_raw(ops::OP_DeleteItem, b);
+        }
+        Kind::Track => bot.send_raw(ops::OP_Track, vec![]),
+        Kind::Beg => bot.send_raw(ops::OP_Begging, vec![0; 20]),
+        Kind::Pick => {
+            let mut b = vec![0u8; 18];
+            b[0..4].copy_from_slice(&u32::from(npc.unwrap_or(0)).to_le_bytes());
+            b[4..8].copy_from_slice(&u32::from(me).to_le_bytes());
+            bot.send_raw(ops::OP_PickPocket, b);
+        }
+        Kind::Bind => {
+            let mut b = vec![0u8; 8];
+            b[0..2].copy_from_slice(&me.to_le_bytes());
+            bot.send_raw(ops::OP_Bind_Wound, b);
+        }
+    }
 }
 
 /// Do one attempt of `plan`'s skill and say what came of it.
@@ -416,37 +466,7 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     let from = cap_len(cap);
-    match sp.kind {
-        Kind::Hide => bot.send_raw(ops::OP_Hide, vec![]),
-        Kind::Sneak => bot.send_raw(ops::OP_Sneak, vec![]),
-        Kind::Fd => bot.send_raw(ops::OP_FeignDeath, vec![]),
-        Kind::Mend => bot.send_raw(ops::OP_Mend, vec![]),
-        Kind::Forage => bot.send_raw(ops::OP_Forage, vec![]),
-        Kind::Fish => bot.send_raw(ops::OP_Fishing, vec![]),
-        Kind::Sense => bot.send_raw(ops::OP_SenseHeading, vec![]),
-        Kind::Alcohol => {
-            // the client drinks and then deletes the bottle: DeleteItem_Struct from slot 23 (the first bag slot), one
-            let mut b = Vec::with_capacity(28);
-            for v in [0i16, 0, 23, -1, -1, 0, -1, 0, -1, -1, -1, 0] {
-                b.extend(v.to_le_bytes());
-            }
-            b.extend(1u32.to_le_bytes());
-            bot.send_raw(ops::OP_DeleteItem, b);
-        }
-        Kind::Track => bot.send_raw(ops::OP_Track, vec![]),
-        Kind::Beg => bot.send_raw(ops::OP_Begging, vec![0; 20]),
-        Kind::Pick => {
-            let mut b = vec![0u8; 18];
-            b[0..4].copy_from_slice(&u32::from(npc.unwrap_or(0)).to_le_bytes());
-            b[4..8].copy_from_slice(&u32::from(me).to_le_bytes());
-            bot.send_raw(ops::OP_PickPocket, b);
-        }
-        Kind::Bind => {
-            let mut b = vec![0u8; 8];
-            b[0..2].copy_from_slice(&me.to_le_bytes());
-            bot.send_raw(ops::OP_Bind_Wound, b);
-        }
-    }
+    send_action(bot, sp, me, npc);
     // the outcome packets: wait for them (fishing and bind wound take seconds)
     let t0 = Instant::now();
     let mut pk;
@@ -722,6 +742,17 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
             rec.tag = i64::from(after);
         }
     }
+    // the same thing again at once: the reuse timer says no ("Ability recovery time not yet met.")
+    if matches!(
+        sp.kind,
+        Kind::Hide | Kind::Sneak | Kind::Fd | Kind::Mend | Kind::Forage | Kind::Beg | Kind::Pick
+    ) && rec.ok.is_some()
+    {
+        let again = cap_len(cap);
+        send_action(bot, sp, me, npc);
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        rec.refused_again = Some(has_refusal(&received(cap, again)));
+    }
     rec
 }
 
@@ -802,6 +833,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
             flip: false,
         };
         let mut n = 0;
+        let had = out.len();
         while n < sp.per_login && Instant::now() < end {
             let rec = attempt(&bot, &cap, &plan, &mut st, npc).await;
             out.push(rec);
@@ -833,6 +865,7 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         // linkdead (2 s) and the save of the character
         tokio::time::sleep(Duration::from_secs(5)).await;
         if sp.kind == Kind::Alcohol
+            && out.len() > had
             && let Some(r) = out.last_mut()
         {
             // SetIntoxication(GetIntoxication() + inc), inc = (270 - tolerance) * 0.111111108 + 10, kept in 0..=200
@@ -1081,6 +1114,23 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 sa.5, sb.5
             ));
         }
+        let refused = |v: &Vec<Rec>| {
+            let t: Vec<&Rec> = v.iter().filter(|r| r.refused_again.is_some()).collect();
+            (
+                t.iter().filter(|r| r.refused_again == Some(true)).count() as u64,
+                t.len() as u64,
+            )
+        };
+        let ((ra, na), (rb, nb)) = (refused(&a), refused(&b));
+        if na > 0 {
+            let (_, pr) = two_prop(ra, na, rb, nb);
+            eprintln!(
+                "SKILL {name}: used again at once and refused {ra}/{na} on C++, {rb}/{nb} on Rust"
+            );
+            if pr < ALPHA {
+                bad.push(format!("{name}: a second use at once is refused {ra}/{na} times on C++, {rb}/{nb} on Rust"));
+            }
+        }
         // silence on one stack only: a bot whose answers never come (the zone is slow with a few dozen bots, the log shows
         // it for either stack) is no finding, a fifth of the attempts on one stack only is
         let (fa, fb) = (
@@ -1141,6 +1191,32 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
             };
             eprintln!("SKILL {name}: items C++ {:?}", hist(&sa.8));
             eprintln!("SKILL {name}: items Rust {:?}", hist(&sb.8));
+            // the same mix of items: chi-square on the counts per item (the pick of a catch or a find only)
+            let (ha, hb) = (hist(&sa.8), hist(&sb.8));
+            let keys: Vec<i64> = ha
+                .keys()
+                .chain(hb.keys())
+                .copied()
+                .filter(|k| *k != 0)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let (va, vb): (Vec<u64>, Vec<u64>) = keys
+                .iter()
+                .map(|k| {
+                    (
+                        ha.get(k).copied().unwrap_or(0),
+                        hb.get(k).copied().unwrap_or(0),
+                    )
+                })
+                .unzip();
+            let (_, df, pc) = chi2_hist(&va, &vb);
+            eprintln!("SKILL {name}: items chi-square p {pc:.4} ({df} degrees of freedom)");
+            if pc < ALPHA {
+                bad.push(format!(
+                    "{name}: the items differ between the stacks (chi-square p {pc:.5})"
+                ));
+            }
         }
     }
     bad

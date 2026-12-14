@@ -25,6 +25,33 @@ use crate::buffs::Buff;
 use crate::combat::{FormulaRandom, mob_health};
 use crate::spell_data::SpellData;
 
+/// The effect ids with a `case` in `Mob::SpellEffect` (spell_effects.cpp:44-3421, taken from the 1d9cb5c source): any
+/// other effect falls to its `default`, which tells the target "Unknown spell effect N in spell X (id Y)" (:3427).
+const SPELL_EFFECT_CASES: [i32; 430] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+    28, 29, 30, 31, 32, 33, 35, 36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55,
+    56, 57, 58, 59, 61, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76, 77, 78, 79, 81, 82, 83, 84,
+    85, 86, 87, 88, 89, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108,
+    109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127,
+    128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 147,
+    148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166,
+    168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186,
+    187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205,
+    206, 207, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 222, 223, 224, 225, 227,
+    231, 232, 233, 235, 237, 242, 243, 244, 249, 250, 251, 252, 253, 258, 259, 260, 261, 262, 265,
+    266, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 282, 283, 286, 287, 289, 290,
+    291, 292, 293, 294, 296, 297, 298, 299, 300, 301, 302, 303, 305, 306, 309, 310, 311, 312, 313,
+    314, 315, 316, 319, 320, 321, 322, 323, 324, 328, 329, 330, 331, 332, 333, 334, 335, 337, 338,
+    339, 340, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 357, 358, 360, 361, 364, 365, 367,
+    369, 370, 371, 373, 374, 375, 377, 378, 379, 380, 382, 383, 384, 385, 386, 387, 388, 389, 390,
+    391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 406, 407, 408, 409, 410, 411,
+    412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 423, 424, 427, 428, 429, 434, 435, 439, 440,
+    441, 442, 443, 446, 447, 448, 449, 450, 451, 452, 455, 458, 459, 461, 462, 463, 467, 468, 469,
+    470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 489, 490,
+    491, 492, 493, 494, 495, 496, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510,
+    511, 512, 515, 516, 518, 521, 522, 523, 524, 525, 526,
+];
+
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const INTERRUPT_CASTING: i32 = 343;
@@ -350,7 +377,7 @@ impl Server {
     /// particles even if the spell doesn't land": the caster, the target and those near the target get the action
     /// (effect_flag 0) before the checks that can end the landing (the target's level for a buff, a blocked buff,
     /// invulnerability, double invisibility, resists...).
-    fn send_spell_action(
+    pub(crate) fn send_spell_action(
         &mut self,
         caster: u16,
         target: u16,
@@ -373,7 +400,11 @@ impl Server {
         action.spell = entry.id;
         action.spell_level = m.level;
         action.effect_flag = 0; // the success flag goes out with the second action
+        // the clients near the target (spells.cpp:4013 `QueueCloseClients(spelltar, ...)`): a corpse has no list of
+        // close mobs (only clients, NPCs and bots are scanned, entity.cpp:2902), so nobody but the caster sees the
+        // action of a spell cast at one
         let area = self.combat_body(target).unwrap_or(from);
+        let near_target = !self.entity.corpses.contains_key(&target);
         let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
         let packet = pod::bytes(&action);
         for c in self.entity.clients.values_mut() {
@@ -382,7 +413,7 @@ impl Server {
                 .zip(area.pos[..3].iter())
                 .map(|(x, y)| (x - y).powi(2))
                 .sum();
-            if c.id == caster || c.id == target || distance < squared_range {
+            if c.id == caster || c.id == target || (near_target && distance < squared_range) {
                 c.queue_connected(OP_Action, packet.to_vec());
             }
         }
@@ -415,9 +446,13 @@ impl Server {
         if self.bot_spell_on_target_refused(caster, target, entry) {
             return;
         }
-        // a revive spell on a player corpse
+        // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make
+        // the offer (`Corpse::CastRezz`) and the success action follows (4673), as for any target
         if self.entity.corpses.contains_key(&target) {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, target, m, entry, imod);
             Box::pin(self.corpse_land(caster, target, entry)).await;
+            self.send_spell_success_action(caster, target, m, entry, imod);
             return;
         }
         // SpellOnTarget: pcnpc_only_flag
@@ -725,6 +760,18 @@ impl Server {
         {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
         }
+        self.send_spell_success_action(caster, target, m, entry, imod);
+    }
+
+    /// SpellOnTarget's second action (zone/spells.cpp:4647), after the effects landed.
+    fn send_spell_success_action(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        imod: u32,
+    ) {
         // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
         // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
         // around, and not for a bind affinity (that sends its own)
@@ -761,7 +808,8 @@ impl Server {
                     && !(f.is_pure_nuke_spell(entry.id, &entry.formula) && entry.aoe_range > 0.0)
                     && !f.is_damage_spell(entry.id, &entry.formula)
             };
-            if plain {
+            // (a corpse has no close mobs, spells.cpp:4698: nobody gets it)
+            if plain && !self.entity.corpses.contains_key(&target) {
                 let owner = self.pet_owner_of(caster).unwrap_or(caster);
                 let filter = if self.entity.clients.contains_key(&owner) {
                     crate::filtered_msgs::F_PC_SPELLS
@@ -1006,6 +1054,19 @@ impl Server {
                     c.message(13, "Part or all of this spell has lost its effectiveness.");
                 }
                 continue;
+            }
+            // an effect that has no case upstream says so to the target (a client; spell_effects.cpp:3427)
+            if !crate::quest_spell_preds::is_blank(entry, i)
+                && !SPELL_EFFECT_CASES.contains(&effect)
+                && let Some(c) = self.entity.clients.get_mut(&target)
+            {
+                c.message(
+                    crate::inventory::chat_color::WHITE,
+                    &format!(
+                        "Unknown spell effect {effect} in spell {} (id {})",
+                        entry.name, entry.id
+                    ),
+                );
             }
             // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
             // the ones a client casts
@@ -1795,7 +1856,17 @@ impl Server {
                 .mob_ref(target)
                 .map_or(0, |m| amount.min((max - m.current_hp).max(0)));
             let caster_mob = self.entity.mob_ref(caster).map(|_| caster);
-            self.heal_damage_messages(target, caster_mob, spell, acthealed);
+            // upstream passes the spell to HealDamage only from the HealOverTime tic (spell_effects.cpp:3973); every other
+            // heal calls HealDamage(amount, caster), so its lines are those of a plain heal, not of a buff
+            // (YOU_HEAL, not HOT_HEAL_SELF). shortcut: a tic of a spell that has a HealOverTime effect counts as that
+            // effect's tic; no other tic heal of such a spell is told apart
+            let hot_tic = tick
+                && self
+                    .spells
+                    .get(spell)
+                    .is_some_and(|s| s.formula.effect_id.contains(&HEAL_OVER_TIME));
+            let message_spell = if hot_tic { spell } else { u16::MAX };
+            self.heal_damage_messages(target, caster_mob, message_spell, acthealed);
             if let Some(m) = self.entity.mob_mut(target) {
                 let hp = m
                     .current_hp
@@ -1994,11 +2065,11 @@ impl Server {
             .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
             .max
             .max(0);
-        // the client's SetMana: the packets of CheckManaEndUpdate (mana, endurance, and the OP_ManaChange that names the spell
-        // being cast) follow at once
+        // `Mob::SpellEffect` calls `Mob::SetMana` (mob.h:671, not virtual): nothing is reported here, the client hears of it
+        // with the next `mana_timer` tick (CheckManaEndUpdate)
         let c = self.entity.clients.get_mut(&id).unwrap();
         let previous = c.mana;
-        c.set_mana(previous.saturating_add(delta).clamp(0, max.max(previous)));
+        c.set_mana_raw(previous.saturating_add(delta).clamp(0, max.max(previous)));
     }
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
@@ -2606,11 +2677,11 @@ pub(crate) mod tests {
         spell
     }
 
-    /// `Client::SetMana` (a mana effect: SE_CurrentMana, a mana tap) ends in `CheckManaEndUpdate`: OP_ManaUpdate,
-    /// OP_EnduranceUpdate and an OP_ManaChange (keepcasting 1) whose spell is `casting_spell_id`. Before, the effect sent
-    /// an OP_ManaChange of spell 0 and nothing else.
+    /// A mana effect (SE_CurrentMana, a mana tap) is `Mob::SetMana` in `Mob::SpellEffect` (mob.h:671, not virtual): it
+    /// reports nothing at once; `CheckManaEndUpdate` (OP_ManaUpdate, OP_EnduranceUpdate and an OP_ManaChange whose spell is
+    /// `casting_spell_id`) follows with the next `mana_timer` tick. Before, the effect reported at once.
     #[tokio::test]
-    async fn a_mana_effect_reports_the_mana_as_check_mana_end_update_does() {
+    async fn a_mana_effect_reports_with_the_timer_and_not_at_once() {
         let (mut s, caster, _npc) = zone_fixture();
         let c = s.entity.clients.get_mut(&caster).unwrap();
         c.max_mana = 100;
@@ -2618,13 +2689,14 @@ pub(crate) mod tests {
         c.casting.finishing_spell = 777;
         c.outbox.clear();
         s.change_spell_mana(caster, 20);
-        let c = &s.entity.clients[&caster];
+        let c = s.entity.clients.get_mut(&caster).unwrap();
         assert_eq!(c.mana, 30);
-        let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
         assert!(
-            ops.contains(&OP_ManaUpdate) && ops.contains(&OP_EnduranceUpdate),
-            "{ops:?}"
+            c.outbox
+                .iter()
+                .all(|(o, _)| *o != OP_ManaChange && *o != OP_ManaUpdate)
         );
+        c.check_mana_end_update();
         let (_, p) = c.outbox.iter().find(|(o, _)| *o == OP_ManaChange).unwrap();
         assert_eq!(u32::from_le_bytes(p[8..12].try_into().unwrap()), 777);
     }
@@ -5048,5 +5120,88 @@ end"#,
             crate::vitals::STATS_HP
         );
         assert_eq!(c.vitals.last_hp, c.current_hp);
+    }
+
+    /// A heal that lands with a cast calls `HealDamage(amount, caster)` upstream, with no spell, so a buff that heals once
+    /// (Aegolism) says "You have healed X for N points of damage." (YOU_HEAL 9068) and not the heal over time line
+    /// HOT_HEAL_SELF 12976; found by the `spfx` scenario.
+    #[tokio::test]
+    async fn a_heal_of_a_cast_uses_the_plain_heal_line() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7001);
+        sp.name = "Test Aegis".into();
+        sp.formula.buff_duration = 100;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7002;
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.max_hp = 1000;
+            c.current_hp = 1;
+            c.filters = [crate::live_opcodes::SHOW; crate::live_opcodes::FILTER_COUNT];
+            c.outbox.clear();
+        }
+        s.spell_hit_points(caster, caster, 100_000, 7001, false)
+            .await;
+        let ids: Vec<u32> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[4..8].try_into().unwrap()))
+            .collect();
+        assert_eq!(ids, [9068]);
+    }
+
+    /// `SpellFinished` ends with the spell's nimbus whoever calls it (spells.cpp:2745): a GM's `#castspell` shows it too.
+    #[tokio::test]
+    async fn a_direct_spell_finished_shows_the_nimbus() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7003);
+        sp.name = "Test Crown".into();
+        sp.formula.target_type = 6;
+        sp.formula.effect_id = [254; 12];
+        sp.extra.ints.nimbus_effect = 251;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7004;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        let entry = s.spells.get(7003).unwrap().clone();
+        s.spell_finished(caster, caster, &entry).await;
+        let n = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpellEffect)
+            .count();
+        assert_eq!(n, 1);
+    }
+
+    /// An effect with no `case` in `Mob::SpellEffect` (307 here) falls to its `default`, which tells the target
+    /// "Unknown spell effect N in spell X (id Y)" (spell_effects.cpp:3427); found by the `spfx` scenario.
+    #[tokio::test]
+    async fn an_effect_without_a_case_is_announced_to_the_target() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 7005);
+        sp.name = "Test Appraisal".into();
+        sp.formula.target_type = 6;
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = 307;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 7006;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        let entry = s.spells.get(7005).unwrap().clone();
+        s.spell_finished(caster, caster, &entry).await;
+        let told: String = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect();
+        assert!(
+            told.contains("Unknown spell effect 307 in spell Test Appraisal (id 7005)"),
+            "{told}"
+        );
+        // an effect that has its case says nothing
+        assert!(SPELL_EFFECT_CASES.contains(&0) && !SPELL_EFFECT_CASES.contains(&307));
     }
 }

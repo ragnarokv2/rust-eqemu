@@ -12,7 +12,7 @@
 use eq_rof2::ops::*;
 
 use crate::Server;
-use crate::inventory::chat_color;
+use crate::inventory::{chat_color, packet_type};
 use crate::inventory_profile::{invbag, invslot};
 
 /// `AugmentActions`
@@ -62,9 +62,10 @@ impl Server {
     fn aug_wear_change(&mut self, id: u16, item_slot: i16) {
         let material =
             crate::inventory_profile::InventoryProfile::calc_material_from_slot(item_slot);
-        if material != 255 {
-            self.send_wear_change(id, usize::from(material));
-        }
+        // client_packet.cpp:3348: `material != EQ::textures::materialInvalid` compares a uint8 (255 for a slot that
+        // shows nothing) with an int8 (-1): always true, so a general slot sends a wear change of slot 255 too (the
+        // look of slot 255 is nothing; the cache of seen looks sends it once)
+        self.send_wear_change(id, usize::from(material));
     }
 
     fn aug_error(&mut self, id: u16, msg: &str) {
@@ -96,6 +97,19 @@ impl Server {
                 id,
                 "The server does not allow augmentation actions from this slot.",
             );
+            // client_packet.cpp:3170-3174: the cursor item and the item of that slot are sent again
+            let cursor = self
+                .cl(id)
+                .and_then(|c| c.items.inv.get(invslot::slotCursor).cloned());
+            if let Some(i) = cursor {
+                self.send_item_packet(id, invslot::slotCursor, &i, packet_type::CHAR_INVENTORY);
+            }
+            if let Ok(slot) = i16::try_from(item_slot) {
+                let item = self.cl(id).and_then(|c| c.items.inv.get(slot).cloned());
+                if let Some(i) = item {
+                    self.send_item_packet(id, slot, &i, packet_type::CHAR_INVENTORY);
+                }
+            }
             return;
         }
         let item_slot = item_slot as i16;
@@ -685,6 +699,50 @@ mod tests {
         s.handle_augment_item(id, &[0u8; 8]).await;
         assert_eq!(total(&mut s, id, AUG), 2);
         assert_eq!(total(&mut s, id, SWORD), 1);
+    }
+
+    /// client_packet.cpp:3164-3176: a slot the server does not allow (the bank) is told so and the cursor item is
+    /// sent again (as `ItemPacketCharInventory`, 0x69); and client_packet.cpp:3348 compares a uint8 with an int8, so
+    /// an insert in a general slot sends the wear change of slot 255 (once: the look cache) as well.
+    #[tokio::test]
+    async fn an_augment_refuses_the_bank_with_the_cursor_again_and_wears_slot_255() {
+        use eq_rof2::ops::{OP_ItemPacket, OP_WearChange};
+        let (mut s, id) = world();
+        s.cl(id).unwrap().race = 1;
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_augment_item(id, &act(2000, 0, -1, 0)).await;
+        let items: Vec<Vec<u8>> = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_ItemPacket)
+            .map(|(_, b)| b.clone())
+            .collect();
+        assert_eq!(
+            items.len(),
+            1,
+            "the cursor item, and nothing of the empty bank slot"
+        );
+        assert_eq!(items[0][..4], 0x69i32.to_le_bytes());
+        assert_eq!(total(&mut s, id, AUG), 1, "still on the cursor");
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        let wear = |s: &mut Server| -> Vec<u8> {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_WearChange)
+                .map(|(_, b)| *b.last().unwrap())
+                .collect()
+        };
+        assert_eq!(wear(&mut s), [255]);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 3)).await;
+        assert_eq!(wear(&mut s), [255], "the same look is not sent twice");
     }
 
     /// A stack of augments puts in one piece and leaves the rest.

@@ -540,7 +540,8 @@ impl Server {
                     100.0 * m.mana as f64 / m.max_mana as f64
                 }
             }
-            "GetBaseSize" => npc.map_or(f64::from(ms?.size), |n| f64::from(n.npc_type.size)),
+            // `Mob::base_size` of a client is never set (0; the oracle's `GetBaseSize`, DIFF_QUEST.md)
+            "GetBaseSize" => npc.map_or(0.0, |n| f64::from(n.npc_type.size)),
             "GetAggroRange" => f64::from(npc?.aggro_range()),
             "GetAssistRange" => f64::from(npc?.assist_range()),
             "GetOrigBodyType" => b(ms?.orig_bodytype),

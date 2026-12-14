@@ -1,0 +1,16 @@
+IsAura
+IsBeacon
+IsBot
+IsClient
+IsCorpse
+IsDoor
+IsEncounter
+IsMerc
+IsMob
+IsNPC
+IsNPCCorpse
+IsObject
+IsOfClientBot
+IsOfClientBotMerc
+IsPlayerCorpse
+IsTrap

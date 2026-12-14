@@ -60,9 +60,10 @@ impl Server {
     }
 
     fn set_mana_sent(&mut self, id: u16, mana: i64) {
-        // Client::SetMana: CheckManaEndUpdate follows
+        // `Mob::SetMana` (spell_effects.cpp:2709, groups.cpp:1443, raids.cpp:871: through a `Mob*`, not virtual): no report, the
+        // `mana_timer` tick sends it
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.set_mana(mana);
+            c.set_mana_raw(mana);
         }
     }
 

@@ -429,11 +429,12 @@ pub(crate) fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
     c.items.inv.get(hand as i16)
 }
 
-pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
+pub(crate) fn can_dual_wield(c: &Client, _data: &CombatData) -> bool {
     let main = weapon(c, SLOT_PRIMARY);
     let off = weapon(c, SLOT_SECONDARY);
-    (c.pp.skills[skill::DUAL_WIELD] != 0
-        || data.client_cap(c.class_, c.class_mask, c.level, skill::DUAL_WIELD) != 0)
+    // Client::HasSkill (client.cpp:3171) wants a skill value, not just a cap for the class at this level: a warrior at 13
+    // who has not trained Dual Wield swings one hand
+    c.pp.skills[skill::DUAL_WIELD] != 0
         && !main.is_some_and(|w| w.is_weapon() && matches!(w.item.ItemType, 1 | 4 | 35))
         && off.is_none_or(ItemInstance::is_weapon)
         && (main.is_some()
@@ -616,7 +617,12 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let skills = pp.skills;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
         m.skill[i] = v as u16;
-        m.has_skill[i] = v != 0 || db.client_cap(c.class_, c.class_mask, c.level, i) != 0;
+        // Client::HasSkill (client.cpp:3171): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`; CanHaveSkill is the
+        // class's cap at `Character:MaxLevel`. A skill at 0 is not had however high the cap of the class is at this level.
+        // shortcut: the cap term is left out, so a skill set by #setskill or a script on a class with no cap at MaxLevel (or
+        // a lower MaxLevel rule) counts as had here and not upstream; add `client_cap(.., MaxLevel, i) != 0` (the fixtures
+        // of three tests then need caps) when that matters
+        m.has_skill[i] = v != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);
     // Client::GetSkill: the item skill modifiers

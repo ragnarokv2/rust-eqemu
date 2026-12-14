@@ -668,6 +668,52 @@ mod tests {
         assert!(rezzed(&s));
     }
 
+    /// The action of a spell reaches the clients in the target's list of close mobs (`QueueCloseClients(spelltar, ...)`)
+    /// and a corpse has none (entity.cpp:2902 scans clients, NPCs and bots only): of a rez, the caster alone sees the
+    /// actions, whoever stands by the corpse or by the caster.
+    #[tokio::test]
+    async fn the_action_of_a_rez_goes_to_the_caster_alone() {
+        let (mut s, caster, _) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().client_state =
+            crate::client::ClientState::Connected;
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        let mut ids = vec![];
+        for at in [[2.0, 2.0, 0.0, 0.0], [3001.0, 3000.0, 0.0, 0.0]] {
+            let mut by = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            by.client_state = crate::client::ClientState::Connected;
+            by.position = at;
+            ids.push(s.entity.add_client(by));
+        }
+        let corpse = corpse_of(&mut s, 7, [3000.0, 3000.0, 0.0, 0.0]);
+        let mut rez = spell(913, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        s.spell_finished(caster, corpse, &std::sync::Arc::new(rez))
+            .await;
+        let actions = |s: &Server, id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_Action)
+                .count()
+        };
+        assert_eq!(actions(&s, caster), 2);
+        assert_eq!(ids.iter().map(|&i| actions(&s, i)).sum::<usize>(), 0);
+        let damages = |s: &Server| {
+            s.entity
+                .clients
+                .values()
+                .flat_map(|c| c.outbox.iter())
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_Damage)
+                .count()
+        };
+        assert_eq!(
+            damages(&s),
+            0,
+            "the empty damage line goes to nobody either"
+        );
+    }
+
     /// SE_SummonCorpse brings the target's corpse to the caster when the target's level is within the spell's.
     #[tokio::test]
     async fn summon_corpse_moves_the_corpse() {
@@ -731,5 +777,35 @@ mod tests {
             said,
             "REZZ_ALREADY_PENDING: the corpse row is not there to rez"
         );
+    }
+
+    /// SpellOnTarget is the same for a corpse as for any target: the cast action (effect_flag 0) goes to the caster
+    /// before the effects and the success action (effect_flag 4) after them (spells.cpp:4013, 4673). The differential
+    /// run (DIFF_DEATH.md): a cleric casting a resurrection saw two OP_Action from the C++ zone and none from this one.
+    #[tokio::test]
+    async fn a_rez_spell_cast_at_a_corpse_sends_the_cast_and_the_success_action() {
+        let (mut s, caster, _) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().client_state =
+            crate::client::ClientState::Connected;
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        let corpse = corpse_of(&mut s, 7, [3.0, 3.0, 0.0, 0.0]);
+        let mut rez = spell(913, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.spell_finished(caster, corpse, &std::sync::Arc::new(rez))
+            .await;
+        // Action_Struct: the effect flag is the byte at 0x28 + 0x10?: found by name instead of by offset
+        let flags: Vec<u8> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Action)
+            .map(|(_, b)| {
+                let a: eq_rof2::structs::emu::Action_Struct = eq_rof2::pod::read(b).unwrap();
+                assert_eq!((a.target, a.source), (corpse, caster));
+                a.effect_flag
+            })
+            .collect();
+        assert_eq!(flags, vec![0, 4]);
     }
 }

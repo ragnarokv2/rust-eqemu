@@ -3587,7 +3587,7 @@ zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/clie
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded	trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap	-	evidence.tsv
-zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/death.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
@@ -3705,7 +3705,7 @@ zone/inventory.cpp Client::SendItemPacket	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest_api.rs	-	
+zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
@@ -10385,7 +10385,7 @@ zone/questmgr.cpp QuestManager::getfactionname	present	crates/eq-quest-lua/src/n
 zone/questmgr.cpp QuestManager::getgendername	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getgroupidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getguildidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/zone/src/data_bucket.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
@@ -10922,7 +10922,7 @@ zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-
 zone/spells.cpp Mob::StopCastSpell	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::StopCasting	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
-zone/spells.cpp Mob::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Mob::UnStun	present	crates/zone/src/bash_stun.rs	-	
 zone/spells.cpp Mob::UseBardSpellLogic	present	crates/zone/src/combat.rs	-	
 zone/spells.cpp Mob::ZeroBardPulseVars	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::ZeroCastingVars	excluded	the cast state is one Option<Cast>; setting it to None is the reset	-	evidence.tsv
@@ -12990,7 +12990,7 @@ common/event/task_scheduler.cpp TaskScheduler::Stop	excluded	C++ infrastructure:
 common/event/task_scheduler.cpp TaskScheduler::TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/task_scheduler.cpp TaskScheduler::~TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::Execute	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/event/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/event/timer.cpp Timer::Stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::~Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14665,7 +14665,7 @@ common/timeoutmgr.cpp TimeoutManager::DeleteMember	excluded	C++ infrastructure: 
 common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/timer.cpp Timer::Check	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Check	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Disable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Enable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-	
@@ -14675,7 +14675,7 @@ common/timer.cpp Timer::RollForward	excluded	C++ infrastructure: Rust uses the T
 common/timer.cpp Timer::SetAtTrigger	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::SetCurrentTime	present	crates/world/src/timer.rs	-	
 common/timer.cpp Timer::SetTimer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
-common/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Trigger	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp gettimeofday	present	crates/eq-quest-lua/src/api.rs	-	

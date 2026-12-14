@@ -726,6 +726,10 @@ impl Server {
             }
             return;
         }
+        // HateList::AddEntToHateList (hate_list.cpp:250) counted the killer in as soon as it hit (`IncrementAggroCount`,
+        // client.cpp:5408: OP_RestState 1); the zone brings the counts in line once a cycle, which a one hit kill never
+        // reaches, so the combat indicator did not come up before the death
+        self.sync_aggro();
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
         let slayer = self.ultimate_owner(source);
         // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)
@@ -960,6 +964,19 @@ impl Server {
                 .await;
             self.entity
                 .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+            // attack.cpp:2859 `SetID(0)`: the NPC object that goes now has id 0. `~NPC` wipes its hate list (each client
+            // on it: `DecrementAggroCount`, OP_RestState with the rest timer), and `Mob::~Mob` (mob.cpp:556-559) sends
+            // OP_DeleteSpawn for its id, 0, with Decay 1 (the id is no corpse's): upstream's quirk, no client effect
+            self.sync_aggro();
+            self.entity.queue_clients(
+                None,
+                false,
+                OP_DeleteSpawn,
+                pod::bytes(&crate::structs::emu::DeleteSpawn_Struct {
+                    spawn_id: 0,
+                    Decay: 1,
+                }),
+            );
             if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner);
@@ -1085,7 +1102,7 @@ impl Server {
         let (old_level, old_exp) = (c.level, c.pp.exp);
         let z = zone.exp_zone(&z, c.level);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
-            self.client_exp_changed(id, old_level, old_exp);
+            self.client_exp_changed(id, old_level, old_exp).await;
             self.process_evolve_exp(id, Some(n)).await;
             self.flush_client_events(id);
             Box::pin(self.client_save_character_data(id)).await;
@@ -1183,6 +1200,9 @@ impl Server {
         }
         // a dead shielder or shielded mob ends the /shield on both sides
         self.shield_clear_variables(target);
+        // an NPC that hit the player before its next AI cycle already counts as hating it upstream
+        // (hate_list.cpp:250, client.cpp:5408: OP_RestState 1 before the death)
+        self.sync_aggro();
         let Some(c) = self
             .entity
             .clients
@@ -1300,7 +1320,7 @@ impl Server {
                 if lost > 0 {
                     self.send_exp_lost_message(target, lost, u64::from(span));
                 }
-                self.client_exp_changed(target, old_level, old_exp);
+                self.client_exp_changed(target, old_level, old_exp).await;
             }
             // spellbonuses.Illusion, before the buffs fade: the last buff with SE_Illusion
             illusion_spell = self.entity.mob_ref(target).and_then(|m| {
@@ -1412,6 +1432,8 @@ impl Server {
         if !leave_corpse {
             self.clear_combat_target(id);
         }
+        // the NPCs drop the dead player from their hate lists (`DecrementAggroCount`: OP_RestState 0, the rest timer)
+        self.sync_aggro();
         self.client_save(id, 0).await;
         self.pe_death(id, source, hit.damage_done, hit.skill, spell);
         let killer = self.mob_entref(source);
@@ -1794,8 +1816,9 @@ pub(crate) fn finish_set_exp(
             exp_for(max_level)
         });
     }
-    let set_exp = set_exp as u32;
-    c.pp.exp = set_exp;
+    let mut set_exp = set_exp as u32;
+    // exp.cpp:823 `SetLevel(check_level)` runs before 848 `m_pp.exp = set_exp`: the level update packet's
+    // `exp` is made from the experience the character had before this change (see `Client::set_level`)
     if c.level as u16 != check_level && check_level < max_level {
         if level_increase {
             // GAIN_LEVEL for one level, the yellow line for several; CORPSE_EXP_LOST on the first level that costs
@@ -1812,12 +1835,11 @@ pub(crate) fn finish_set_exp(
         // the who-level appearance goes out from the caller (it needs the entity list)
         c.set_level(check_level as u8, false, exp_for, data, rules);
     }
+    // exp.cpp:832: at the top level the experience stops at the next level's
     if c.level as u16 == max_level - 1 {
-        let needed = exp_for(max_level);
-        if c.pp.exp > needed {
-            c.pp.exp = needed;
-        }
+        set_exp = set_exp.min(exp_for(max_level));
     }
+    c.pp.exp = set_exp;
     if c.level >= 51 {
         c.send_aa_stats(required);
     } else {
@@ -2383,10 +2405,34 @@ mod tests {
         assert_eq!(c.combat.target, None);
         assert_eq!(c.position[0], 10.0);
         assert_eq!(s.entity.npcs[&2].combat.hate.target(), None);
-        let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
+        // the NPC that hit the player counts it in at once (OP_RestState 1, before the death: hate_list.cpp:250,
+        // client.cpp:5408) and out when the player leaves its hate list (OP_RestState 0 and the rest timer)
+        let rest: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_RestState)
+            .collect();
+        assert_eq!(
+            rest.len(),
+            2,
+            "{:?}",
+            c.outbox.iter().map(|(o, _)| *o).collect::<Vec<_>>()
+        );
+        assert_eq!(rest[0].1, vec![1u8]);
+        assert_eq!((rest[1].1.len(), rest[1].1[0]), (5, 0));
+        let ops: Vec<_> = c
+            .outbox
+            .iter()
+            .map(|&(op, _)| op)
+            .filter(|op| *op != OP_RestState)
+            .collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
         // the packet carries the bind point (x, y, z, heading) like ZonePC's
-        let (_, body) = c.outbox.last().unwrap();
+        let (_, body) = c
+            .outbox
+            .iter()
+            .rfind(|(op, _)| *op == OP_ZonePlayerToBind)
+            .unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
     }
@@ -2810,6 +2856,61 @@ mod tests {
         assert!(!s.entity.free_ids.contains(&npc));
     }
 
+    /// A one hit kill: the killer is on the NPC's hate list for the length of one call, and upstream counts it in at
+    /// once (`HateList::AddEntToHateList` -> `IncrementAggroCount`: OP_RestState 1) and out when the NPC object goes
+    /// (`~NPC` -> `DecrementAggroCount`: OP_RestState 0 and the rest timer), then `Mob::~Mob` sends OP_DeleteSpawn for
+    /// the id 0 `NPC::Death` gave it (attack.cpp:2859, mob.cpp:556). DIFF_DEATH.md: the C++ sent all three on every
+    /// kill, the Rust zone none of them when the NPC died before its next AI cycle.
+    #[tokio::test]
+    async fn a_one_hit_kill_raises_and_lowers_the_combat_indicator_and_sends_the_id_zero_delete() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(id, 1, 1);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(id, npc, &hit).await;
+        let c = &s.entity.clients[&id];
+        let ops: Vec<_> = c.outbox.iter().map(|(op, _)| *op).collect();
+        let at = |op| {
+            ops.iter()
+                .position(|o| *o == op)
+                .unwrap_or_else(|| panic!("no {op:?} in {ops:?}"))
+        };
+        let rest: Vec<&Vec<u8>> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_RestState)
+            .map(|(_, b)| b)
+            .collect();
+        // up before the death, down (0, then the 4 byte rest timer) after it
+        assert_eq!(rest.len(), 2, "{ops:?}");
+        assert_eq!(rest[0], &vec![1u8]);
+        assert_eq!((rest[1].len(), rest[1][0]), (5, 0));
+        let first_rest = ops.iter().position(|o| *o == OP_RestState).unwrap();
+        assert!(first_rest < at(OP_Death));
+        let zero = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_DeleteSpawn)
+            .map(|(_, b)| b.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(zero, vec![vec![0u8, 0, 0, 0, 1]]);
+        assert_eq!({ s.entity.clients[&id].vitals.aggro_count }, 0);
+    }
+
     /// NPC::Death only makes a corpse when the top damage dealer (GetHateDamageTop) is a client
     /// or a client's pet: `#kill` of an NPC nobody fought (empty hate list) leaves none, as in
     /// upstream (attack.cpp:2549, 2791).
@@ -2864,6 +2965,48 @@ mod tests {
         // the bar is re-based on the new level
         let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
         assert!(u32::from_le_bytes(packet.1[..4].try_into().unwrap()) < 330);
+    }
+
+    /// exp.cpp:823 calls `SetLevel` before 848 `m_pp.exp = set_exp`, so the `exp` of the `OP_LevelUpdate` of a level
+    /// gained is `330 * (old exp - exp of the new level, as an unsigned 32 bit number) / (next - new level)`: the
+    /// differential run (DIFF_DEATH.md) saw 1123969 from a character that was 41,500 short of the new level.
+    #[test]
+    fn the_level_update_of_a_level_gained_is_made_from_the_experience_before_the_gain() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 20;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 20;
+        c.pp.level2 = 20;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        let (floor, next) = (f(21), f(22));
+        let before = floor - 41_500;
+        c.pp.exp = before;
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(floor + 10_000),
+            EXP_SOURCE_KILL,
+        );
+        assert_eq!(c.level, 21);
+        assert_eq!({ c.pp.exp }, floor + 10_000);
+        let lu = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_LevelUpdate)
+            .unwrap();
+        let want = (330.0 * (before.wrapping_sub(floor) as f32 / (next - floor) as f32)) as u32;
+        assert_eq!(u32::from_le_bytes(lu.1[8..12].try_into().unwrap()), want);
+        assert!(
+            want > 1_000_000,
+            "the wrapped difference, not a percentage: {want}"
+        );
     }
 
     /// `Client::SetEXP` (exp.cpp:~850): a player who ends below level 51 has the AA exp percentage turned off.

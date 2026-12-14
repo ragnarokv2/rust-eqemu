@@ -947,6 +947,33 @@ end"#,
     assert!(q.mob_timers(NPC).is_empty());
 }
 
+/// `eq.set_timer` of a timer that exists starts a new run of `ms` and leaves the period after it alone
+/// (`Timer::Start(ms, false)`, questmgr.cpp:593): found by the quest differential (DIFF_QUEST.md), where the C++ timer
+/// set to 60 s and then to 700 ms fired once at 700 ms and then every 60 s.
+#[test]
+fn setting_a_running_timer_again_keeps_the_period_it_had() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_spawn(e) eq.set_timer("t", 60000) eq.set_timer("t", 700) e.self:Emote("d" .. eq.get_timer_duration("t")) end
+function event_timer(e) e.self:Emote("fire " .. eq.get_remaining_time("t") .. " " .. eq.get_timer_duration("t")) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    for t in [500, 700, 1500, 2300, 59_000, 60_800] {
+        h.now.set(t);
+        q.process_timers();
+    }
+    assert_eq!(
+        h.calls(),
+        vec![
+            "emote 7 d700",
+            "emote 7 fire 60000 60000",
+            "emote 7 fire 60000 60000"
+        ]
+    );
+}
+
 #[test]
 fn zero_ms_timer_does_not_spin() {
     let d = Dir::new();
@@ -1765,13 +1792,21 @@ end"#,
             }
         ]
     );
-    assert_eq!(
-        host.calls()
-            .iter()
-            .filter(|c| c.starts_with("summon 3"))
-            .count(),
-        3
-    );
+    // Client::QuestReward puts its items in with SummonItemIntoInventory (charges -1)
+    let summoned: Vec<u32> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::SummonItemIntoInventory {
+                item_id, charges, ..
+            } => {
+                assert_eq!(charges, -1);
+                Some(item_id)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(summoned, vec![11, 12, 13]);
 }
 
 fn item(id: u32, charges: i32) -> ItemInfo {
@@ -3404,6 +3439,26 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+/// `Lua_Mob::DeleteBucket` is void (upstream hands the script nothing) and `GetNextAvailableDisciplineSlot(start)`
+/// looks from `start` on (spells.cpp:7194); both were found by the quest differential (DIFF_QUEST.md).
+#[test]
+fn delete_bucket_returns_nothing_and_the_discipline_slot_search_starts_where_asked() {
+    let (q, host, _d) = setup(
+        r##"function event_say(e)
+  local c = e.other
+  e.self:Say(select("#", c:DeleteBucket("k")) .. "/" .. c:GetNextAvailableDisciplineSlot() .. "," ..
+    c:GetNextAvailableDisciplineSlot(0) .. "," .. c:GetNextAvailableDisciplineSlot(3) .. "," ..
+    c:GetNextAvailableDisciplineSlot(99) .. "," .. c:GetNextAvailableDisciplineSlot(100))
+end"##,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the fake host has one discipline of spell 1 in slot 0, the other slots are empty
+    let calls = host.calls().join("|");
+    assert!(calls.contains("0/1,1,3,99,-1"), "{calls}");
 }
 
 #[test]

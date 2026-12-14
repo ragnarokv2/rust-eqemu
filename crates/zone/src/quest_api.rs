@@ -365,6 +365,12 @@ impl Server {
             },
             max_mana: c.max_mana,
             max_end: c.max_end,
+            // a client's `Mob::size` is its race's size (`GetSize`), its textures are 0xFF (no armor texture drawn)
+            // and its body type is humanoid (differential run, DIFF_QUEST.md)
+            size: c.mob.size,
+            texture: 255,
+            helmtexture: 255,
+            bodytype: 1,
             items,
             tasks_active: c
                 .tasks
@@ -598,6 +604,85 @@ impl Server {
     }
 
     /// Does what a script asked for beyond chat and items.
+    /// An action of a script that runs now (`quest::ThreadHost::push`): done, and the entities it touched as the script
+    /// sees them afterwards. None: not done, the action waits for `quest_flush` (it would raise a quest event, which
+    /// cannot be sent while the script runs).
+    pub(crate) fn quest_apply_now(
+        &mut self,
+        a: super::quest::Action,
+        touched: &[u32],
+    ) -> Option<Snapshot> {
+        match a {
+            super::quest::Action::Do(h) => {
+                if !self.quest_now_ok(&h) {
+                    return None;
+                }
+                self.quest_do_sync(h);
+            }
+            a => self.quest_apply(vec![a]),
+        }
+        let mut snap = Snapshot::new();
+        for &id in touched {
+            self.snap_add(&mut snap, id);
+        }
+        Some(snap)
+    }
+
+    /// Can this action be done synchronously, now? (`Action::runs_now` says it may be)
+    fn quest_now_ok(&self, h: &HostAction) -> bool {
+        match h {
+            // NPC::SetHP -> `npc_hp_events`: EVENT_HP when a threshold was armed
+            HostAction::SetHp { id, .. } => self
+                .entity
+                .npcs
+                .get(&(*id as u16))
+                .is_none_or(|n| n.next_hp_event <= 0 && n.next_inc_hp_event <= 0),
+            // a client's level change saves, sends and raises events
+            HostAction::SetLevel { id, .. } => self.entity.npcs.contains_key(&(*id as u16)),
+            _ => true,
+        }
+    }
+
+    /// `quest_do` for the actions `Action::runs_now` accepts.
+    fn quest_do_sync(&mut self, a: HostAction) {
+        match a {
+            HostAction::MobOp { id, op } => match op {
+                eq_quest_lua::MobOp::Set { key, args } => self.quest_mob_set(id as u16, key, args),
+                op => self.quest_mob_op(id as u16, op),
+            },
+            HostAction::SetHp { id, hp } => self.quest_set_hp(id as u16, hp),
+            HostAction::SetLevel { id, level } => self.npc_set_level(id as u16, level),
+            HostAction::Teleport { id, pos } => self.quest_teleport(id as u16, pos),
+            _ => {}
+        }
+    }
+
+    /// `Mob::SetHP`.
+    fn quest_set_hp(&mut self, id: u16, hp: i64) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.current_hp = hp.min(n.max_hp);
+            self.npc_hp_events(id);
+        } else if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.set_hp(hp);
+            let health = c.send_hp_update(true);
+            self.send_health_to_targeters(id, health);
+        }
+    }
+
+    /// `Mob::GMMove`.
+    fn quest_teleport(&mut self, id: u16, pos: [f32; 4]) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.position = pos;
+            // Mob::GMMove (save_guard_spot defaults to true): the NPC stays there
+            n.save_guard_spot(pos);
+            let p = crate::zone_npcs::npc_position_update(n);
+            self.entity
+                .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&p));
+        } else if self.entity.clients.contains_key(&id) {
+            self.move_pc(id, 0, 0, pos);
+        }
+    }
+
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
         // boxed: the future of every action stays out of the caller's stack frame
         Box::pin(self.quest_do_inner(a)).await
@@ -1966,35 +2051,8 @@ impl Server {
                 augments,
                 attuned,
             } => {
-                // Client::SummonItemIntoInventory: SummonItem to FindFreeSlot(is a bag, try the
-                // cursor, size, is an arrow); nothing for an unknown item
-                self.load_items(vec![item_id]).await;
-                let Some(data) = self.get_item(item_id) else {
-                    return;
-                };
-                use crate::item_data::ItemDataExt as _;
-                let Some(cl) = self.cl(client as u16) else {
-                    return;
-                };
-                let slot = cl.items.inv.find_free_slot(
-                    data.is_class_bag(),
-                    true,
-                    data.Size,
-                    data.ItemType == crate::item_data::item::ITEM_TYPE_ARROW,
-                );
-                if slot == crate::inventory_profile::INVALID_INDEX {
-                    return;
-                }
-                self.summon_item(
-                    client as u16,
-                    item_id,
-                    charges,
-                    augments,
-                    attuned,
-                    slot as u16,
-                    (0, 0, 0),
-                )
-                .await;
+                self.summon_item_into_inventory(client as u16, item_id, charges, augments, attuned)
+                    .await;
             }
             HostAction::CreateGroundObject {
                 item,
@@ -2070,17 +2128,7 @@ impl Server {
                     }
                 }
             }
-            HostAction::SetHp { id, hp } => {
-                let id = id as u16;
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.current_hp = hp.min(n.max_hp);
-                    self.npc_hp_events(id);
-                } else if let Some(c) = self.entity.clients.get_mut(&id) {
-                    c.set_hp(hp);
-                    let health = c.send_hp_update(true);
-                    self.send_health_to_targeters(id, health);
-                }
-            }
+            HostAction::SetHp { id, hp } => self.quest_set_hp(id as u16, hp),
             HostAction::GrantAa {
                 id,
                 aa_id,
@@ -2105,19 +2153,7 @@ impl Server {
                     Box::pin(self.client_set_level(id, level)).await;
                 }
             }
-            HostAction::Teleport { id, pos } => {
-                let id = id as u16;
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.position = pos;
-                    // Mob::GMMove (save_guard_spot defaults to true): the NPC stays there
-                    n.save_guard_spot(pos);
-                    let p = crate::zone_npcs::npc_position_update(n);
-                    self.entity
-                        .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&p));
-                } else if self.entity.clients.contains_key(&id) {
-                    self.move_pc(id, 0, 0, pos);
-                }
-            }
+            HostAction::Teleport { id, pos } => self.quest_teleport(id as u16, pos),
             HostAction::MovePc {
                 client,
                 zone_id,
@@ -3393,5 +3429,159 @@ mod zone_set_tests {
                 .iter()
                 .all(|p| p.respawn_time == u32::MAX)
         );
+    }
+}
+
+/// The `MobOp::Set` keys `quest_mob_set_async` handles itself (the database, the item cache, tasks, AAs): they wait
+/// for `quest_flush`. Every other key is `quest_mob_set`. A test keeps this list equal to the arms of the function.
+pub(crate) const MOB_SET_ASYNC: &[&str] = &[
+    "MercSuspend",
+    "AddEbonCrystals",
+    "AddRadiantCrystals",
+    "EnableTask",
+    "DisableTask",
+    "ResetTaskActivity",
+    "TaskSetSelector",
+    "UncompleteTask",
+    "SendWearChange",
+    "SetSlotTint",
+    "SetExtraHaste",
+    "SetPetOrder",
+    "SetPetType",
+    "AddLDoNLoss",
+    "AddLDoNWin",
+    "RemoveLDoNLoss",
+    "RemoveLDoNWin",
+    "SetLDoNPoints",
+    "SetAAEXPPercentage",
+    "RemoveAAPoints",
+    "ClearFeignAggro",
+    "OpenDoorsNear",
+    "SetAFK",
+    "SetFeigned",
+    "SetClientMaxLevel",
+    "SetConsumption",
+    "SetEXPEnabled",
+    "SetBindPoint",
+    "SetSkillPoints",
+    "IncreaseSkill",
+    "SetBaseClass",
+    "TrainDisc",
+    "UseDiscipline",
+    "SetPrimaryWeaponOrnamentation",
+    "SetSecondaryWeaponOrnamentation",
+    "ResetLeadershipAA",
+    "RemoveTitle",
+    "SendZoneFlagInfo",
+    "SendPEQZoneFlagInfo",
+    "LoadZoneFlags",
+    "SetItemCooldown",
+    "ResetItemCooldown",
+    "ResetDisciplineTimer",
+    "ResetAllDisciplineTimers",
+    "ResetCastbarCooldownBySlot",
+    "ResetAllCastbarCooldowns",
+    "ResetCastbarCooldownBySpellID",
+    "LeaveGroup",
+    "GoFish",
+    "ForageItem",
+    "Kick",
+    "WorldKick",
+    "RemoveEbonCrystals",
+    "RemoveRadiantCrystals",
+    "SetEbonCrystals",
+    "SetRadiantCrystals",
+    "AddPlatinum",
+    "SetLanguageSkill",
+    "IncreaseLanguageSkill",
+    "AddSkill",
+    "MaxSkills",
+    "DyeArmorBySlot",
+    "SetTint",
+    "Undye",
+    "MemSpell",
+    "ScribeSpell",
+    "UnmemSpell",
+    "UnmemSpellBySpellID",
+    "UnmemSpellAll",
+    "UnscribeSpell",
+    "UnscribeSpellBySpellID",
+    "UnscribeSpellAll",
+    "TrainDiscBySpellID",
+    "UntrainDisc",
+    "UntrainDiscBySpellID",
+    "UntrainDiscAll",
+    "LearnDisciplines",
+    "ResetAA",
+    "RefundAA",
+    "SetAAPoints",
+    "SetStartZone",
+    "CompleteTask",
+    "LockSharedTask",
+    "EndSharedTask",
+    "FailTask",
+    "SendToGuildHall",
+    "GrantNameChange",
+    "ClearNameChange",
+    "IncrementAA",
+    "ScribeSpells",
+    "SetHideMe",
+    "RestoreHealth",
+    "AddPVPPoints",
+    "CollectItemsRemove",
+    "GoToSafeCoords",
+    "SetTrackingID",
+    "RandomizeFeatures",
+    "SetAA",
+    // sync, but they raise a quest event themselves (EVENT_SKILL_UP, EVENT_SPELL_FADE), which cannot be sent
+    // while the script runs: they wait with the rest
+    "CheckIncreaseSkill",
+    "CheckNumHitsRemaining",
+    "BuffFadeNonPersistDeath",
+    "CheckSpecializeIncrease",
+];
+
+/// Can the zone do this mob operation synchronously? `quest_do` awaits the others (they save, kill, damage, cast,
+/// hit the database); they stay queued for `quest_flush`.
+pub(crate) fn mob_op_is_sync(op: &eq_quest_lua::MobOp) -> bool {
+    use eq_quest_lua::MobOp as M;
+    match op {
+        M::Set { key, .. } => !MOB_SET_ASYNC.contains(key),
+        // the arms of `quest_do` that are not the `quest_mob_op` fallthrough
+        M::BotCampAll { .. }
+        | M::BotAddItem { .. }
+        | M::BotTimer { .. }
+        | M::BotApplySpell { .. }
+        | M::BotReload { .. }
+        | M::BotRemoveItem(_)
+        | M::AddDzLockout { .. }
+        | M::Kill
+        | M::Damage { .. }
+        | M::AddExpCon { .. }
+        | M::DamageArea { .. }
+        | M::MeleeSkillAttack { .. }
+        | M::ClientSave
+        | M::NukeItem { .. }
+        | M::AltCurrencyAdd { .. }
+        | M::AltCurrencySet { .. }
+        | M::SetGmStatus(_)
+        | M::UpdateAdmin(_)
+        | M::QuestReadBook { .. }
+        | M::ReadBookByName { .. }
+        | M::ResetTrade
+        | M::SetBindPoint2 { .. }
+        | M::SetExp { .. }
+        | M::UseAugmentContainer(_)
+        | M::ShowZoneShardMenu
+        | M::ProjectileAnimation { .. }
+        | M::RangedAttackDmg { .. }
+        | M::GmCommand { .. }
+        | M::ResetAaRank(_)
+        | M::SpellEffect { .. } => false,
+        // they raise EVENT_SPELL_FADE (and the charm events)
+        M::BuffFade(_) | M::BuffFadeBySpell(_) | M::BuffFadeByEffect { .. } | M::BuffFadeAll => {
+            false
+        }
+        _ => true,
     }
 }

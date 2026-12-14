@@ -10,7 +10,7 @@ use eq_db_repos::tables::{
 };
 use eq_rof2::ops::*;
 
-use crate::inventory::{Save, chat_color};
+use crate::inventory::{Save, chat_color, packet_type};
 use crate::inventory_profile::{
     INV_WHERE_PERSONAL, INV_WHERE_WORN, INVALID_INDEX, InventoryProfile, invbag, invslot,
 };
@@ -179,7 +179,15 @@ impl Server {
 
     /// `Client::MoveItemToInventory`: where the client puts a returned item: stacks first (main slots, then
     /// their bags), then the first free slot (bags are looked into when they come up), then the cursor.
-    pub(crate) async fn move_item_to_inventory(&mut self, id: u16, mut item: ItemInstance) -> bool {
+    ///
+    /// `update_client` is the C++'s `UpdateClient`: the item packet of every slot that took something
+    /// (`ItemPacketTrade`), and of the cursor push; the bandolier passes false, closing a world container true.
+    pub(crate) async fn move_item_to_inventory(
+        &mut self,
+        id: u16,
+        mut item: ItemInstance,
+        update_client: bool,
+    ) -> bool {
         if !self.entity.clients.contains_key(&id) {
             return false;
         }
@@ -217,6 +225,10 @@ impl Server {
                     let moved = i32::from(item.charges).min(room);
                     held.charges += moved as i16;
                     item.charges -= moved as i16;
+                    let held = held.clone();
+                    if update_client {
+                        self.send_item_packet(id, slot, &held, packet_type::TRADE);
+                    }
                     self.inv_save(id, Save::Slot(slot)).await;
                     if item.charges <= 0 {
                         return true;
@@ -234,7 +246,11 @@ impl Server {
             }
             match c.items.inv.get(i) {
                 None => {
+                    let sent = update_client.then(|| item.clone());
                     c.items.inv.put_item(i, item);
+                    if let Some(sent) = sent {
+                        self.send_item_packet(id, i, &sent, packet_type::TRADE);
+                    }
                     self.inv_save(id, Save::Slot(i)).await;
                     return true;
                 }
@@ -246,7 +262,11 @@ impl Server {
                     let size = i16::from(bag.item.BagSlots);
                     for n in 0..size {
                         if c.items.inv.get(base + n).is_none() {
+                            let sent = update_client.then(|| item.clone());
                             c.items.inv.put_item(base + n, item);
+                            if let Some(sent) = sent {
+                                self.send_item_packet(id, base + n, &sent, packet_type::TRADE);
+                            }
                             self.inv_save(id, Save::Slot(base + n)).await;
                             return true;
                         }
@@ -256,7 +276,7 @@ impl Server {
             }
         }
         // no space: the cursor
-        self.push_item_on_cursor(id, item, false).await
+        self.push_item_on_cursor(id, item, update_client).await
     }
 
     /// `Client::SetBandolier`: the set's weapons come out of the inventory (one charge of ammo), what is in
@@ -317,7 +337,7 @@ impl Server {
                 let Some(old) = c.items.inv.pop_item(ws) else {
                     continue;
                 };
-                if self.move_item_to_inventory(id, old).await {
+                if self.move_item_to_inventory(id, old, false).await {
                     self.inv_save(id, Save::Clear(ws)).await;
                 }
             }
@@ -333,11 +353,11 @@ impl Server {
                     c.items.inv.put_item(ws, item);
                     self.inv_save(id, Save::Slot(ws)).await;
                     if let Some(old) = old {
-                        self.move_item_to_inventory(id, old).await;
+                        self.move_item_to_inventory(id, old, false).await;
                     }
                 }
             } else if let Some(old) = c.items.inv.pop_item(ws)
-                && self.move_item_to_inventory(id, old).await
+                && self.move_item_to_inventory(id, old, false).await
             {
                 self.inv_save(id, Save::Clear(ws)).await;
             }

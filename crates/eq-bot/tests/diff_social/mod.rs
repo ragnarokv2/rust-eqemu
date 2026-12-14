@@ -89,7 +89,7 @@ fn npc_sql(n: &NpcRow, start: (f32, f32, f32, f32)) -> Vec<String> {
              attack_delay = 30, attack_count = -1, npcspecialattks = '', special_abilities = '', runspeed = 0, walkspeed = 0, \
              aggroradius = 0, assistradius = 0, npc_aggro = 0, always_aggro = 0, loottable_id = 0, merchant_id = 0, npc_faction_id = 0, \
              npc_spells_id = 0, npc_spells_effects_id = 0, size = 6, see_invis = 0, see_invis_undead = 0, adventure_template_id = 0, \
-             trap_template = 0, emoteid = 0{extra}"
+             trap_template = 0, emoteid = 0, underwater = 0, _INT = 100{extra}"
         ),
         format!("INSERT INTO npc_types SELECT * FROM {t}"),
         format!("CREATE TEMPORARY TABLE t_g{id} SELECT * FROM t_sgtpl"),
@@ -387,6 +387,12 @@ async fn play_inner(
     if !sc.keep_npcs {
         setup.push(format!(
             "DELETE FROM spawn2 WHERE zone = '{short}' AND id < 99000000"
+        ));
+    }
+    // EQBOT_SOCIAL_LOG_CATS="3, 80": the C++ zone logs these categories (3 aggro, 80 hate list) to its log folder
+    if let Ok(cats) = std::env::var("EQBOT_SOCIAL_LOG_CATS") {
+        setup.push(format!(
+            "UPDATE logsys_categories SET log_to_file = 3 WHERE log_category_id IN ({cats})"
         ));
     }
     for q in &setup {

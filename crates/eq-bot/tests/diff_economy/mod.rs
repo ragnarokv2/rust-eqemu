@@ -370,7 +370,24 @@ fn show(t: &[diff::Entry]) -> String {
 
 /// The ops that differ between two windows, one line each (empty: they agree).
 fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<String> {
-    let rep = diff::compare(a, b, masks, &[]);
+    // a formatted message's arguments end with a NUL; the C++ packet sometimes carries four bytes of heap garbage
+    // after it (seen in the invite accepted line once in a few runs): what follows the last printable byte is cut
+    let trim = |t: &[diff::Entry]| -> Vec<diff::Entry> {
+        t.iter()
+            .cloned()
+            .map(|mut e| {
+                if e.op == "OP_FormattedMessage"
+                    && let Some(last) = e.body.iter().rposition(|c| (32..127).contains(c))
+                    && last >= 12
+                {
+                    e.body.truncate(last + 1);
+                }
+                e
+            })
+            .collect()
+    };
+    let (a, b) = (trim(a), trim(b));
+    let rep = diff::compare(&a, &b, masks, &[]);
     let mut out = vec![];
     for (k, d) in &rep.ops {
         if d.count_a != d.count_b {

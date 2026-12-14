@@ -51,6 +51,8 @@ In `diff_economy/mod.rs` (with the harness's own list of `diff_cpp.rs`), each wi
 - A run of 16 digits in `OP_BazaarSearch`, `OP_TraderShop`, `OP_Trader`, `OP_TraderDelItem`, `OP_ShopSendParcel`, `OP_ItemPacket`: item serial numbers
   come from a counter of the process (a few apart between the stacks); in a merchant window item (slot type 9) the slot is the serial too.
 - The time of a parcel in its item packet (`blank_parcel_time`).
+- What follows the last printable byte of an `OP_FormattedMessage`: the C++ packet sometimes carries four bytes of heap garbage after the arguments (seen once in the "invite accepted" line).
+- The last window of `edz` (`/kickplayers`) keeps no database notes: world deletes the emptied expedition and shortens its instance on its own tick, so the tables are a race.
 - The seconds of every entry of `OP_DzExpeditionLockoutTimers`, `OP_Death` bytes 20..28 (bind zone and the damage roll).
 - Notes are rows without ids, times or serials; an instance's duration is compared in hundreds of seconds (world shortens an empty expedition's instance; the exact second is a timing).
 

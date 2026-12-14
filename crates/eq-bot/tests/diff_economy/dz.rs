@@ -273,5 +273,9 @@ async fn run(
     window!(w, "B kicks everyone (/kickplayers exp)", cap, cap_b, {
         b.send_raw(ops::OP_KickPlayers, kick_exp());
     });
+    // world deletes an emptied expedition and shortens its instance on its own tick: what the tables hold now is a race
+    if let Some(last) = w.last_mut() {
+        last.notes.clear();
+    }
     Ok(())
 }

@@ -33,6 +33,7 @@ mod diff_cast;
 mod diff_death;
 mod diff_items;
 mod diff_melee;
+mod diff_quest;
 mod diff_spells;
 mod diff_world;
 
@@ -714,6 +715,7 @@ async fn run_bot(
 
         if kind != "basic" {
             diff_death::set_db(&db);
+            diff_quest::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -1315,6 +1317,36 @@ fn cpp_and_rust_agree_on_object_pickups() {
     agree("objs");
 }
 
+/// The quest system (`diff_quest`, DIFF_QUEST.md): `EQBOT_QUEST=1` to run them (four scenarios of a minute or two on
+/// each stack); `EQBOT_RUST_ONLY=1` runs the Rust stack alone and prints what its scripts logged.
+fn agree_quest(kind: &'static str) {
+    if std::env::var("EQBOT_QUEST").is_err() {
+        eprintln!("EQBOT_QUEST not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_quest_read_after_write() {
+    agree_quest("qorder");
+}
+
+#[test]
+fn diff_quest_event_coverage() {
+    agree_quest("qevents");
+}
+
+#[test]
+fn diff_quest_api_return_values() {
+    agree_quest("qapi");
+}
+
+#[test]
+fn diff_quest_timers_signals_buckets_spawns_globals() {
+    agree_quest("qdata");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1831,6 +1863,7 @@ async fn start_rust(
         "character_evolving_items",
         "inventory_snapshots",
         "data_buckets",
+        "quest_globals",
         "guild_members",
         "guilds",
         "guild_tributes",
@@ -1878,7 +1911,7 @@ async fn start_rust(
             }
         }
     }
-    if kind == "aacast" || diff_death::owns(kind) {
+    if kind == "aacast" || diff_death::owns(kind) || diff_quest::owns(kind) {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -2006,7 +2039,8 @@ async fn start_rust(
                     "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
-                    || diff_cast::is(kind) =>
+                    || diff_cast::is(kind)
+                    || diff_quest::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -2310,6 +2344,11 @@ async fn run(
             .await
             .unwrap();
     }
+    if diff_quest::owns(kind) {
+        diff_quest::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
@@ -2378,14 +2417,18 @@ async fn run(
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
     write_quests(kind, &tmp, &short);
-    let cpp = start_cpp(
-        Path::new(&bin),
-        &tmp,
-        &c,
-        &scratch,
-        &patches,
-        if two_zones(kind) { 2 } else { 1 },
-    );
+    // EQBOT_RUST_ONLY: the Rust stack alone, to develop a scenario without the C++ build (diff_quest)
+    let rust_only = diff_quest::owns(kind) && std::env::var("EQBOT_RUST_ONLY").is_ok();
+    let cpp = (!rust_only).then(|| {
+        start_cpp(
+            Path::new(&bin),
+            &tmp,
+            &c,
+            &scratch,
+            &patches,
+            if two_zones(kind) { 2 } else { 1 },
+        )
+    });
     let extra: &[&str] = if kind == "aacast" {
         &["character_alternate_abilities", "character_buffs"]
     } else if kind == "c_buff_zoning" {
@@ -2393,8 +2436,10 @@ async fn run(
     } else {
         &[]
     };
-    let (cpp_cap, cpp_err, cpp_steps) =
-        run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await;
+    let (cpp_cap, cpp_err, cpp_steps) = match &cpp {
+        Some(cpp) => run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await,
+        None => Default::default(),
+    };
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     dump_order("cpp", &cpp_cap);
     let cpp_rows = dump(&sp, &scratch, "", extra).await;
@@ -2643,6 +2688,11 @@ async fn run(
     }
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_quest::owns(kind) {
+        diff_quest::asserts(kind, &cpp_err, &rust_err, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
@@ -2993,6 +3043,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
         k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
+        k if diff_quest::owns(k) => diff_quest::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -3034,6 +3085,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 /// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
 fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_death::write_quests(kind, dir, short);
+    diff_quest::write_quests(kind, dir, short);
     if kind != "quest" {
         return;
     }
@@ -3211,6 +3263,10 @@ async fn scenario_steps(
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_quest::owns(k) => steps.push((
+            diff_quest::name(k),
+            diff_quest::step(k, bot, &cap, rust).await.err(),
         )),
         k if diff_death::owns(k) => steps.push((
             diff_death::name(k),

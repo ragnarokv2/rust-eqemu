@@ -167,16 +167,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .map_or(-1, |p| p as i64))
     });
     // Client::GetNextAvailableDisciplineSlot
-    m.add_method("GetNextAvailableDisciplineSlot", |_, e, ()| {
-        crate::api::client_only(e, "GetNextAvailableDisciplineSlot")?;
-        let d = e.host.client_spells(e.r.id).disciplines;
-        // MAX_PP_DISCIPLINES slots; a slot past the host's list is empty
-        Ok(match d.iter().position(|&s| !is_spell(s)) {
-            Some(p) => p as i64,
-            None if d.len() < 100 => d.len() as i64,
-            None => -1,
-        })
-    });
+    // (spells.cpp:7194: the first free slot at or after `starting_slot`, default 0; -1 when none)
+    m.add_method(
+        "GetNextAvailableDisciplineSlot",
+        |_, e, start: Option<i64>| {
+            crate::api::client_only(e, "GetNextAvailableDisciplineSlot")?;
+            let d = e.host.client_spells(e.r.id).disciplines;
+            // MAX_PP_DISCIPLINES slots; a slot past the host's list is empty
+            let start = usize::try_from(start.unwrap_or(0)).unwrap_or(0);
+            Ok((start..100)
+                .find(|&i| d.get(i).is_none_or(|&s| !is_spell(s)))
+                .map_or(-1, |i| i as i64))
+        },
+    );
     // Client::GetHealAmt / GetSpellDmg: the item bonuses' heal amount and spell damage
     m.add_method("GetHealAmount", |_, e, ()| {
         crate::api::client_or_bot(e, "GetHealAmount")?;

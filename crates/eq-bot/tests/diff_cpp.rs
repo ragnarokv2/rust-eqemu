@@ -30,6 +30,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
 mod diff_death;
+mod diff_stats;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -1605,7 +1606,7 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
-    if kind == "aamelee" {
+    if kind == "aamelee" || diff_stats::owns(kind) {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
         let all: Vec<String> = conn
@@ -1618,7 +1619,7 @@ async fn start_rust(
             }
         }
     }
-    if kind == "aacast" || diff_death::owns(kind) {
+    if kind == "aacast" || diff_death::owns(kind) || diff_stats::owns(kind) {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -1717,7 +1718,8 @@ async fn start_rust(
             "spells_new"
                 if matches!(kind, "spells" | "aacast" | "aamelee")
                     || kind.starts_with("combat")
-                    || diff_death::owns(kind) =>
+                    || diff_death::owns(kind)
+                    || diff_stats::owns(kind) =>
             {
                 Some("1=1".to_string())
             }

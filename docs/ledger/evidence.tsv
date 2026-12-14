@@ -2443,7 +2443,7 @@ functions	zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crat
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
-functions	zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	pub fn dz_send_window(&mut self, id: u16) {
+functions	zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	pub fn dz_send_window(&mut self, id: u16, members_only: bool) {
 functions	zone/dynamic_zone.cpp DynamicZone::SendCompassUpdateToZoneMembers	present	crates/zone/src/dz.rs	pub async fn dz_reload(&mut self, dz_id: u32) {
 functions	zone/dynamic_zone.cpp DynamicZone::SendLeaderNameToZoneMembers	present	crates/zone/src/dz.rs	pub async fn dz_reload(&mut self, dz_id: u32) {
 functions	zone/dynamic_zone.cpp DynamicZone::SendMemberListToZoneMembers	present	crates/zone/src/dz.rs	pub async fn dz_reload(&mut self, dz_id: u32) {

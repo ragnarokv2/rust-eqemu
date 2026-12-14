@@ -1,0 +1,340 @@
+//! Stats: characters of a spread of race, class and level, with and without gear, zone in and ask for the stats window
+//! (`Mob::SendStatsWindow`: AC, ATK, regeneration, resists, haste, heroic stats, hit points, mana, endurance); the
+//! packets of the zone-in (profile, the first HP / mana / endurance reports) and the rows saved at the camp are compared.
+
+use std::time::Duration;
+
+use eq_bot::net::Capture;
+use eq_bot::{Bot, CharSpec};
+use mysql_async::prelude::Queryable;
+
+use super::create::{Combo, combos, name_of, spec, stats_of};
+use super::{Ctx, Obs, all_rows, mark, since};
+
+/// Put the character at the scenario's zone and start point (it was made in its race's start zone).
+pub async fn seed_position(ctx: &Ctx, name: &str) -> bool {
+    let (x, y, z, h) = ctx.zone.pos;
+    ctx.sql(&format!(
+        "UPDATE {{p}}character_data SET zone_id = {}, zone_instance = 0, x = {x}, y = {y}, z = {z}, heading = {h} WHERE name = '{name}'",
+        ctx.zone.id
+    ))
+    .await
+    .is_ok()
+}
+
+/// The stats button: OP_PopupResponse with POPUPID_UPDATE_SHOWSTATSWINDOW, answered by the report as a popup
+/// (OP_OnLevelMessage). Returns the report as lines of text (the table cells and the lines of a row side by side).
+pub async fn stats_window(bot: &mut Bot) -> Vec<String> {
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before = bot.op_count(eq_rof2::ops::OP_OnLevelMessage);
+    let mut b = vec![];
+    b.extend(0u32.to_le_bytes());
+    b.extend(1_000_000u32.to_le_bytes());
+    bot.send_raw(eq_rof2::ops::OP_PopupResponse, b);
+    let got = bot
+        .wait_op(
+            eq_rof2::ops::OP_OnLevelMessage,
+            before,
+            Duration::from_secs(5),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    if !got {
+        return vec!["no stats window".into()];
+    }
+    vec![]
+}
+
+/// The report of the stats window as lines, from the popup the bot captured.
+pub fn window_lines(entries: &[eq_bot::diff::Entry]) -> Vec<String> {
+    let Some(e) = entries.iter().rev().find(|e| e.op == "OP_OnLevelMessage") else {
+        return vec!["no stats window".into()];
+    };
+    // the title, then the text: the longest run of printable bytes is the HTML
+    let text = e
+        .body
+        .split(|&c| c == 0)
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .max_by_key(|s| s.len())
+        .unwrap_or_default();
+    let mut out = vec![];
+    let mut line = String::new();
+    let mut tag = String::new();
+    let mut in_tag = false;
+    for ch in text.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                tag.clear();
+            }
+            '>' if in_tag => {
+                in_tag = false;
+                if tag.starts_with("tr") || tag.starts_with("br") || tag.starts_with("/table") {
+                    if !line.trim().is_empty() {
+                        out.push(line.trim().to_string());
+                    }
+                    line.clear();
+                } else if tag.starts_with("td") {
+                    line.push_str(" | ");
+                }
+            }
+            c if in_tag => tag.push(c),
+            c => line.push(c),
+        }
+    }
+    if !line.trim().is_empty() {
+        out.push(line.trim().to_string());
+    }
+    out
+}
+
+/// One character of the plan: the combination, its level and the gear it wears (slot, item).
+pub struct Plan {
+    pub label: String,
+    pub combo: Combo,
+    pub level: u32,
+    pub gear: Vec<(u32, u32)>,
+}
+
+const CLASSES: u32 = 16;
+
+/// The first combination of `class` after `skip` of them (so that the races of a class rotate).
+pub fn pick(all: &[Combo], class: u32, skip: usize) -> Combo {
+    let of: Vec<&Combo> = all.iter().filter(|c| c.class == class).collect();
+    // one per race: a race has many deity and zone rows
+    let mut races: Vec<&Combo> = vec![];
+    for c in of {
+        if !races.iter().any(|r| r.race == c.race) {
+            races.push(c);
+        }
+    }
+    races[skip % races.len()].clone()
+}
+
+/// The properties a set of gear is picked for: the SQL that orders the candidates of a slot.
+const SETS: &[(&str, &str)] = &[
+    (
+        "stats",
+        "astr + asta + aagi + adex + aint + awis + acha + hp / 20 + mana / 20 + endur / 20",
+    ),
+    (
+        "heroic",
+        "heroic_str + heroic_sta + heroic_agi + heroic_dex + heroic_int + heroic_wis + heroic_cha",
+    ),
+    (
+        "resists",
+        "mr + cr + dr + fr + pr + svcorruption + heroic_mr + heroic_cr + heroic_dr + heroic_fr + heroic_pr + heroic_svcorrup",
+    ),
+    ("combat", "ac * 2 + attack + haste * 3"),
+    (
+        "regen",
+        "regen * 5 + manaregen * 5 + enduranceregen * 5 + spellshield + strikethrough + avoidance + accuracy + shielding + stunresist + dotshielding + healamt + spelldmg",
+    ),
+    (
+        "worn",
+        "IF(worneffect BETWEEN 1 AND 40000, 1000, 0) + IF(focuseffect BETWEEN 1 AND 40000, 500, 0) + IF(proceffect BETWEEN 1 AND 40000, 100, 0)",
+    ),
+    // an item of a level above the character's: it counts for nothing (Client::AddItemBonuses)
+    ("overlevel", "ac + astr"),
+    // an item for the other classes: it counts for nothing either
+    ("wrongclass", "ac + astr"),
+];
+
+/// The best item of a set for every worn slot the character may use (usable by every race and class, the required
+/// level at most the character's), or for `overlevel` / `wrongclass` the ones it may not.
+pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32) -> Vec<(u32, u32)> {
+    let order = SETS.iter().find(|(n, _)| *n == set).unwrap().1;
+    let mut c = ctx.pool.get_conn().await.unwrap();
+    let mut v = vec![];
+    for slot in 0..=22u32 {
+        let who = match set {
+            "overlevel" => format!(
+                "races = 65535 AND classes = 65535 AND reqlevel > {level} AND reqlevel < 255"
+            ),
+            "wrongclass" => format!(
+                "races = 65535 AND classes <> 65535 AND classes <> 0 AND (classes & (1 << {})) = 0 AND reqlevel <= {level}",
+                class - 1
+            ),
+            _ => format!("races = 65535 AND classes = 65535 AND reqlevel <= {level}"),
+        };
+        let q = format!(
+            "SELECT id FROM items WHERE itemclass = 0 AND (slots & (1 << {slot})) <> 0 AND {who} AND bagslots = 0 \
+             AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id LIMIT 1"
+        );
+        if let Some(id) = c.query_first::<u32, _>(q).await.unwrap() {
+            v.push((slot, id));
+        }
+    }
+    v
+}
+
+fn plans_of(kind: &str) -> Vec<(String, Combo, u32, Option<&'static str>)> {
+    // (label, class, level, gear set), the combination is picked in `play`
+    let mut v = vec![];
+    if kind == "sstat" {
+        for lvl in [1u32, 20, 50, 65, 100] {
+            for class in 1..=CLASSES {
+                v.push((
+                    format!("level {lvl} class {class}"),
+                    Combo {
+                        race: 0,
+                        class,
+                        deity: 0,
+                        zone: 0,
+                        base: [0; 7],
+                        points: lvl,
+                    },
+                    lvl,
+                    None,
+                ));
+            }
+        }
+    } else {
+        for (li, lvl) in [20u32, 50, 65, 100].into_iter().enumerate() {
+            for (si, (set, _)) in SETS.iter().enumerate() {
+                let class = ((li * SETS.len() + si) as u32 % CLASSES) + 1;
+                v.push((
+                    format!("level {lvl} class {class} gear {set}"),
+                    Combo {
+                        race: 0,
+                        class,
+                        deity: 0,
+                        zone: 0,
+                        base: [0; 7],
+                        points: lvl,
+                    },
+                    lvl,
+                    Some(*set),
+                ));
+            }
+        }
+    }
+    v
+}
+
+pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
+    let all = combos(ctx).await;
+    let mut plans: Vec<Plan> = vec![];
+    for (i, (label, c, level, set)) in plans_of(kind).into_iter().enumerate() {
+        let combo = pick(&all, c.class, i / CLASSES as usize + i);
+        let gear = match set {
+            Some(s) => gear(ctx, s, level, combo.class).await,
+            None => vec![],
+        };
+        plans.push(Plan {
+            label: format!("{label} race {}", combo.race),
+            combo,
+            level,
+            gear,
+        });
+    }
+    if kind == "sstat" {
+        // every race once, at level 50, with the first class that has it
+        let mut seen = vec![];
+        for c in &all {
+            if !seen.contains(&c.race) {
+                seen.push(c.race);
+                plans.push(Plan {
+                    label: format!("level 50 race {} class {}", c.race, c.class),
+                    combo: c.clone(),
+                    level: 50,
+                    gear: vec![],
+                });
+            }
+        }
+    }
+    plans.truncate(super::limit());
+    eprintln!("diff_stats {kind}: {} characters", plans.len());
+    let (made, mut obs) = make(ctx, &plans, 8).await;
+    for (acct, label, s) in &made {
+        let p = plans.iter().find(|p| &p.label == label).unwrap();
+        obs.extend(one(ctx, *acct, p, s).await);
+    }
+    obs
+}
+
+/// The characters of `plans`, eight to an account, made through world: (account number, label, spec) of the ones the
+/// world accepted, and an observation for each it refused.
+pub async fn make(
+    ctx: &Ctx,
+    plans: &[Plan],
+    per: usize,
+) -> (Vec<(usize, String, CharSpec)>, Vec<Obs>) {
+    let (mut made, mut obs) = (vec![], vec![]);
+    for (acct, chunk) in plans.chunks(per).enumerate() {
+        let (cfg, _cap) = ctx.capturing();
+        let mut bot = Bot::connect(cfg).await.expect("connect");
+        bot.login(&format!("stat{acct:03}"), "botpass")
+            .await
+            .expect("login");
+        for (j, p) in chunk.iter().enumerate() {
+            let i = acct * per + j;
+            let name = name_of(i);
+            let s = spec(&name, &p.combo, i as u32 % 2, stats_of(&p.combo, i));
+            match bot.create_character(&s).await {
+                Ok(_) => made.push((acct, p.label.clone(), s)),
+                Err(e) => obs.push(Obs {
+                    label: format!("create {}", p.label),
+                    entries: vec![],
+                    notes: vec![format!("{e}")],
+                }),
+            }
+        }
+    }
+    (made, obs)
+}
+
+/// Seed one character (level, gear, the zone), zone in, ask for the stats window, camp; what came and what was saved.
+pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
+    let name = &s.name;
+    assert!(seed_position(ctx, name).await);
+    let mut qs = vec![format!(
+        "UPDATE {{p}}character_data SET level = {} WHERE name = '{name}'",
+        p.level
+    )];
+    for (slot, item) in &p.gear {
+        qs.push(format!(
+            "REPLACE INTO {{p}}inventory (character_id, slot_id, item_id, charges) SELECT id, {slot}, {item}, 1 FROM {{p}}character_data WHERE name = '{name}'"
+        ));
+    }
+    ctx.sqls(&qs).await.expect("seed");
+    let (cfg, cap): (_, Capture) = ctx.capturing();
+    let mut bot = Bot::connect(cfg).await.expect("connect");
+    bot.login(&format!("stat{acct:03}"), "botpass")
+        .await
+        .expect("login");
+    let from = mark(&cap);
+    let r = bot.enter_world(name).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut out = vec![];
+    if let Err(e) = &r {
+        out.push(Obs {
+            label: format!("zone-in {}", p.label),
+            entries: since(&cap, from, "zone"),
+            notes: vec![format!("did not enter: {e}")],
+        });
+        return out;
+    }
+    let enter = since(&cap, from, "zone");
+    let w_from = mark(&cap);
+    let _ = stats_window(&mut bot).await;
+    let window = since(&cap, w_from, "zone");
+    out.push(Obs {
+        label: format!("zone-in {}", p.label),
+        entries: enter,
+        notes: vec![],
+    });
+    out.push(Obs {
+        label: format!("stats window {}", p.label),
+        entries: vec![],
+        notes: window_lines(&window),
+    });
+    let _ = bot.camp(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    out.push(Obs {
+        label: format!("rows {}", p.label),
+        entries: vec![],
+        notes: all_rows(ctx, name).await,
+    });
+    out
+}

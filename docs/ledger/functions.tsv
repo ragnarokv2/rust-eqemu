@@ -1924,7 +1924,7 @@ zone/dynamic_zone.cpp DynamicZone::RemoveCharacterLockouts	present	crates/zone/s
 zone/dynamic_zone.cpp DynamicZone::RequestMemberStatuses	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SaveLockouts	present	crates/zone/src/dz_db.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SendClientInvite	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::SendCompassUpdateToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendLeaderNameToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv

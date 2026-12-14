@@ -297,8 +297,11 @@ impl Server {
         b
     }
 
-    /// The expedition window of a client: info, member list, leader, compass (Client::SendDzInfo...)
-    pub fn dz_send_window(&mut self, id: u16) {
+    /// The expedition window of a client: info, member list, leader, compass (Client::SendDzInfo...). `members_only`:
+    /// the zone-in (`Client::SendDynamicZoneUpdates`, client.cpp:10166) sends the compass to everybody and the window
+    /// (`DynamicZone::SendClientWindowUpdate`) only to a member of an expedition; the changes of a membership send the
+    /// window to the ones who left as well, so that it empties.
+    pub fn dz_send_window(&mut self, id: u16, members_only: bool) {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
@@ -308,8 +311,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
-        c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        if dz.is_some() || !members_only {
+            c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
+            c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        }
         c.queue(OP_DzCompass, compass);
     }
 
@@ -322,7 +327,7 @@ impl Server {
             return;
         };
         self.dz_set_member_status(char_id, status::ONLINE);
-        self.dz_send_window(id);
+        self.dz_send_window(id, true);
         self.dz_send_lockout_timers_synced(id, true).await;
         // Client::RequestPendingDzInvite: world resends an invite saved when the character zoned
         self.world
@@ -490,7 +495,7 @@ impl Server {
             .unwrap_or_default();
         for char_id in old.into_iter().chain(new) {
             if let Some(cid) = self.dz_client_by_char(char_id) {
-                self.dz_send_window(cid);
+                self.dz_send_window(cid, false);
             }
         }
     }
@@ -1885,7 +1890,7 @@ impl Server {
                     .filter_map(|m| self.dz_client_by_char(m.id))
                     .collect();
                 for id in here {
-                    self.dz_send_window(id);
+                    self.dz_send_window(id, false);
                 }
             }
             OP_DZ_CHARACTER_LOCKOUT => {
@@ -2655,6 +2660,44 @@ mod tests {
             asked |= op == OP_DZ_REQUEST_INVITE && b == 9u32.to_le_bytes();
         }
         assert!(asked);
+    }
+
+    /// `Client::SendDynamicZoneUpdates` (client.cpp:10166) sends the compass to everybody and the expedition window
+    /// (`SendClientWindowUpdate`: info and member list) only to a member of an expedition.
+    #[tokio::test]
+    async fn the_zone_in_sends_the_expedition_window_to_members_only() {
+        use eq_rof2::ops::{OP_DzCompass, OP_DzExpeditionInfo, OP_DzMemberList};
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let sent = |s: &mut Server| -> Vec<eq_rof2::EmuOp> {
+            let c = s.cl(client).unwrap();
+            let v = c.outbox.iter().map(|(o, _)| *o).collect();
+            c.outbox.clear();
+            v
+        };
+        s.cl(client).unwrap().character_id = 9;
+        sent(&mut s);
+        s.dz_client_connect(client).await;
+        let v = sent(&mut s);
+        assert!(v.contains(&OP_DzCompass));
+        assert!(
+            !v.contains(&OP_DzExpeditionInfo) && !v.contains(&OP_DzMemberList),
+            "{v:?}"
+        );
+        // a member of an expedition gets the window
+        let mut d = dz();
+        d.kind = DZ_TYPE_EXPEDITION;
+        d.members.push(DzMember {
+            id: 9,
+            name: "Me".into(),
+            status: 1,
+        });
+        s.dzs.insert(5, d);
+        s.dz_client_connect(client).await;
+        let v = sent(&mut s);
+        assert!(
+            v.contains(&OP_DzExpeditionInfo) && v.contains(&OP_DzMemberList),
+            "{v:?}"
+        );
     }
 
     /// `DynamicZone:ClientRemovalDelayMS`: a removed member leaves when the delay is over, and not if added back.

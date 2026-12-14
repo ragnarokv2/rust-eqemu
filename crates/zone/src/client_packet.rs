@@ -1599,6 +1599,10 @@ impl Server {
             }
         };
         let Ok(rows) = rows else { return };
+        // zonedb.cpp:703: a character with no discipline row is left as it is, and nothing is sent
+        if rows.is_empty() {
+            return;
+        }
         let valid: Vec<(usize, u32)> = rows
             .iter()
             .filter(|e| self.spells.is_valid(u32::from(e.disc_id)) && usize::from(e.slot_id) < 100)
@@ -3363,6 +3367,51 @@ mod exp_bar_tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate),
             "OP_HPUpdate after the client is ready"
+        );
+    }
+}
+
+#[cfg(test)]
+mod disciplines_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::itest;
+    use crate::zone_entry::ConnectReads;
+    use eq_rof2::ops::OP_DisciplineUpdate;
+
+    fn reads(
+        rows: Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>,
+    ) -> ConnectReads {
+        ConnectReads {
+            zone_flags: vec![],
+            disciplines: Ok(rows),
+            group: None,
+            group_seq: 0,
+            seq: 0,
+            total_tribute: None,
+            raid_id: None,
+            shared_task: None,
+            dz_lockouts: vec![],
+            parcels: None,
+        }
+    }
+
+    /// `ZoneDatabase::LoadCharacterDisciplines` returns before `SendDisciplineUpdate` when the character has no
+    /// discipline row (zonedb.cpp:703), so a new character's zone-in carries no `OP_DisciplineUpdate`.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_character_without_disciplines_gets_no_discipline_update() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        s.zone_in_connect.insert(id, reads(vec![]));
+        s.load_character_disciplines(id).await;
+        assert!(
+            !s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == OP_DisciplineUpdate),
+            "an empty list sent an update"
         );
     }
 }

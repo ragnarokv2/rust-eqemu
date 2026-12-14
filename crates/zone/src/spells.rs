@@ -649,6 +649,7 @@ impl Server {
                 .get(&caster)
                 .is_some_and(|c| c.pp.gm == 0)
             && self.entity.mob_ref(center).is_some()
+            && self.pcnpc_refusal(center, entry).is_none()
         {
             let imod = self.instrument_mod(caster, entry);
             self.send_spell_action(caster, center, &mob, entry, imod);
@@ -656,7 +657,10 @@ impl Server {
                 // Chat::SpellFailure, SPELL_NO_HOLD
                 c.message_string(289, 263);
             }
-            return;
+            // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
+            if entry.formula.buff_duration != 0 {
+                return;
+            }
         }
         self.note_distance_mods(caster, center, entry, &targets);
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,

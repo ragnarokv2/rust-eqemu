@@ -848,6 +848,38 @@ mod tests {
         assert!(!told.join("|").contains("cannot cast detrimental"));
     }
 
+    /// The checks on the target run on the target `DetermineSpellTargets` settles on: a self spell is checked against the
+    /// caster, not against the NPC the GM happens to have targeted (spells.cpp:2447-2462, 753-768).
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_checks_the_resolved_target_not_the_selected_one() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let npc = s.add_npc(crate::npc::Npc::new(t, 0, [1.0, 0.0, 0.0, 0.0], None));
+        s.entity.clients.get_mut(&id).unwrap().combat.target = Some(npc);
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.name = "Test Self Buff".into();
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        // players only: the NPC that is targeted would refuse it
+        sp.pcnpc_only = 1;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let told: String = c
+            .outbox
+            .drain(..)
+            .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
+            .collect();
+        assert!(!told.contains("only works on other PCs"), "{told}");
+        assert!(told.contains("Cast Test Self Buff (10)"), "{told}");
+    }
+
     /// The cast path of #castspell on a 512 KB thread: the debug frames of the GM dispatch and the cast
     /// futures must not creep back to the 2 MB of a test thread.
     #[test]

@@ -241,7 +241,8 @@ impl Server {
             strcpy(&mut e.expedition_name, l.expedition.as_bytes());
             // the client shows minutes rounded down: 60 s are added (live does too)
             e.seconds_remaining = (l.expire_time - now).max(0) as u32 + 60;
-            e.event_type = i32::from(!l.is_replay());
+            // DynamicZone::ReplayTimerID = -1, EventTimerID = 1 (dynamic_zone.h:49)
+            e.event_type = if l.is_replay() { -1 } else { 1 };
             strcpy(&mut e.event_name, l.event.as_bytes());
             b.extend(to_vec(&e));
         }
@@ -2232,8 +2233,8 @@ mod tests {
         let second = &p[8 + 392..8 + 784];
         assert_eq!(
             i32::from_le_bytes(second[132..136].try_into().unwrap()),
-            0,
-            "replay"
+            -1,
+            "replay (DynamicZone::ReplayTimerID)"
         );
     }
 

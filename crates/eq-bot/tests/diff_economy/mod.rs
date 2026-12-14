@@ -413,13 +413,41 @@ fn masks() -> Vec<diff::Mask> {
     });
     v.push(diff::Mask {
         op: "OP_DzExpeditionLockoutTimers",
-        from: 24,
-        len: 4,
+        from: 0,
+        len: 0,
         after_name: false,
-        custom: None,
+        custom: Some(blank_lockout_seconds),
         why: "seconds left on a lockout: the clock's second the packet was made in",
     });
+    v.push(diff::Mask {
+        op: "OP_Death",
+        from: 20,
+        len: 8,
+        after_name: false,
+        custom: None,
+        why: "the bind zone of the character and the damage of the killing blow (a roll)",
+    });
     v
+}
+
+/// The seconds of every entry of a lockout list (client id, count, then expedition name, seconds, type, event name).
+fn blank_lockout_seconds(b: &mut [u8]) {
+    let cstr = |b: &[u8], at: usize| b[at..].iter().position(|&c| c == 0).map(|n| at + n + 1);
+    let count = b
+        .get(4..8)
+        .map_or(0, |c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+    let mut at = 8;
+    for _ in 0..count {
+        let Some(secs) = cstr(b, at) else { return };
+        if secs + 8 > b.len() {
+            return;
+        }
+        b[secs..secs + 4].fill(0);
+        let Some(next) = cstr(b, secs + 8) else {
+            return;
+        };
+        at = next;
+    }
 }
 
 /// The `sent_time` of a parcel's item packet (`OP_ItemPacket` type 0x73: the item, the time, the sender's name and the
@@ -446,6 +474,10 @@ fn blank_digit_runs(b: &mut [u8]) {
     while i < b.len() {
         let run = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
         if run == 16 {
+            // a merchant window's item (slot type 9) also carries the serial as its slot
+            if i + 28 <= b.len() && b[i + 16] == 0 && b[i + 25] == 9 {
+                b[i + 26..i + 28].fill(0);
+            }
             b[i..i + 16].fill(b'0');
         }
         i += run.max(1);

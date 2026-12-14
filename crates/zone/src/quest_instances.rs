@@ -406,14 +406,13 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 return none;
             }
             let dz = Dz {
-                kind: DZ_TYPE_EXPEDITION,
                 name,
                 min_players,
                 max_players,
                 zone_id,
                 version: version.max(0) as u32,
                 duration,
-                ..Default::default()
+                ..Dz::new_expedition()
             };
             create_expedition(
                 db,
@@ -457,7 +456,6 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 heading,
             };
             let dz = Dz {
-                kind: DZ_TYPE_EXPEDITION,
                 zone_id: t.zone_id as u32,
                 version: t.zone_version.max(0) as u32,
                 name: t.name,
@@ -481,7 +479,7 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 ),
                 has_zone_in: t.override_zone_in != 0,
                 zone_in: loc(0, t.zone_in_x, t.zone_in_y, t.zone_in_z, t.zone_in_h),
-                ..Default::default()
+                ..Dz::new_expedition()
             };
             create_expedition(db, cfg, dz, character_id, &character_name, gm, false).await
         }

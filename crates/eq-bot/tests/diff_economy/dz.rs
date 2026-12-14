@@ -115,7 +115,7 @@ async fn notes() -> Vec<String> {
         .await,
     );
     v.extend(
-        rows("SELECT zone, version, duration, never_expires FROM {p}instance_list ORDER BY id")
+        rows("SELECT id, zone, version, duration, never_expires, notes FROM {p}instance_list WHERE id > 100 ORDER BY id")
             .await,
     );
     v.extend(

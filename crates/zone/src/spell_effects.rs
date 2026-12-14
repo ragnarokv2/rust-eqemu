@@ -377,7 +377,7 @@ impl Server {
     /// particles even if the spell doesn't land": the caster, the target and those near the target get the action
     /// (effect_flag 0) before the checks that can end the landing (the target's level for a buff, a blocked buff,
     /// invulnerability, double invisibility, resists...).
-    fn send_spell_action(
+    pub(crate) fn send_spell_action(
         &mut self,
         caster: u16,
         target: u16,

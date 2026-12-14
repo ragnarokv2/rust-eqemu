@@ -636,6 +636,28 @@ impl Server {
             return;
         }
         let targets = self.spell_target_list(caster, center, entry);
+        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
+        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
+        if targets.is_empty()
+            && center != caster
+            && !entry.formula.detrimental
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.pp.gm == 0)
+            && self.entity.mob_ref(center).is_some()
+        {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, center, &mob, entry, imod);
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                // Chat::SpellFailure, SPELL_NO_HOLD
+                c.message_string(289, 263);
+            }
+            return;
+        }
         self.note_distance_mods(caster, center, entry, &targets);
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
         // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a

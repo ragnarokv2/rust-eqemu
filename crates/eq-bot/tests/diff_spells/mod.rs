@@ -295,6 +295,11 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
             if e.op == "OP_OnLevelMessage" {
                 e.body = blank_vitals(&e.body);
             }
+            // Action_Struct's hit_heading (bytes 18..22, packed) is the caster's heading, which the two stacks decode from
+            // the bot's last position update with a different float rounding (456.5667 against 456.5632): not the spell
+            if e.op == "OP_Action" && e.body.len() >= 22 {
+                e.body[18..22].fill(0);
+            }
             e
         })
         // the combat record's "[Stop]" line comes when the zone's combat timer runs out: timing

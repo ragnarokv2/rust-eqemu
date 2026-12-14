@@ -1293,6 +1293,26 @@ mod tests {
         assert_eq!(told, [196]);
     }
 
+    /// A beneficial single target spell a client casts at an enemy NPC sends its cast action ("we do this first", spells.cpp:3957)
+    /// and then SPELL_NO_HOLD (263), and lands nothing; found by the `spfx` scenario (Shrink, Bind Affinity on the Dummy).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_beneficial_spell_on_an_enemy_does_not_take_hold() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let sp = std::sync::Arc::new(spell(st::TARGET, false));
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        s.spell_finished(me, orc, &sp).await;
+        let out = &s.entity.clients[&me].outbox;
+        assert!(out.iter().any(|(op, _)| *op == eq_rof2::ops::OP_Action));
+        let told: Vec<u32> = out
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [263]);
+    }
+
     fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {
         crate::raids::RaidMember {
             name: name.into(),

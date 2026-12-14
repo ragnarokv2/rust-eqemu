@@ -431,10 +431,12 @@ fn blank_parcel_time(b: &mut [u8]) {
     let needle = [
         9u8, 0, 0, 0, b'E', b'q', b'b', b'o', b't', b'd', b'i', b'f', b'f',
     ];
-    if let Some(p) = b.windows(needle.len()).rposition(|w| w == needle) {
-        if p >= 4 {
-            b[p - 4..p].fill(0);
-        }
+    if let Some(p) = b
+        .windows(needle.len())
+        .rposition(|w| w == needle)
+        .filter(|p| *p >= 4)
+    {
+        b[p - 4..p].fill(0);
     }
 }
 

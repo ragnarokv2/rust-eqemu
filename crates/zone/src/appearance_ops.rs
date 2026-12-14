@@ -106,13 +106,19 @@ impl Server {
         let c = self.entity.clients.get(&id)?;
         let mut s: Spawn_Struct = crate::pod::zeroed();
         c.fill_equipment(&mut s);
-        let m = s.equipment.Slot[slot];
+        // a slot past the nine looks shows nothing (the augment code sends the invalid slot 255)
+        let m = s
+            .equipment
+            .Slot
+            .get(slot)
+            .copied()
+            .unwrap_or_else(crate::pod::zeroed);
         let mut w: WearChange_Struct = eq_rof2::pod::zeroed();
         w.spawn_id = id;
         w.material = m.Material;
         w.elite_material = m.EliteModel;
         w.hero_forge_model = m.HerosForgeModel;
-        w.color.Color = s.equipment_tint.Slot[slot].Color;
+        w.color.Color = s.equipment_tint.Slot.get(slot).map_or(0, |t| t.Color);
         w.wear_slot_id = slot as u8;
         Some(eq_rof2::pod::bytes(&w).to_vec())
     }
@@ -526,6 +532,85 @@ mod tests {
             1,
             "bag to bag: nothing"
         );
+    }
+
+    /// Mob::SendWearChange (mob_appearance.cpp:399-438): a client is not sent the look of a slot it was last
+    /// sent (material, race, color); wearing the same piece again, or a piece that looks the same as what the slot
+    /// showed (a cap of material 0 on a bare head), sends nothing. The bot of the item differential saw it: a
+    /// move onto the ammo slot made Rust send the head's wear change again.
+    #[tokio::test]
+    async fn the_look_of_a_slot_is_sent_once() {
+        let (mut s, me, other) = world();
+        let mut src = DbItems::default();
+        for (id, material, slots) in [
+            (1001u32, 7u8, invslot::slotChest),
+            (1002, 0, invslot::slotChest),
+            (1003, 8, invslot::slotChest),
+            (1004, 0, invslot::slotHead),
+            (1005, 0, invslot::slotAmmo),
+        ] {
+            let mut vest: ItemData = eq_rof2::pod::zeroed();
+            vest.ID = id;
+            vest.Material = material;
+            vest.Slots = 1 << slots;
+            vest.Races = 65535;
+            vest.Classes = 65535;
+            src.insert(vest);
+        }
+        s.items.source = Box::new(src);
+        s.cl(me).unwrap().pp.race = 1;
+        // the race of the mob (the cache key holds it)
+        s.cl(me).unwrap().race = 1;
+        s.cl(me).unwrap().class_ = 1;
+        for (slot, item) in [(23, 1001), (24, 1002), (25, 1003), (26, 1004), (27, 1005)] {
+            give(&mut s, me, slot, item, 0);
+        }
+        let mv = |from: u32, to: u32| {
+            let mut d = from.to_le_bytes().to_vec();
+            d.extend(to.to_le_bytes());
+            d.extend(0u32.to_le_bytes());
+            d
+        };
+        let chest = invslot::slotChest as u32;
+        s.handle_move_item(me, &mv(23, chest)).await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 1, "a new look");
+        s.handle_move_item(me, &mv(chest, 23)).await;
+        s.handle_move_item(me, &mv(23, chest)).await;
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            1,
+            "the same piece again"
+        );
+        s.handle_move_item(me, &mv(chest, 23)).await;
+        s.handle_move_item(me, &mv(25, chest)).await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 2, "another material");
+        // a move onto another worn slot also sends the head's look (SlotConvert2 gives 0 for any slot but armor): once
+        // the head was sent, a head that looks as it did is not sent again
+        s.handle_move_item(me, &mv(chest, 25)).await;
+        s.handle_move_item(me, &mv(26, invslot::slotHead as u32))
+            .await;
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            3,
+            "the head, first time"
+        );
+        s.handle_move_item(me, &mv(invslot::slotHead as u32, 26))
+            .await;
+        s.handle_move_item(me, &mv(27, invslot::slotAmmo as u32))
+            .await;
+        assert!(s.cl(me).unwrap().items.inv.get(invslot::slotAmmo).is_some());
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            3,
+            "the head looks as it did"
+        );
+        // a new race empties the cache (mob_appearance.cpp:394): the same look is sent again
+        s.handle_move_item(me, &mv(invslot::slotAmmo as u32, 27))
+            .await;
+        s.cl(me).unwrap().race = 2;
+        s.handle_move_item(me, &mv(27, invslot::slotAmmo as u32))
+            .await;
+        assert_eq!(count(&mut s, other, OP_WearChange), 4, "a new race");
     }
 
     fn dye(chest: u32) -> Vec<u8> {

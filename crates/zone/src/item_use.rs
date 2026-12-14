@@ -1258,6 +1258,13 @@ mod tests {
         d.extend(0xFFFF_FFFFu32.to_le_bytes());
         d.extend(1u32.to_le_bytes());
         s.handle_delete_item(id, &d).await;
+        // client_packet.cpp:5725: DeleteItemInInventory(from_slot, 1) with client_update false: the client already
+        // took the item out of its window and is told nothing (found by the item differential)
+        assert!(
+            out(&mut s, id, eq_rof2::ops::OP_DeleteItem).is_empty()
+                && out(&mut s, id, eq_rof2::ops::OP_MoveItem).is_empty(),
+            "nothing back to the client when the last charge goes"
+        );
         let c = &s.entity.clients[&id];
         // (270 - 70) * 0.111111108 + 10, truncated
         assert_eq!({ c.pp.intoxication }, 32);
@@ -1265,6 +1272,27 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().pp.intoxication = 199;
         s.drink_alcohol(id, "Ale");
         assert_eq!({ s.entity.clients[&id].pp.intoxication }, 200);
+        // a stack that keeps charges was told with an OP_DeleteItem before (client_update true)
+        put(
+            &mut s,
+            id,
+            25,
+            |d| {
+                d.ItemType = item::ITEM_TYPE_ALCOHOL;
+                d.Stackable = 1;
+                d.StackSize = 20;
+            },
+            5,
+        );
+        let mut d = 25u32.to_le_bytes().to_vec();
+        d.extend(0xFFFF_FFFFu32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        s.handle_delete_item(id, &d).await;
+        assert!(
+            out(&mut s, id, eq_rof2::ops::OP_DeleteItem).is_empty(),
+            "no OP_DeleteItem for a stack that keeps charges"
+        );
+        assert_eq!(s.entity.clients[&id].items.inv.get(25).unwrap().charges, 4);
     }
 
     #[tokio::test]

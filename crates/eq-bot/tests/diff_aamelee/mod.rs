@@ -93,7 +93,9 @@ pub async fn load_rows(c: &mut mysql_async::Conn, class: u32) {
         })
         .collect();
     eprintln!("diff_cpp aamelee: class {class}: {} AAs", v.len());
-    ROWS.lock().unwrap().insert(class, v);
+    ROWS.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(class, v);
 }
 
 fn class() -> u32 {
@@ -140,7 +142,7 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
     }
 }
 
-fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
+pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
     t.iter()
         // the Dummy's own swings (0 damage, but a swing is a packet) when a taunt has it fight: a roll, not an AA effect
         .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
@@ -177,7 +179,7 @@ const SECOND_OPS: &[&str] = &[
 ];
 
 /// Packets that are no part of what an AA does (timing: movement; or the bot's own movement packets).
-const NOISE: &[&str] = &[
+pub(super) const NOISE: &[&str] = &[
     "OP_ClientUpdate",
     "OP_SpawnAppearance",
     "OP_TimeOfDay",
@@ -275,7 +277,10 @@ pub async fn step(
         };
         windows.push(Window { first, second });
     }
-    WINDOWS.lock().unwrap().insert((class, rust), windows);
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((class, rust), windows);
     tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
@@ -293,7 +298,7 @@ const COUNT_ONLY: &[&str] = &[
 ];
 
 /// Compare two windows: the ops that differ, one line each (empty = agree).
-fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+pub(super) fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     let (mut ta, mut tb) = (a.to_vec(), b.to_vec());
     for t in [&mut ta, &mut tb] {
         for e in t.iter_mut() {
@@ -363,7 +368,7 @@ fn detail(
 }
 
 /// A one-line sketch of what the C++ window holds, for the report.
-fn sketch(t: &[diff::Entry]) -> String {
+pub(super) fn sketch(t: &[diff::Entry]) -> String {
     let mut c: BTreeMap<&str, usize> = BTreeMap::new();
     for e in t {
         *c.entry(e.op.as_str()).or_default() += 1;
@@ -388,7 +393,9 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
         "aamelee{class}: Rust scenario failed: {rust_err:?}"
     );
     let rows = rows_of(class);
-    let w = WINDOWS.lock().unwrap();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w.get(&(class, false)).cloned().unwrap_or_default();
     let rust = w.get(&(class, true)).cloned().unwrap_or_default();
     assert_eq!(

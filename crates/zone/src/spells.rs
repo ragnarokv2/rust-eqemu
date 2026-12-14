@@ -587,7 +587,24 @@ impl Server {
             mob.aabonuses.more.effective_casting_level = 0;
             mob.spellbonuses.more.effective_casting_level = 0;
         }
-        let Some(center) = self.spell_aim(caster, target, entry) else {
+        // DetermineSpellTargets tells the caster why it has no target (spells.cpp:1936-2262)
+        let aimed = self.spell_aim(caster, target, entry);
+        let refusal = match aimed {
+            Some(a) => self.aim_refusal(caster, a, entry),
+            None if entry.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
+                && self.pet_owner_of(target).is_some() =>
+            {
+                Some(NO_CAST_ON_PET)
+            }
+            None => self
+                .body_target_refusal(caster, target, entry)
+                .or(Some(self.no_target_string(target, entry))),
+        };
+        if let Some(m) = refusal {
+            self.tell_cast_refused(caster, m);
+            return;
+        }
+        let Some(center) = aimed else {
             return;
         };
         if entry.formula.detrimental && caster != target {
@@ -619,6 +636,32 @@ impl Server {
             return;
         }
         let targets = self.spell_target_list(caster, center, entry);
+        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
+        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
+        if targets.is_empty()
+            && center != caster
+            && !entry.formula.detrimental
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.pp.gm == 0)
+            && self.entity.mob_ref(center).is_some()
+            && self.pcnpc_refusal(center, entry).is_none()
+        {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, center, &mob, entry, imod);
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                // Chat::SpellFailure, SPELL_NO_HOLD
+                c.message_string(289, 263);
+            }
+            // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
+            if entry.formula.buff_duration != 0 {
+                return;
+            }
+        }
         self.note_distance_mods(caster, center, entry, &targets);
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
         // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a
@@ -636,6 +679,9 @@ impl Server {
                 .await;
         }
         crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
+        // SpellFinished ends with the nimbus of the spell (spells.cpp:2745), whoever called it (a cast does the same in
+        // `finish_client_spell`)
+        self.send_spell_nimbus(caster, entry.id);
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -1461,6 +1507,9 @@ impl Server {
                 }
             },
         )?;
+        if let Some(m) = self.aim_refusal(caster, aim, spell) {
+            return Err(m);
+        }
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (Some(c), Some(p)) = (
@@ -1543,6 +1592,7 @@ impl Server {
         for id in ids {
             // a cast that ended earlier in this pass may have taken the client out of the list: it left
             // the zone, or it died and its corpse keeps the id (the client has a new one)
+            self.sync_stun_state(id);
             let Some(c) = self.entity.clients.get_mut(&id) else {
                 continue;
             };
@@ -1882,13 +1932,25 @@ impl Server {
                 == crate::spell_targets::CastAction::Group;
         // an AE duration spell is aimed at a beacon that casts the waves (`beacons.rs`)
         let ae_duration = crate::beacons::is_ae_duration_spell(entry);
-        let targets = if mgb {
+        let mut targets = if mgb {
             self.mass_group_buff_targets(id, entry)
         } else if ae_duration {
             Vec::new()
         } else {
             self.spell_target_list(id, center, entry)
         };
+        // SpellFinished hands a single target to SpellOnTarget as it is (spells.cpp:2574): a beneficial spell a player
+        // aims at an NPC it may not help stays, and SpellOnTarget sends the cast action and SPELL_NO_HOLD
+        // (spells.cpp:4166-4262) and the cast goes on to take its mana. Before, the cast ended with a spell bar enable.
+        if targets.is_empty()
+            && !ae
+            && !entry.formula.detrimental
+            && center != id
+            && self.entity.clients.contains_key(&id)
+            && self.entity.mob_ref(center).is_some()
+        {
+            targets.push(center);
+        }
         if targets.is_empty() && !ae {
             if casted {
                 self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
@@ -1971,8 +2033,10 @@ impl Server {
         let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(id, i64::from(cost));
         let c = self.entity.clients.get_mut(&id).unwrap();
         if !paid_in_hp && cost > 0 {
-            // `SetMana(GetMana() - mana_used)` of Mob::SpellFinished is Mob::SetMana (mob.h:671 is not virtual): no
-            // packet now, the client's 2 s mana timer reports it (Client::Process, client_process.cpp:119)
+            // SetMana(GetMana() - mana_used), for a `mana_used > 0`: in `Mob::SpellFinished` that is `Mob::SetMana` (mob.h:671
+            // is not virtual), which reports nothing. The OP_ManaChange comes with the next `mana_timer` tick, after
+            // StopCasting's own OP_ManaChange (found by the differential `spells` scenario: the C++ order is
+            // StopCasting's, then the report with no spell)
             c.set_mana_raw(c.mana - i64::from(cost));
         }
         // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
@@ -3151,6 +3215,40 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
     }
 
+    /// SpellFinished hands a single target to SpellOnTarget as it is (spells.cpp:2574): a heal a player casts at a
+    /// hostile NPC plays its cast action, says SPELL_NO_HOLD (263) and takes the mana. Before, the cast ended when the
+    /// target list came out empty, with only the spell bar enabled.
+    #[tokio::test]
+    async fn a_heal_cast_at_an_enemy_does_not_take_hold_and_costs_mana() {
+        let (mut s, client, npc) = world(5);
+        let mut heal = spell(716, 50, 5, false);
+        heal.formula.good_effect = 1;
+        heal.formula.buff_duration = 0;
+        heal.formula.buff_duration_formula = 0;
+        heal.formula.mana = 5;
+        s.spells.insert_for_test(heal);
+        s.entity.npcs.get_mut(&npc).unwrap().allow_beneficial = false;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.gm = 0;
+        c.pp.mem_spells[0] = 716;
+        c.max_mana = 100;
+        c.mana = 100;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 716, npc)).await;
+        let c = &s.entity.clients[&client];
+        let has = |op, first: Option<u32>| {
+            c.outbox
+                .iter()
+                .any(|(o, b)| *o == op && first.is_none_or(|f| b[..4] == f.to_le_bytes()))
+        };
+        assert!(has(eq_rof2::ops::OP_Action, None), "the cast action");
+        assert!(
+            has(eq_rof2::ops::OP_SimpleMessage, Some(263)),
+            "SPELL_NO_HOLD"
+        );
+        assert_eq!(c.mana, 95, "the mana is taken");
+    }
+
     /// DetermineSpellTargets (spells.cpp:1936-2002): a body type spell (here an undead one) aimed at a mob of another body
     /// is refused when the cast finishes with CANNOT_AFFECT_NPC (251); a gem of another spell is answered with nothing even
     /// for a silenced caster. Before, the first was refused without a word and the second with the silence line.
@@ -3209,36 +3307,46 @@ mod knight_tests {
         assert_eq!(c.mana, 100);
     }
 
-    /// Mob::SpellFinished takes its mana with `SetMana`, which is `Mob::SetMana` (mob.h:671, not virtual): no
-    /// OP_ManaChange then. The client's 2 s mana timer reports the change later (client_process.cpp:119), when the cast
-    /// is over (spell id 0). Before, the report went out at once with the spell id.
+    /// `Mob::SpellFinished` takes the mana with `Mob::SetMana` (mob.h:671, not virtual), which reports nothing: the client
+    /// gets StopCasting's OP_ManaChange (keepcasting 0, the spell, its gem) first, and the report of `CheckManaEndUpdate`
+    /// (keepcasting 1, no spell, slot -1) with the next `mana_timer` tick. Found by the differential `spells` scenario:
+    /// the zone reported the new mana at once, with the spell, before StopCasting's packet.
     #[tokio::test]
-    async fn a_casts_mana_is_reported_by_the_mana_timer() {
+    async fn the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting() {
         let (mut s, client, npc) = world(5);
-        let mut sp = spell(714, -10, 5, true);
-        sp.formula.mana = 5;
+        let mut sp = spell(703, -100, 5, true);
+        sp.formula.mana = 50;
         s.spells.insert_for_test(sp);
         let c = s.entity.clients.get_mut(&client).unwrap();
-        c.pp.mem_spells[0] = 714;
-        c.max_mana = 100;
+        c.pp.mem_spells[0] = 703;
         c.mana = 100;
+        c.max_mana = 100;
         c.vitals.last_reported_mana = 100;
         c.outbox.clear();
-        s.handle_cast_spell(client, &gem_cast(0, 714, npc)).await;
-        // OP_ManaChange: new mana, stamina, spell id, keepcasting (1 = the mana report)
-        let reports = |s: &Server| {
+        s.handle_cast_spell(client, &gem_cast(0, 703, npc)).await;
+        let changes = |s: &Server| -> Vec<Vec<u8>> {
             s.entity.clients[&client]
                 .outbox
                 .iter()
-                .filter(|(op, b)| *op == eq_rof2::ops::OP_ManaChange && b[12] == 1)
-                .map(|(_, b)| b[..4].to_vec())
-                .collect::<Vec<_>>()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+                .map(|(_, b)| b.clone())
+                .collect()
         };
-        assert_eq!(s.entity.clients[&client].mana, 95);
-        assert!(reports(&s).is_empty(), "nothing at the cost itself");
-        let c = s.entity.clients.get_mut(&client).unwrap();
-        c.check_mana_end_update();
-        assert_eq!(reports(&s), vec![95u32.to_le_bytes().to_vec()]);
+        assert_eq!(s.entity.clients[&client].mana, 50);
+        let first = changes(&s);
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert_eq!(first[0][12], 0, "StopCasting's keepcasting");
+        assert_eq!(first[0][8..12], 703u32.to_le_bytes());
+        // the timer's report
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .check_mana_end_update();
+        let second = changes(&s);
+        assert_eq!(second.len(), 2);
+        assert_eq!(second[1][12], 1);
+        assert_eq!(second[1][8..12], 0u32.to_le_bytes());
     }
 
     /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it

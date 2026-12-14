@@ -243,6 +243,46 @@ impl Server {
         }
     }
 
+    /// The refusals of `DetermineSpellTargets` that need the aim as well (spells.cpp:2011-2036, 2187-2262): an LDoN
+    /// object spell (appraise, disarm, unlock) takes only a treasure chest (SPELL_NEED_TAR), and a single target group
+    /// spell (ST_GroupClientAndPet) the caster, its pet or owner, or a member of its group (TARGET_GROUP_MEMBER 196).
+    pub(crate) fn aim_refusal(&self, caster: u16, aim: u16, spell: &SpellData) -> Option<u32> {
+        use st::*;
+        const SPELL_NEED_TAR: u32 = 214;
+        const TARGET_GROUP_MEMBER: u32 = 196;
+        let tt = spell.formula.target_type;
+        let ldon = spell
+            .formula
+            .effect_id
+            .iter()
+            .any(|e| matches!(e, 164..=166));
+        if matches!(tt, TARGET | TAP | 34) && ldon {
+            let chest = self
+                .entity
+                .npcs
+                .get(&aim)
+                .is_some_and(|n| n.class_ == crate::ldon::CLASS_LDON_TREASURE);
+            return (!chest).then_some(SPELL_NEED_TAR);
+        }
+        if tt == GROUP_CLIENT_AND_PET
+            && aim != caster
+            && !self.group_client_and_pet_same(caster, aim)
+        {
+            return Some(TARGET_GROUP_MEMBER);
+        }
+        None
+    }
+
+    /// The target of a `ST_GroupClientAndPet` spell is of the caster's side: the pet or the owner, or in the group.
+    fn group_client_and_pet_same(&self, caster: u16, aim: u16) -> bool {
+        let side = |id: u16| {
+            let owner = self.ultimate_owner(id);
+            (owner, self.spell_group_members(owner))
+        };
+        let ((mine, group), (theirs, _)) = (side(caster), side(aim));
+        mine == theirs || group.is_some_and(|g| g.contains(&theirs))
+    }
+
     /// DetermineSpellTargets' body type target types: the string the caster is told when `target` is
     /// not of the body the spell wants (SPELL_NEED_TAR, or CANNOT_AFFECT_NPC), else None.
     pub(crate) fn body_target_refusal(
@@ -548,13 +588,11 @@ impl Server {
                 if f.target_type == GROUP_CLIENT_AND_PET && aim != caster && !bot_single {
                     // the caster's pet or owner, else a member (or a member's pet) of the caster's
                     // group or raid group
-                    let side = |s: &Self, id: u16| {
-                        let owner = s.ultimate_owner(id);
-                        (owner, s.spell_group_members(owner))
-                    };
-                    let ((mine, group), (theirs, _)) = (side(self, caster), side(self, aim));
-                    let same = mine == theirs || group.is_some_and(|g| g.contains(&theirs));
-                    if same { vec![aim] } else { vec![] }
+                    if self.group_client_and_pet_same(caster, aim) {
+                        vec![aim]
+                    } else {
+                        vec![]
+                    }
                 } else {
                     vec![aim]
                 }
@@ -691,23 +729,32 @@ impl Server {
         }
         // a single target cast keeps the caster as its own target (a self buff, a self damage spell), and a
         // script's NPC (eq.cast_spell) any target: `Mob::SpellFinished` hands a single target to `SpellOnTarget`
-        // as it is (spells.cpp:2574), and that decides ("let NPCs do beneficial spells on anybody", "GMs can cast on
-        // anything", SPELL_NO_HOLD to a client whose beneficial spell may not land: spells.cpp:4166-4170). A
-        // beneficial one stays in the list for that reason; a detrimental one on the caster's own side (IsAttackAllowed,
-        // which `land_spell` only has in part) is still left out here.
+        // as it is ("let NPCs do beneficial spells on anybody", spells.cpp:4170), a plain NPC may hurt another NPC
         let plain_npc = self
             .entity
             .npcs
             .get(&caster)
             .is_some_and(|n| n.pet.is_none());
+        // and a GM's: "GMs can cast on anything" (spells.cpp:4166 skips the whole check of SpellOnTarget)
         let gm_caster = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
+        // EntityList::AESpell (effects.cpp:1130-1204) asks `IsAttackAllowed(current_mob)`, which is true for the caster
+        // itself ("you can attack yourself", aggro.cpp:737): a player's detrimental area spell centered on a target
+        // hits the caster too when it stands inside the area, and a beneficial one never takes it in the loop (it is
+        // `caster_first` when the area is centered on it)
+        let area = matches!(action, CastAction::AeCaster | CastAction::AeTarget);
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
-            (action == CastAction::Single
-                && (m == caster || plain_npc || gm_caster || !detrimental))
+            if area && m == caster {
+                // affect_caster (spells.cpp:2624): never an NPC's own AE, never a PB AE (ST_AECaster)
+                let affect_caster = !self.entity.npcs.contains_key(&caster)
+                    && spell.formula.target_type != st::AE_CASTER;
+                return affect_caster && detrimental && can_combat && !caster_first;
+            }
+            (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -913,10 +960,8 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
     }
 
-    /// `Mob::SpellFinished` (spells.cpp:2574) hands a single target to `SpellOnTarget` whoever it is, and that decides
-    /// ("GMs can cast on anything", SPELL_NO_HOLD to a player: spells.cpp:4166-4170): a beneficial single target spell
-    /// aimed at an NPC that is not on the players' side stays in the target list for a player and for a GM. Before,
-    /// the target list dropped it for a player and the cast ended with no word.
+    /// `Mob::SpellOnTarget` (spells.cpp:4166): "GMs can cast on anything": a GM's beneficial single target spell is
+    /// cast on an NPC that is not on the players' side, a player's is not. Before, the target list dropped it.
     #[tokio::test]
     async fn a_gm_casts_a_beneficial_spell_on_an_npc() {
         let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
@@ -924,7 +969,7 @@ mod tests {
         buff.formula.target_type = st::TARGET;
         buff.formula.detrimental = false;
         let buff = Arc::new(buff);
-        assert_eq!(s.spell_target_list(caster, npc, &buff), vec![npc]);
+        assert!(s.spell_target_list(caster, npc, &buff).is_empty());
         s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
         assert_eq!(s.spell_target_list(caster, npc, &buff), vec![npc]);
     }
@@ -1047,10 +1092,33 @@ mod tests {
         sp.ae_max_targets = 0;
         sp.formula.target_type = st::AE_TARGET;
         assert_eq!(s.spell_target_list(me, far, &sp), vec![far]);
-        assert_eq!(s.spell_target_list(me, mid, &sp), vec![mid, near]);
-        // players only: no NPC is hit
+        // the caster, 30 from the center, stands in its own detrimental targeted AE (affect_caster)
+        assert_eq!(s.spell_target_list(me, mid, &sp), vec![mid, near, me]);
+        // players only: no NPC is hit, the caster (a player in the area) is
         sp.pcnpc_only = 1;
-        assert!(s.spell_target_list(me, mid, &sp).is_empty());
+        assert_eq!(s.spell_target_list(me, mid, &sp), vec![me]);
+    }
+
+    /// `EntityList::AESpell` treats the caster as attackable by itself (`IsAttackAllowed`: "you can attack yourself"):
+    /// a player's detrimental targeted area spell hits the caster when it stands inside the area; a beneficial one
+    /// centered on another does not (found by the `spfx` scenario: Sunbeam blinded its own caster upstream).
+    #[test]
+    fn a_detrimental_target_area_spell_hits_its_own_caster() {
+        let mut s = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let target = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::AE_TARGET, true);
+        sp.formula.detrimental = true;
+        assert_eq!(s.spell_target_list(me, target, &sp), vec![target, me]);
+        // not in a no combat zone, where nothing may attack anything
+        s.zone.as_mut().unwrap().can_combat = false;
+        assert!(!s.spell_target_list(me, target, &sp).contains(&me));
+        // a beneficial one centered on another leaves the caster out of the loop
+        s.zone.as_mut().unwrap().can_combat = true;
+        let mut heal = spell(st::AE_TARGET, false);
+        heal.formula.detrimental = false;
+        assert!(!s.spell_target_list(me, target, &heal).contains(&me));
     }
 
     /// A ring spell lands around the ground location of the caster's `OP_CastSpell`, not its target; the
@@ -1086,7 +1154,8 @@ mod tests {
         s.rules.set("Spells:TargetedAOEMaxTargets", "2");
         assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 2);
         s.rules.set("Spells:TargetedAOEMaxTargets", "0");
-        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 6);
+        // the six and the caster, who stands in its own detrimental targeted AE
+        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 7);
         // point blank
         let pb = spell(st::AE_CASTER, true);
         assert_eq!(s.spell_target_list(me, me, &pb).len(), 6);
@@ -1106,7 +1175,7 @@ mod tests {
         mez.formula.effect_id[0] = 31;
         assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 1);
         s.rules.set("Spells:DefaultAOEMaxTargets", "0");
-        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 6);
+        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 7);
     }
 
     #[test]
@@ -1181,6 +1250,72 @@ mod tests {
         s.mob_mut(orc).unwrap().bodytype = 9;
         assert_eq!(s.spell_aim(me, orc, &spell(st::GIANT, true)), Some(orc));
         assert_eq!(s.spell_aim(me, orc, &spell(st::TARGET, true)), Some(orc));
+    }
+
+    /// `SpellFinished` called directly (a GM's #castspell, a script) goes through DetermineSpellTargets too, which tells
+    /// the caster why an undead spell will not take a humanoid (CANNOT_AFFECT_NPC); found by the `spfx` scenario.
+    #[tokio::test(flavor = "current_thread")]
+    async fn spell_finished_tells_the_caster_the_body_is_wrong() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        s.mob_mut(orc).unwrap().bodytype = 1;
+        let undead = std::sync::Arc::new(spell(st::UNDEAD, true));
+        s.spell_finished(me, orc, &undead).await;
+        let told: Vec<u32> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [251]);
+    }
+
+    /// DetermineSpellTargets' refusals that need the aim: an LDoN object spell wants a treasure chest (SPELL_NEED_TAR 214),
+    /// a `ST_GroupClientAndPet` spell the caster's own side (TARGET_GROUP_MEMBER 196); found by the `spfx` scenario.
+    #[tokio::test(flavor = "current_thread")]
+    async fn aim_refusals_of_ldon_object_and_group_member_spells() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let mut appraise = spell(st::TARGET, false);
+        appraise.formula.effect_id[0] = 164;
+        assert_eq!(s.aim_refusal(me, orc, &appraise), Some(214));
+        s.entity.npcs.get_mut(&orc).unwrap().class_ = crate::ldon::CLASS_LDON_TREASURE;
+        assert_eq!(s.aim_refusal(me, orc, &appraise), None);
+        let single = spell(st::GROUP_CLIENT_AND_PET, false);
+        assert_eq!(s.aim_refusal(me, orc, &single), Some(196));
+        assert_eq!(s.aim_refusal(me, me, &single), None);
+        // and SpellFinished says so
+        let sp = std::sync::Arc::new(single);
+        s.spell_finished(me, orc, &sp).await;
+        let told: Vec<u32> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [196]);
+    }
+
+    /// A beneficial single target spell a client casts at an enemy NPC sends its cast action ("we do this first", spells.cpp:3957)
+    /// and then SPELL_NO_HOLD (263), and lands nothing; found by the `spfx` scenario (Shrink, Bind Affinity on the Dummy).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_beneficial_spell_on_an_enemy_does_not_take_hold() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let sp = std::sync::Arc::new(spell(st::TARGET, false));
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        s.spell_finished(me, orc, &sp).await;
+        let out = &s.entity.clients[&me].outbox;
+        assert!(out.iter().any(|(op, _)| *op == eq_rof2::ops::OP_Action));
+        let told: Vec<u32> = out
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [263]);
     }
 
     fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {

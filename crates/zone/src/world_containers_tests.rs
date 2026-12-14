@@ -115,10 +115,18 @@ async fn items_go_in_and_out_and_close_returns_what_is_left() {
     assert_eq!(s.cl(id).unwrap().items.inv.get(23).unwrap().id(), BREAD);
     assert!(s.world_inst(id).unwrap().get(2).is_none());
     // closing gives the flour back and frees the object
+    out(&mut s, id, OP_ItemPacket);
     s.handle_click_object_action(id, &[]).await;
+    // object.cpp:452: a ClearObject_Struct is 8 bytes; and Close() returns the items with `MoveItemToInventory(inst,
+    // true)`: the client is sent the slot each flour went to (found by the item differential)
     assert_eq!(
         out(&mut s, id, OP_ClearObject),
-        vec![1u32.to_le_bytes().to_vec()]
+        vec![vec![1, 0, 0, 0, 0, 0, 0, 0]]
+    );
+    assert_eq!(
+        out(&mut s, id, OP_ItemPacket).len(),
+        2,
+        "one free slot taken, one stack grown"
     );
     assert_eq!(s.entity.objects[&oid].user, None);
     assert!(

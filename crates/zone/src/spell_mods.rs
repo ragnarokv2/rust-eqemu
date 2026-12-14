@@ -1929,7 +1929,8 @@ impl Server {
                 if c.mana >= reduced {
                     damage -= reduced;
                     let left = c.mana - reduced;
-                    c.set_mana(left);
+                    // Mob::ReduceAllDamage (attack.cpp:3822) is Mob::SetMana: no report until the mana_timer tick
+                    c.set_mana_raw(left);
                 }
             } else if let Some(n) = self.entity.npcs.get_mut(&target)
                 && n.mob.mana >= reduced

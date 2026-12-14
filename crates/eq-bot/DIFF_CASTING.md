@@ -50,7 +50,7 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
 
 ## Rust bugs found and fixed (each with a unit test in `crates/zone`)
 
-1. **The mana a cast costs was reported at once, with the spell id** (`Mob::SpellFinished`, spells.cpp:2765, takes mana with
+1. **The mana a cast costs was reported at once, with the spell id** (also found by `diff_cast`; main's test `the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting` is the one kept) (`Mob::SpellFinished`, spells.cpp:2765, takes mana with
    `SetMana`, which is `Mob::SetMana`: mob.h:671 is not virtual, no packet; only `Client::SetMana` calls
    `CheckManaEndUpdate`). The client's 2 s `mana_timer` (client_process.cpp:119) reports it later, when the cast is over
    (spell id 0). The Rust zone called `Client::set_mana` and sent the `OP_ManaChange` (keepcasting 1) inside the cast with
@@ -59,9 +59,9 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
 2. **A beneficial single-target spell on an NPC ended in silence** (a player's heal or buff aimed at a hostile NPC).
    `Mob::SpellFinished` hands a single target to `SpellOnTarget` whoever it is (spells.cpp:2574), which sends the cast
    animation, says "Your spell did not take hold." (`SPELL_NO_HOLD`, spells.cpp:4166-4170) and the mana is spent; the
-   Rust target list dropped the target and the cast ended with only a spell bar enable. `spell_target_list` keeps it now
-   (a detrimental spell on the caster's own side is still filtered there: `IsAttackAllowed` is only in part in
-   `land_spell`, left open). Tests: `a_gm_casts_a_beneficial_spell_on_an_npc` (rewritten).
+   Rust target list dropped the target and the cast ended with only a spell bar enable. `diff_cast` (main) fixed the
+   script path (`spell_finished`); this branch fixes the player's own cast (`finish_client_spell_inner` keeps the
+   target). Test: `a_heal_cast_at_an_enemy_does_not_take_hold_and_costs_mana`.
 3. **The target's range and the spell's reuse timer were read when the cast began; upstream reads them when it finishes.**
    Out of range, the C++ player sees the cast begin (`OP_BeginCast`), waits the cast time and gets "Your target is out of
    range, get closer!" with no `OP_InterruptCast` (SpellFinished, spells.cpp:2518); a gem that still recasts begins and says

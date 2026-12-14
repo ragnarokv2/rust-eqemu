@@ -1546,6 +1546,133 @@ mod tests {
         (s, id)
     }
 
+    /// A script that reads right after a write sees it, and what the player receives comes in the script's order:
+    /// upstream's calls act inside the call (`Mob::SetHP`, `ChangeSize`, `Say`), the engine used to apply them when
+    /// the script returned (DIFF_QUEST.md).
+    #[test]
+    fn a_script_reads_what_it_just_wrote_and_chats_in_its_own_order() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::quest::{EntRef, Event, Quests};
+        let (mut s, npc) = server_with_npc();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 50;
+        }
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hearer".to_vec();
+        c.position = [1.0, 2.0, 3.0, 0.0];
+        let cid = s.entity.add_client(c);
+        let dir = std::env::temp_dir().join(format!("zz_quest_now_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("testzone")).unwrap();
+        std::fs::write(
+            dir.join("testzone/Guard_Test.lua"),
+            "function event_say(e)
+               local before = e.self:GetHP()
+               e.self:SetHP(5)
+               e.self:Say('one ' .. before .. ' ' .. e.self:GetHP())
+               e.self:ChangeSize(12)
+               e.other:Message(15, 'two ' .. e.self:GetSize())
+               e.self:SetEntityVariable('k', 'v')
+               e.self:Say('three ' .. e.self:GetEntityVariable('k'))
+             end",
+        )
+        .unwrap();
+        s.quests = Some(Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "Test".into()),
+            None,
+        ));
+        s.quest_event_npc(
+            Event::Say,
+            npc,
+            Some(EntRef::client(u32::from(cid))),
+            "hail",
+            0,
+            &[],
+        );
+        let lines: Vec<String> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .map(|(_, b)| String::from_utf8_lossy(b).to_string())
+            .collect();
+        let at = |text: &str| lines.iter().position(|l| l.contains(text));
+        assert!(
+            at("one 50 5").is_some(),
+            "SetHP is seen by GetHP in the same event: {lines:?}"
+        );
+        assert!(
+            at("two 12").is_some(),
+            "ChangeSize is seen by GetSize: {lines:?}"
+        );
+        assert!(at("three v").is_some(), "the entity variable: {lines:?}");
+        assert!(
+            at("one 50 5") < at("two 12") && at("two 12") < at("three v"),
+            "the script's order"
+        );
+        assert_eq!(s.entity.npcs[&npc].current_hp, 5);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What a script reads of a client's look: the race's size, textures 0xFF, humanoid body type.
+    #[test]
+    fn a_client_reads_as_a_sized_humanoid_with_no_textures() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Looker".to_vec();
+        c.mob.size = 6.0;
+        let cid = s.entity.add_client(c);
+        let i = &s.snap_all()[&u32::from(cid)];
+        assert_eq!(
+            (i.size, i.texture, i.helmtexture, i.bodytype),
+            (6.0, 255, 255, 1)
+        );
+        assert_eq!(s.quest_mob_get(cid, "GetBaseSize", [0.0, 0.0]), Some(0.0));
+    }
+
+    /// `MOB_SET_ASYNC` holds the keys `quest_mob_set_async` handles itself (plus the ones that raise events).
+    #[test]
+    fn the_async_set_keys_are_the_arms_of_quest_mob_set_async() {
+        let src = include_str!("quest_mob_get.rs");
+        let start = src.find("pub async fn quest_mob_set_async").unwrap();
+        let end = src[start..]
+            .find("_ => self.quest_mob_set(id, key, a),")
+            .unwrap()
+            + start;
+        let mut arms = vec![];
+        for l in src[start..end].lines() {
+            // an arm of the match: twelve spaces, then the quoted keys joined by `|`
+            if l.starts_with("            \"") || l.starts_with("            | \"") {
+                let head = l.trim().split("=>").next().unwrap();
+                for k in head.split('|') {
+                    let k = k.trim().trim_matches('"');
+                    if !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                        arms.push(k.to_string());
+                    }
+                }
+            }
+        }
+        for k in &arms {
+            assert!(
+                crate::quest_api::MOB_SET_ASYNC.contains(&k.as_str()),
+                "{k} is an arm of quest_mob_set_async but not in MOB_SET_ASYNC"
+            );
+        }
+        assert!(arms.len() > 80, "the arms were parsed: {}", arms.len());
+    }
+
     /// NPC:AddAISpell / RemoveAISpell (NPC::AddSpellToNPCList / RemoveSpellFromNPCList) and
     /// SetNPCAggro: an invalid spell is ignored, an entry goes to the end of the list, a removal takes
     /// every entry of the spell.

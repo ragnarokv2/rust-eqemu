@@ -904,6 +904,22 @@ impl Server {
                 }
             }
         }
+        // Handle_OP_CastSpell (client_packet.cpp:4396): after BreakInvisibleSpells, a gem that does not hold the spell
+        // falls through every branch: nothing at all is sent, whatever else the caster's state would have said
+        // (a gem 9 to 12 of a server that asks for Mnemonic Retention says so first, client_packet.cpp:4388: later)
+        let mnemonic = { request.slot }.clamp(8, 11) == { request.slot }
+            && self.rules.b("Spells:RequireMnemonicRetention");
+        if !ability
+            && !discipline
+            && !mnemonic
+            && self.entity.clients.get(&id).is_none_or(|c| {
+                let gems = c.pp.mem_spells;
+                gems.get(request.slot as usize) != Some(&u32::from(spell_id))
+            })
+        {
+            self.break_invisible_spells(id);
+            return;
+        }
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
@@ -1074,12 +1090,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        // CastSpell: DoCastingChecksOnTarget (spells.cpp:741) stops a cast with no target at all and says nothing (the
-        // spell bar is freed); the target's range, sight and kind are DetermineSpellTargets' and SpellFinished's,
+        // CastSpell: DoCastingChecksOnTarget (spells.cpp:741) stops a cast whose target is nowhere in the zone and says
+        // nothing (the spell bar is freed; a spell aimed at oneself by its type has its target anyway); the target's range, sight and kind are DetermineSpellTargets' and SpellFinished's,
         // when the cast finishes
         let target = match self.spell_aim_slot(id, requested, &entry, false) {
             Some(t) => t,
-            None if self.entity.mob_ref(requested).is_none() => {
+            None if self.entity.mob_ref(requested).is_none()
+                && !self.entity.corpses.contains_key(&requested) =>
+            {
                 self.send_spell_bar_enable(id, i32::from(spell_id));
                 return;
             }
@@ -1433,7 +1451,14 @@ impl Server {
             {
                 NO_CAST_ON_PET
             } else {
-                self.no_target_string(requested, spell)
+                // DetermineSpellTargets: the corpse and pet strings, else the body type ones (CANNOT_AFFECT_NPC,
+                // SPELL_NEED_TAR); 0 says nothing
+                match self.no_target_string(requested, spell) {
+                    0 => self
+                        .body_target_refusal(caster, requested, spell)
+                        .unwrap_or(0),
+                    string => string,
+                }
             },
         )?;
         // a revive spell aimed at a player corpse in range
@@ -3124,6 +3149,36 @@ mod knight_tests {
             "no target: only the spell bar"
         );
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    /// DetermineSpellTargets (spells.cpp:1936-2002): a body type spell (here an undead one) aimed at a mob of another body
+    /// is refused when the cast finishes with CANNOT_AFFECT_NPC (251); a gem of another spell is answered with nothing even
+    /// for a silenced caster. Before, the first was refused without a word and the second with the silence line.
+    #[tokio::test]
+    async fn a_body_type_refusal_is_told_and_a_wrong_gem_stays_silent() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(715, -10, crate::spell_targets::st::UNDEAD, true);
+        sp.formula.mana = 5;
+        s.spells.insert_for_test(sp);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 715;
+        c.max_mana = 100;
+        c.mana = 100;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 715, npc)).await;
+        let told = |s: &Server, id: u32| {
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, b)| *o == eq_rof2::ops::OP_SimpleMessage && b[..4] == id.to_le_bytes())
+        };
+        assert!(told(&s, 251), "CANNOT_AFFECT_NPC");
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.buffs.silenced = true;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(4, 715, npc)).await;
+        assert!(s.entity.clients[&client].outbox.is_empty());
     }
 
     /// SpellFinished (spells.cpp:2518): the target's range is looked at when the cast finishes, after the cast began and

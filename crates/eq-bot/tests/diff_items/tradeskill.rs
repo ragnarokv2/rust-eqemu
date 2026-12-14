@@ -1,0 +1,579 @@
+//! The `tskill` scenario (combines in a bag container and in a world container, every refusal the combine has) and
+//! the `objs` scenario (click pickups of ground spawns). The statistical part (success and skill-up rates) is in
+//! `tsrate.rs`.
+//!
+//! The recipes are rows of the scenario's own (ids 99990001 and up, made in `prepare`), so both stacks read the same
+//! thing and the result does not depend on what the PEQ dump holds: components are stackable items (Shade Silk and
+//! its kin, a stack of 30 each, one charge split off for each combine), the containers a Fletching Kit (a bag in the
+//! inventory, `bagtype` 18) and an object of type 16 next to the start point.
+
+use super::items::{bag, give};
+use super::*;
+
+/// The components (stacks of 100 or 50) and what a combine makes.
+pub const A: u32 = 2790;
+pub const B: u32 = 2791;
+pub const C: u32 = 2793;
+pub const D: u32 = 2794;
+pub const E: u32 = 2789;
+const KIT: u32 = 17128;
+const MORTAR: u32 = 17139;
+const OUT: u32 = 9124;
+const LORE: u32 = 1115;
+/// The world container's object type.
+const FORGE: u32 = 16;
+
+/// One recipe: id, name, skill, skill needed, trivial, nofail, replace_container, must_learn, quest, container
+/// (an item id for a bag, an object type for a world container), components, success item and count.
+struct Recipe {
+    id: u32,
+    tradeskill: u32,
+    needed: u32,
+    trivial: u32,
+    nofail: u32,
+    replace: u32,
+    must_learn: u32,
+    quest: u32,
+    container: u32,
+    comps: &'static [u32],
+    success: (u32, u32),
+}
+
+const R: &[Recipe] = &[
+    // the same components in the Fletching Kit and in the forge: the container decides
+    Recipe {
+        id: 99990001,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: FORGE,
+        comps: &[A, B],
+        success: (OUT, 1),
+    },
+    Recipe {
+        id: 99990002,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, B],
+        success: (OUT, 1),
+    },
+    // replaces the container
+    Recipe {
+        id: 99990003,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 1,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, C],
+        success: (OUT, 2),
+    },
+    // must be learnt first (bit 1)
+    Recipe {
+        id: 99990004,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 1,
+        quest: 0,
+        container: KIT,
+        comps: &[B, C],
+        success: (OUT, 1),
+    },
+    // skill 300 needed
+    Recipe {
+        id: 99990005,
+        tradeskill: 60,
+        needed: 300,
+        trivial: 320,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, D],
+        success: (OUT, 1),
+    },
+    // alchemy (shamans only), tinkering (gnomes), poison making (rogues)
+    Recipe {
+        id: 99990009,
+        tradeskill: 59,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[A, E],
+        success: (OUT, 1),
+    },
+    Recipe {
+        id: 99990010,
+        tradeskill: 57,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[B, D],
+        success: (OUT, 1),
+    },
+    Recipe {
+        id: 99990011,
+        tradeskill: 56,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[B, E],
+        success: (OUT, 1),
+    },
+    // makes a lore item the character already holds
+    Recipe {
+        id: 99990007,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[C, D],
+        success: (LORE, 1),
+    },
+    // a quest recipe (no success item)
+    Recipe {
+        id: 99990008,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 1,
+        container: KIT,
+        comps: &[D, E],
+        success: (0, 0),
+    },
+    // several items at once, tradeskill 255 (an unknown skill)
+    Recipe {
+        id: 99990006,
+        tradeskill: 60,
+        needed: 0,
+        trivial: 120,
+        nofail: 1,
+        replace: 0,
+        must_learn: 0,
+        quest: 0,
+        container: KIT,
+        comps: &[C, E],
+        success: (OUT, 3),
+    },
+];
+
+pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spec: &CharSpec) {
+    let (x, y, z, h): (f32, f32, f32, f32) = conn
+        .query_first(format!(
+            "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
+            spec.start_zone, spec.race, spec.class, spec.deity
+        ))
+        .await
+        .unwrap()
+        .expect("the start point");
+    if kind == "tskill" || kind == "tsrate" {
+        for r in R {
+            conn.query_drop(format!(
+                "REPLACE INTO tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, learned_by_item_id, quest, enabled) \
+                 VALUES ({}, 'Diff recipe {}', {}, {}, {}, {}, {}, '', {}, 0, {}, 1)",
+                r.id, r.id - 99990000, r.tradeskill, r.needed, r.trivial, r.nofail, r.replace, r.must_learn, r.quest
+            ))
+            .await
+            .unwrap();
+            conn.query_drop(format!(
+                "DELETE FROM tradeskill_recipe_entries WHERE recipe_id = {}",
+                r.id
+            ))
+            .await
+            .unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) \
+                 VALUES ({}, {}, 0, 0, 0, 1, 0)",
+                r.id, r.container
+            ))
+            .await
+            .unwrap();
+            for c in r.comps {
+                conn.query_drop(format!(
+                    "INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) \
+                     VALUES ({}, {c}, 0, 0, 1, 0, 0)",
+                    r.id
+                ))
+                .await
+                .unwrap();
+            }
+            if r.success.0 != 0 {
+                conn.query_drop(format!(
+                    "INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, iscontainer, salvagecount) \
+                     VALUES ({}, {}, {}, 0, 0, 0, 0)",
+                    r.id, r.success.0, r.success.1
+                ))
+                .await
+                .unwrap();
+            }
+        }
+        // the forge: a copy of a stock object of the type, next to the start point
+        conn.query_drop(format!(
+            "CREATE TEMPORARY TABLE t_obj SELECT * FROM object WHERE type = {FORGE} ORDER BY id LIMIT 1"
+        ))
+        .await
+        .unwrap();
+        conn.query_drop(format!(
+            "UPDATE t_obj SET id = 990001, zoneid = {}, version = 0, xpos = {}, ypos = {}, zpos = {z}, heading = {h}, itemid = 0, charges = 0",
+            spec.start_zone,
+            x + 4.0,
+            y + 4.0
+        ))
+        .await
+        .unwrap();
+        conn.query_drop("INSERT INTO object SELECT * FROM t_obj")
+            .await
+            .unwrap();
+    }
+    if kind == "objs" {
+        // ground spawns of the scenario only: a cap, a lore item the character does not hold, a lore item it holds
+        conn.query_drop(format!(
+            "DELETE FROM ground_spawns WHERE zoneid = {}",
+            spec.start_zone
+        ))
+        .await
+        .unwrap();
+        for (n, (item, name, dx)) in [
+            (1001u32, "IT63", 6.0f32),
+            (LORE, "IT64", 8.0),
+            (1061, "IT65", 10.0),
+            (2790, "IT66", 12.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            conn.query_drop(format!(
+                "INSERT INTO ground_spawns (id, zoneid, version, max_x, max_y, max_z, min_x, min_y, heading, name, item, max_allowed, comment, respawn_timer, fix_z, min_expansion, max_expansion) \
+                 VALUES ({}, {}, 0, {}, {y}, {z}, {}, {y}, 0, '{name}', {item}, 1, 'diff', 20, 0, -1, -1)",
+                990001 + n,
+                spec.start_zone,
+                x + dx,
+                x + dx
+            ))
+            .await
+            .unwrap();
+        }
+    }
+}
+
+pub fn seed(p: &str, name: &str) -> Vec<String> {
+    let mut v = vec![
+        format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ),
+        give(p, name, 23, KIT, 1),
+        give(p, name, 24, MORTAR, 1),
+        give(p, name, 25, A, 30),
+        give(p, name, 26, B, 30),
+        give(p, name, 27, C, 30),
+        give(p, name, 28, D, 30),
+        give(p, name, 29, E, 30),
+        give(p, name, 30, LORE, 1),
+        give(p, name, 31, KIT, 1),
+    ];
+    // the trained skills (Baking 60, Alchemy 59, Tinkering 57, Make Poison 56)
+    for s in [56, 57, 59, 60] {
+        v.push(format!(
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {s}, 100 FROM {p}character_data WHERE name = '{name}'"
+        ));
+    }
+    v
+}
+
+pub fn seed_objects(p: &str, name: &str) -> Vec<String> {
+    vec![
+        format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ),
+        // the character holds the lore item of the third ground spawn
+        give(p, name, 23, 1061, 1),
+        give(p, name, 24, 1002, 1),
+    ]
+}
+
+fn mv(label: &str, from: u32, to: u32, count: u32) -> Op {
+    Op {
+        label: label.into(),
+        act: Act::Move(from, to, count),
+        wait: 450,
+    }
+}
+
+fn combine(label: &str, slot: i16) -> Op {
+    Op {
+        label: label.into(),
+        act: Act::Raw(
+            eq_rof2::ops::OP_TradeSkillCombine,
+            eq_bot::wire::combine(slot),
+        ),
+        wait: 900,
+    }
+}
+
+fn combine_world(label: &str) -> Op {
+    Op {
+        label: label.into(),
+        act: Act::Raw(
+            eq_rof2::ops::OP_TradeSkillCombine,
+            eq_bot::wire::combine_slot(1000),
+        ),
+        wait: 900,
+    }
+}
+
+fn destroy(label: &str) -> Op {
+    Op {
+        label: label.into(),
+        act: Act::Destroy(33),
+        wait: 400,
+    }
+}
+
+/// The ops of one combine in a bag in general slot `container`: one charge of each component to the bag's first slots,
+/// the combine, and the clean up of what comes out to the cursor.
+fn kit(label: &str, container: u32, comps: [(u32, u32); 2], out: usize) -> Vec<Op> {
+    let mut s = vec![];
+    for (i, (slot, _)) in comps.iter().enumerate() {
+        s.push(mv(
+            &format!("{label}: component {i}"),
+            *slot,
+            bag(container, i as u32),
+            1,
+        ));
+    }
+    s.push(combine(&format!("{label}: combine"), container as i16));
+    for i in 0..out {
+        s.push(destroy(&format!("{label}: the result {i} off the cursor")));
+    }
+    s
+}
+
+pub async fn step(
+    bot: &mut Bot,
+    cap: &Capture,
+    rust: bool,
+    db: &(mysql_async::Pool, String),
+) -> Result<(), String> {
+    let mut s = vec![];
+    s.push(combine("an empty bag", 23));
+    s.extend(kit(
+        "recipe made for the first time",
+        23,
+        [(25, A), (26, B)],
+        1,
+    ));
+    s.extend(kit("the same recipe again", 23, [(25, A), (26, B)], 1));
+    // no recipe of A and E: the items stay in the bag
+    s.push(mv("A into the bag", 25, bag(23, 0), 1));
+    s.push(mv("E into the bag", 29, bag(23, 1), 1));
+    s.push(combine("a combination no recipe knows", 23));
+    s.push(mv("A out again", bag(23, 0), 33, 0));
+    s.push(destroy("A off the cursor"));
+    s.push(mv("E out again", bag(23, 1), 33, 0));
+    s.push(destroy("E off the cursor"));
+    // a bag that is not the recipe's container: the mortar
+    s.push(mv("A into the mortar", 25, bag(24, 0), 1));
+    s.push(mv("B into the mortar", 26, bag(24, 1), 1));
+    s.push(combine("the right components in the wrong container", 24));
+    s.extend(
+        kit("a recipe that must be learnt", 23, [(26, B), (27, C)], 0)
+            .into_iter()
+            .take(2),
+    );
+    s.push(combine("a recipe that must be learnt, combine", 23));
+    s.push(mv("B out", bag(23, 0), 33, 0));
+    s.push(destroy("B off the cursor"));
+    s.push(mv("C out", bag(23, 1), 33, 0));
+    s.push(destroy("C off the cursor"));
+    s.extend(kit(
+        "a recipe that needs skill 300",
+        23,
+        [(25, A), (28, D)],
+        1,
+    ));
+    for (i, (label, comps)) in [
+        (
+            "alchemy, a recipe only a shaman may make",
+            [(25, A), (29, E)],
+        ),
+        ("tinkering, only a gnome", [(26, B), (28, D)]),
+        ("poison making, only a rogue", [(26, B), (29, E)]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _ = i;
+        s.push(mv(
+            &format!("{label}: component 0"),
+            comps[0].0,
+            bag(23, 0),
+            1,
+        ));
+        s.push(mv(
+            &format!("{label}: component 1"),
+            comps[1].0,
+            bag(23, 1),
+            1,
+        ));
+        s.push(combine(&format!("{label}: combine"), 23));
+        s.push(mv(&format!("{label}: out 0"), bag(23, 0), 33, 0));
+        s.push(destroy(&format!("{label}: destroy 0")));
+        s.push(mv(&format!("{label}: out 1"), bag(23, 1), 33, 0));
+        s.push(destroy(&format!("{label}: destroy 1")));
+    }
+    s.extend(kit(
+        "a recipe that makes a lore item the character holds",
+        23,
+        [(27, C), (28, D)],
+        1,
+    ));
+    s.extend(kit("a quest recipe", 23, [(28, D), (29, E)], 0));
+    s.extend(kit("a recipe that makes three", 23, [(27, C), (29, E)], 1));
+    // the replacing recipe in the second kit
+    s.extend(kit(
+        "a recipe that replaces its container",
+        31,
+        [(25, A), (27, C)],
+        2,
+    ));
+    // the world container
+    s.push(Op {
+        label: "click the forge".into(),
+        act: Act::Custom(0),
+        wait: 900,
+    });
+    s.push(mv("A into the forge", 25, 4000, 1));
+    s.push(mv("B into the forge", 26, 4001, 1));
+    s.push(combine_world("combine in the forge"));
+    s.push(destroy("the forge result off the cursor"));
+    s.push(combine_world("combine in the empty forge"));
+    s.push(mv("A into the forge again", 25, 4000, 1));
+    s.push(mv("E into the forge", 29, 4001, 1));
+    s.push(combine_world("a combination no forge recipe knows"));
+    s.push(Op {
+        label: "close the forge (what is left comes back)".into(),
+        act: Act::Raw(eq_rof2::ops::OP_ClickObjectAction, vec![]),
+        wait: 900,
+    });
+    run_script("tskill", bot, cap, rust, db, s, Forge).await
+}
+
+/// The forge: click the object of the type and report what the zone does.
+struct Forge;
+impl AsyncCustom for Forge {
+    fn call<'a>(
+        &'a mut self,
+        i: usize,
+        bot: &'a mut Bot,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async move {
+            match i {
+                0 => {
+                    let obj = bot
+                        .with_model(|m| m.objects.values().find(|o| o.kind == FORGE).cloned())
+                        .ok_or("no forge seen")?;
+                    bot.click_object(obj.drop_id);
+                    Ok(())
+                }
+                _ => Err("no such custom op".into()),
+            }
+        })
+    }
+}
+
+pub async fn step_objects(
+    bot: &mut Bot,
+    cap: &Capture,
+    rust: bool,
+    db: &(mysql_async::Pool, String),
+) -> Result<(), String> {
+    let click = |label: &str, n: usize| Op {
+        label: label.into(),
+        act: Act::Custom(n),
+        wait: 900,
+    };
+    let s = vec![
+        click("click the cap on the ground", 0),
+        click("click the cap again (it is gone)", 0),
+        click("click the lore item, cursor busy (it is queued)", 1),
+        mv("the cap away to a general slot", 33, 25, 0),
+        mv("the queued lore item to a slot", 33, 26, 0),
+        click("click the lore item the character holds", 2),
+        click("click the stack on the ground", 3),
+        click("click an object that does not exist", 4),
+        // the ground spawns respawn after 20 s
+        Op {
+            label: "wait for the respawn".into(),
+            act: Act::Custom(5),
+            wait: 24000,
+        },
+        click("click the cap after its respawn", 0),
+    ];
+    run_script("objs", bot, cap, rust, db, s, GroundSpawns).await
+}
+
+struct GroundSpawns;
+impl AsyncCustom for GroundSpawns {
+    fn call<'a>(
+        &'a mut self,
+        i: usize,
+        bot: &'a mut Bot,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async move {
+            if i == 4 {
+                bot.click_object(60000);
+                return Ok(());
+            }
+            if i == 5 {
+                return Ok(());
+            }
+            let name = ["IT63", "IT64", "IT65", "IT66"][i];
+            let obj = bot
+                .with_model(|m| {
+                    m.objects
+                        .values()
+                        .find(|o| o.name.trim_end_matches("_ACTORDEF") == name)
+                        .cloned()
+                })
+                .ok_or(format!("no ground spawn {name} seen"))?;
+            bot.click_object(obj.drop_id);
+            Ok(())
+        })
+    }
+}

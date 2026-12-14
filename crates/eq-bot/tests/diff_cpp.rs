@@ -29,6 +29,7 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_items;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -704,7 +705,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
-            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
         } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
@@ -1189,6 +1190,32 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
+/// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
+#[test]
+fn cpp_and_rust_agree_on_item_moves() {
+    agree("items");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_augments() {
+    agree("augment");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_tradeskill_combines() {
+    agree("tskill");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_doors() {
+    agree("doors");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_object_pickups() {
+    agree("objs");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1479,6 +1506,10 @@ async fn start_rust(
         "shared_tasks",
         "task_activities",
         "tasks",
+        // diff_items: the combines read the recipes and the ones the character has made
+        "tradeskill_recipe",
+        "tradeskill_recipe_entries",
+        "char_recipe_list",
         // the NPC stat scaling the zone loads at boot: without it the Rust NPCs have no ATK, Accuracy or Avoidance of
         // their level, which the C++ ones take from the table
         "npc_scale_global_base",
@@ -1993,6 +2024,10 @@ async fn run(
         }
     }
 
+    if diff_items::is_kind(kind) {
+        diff_items::prepare(kind, &mut conn, &short, &spec).await;
+    }
+
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!(
         "eqbot-cpp-{}-{kind}{want_class}",
@@ -2236,6 +2271,11 @@ async fn run(
     );
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_items::is_kind(kind) {
+        diff_items::asserts(kind, (&cpp_err, &cpp_steps), (&rust_err, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
@@ -2553,6 +2593,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             v
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
+        k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2749,11 +2790,16 @@ async fn scenario_steps(
     plan: &AaPlan,
     cap: Capture,
     rust: bool,
+    db: &(mysql_async::Pool, String),
 ) {
     match kind {
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_items::is_kind(k) => steps.push((
+            "items",
+            diff_items::step(k, bot, &cap, rust, db).await.err(),
         )),
         "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),

@@ -2170,7 +2170,7 @@ mod tests {
         let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
         d.ID = 1;
         let mut one = crate::item_instance::ItemInstance::new(
-            std::sync::Arc::new(d.clone()),
+            std::sync::Arc::new(d),
             1,
             &mut crate::item_instance::Serials::default(),
         );

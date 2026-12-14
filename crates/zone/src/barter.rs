@@ -1243,7 +1243,8 @@ impl Server {
         for b in rows {
             let entity = self.entity.by_char_id(b.char_id);
             let zone = entity.and(self.zone.as_ref()).map_or(0, |z| z.zone_id);
-            let mut p = vec![0u8; 84];
+            // BuyerAddBuyertoBarterWindow_Struct: 4 + 4 + 4 + 4 + 64 = 80 bytes (trading.cpp:3449)
+            let mut p = vec![0u8; 80];
             p[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
             p[4..8].copy_from_slice(&zone.to_le_bytes());
             p[8..12].copy_from_slice(&b.char_id.to_le_bytes());
@@ -1459,9 +1460,10 @@ impl Server {
             c.buyer.touch();
         }
         self.buyer_db_date(cid).await;
-        for l in &lines {
+        // trading.cpp:3256-3265: each line is answered as the client sent it (its enabled and toggle bytes)
+        for (l, r) in lines.iter().zip(&raw) {
             self.buyer_db_line(cid, l, true).await;
-            self.send_buy_line_update(id, &l.wire(true, true));
+            self.send_buy_line_update(id, &l.wire(r.enabled != 0, r.item_toggle != 0));
         }
         self.barter_message(
             id,
@@ -2116,7 +2118,8 @@ impl Server {
         }
         match le(d, 0) {
             act::ADD_TO_WINDOW => {
-                let mut p = vec![0u8; 84];
+                // worldserver.cpp:3833: sizeof(BuyerAddBuyertoBarterWindow_Struct) = 80
+                let mut p = vec![0u8; 80];
                 p[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
                 p[4..8].copy_from_slice(&le(d, 8).to_le_bytes());
                 p[8..12].copy_from_slice(&le(d, 12).to_le_bytes());
@@ -4233,5 +4236,47 @@ mod tests {
             (held(&mut a, seller, ORE), held(&mut b, buyer, ORE)),
             (1, 3)
         );
+    }
+
+    /// `CreateStartingBuyLines` (trading.cpp:3256-3265) answers each line as the client sent it: a line sent with
+    /// the toggle byte at 0 comes back with 0 (it was always 1 here).
+    #[tokio::test]
+    async fn a_new_buy_line_is_answered_with_the_flags_the_client_sent() {
+        async fn answer(toggle: u8) -> Vec<u8> {
+            let (mut s, _rx, buyer, _seller) = world();
+            s.load_items(vec![SWORD, ORE, GEM, NOTRADE, JUNK]).await;
+            s.cl(buyer).unwrap().buyer.active = true;
+            let mut l = line(3, ORE, 5, 100, &[]);
+            l.item_toggle = toggle;
+            s.handle_barter(buyer, &lines_packet(act::ITEM_START, &[l]))
+                .await;
+            let c = s.cl(buyer).unwrap();
+            c.outbox
+                .iter()
+                .find(|(op, _)| *op == OP_BuyerItems)
+                .map(|(_, d)| d.to_vec())
+                .expect("the line is answered")
+        }
+        let (off, on) = (answer(0).await, answer(1).await);
+        assert_eq!(off.len(), on.len());
+        let differ: Vec<usize> = (0..off.len()).filter(|&i| off[i] != on[i]).collect();
+        assert_eq!(differ.len(), 1, "only the toggle byte differs");
+        assert_eq!((off[differ[0]], on[differ[0]]), (0, 1));
+    }
+
+    /// `BuyerAddBuyertoBarterWindow_Struct` is 80 bytes (worldserver.cpp:3833).
+    #[tokio::test]
+    async fn the_barter_window_entry_of_a_buyer_in_another_zone_is_80_bytes() {
+        let (mut s, _rx, buyer, _seller) = world();
+        let mut d = vec![0u8; 248];
+        d[0..4].copy_from_slice(&act::ADD_TO_WINDOW.to_le_bytes());
+        s.world_buyer_messaging(&d).await;
+        let c = s.cl(buyer).unwrap();
+        let p = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_Barter)
+            .expect("the entry");
+        assert_eq!(p.1.len(), 80);
     }
 }

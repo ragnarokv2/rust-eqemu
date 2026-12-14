@@ -182,11 +182,21 @@ pub async fn step(
     spec: &CharSpec,
 ) -> Result<Vec<Window>, (Vec<Window>, String)> {
     let mut w = vec![];
-    let seed = vec![
+    let mut seed = vec![
         "REPLACE INTO {p}character_currency (id, platinum, gold, silver, copper) \
          SELECT id, 30, 0, 0, 0 FROM {p}character_data WHERE name = '{name}'"
             .to_string(),
     ];
+    if kind == "ebuyer" {
+        // the seller: a tradeable stack to sell to the buyer's line
+        seed.push(give(
+            "{p}",
+            "{name}",
+            30,
+            20,
+            "stackable = 1 AND stacksize >= 20 AND nodrop = 1 AND itemclass = 0",
+        ));
+    }
     let (mut b, name_b, cap_b) = match second_character(cfg_b, spec, &seed).await {
         Ok(x) => x,
         Err(e) => return Err((w, e)),
@@ -406,6 +416,22 @@ async fn buyer(
         .first()
         .and_then(|r| r.parse().ok())
         .unwrap_or(0);
+    window!(w, "B sells an item it does not have", cap, cap_b, {
+        let mut p = 9u32.to_le_bytes().to_vec();
+        p.extend(1u32.to_le_bytes());
+        p.extend([0u8; 4]);
+        p.extend(ea.to_le_bytes());
+        p.extend(char_a.to_le_bytes());
+        p.extend([0u8; 11]);
+        line(&mut p, slot, 1001, "Nothing", 1, 10, 100);
+        p.extend(ea.to_le_bytes());
+        p.extend(char_a.to_le_bytes());
+        p.extend(a.with_model(|m| m.me.zone_id as u32).to_le_bytes());
+        cstr(&mut p, &name_a);
+        p.extend(1u32.to_le_bytes());
+        p.extend([0u8; 4]);
+        b.send_raw(ops::OP_BuyerItems, p);
+    });
     window!(w, "B sells 4 to the buy line", cap, cap_b, {
         let mut p = 9u32.to_le_bytes().to_vec();
         p.extend(1u32.to_le_bytes());

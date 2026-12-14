@@ -202,6 +202,12 @@ const NOISE: &[&str] = &[
     "OP_ManaChange",
     "OP_HPUpdate",
     "OP_TargetHoTT",
+    // the swings of a kill, and the state of the fight: rolls and timing
+    "OP_Damage",
+    "OP_PlayerStateAdd",
+    "OP_PlayerStateRemove",
+    "OP_RestState",
+    "OP_SkillUpdate",
 ];
 
 fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
@@ -397,6 +403,14 @@ fn masks() -> Vec<diff::Mask> {
             why: "item serial numbers come from a global counter of the process (a few apart between the stacks)",
         });
     }
+    v.push(diff::Mask {
+        op: "OP_DzExpeditionLockoutTimers",
+        from: 24,
+        len: 4,
+        after_name: false,
+        custom: None,
+        why: "seconds left on a lockout: the clock's second the packet was made in",
+    });
     v
 }
 

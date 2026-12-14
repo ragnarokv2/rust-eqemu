@@ -46,20 +46,20 @@ pub fn write_quests(dir: &Path, short: &str) {
         g.join("global_player.lua"),
         format!(
             r#"function event_command(e)
-  local m = e.message
-  if m:find("^#mkexp") then
+  local m = e.command
+  if m == "mkexp" then
     e.self:CreateExpedition({{
       instance = {{ zone = "{short}", version = 1, duration = 3600 }},
       expedition = {{ name = "{EXPEDITION}", min_players = 1, max_players = 6 }},
     }})
     return 1
-  elseif m:find("^#lockevent") then
+  elseif m == "lockevent" then
     e.self:GetExpedition():AddLockout("Chest Event", 1800)
     return 1
-  elseif m:find("^#replay") then
+  elseif m == "replay" then
     e.self:GetExpedition():AddReplayLockout(3600)
     return 1
-  elseif m:find("^#lockexp") then
+  elseif m == "lockexp" then
     e.self:GetExpedition():SetLocked(true)
     return 1
   end

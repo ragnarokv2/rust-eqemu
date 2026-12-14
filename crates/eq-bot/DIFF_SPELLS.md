@@ -70,4 +70,49 @@ that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`
 9. **A Drakkin illusion put the spell's heritage into the illusion packet**; upstream sends the illusion with the heritage the mob has and then `OP_SetFace` (`SetFaceAppearance`, `spell_effects.cpp:10532-10548`). `spell_illusion.rs`; test `a_drakkin_illusion_sets_the_heritage_with_a_face_packet`.
 10. **A stun and its end were not announced** (`PlayerState::Stunned`, `OP_PlayerStateAdd` / `Remove`, `Mob::Stun` / `UnStun`, `spells.cpp:5788-5796`). `bash_stun.rs` `sync_stun_state`; test `a_stun_is_announced_as_a_player_state_and_so_is_its_end`.
 
-RESULTS_PLACEHOLDER
+## Results of the last full pass
+
+| part | runs | same | differ |
+|---|---:|---:|---:|
+| `spfx`: one spell per effect id (346 effect ids, 8 batches) | 346 | 310 | 36 |
+| `spst`: 35 pairs of buffs, both orders | 70 | 67 | 3 |
+| resists by type, level gap and resist value | see below | | |
+
+The stacking pairs that agree are the pairs of the same effect (the higher one overwrites, the lower is refused or coexists
+by slot), the pairs of one spell group and unrelated buffs: the slot each buff takes, the `OP_BuffCreate` list after each
+cast and the messages are equal. The 3 that differ are in "Left open".
+
+### Left open (each one is a difference the scenario shows; not yet traced to a cause unless it says so)
+
+Real or probably real:
+- **Beguile Animals (22, charm)**: C++ sends two `OP_PlayerStateRemove` (Aggressive and Stunned come off the charmed NPC), an `OP_TargetBuffs` and no `OP_TargetHoTT`; Rust sends none of the first two and a HoTT.
+- **Whirl till you hurl (64)**: C++ announces one player state of the Dummy (stunned), Rust two (stunned and aggressive); not traced.
+- **Serpent Sight (65), Doppelganger (300)**: `OP_PlayerStateAdd` C++ 1, Rust 0 (the illusion spells; the state upstream adds is not traced).
+- **Phantasmal Shift (156, SE_IllusionCopy on oneself)**: Rust sends 7 `OP_WearChange` that the C++ run does not (C++ sends `OP_Illusion`, `OP_ChangeSize`, `OP_DeleteSpawn`). `SpellEffect::IllusionCopy` (`spell_effects.cpp:1497`) calls `SendWearChange` for each slot; why the C++ run shows none is not traced.
+- **Mind Wipe (192, an area spell on a target, `goodEffect` 1 in the data)**: C++ hits two mobs (4 actions), Rust one (2); not traced (fix 3 is for a detrimental spell).
+- **Blessing of Tarew Marr (244)**: the `OP_BuffCreate` entry's hit counter is 1 in Rust, 0 in C++.
+- **Aegolism, Focus of Spirit, Wunshi's Focusing** (an HP buff with a heal): two `OP_HPUpdate` in C++ (the heal, then the maximum changing), one in Rust.
+- **Champion's Aura (351)**: the order of the cast actions on the aura's targets differs (the aura packet's name was the other difference, fixed); not traced.
+- **Flare (24), Visage of the Daft Trickster (340), Illusion: Iksar Skeleton, the Drakkin pair (stacking)**: a float of the spawned object or the illusion differs in its last digits or a texture byte; not traced.
+- **Feign Death (74), Test1 (194)**: the member's `OP_XTargetResponse` has the NPC's name in C++ and none in Rust (the extended target slot's name after the target stops fighting).
+- **Fire of Solusek Ro (430)**: a message in the stats window in Rust only.
+- **Unflinching Will Discipline then Sanctification Discipline (stacking)**: an extra `OP_Buff` in C++ (a buff fading inside the window: see timing).
+- **Bind Affinity, Shrink and Swiftness on the Dummy** now agree (fix 8); the real cast path (`finish_client_spell`) still does not send the cast action and SPELL_NO_HOLD for a beneficial spell on an enemy (found in review; only `SpellFinished` has it).
+
+Timing (a buff or DoT tic, a fade, or a regen tic falling in or out of the 2.5 s window; the masks above take the common ones out):
+the disciplines Hundred Fists, Precision, Aggressive, Innerflame and Rapid Kick (a one tic buff that fades in the window in C++: "You lose the rapport with your weapons."),
+Gravity Flux, Ensnaring Roots, Vampiric Embrace, Divine Arbitration, Pure Spirit, Rampage, Bestial Empathy, Mana Burn and SPA 400 (the count of damage or health packets of a tic),
+Complete Heal (the amount depends on the hit points the bot has at that moment), Assassin's Taint, Puratus, Mana Flare, Surge of Bonebriars and Wave Shield (an `OP_Buff` of a fade or a refresh that is in one window or the next).
+A second run of the same spell can pass; they are listed because they do not pass every time, not because they are understood.
+
+### What is known not to be covered
+
+- The packets are compared, not the server state after the cast; stats are the `#showstats` popup of the target at one time.
+- A beneficial spell cast on a group member, a pet, a corpse or a bot is not in the scenario (self, the Dummy).
+- Resurrect, summon-item and pet effects (others own them) and the effects that leave the zone.
+- Cast time, interrupts, fizzle, mana and skill-ups: the `spells` scenario and the activated-AA scenarios.
+- The real cast path's refusals come at the start of the cast in Rust (`cast_center_why`) and at the end upstream.
+
+## Resists
+
+RESISTS_PLACEHOLDER

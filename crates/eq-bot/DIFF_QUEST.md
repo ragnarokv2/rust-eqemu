@@ -64,33 +64,76 @@ sync keys that raise `EVENT_SKILL_UP` / `EVENT_SPELL_FADE`; `BuffFade*` waits). 
 each into a synchronous part (the state, the packets) and a queued part (the saves), and an events queue that the engine
 drains when its script returns: per-op work, listed under *Open*.
 
-## Result
+## Result (C++ 1d9cb5c built with `diff/build-linux.sh`, Rust at this branch; 26 windows)
 
-Not played against the C++ yet: the oracle (`diff/build-linux.sh`, upstream 1d9cb5c) was not built in the session that wrote
-this (the build step was not permitted), so there are no SAME / DIFF counts. What was run is the Rust stack alone
-(`EQBOT_RUST_ONLY=1`), which checks the scripts and shows what the Rust engine does; the lines that follow from it are
-*candidates* that the C++ run confirms or drops:
+| scenario | SAME | ORDER | DIFF |
+|---|---|---|---|
+| `qorder` | 1 | 0 | 5 |
+| `qevents` | 3 | 1 | 5 |
+| `qapi` | 0 | 0 | 5 |
+| `qdata` | 2 | 2 | 2 |
+| total | 6 | 3 | 17 |
 
-- the read-after-write list of `qorder` before the change: every probe read its old value (`AddEXP 3000000 -> 3000000`,
-  `SetHP`, `TempName`, `ChangeSize`, `SetRace`, `SetEntityVariable` ...); after it, the NPC and client `Set*` probes that
-  are synchronous read the new value (`NPC SetHP 1000000 -> 5`, `Heal 5 -> 1000000`, `SetGM false -> true`, `SetRace 1 -> 2`,
-  `SetGender`, `SetInvul`, `SetEndurance`), the async ones still read the old one;
-- chat order: `Say`, `Message`, `Emote`, `Shout` between `AddEXP` / `SummonItem` / `AddMoneyToPP` / `SetLevel` came out
-  all first, the effects after (the packet window of `qorder`);
-- `eq.spawn2` hands back an NPC of a reserved id whose name, level and heading read empty until the event returns
-  (`spawn2: <mob > h=0 lvl=0`); `eq.depop_all(type)` followed by `GetNPCByNPCTypeID` still finds the NPC;
-- `EVENT_SIGNAL` of `eq.signal(type, n)` and `Mob:Signal` reaches the NPC after the script returned, not inside the call;
-- `get_data_remaining` of a bucket without expiry is `0 - now` (negative): upstream does the same (`DataBucket::GetDataRemaining`,
-  `data_bucket.cpp:498`), so it is a match;
-- all 436 getters of `qapi` exist in Rust (no `ERR`): the values are what the oracle run has to compare;
-- the equip step of `qevents` (`move_item_slot(23, 1)`, an earring from slot 23 to the left ear) draws `Inventory
-  Desyncronization detected` from the Rust zone and no `EVENT_EQUIP_ITEM_CLIENT`: either the harness's move is wrong
-  or the zone refuses it; to be checked against the C++ run.
+Every window has a `zone-in` DIFF of the same two kinds (see the first two rows of *Open*); `qapi` is DIFF in all five windows
+because each holds a few of the divergences below. The `qevents` fight is the oracle's known flake (`DIFF.md`): when the
+C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:kill`).
 
-## Open
+### Fixed (Rust matches the C++ now; each with a unit test)
 
-- the C++ run of the four scenarios (SAME / DIFF counts, every divergence fixed with its unit test or listed here);
-- the async quest calls above (read-after-write and the nesting of the events they raise);
-- scenarios not written: task events (`EVENT_TASK_*`), `event_click_door` / `event_loot` / `event_item_click` with a
-  clickable item, proximity and `aggro_say`, waypoints, encounters, `eq.set_proximity`, `Client:Signal` of the zone-wide
-  forms, group events (`EVENT_GROUP_CHANGE`), `EVENT_DISCOVER_ITEM`, fishing/foraging, merchant events.
+| divergence found | fix | test |
+|---|---|---|
+| a script that reads right after a write sees the old value, and chat comes out ahead of the effects of the calls before it (`AddEXP 3000000 -> 3000000` against C++ `-> 3000068`; all `Say`s first, the effects after) | `crates/zone/src/quest.rs` `ThreadHost::push`, `quest_api.rs` `quest_apply_now`: chat, variable writes, sync `MobOp`s, NPC `SetHP` / `SetLevel` / `GMMove` run on the zone thread at once (see *The execution model*) | `quest_mob_ops::tests::a_script_reads_what_it_just_wrote_and_chats_in_its_own_order`, `the_async_set_keys_are_the_arms_of_quest_mob_set_async` |
+| `eq.set_timer(name, ms)` on a running timer restarted *and changed its period*; C++ `Timer::Start(ms, false)` (questmgr.cpp:593, common/timer.cpp:108) starts one run of `ms` and keeps the period after it (60000 then 700: C++ fires at 700 ms and then every 60 s, Rust fired every 700 ms); `get_timer_duration` is the run in progress | `eq-quest-lua/src/lib.rs` `QTimer::current` | `eq-quest-lua` `setting_a_running_timer_again_keeps_the_period_it_had` |
+| `Mob:DeleteBucket` handed back a bool; `Lua_Mob::DeleteBucket` is void | `data_api.rs` | `delete_bucket_returns_nothing_and_the_discipline_slot_search_starts_where_asked` |
+| `Client:GetNextAvailableDisciplineSlot(start)` ignored its argument (spells.cpp:7194) | `mob_misc_api.rs` | same test |
+| `eq.get_guild_name_by_id(id)` of a guild that does not exist answered "" (C++ `GuildManager::GetGuildName`: "Invalid Guild") | `zone/src/data_bucket.rs` | the name lookup test of that file (database test, `EQEMU_SERVER_DIR`) |
+| a client read as size 0, textures 0, body type 0, base size 6 (`GetSize`, `GetTexture`, `GetHelmTexture`, `GetBodyType`, `GetBaseSize`): C++ 6, 255, 255, 1, 0 | `quest_api.rs` `client_info`, `quest_mob_get.rs` | `quest_mob_ops::tests::a_client_reads_as_a_sized_humanoid_with_no_textures` |
+
+### Open (a real divergence, left, with the reason)
+
+1. **Entity-variable events of an NPC's stats** (every NPC, at spawn): the C++ NPC constructor sets `modify_stat_accuracy`,
+   `_slow_mitigation`, `_atk`, `_mr`, `_cr`, `_fr`, `_pr`, `_dr`, `_min_hit`, `_max_hit`, `_avoidance`,
+   `_heroic_strikethrough` through `SetEntityVariable`, which raises `EVENT_ENTITY_VARIABLE_SET` (24 events per NPC) before
+   `EVENT_SPAWN`; Rust raises none. Present in every window that spawns an NPC (`zone-in`, `spawn calls`). Not ported: the
+   values are the scaled stats (`NPC::ScaleNPC` / `LoadNPCStats`), needs a look at each; a script that logs entity
+   variable events would see them.
+2. **`quests/<zone>/zone.lua` hears the zone's first spawns** in Rust (`event_spawn_zone` for the zone controller and the
+   NPCs of the first load); the C++ zone script is loaded after them (only `global_zone.lua` hears them). Not changed.
+3. **Async calls stay deferred** (read-after-write and nesting of the events they raise): client `AddEXP` / `SetEXP` /
+   `AddAAPoints` / `SetAAPoints`, `AddMoneyToPP` / `TakeMoneyFromPP` / `AddPlatinum`, `SummonItem` / `RemoveItem` / `NukeItem`,
+   `SetSkill`, `SetLanguageSkill`, `ScribeSpell`, `SetZoneFlag`, `SetBindPoint`, `SetAFK`, a client's `SetLevel`,
+   `SetPVP`; NPC `Damage`; `Signal` / `eq.signal` (the signal reaches the NPC after the script, C++ inside the call: `signals`
+   ORDER); `eq.spawn2` / `unique_spawn` / `eq.depop*` (C++: the NPC exists, with its name, level, heading and its
+   `EVENT_SPAWN` / `EVENT_SPAWN_ZONE` / `EVENT_DESPAWN` raised inside the call; Rust: an empty handle until the event
+   returns, `spawn2: <mob > h=0 lvl=0` against `<mob Qspawn> h=90 lvl=5`). Reason: see *The execution model*.
+4. **`event_exp_gain` / `event_level_up` / `event_level_down` and the level packets**, which C++ fires inside `AddEXP` /
+   `SetLevel`, come after the script in Rust (`qevents` `level`, `qorder` `chat order`).
+5. **The kill** (`qevents` `kill`): `EVENT_DEATH_COMPLETE` of Rust has `corpse` = the NPC's own name (C++: the corpse,
+   `Qvictim`s corpse`), `combat_start_time` 0 and `damage_received` 0 (C++: the time and 505), and a `killed` key that C++
+   does not set; Rust raises `EVENT_AGGRO` and `EVENT_ATTACK` in the fight where C++ raises `EVENT_HATE_LIST` (joined / left),
+   `EVENT_TARGET_CHANGE` of the victim, and `EVENT_DAMAGE_GIVEN` / `EVENT_DAMAGE_TAKEN` for the victim's own blows (the NPC
+   hits back in C++; the harness's level 1 NPC with `mindmg = maxdmg = 0` does 4 there). The NPC AI is another worker's.
+6. **`EVENT_CAST_BEGIN`**: C++ raises it for an NPC's cast at the player (with `target`), Rust does not (`qevents` `spell`);
+   Rust's `EVENT_CAST` lacks the `target` key.
+7. **Simultaneous timers** fire in another order (`qdata` `timers`, `qevents` `timers`: `t_once` and `t_resume` due in the
+   same pass; C++ goes through `QTimerList` in insertion order).
+8. **`Mob` getters of a client or NPC** (`qapi` `api mob`): `GetActSpell*`, `GetActDoTDamage`, `CanBuffStack`,
+   `CheckHealAggroAmount`, `GetLevelCon(a, b)`, `IsImmuneToSpell(spell, caster)` give 0 / -1 / false / 6 where C++ gives 1 /
+   0 / 12 / 10 / true for the probe's arguments (spell 1, level 1: spell and level formulas not ported for these getters);
+   `GetMR` / `GetCR` / `GetFR` / `GetPR` / `GetDR` of a client are 0 (C++ 35 / 25 / 25 / 15 / 15: the resist totals),
+   `GetWalkspeed` / `IsTrackable` of a client 0 / false (12 / true).
+9. **`Client:GetRawSkill(0)`** 10 (Rust) against 125 (C++, after the zone-in's skill pass); **`Client:GetPotionBeltItemName(23)`** is
+   an error in C++ (a slot out of range) and "" in Rust (kept: a guard).
+10. **Rust bindings upstream 1d9cb5c does not have**: `Client:Ding`, `Client:Faction` (PEQ's `client_ext.lua` defines both),
+    `NPC:SignalNPC`, `NPC:GetFirstLootSlotByItemID`, `NPC:GetLootItemIDBySlot`; and `NPC:GetSpellFocusDMG` /
+    `GetSpellFocusHeal` / `Mob:SeeImprovedHide` take no argument in Rust where C++ needs one. Public main should match
+    upstream; the PEQ server loads its own `lua_modules`, so removing the natives is a decision for the maintainers.
+11. **`eq.get_recipe_name(1)`** is "" in Rust only because the harness's Rust copy of the database lacks `tradeskill_recipe`
+    (harness gap, not a zone bug).
+12. **Client resists, hate-list userdata**: C++ hands `Lua_HateList` / `Lua_NPC_List` userdata, Rust a table with `entries`;
+    the probe prints both as `<list n>`, so scripts that use `.entries` work on both and `type()` differs.
+13. The **equip step** of `qevents` (`move_item_slot(23, 1)`, an earring to the left ear) is SAME on both stacks: both
+    answer `Inventory Desyncronization detected` (the bot's move is refused on both; no `EVENT_EQUIP_ITEM_CLIENT`), so the
+    equip events are not compared yet; the seeded item or the move needs fixing.
+14. Not written: task events (`EVENT_TASK_*`), `event_click_door` / `event_loot` / `event_item_click` with a clickable item,
+    proximity and `aggro_say`, waypoints, encounters, group events, `EVENT_DISCOVER_ITEM`, fishing/foraging, merchant events.

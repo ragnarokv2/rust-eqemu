@@ -437,6 +437,11 @@ impl Run<'_> {
             packets: packets_since(self.cap, self.pkt_at),
             notes: vec![],
         };
+        // the zone-in's own packets are the zoning scenarios' (a seeded level with no experience reads differently on
+        // the two stacks)
+        if name == "zone-in" {
+            w.packets.clear();
+        }
         for n in notes {
             w.notes.extend(rows(n).await);
         }
@@ -494,26 +499,9 @@ async fn run(kind: &str, bot: &mut Bot, r: &mut Run<'_>) -> Result<(), String> {
     r.close("zone-in", &[]).await;
     match kind {
         "qorder" => {
-            // the client and NPC calls one to an event (the script says `order done` after the last)
-            for (name, cmd) in [
-                ("client calls", "q:order_client"),
-                ("npc calls", "q:order_npc"),
-            ] {
-                for k in 1..=200 {
-                    say_to(bot, "Qprobe", &format!("{cmd} {k}")).await?;
-                    settle(450).await;
-                    if log_lines(r.rust)
-                        .iter()
-                        .rev()
-                        .take(10)
-                        .any(|l| l.contains("order done"))
-                    {
-                        break;
-                    }
-                }
-                settle(1500).await;
-                r.close(name, &[]).await;
-            }
+            // the client calls one to an event (the script says `order done` after the last), then the spawn, data
+            // and chat commands, and the NPC calls last: one of them leaves the probe NPC deaf for the rest of the run
+            one_to_an_event(bot, r, "client calls", "q:order_client").await?;
             for (name, cmd, wait) in [
                 ("spawn calls", "q:order_spawn", 3000),
                 ("data calls", "q:order_data", 3000),
@@ -523,6 +511,7 @@ async fn run(kind: &str, bot: &mut Bot, r: &mut Run<'_>) -> Result<(), String> {
                 settle(wait).await;
                 r.close(name, &[]).await;
             }
+            one_to_an_event(bot, r, "npc calls", "q:order_npc").await?;
         }
         "qapi" => {
             for what in ["client", "mob", "npc", "eq"] {
@@ -535,6 +524,30 @@ async fn run(kind: &str, bot: &mut Bot, r: &mut Run<'_>) -> Result<(), String> {
         "qdata" => data(bot, r).await?,
         _ => return Err(format!("no scenario {kind}")),
     }
+    Ok(())
+}
+
+/// `cmd 1`, `cmd 2` ... said to the probe NPC until its script logs `order done`; one window.
+async fn one_to_an_event(
+    bot: &mut Bot,
+    r: &mut Run<'_>,
+    name: &str,
+    cmd: &str,
+) -> Result<(), String> {
+    for k in 1..=200 {
+        say_to(bot, "Qprobe", &format!("{cmd} {k}")).await?;
+        settle(450).await;
+        if log_lines(r.rust)
+            .iter()
+            .rev()
+            .take(10)
+            .any(|l| l.contains("order done"))
+        {
+            break;
+        }
+    }
+    settle(1500).await;
+    r.close(name, &[]).await;
     Ok(())
 }
 

@@ -572,8 +572,12 @@ pub(crate) fn add_bucket_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // Mob::DeleteBucket: the key under the mob's scope
+    // (`Lua_Mob::DeleteBucket` is void: the script gets nothing back; differential run, DIFF_QUEST.md)
     m.add_method("DeleteBucket", |_, e, key: String| {
-        Ok(mob_scope(e).is_some_and(|s| delete(&e.host, s, key)))
+        if let Some(s) = mob_scope(e) {
+            delete(&e.host, s, key);
+        }
+        Ok(())
     });
     // Mob::GetBucketExpires / Mob::GetBucketRemaining under the mob's scope
     for (name, remaining) in [("GetBucketExpires", false), ("GetBucketRemaining", true)] {

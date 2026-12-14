@@ -3248,6 +3248,8 @@ mod exp_bar_tests {
             c.conn_state = ConnState::ReceivedZoneEntry;
             c.level = 10;
             c.class_ = 1;
+            // a player has a race: the cache of the looks a client was sent keys on it
+            c.race = 1;
             ids.push(s.entity.add_client(c));
         }
         let other = s.entity.clients.get_mut(&ids[1]).unwrap();

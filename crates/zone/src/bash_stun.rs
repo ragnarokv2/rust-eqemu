@@ -173,6 +173,34 @@ impl Server {
         );
     }
 
+    /// `Mob::Stun` sends PlayerState::Stunned to every client when a stun starts (spells.cpp:5788) and `Mob::UnStun` removes it
+    /// when it runs out (:5796). Here the stun is a timer, so each pass of a mob compares it with the state it announced.
+    pub(crate) fn sync_stun_state(&mut self, id: u16) {
+        // PlayerState::Stunned (zone/common.h)
+        const STUNNED: u32 = 32;
+        let active = self.mob_ref(id).is_some_and(|m| m.combat.stun.is_active());
+        let state = if let Some(c) = self.entity.clients.get_mut(&id) {
+            &mut c.player_state
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+            &mut n.player_state
+        } else {
+            return;
+        };
+        if active == (*state & STUNNED != 0) {
+            return;
+        }
+        let op = if active {
+            *state |= STUNNED;
+            eq_rof2::ops::OP_PlayerStateAdd
+        } else {
+            *state &= !STUNNED;
+            eq_rof2::ops::OP_PlayerStateRemove
+        };
+        let mut b = u32::from(id).to_le_bytes().to_vec();
+        b.extend(STUNNED.to_le_bytes());
+        self.entity.queue_clients(None, false, op, &b);
+    }
+
     /// `Mob::Stun(duration)`: a shorter stun does not replace a longer one.
     pub(crate) fn stun_mob(&mut self, id: u16, duration: i32) {
         let longer = self
@@ -191,6 +219,36 @@ fn is_player_class(c: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::spell_effects::tests::zone_fixture;
+
+    /// A stun announces PlayerState::Stunned to the clients and its end takes it back (`Mob::Stun`, `Mob::UnStun`); found by the
+    /// `spfx` scenario (Color Shift, Whirl till you hurl stunning the Dummy).
+    #[tokio::test]
+    async fn a_stun_is_announced_as_a_player_state_and_so_is_its_end() {
+        let (mut s, c, npc) = zone_fixture();
+        let count = |s: &mut crate::Server, op| {
+            let n = s
+                .entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, b)| {
+                    *o == op && b[0..2] == npc.to_le_bytes() && b[4..8] == 32u32.to_le_bytes()
+                })
+                .count();
+            s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+            n
+        };
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.mob_mut(npc).unwrap().combat.stun.start(3000);
+        s.sync_stun_state(npc);
+        s.sync_stun_state(npc);
+        assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateAdd), 1);
+        s.mob_mut(npc).unwrap().combat.stun.stop();
+        s.sync_stun_state(npc);
+        assert_eq!(count(&mut s, eq_rof2::ops::OP_PlayerStateRemove), 1);
+    }
 
     #[tokio::test]
     async fn an_npc_hit_from_behind_stuns_a_client_unless_it_resists() {

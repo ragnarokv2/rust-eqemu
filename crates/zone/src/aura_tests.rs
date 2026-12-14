@@ -315,3 +315,10 @@ async fn totem_casts_on_enemies_in_range_and_strips_them_after() {
     assert!(!has_buff(&s, foe, 904));
     let _ = Ordering::Relaxed;
 }
+
+/// The aura window and the expiry line say the clean name of the aura's NPC (found by the `spfx` scenario: Champion's
+/// Aura went out with its apostrophe and underscore).
+#[test]
+fn the_aura_window_names_it_by_its_clean_name() {
+    assert_eq!(aura_clean_name(b"Champion's_Aura12"), b"Champions Aura");
+}

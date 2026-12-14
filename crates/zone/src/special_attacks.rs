@@ -616,8 +616,8 @@ impl Server {
     }
 
     /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
-    /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
-    /// `CanDoCombat` is checked elsewhere or not ported; a PVP region counts through `get_pvp`.)
+    /// owner; two players may fight when both carry the PVP flag or duel each other. (A PVP region counts
+    /// through `get_pvp`.)
     /// A mob of body type NoTarget (11) or NoTarget2 (60) can be neither attacked nor cast on, except a swarm
     /// pet when `Pets:UnTargetableSwarmPet` makes the pets untargetable by body type (`IsAttackAllowed`,
     /// `SpellOnTarget`).
@@ -649,6 +649,11 @@ impl Server {
     }
 
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
+        // the first line of upstream's IsAttackAllowed (aggro.cpp:730): nothing is attacked in a zone that does no combat
+        // (found by the melee differential scenarios: a monk's kick in West Freeport landed here and not upstream)
+        if self.zone.as_ref().is_some_and(|z| !z.can_combat) {
+            return false;
+        }
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
             return false;
         }
@@ -4673,6 +4678,28 @@ mod tests {
         crate::timer::set_for_test(10_000 + 2 * delay + 2);
         s.client_melee_tick(c).await;
         assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
+    }
+
+    /// `Mob::CanThisClassDualWield` is `Client::HasSkill(DualWield)`: a skill value above 0 (client.cpp:3171). A monk
+    /// whose class has the cap but who has not trained it (found by the melee differential scenarios: the Rust zone
+    /// raised the skill from 0 to 1 and could swing the off hand) neither tries to raise it nor swings.
+    #[tokio::test]
+    async fn an_untrained_dual_wield_is_not_had_whatever_the_class_cap() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, skill::DUAL_WIELD, 0, 200);
+        let n = add_npc(&mut s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(n);
+        cl.combat.auto_attack = true;
+        assert!(!crate::combat::can_dual_wield(
+            &s.entity.clients[&c],
+            &s.combat_data
+        ));
+        s.refresh_client_attack_timers(c);
+        crate::timer::set_for_test(20_000);
+        s.client_melee_tick(c).await;
+        assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 0);
     }
 
     /// `Client::CheckIncreaseSkill`: "no skillups while charmed" (`IsAIControlled`). Before, a charmed client's

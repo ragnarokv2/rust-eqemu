@@ -1203,7 +1203,12 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             if matches!(what, "group_id" | "raid_id") && rows.len() != 1 {
                 return None;
             }
-            let v = rows.first().and_then(|r| cell(r, 0))?;
+            let first = rows.first().and_then(|r| cell(r, 0));
+            // GuildManager::GetGuildName of a guild that does not exist (QuestManager::getguildnamebyid, questmgr.cpp:3714)
+            if what == "guild_name" && first.is_none() {
+                return Some("Invalid Guild".to_string());
+            }
+            let v = first?;
             Some(if what == "clean_npc_name" {
                 String::from_utf8_lossy(&crate::chat::clean_mob_name(v.as_bytes())).into_owned()
             } else {
@@ -2293,6 +2298,10 @@ mod db_tests {
                 assert_eq!(get("char_id", 0, "Nobody").await, None);
                 assert_eq!(get("guild_id", 7, "").await.as_deref(), Some("3"));
                 assert_eq!(get("guild_name", 3, "").await.as_deref(), Some("The Guild"));
+                assert_eq!(
+                    get("guild_name", 99, "").await.as_deref(),
+                    Some("Invalid Guild")
+                );
                 assert_eq!(get("group_id", 7, "").await.as_deref(), Some("11"));
                 assert_eq!(get("raid_id", 7, "").await.as_deref(), Some("21"));
                 assert_eq!(get("npc_name", 5, "").await.as_deref(), Some("a_gnoll02"));

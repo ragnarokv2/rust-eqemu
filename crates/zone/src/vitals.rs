@@ -189,7 +189,7 @@ impl Client {
     }
 
     /// Client::SetMana without the packets (the Mob part)
-    fn set_mana_raw(&mut self, amount: i64) {
+    pub(crate) fn set_mana_raw(&mut self, amount: i64) {
         self.mana = amount.clamp(0, self.max_mana.max(0));
     }
 

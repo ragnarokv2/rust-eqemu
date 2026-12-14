@@ -640,7 +640,11 @@ pub(crate) struct QTimer {
     pub serial: u64,
     pub owner: TimerOwner,
     pub name: String,
+    /// the period after a firing (`Timer::set_at_trigger`)
     pub interval: u64,
+    /// the duration of the run in progress (`Timer::timer_time`): a `set_timer` of a timer that exists changes it and
+    /// not `interval` (`Timer::Start(ms, false)`, questmgr.cpp:593)
+    pub current: u64,
     pub next: u64,
 }
 
@@ -3030,7 +3034,8 @@ impl Inner {
                 .iter_mut()
                 .find(|t| t.owner == owner && t.name == name)
             {
-                t.interval = ms as u64;
+                // `e.Timer_.Start(milliseconds, false)`: this run lasts `ms`, the period after it stays what it was
+                t.current = ms as u64;
                 t.next = now + ms as u64;
             } else {
                 st.next_serial += 1;
@@ -3040,6 +3045,7 @@ impl Inner {
                     owner: owner.clone(),
                     name: name.to_string(),
                     interval: ms as u64,
+                    current: ms as u64,
                     next: now + ms as u64,
                 });
             }
@@ -3196,6 +3202,7 @@ impl Inner {
                 .find(|t| t.owner == owner && t.name == name)
             {
                 t.interval = ms;
+                t.current = ms;
                 t.next = now + ms;
             } else {
                 st.next_serial += 1;
@@ -3205,6 +3212,7 @@ impl Inner {
                     owner: owner.clone(),
                     name: name.to_string(),
                     interval: ms,
+                    current: ms,
                     next: now + ms,
                 });
             }
@@ -3232,7 +3240,7 @@ impl Inner {
             .timers
             .iter()
             .find(|t| t.owner == owner && t.name == name)
-            .map(|t| (t.next.saturating_sub(now), t.interval))
+            .map(|t| (t.next.saturating_sub(now), t.current))
     }
 
     /// `Mob:GetTimers` (the names of its running timers) and `GetPausedTimers`
@@ -3298,6 +3306,8 @@ impl Inner {
                     .find(|t| t.next <= now && !fired.contains(&t.serial))
                 {
                     Some(t) => {
+                        // Timer::Check: the run after a firing lasts `set_at_trigger`
+                        t.current = t.interval;
                         t.next = now + t.interval;
                         fired.push(t.serial);
                         Some((t.owner.clone(), t.name.clone()))

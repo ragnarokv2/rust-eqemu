@@ -40,6 +40,7 @@ pub mod packet_type {
     pub const TRADE_VIEW: i32 = 0x65;
     pub const TRADE: i32 = 0x67;
     pub const WORLD_CONTAINER: i32 = 0x6B;
+    pub const CHAR_INVENTORY: i32 = 0x69;
     pub const LIMBO: i32 = 0x6A;
     pub const TRIBUTE_ITEM: i32 = 0x6C;
     pub const GUILD_TRIBUTE_ITEM: i32 = 0x6D;
@@ -1346,7 +1347,10 @@ impl Server {
             self.drink_alcohol(id, &name);
             self.record_player_event(id, crate::player_events::kind::ITEM_DESTROY, body);
         }
-        self.delete_item_in_inventory(id, slot, 1, true, true).await;
+        // DeleteItemInInventory(alc->from_slot, 1): client_update defaults to false (client_packet.cpp:5725), the client
+        // already took the item out of its window
+        self.delete_item_in_inventory(id, slot, 1, false, true)
+            .await;
         if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {
             self.refresh_client_attack_timers(id);
             self.equipment_changed(id);

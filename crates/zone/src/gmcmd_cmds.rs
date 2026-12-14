@@ -2048,7 +2048,23 @@ impl Server {
         } else {
             true
         };
-        if instant {
+        // SpellFinished called directly (from_casted_spell false) asks the zone restrictions and then the checks on the
+        // target itself (spells.cpp:2453-2462); a cast spell did that at its start
+        // on the target DetermineSpellTargets settles on (a self spell: the caster; a point blank area, a ring and a beam:
+        // none, which DoCastingChecksOnTarget lets through, spells.cpp:753-768); a spell with no target is refused (with
+        // its message) by SpellFinished itself, before these checks
+        let refused = instant
+            && match self.spell_aim(id, target_id, &entry) {
+                None => false,
+                Some(aim) => {
+                    let area_self = matches!(entry.formula.target_type, 2 | 4 | 44 | 45);
+                    self.zone_restrictions_fail(id, &entry)
+                        || (!area_self && self.target_restriction_fails(id, aim, &entry))
+                }
+            };
+        if refused {
+            // the command still reports the cast, as upstream does after SpellFinished returns false
+        } else if instant {
             Box::pin(self.spell_finished(id, target_id, &entry)).await;
         } else {
             Box::pin(self.cast_spell_from_item_slot(

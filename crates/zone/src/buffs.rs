@@ -681,8 +681,19 @@ impl Server {
             }
             None => return None,
         };
-        for i in replace {
-            self.fade_spell_buff(id, i);
+        // AddBuff (spells.cpp:3694, 3702): "do not fade buff if from bard pulse, live does not give a fades message": a
+        // song's own pulse (the caster's `bardsong` is this spell) takes the slot of the buff it refreshes without
+        // stripping it
+        let from_bard_song_pulse = self.entity.clients.get(&buff.caster).is_some_and(|c| {
+            c.casting
+                .song
+                .as_ref()
+                .is_some_and(|s| s.spell.id == spell.id)
+        });
+        if !from_bard_song_pulse {
+            for i in replace {
+                self.fade_spell_buff(id, i);
+            }
         }
         // Mob::AddBuff: an Aegolism line buff takes off the symbol and AC buffs it replaces
         if spell.is_aegolism() {
@@ -1321,6 +1332,57 @@ mod slot_tests {
         let b = s.buffs_mut(c).unwrap();
         assert_eq!(b.slots[3].as_ref().map(|b| b.row.spell_id), Some(802));
         assert_eq!(b.slots[7].as_ref().map(|b| b.row.spell_id), Some(801));
+    }
+
+    /// AddBuff (spells.cpp:3694, 3702): "do not fade buff if from bard pulse, live does not give a fades message": the
+    /// pulse of the caster's own song lands the spell again in the slot of the buff it overwrites and does not strip
+    /// it (no fade packet, no "fades" line); any other landing of the same spell does. Before, every pulse faded the
+    /// song's buff.
+    #[tokio::test]
+    async fn a_songs_own_pulse_refreshes_its_buff_without_a_fade() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        let mut song = spell(701, 11, 5, 110, false);
+        song.formula.good_effect = 1;
+        let song = std::sync::Arc::new(song);
+        s.spells.insert_for_test((*song).clone());
+        let row = |tics| Buff {
+            row: CharacterBuffs {
+                spell_id: 701,
+                caster_level: 10,
+                ticsremaining: tics,
+                ..Default::default()
+            },
+            caster: c,
+        };
+        assert_eq!(s.add_spell_buff(c, &song, row(3)), Some(0));
+        let fades = |s: &mut Server| {
+            let cl = s.cl(c).unwrap();
+            let n = cl
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_ColoredText)
+                .count();
+            cl.outbox.clear();
+            n
+        };
+        fades(&mut s);
+        // not the caster's song: the old buff is stripped, and the client reads that it faded
+        assert_eq!(s.add_spell_buff(c, &song, row(3)), Some(0));
+        assert_eq!(
+            fades(&mut s),
+            1,
+            "a plain refresh fades the buff it replaces"
+        );
+        // the caster's song is this spell: the pulse takes the slot with no fade
+        s.cl(c).unwrap().casting.song = Some(crate::bard::Song {
+            spell: song.clone(),
+            slot: 0,
+            target: c,
+            timer: crate::timer::Timer::new(6000),
+        });
+        assert_eq!(s.add_spell_buff(c, &song, row(3)), Some(0));
+        assert_eq!(fades(&mut s), 0, "its own pulse does not");
     }
 
     /// Client::GetFirstBuffSlot(disc): a discipline buff on oneself lives in the slot after the long and short

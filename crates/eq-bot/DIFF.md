@@ -198,6 +198,66 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
 - Not done: bind / death / respawn, skill-ups (only the casting skills of the spells scenario are looked at).
 
+## Melee, spell and pet scenarios (2026-12-14)
+
+Run by the same job (`differential, C++ vs Rust`): `tests/diff_melee/` (kinds `m_*`, one test each) and `tests/diff_cast/`
+(kinds `c_*`). What is random is taken out of the setup instead of seeded (the C++ `Random` cannot be seeded without
+a second patch, and the calls on the two stacks would not line up anyway):
+
+- **Melee** (`diff_melee`): the NPC cannot avoid (special ability 51 with every avoidance chance at -100: `Mob::AvoidDamage`
+  then rolls against 0) and cannot hit back (39). The character is level 12 with every skill at 250 (no skill-up roll) except
+  double attack, dual wield and triple attack, which a scenario sets itself where it wants the extra swing (a dual wield roll is
+  certain above 375 - level, a double attack above `500 - level`; triple attack is `chance * 100 / (chance + 800)`, never certain,
+  and stays with the statistics of `DIFF_COMBAT.md`). Items are clones of stock rows with the fields the scenario sets. Every step
+  also checks the damage it saw against what upstream does (no -5, at least one packet), so two stacks that agree on a wrong
+  answer still fail.
+  Scenarios: swings with 1H/2H slash, 1H/2H blunt, 1H/2H pierce, hand to hand, dual wield, double attack; `OP_CombatAbility` kick,
+  bash with a shield and with a two hander, backstab from behind and from the front, the monk's round kick, tiger claw, eagle
+  strike, dragon punch and flying kick, frenzy; taunt, disarm, intimidation; archery and throwing; a kick in a zone that does
+  no combat.
+- **Spells** (`diff_cast`): a necromancer's nuke and damage over time on an NPC with every resist at -1000 (never resisted) and
+  on one at 30000 (always: `Mob::ResistSpell`, spells.cpp:5282), a two tick self buff left to fade, a long buff carried through a
+  zone line, and a magician's pet (Elementalkin: Earth, with its reagent and focus item) sent at an NPC.
+- Not scenarios of their own: (g) a corpse's loot is `kill`, (h) a merchant is `merchant`.
+
+### Masks added (with the reason)
+- `OP_Damage` bytes 9..25 for the melee and pet scenarios (`diff_melee::fold_damage`): the damage and the knock-back derived from
+  it are dice; a swing that was not avoided (0 or a positive number) is one class, -5 (invulnerable) and the avoided values stay.
+- `OP_FormattedMessage` of critical hit, crippling blow, deadly strike, finishing blow and slay undead (1023, 1021, 1024, 1009,
+  1007, 1008) are dropped from both traces (`diff_melee::is_dice`): whether one came is a roll.
+- Taunt, disarm and intimidation compare only `OP_Damage` and `OP_Animation`: the outcome is a roll told in a message. Dual wield and
+  hand to hand compare only `OP_Damage`: `Mob::DoAnim` lets one animation of a mob through per 100 ms, so which hand's animation
+  is seen is how far apart the hands swing.
+- The pet: its name is a random draw (`petnaming` 3), so the first argument of its chat lines is blanked; the skill byte of its
+  `OP_Damage` (kick or bash) is a roll.
+- `character_skills[*].value` in the spell scenarios, as in `spells`: a cast can raise a casting skill.
+- A spell scenario is tried a second time when the first differs (a fizzle is a roll at its floor of a percent or two).
+
+### Found by these scenarios and fixed in the zone (each with a unit test)
+1. **A skill at 0 counted as had** (`Client::HasSkill`, client.cpp:3171: `GetSkill > 0 && CanHaveSkill`; `Mob::CanThisClassDualWield`,
+   mob.cpp:4633): `has_skill` and `can_dual_wield` were `value != 0 || the class has a cap at this level`. A warrior at level 20
+   with Dual Wield untrained raised it from 0 to 1 on the first swing and could swing the off hand. `an_untrained_dual_wield_is_not_had_whatever_the_class_cap`.
+2. **`Mob::IsAttackAllowed` starts with `zone->CanDoCombat()`** (aggro.cpp:730): the special attacks, kicks and the rest of the
+   `attack_allowed` callers worked in a zone with `cancombat` 0 (West Freeport). `nothing_may_be_attacked_in_a_zone_that_does_no_combat`.
+3. **The mana a cast costs was reported at once, with the spell**: `Mob::SpellFinished` takes it with `Mob::SetMana` (mob.h:671, not
+   virtual), which reports nothing; the client gets StopCasting's `OP_ManaChange` first and `CheckManaEndUpdate`'s (keepcasting 1,
+   no spell) with the next `mana_timer` tick. This was why the `spells` scenario and several activated AAs were red on main.
+   The same holds for every other `SetMana` that upstream reaches through a `Mob` (SE_CurrentMana, the mana take and tap of
+   spell_tail, mana absorb in `ReduceAllDamage`): those reported at once as well. `the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting`,
+   `a_mana_effect_reports_with_the_timer_and_not_at_once`.
+
+### Harness changes
+- A scenario with no inventory row at all makes upstream's `GetInventory` log an error and leaves the character without an
+  inventory: a monk with bare hands carries a junk item.
+- A stock arrow (`slots` bit 21) does not stay in the ammo slot 22 of RoF2 on either stack: the clone has bits 21 and 22.
+- The AA melee tests no longer poison each other's statics after one failure (a `PoisonError` had turned the rest of the job red).
+- The job was one process that never finished: cancelled at its 90 minute limit on every push of main, and still cancelled at 240 with
+  the new scenarios (the scenarios take an hour, the nine activated-AA tests about 20 minutes each with their retry). It is now four
+  jobs, `differential, C++ vs Rust (linux-arm64-scenarios | -aas-1 | -aas-2 | -aas-3)`, each with its own C++ build (cached) and a
+  150 minute limit.
+- The melee scenarios seed every skill at 600 (a tiger claw was skilled up from 250: the cap of a level 60 monk is higher).
+- The spell scenarios seed the casting skills at 600 (Evocation 24 included) and no specialization: Ignite Blood (level 47) at 200 still fizzled one cast in five, on both stacks, which spoiled a try.
+
 ## Combat statistics
 
 `DIFF_COMBAT.md`: the opt-in `EQBOT_COMBAT=1` scenarios that compare the numbers of melee, NPC spells, hate and kills between the two stacks over many rounds (two-proportion, chi-square and Welch tests at p < 0.001), with their counts, power and what they found.

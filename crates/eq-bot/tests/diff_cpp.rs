@@ -29,7 +29,9 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_cast;
 mod diff_death;
+mod diff_melee;
 mod diff_spells;
 
 const KEY: &str = "eqbotdiffkey";
@@ -1405,6 +1407,175 @@ fn cpp_and_rust_agree_on_the_activated_aas_of_a_berserker() {
     agree_melee_aas(16);
 }
 
+/// The melee scenarios of `diff_melee` (see its header): one test each, in the order a player meets them.
+fn agree_melee(kind: &'static str) {
+    agree_class(kind, diff_melee::class_of(kind));
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_1h_slash() {
+    agree_melee("m_1h_slash");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_2h_slash() {
+    agree_melee("m_2h_slash");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_1h_blunt() {
+    agree_melee("m_1h_blunt");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_2h_blunt() {
+    agree_melee("m_2h_blunt");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_1h_pierce() {
+    agree_melee("m_1h_pierce");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_2h_pierce() {
+    agree_melee("m_2h_pierce");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_hand_to_hand() {
+    agree_melee("m_hand_to_hand");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_dual_wield() {
+    agree_melee("m_dual_wield");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_double_attack() {
+    agree_melee("m_double_attack");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_kick() {
+    agree_melee("m_kick");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_bash_shield() {
+    agree_melee("m_bash_shield");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_bash_2h() {
+    agree_melee("m_bash_2h");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_backstab_behind() {
+    agree_melee("m_backstab_behind");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_backstab_front() {
+    agree_melee("m_backstab_front");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_round_kick() {
+    agree_melee("m_round_kick");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_tiger_claw() {
+    agree_melee("m_tiger_claw");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_eagle_strike() {
+    agree_melee("m_eagle_strike");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_dragon_punch() {
+    agree_melee("m_dragon_punch");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_flying_kick() {
+    agree_melee("m_flying_kick");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_frenzy() {
+    agree_melee("m_frenzy");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_taunt() {
+    agree_melee("m_taunt");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_in_a_zone_that_does_no_combat() {
+    agree_melee("m_no_combat");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_disarm() {
+    agree_melee("m_disarm");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_intimidation() {
+    agree_melee("m_intimidation");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_archery() {
+    agree_melee("m_archery");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_melee_throwing() {
+    agree_melee("m_throwing");
+}
+
+/// The spell scenarios of `diff_cast`; a fizzle is a roll on both stacks (at its floor with the skills seeded), so a run
+/// that differs is tried once more: a real difference shows up twice.
+fn agree_cast(kind: &'static str) {
+    let class = diff_cast::class_of(kind);
+    // three tries: a fizzle on either stack spoils that try (the skills are seeded so that it is a percent or two)
+    for _ in 0..2 {
+        if std::panic::catch_unwind(|| agree_class(kind, class)).is_ok() {
+            return;
+        }
+        eprintln!("diff_cpp {kind}: a try differed (a fizzle on one stack only?): trying again");
+    }
+    agree_class(kind, class);
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_nuke_and_a_damage_over_time_landing_and_resisted() {
+    agree_cast("c_nuke_dot");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_buff_landing_and_fading() {
+    agree_cast("c_buff_fade");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_buff_carried_through_a_zone_line() {
+    agree_cast("c_buff_zoning");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_pet_summoned_and_sent_to_attack() {
+    agree_cast("c_pet");
+}
+
 fn agree(kind: &'static str) {
     agree_class(kind, 0);
 }
@@ -1448,6 +1619,11 @@ fn agree_class(kind: &'static str, class: u32) {
     });
 }
 
+/// A scenario that ends in a second zone, the destination of a zone line the run inserts
+fn two_zones(kind: &str) -> bool {
+    kind == "zoning" || diff_cast::zones_twice(kind)
+}
+
 /// Everything a Rust stack (login binary, world, zone threads) needs to stay alive while a bot plays.
 struct RustStack {
     cfg: Config,
@@ -1479,6 +1655,10 @@ async fn start_rust(
     } else if matches!(kind, "spfx" | "spst") {
         // the longest copied table name leaves 5 characters for a 5 digit process id and the tag
         format!("{}{want_class}", if kind == "spfx" { "sx" } else { "ss" })
+    } else if diff_melee::is(kind) {
+        diff_melee::tag(kind)
+    } else if diff_cast::is(kind) {
+        diff_cast::tag(kind)
     } else {
         format!("{kind}{want_class}")
     };
@@ -1609,7 +1789,7 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
-    if matches!(kind, "aamelee" | "spfx" | "spst") {
+    if matches!(kind, "aamelee" | "spfx" | "spst") || kind == "c_pet" {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
         let all: Vec<String> = conn
@@ -1684,7 +1864,7 @@ async fn start_rust(
     let zid = spec.start_zone;
     // zoning: the destination zone's content too
     let (zones_sql, zids_sql) = match DEST_ZONE.get() {
-        Some((id, dest)) if kind == "zoning" => {
+        Some((id, dest)) if two_zones(kind) => {
             (format!("'{short}', '{dest}'"), format!("{zid}, {id}"))
         }
         _ => (format!("'{short}'"), zid.to_string()),
@@ -1713,7 +1893,7 @@ async fn start_rust(
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") => {
+            "npc_types" if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst" | "c_pet") => {
                 Some("1=1".into())
             }
             "npc_types" => Some(format!(
@@ -1723,7 +1903,8 @@ async fn start_rust(
             "spells_new"
                 if matches!(kind, "spells" | "aacast" | "aamelee" | "spfx" | "spst")
                     || kind.starts_with("combat")
-                    || diff_death::owns(kind) =>
+                    || diff_death::owns(kind)
+                    || diff_cast::is(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -1824,7 +2005,7 @@ async fn start_rust(
     write_quests(kind, &ztmp, short);
     // zoning needs a second zone process for the destination, on both stacks
     let mut _zone_threads = vec![];
-    for n in 0..if kind == "zoning" { 2 } else { 1 } {
+    for n in 0..if two_zones(kind) { 2 } else { 1 } {
         let zcfg = rust_zone::config::Config {
             dir: ztmp.clone(),
             quest_dir: "quests/".into(),
@@ -2002,7 +2183,7 @@ async fn run(
             .unwrap();
         }
     }
-    if kind == "zoning" {
+    if two_zones(kind) {
         let dest: (u32, String) = conn
             .query_first(
                 "SELECT zoneidnumber, short_name FROM zone WHERE short_name = 'qeynos' AND version = 0",
@@ -2032,6 +2213,12 @@ async fn run(
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
             .await
             .unwrap();
+    }
+    if diff_melee::is(kind) {
+        diff_melee::prepare(&mut conn, kind, &short, &spec).await;
+    }
+    if diff_cast::is(kind) {
+        diff_cast::prepare(&mut conn, kind, &short, &spec).await;
     }
     if kind.starts_with("aa") {
         // no faction fights between NPCs: the C++ zone here has no map, and a fleeing NPC dereferences it
@@ -2091,10 +2278,12 @@ async fn run(
         &c,
         &scratch,
         &patches,
-        if kind == "zoning" { 2 } else { 1 },
+        if two_zones(kind) { 2 } else { 1 },
     );
     let extra: &[&str] = if kind == "aacast" {
         &["character_alternate_abilities", "character_buffs"]
+    } else if kind == "c_buff_zoning" {
+        &["character_buffs"]
     } else {
         &[]
     };
@@ -2113,7 +2302,11 @@ async fn run(
         );
     }
     drop(cpp);
-    let cpp_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
+    let cpp_segs = std::mem::take(
+        &mut *AA_SEGS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
 
     let rust = start_rust(
         kind, want_class, &spec, &short, &c, &scratch, &sp, &mut conn,
@@ -2141,7 +2334,11 @@ async fn run(
     rust.world_task.abort();
     let _ = std::fs::remove_dir_all(&rust.ztmp);
     if kind == "aacast" {
-        let rust_segs = std::mem::take(&mut *AA_SEGS.lock().unwrap());
+        let rust_segs = std::mem::take(
+            &mut *AA_SEGS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
         let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);
         aa_finish(
             &cpp_segs,
@@ -2162,6 +2359,14 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
+    if diff_melee::is(kind) || diff_cast::is(kind) {
+        ta.retain(|e| !diff_melee::is_dice(e));
+        tb.retain(|e| !diff_melee::is_dice(e));
+    }
+    if kind == "c_pet" {
+        ta.iter_mut().for_each(diff_cast::normalize);
+        tb.iter_mut().for_each(diff_cast::normalize);
+    }
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {
@@ -2183,11 +2388,12 @@ async fn run(
     let spawns = diff::compare_spawns(&ta, &tb);
     // fight packets depend on the damage rolls: counted, not compared byte for byte
     // the AA scenarios have no fight: their HP updates and messages are compared
-    let combat_ops: &[&str] = if kind.starts_with("aa") {
-        &[]
-    } else {
-        COMBAT_OPS
-    };
+    let combat_ops: &[&str] =
+        if kind.starts_with("aa") || diff_melee::is(kind) || diff_cast::is(kind) {
+            &[]
+        } else {
+            COMBAT_OPS
+        };
     let mut counts: std::collections::BTreeMap<String, [usize; 2]> = Default::default();
     for (i, t) in [&ta, &tb].into_iter().enumerate() {
         for e in t.iter().filter(|e| combat_ops.contains(&e.op.as_str())) {
@@ -2204,7 +2410,15 @@ async fn run(
     ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
-    let report = diff::compare(&ta, &tb, &masks(), UNORDERED);
+    let mut all_masks = masks();
+    // (a pet's swings are dice like the player's)
+    if kind == "c_pet" {
+        all_masks.extend(diff_cast::masks());
+    }
+    if diff_melee::is(kind) || kind == "c_pet" {
+        all_masks.extend(diff_melee::masks());
+    }
+    let report = diff::compare(&ta, &tb, &all_masks, UNORDERED);
     // EQBOT_DIFF_DUMP=<dir>: the first occurrence of every packet with a difference, both sides, as .bin
     if let Ok(d) = std::env::var("EQBOT_DIFF_DUMP") {
         std::fs::create_dir_all(&d).unwrap();
@@ -2482,6 +2696,16 @@ fn stand_before_ends_short_of_the_npc_on_the_line() {
 /// The ops each scenario is about: their counts and bodies must be equal after the masks.
 fn watched(kind: &str) -> &'static [&'static str] {
     match kind {
+        // a taunt works or fails on a 50 % roll (Mob::Taunt, special_attacks.cpp:2268), a disarm and an intimidation on a roll
+        // too, and the outcome is told in a message: the messages are left out here, what else is sent is compared
+        "m_taunt" | "m_disarm" | "m_intimidation" => &["OP_Damage", "OP_Animation"],
+        // which hand's swing animation comes first is the phase of the two attack timers, and with equal delays the primary
+        // hand's animation is a coin flip (Mob::AttackAnimation, attack.cpp:132): the swings themselves are compared
+        // (a monk dual wields from level 1, with fists: the same). Mob::DoAnim lets one animation of a mob through every
+        // 100 ms, so which of the two hands' animations is seen is how far apart in time the hands swing
+        "m_dual_wield" | "m_hand_to_hand" => &["OP_Damage"],
+        k if diff_melee::is(k) => diff_melee::WATCHED,
+        k if diff_cast::is(k) => diff_cast::WATCHED,
         "merchant" => &[
             "OP_ShopRequest",
             "OP_ShopPlayerBuy",
@@ -2602,6 +2826,8 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         )
     };
     match kind {
+        k if diff_melee::is(k) => diff_melee::seed_sql(k, p, name),
+        k if diff_cast::is(k) => diff_cast::seed_sql(k, p, name),
         // money to buy with
         "merchant" => vec![format!(
             "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 10 FROM {p}character_data WHERE name = '{name}'"
@@ -2661,13 +2887,20 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
                     "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 250 FROM {p}character_data WHERE name = '{name}'"
                 ));
             }
-            for r in AA_ROWS.lock().unwrap().iter() {
+            for r in AA_ROWS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+            {
                 v.push(format!(
                     "REPLACE INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) SELECT id, {}, {}, {} FROM {p}character_data WHERE name = '{name}'",
                     r.first, r.ranks, r.charges
                 ));
             }
-            if let Some(pet) = *AA_PET.lock().unwrap() {
+            if let Some(pet) = *AA_PET
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+            {
                 for t in ["character_spells", "character_memmed_spells"] {
                     v.push(format!(
                         "REPLACE INTO {p}{t} (id, slot_id, spell_id) SELECT id, 0, {pet} FROM {p}character_data WHERE name = '{name}'"
@@ -2817,8 +3050,12 @@ fn scenario_asserts(
             .collect();
         eprintln!("diff_cpp {kind}: {o}: {n:?}");
     }
+    // (a zone that does no combat and a taunt that failed send none of them: the step asserted what it should)
     assert!(
-        watched(kind).iter().any(|o| seen(o)),
+        matches!(
+            kind,
+            "m_no_combat" | "m_taunt" | "m_disarm" | "m_intimidation"
+        ) || watched(kind).iter().any(|o| seen(o)),
         "{kind}: the C++ bot saw none of {:?}",
         watched(kind)
     );
@@ -2826,7 +3063,9 @@ fn scenario_asserts(
         .iter()
         .filter(|r| {
             // a cast can raise a casting skill by one: the skill-up roll is random on both stacks
-            !(kind == "spells" && r.starts_with("character_skills[") && r.contains("].value:"))
+            !((kind == "spells" || diff_cast::is(kind))
+                && r.starts_with("character_skills[")
+                && r.contains("].value:"))
                 && !KNOWN_DB_DIFFS
                     .iter()
                     .any(|(col, _)| r.starts_with(&format!("{col}:")))
@@ -2851,6 +3090,8 @@ async fn scenario_steps(
     rust: bool,
 ) {
     match kind {
+        k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k).await.err())),
+        k if diff_cast::is(k) => steps.push(("cast", diff_cast::step(bot, k).await.err())),
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
@@ -3690,7 +3931,9 @@ async fn aa_prepare(c: &mut mysql_async::Conn, class: u32) {
         Err(_) => list,
     };
     eprintln!("diff_cpp aacast: class {class}: {} AAs", list.len());
-    *AA_ROWS.lock().unwrap() = list;
+    *AA_ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = list;
     // the pet spell: summons a pet (effect 33 or 71), self target (its reagents are taken off)
     let pet: Option<u32> = c
         .query_first(format!(
@@ -3708,7 +3951,9 @@ async fn aa_prepare(c: &mut mysql_async::Conn, class: u32) {
         .unwrap();
     }
     eprintln!("diff_cpp aacast: pet spell {pet:?}");
-    *AA_PET.lock().unwrap() = pet;
+    *AA_PET
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = pet;
 }
 
 /// Who an AA is aimed at: (spawn id, a word for the log).
@@ -3824,8 +4069,13 @@ async fn aa_step(
     cfg_b: Config,
     spec: &CharSpec,
 ) -> Result<(), String> {
-    let rows = AA_ROWS.lock().unwrap().clone();
-    let pet = *AA_PET.lock().unwrap();
+    let rows = AA_ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let pet = *AA_PET
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let capb = Capture::default();
     let (b, name_b) = second_bot_capturing(cfg_b, spec, Some(capb.clone())).await?;
     let name_a = bot.with_model(|m| m.me.name.clone());
@@ -3899,7 +4149,9 @@ async fn aa_step(
             }
         }
     }
-    *AA_SEGS.lock().unwrap() = segs;
+    *AA_SEGS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = segs;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
 }

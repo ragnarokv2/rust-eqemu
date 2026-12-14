@@ -749,7 +749,10 @@ impl Server {
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
             if area && m == caster {
-                return detrimental && can_combat && !caster_first;
+                // affect_caster (spells.cpp:2624): never an NPC's own AE, never a PB AE (ST_AECaster)
+                let affect_caster = !self.entity.npcs.contains_key(&caster)
+                    && spell.formula.target_type != st::AE_CASTER;
+                return affect_caster && detrimental && can_combat && !caster_first;
             }
             (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
                 || self.spell_affects(caster, m, detrimental)
@@ -1089,10 +1092,11 @@ mod tests {
         sp.ae_max_targets = 0;
         sp.formula.target_type = st::AE_TARGET;
         assert_eq!(s.spell_target_list(me, far, &sp), vec![far]);
-        assert_eq!(s.spell_target_list(me, mid, &sp), vec![mid, near]);
-        // players only: no NPC is hit
+        // the caster, 30 from the center, stands in its own detrimental targeted AE (affect_caster)
+        assert_eq!(s.spell_target_list(me, mid, &sp), vec![mid, near, me]);
+        // players only: no NPC is hit, the caster (a player in the area) is
         sp.pcnpc_only = 1;
-        assert!(s.spell_target_list(me, mid, &sp).is_empty());
+        assert_eq!(s.spell_target_list(me, mid, &sp), vec![me]);
     }
 
     /// `EntityList::AESpell` treats the caster as attackable by itself (`IsAttackAllowed`: "you can attack yourself"):
@@ -1150,7 +1154,8 @@ mod tests {
         s.rules.set("Spells:TargetedAOEMaxTargets", "2");
         assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 2);
         s.rules.set("Spells:TargetedAOEMaxTargets", "0");
-        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 6);
+        // the six and the caster, who stands in its own detrimental targeted AE
+        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 7);
         // point blank
         let pb = spell(st::AE_CASTER, true);
         assert_eq!(s.spell_target_list(me, me, &pb).len(), 6);
@@ -1170,7 +1175,7 @@ mod tests {
         mez.formula.effect_id[0] = 31;
         assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 1);
         s.rules.set("Spells:DefaultAOEMaxTargets", "0");
-        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 6);
+        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 7);
     }
 
     #[test]

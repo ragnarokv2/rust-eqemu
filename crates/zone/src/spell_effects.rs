@@ -2065,11 +2065,11 @@ impl Server {
             .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
             .max
             .max(0);
-        // the client's SetMana: the packets of CheckManaEndUpdate (mana, endurance, and the OP_ManaChange that names the spell
-        // being cast) follow at once
+        // `Mob::SpellEffect` calls `Mob::SetMana` (mob.h:671, not virtual): nothing is reported here, the client hears of it
+        // with the next `mana_timer` tick (CheckManaEndUpdate)
         let c = self.entity.clients.get_mut(&id).unwrap();
         let previous = c.mana;
-        c.set_mana(previous.saturating_add(delta).clamp(0, max.max(previous)));
+        c.set_mana_raw(previous.saturating_add(delta).clamp(0, max.max(previous)));
     }
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
@@ -2677,11 +2677,11 @@ pub(crate) mod tests {
         spell
     }
 
-    /// `Client::SetMana` (a mana effect: SE_CurrentMana, a mana tap) ends in `CheckManaEndUpdate`: OP_ManaUpdate,
-    /// OP_EnduranceUpdate and an OP_ManaChange (keepcasting 1) whose spell is `casting_spell_id`. Before, the effect sent
-    /// an OP_ManaChange of spell 0 and nothing else.
+    /// A mana effect (SE_CurrentMana, a mana tap) is `Mob::SetMana` in `Mob::SpellEffect` (mob.h:671, not virtual): it
+    /// reports nothing at once; `CheckManaEndUpdate` (OP_ManaUpdate, OP_EnduranceUpdate and an OP_ManaChange whose spell is
+    /// `casting_spell_id`) follows with the next `mana_timer` tick. Before, the effect reported at once.
     #[tokio::test]
-    async fn a_mana_effect_reports_the_mana_as_check_mana_end_update_does() {
+    async fn a_mana_effect_reports_with_the_timer_and_not_at_once() {
         let (mut s, caster, _npc) = zone_fixture();
         let c = s.entity.clients.get_mut(&caster).unwrap();
         c.max_mana = 100;
@@ -2689,13 +2689,14 @@ pub(crate) mod tests {
         c.casting.finishing_spell = 777;
         c.outbox.clear();
         s.change_spell_mana(caster, 20);
-        let c = &s.entity.clients[&caster];
+        let c = s.entity.clients.get_mut(&caster).unwrap();
         assert_eq!(c.mana, 30);
-        let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
         assert!(
-            ops.contains(&OP_ManaUpdate) && ops.contains(&OP_EnduranceUpdate),
-            "{ops:?}"
+            c.outbox
+                .iter()
+                .all(|(o, _)| *o != OP_ManaChange && *o != OP_ManaUpdate)
         );
+        c.check_mana_end_update();
         let (_, p) = c.outbox.iter().find(|(o, _)| *o == OP_ManaChange).unwrap();
         assert_eq!(u32::from_le_bytes(p[8..12].try_into().unwrap()), 777);
     }

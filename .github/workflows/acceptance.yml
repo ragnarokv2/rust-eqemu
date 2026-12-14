@@ -176,9 +176,24 @@ jobs:
   # build and ccache as the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
   # are compared after the masks. Its own job so that the performance comparison keeps its time.
   diff-cpp:
-    name: differential, C++ vs Rust (linux-arm64)
+    name: differential, C++ vs Rust (linux-arm64-${{ matrix.name }})
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # one process ran all of it and was cancelled at its limit on every push (the scenarios take an hour, the nine
+        # activated-AA tests about 20 minutes each): the scenarios, then the AA tests in three groups. `args` are the
+        # filters after `--` (a test runs when its name has any of the plain filters and none of the --skip ones)
+        include:
+          - name: scenarios
+            args: "--skip activated_aas"
+          - name: aas-1
+            args: "activated_aas_of_a_bard activated_aas_of_a_beastlord activated_aas_of_a_berserker"
+          - name: aas-2
+            args: "activated_aas_of_a_monk activated_aas_of_a_paladin activated_aas_of_a_ranger"
+          - name: aas-3
+            args: "activated_aas_of_a_rogue activated_aas_of_a_shadow_knight activated_aas_of_a_warrior"
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
@@ -260,8 +275,9 @@ jobs:
           EQBOT_DEBUG_SKILLS: "1"
         run: |
           mkdir -p .acceptance/diff/packets
-          cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1
+          cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.args }}
       - name: Death, experience, faction and hand-in scenarios (DIFF_DEATH.md)
+        if: matrix.name == 'scenarios'
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
@@ -270,7 +286,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: diff-cpp-linux-arm64
+          name: diff-cpp-linux-arm64-${{ matrix.name }}
           path: .acceptance/diff
 
   # crates/eq-bot/tests/compare_cpp.rs: the vanilla upstream C++ servers (EQEmu/Server at CPP_SHA, with the test

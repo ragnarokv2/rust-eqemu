@@ -23,6 +23,9 @@ local function ud(v)
 		local ok2, id = pcall(function() return v:GetID() end)
 		return "<" .. tostring(n) .. "#" .. tostring(ok2 and id or "?") .. ">"
 	end
+	-- a hate list / close list: the entries it holds (C++ hands a userdata with `entries`, Rust a table)
+	local ok3, n3 = pcall(function() return #v.entries end)
+	if ok3 and n3 ~= nil then return "<list " .. tostring(n3) .. ">" end
 	return "<userdata>"
 end
 
@@ -38,6 +41,8 @@ fmt = function(v, depth)
 	if t == "string" then return "'" .. v .. "'" end
 	if t == "table" then
 		if depth > 2 then return "{...}" end
+		-- a list object of the Rust engine (`entries` only): the same line as the userdata of the C++ one
+		if v.entries ~= nil and next(v, "entries") == nil and next(v) == "entries" then return "<list " .. tostring(#v.entries) .. ">" end
 		local keys = {}
 		for k in pairs(v) do keys[#keys + 1] = k end
 		table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
@@ -61,7 +66,10 @@ local function pack(...) return { n = select("#", ...), ... } end
 function dq.call(label, fn, ...)
 	local r = pack(pcall(fn, ...))
 	if not r[1] then
-		dq.log(label .. " = ERR")
+		-- what kind of error: a missing method, a call that does not fit, anything else (the texts differ by stack)
+		local m = tostring(r[2])
+		local kind = m:find("nil value", 1, true) and "nil" or ((m:find("overload", 1, true) or m:find("bad argument", 1, true)) and "args" or "other")
+		dq.log(label .. " = ERR(" .. kind .. ")")
 		return
 	end
 	local parts = {}

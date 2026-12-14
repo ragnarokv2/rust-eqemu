@@ -3,6 +3,7 @@
 local dq = require("dq")
 local M = {}
 local log = dq.log
+local function r10(v) if type(v) ~= "number" then return v end return math.floor(v / 10 + 0.5) * 10 end
 
 -- how many times each timer fired; a timer stops itself at 3 (the script's own `event_timer` of the probe NPC)
 local fired = {}
@@ -11,7 +12,7 @@ M.fired = fired
 function M.on_timer(e)
 	local t = e.timer
 	fired[t] = (fired[t] or 0) + 1
-	log("timer fired " .. t .. " #" .. fired[t] .. " remaining=" .. dq.fmt(eq.get_remaining_time(t)))
+	log("timer fired " .. t .. " #" .. fired[t] .. " remaining=" .. dq.fmt(r10(eq.get_remaining_time(t))))
 	if t == "t_bucket" then
 		log("bucket after the wait: " .. dq.fmt(eq.get_data("b_exp")) .. " / " .. dq.fmt(eq.get_data("b_long")) .. " / remaining " .. dq.fmt(eq.get_data_remaining("b_long")))
 	elseif t == "t_depop" then
@@ -32,12 +33,12 @@ function M.timers(e)
 	log("is_paused before: " .. dq.fmt(eq.is_paused_timer("t_pause")))
 	eq.pause_timer("t_pause")
 	log("is_paused after pause: " .. dq.fmt(eq.is_paused_timer("t_pause")))
-	log("remaining: " .. dq.fmt(eq.get_remaining_time("t_npc")) .. " duration: " .. dq.fmt(eq.get_timer_duration("t_npc")))
+	log("remaining: " .. dq.fmt(r10(eq.get_remaining_time("t_npc"))) .. " duration: " .. dq.fmt(eq.get_timer_duration("t_npc")))
 	eq.set_timer("t_client", 2000, o)
 	eq.set_timer("t_victim", 3000, eq.get_entity_list():GetNPCByNPCTypeID(99990002))
 	eq.set_timer("t_stop", 1000)
 	eq.stop_timer("t_stop")
-	log("remaining of a stopped timer: " .. dq.fmt(eq.get_remaining_time("t_stop")))
+	log("remaining of a stopped timer: " .. dq.fmt(r10(eq.get_remaining_time("t_stop"))))
 	eq.set_timer("t_resume", 800)
 	eq.pause_timer("t_resume")
 	eq.resume_timer("t_resume")
@@ -53,7 +54,7 @@ function M.signals(e)
 	eq.signal(99990002, 8, 1000)
 	n:Signal(9)
 	local v = eq.get_entity_list():GetNPCByNPCTypeID(99990002)
-	if v then v:SignalNPC(10) end
+	if v then v:Signal(10) end
 	o:Signal(11)
 	log("signals sent")
 end
@@ -84,7 +85,7 @@ function M.spawns(e)
 	log("spawn2: " .. dq.fmt(s) .. " h=" .. dq.fmt(s and s:GetHeading()) .. " lvl=" .. dq.fmt(s and s:GetLevel()))
 	local u = eq.unique_spawn(99990003, 0, 0, n:GetX() + 7, n:GetY(), n:GetZ(), 0)
 	log("unique_spawn while one exists: " .. dq.fmt(u))
-	log("count: " .. dq.fmt(#eq.get_entity_list():GetNPCList()))
+	log("count: " .. dq.fmt(#eq.get_entity_list():GetNPCList().entries))
 	eq.set_timer("t_depop", 3000)
 end
 
@@ -126,6 +127,11 @@ function M.level(e)
 	log("level after SetLevel: " .. dq.fmt(o:GetLevel()))
 	o:SetLevel(lv)
 	log("level back: " .. dq.fmt(o:GetLevel()))
+end
+
+function M.kill(e)
+	local v = eq.get_entity_list():GetNPCByNPCTypeID(99990002)
+	if v then v:Damage(e.other, 1000, 0, 1, false) end
 end
 
 function M.cast(e)

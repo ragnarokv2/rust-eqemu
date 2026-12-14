@@ -1623,6 +1623,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// What a script reads of a client's look: the race's size, textures 0xFF, humanoid body type.
+    #[test]
+    fn a_client_reads_as_a_sized_humanoid_with_no_textures() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Looker".to_vec();
+        c.mob.size = 6.0;
+        let cid = s.entity.add_client(c);
+        let i = &s.snap_all()[&u32::from(cid)];
+        assert_eq!(
+            (i.size, i.texture, i.helmtexture, i.bodytype),
+            (6.0, 255, 255, 1)
+        );
+        assert_eq!(s.quest_mob_get(cid, "GetBaseSize", [0.0, 0.0]), Some(0.0));
+    }
+
     /// `MOB_SET_ASYNC` holds the keys `quest_mob_set_async` handles itself (plus the ones that raise events).
     #[test]
     fn the_async_set_keys_are_the_arms_of_quest_mob_set_async() {

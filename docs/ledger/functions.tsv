@@ -10385,7 +10385,7 @@ zone/questmgr.cpp QuestManager::getfactionname	present	crates/eq-quest-lua/src/n
 zone/questmgr.cpp QuestManager::getgendername	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getgroupidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getguildidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/zone/src/data_bucket.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
@@ -12990,7 +12990,7 @@ common/event/task_scheduler.cpp TaskScheduler::Stop	excluded	C++ infrastructure:
 common/event/task_scheduler.cpp TaskScheduler::TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/task_scheduler.cpp TaskScheduler::~TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::Execute	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/event/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/event/timer.cpp Timer::Stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event/timer.cpp Timer::~Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14665,7 +14665,7 @@ common/timeoutmgr.cpp TimeoutManager::DeleteMember	excluded	C++ infrastructure: 
 common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/timer.cpp Timer::Check	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Check	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Disable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Enable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-	
@@ -14675,7 +14675,7 @@ common/timer.cpp Timer::RollForward	excluded	C++ infrastructure: Rust uses the T
 common/timer.cpp Timer::SetAtTrigger	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::SetCurrentTime	present	crates/world/src/timer.rs	-	
 common/timer.cpp Timer::SetTimer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
-common/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::Trigger	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp gettimeofday	present	crates/eq-quest-lua/src/api.rs	-	

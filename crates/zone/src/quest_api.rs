@@ -365,6 +365,12 @@ impl Server {
             },
             max_mana: c.max_mana,
             max_end: c.max_end,
+            // a client's `Mob::size` is its race's size (`GetSize`), its textures are 0xFF (no armor texture drawn)
+            // and its body type is humanoid (differential run, DIFF_QUEST.md)
+            size: c.mob.size,
+            texture: 255,
+            helmtexture: 255,
+            bodytype: 1,
             items,
             tasks_active: c
                 .tasks

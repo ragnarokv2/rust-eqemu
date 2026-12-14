@@ -102,6 +102,12 @@ fn dist2(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     dx * dx + dy * dy + dz * dz
 }
 
+/// What the aura manager keeps and the window shows: `aura->GetCleanName()` (aura.cpp:992, 1007): '_' a space, letters
+/// and '`' stay, an apostrophe or a digit goes ("Champion's_Aura12" is "Champions Aura").
+pub(crate) fn aura_clean_name(npc_name: &[u8]) -> Vec<u8> {
+    crate::chat::clean_mob_name(npc_name)
+}
+
 impl Server {
     fn aura_pos(&self, id: u16) -> Option<[f32; 4]> {
         self.entity
@@ -359,7 +365,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        let name = n.name.clone();
+        let name = aura_clean_name(&n.name);
         if let Some(a) = n.aura.as_mut() {
             a.name = name.clone();
         }
@@ -367,7 +373,7 @@ impl Server {
         if !trap && self.entity.clients.contains_key(&owner) {
             let mut b = vec![0u8; 80];
             b[4..8].copy_from_slice(&1u32.to_le_bytes());
-            let clean = crate::npc::remove_numbers(&name);
+            let clean = &name;
             let l = clean.len().min(63);
             b[8..8 + l].copy_from_slice(&clean[..l]);
             b[72..76].copy_from_slice(&u32::from(id).to_le_bytes());

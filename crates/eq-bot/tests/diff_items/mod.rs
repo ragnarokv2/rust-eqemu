@@ -25,8 +25,8 @@ mod tradeskill;
 mod tsrate;
 
 pub const KINDS: &[&str] = &[
-    "itgen", "itbag", "itbank", "itcoin", "augment", "tskill", "tsrate", "tslow", "tsup", "doors",
-    "doorsc", "objs",
+    "itgen", "itbag", "itbank", "itcoin", "augment", "tskill", "tsauto", "tsrate", "tslow", "tsup",
+    "doors", "doorsc", "objs",
 ];
 
 pub fn is_kind(kind: &str) -> bool {
@@ -131,7 +131,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec
     // a banker next to the start point: every bank move and every bank coin move asks for one (SwapItem, OPMoveCoin)
     if matches!(
         kind,
-        "itbank" | "itcoin" | "tskill" | "tsrate" | "tslow" | "tsup"
+        "itbank" | "itcoin" | "tskill" | "tsauto" | "tsrate" | "tslow" | "tsup"
     ) {
         super::make_npc(conn, short, spec, "Banker", false).await;
         conn.query_drop(
@@ -152,7 +152,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, short: &str, spec
     }
     match kind {
         "doors" | "doorsc" => doors::prepare(kind, conn, short, spec).await,
-        "tskill" | "tsrate" | "tslow" | "tsup" | "objs" => {
+        "tskill" | "tsauto" | "tsrate" | "tslow" | "tsup" | "objs" => {
             tradeskill::prepare(kind, conn, short, spec).await
         }
         _ => {}
@@ -164,6 +164,7 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "itgen" | "itbag" | "itbank" | "itcoin" => items::seed(kind, p, name),
         "augment" => items::seed_augment(p, name),
         "tskill" => tradeskill::seed(p, name),
+        "tsauto" => tradeskill::seed_auto(p, name),
         "tsrate" | "tslow" | "tsup" => tsrate::seed(kind, p, name),
         "doors" | "doorsc" => doors::seed(p, name),
         "objs" => tradeskill::seed_objects(p, name),
@@ -361,6 +362,7 @@ pub async fn step(
         "itgen" | "itbag" | "itbank" | "itcoin" => items::step(kind, bot, cap, rust, db).await,
         "augment" => items::step_augment(bot, cap, rust, db).await,
         "tskill" => tradeskill::step(bot, cap, rust, db).await,
+        "tsauto" => tradeskill::step_auto(bot, cap, rust, db).await,
         "tsrate" | "tslow" | "tsup" => tsrate::step(kind, bot, cap, rust, db).await,
         "doors" | "doorsc" => doors::step(kind, bot, cap, rust, db).await,
         "objs" => tradeskill::step_objects(bot, cap, rust, db).await,

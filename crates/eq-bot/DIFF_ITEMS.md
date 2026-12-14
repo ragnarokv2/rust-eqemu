@@ -32,6 +32,7 @@ per scenario (`kind`); each runs the C++ stack, then the Rust stack, on the same
 | `itcoin` | `cpp_and_rust_agree_on_coin` | `OP_MoveCoin` between purse, cursor, bank, shared bank, destroy and the parcel slot; conversions between coin types (remainders), more than there is, negative amounts, bad coin types |
 | `augment` | `cpp_and_rust_agree_on_augments` | `OP_AugmentItem`: insert, insert into a full socket, swap, remove with no / the wrong / the right distiller, destroy, a wrong type stone, a solvent as an augment, bad sockets and slots, worn items |
 | `tskill` | `cpp_and_rust_agree_on_tradeskill_combines` | recipes of the scenario's own (ids 99990001 and up) in a Fletching Kit and in a world container (a forge next to the start): first time (learn message, `char_recipe_list`), again, no recipe, wrong container, must learn, skill needed, alchemy / tinkering / poison gates, a lore result, a quest recipe, three results, replace container; the forge's click, put, take, combine, close (what is left comes back) |
+| `tsauto` | `cpp_and_rust_agree_on_auto_combines` | `OP_RecipeAutoCombine` (the recipe window's combine: the components are taken from the inventory wherever they are): in the kit and in the forge, again, two results, must learn, skill needed, the alchemy gate, a missing component, a lore result, an unknown recipe, the wrong container |
 | `tsrate`, `tslow`, `tsup` | `cpp_and_rust_agree_on_tradeskill_rates` | `EQBOT_TSRATE=<n>` combines per stack (default off): the success rate at skill 300 against trivial 400 (51.5 %) and trivial 470 (the 5 % floor), and at skill 60 against trivial 140 with the skill-up rate; two-proportion z-test at p < 0.001 (the DIFF_COMBAT.md method), ingredients from stacks in the bank, the rows after the run compared |
 | `doors` | `cpp_and_rust_agree_on_doors` | eleven doors of the scenario's own next to the start: plain (open, close, the close timer), a door that does not exist, key locked (key in the bag, a no key ring door), lockpick locked (skill enough, not enough, the pick timer, key and lockpick), guild, inverted, the always open type, a short close timer, no timer, out of reach |
 | `doorsc` | `cpp_and_rust_agree_on_doors_with_the_key_on_the_cursor` | the same with `Doors:RequireKeyOnCursor` true (the classic rule) |
@@ -61,11 +62,12 @@ SAME and DIFF are counts of operations (the packets and the rows of both stacks 
 | itcoin | 20 | 19 | 1 (the parcel guard below) |
 | augment | 38 | 38 | 0 |
 | tskill | 77 | 77 | 0 |
+| tsauto | 15 | 15 | 0 |
 | doors | 27 | 27 | 0 |
 | doorsc | 27 | 27 | 0 |
 | objs | 12 | 10 | 2 (the two ground spawn guards below) |
 
-(the first window of each, `start`, is only the rows before the first operation). The nine scenarios take about 18 minutes
+(the first window of each, `start`, is only the rows before the first operation). The ten scenarios take about 20 minutes
 on the CI machine's arm64 stack (a minute and a half to two and a half minutes each: both stacks start from the scratch
 database). The statistical ones are off unless `EQBOT_TSRATE` is set.
 

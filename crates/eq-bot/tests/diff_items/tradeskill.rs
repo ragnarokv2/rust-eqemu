@@ -257,7 +257,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spe
         .await
         .unwrap()
         .expect("the start point");
-    if matches!(kind, "tskill" | "tsrate" | "tslow" | "tsup") {
+    if matches!(kind, "tskill" | "tsauto" | "tsrate" | "tslow" | "tsup") {
         // the statistical kinds know only their own recipes (the others would match the same components)
         let want = match kind {
             "tsrate" => 99990020,
@@ -266,7 +266,7 @@ pub async fn prepare(kind: &str, conn: &mut mysql_async::Conn, _short: &str, spe
             _ => 0,
         };
         for r in R.iter().filter(|r| {
-            if kind == "tskill" {
+            if matches!(kind, "tskill" | "tsauto") {
                 r.id < 99990020
             } else {
                 r.id == want
@@ -391,6 +391,97 @@ pub fn seed(p: &str, name: &str) -> Vec<String> {
         ));
     }
     v
+}
+
+/// `tsauto`: the components in general slots, no E (so a recipe with it is missing a component), the lore item held.
+pub fn seed_auto(p: &str, name: &str) -> Vec<String> {
+    let mut v = vec![
+        format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ),
+        give(p, name, 24, A, 30),
+        give(p, name, 25, B, 30),
+        give(p, name, 26, C, 30),
+        give(p, name, 27, D, 30),
+        give(p, name, 29, LORE, 1),
+    ];
+    for s in [56, 57, 59, 60] {
+        v.push(format!(
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {s}, 100 FROM {p}character_data WHERE name = '{name}'"
+        ));
+    }
+    v
+}
+
+/// OP_RecipeAutoCombine (RoF2 `RecipeAutoCombine_Struct`, 40 bytes): the container (an object type and an item id) and
+/// the recipe.
+fn auto_bytes(object_type: u32, some_id: u32, recipe: u32) -> Vec<u8> {
+    let mut b = object_type.to_le_bytes().to_vec();
+    b.extend(some_id.to_le_bytes());
+    b.extend(slot_bytes(-1));
+    b.extend(slot_bytes(-1));
+    b.extend(recipe.to_le_bytes());
+    b.extend(0u32.to_le_bytes());
+    b
+}
+
+/// The auto combine of the recipe window: the components come out of the inventory wherever they are, nothing goes
+/// into a container.
+pub async fn step_auto(
+    bot: &mut Bot,
+    cap: &Capture,
+    rust: bool,
+    db: &(mysql_async::Pool, String),
+) -> Result<(), String> {
+    let auto = |label: &str, object_type, some_id, recipe| Op {
+        label: label.into(),
+        act: Act::Raw(
+            eq_rof2::ops::OP_RecipeAutoCombine,
+            auto_bytes(object_type, some_id, recipe),
+        ),
+        wait: 900,
+        expect: "OP_RecipeAutoCombine",
+    };
+    let s = vec![
+        auto("recipe made in the kit", 18, KIT, 99990002),
+        destroy("the result off the cursor"),
+        auto("the same again (learnt now)", 18, KIT, 99990002),
+        destroy("the result off the cursor again"),
+        auto("the recipe of the forge", FORGE, 0, 99990001),
+        destroy("the forge's result off the cursor"),
+        auto("a recipe that makes two", 18, KIT, 99990003),
+        destroy("the two off the cursor"),
+        auto("a recipe that must be learnt", 18, KIT, 99990004),
+        auto("a recipe that needs skill 300", 18, KIT, 99990005),
+        // (the gate answers with an empty OP_TradeSkillCombine, not an OP_RecipeAutoCombine)
+        auto(
+            "alchemy, a recipe only a shaman may make",
+            18,
+            KIT,
+            99990009,
+        )
+        .expecting("OP_TradeSkillCombine"),
+        auto(
+            "a recipe with a component the character lacks",
+            18,
+            KIT,
+            99990006,
+        ),
+        auto(
+            "a recipe that makes a lore item the character holds",
+            18,
+            KIT,
+            99990007,
+        ),
+        auto("a recipe that does not exist", 18, KIT, 12345),
+        auto(
+            "the right recipe, the wrong container",
+            12,
+            MORTAR,
+            99990002,
+        ),
+    ];
+    run_script("tsauto", bot, cap, rust, db, s, NoCustom).await
 }
 
 pub fn seed_objects(p: &str, name: &str) -> Vec<String> {

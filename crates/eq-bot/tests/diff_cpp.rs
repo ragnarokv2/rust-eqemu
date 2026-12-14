@@ -1238,6 +1238,11 @@ fn cpp_and_rust_agree_on_tradeskill_rates() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_auto_combines() {
+    agree("tsauto");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_doors() {
     agree("doors");
 }

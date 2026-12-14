@@ -273,7 +273,11 @@ impl Ctx {
         let mut c = self.db.0.get_conn().await.expect("db");
         let rows: Vec<mysql_async::Row> = c.query(sql).await.unwrap_or_default();
         rows.iter()
-            .map(|r| (0..r.len()).map(|i| r[i].as_sql(true)).collect())
+            .map(|r| {
+                (0..r.len())
+                    .map(|i| r[i].as_sql(true).trim_matches('\'').to_string())
+                    .collect()
+            })
             .collect()
     }
 
@@ -506,6 +510,10 @@ async fn stack_run(
                     format!(
                         "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT cd.id, sc.skill_id, sc.cap FROM {p}character_data cd \
                          JOIN {p}skill_caps sc ON sc.class_id = cd.class AND sc.level = cd.level WHERE cd.name = '{name}'"
+                    ),
+                    format!(
+                        "UPDATE {p}character_data SET gm = {} WHERE name = '{name}'",
+                        u32::from(sc.status > 0)
                     ),
                     format!(
                         "UPDATE {p}account SET status = {} WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{name}')",

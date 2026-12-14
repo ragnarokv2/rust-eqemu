@@ -703,7 +703,16 @@ impl Server {
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
+        // EntityList::AESpell (effects.cpp:1130-1204) asks `IsAttackAllowed(current_mob)`, which is true for the caster
+        // itself ("you can attack yourself", aggro.cpp:737): a player's detrimental area spell centered on a target
+        // hits the caster too when it stands inside the area, and a beneficial one never takes it in the loop (it is
+        // `caster_first` when the area is centered on it)
+        let area = matches!(action, CastAction::AeCaster | CastAction::AeTarget);
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
+            if area && m == caster {
+                return detrimental && can_combat && !caster_first;
+            }
             (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
                 || self.spell_affects(caster, m, detrimental)
         });
@@ -1048,6 +1057,28 @@ mod tests {
         assert!(s.spell_target_list(me, mid, &sp).is_empty());
     }
 
+    /// `EntityList::AESpell` treats the caster as attackable by itself (`IsAttackAllowed`: "you can attack yourself"):
+    /// a player's detrimental targeted area spell hits the caster when it stands inside the area; a beneficial one
+    /// centered on another does not (found by the `spfx` scenario: Sunbeam blinded its own caster upstream).
+    #[test]
+    fn a_detrimental_target_area_spell_hits_its_own_caster() {
+        let mut s = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let target = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::AE_TARGET, true);
+        sp.formula.detrimental = true;
+        assert_eq!(s.spell_target_list(me, target, &sp), vec![target, me]);
+        // not in a no combat zone, where nothing may attack anything
+        s.zone.as_mut().unwrap().can_combat = false;
+        assert!(!s.spell_target_list(me, target, &sp).contains(&me));
+        // a beneficial one centered on another leaves the caster out of the loop
+        s.zone.as_mut().unwrap().can_combat = true;
+        let mut heal = spell(st::AE_TARGET, false);
+        heal.formula.detrimental = false;
+        assert!(!s.spell_target_list(me, target, &heal).contains(&me));
+    }
+
     /// A ring spell lands around the ground location of the caster's `OP_CastSpell`, not its target; the
     /// caster is not hit.
     #[test]
@@ -1176,6 +1207,25 @@ mod tests {
         s.mob_mut(orc).unwrap().bodytype = 9;
         assert_eq!(s.spell_aim(me, orc, &spell(st::GIANT, true)), Some(orc));
         assert_eq!(s.spell_aim(me, orc, &spell(st::TARGET, true)), Some(orc));
+    }
+
+    /// `SpellFinished` called directly (a GM's #castspell, a script) goes through DetermineSpellTargets too, which tells
+    /// the caster why an undead spell will not take a humanoid (CANNOT_AFFECT_NPC); found by the `spfx` scenario.
+    #[tokio::test(flavor = "current_thread")]
+    async fn spell_finished_tells_the_caster_the_body_is_wrong() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        s.mob_mut(orc).unwrap().bodytype = 1;
+        let undead = std::sync::Arc::new(spell(st::UNDEAD, true));
+        s.spell_finished(me, orc, &undead).await;
+        let told: Vec<u32> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [251]);
     }
 
     fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {

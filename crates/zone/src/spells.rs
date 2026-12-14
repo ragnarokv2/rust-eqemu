@@ -588,6 +588,12 @@ impl Server {
             mob.spellbonuses.more.effective_casting_level = 0;
         }
         let Some(center) = self.spell_aim(caster, target, entry) else {
+            // DetermineSpellTargets tells the caster why (spells.cpp:1936-1950: SPELL_NEED_TAR, CANNOT_AFFECT_NPC)
+            if let Some(m) = self.body_target_refusal(caster, target, entry)
+                && let Some(c) = self.entity.clients.get_mut(&caster)
+            {
+                c.message_string(crate::inventory::chat_color::RED, m);
+            }
             return;
         };
         if entry.formula.detrimental && caster != target {

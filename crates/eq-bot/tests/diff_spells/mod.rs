@@ -102,9 +102,21 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
         let all: Vec<mysql_async::Row> = c.query(q).await.unwrap();
         let n = |r: &mysql_async::Row, i: usize| r.get::<i64, _>(i).unwrap_or(0) as u32;
         let t = |r: &mysql_async::Row, i: usize| r.get::<String, _>(i).unwrap_or_default();
+        // EQBOT_SPELL_IDS=35,143: only these spells (of the ones the batches pick), for working on a difference
+        let only: Vec<u32> = std::env::var("EQBOT_SPELL_IDS")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        let (skip, take) = if only.is_empty() {
+            (batch * batch_size(), batch_size())
+        } else {
+            (0, usize::MAX)
+        };
         all.iter()
-            .skip(batch * batch_size())
-            .take(batch_size())
+            .filter(|r| only.is_empty() || only.contains(&n(r, 1)))
+            .skip(skip)
+            .take(take)
             .map(|r| Row {
                 why: format!("effect {}", n(r, 0)),
                 spell: n(r, 1),
@@ -235,6 +247,23 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
     }
 }
 
+/// `zone_rx`, less the damage lines of a damage over time tic (YOUR_HIT_DOT 9072, OTHER_HIT_DOT 13327): the buff timer
+/// of a mob runs on its own clock (6 s from the mob's making), so whether the first tic falls in a 2.5 s window is a
+/// roll of the phase.
+fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
+    zone_rx(t, npc)
+        .into_iter()
+        .filter(|e| {
+            !(e.op == "OP_FormattedMessage"
+                && e.body.len() >= 8
+                && matches!(
+                    u32::from_le_bytes(e.body[4..8].try_into().unwrap()),
+                    9072 | 13327
+                ))
+        })
+        .collect()
+}
+
 async fn settle() {
     tokio::time::sleep(Duration::from_millis(350)).await;
 }
@@ -298,9 +327,9 @@ pub async fn step(
         tokio::time::sleep(Duration::from_millis(800)).await;
         let end = cap.lock().unwrap().len();
         let (c, cb) = (cap.lock().unwrap(), cap_b.lock().unwrap());
-        let cast = zone_rx(&diff::trace(&c[start..mid]), npc);
-        let stats = zone_rx(&diff::trace(&c[mid..end]), npc);
-        let member = zone_rx(&diff::trace(&cb[start_b..mid_b]), npc);
+        let cast = rx(&diff::trace(&c[start..mid]), npc);
+        let stats = rx(&diff::trace(&c[mid..end]), npc);
+        let member = rx(&diff::trace(&cb[start_b..mid_b]), npc);
         drop((c, cb));
         windows.push(Window {
             cast,
@@ -397,6 +426,21 @@ fn detail(
                     .map(|x| format!("{x:02x}"))
                     .collect();
                 eprintln!("SPDETAIL {kind} {} {which} {side} {} {hex}", r.spell, e.op);
+                // a popup (the stats window) as text, one line per tag
+                if e.op == "OP_OnLevelMessage" {
+                    let text: String = e
+                        .body
+                        .iter()
+                        .map(|&b| {
+                            if (32..127).contains(&b) {
+                                b as char
+                            } else {
+                                ' '
+                            }
+                        })
+                        .collect();
+                    eprintln!("SPTEXT {kind} {} {side} {text}", r.spell);
+                }
             }
         }
     }

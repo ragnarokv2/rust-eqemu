@@ -321,11 +321,14 @@ impl Server {
     /// ZoneDatabase::RefreshGroupFromDB: the client is sent its group again as the database has it
     /// (the leader and the leader's abilities, the other members), then the roles, the marks and
     /// the role targets. Upstream copies a sixth name past the five the packet holds; here the list
-    /// stops at five.
-    async fn refresh_group_from_db(&mut self, id: u16, gid: u32) {
+    /// stops at five. The zone's own writes to the group tables are queued, so a group it holds is read from
+    /// memory (`refresh_group_from_memory`: upstream's writes are synchronous, its read sees them at once).
+    pub(crate) async fn refresh_group_from_db(&mut self, id: u16, gid: u32) {
         use eq_rof2::structs::emu::{GroupLeadershipAA_Struct, GroupUpdate2_Struct};
 
-        use crate::group_roles::Role;
+        if self.refresh_group_from_memory(id, gid) {
+            return;
+        }
         let Some(name) = self.entity.clients.get(&id).map(|c| c.name.clone()) else {
             return;
         };
@@ -351,10 +354,50 @@ impl Server {
             ))
             .await;
         let me = eq_db_repos::latin1_decode(&name);
-        let others = rows
+        let others: Vec<String> = rows
             .iter()
             .filter_map(|r| crate::db::cell(r, 0))
-            .filter(|n| *n != me);
+            .filter(|n| *n != me)
+            .collect();
+        self.send_group_refresh(id, gid, gu, &others);
+    }
+
+    /// The refresh for a group this zone holds. False when it does not hold it.
+    pub(crate) fn refresh_group_from_memory(&mut self, id: u16, gid: u32) -> bool {
+        use eq_rof2::structs::emu::{GroupLeadershipAA_Struct, GroupUpdate2_Struct};
+        let Some(name) = self.entity.clients.get(&id).map(|c| c.name.clone()) else {
+            return false;
+        };
+        let Some(g) = self.groups.get_group(gid) else {
+            return false;
+        };
+        let mut gu: GroupUpdate2_Struct = crate::pod::zeroed();
+        gu.action = crate::groups::GROUP_ACT_UPDATE;
+        crate::pod::strcpy(&mut gu.yourname, &name);
+        crate::pod::strcpy(&mut gu.leadersname, g.leader_name.as_bytes());
+        gu.leader_aas = GroupLeadershipAA_Struct {
+            ranks: g.leader_aas,
+        };
+        gu.NPCMarkerID = self.group_roles(gid).map_or(0, |r| u32::from(r.marker_id));
+        let me = eq_db_repos::latin1_decode(&name);
+        let others: Vec<String> = g
+            .members
+            .iter()
+            .map(|m| m.name.clone())
+            .filter(|n| *n != me)
+            .collect();
+        self.send_group_refresh(id, gid, gu, &others);
+        true
+    }
+
+    fn send_group_refresh(
+        &mut self,
+        id: u16,
+        gid: u32,
+        mut gu: eq_rof2::structs::emu::GroupUpdate2_Struct,
+        others: &[String],
+    ) {
+        use crate::group_roles::Role;
         for (slot, member) in gu.membername.iter_mut().zip(others) {
             crate::pod::strcpy(slot, member.as_bytes());
         }
@@ -641,8 +684,9 @@ mod tests {
             run(&mut s, a, "#refreshgroup").await,
             [format!("Group has been refreshed for Other ({b}).")]
         );
-        // GroupUpdate2_Struct: action 7 (update), the member's own name, and with no group_leaders
-        // row to read the leader is UNKNOWN; then the main tank role
+        // GroupUpdate2_Struct: action 7 (update), the member's own name and, the group being held in memory (the
+        // zone's group writes are queued, so the database may not have them yet), the leader it has there; then the
+        // main tank role
         let c = &s.entity.clients[&b];
         let update = c
             .outbox
@@ -653,7 +697,7 @@ mod tests {
         assert_eq!(update.len(), 772);
         assert_eq!(update[..4], 7u32.to_le_bytes());
         assert_eq!(&update[4..10], b"Other\0");
-        assert_eq!(&update[388..396], b"UNKNOWN\0");
+        assert_eq!(&update[388..394], b"Other\0");
         assert_eq!(count(&s, b, OP_GroupRoles), 1);
         assert_eq!(said(&mut s, b), ["Your group has been refreshed by Admin."]);
     }

@@ -1344,13 +1344,16 @@ impl Server {
         self.add_request_timer(client_id, &task, now).await;
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
             self.tasks
-                .send_single_active_task_to_client(c, &task_snapshot, false);
+                // (task_client_state.cpp:2212: bring_up_task_journal is true)
+                .send_single_active_task_to_client(c, &task_snapshot, true);
         }
         self.start_task_request_cooldown(client_id);
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
-            c.message(
+            // MessageString(DefaultText, YOU_ASSIGNED_TASK, title) (task_client_state.cpp:2214)
+            c.message_string_args(
                 crate::worldserver::chat::DEFAULT_TEXT,
-                &format!("You have been assigned the task '{}'.", task.title),
+                crate::tasks::YOU_ASSIGNED_TASK as u32,
+                &[task.title.as_bytes()],
             );
         }
 
@@ -1522,12 +1525,9 @@ impl Server {
                     );
                 }
             }
-            let pkt = self
-                .tasks
-                .build_task_activity_long(&task, task_id, activity_id, slot, done);
-            c.queue(OP_TaskActivity, pkt);
-
             if is_act_complete {
+                // IncrementDoneCount (task_client_state.cpp:907-911): "Task Stage Completed", then the whole task
+                // again (OP_TaskDescription and every activity, the unlocked ones included)
                 let complete_pkt = self.tasks.build_task_activity_complete(
                     slot,
                     type_,
@@ -1537,14 +1537,17 @@ impl Server {
                     true,
                 );
                 c.queue(OP_TaskActivityComplete, complete_pkt);
-            }
-
-            for (idx, done_cnt) in newly_active {
-                let pkt = self
-                    .tasks
-                    .build_task_activity_long(&task, task_id, idx, slot, done_cnt);
+                if let Some(ti) = c.tasks.get_task(task_id).cloned() {
+                    self.tasks.send_single_active_task_to_client(c, &ti, false);
+                }
+            } else {
+                // task_client_state.cpp:968: an updated packet for this one activity
+                let pkt =
+                    self.tasks
+                        .build_task_activity_long(&task, task_id, activity_id, slot, done);
                 c.queue(OP_TaskActivity, pkt);
             }
+            let _ = &newly_active;
         }
 
         // EVENT_TASK_UPDATE (ClientTaskState::IncrementDoneCount): the activity's new done count, its id, the task
@@ -2873,6 +2876,64 @@ mod accept_tests {
         s.rules.set("TaskSystem:MaxUpdateMessages", "2");
         s.update_task_activity(id, TASK, 0, 3).await;
         assert_eq!(msgs(&mut s), 2);
+    }
+
+    /// ClientTaskState::AcceptNewTask (task_client_state.cpp:2212-2214): the task window opens (open_window 1 in
+    /// OP_TaskDescription) and "You have been assigned the task" is the string YOU_ASSIGNED_TASK with the title
+    /// (OP_FormattedMessage, not a plain text line). IncrementDoneCount (907-911): a finished activity is
+    /// followed by the whole task again (description and every activity), a partial one by the one activity.
+    /// Found by the differential harness (DIFF_SOCIAL.md); before, the window stayed shut, the line was a plain
+    /// message and a finished activity sent its activity packets only.
+    #[tokio::test]
+    async fn an_accepted_task_opens_the_window_and_a_done_activity_resends_the_task() {
+        let task = quest(|t| {
+            for goal in [2, 1] {
+                t.activities.push(crate::tasks::ActivityInformation {
+                    goal_count: goal,
+                    ..Default::default()
+                });
+            }
+            t.activities[1].step = 1;
+            t.activity_count = 2;
+        });
+        let (mut s, id) = setup(task);
+        s.accept_task(id, TASK, NPC, false).await;
+        let take =
+            |s: &mut Server| std::mem::take(&mut s.entity.clients.get_mut(&id).unwrap().outbox);
+        let sent = take(&mut s);
+        let desc: Vec<_> = sent
+            .iter()
+            .filter(|(o, _)| *o == OP_TaskDescription)
+            .collect();
+        assert_eq!(desc.len(), 1);
+        assert_eq!(desc[0].1[8], 1, "open_window");
+        assert_eq!(
+            sent.iter()
+                .filter(|(o, _)| *o == OP_FormattedMessage)
+                .count(),
+            1
+        );
+        assert!(!sent.iter().any(|(o, _)| *o == OP_SpecialMesg));
+        // one of two: only that activity again
+        s.update_task_activity(id, TASK, 0, 1).await;
+        let sent = take(&mut s);
+        assert_eq!(
+            sent.iter().filter(|(o, _)| *o == OP_TaskActivity).count(),
+            1
+        );
+        assert!(!sent.iter().any(|(o, _)| *o == OP_TaskDescription));
+        // two of two: the activity is complete and the task comes again, with the window left as it is
+        s.update_task_activity(id, TASK, 0, 1).await;
+        let sent = take(&mut s);
+        let ops: Vec<_> = sent.iter().map(|(o, _)| *o).collect();
+        let complete = ops
+            .iter()
+            .position(|o| *o == OP_TaskActivityComplete)
+            .unwrap();
+        let desc = ops.iter().position(|o| *o == OP_TaskDescription).unwrap();
+        assert!(complete < desc);
+        assert_eq!(sent[desc].1[8], 0, "open_window");
+        assert_eq!(ops.iter().filter(|o| **o == OP_TaskActivity).count(), 2);
     }
 
     /// `TaskSystem:UpdateOneElementPerTask`: one update per task, not one per matching element.

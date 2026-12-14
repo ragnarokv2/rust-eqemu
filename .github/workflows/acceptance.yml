@@ -187,7 +187,10 @@ jobs:
         # filters after `--` (a test runs when its name has any of the plain filters and none of the --skip ones)
         include:
           - name: scenarios
-            args: "--skip activated_aas"
+            args: "--skip activated_aas --skip diff_social::"
+          # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md): about 45 minutes, apart so the scenarios shard keeps its margin
+          - name: social
+            args: "diff_social::"
           - name: aas-1
             args: "activated_aas_of_a_bard activated_aas_of_a_beastlord activated_aas_of_a_berserker"
           - name: aas-2

@@ -2,7 +2,7 @@
 unit	state	rust	eq-bot	note
 OP_0x0193	present	crates/zone/src/ops_ad.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_AAAction	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs tests/diff_cpp.rs	connected; RoF2 0x424e; upstream's handler tests app->size!=sizeof(AA_Action)
-OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x0a23; upstream's handler tests app->size!=sizeof(AcceptNewTask_Struct)
+OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_social/tasks.rs	connected; RoF2 0x0a23; upstream's handler tests app->size!=sizeof(AcceptNewTask_Struct)
 OP_AdventureInfoRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3cb0; upstream's handler tests app->size<sizeof(EntityId_Struct)
 OP_AdventureLeaderboardRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7093; upstream's handler tests app->size<sizeof(AdventureLeaderboardRequest_Struct)
 OP_AdventureMerchantPurchase	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5b72; upstream's handler tests app->size!=sizeof(Adventure_Purchase_Struct)
@@ -40,7 +40,7 @@ OP_Buff	present	crates/zone/src/client_packet.rs	src/soak.rs	connected; RoF2 0x6
 OP_BuffRemoveRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x64f2; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_BuffRemoveRequest,app,BuffRemoveRequest_Struct)
 OP_Bug	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x73f4; upstream's handler tests app->size!=sizeof(BugReport_Struct)
 OP_Camp	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x28ec; upstream's handler reads nothing
-OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x39f0; upstream's handler tests app->size!=sizeof(CancelTask_Struct)
+OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/diff_social/tasks.rs tests/full_flow.rs	connected; RoF2 0x39f0; upstream's handler tests app->size!=sizeof(CancelTask_Struct)
 OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x354c; upstream's handler tests app->size!=sizeof(CancelTrade_Struct)
 OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
 OP_ChangePetName	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5dab; upstream's handler tests app->size!=sizeof(ChangePetName_Struct)
@@ -124,31 +124,31 @@ OP_GetGuildMOTD	present	crates/zone/src/client_packet.rs	tests/scenarios/uncover
 OP_GetGuildsList	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected connecting; no RoF2 number; upstream's handler reads nothing
 OP_GroundSpawn	present	crates/zone/src/client_packet.rs	src/model.rs tests/scenarios/gm_events_item_script.rs	connected; RoF2 0x6fca
 OP_GroupAcknowledge	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x7323; upstream's handler reads nothing
-OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupCancel_Struct)
+OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs	tests/diff_social/groups.rs tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupCancel_Struct)
 OP_GroupDelete	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0f6c; upstream's handler reads nothing
-OP_GroupDisband	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x4c10; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupGeneric_Struct)
+OP_GroupDisband	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_social/groups.rs	connected; RoF2 0x4c10; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupGeneric_Struct)
 OP_GroupFollow	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected; RoF2 0x1649; decoded by the RoF2 patch
 OP_GroupFollow2	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2060; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupGeneric_Struct)
 OP_GroupInvite	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected; RoF2 0x6110; decoded by the RoF2 patch
 OP_GroupInvite2	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x32c2; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupInvite_Struct)
-OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4229; upstream's handler tests VERIFY_PACKET_LENGTH(OP_GroupMakeLeader,app,GroupMakeLeader_Struct)
+OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs	tests/diff_social/groups.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4229; upstream's handler tests VERIFY_PACKET_LENGTH(OP_GroupMakeLeader,app,GroupMakeLeader_Struct)
 OP_GroupMentor	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3342; upstream's handler tests app->size!=sizeof(GroupMentor_Struct)
 OP_GroupRoles	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x70e2; upstream's handler tests app->size!=sizeof(GroupRole_Struct)
 OP_GroupUpdate	present	crates/zone/src/client_packet.rs	src/soak.rs	connected; RoF2 0x3abb; upstream's handler tests app->size!=sizeof(GroupUpdate_Struct)
 OP_GuildBank	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; RoF2 0x5134; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(uint32)
 OP_GuildCreate	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x76d9
 OP_GuildDelete	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3708; upstream's handler reads nothing
-OP_GuildDemote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2d4e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildDemoteStruct)
-OP_GuildInvite	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7099; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
-OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7053; upstream's handler tests app->size!=sizeof(GuildInviteAccept_Struct)
-OP_GuildLeader	present	crates/zone/src/ops_ad.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7e09; upstream's handler tests app->size!=sizeof(GuildMakeLeader_Struct)
+OP_GuildDemote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2d4e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildDemoteStruct)
+OP_GuildInvite	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs	connected; RoF2 0x7099; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
+OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs	connected; RoF2 0x7053; upstream's handler tests app->size!=sizeof(GuildInviteAccept_Struct)
+OP_GuildLeader	present	crates/zone/src/ops_ad.rs	tests/coverage.rs tests/diff_social/guilds.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7e09; upstream's handler tests app->size!=sizeof(GuildMakeLeader_Struct)
 OP_GuildManageBanker	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3f35; upstream's handler tests app->size!=sizeof(GuildManageBanker_Struct)
 OP_GuildModifyBenefits	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x34cd; upstream's handler tests app->size!=sizeof(GuildTributeModifyBenefits_Struct)
 OP_GuildOptInOut	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0727; upstream's handler tests app->size!=sizeof(GuildTributeOptInOutReq_Struct)
 OP_GuildPeace	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x67e3
-OP_GuildPromote	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x6a98; upstream's handler tests app->size!=sizeof(GuildPromoteStruct)
+OP_GuildPromote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs	connected; RoF2 0x6a98; upstream's handler tests app->size!=sizeof(GuildPromoteStruct)
 OP_GuildPublicNote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5053; upstream's handler tests app->size!=sizeof(GuildUpdate_PublicNote)
-OP_GuildRemove	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
+OP_GuildRemove	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
 OP_GuildSaveActiveTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5f3f; upstream's handler tests app->size!=sizeof(GuildTributeSaveActive_Struct)
 OP_GuildSelectTribute	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x649f; upstream's handler tests app->size!=sizeof(GuildTributeSelectReq_Struct)
 OP_GuildStatus	present	crates/zone/src/ops_ad.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7326; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildStatus_Struct)
@@ -234,7 +234,7 @@ OP_PurchaseLeadershipAA	present	crates/zone/src/client_packet.rs	src/bot.rs	conn
 OP_QueryUCSServerStatus	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x398f; upstream's handler reads nothing
 OP_RaidClearNPCMarks	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x20d3; upstream's handler tests app->size!=0
 OP_RaidDelegateAbility	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x2b33; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
-OP_RaidInvite	present	crates/zone/src/client_packet.rs	src/bot.rs tests/scenarios/bot_raid.rs	connected; RoF2 0x55ac; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(RaidGeneral_Struct)
+OP_RaidInvite	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_social/raids.rs tests/scenarios/bot_raid.rs	connected; RoF2 0x55ac; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(RaidGeneral_Struct)
 OP_RandomReq	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x7b10; upstream's handler tests app->size!=sizeof(RandomReq_Struct)
 OP_ReadBook	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_book.rs tests/scenarios/gm_events_read_item.rs tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x72df; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(BookRequest_Struct)
 OP_RecipeAutoCombine	present	crates/zone/src/client_packet.rs	tests/diff_items/tradeskill.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x40d7; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(RecipeAutoCombine_Struct)
@@ -272,12 +272,12 @@ OP_SetServerFilter	present	crates/zone/src/client_packet.rs	tests/scenarios/zone
 OP_SetStartCity	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs	connected; RoF2 0x6326; upstream's handler tests app->size<1
 OP_SetTitle	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6527; upstream's handler tests app->size!=sizeof(SetTitle_Struct)
 OP_SharedTaskAcceptNew	present	crates/zone/src/client_packet.rs	src/bot.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6646
-OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x36e8; upstream's handler tests app->size!=sizeof(SharedTaskAddPlayer_Struct)
-OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x7582; upstream's handler tests app->size!=sizeof(SharedTaskInviteResponse_Struct)
-OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x37f2; upstream's handler tests app->size!=sizeof(SharedTaskMakeLeader_Struct)
-OP_SharedTaskPlayerList	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5727; upstream's handler reads nothing
-OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x322e; upstream's handler reads nothing
-OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4865; upstream's handler tests app->size!=sizeof(SharedTaskRemovePlayer_Struct)
+OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/full_flow.rs	connected; RoF2 0x36e8; upstream's handler tests app->size!=sizeof(SharedTaskAddPlayer_Struct)
+OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/full_flow.rs	connected; RoF2 0x7582; upstream's handler tests app->size!=sizeof(SharedTaskInviteResponse_Struct)
+OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x37f2; upstream's handler tests app->size!=sizeof(SharedTaskMakeLeader_Struct)
+OP_SharedTaskPlayerList	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5727; upstream's handler reads nothing
+OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/full_flow.rs	connected; RoF2 0x322e; upstream's handler reads nothing
+OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs	tests/diff_social/tasks.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4865; upstream's handler tests app->size!=sizeof(SharedTaskRemovePlayer_Struct)
 OP_Shielding	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x52e5; upstream's handler tests app->size!=sizeof(Shielding_Struct)
 OP_ShopEnd	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x30a8; upstream's handler reads nothing
 OP_ShopPlayerBuy	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/diff_cpp.rs tests/scenarios/quest_events_more_g7b.rs	connected; RoF2 0x0ddd; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Merchant_Sell_Struct)
@@ -293,7 +293,7 @@ OP_SwapSpell	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcod
 OP_TGB	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected connecting; RoF2 0x0876
 OP_TargetCommand	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x58e2; upstream's handler tests app->size!=sizeof(ClientTarget_Struct)
 OP_TargetMouse	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x075d; upstream's handler tests app->size!=sizeof(ClientTarget_Struct)
-OP_TaskHistoryRequest	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5f1c; upstream's handler tests app->size!=sizeof(TaskHistoryRequest_Struct)
+OP_TaskHistoryRequest	present	crates/zone/src/ops_w3.rs	tests/diff_social/tasks.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5f1c; upstream's handler tests app->size!=sizeof(TaskHistoryRequest_Struct)
 OP_TaskTimers	present	crates/zone/src/ops_w3.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2b0f; upstream's handler reads nothing
 OP_Taunt	present	crates/zone/src/client_packet.rs	tests/diff_melee/mod.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2703; upstream's handler tests app->size!=sizeof(ClientTarget_Struct)
 OP_TestBuff	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_say_buff.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7cb8; upstream's handler reads nothing

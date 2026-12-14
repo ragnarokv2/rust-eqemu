@@ -203,7 +203,7 @@ Client:ApplySpellGroup	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs
 Client:ApplySpellRaid	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/bot_lua_spells.rs	method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
 Client:AreaTaunt	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
-Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_client_tasks.rs tests/scenarios/gm_events_points.rs tests/soak.rs	method, 3 overloads
+Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_social/tasks.rs tests/full_flow.rs tests/g7c/lua_client_tasks.rs tests/scenarios/gm_events_points.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:BreakInvis	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -4629,7 +4629,7 @@ eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lu
 eq.summon_all_player_corpses	present	crates/eq-quest-lua	tests/scenarios/lua_names_f.rs	function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua	tests/ops_eq/corpses.rs	function
 eq.target_global	present	crates/eq-quest-lua	tests/scenarios/lua_names_c.rs	function
-eq.task_selector	present	crates/eq-quest-lua	tests/g7c/lua_client_shared_task.rs tests/ops_eq/task_selector.rs	function, 2 overloads
+eq.task_selector	present	crates/eq-quest-lua	tests/diff_social/tasks.rs tests/g7c/lua_client_shared_task.rs tests/ops_eq/task_selector.rs	function, 2 overloads
 eq.task_set_selector	present	crates/eq-quest-lua	tests/ops_eq/task_selector.rs	function, 2 overloads
 eq.task_time_left	present	crates/eq-quest-lua	tests/ops_eq/tasks_more.rs	function
 eq.time_to_seconds	present	crates/eq-quest-lua	tests/ops_eq/names.rs	function

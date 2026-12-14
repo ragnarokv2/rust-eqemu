@@ -34,6 +34,7 @@ mod diff_death;
 mod diff_items;
 mod diff_melee;
 mod diff_quest;
+mod diff_social;
 mod diff_spells;
 mod diff_world;
 
@@ -1944,6 +1945,11 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
+    tables.extend(
+        diff_social::extra_tables(kind)
+            .iter()
+            .map(|t| t.to_string()),
+    );
     if kind == "world" {
         // diff_world: the skill tables, the timers and the zone state a zone saves when it shuts down
         for t in [
@@ -3087,6 +3093,7 @@ fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_death::write_quests(kind, dir, short);
     diff_quest::write_quests(kind, dir, short);
     if kind != "quest" {
+        diff_social::write_quests(kind, dir, short);
         return;
     }
     let q = dir.join("quests").join(short);

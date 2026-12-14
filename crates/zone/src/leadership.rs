@@ -771,7 +771,7 @@ impl Server {
     }
 
     /// `Raid::SendGroupLeadershipAA`: the member's group ranks (when it has a group) and the raid's.
-    fn raid_send_leadership_aa(&mut self, rid: u32, id: u16) {
+    pub(crate) fn raid_send_leadership_aa(&mut self, rid: u32, id: u16) {
         let name = self.name_of(id);
         let Some(r) = self.raids.raids.get(&rid) else {
             return;

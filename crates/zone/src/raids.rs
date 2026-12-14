@@ -821,6 +821,10 @@ impl Server {
             .await;
         // Raid::RemoveMember: a bot follows its owner again
         self.bot_left_raid(name);
+        // Client::LeaveRaidXTargets (raids.cpp:280)
+        if let Some(mid) = mid {
+            self.remove_auto_xtargets(mid);
+        }
         if let Some(n) = new_group_leader {
             self.raid_db_set_flags(rid, &n).await;
             self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
@@ -1165,6 +1169,11 @@ impl Server {
                 let Some(rid) = my_raid else { return };
                 if self.raids.raids[&rid].leader.eq_ignore_ascii_case(&me) {
                     self.raid_set_leader(rid, &leader_name).await;
+                    // client_packet.cpp:13126-13128: UpdateRaidAAs, then SendAllRaidLeadershipAA: every member
+                    // in the zone is sent its ranks again, whether they changed or not
+                    for i in self.raid_local_ids(rid) {
+                        self.raid_send_leadership_aa(rid, i);
+                    }
                 }
             }
             CMD_SET_MOTD => {
@@ -1714,7 +1723,7 @@ impl Server {
                 for i in to {
                     if let Some(c) = self.cl(i) {
                         if op == OP_RAID_GROUP_ADD {
-                            crate::groups::send_group_join_packet(c, &member);
+                            crate::groups::send_group_join_packet(c, &member, [0; 16]);
                         } else {
                             crate::groups::send_group_leave_packet(c, &member);
                         }

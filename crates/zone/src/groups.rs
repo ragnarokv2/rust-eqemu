@@ -381,9 +381,15 @@ pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Grou
     client.queue(OP_GroupUpdate, to_vec(&gu));
 }
 
-pub fn send_group_join_packet(client: &mut crate::client::Client, member_name: &str) {
+/// `Group::AddMember`'s join packet (groups.cpp:278: `gj->leader_aas = LeaderAbilities`).
+pub fn send_group_join_packet(
+    client: &mut crate::client::Client,
+    member_name: &str,
+    leader_aas: [u32; 16],
+) {
     let mut gj: GroupJoin_Struct = pod::zeroed();
     gj.action = GROUP_ACT_JOIN;
+    gj.leader_aas = GroupLeadershipAA_Struct { ranks: leader_aas };
     strcpy(&mut gj.yourname, &client.name);
     strcpy(&mut gj.membername, member_name.as_bytes());
     client.queue(OP_GroupUpdate, to_vec(&gj));
@@ -785,23 +791,33 @@ impl Server {
             if let Some(invitee) = self.cl(id) {
                 send_group_acknowledge(invitee);
             }
-            // Send group updates to all members
+            // Group::AddMember (groups.cpp:288): the join packet to every member that was there
             if let Some(group) = self.groups.get_group(gid).cloned() {
                 for m in &group.members {
-                    if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
-                        if let Some(c) = self.cl(mid) {
-                            send_group_update_packet(c, &group);
-                        }
+                    if m.name.eq_ignore_ascii_case(&invitee_name) {
+                        continue;
+                    }
+                    if let Some(mid) = self.entity.by_name(m.name.as_bytes())
+                        && let Some(c) = self.cl(mid)
+                    {
+                        send_group_join_packet(c, &invitee_name, group.leader_aas);
                     }
                 }
             }
-            // Send HP updates
-            // Group::AddMember / the zone-in: both ways
+            // Group::AddMember: both ways
             self.send_hp_mana_end_packets_to(id);
             self.send_hp_packets_from(id);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
-            self.group_aas_changed(gid).await;
+            // no OP_GroupLeadershipAAUpdate here: SendLeadershipAAUpdate is not on the join path (client.cpp:5151
+            // only UpdateGroupAAs)
+            self.update_group_aas(gid).await;
+            self.refresh_lead_bonuses();
+            // Client::GroupFollow (client.cpp:5210-5226): the inviter and the invitee are sent the group as the
+            // database has it (with OP_SetGroupTarget), and the invitee the others' percents again
+            self.refresh_group_from_memory(inviter_id, gid);
+            self.refresh_group_from_memory(id, gid);
+            self.send_hp_mana_end_packets_to(id);
             // an inviter who is looking for players tells world the group as it is now
             self.update_lfp(inviter_id).await;
             // Inform world about the join
@@ -961,6 +977,8 @@ impl Server {
                     send_group_disband_packet(c);
                 }
                 self.remove_group_xtargets(mid);
+                // Client::LeaveGroupXTargets (groups.cpp:948)
+                self.remove_auto_xtargets(mid);
             }
         }
         if send_world {
@@ -1035,6 +1053,8 @@ impl Server {
         }
         if let Some(mid) = leaver {
             self.remove_group_xtargets(mid);
+            // Client::LeaveGroupXTargets (groups.cpp:794)
+            self.remove_auto_xtargets(mid);
         }
         self.group_member_leaving(gid, member_name, leaver).await;
         self.group_check_small(gid).await;
@@ -1080,7 +1100,8 @@ impl Server {
         if should_disband {
             self.disband_group(gid, true).await;
         } else {
-            self.group_aas_changed(gid).await;
+            // Group::DelMember (groups.cpp:649) sends the others no leadership update, only the leave packet
+            self.update_group_aas(gid).await;
         }
         self.refresh_lead_bonuses();
     }
@@ -1506,7 +1527,7 @@ impl Server {
                     let cname = String::from_utf8_lossy(&c.name).to_string();
                     if let Some(group) = self.groups.get_group(gj.gid) {
                         if group.has_member(&cname) {
-                            send_group_join_packet(c, &member_name);
+                            send_group_join_packet(c, &member_name, group.leader_aas);
                         }
                     }
                 }
@@ -1905,6 +1926,62 @@ mod invite_tests {
             .expect("the create packet");
         assert_eq!(create.len(), 32 + 4);
         assert_eq!(&create[13..18], b"Host\0");
+    }
+
+    /// How many packets of `op` a client has queued.
+    fn queued(s: &Server, id: u16, op: EmuOp) -> usize {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    /// Client::GroupFollow (client.cpp:5052) and Group::AddMember (groups.cpp:288): the joining client gets no join
+    /// packet about itself and the inviter gets one; `RefreshGroupFromDB` (client.cpp:5210, 5225) sends both of them
+    /// the group (OP_GroupUpdate in the emu struct, OP_GroupUpdateB on the wire) and OP_SetGroupTarget; and no
+    /// OP_GroupLeadershipAAUpdate-only update goes out (SendLeadershipAAUpdate is not on the join path). A third member
+    /// reaches the second member with its join packet only. Before, every member got the full group again and
+    /// nobody an OP_SetGroupTarget.
+    #[tokio::test]
+    async fn a_join_sends_what_add_member_and_the_group_refresh_send() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (a, b, c) = (
+            add(&mut s, b"Aaa"),
+            add(&mut s, b"Bbb"),
+            add(&mut s, b"Ccc"),
+        );
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Bbb", b"Aaa"))
+            .await;
+        s.handle_group_follow(b, &packet(b"Aaa", b"Bbb")).await;
+        // the inviter: the create packet (UpdateB), the join of Bbb, the refresh; the joiner: the refresh
+        assert_eq!(queued(&s, a, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, b, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, a, OP_GroupUpdate), 2, "join of Bbb + refresh");
+        assert_eq!(queued(&s, b, OP_GroupUpdate), 1, "the refresh only");
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Ccc", b"Aaa"))
+            .await;
+        s.handle_group_follow(c, &packet(b"Aaa", b"Ccc")).await;
+        // the member that was there and did not invite: the join packet, no refresh, no SetGroupTarget
+        assert_eq!(queued(&s, b, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, b, OP_GroupUpdate), 2, "the join of Ccc");
+        assert_eq!(queued(&s, a, OP_SetGroupTarget), 2);
+        assert_eq!(queued(&s, c, OP_SetGroupTarget), 1);
+    }
+
+    /// Group::DelMember / DisbandGroup -> Client::LeaveGroupXTargets -> RemoveAutoXTargets (client.cpp:7725): the
+    /// client that leaves gets an OP_XTargetResponse for each of its five auto slots, empty or not. Before, none.
+    #[tokio::test]
+    async fn leaving_a_group_clears_every_auto_xtarget_slot_on_the_wire() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (a, b) = (add(&mut s, b"Aaa"), add(&mut s, b"Bbb"));
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Bbb", b"Aaa"))
+            .await;
+        s.handle_group_follow(b, &packet(b"Aaa", b"Bbb")).await;
+        let before = queued(&s, b, OP_XTargetResponse);
+        s.handle_group_disband(b, &packet(b"Bbb", b"Bbb")).await;
+        assert_eq!(queued(&s, b, OP_XTargetResponse) - before, 5);
+        assert_eq!(queued(&s, a, OP_XTargetResponse), 5);
     }
 
     /// `Client::Handle_OP_GroupInvite2` (client_packet.cpp:7471): a player in a raid cannot be invited to a group:

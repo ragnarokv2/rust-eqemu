@@ -204,26 +204,10 @@ async fn run(
         nap().await;
         a.move_item_slot(33, 3000, 0);
     });
-    window!(w, "a no-drop item into the window", cap, cap_b, {
-        a.move_item_slot(31, 33, 0);
-        nap().await;
-        a.move_item_slot(33, 3001, 0);
-    });
-    window!(
-        w,
-        "A accepts, B accepts: the no-drop item stops the trade",
-        cap,
-        cap_b,
-        {
-            a.trade_accept(id_b);
-            nap().await;
-            b.trade_accept(id_a);
-        }
-    );
     window!(w, "A cancels", cap, cap_b, {
         a.trade_cancel(id_b);
     });
-    // a third trade, the bag only, and B takes it
+    // a third trade for the bag: B takes it
     window!(w, "a third trade for the bag", cap, cap_b, {
         let asked = b.op_count(ops::OP_TradeRequest);
         a.trade_request(id_b);
@@ -251,5 +235,28 @@ async fn run(
             eprintln!("etrade: the bag trade did not finish");
         }
     });
+    // a fourth trade: B puts a no-drop item in the window, which the zone takes for a hacked client and kicks
+    window!(w, "a fourth trade is asked and agreed", cap, cap_b, {
+        let asked = b.op_count(ops::OP_TradeRequest);
+        a.trade_request(id_b);
+        if !b
+            .wait_op(ops::OP_TradeRequest, asked, Duration::from_secs(3))
+            .await
+        {
+            eprintln!("etrade: B was not asked the fourth time");
+        }
+        b.trade_request_ack(id_a);
+    });
+    window!(
+        w,
+        "B puts a no-drop item in the window (kicked)",
+        cap,
+        cap_b,
+        {
+            b.move_item_slot(31, 33, 0);
+            nap().await;
+            b.move_item_slot(33, 3001, 0);
+        }
+    );
     Ok(())
 }

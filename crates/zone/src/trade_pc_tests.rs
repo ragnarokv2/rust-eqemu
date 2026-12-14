@@ -266,6 +266,9 @@ async fn disconnect_zone_and_death_return_both_sides() {
         assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
         assert_eq!(totals(&s, &v), before, "case {case}");
         assert_eq!(count(&mut s, b, OP_FinishTrade), 0);
+        // Client::OnDisconnect (client_process.cpp:715-726) tells the partner nothing: only a cancel the client sends
+        // is forwarded
+        assert_eq!(count(&mut s, b, OP_CancelTrade), 0, "case {case}");
     }
 }
 
@@ -709,4 +712,25 @@ async fn bags_with_content_swap_and_return_to_the_first_slot() {
         }
         assert_eq!(totals(&s, &v), before);
     }
+}
+
+/// `Trade::SendItemData` (trading.cpp:176-184): the partner is shown the bag; the loop over the bag's slots reads the
+/// trader's trade bag slots, still empty at that point, so no packet per content item follows.
+#[tokio::test(flavor = "current_thread")]
+async fn a_bag_put_in_the_window_is_shown_to_the_partner_in_one_item_packet() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(BAG, 0));
+    s.cl(a)
+        .unwrap()
+        .items
+        .inv
+        .get_mut(23)
+        .unwrap()
+        .contents
+        .insert(0, inst(GEM, 3));
+    begin(&mut s, a, b).await;
+    count(&mut s, b, eq_rof2::ops::OP_ItemPacket);
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert_eq!(count(&mut s, b, eq_rof2::ops::OP_ItemPacket), 1);
 }

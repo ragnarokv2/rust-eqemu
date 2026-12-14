@@ -602,7 +602,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         let Some(npc) = c.trade.with else { return };
         if self.entity.clients.contains_key(&npc) {
-            self.trade_cancel_clients(id, npc).await;
+            self.trade_cancel_clients(id, npc, notify).await;
             return;
         }
         let action = self.trade_cancel_action;

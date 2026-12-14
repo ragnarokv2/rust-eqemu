@@ -184,7 +184,7 @@ impl Zone {
             zone_type: 0,
             can_bind: false,
             is_city: false,
-            can_combat: false,
+            can_combat: true, // (the zone row sets it at load; upstream leaves it unset until then)
             can_levitate: false,
             can_castoutdoor: false,
             is_hotzone: false,

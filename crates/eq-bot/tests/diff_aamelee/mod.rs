@@ -93,7 +93,9 @@ pub async fn load_rows(c: &mut mysql_async::Conn, class: u32) {
         })
         .collect();
     eprintln!("diff_cpp aamelee: class {class}: {} AAs", v.len());
-    ROWS.lock().unwrap().insert(class, v);
+    ROWS.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(class, v);
 }
 
 fn class() -> u32 {
@@ -275,7 +277,10 @@ pub async fn step(
         };
         windows.push(Window { first, second });
     }
-    WINDOWS.lock().unwrap().insert((class, rust), windows);
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((class, rust), windows);
     tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
     Ok(())
@@ -388,7 +393,9 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
         "aamelee{class}: Rust scenario failed: {rust_err:?}"
     );
     let rows = rows_of(class);
-    let w = WINDOWS.lock().unwrap();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w.get(&(class, false)).cloned().unwrap_or_default();
     let rust = w.get(&(class, true)).cloned().unwrap_or_default();
     assert_eq!(

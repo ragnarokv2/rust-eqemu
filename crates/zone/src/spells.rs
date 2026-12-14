@@ -1930,8 +1930,11 @@ impl Server {
         let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(id, i64::from(cost));
         let c = self.entity.clients.get_mut(&id).unwrap();
         if !paid_in_hp && cost > 0 {
-            // SetMana(GetMana() - mana_used), for a `mana_used > 0`: the report of CheckManaEndUpdate follows
-            c.set_mana(c.mana - i64::from(cost));
+            // SetMana(GetMana() - mana_used), for a `mana_used > 0`: in `Mob::SpellFinished` that is `Mob::SetMana` (mob.h:671
+            // is not virtual), which reports nothing. The OP_ManaChange comes with the next `mana_timer` tick, after
+            // StopCasting's own OP_ManaChange (found by the differential `spells` scenario: the C++ order is
+            // StopCasting's, then the report with no spell)
+            c.set_mana_raw(c.mana - i64::from(cost));
         }
         // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
         // than there is
@@ -3035,6 +3038,48 @@ mod knight_tests {
             *o == eq_rof2::ops::OP_SimpleMessage
                 && u32::from_le_bytes(p[0..4].try_into().unwrap()) == INSUFFICIENT_MANA
         }));
+    }
+
+    /// `Mob::SpellFinished` takes the mana with `Mob::SetMana` (mob.h:671, not virtual), which reports nothing: the client
+    /// gets StopCasting's OP_ManaChange (keepcasting 0, the spell, its gem) first, and the report of `CheckManaEndUpdate`
+    /// (keepcasting 1, no spell, slot -1) with the next `mana_timer` tick. Found by the differential `spells` scenario:
+    /// the zone reported the new mana at once, with the spell, before StopCasting's packet.
+    #[tokio::test]
+    async fn the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(703, -100, 5, true);
+        sp.formula.mana = 50;
+        s.spells.insert_for_test(sp);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 703;
+        c.mana = 100;
+        c.max_mana = 100;
+        c.vitals.last_reported_mana = 100;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 703, npc)).await;
+        let changes = |s: &Server| -> Vec<Vec<u8>> {
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+                .map(|(_, b)| b.clone())
+                .collect()
+        };
+        assert_eq!(s.entity.clients[&client].mana, 50);
+        let first = changes(&s);
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert_eq!(first[0][12], 0, "StopCasting's keepcasting");
+        assert_eq!(first[0][8..12], 703u32.to_le_bytes());
+        // the timer's report
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .check_mana_end_update();
+        let second = changes(&s);
+        assert_eq!(second.len(), 2);
+        assert_eq!(second[1][12], 1);
+        assert_eq!(second[1][8..12], 0u32.to_le_bytes());
     }
 
     /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it

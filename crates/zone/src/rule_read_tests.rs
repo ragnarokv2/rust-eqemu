@@ -265,6 +265,7 @@ fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
 fn the_afk_state_leaves_with_the_client_and_follows_it_through_death() {
     use crate::client::{Client, ClientState, ConnState};
     let mut s = fixture();
+    s.zone.as_mut().unwrap().can_combat = false; // the NonCombatZone seconds below
     s.rules.set("Character:EnableAutoAFK", "true");
     s.rules.set("Character:SecondsBeforeIdleNonCombatZone", "5");
     s.rules.set("Character:SecondsBeforeAFKNonCombatZone", "10");
@@ -324,6 +325,7 @@ fn the_afk_state_leaves_with_the_client_and_follows_it_through_death() {
 fn auto_idle_and_afk_follow_the_rules() {
     use crate::client::{Client, ClientState, ConnState};
     let mut s = fixture();
+    s.zone.as_mut().unwrap().can_combat = false; // the NonCombatZone seconds below
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
     c.client_state = ClientState::Connected;
     c.conn_state = ConnState::ClientConnectFinished;

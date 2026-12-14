@@ -126,15 +126,15 @@ fn buy(
     b
 }
 
-/// The 17 character serial of an item in a search result: it lies 25 bytes before the item id (serial, unit cost,
-/// quantity, item id).
-fn serial_in(results: &[super::diff::Entry], item: u32) -> Option<String> {
-    let id = item.to_le_bytes();
+/// The serial of an item in a search result: a row is the serial (17 bytes), the unit cost, the quantity, a zero (the
+/// item id is not sent to RoF2), the icon and the item's name.
+fn serial_in(results: &[super::diff::Entry], name: &str) -> Option<String> {
     for e in results.iter().filter(|e| e.op == "OP_BazaarSearch") {
         let b = &e.body;
-        for p in 25..b.len().saturating_sub(3) {
-            if b[p..p + 4] == id {
-                let s = &b[p - 25..p - 8];
+        let n = name.as_bytes();
+        for p in 33..b.len().saturating_sub(n.len()) {
+            if &b[p..p + n.len()] == n && b[p + n.len()] == 0 {
+                let s = &b[p - 33..p - 16];
                 if s[..16].iter().all(u8::is_ascii_digit) && s[16] == 0 {
                     return Some(String::from_utf8_lossy(&s[..16]).to_string());
                 }
@@ -240,6 +240,8 @@ async fn trader(
             .iter()
             .filter_map(|r| r.parse().ok())
             .collect();
+    let names = rows("SELECT it.name FROM {p}inventory i JOIN {p}items it ON it.id = i.item_id WHERE i.slot_id IN (4010, 4011) ORDER BY i.slot_id").await;
+    let (sword_name, arrows_name) = (names[0].clone(), names[1].clone());
     let [sword, arrows] = ids[..] else {
         return Err(format!("the satchel holds {ids:?}"));
     };
@@ -264,8 +266,9 @@ async fn trader(
         }
     );
     let found = since(cap_b, 0);
-    let sn_sword = serial_in(&found, sword).ok_or("no serial of the sword in the search")?;
-    let sn_arrows = serial_in(&found, arrows).ok_or("no serial of the stack in the search")?;
+    let sn_sword = serial_in(&found, &sword_name).ok_or("no serial of the sword in the search")?;
+    let sn_arrows =
+        serial_in(&found, &arrows_name).ok_or("no serial of the stack in the search")?;
     window!(w, "B searches for 10 platinum and up", cap, cap_b, {
         b.send_raw(ops::OP_TraderShop, search("", 10));
     });

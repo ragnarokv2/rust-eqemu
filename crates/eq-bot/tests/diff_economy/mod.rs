@@ -379,7 +379,37 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<St
 
 /// The masks of this module: the harness's, plus what a window of the economy scenarios holds that is no behaviour.
 fn masks() -> Vec<diff::Mask> {
-    super::masks()
+    let mut v = super::masks();
+    for op in [
+        "OP_BazaarSearch",
+        "OP_TraderShop",
+        "OP_Trader",
+        "OP_TraderDelItem",
+        "OP_ShopSendParcel",
+        "OP_ItemPacket",
+    ] {
+        v.push(diff::Mask {
+            op,
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_digit_runs),
+            why: "item serial numbers come from a global counter of the process (a few apart between the stacks)",
+        });
+    }
+    v
+}
+
+/// A run of exactly 16 digits (a serial number) is blanked.
+fn blank_digit_runs(b: &mut [u8]) {
+    let mut i = 0;
+    while i < b.len() {
+        let run = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+        if run == 16 {
+            b[i..i + 16].fill(b'0');
+        }
+        i += run.max(1);
+    }
 }
 
 type Steps<'a> = &'a [(&'static str, Option<String>)];

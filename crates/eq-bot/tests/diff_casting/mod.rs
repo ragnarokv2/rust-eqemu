@@ -869,7 +869,7 @@ async fn second_character(
     let mut cfg = cfg;
     cfg.capture = Some(cap.clone());
     let mut spec = spec.clone();
-    spec.name = format!("{}{}", spec.name, (b'a' + i as u8) as char);
+    spec.name = format!("{}{}", spec.name, b"bcdegh"[(i as usize - 1) % 6] as char);
     let mut b = Bot::connect(cfg)
         .await
         .map_err(|e| format!("connect: {e}"))?;

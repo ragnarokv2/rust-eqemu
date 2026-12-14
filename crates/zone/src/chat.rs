@@ -464,11 +464,12 @@ impl Server {
         }
         // a script's EVENT_COMMAND (or, without one, its EVENT_SAY) may know the command
         let text = eq_db_repos::latin1_decode(message);
-        let mentioned =
-            |s: &Self, name: &str| s.quests.as_ref().is_some_and(|q| q.event_mentioned(name));
-        let handled = if mentioned(self, "command") {
+        // PlayerHasQuestSub(EVENT_COMMAND), not a search of the script files for the word: a tree whose files only
+        // mention "command" has no event_command, and its say handler must get the text
+        let has = |s: &Self, ev| s.quests.as_ref().is_some_and(|q| q.player_has_sub(ev));
+        let handled = if has(self, crate::quest::Event::Command) {
             self.quest_event_player(crate::quest::Event::Command, id, &text)
-        } else if mentioned(self, "say") {
+        } else if has(self, crate::quest::Event::Say) {
             self.quest_event_player(crate::quest::Event::Say, id, &text)
         } else {
             0

@@ -1028,6 +1028,28 @@ end",
         assert!(t.contains("Command '#other' not recognized."), "{t}");
     }
 
+    /// Before, a tree that only MENTIONED "command" anywhere in a script (a comment, a plugin) sent every unknown
+    /// command to EVENT_COMMAND, which no file defines: a say handler never saw `#vault_deposit` (PlayerHasQuestSub
+    /// asks for the function).
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_unknown_command_reaches_the_say_handler_when_no_script_has_event_command() {
+        let (mut s, cid, _nid, dir) = setup_in("function event_trade(e) end");
+        std::fs::write(
+            dir.join("testzone").join("player_v0.lua"),
+            "-- the client's command channel
+function event_say(e)
+  e.self:Message(15, 'say ' .. e.message)
+  return 1
+end",
+        )
+        .unwrap();
+        let _ = s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
+        s.command_not_found(cid, b"#vault_deposit", false).await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("say #vault_deposit"), "{t}");
+        assert!(!t.contains("not recognized"), "{t}");
+    }
+
     async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {
         let mut req = u32::from(nid).to_le_bytes().to_vec();
         req.extend(u32::from(cid).to_le_bytes());

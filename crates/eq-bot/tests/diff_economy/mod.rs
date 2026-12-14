@@ -164,7 +164,7 @@ pub async fn prepare(
     }
     match kind {
         "edz" => dz::prepare(c, short).await?,
-        "ebazaar" | "ebuyer" => bazaar::prepare(c).await?,
+        "ebazaar" | "ebuyer" => bazaar::prepare(c, kind, short, (x, y, z)).await?,
         "eparcel" => parcel::prepare(c).await?,
         _ => {}
     }

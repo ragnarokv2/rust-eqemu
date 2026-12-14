@@ -639,6 +639,36 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
                         seq(&b)
                     );
                 }
+                {
+                    // the text of the first packet of each side (messages), printable bytes only
+                    let op = k.rsplit(' ').next().unwrap_or(k);
+                    let text = |v: &[diff::Entry]| -> String {
+                        v.iter()
+                            .filter(|e| e.op == op)
+                            .take(2)
+                            .map(|e| {
+                                e.body
+                                    .iter()
+                                    .map(|&c| {
+                                        if (32..127).contains(&c) {
+                                            c as char
+                                        } else {
+                                            '.'
+                                        }
+                                    })
+                                    .collect::<String>()
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    };
+                    if !d.unexplained.is_empty() {
+                        eprintln!(
+                            "diff_social {tag} [{label}] bot {j} {op} text C++ [{}] Rust [{}]",
+                            text(&a),
+                            text(&b)
+                        );
+                    }
+                }
                 for (n, off, la, lb, ha, hb) in &d.unexplained {
                     eprintln!(
                         "diff_social {tag} [{label}] bot {j} {k} #{n}: first difference at {off:?}, C++ {la} bytes {ha}, Rust {lb} bytes {hb}"

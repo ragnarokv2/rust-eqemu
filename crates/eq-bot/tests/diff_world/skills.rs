@@ -1,0 +1,883 @@
+//! The non-combat skills, by the real client opcodes, many attempts on each stack (DIFF_WORLD.md).
+//!
+//! Each (skill, skill value) is a group of bots of the skill's class. A bot tries the skill every time its reuse timer
+//! allows (a skill with a long timer: once per login, the timers of the character are cleared between logins), and
+//! every attempt is classified from what the zone sent back: success or failure (a message or a response packet), the
+//! item or coin that came, and whether the skill went up (`OP_SkillUpdate`). The rates are compared between the
+//! stacks (two-proportion test) and with what the C++ formulas give (a z-score over the attempts).
+
+use super::stats::*;
+use super::*;
+use eq_bot::wire;
+use eq_rof2::ops;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Hide,
+    Sneak,
+    Forage,
+    Fish,
+    Beg,
+    Pick,
+    Fd,
+    Mend,
+    Track,
+    Bind,
+    Sense,
+}
+
+pub struct Spec {
+    pub kind: Kind,
+    pub key: &'static str,
+    pub class: u32,
+    pub skill: u32,
+    /// the `chancemodi` the C++ handler passes to CheckIncreaseSkill
+    pub modi: i32,
+    /// the reuse timer of the skill in seconds (whole seconds): the bot waits this long and a second more
+    pub timer: u64,
+    /// attempts per login (a long timer is cleared by the next login)
+    pub per_login: usize,
+    /// target NPC level (begging, pick pockets)
+    pub npc_level: u32,
+}
+
+pub const SPECS: &[Spec] = &[
+    Spec {
+        kind: Kind::Hide,
+        key: "hide",
+        class: 9,
+        skill: 29,
+        modi: 5,
+        timer: 7,
+        per_login: 99,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Sneak,
+        key: "sneak",
+        class: 9,
+        skill: 42,
+        modi: 5,
+        timer: 6,
+        per_login: 99,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Beg,
+        key: "begging",
+        class: 9,
+        skill: 67,
+        modi: -10,
+        timer: 8,
+        per_login: 99,
+        npc_level: 20,
+    },
+    Spec {
+        kind: Kind::Pick,
+        key: "pick pockets (level 10 NPC)",
+        class: 9,
+        skill: 48,
+        modi: 5,
+        timer: 8,
+        per_login: 99,
+        npc_level: 10,
+    },
+    Spec {
+        kind: Kind::Pick,
+        key: "pick pockets (level 40 NPC)",
+        class: 9,
+        skill: 48,
+        modi: 5,
+        timer: 8,
+        per_login: 99,
+        npc_level: 40,
+    },
+    Spec {
+        kind: Kind::Fd,
+        key: "feign death",
+        class: 7,
+        skill: 25,
+        modi: 5,
+        timer: 8,
+        per_login: 99,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Mend,
+        key: "mend",
+        class: 7,
+        skill: 32,
+        modi: 10,
+        timer: 360,
+        per_login: 1,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Forage,
+        key: "forage",
+        class: 1,
+        skill: 27,
+        modi: 5,
+        timer: 49,
+        per_login: 1,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Fish,
+        key: "fishing",
+        class: 1,
+        skill: 55,
+        modi: 5,
+        timer: 10,
+        per_login: 3,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Bind,
+        key: "bind wound",
+        class: 1,
+        skill: 9,
+        modi: 5,
+        timer: 10,
+        per_login: 3,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Sense,
+        key: "sense heading",
+        class: 1,
+        skill: 40,
+        modi: 0,
+        timer: 0,
+        per_login: 99,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Track,
+        key: "tracking",
+        class: 4,
+        skill: 53,
+        modi: 15,
+        timer: 0,
+        per_login: 4,
+        npc_level: 0,
+    },
+];
+
+/// One bot of a group.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub idx: usize,
+    pub spec: usize,
+    /// 0 low, 1 high
+    pub tier: usize,
+    pub skill: u32,
+    pub cap: u32,
+    /// where the bot stands (and its NPC)
+    pub x: f32,
+    pub y: f32,
+}
+
+const LEVEL: u32 = 60;
+const FIRST_NPC: u32 = 99_990_001;
+
+pub fn plans(
+    caps: &BTreeMap<usize, u32>,
+    arena: &Arena,
+    per_group: usize,
+    only: &[String],
+) -> Vec<Plan> {
+    let mut v = vec![];
+    for (si, sp) in SPECS.iter().enumerate() {
+        if !only.is_empty() && !only.iter().any(|o| sp.key.starts_with(o.as_str())) {
+            continue;
+        }
+        let cap = caps.get(&si).copied().unwrap_or(0);
+        if cap < 8 {
+            continue;
+        }
+        for tier in 0..2 {
+            // a quarter and three quarters of what the class can have at this level
+            let skill = if tier == 0 {
+                (cap / 4).max(2)
+            } else {
+                cap * 3 / 4
+            };
+            for _ in 0..per_group {
+                let idx = v.len();
+                v.push(Plan {
+                    idx,
+                    spec: si,
+                    tier,
+                    skill,
+                    cap,
+                    x: arena.x + 8.0 * idx as f32,
+                    y: arena.y + 40.0,
+                });
+            }
+        }
+    }
+    v
+}
+
+/// What the scenario needs in the database: no other NPCs in the zone, one NPC per bot that wants a target, the loot
+/// table with the coin, the fishing and bind wound items' rows are the stock ones.
+pub fn prep(arena: &Arena, plans: &[Plan]) -> Vec<String> {
+    let short = &arena.short;
+    let mut q = vec![
+        format!("CREATE TEMPORARY TABLE t_tpl SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = '{short}' AND version = 0))"),
+        format!("CREATE TEMPORARY TABLE t_sgtpl SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
+        format!("CREATE TEMPORARY TABLE t_sptpl SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
+        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+        // Sense Heading trains on every use
+        "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Skills:TrainSenseHeading', 'true')".into(),
+        // a loot table with plenty of coin: a thief takes some and the NPC has more
+        "INSERT INTO loottable (id, name, mincash, maxcash, avgcoin) VALUES (99990001, 'diffworld', 999999, 999999, 0)".into(),
+    ];
+    for p in plans {
+        let sp = &SPECS[p.spec];
+        if !matches!(sp.kind, Kind::Beg | Kind::Pick) {
+            continue;
+        }
+        let id = FIRST_NPC + p.idx as u32;
+        let t = format!("t_n{}", p.idx);
+        q.extend([
+            format!("CREATE TEMPORARY TABLE {t} SELECT * FROM t_tpl"),
+            format!(
+                "UPDATE {t} SET id = {id}, name = 'Wn{l}', lastname = '', level = {lv}, maxlevel = {lv}, race = 1, gender = 0, class = 1, bodytype = 1, \
+                 hp = 100000, mana = 0, hp_regen_rate = 0, hp_regen_per_second = 0, mindmg = 0, maxdmg = 0, attack_delay = 30, attack_count = -1, \
+                 npcspecialattks = '', special_abilities = '', runspeed = 0, walkspeed = 0, aggroradius = 1, assistradius = 1, npc_aggro = 0, always_aggro = 0, \
+                 loottable_id = 99990001, merchant_id = 0, npc_faction_id = 0, npc_spells_id = 0, npc_spells_effects_id = 0, \
+                 STR = 100, STA = 100, DEX = 100, AGI = 100, _INT = 100, WIS = 100, CHA = 100, size = 6, see_invis = 0, see_invis_undead = 0, \
+                 exp_mod = 100, scalerate = 100, spellscale = 100, healscale = 100, heroic_strikethrough = 0, adventure_template_id = 0, trap_template = 0, emoteid = 0",
+                l = letters(p.idx),
+                lv = sp.npc_level,
+            ),
+            format!("INSERT INTO npc_types SELECT * FROM {t}"),
+            format!("CREATE TEMPORARY TABLE t_g{} SELECT * FROM t_sgtpl", p.idx),
+            format!("UPDATE t_g{} SET id = {id}, name = 'wldsg{}'", p.idx, p.idx),
+            format!("INSERT INTO spawngroup SELECT * FROM t_g{}", p.idx),
+            format!("INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"),
+            format!("CREATE TEMPORARY TABLE t_s{} SELECT * FROM t_sptpl", p.idx),
+            format!(
+                "UPDATE t_s{} SET id = {id}, spawngroupID = {id}, x = {}, y = {}, z = {}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0",
+                p.idx, p.x, p.y + 4.0, arena.z
+            ),
+            format!("INSERT INTO spawn2 SELECT * FROM t_s{}", p.idx),
+        ]);
+    }
+    q
+}
+
+fn letters(i: usize) -> String {
+    let l = |d: usize| (b'a' + (d % 26) as u8) as char;
+    format!("{}{}x", l(i), l(i / 26))
+}
+
+/// The rows of one bot before it enters: level, place, the skill, no timers, the items it needs.
+fn seed(plan: &Plan, arena: &Arena, p: &str, name: &str) -> Vec<String> {
+    let sp = &SPECS[plan.spec];
+    let cid = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+    let hp = if matches!(sp.kind, Kind::Bind | Kind::Mend) {
+        50
+    } else {
+        999_999
+    };
+    let mut v = vec![
+        format!(
+            "UPDATE {p}character_data SET level = {LEVEL}, cur_hp = {hp}, mana = 9999, endurance = 9999, zone_id = {}, zone_instance = 0, \
+             x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
+            arena.zone_id, plan.x, plan.y, arena.z
+        ),
+        format!("DELETE FROM {p}timers WHERE char_id = {cid}"),
+        format!("DELETE FROM {p}character_skills WHERE id = {cid}"),
+        format!(
+            "INSERT INTO {p}character_skills (id, skill_id, value) SELECT {cid}, {}, {}",
+            sp.skill, plan.skill
+        ),
+        format!("DELETE FROM {p}inventory WHERE character_id = {cid}"),
+    ];
+    match sp.kind {
+        Kind::Fish => {
+            // a fishing pole in the primary hand and twenty bait in the first bag slot
+            v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 13, 13100, 1"));
+            v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 23, 13106, 20"));
+        }
+        Kind::Bind => {
+            v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 23, (SELECT MIN(id) FROM items WHERE itemtype = 18 AND stackable = 1 AND name LIKE '%Bandage%'), 20"));
+        }
+        _ => {}
+    }
+    v
+}
+
+/// One classified attempt.
+#[derive(Clone, Debug, Default)]
+pub struct Rec {
+    /// success (None: the zone refused, or nothing came back in the time)
+    pub ok: Option<bool>,
+    /// the item id, the coin (type * 1000 + amount), the hit points healed, the list size
+    pub tag: i64,
+    /// the skill value the roll used (the C++ formulas say which: before or after the skill-up)
+    pub skill: u32,
+    /// the probability of `ok` from the C++ formula (None: not a rate)
+    pub p: Option<f64>,
+    /// the skill went up; the probability it had
+    pub up: bool,
+    pub p_up: f64,
+    /// extra text for a difference (the message ids)
+    pub note: String,
+}
+
+/// `CheckIncreaseSkill`: the chance of a skill-up at `skill` with `modi` (rules at their defaults), as a probability
+/// of `Real(0, 99) < chance`.
+pub fn p_skill_up(skill: u32, cap: u32, modi: i32) -> f64 {
+    if skill >= cap {
+        return 0.0;
+    }
+    let (max, min) = (25.0, 2.0);
+    let chance = if max + modi as f64 - min <= min {
+        min
+    } else {
+        (max - min + modi as f64) * 0.99f64.powi(skill as i32) + min
+    };
+    (chance / 99.0).min(1.0)
+}
+
+struct State {
+    skill: u32,
+    sneaking: bool,
+}
+
+fn op_names(pk: &[(String, Vec<u8>)]) -> String {
+    let mut m = BTreeMap::<&str, usize>::new();
+    for (n, _) in pk {
+        *m.entry(n.as_str()).or_default() += 1;
+    }
+    format!("{m:?}")
+}
+
+fn has_refusal(pk: &[(String, Vec<u8>)]) -> bool {
+    pk.iter()
+        .any(|(n, b)| n == "OP_SpecialMesg" && String::from_utf8_lossy(b).contains("recovery time"))
+}
+
+/// Do one attempt of `plan`'s skill and say what came of it.
+async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Option<u16>) -> Rec {
+    let sp = &SPECS[plan.spec];
+    let from = cap_len(cap);
+    let before = st.skill;
+    let mut rec = Rec {
+        skill: before,
+        ..Default::default()
+    };
+    // how long the zone gets to answer
+    let wait = match sp.kind {
+        Kind::Fish => Duration::from_secs(20),
+        Kind::Bind => Duration::from_secs(13),
+        Kind::Sense => Duration::from_millis(400),
+        _ => Duration::from_millis(1500),
+    };
+    if let Some(n) = npc {
+        bot.target_id(n);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let me = bot.with_model(|m| m.me.id);
+    match sp.kind {
+        Kind::Hide => bot.send_raw(ops::OP_Hide, vec![]),
+        Kind::Sneak => bot.send_raw(ops::OP_Sneak, vec![]),
+        Kind::Fd => bot.send_raw(ops::OP_FeignDeath, vec![]),
+        Kind::Mend => bot.send_raw(ops::OP_Mend, vec![]),
+        Kind::Forage => bot.send_raw(ops::OP_Forage, vec![]),
+        Kind::Fish => bot.send_raw(ops::OP_Fishing, vec![]),
+        Kind::Sense => bot.send_raw(ops::OP_SenseHeading, vec![]),
+        Kind::Track => bot.send_raw(ops::OP_Track, vec![]),
+        Kind::Beg => bot.send_raw(ops::OP_Begging, vec![0; 20]),
+        Kind::Pick => {
+            let mut b = vec![0u8; 18];
+            b[0..4].copy_from_slice(&u32::from(npc.unwrap_or(0)).to_le_bytes());
+            b[4..8].copy_from_slice(&u32::from(me).to_le_bytes());
+            bot.send_raw(ops::OP_PickPocket, b);
+        }
+        Kind::Bind => {
+            let mut b = vec![0u8; 8];
+            b[0..2].copy_from_slice(&me.to_le_bytes());
+            bot.send_raw(ops::OP_Bind_Wound, b);
+        }
+    }
+    // the outcome packets: wait for them (fishing and bind wound take seconds)
+    let t0 = Instant::now();
+    let mut pk;
+    loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        pk = received(cap, from);
+        let done = match sp.kind {
+            Kind::Fish => string_ids(&pk)
+                .iter()
+                .any(|i| matches!(i, 168 | 169 | 170 | 171 | 172 | 421 | 160 | 161 | 162)),
+            Kind::Bind => pk.iter().any(|(n, b)| {
+                n == "OP_Bind_Wound" && b.len() >= 6 && u16::from_le_bytes([b[4], b[5]]) == 1
+            }),
+            _ => false,
+        };
+        if done || t0.elapsed() >= wait {
+            break;
+        }
+    }
+    if matches!(sp.kind, Kind::Bind | Kind::Fish) {
+        // a second for what follows the message (the hit points, the pole)
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        pk = received(cap, from);
+    }
+    let ups: Vec<u32> = skill_updates(&pk)
+        .iter()
+        .filter(|(s, _)| *s == sp.skill)
+        .map(|(_, v)| *v)
+        .collect();
+    let after = ups.last().copied().unwrap_or(before);
+    rec.up = !ups.is_empty();
+    rec.p_up = p_skill_up(before, plan.cap, sp.modi);
+    st.skill = after;
+    let ids = string_ids(&pk);
+    rec.note = format!("{ids:?}");
+    if has_refusal(&pk) {
+        rec.note = format!("refused {}", rec.note);
+        return rec;
+    }
+    match sp.kind {
+        Kind::Hide => {
+            rec.ok = if ids.contains(&346) {
+                Some(true)
+            } else if ids.contains(&345) {
+                Some(false)
+            } else {
+                None
+            };
+            rec.p = Some(((before as f64 / 250.0 + 0.25) * 100.0).min(100.0) / 100.0);
+        }
+        Kind::Sneak => {
+            // a second use while sneaking stops it (and says 348): not a roll to count
+            if st.sneaking {
+                st.sneaking = false;
+                rec.note = format!("stop {}", rec.note);
+                return Rec {
+                    up: false,
+                    p_up: 0.0,
+                    ..rec
+                };
+            }
+            rec.ok = if ids.contains(&347) {
+                Some(true)
+            } else if ids.contains(&348) {
+                Some(false)
+            } else {
+                None
+            };
+            st.sneaking = rec.ok == Some(true);
+            rec.skill = after;
+            rec.p = Some(((after as f64 / 300.0 + 0.25) * 100.0).min(100.0) / 100.0);
+        }
+        Kind::Fd => {
+            // success is silence, a failure says "has fallen to the ground" (1456) to everyone near
+            rec.ok = Some(!ids.contains(&1456));
+            let s = before;
+            let total = if s > 100 { 100 + (s - 100) / 2 } else { s };
+            rec.p = Some(f64::from(total.min(160)) / 160.0);
+        }
+        Kind::Mend => {
+            rec.ok = if ids.contains(&349) || ids.contains(&350) {
+                Some(true)
+            } else if ids.contains(&351) || ids.contains(&352) {
+                Some(false)
+            } else {
+                None
+            };
+            rec.p = Some(f64::from(before.min(200)) / 200.0);
+            rec.tag = ids
+                .iter()
+                .find(|i| (349..=352).contains(*i))
+                .copied()
+                .unwrap_or(0) as i64;
+        }
+        Kind::Forage => {
+            rec.ok = if ids.contains(&155) {
+                Some(false)
+            } else if ids.iter().any(|i| (150..=154).contains(i)) {
+                Some(true)
+            } else {
+                None
+            };
+            rec.p = Some(f64::from(before.min(200)) / 200.0);
+            rec.tag = pk
+                .iter()
+                .filter(|(n, b)| {
+                    n == "OP_ItemPacket" && wire::u32_at(b, 0).is_some_and(|t| t == 103 || t == 106)
+                })
+                .flat_map(|(_, b)| wire::item_refs(&b[4..]))
+                .find(|r| r.slot_type == 0 && r.slot == 33)
+                .map_or(0, |r| i64::from(r.item_id));
+        }
+        Kind::Fish => {
+            let caught = ids.iter().any(|i| matches!(i, 170 | 421));
+            rec.ok = if caught {
+                Some(true)
+            } else if ids.iter().any(|i| matches!(i, 168 | 171 | 172)) {
+                Some(false)
+            } else {
+                None
+            };
+            let fs = if before > 100 {
+                100 + (before - 100) / 2
+            } else {
+                before
+            };
+            rec.p = Some(f64::from(fs.min(176)) / 176.0);
+            // what came: the outcome message and, for a catch, the item
+            rec.tag = pk
+                .iter()
+                .filter(|(n, b)| {
+                    n == "OP_ItemPacket" && wire::u32_at(b, 0).is_some_and(|t| t == 103 || t == 106)
+                })
+                .flat_map(|(_, b)| wire::item_refs(&b[4..]))
+                .find(|r| r.slot_type == 0 && r.slot == 33)
+                .map_or(0, |r| i64::from(r.item_id));
+            if ids.contains(&169) {
+                rec.note = format!("pole broke {}", rec.note);
+            }
+        }
+        Kind::Beg => {
+            let r = pk.iter().find(|(n, b)| n == "OP_Begging" && b.len() >= 20);
+            if let Some((_, b)) = r {
+                let (res, amt) = (
+                    u32::from_le_bytes(b[12..16].try_into().unwrap()),
+                    u32::from_le_bytes(b[16..20].try_into().unwrap()),
+                );
+                rec.ok = Some(matches!(res, 3 | 4));
+                rec.tag = i64::from(res) * 1000 + i64::from(amt);
+            }
+            // my level 60 against a level 20 NPC: ChanceToAttack is Int(0, 15); one roll 0..100 decides both
+            let b = (before as f32 / 700.0 + 0.15) * 100.0;
+            let mut ok = 0.0;
+            for a in 0..=15 {
+                for rc in 0..=100 {
+                    if rc >= a && (rc as f32) < b {
+                        ok += 1.0;
+                    }
+                }
+            }
+            rec.p = Some(ok / (16.0 * 101.0));
+        }
+        Kind::Pick => {
+            let r = pk
+                .iter()
+                .find(|(n, b)| n == "OP_PickPocket" && b.len() >= 20);
+            if let Some((_, b)) = r {
+                let (ty, coin) = (
+                    u32::from_le_bytes(b[12..16].try_into().unwrap()),
+                    u32::from_le_bytes(b[16..20].try_into().unwrap()),
+                );
+                rec.ok = Some((1..=4).contains(&ty));
+                rec.tag = i64::from(ty) * 1000 + i64::from(coin);
+            }
+            // the skill-up check comes first: the roll uses the skill after it
+            rec.skill = after;
+            let c = (after * 100 / (5 * sp.npc_level + 5)) as f64;
+            rec.p = Some(0.95 * (c.min(100.0) / 100.0));
+        }
+        Kind::Track => {
+            // the list: (name, level, npc) of the entries, as one number for the table and the text for a difference
+            let list = pk
+                .iter()
+                .find(|(n, _)| n == "OP_Track")
+                .map(|(_, b)| track_list(b))
+                .unwrap_or_default();
+            rec.ok = Some(!list.is_empty());
+            rec.tag = list.len() as i64;
+            rec.note = format!("{list:?}");
+        }
+        Kind::Bind => {
+            let done = pk.iter().any(|(n, b)| {
+                n == "OP_Bind_Wound" && b.len() >= 6 && u16::from_le_bytes([b[4], b[5]]) == 1
+            });
+            rec.ok = Some(done);
+            // the first hit point update about me after the bandages came off
+            let hp: Vec<u32> = pk
+                .iter()
+                .filter(|(n, _)| n == "OP_HPUpdate")
+                .filter_map(|(_, b)| wire::hp_update(b))
+                .filter(|(id, _, _)| *id == me)
+                .map(|(_, cur, _)| cur)
+                .collect();
+            rec.tag =
+                hp.last().copied().unwrap_or(0) as i64 - hp.first().copied().unwrap_or(0) as i64;
+            rec.note = format!("hp {hp:?} {}", rec.note);
+        }
+        Kind::Sense => {
+            rec.ok = Some(rec.up);
+        }
+    }
+    rec
+}
+
+/// OP_Track body (RoF2): u16 count, then per entry u32 id, f32 distance, u8 level, u8 is_npc, name, u8 pet, u8 merc.
+pub fn track_list(b: &[u8]) -> Vec<(String, u8, u8)> {
+    let mut out = vec![];
+    if b.len() < 2 {
+        return out;
+    }
+    let n = u16::from_le_bytes([b[0], b[1]]) as usize;
+    let mut i = 2;
+    for _ in 0..n {
+        if i + 10 > b.len() {
+            break;
+        }
+        let (lvl, npc) = (b[i + 8], b[i + 9]);
+        i += 10;
+        let end = b[i..]
+            .iter()
+            .position(|&c| c == 0)
+            .map_or(b.len(), |e| i + e);
+        let name = String::from_utf8_lossy(&b[i..end])
+            .trim_end_matches(|c: char| c.is_ascii_digit())
+            .to_string();
+        i = end + 1 + 2;
+        out.push((name, lvl, npc));
+    }
+    out.sort();
+    out
+}
+
+/// One bot for `secs`: login, attempts as the timers allow, drop, clear the timers (the next login), again.
+async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
+    let sp = &SPECS[plan.spec];
+    let end = Instant::now() + Duration::from_secs(secs);
+    let mut out = vec![];
+    let arena = side.arena.clone();
+    let mut fails = 0;
+    while Instant::now() < end && fails < 3 {
+        let pl = plan.clone();
+        let ar = arena.clone();
+        let (mut bot, cap) = match enter(&side, plan.idx, sp.class, &move |p, name| {
+            seed(&pl, &ar, p, name)
+        })
+        .await
+        {
+            Ok(x) => x,
+            Err(e) => {
+                eprintln!("diff_world skills {} bot {}: {e}", side.name(), plan.idx);
+                fails += 1;
+                continue;
+            }
+        };
+        let _ = &mut bot;
+        let npc = if matches!(sp.kind, Kind::Beg | Kind::Pick) {
+            let nm = format!("Wn{}", letters(plan.idx));
+            bot.wait_until(|m| m.spawn_by_name(&nm).is_some(), Duration::from_secs(20))
+                .await
+                .ok();
+            bot.with_model(|m| m.spawn_by_name(&nm).map(|s| s.info.id as u16))
+        } else {
+            None
+        };
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let mut st = State {
+            skill: plan.skill,
+            sneaking: false,
+        };
+        let mut n = 0;
+        while n < sp.per_login && Instant::now() < end {
+            let rec = attempt(&bot, &cap, &plan, &mut st, npc).await;
+            out.push(rec);
+            n += 1;
+            if matches!(sp.kind, Kind::Fish)
+                && out.last().is_some_and(|r| r.note.contains("pole broke"))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(if sp.timer > 0 {
+                sp.timer + 2
+            } else {
+                1
+            }))
+            .await;
+        }
+        drop(bot);
+        // linkdead (2 s) and the save of the character
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+    out
+}
+
+pub type Results = BTreeMap<(usize, usize), Vec<Rec>>;
+
+/// All the groups at once.
+pub async fn drive(side: Side, plans: Vec<Plan>, secs: u64) -> Results {
+    let mut hs = vec![];
+    for p in plans {
+        let key = (p.spec, p.tier);
+        let s = side.clone();
+        hs.push((key, tokio::spawn(run_bot(s, p, secs))));
+    }
+    let mut out = Results::new();
+    for (k, h) in hs {
+        out.entry(k)
+            .or_default()
+            .extend(h.await.unwrap_or_default());
+    }
+    out
+}
+
+/// What each class can have of the skill at the level the bots are at.
+pub async fn caps(c: &mut mysql_async::Conn) -> BTreeMap<usize, u32> {
+    let mut m = BTreeMap::new();
+    for (i, sp) in SPECS.iter().enumerate() {
+        let cap: Option<u32> = c
+            .query_first(format!("SELECT cap FROM skill_caps WHERE class_id = {} AND skill_id = {} AND level = {LEVEL}", sp.class, sp.skill))
+            .await
+            .unwrap();
+        m.insert(i, cap.unwrap_or(0));
+    }
+    m
+}
+
+/// z of `k` successes against the probabilities `ps`.
+fn z_of(k: usize, ps: &[f64]) -> f64 {
+    let (mu, var): (f64, f64) = (ps.iter().sum(), ps.iter().map(|p| p * (1.0 - p)).sum());
+    if var <= 0.0 {
+        0.0
+    } else {
+        (k as f64 - mu) / var.sqrt()
+    }
+}
+
+/// The table of the run and the rows that differ.
+pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
+    let mut bad = vec![];
+    eprintln!(
+        "SKILL table: group, attempts (refused/silent) C++ | Rust, success C++ | Rust (expected), p between stacks, skill-ups C++ | Rust (expected)"
+    );
+    for (key, a) in cpp {
+        // the second use of Sneak, which stops it, is no attempt
+        let real = |v: &Vec<Rec>| {
+            v.iter()
+                .filter(|r| !r.note.starts_with("stop"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let a = real(a);
+        let b = real(&rust.get(key).cloned().unwrap_or_default());
+        let sp = &SPECS[key.0];
+        let name = format!("{} tier {}", sp.key, key.1);
+        let stat = |v: &Vec<Rec>| {
+            let done: Vec<&Rec> = v.iter().filter(|r| r.ok.is_some()).collect();
+            let k = done.iter().filter(|r| r.ok == Some(true)).count();
+            let ps: Vec<f64> = done.iter().filter_map(|r| r.p).collect();
+            let expect: f64 = ps.iter().sum();
+            let z = if ps.len() == done.len() {
+                z_of(k, &ps)
+            } else {
+                0.0
+            };
+            let counted: Vec<&Rec> = v.iter().filter(|r| r.p_up > 0.0 || r.up).collect();
+            let ups = counted.iter().filter(|r| r.up).count();
+            let pu: Vec<f64> = counted.iter().map(|r| r.p_up).collect();
+            (
+                done.len(),
+                v.len() - done.len(),
+                k,
+                expect,
+                z,
+                ups,
+                pu.iter().sum::<f64>(),
+                z_of(ups, &pu),
+                done.iter().map(|r| r.tag as f64).collect::<Vec<_>>(),
+            )
+        };
+        let (sa, sb) = (stat(&a), stat(&b));
+        let (zz, p) = two_prop(sa.2 as u64, sa.0 as u64, sb.2 as u64, sb.0 as u64);
+        let (zu, pu) = two_prop(sa.5 as u64, a.len() as u64, sb.5 as u64, b.len() as u64);
+        eprintln!(
+            "SKILL {name}: n {}({}) | {}({}), ok {} | {} (exp {:.1} z {:.1} | {:.1} z {:.1}), p {:.3}, ups {} | {} (exp {:.1} z {:.1} | {:.1} z {:.1}) p {:.3}",
+            sa.0,
+            sa.1,
+            sb.0,
+            sb.1,
+            sa.2,
+            sb.2,
+            sa.3,
+            sa.4,
+            {
+                let _ = zz;
+                sb.3
+            },
+            sb.4,
+            p,
+            sa.5,
+            sb.5,
+            sa.6,
+            sa.7,
+            sb.6,
+            sb.7,
+            pu
+        );
+        if p < ALPHA {
+            bad.push(format!(
+                "{name}: success {}/{} on C++, {}/{} on Rust (p {p:.4})",
+                sa.2, sa.0, sb.2, sb.0
+            ));
+        }
+        if pu < ALPHA {
+            bad.push(format!(
+                "{name}: skill-ups {} on C++, {} on Rust (p {pu:.4})",
+                sa.5, sb.5
+            ));
+        }
+        // a refusal or silence on one stack only
+        if (sa.1 == 0) != (sb.1 == 0) && sa.1.max(sb.1) >= 3 {
+            let note = |v: &Vec<Rec>| {
+                v.iter()
+                    .find(|r| r.ok.is_none())
+                    .map(|r| r.note.clone())
+                    .unwrap_or_default()
+            };
+            bad.push(format!(
+                "{name}: {} silent attempts on C++ ({}), {} on Rust ({})",
+                sa.1,
+                note(&a),
+                sb.1,
+                note(&b)
+            ));
+        }
+        // what came: the means of the numbers (item ids and coin amounts are not means: compare the sets of values)
+        let (ma, mb) = (moments(&sa.8), moments(&sb.8));
+        if sa.8.len() > 10
+            && sb.8.len() > 10
+            && matches!(sp.kind, Kind::Beg | Kind::Pick | Kind::Bind | Kind::Track)
+        {
+            let (_, pw) = welch(ma, mb);
+            eprintln!(
+                "SKILL {name}: tag mean {:.2} | {:.2} (p {pw:.4})",
+                ma.mean, mb.mean
+            );
+            if pw < ALPHA {
+                bad.push(format!(
+                    "{name}: what came differs, mean {:.2} vs {:.2}",
+                    ma.mean, mb.mean
+                ));
+            }
+        }
+        if matches!(sp.kind, Kind::Forage | Kind::Fish) {
+            let hist = |v: &Vec<f64>| {
+                let mut m = BTreeMap::<i64, u64>::new();
+                for x in v {
+                    *m.entry(*x as i64).or_default() += 1;
+                }
+                m
+            };
+            eprintln!("SKILL {name}: items C++ {:?}", hist(&sa.8));
+            eprintln!("SKILL {name}: items Rust {:?}", hist(&sb.8));
+        }
+    }
+    bad
+}

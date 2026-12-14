@@ -30,6 +30,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
 mod diff_death;
+mod diff_world;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -1651,6 +1652,12 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
+    if kind == "world" {
+        // diff_world: the skill tables, the timers and the zone state a zone saves when it shuts down
+        for t in ["forage", "fishing", "timers", "zone_state_spawns"] {
+            tables.push(t.into());
+        }
+    }
     if kind != "basic" {
         for t in [
             "merchantlist",
@@ -1712,6 +1719,9 @@ async fn start_rust(
             "npc_types" if matches!(kind, "aacast" | "aamelee") => Some("1=1".into()),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
+            )),
+            "grid" | "grid_entries" if kind == "world" => Some(format!(
+                "zoneid IN (SELECT zoneidnumber FROM zone WHERE short_name IN ({zones_sql}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
@@ -3995,4 +4005,69 @@ fn aa_finish(
         steps.1
     );
     assert!(bad.is_empty(), "diff_cpp aacast: AAs that differ: {bad:#?}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The zone's world state and the non-combat skills (diff_world, DIFF_WORLD.md): `EQBOT_WORLD=1` to run them.
+
+#[test]
+fn diff_world_spawns_at_boot() {
+    let zv = diff_world::zone_list("qeynos,commons,crushbone,southkarana");
+    let zones: Vec<&str> = zv.iter().map(|s| s.as_str()).collect();
+    let boots = diff_world::env_num("EQBOT_WORLD_BOOTS", 6) as usize;
+    let zv2 = zv.clone();
+    let Some(r) = diff_world::play(
+        "spawns",
+        &zones,
+        |_| vec![],
+        move |side| diff_world::spawns::drive(side, zv2.clone(), boots),
+    ) else {
+        return;
+    };
+    let bad = diff_world::spawns::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "spawns differ: {bad:?}");
+}
+
+#[test]
+fn diff_world_non_combat_skills() {
+    if !diff_world::enabled() {
+        return;
+    }
+    // EQBOT_WORLD_BOTS bots per group and EQBOT_WORLD_SECS seconds of attempts; EQBOT_WORLD_SKILLS=hide,sneak: only those
+    let per_group = diff_world::env_num("EQBOT_WORLD_BOTS", 2) as usize;
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 240);
+    let only: Vec<String> = std::env::var("EQBOT_WORLD_SKILLS")
+        .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
+        .unwrap_or_default();
+    // the plans need the skill caps of the scratch database: read from the source one
+    let plans = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let (pl_prep, pl_drive) = (plans.clone(), plans.clone());
+    let Some(r) = diff_world::play(
+        "skills",
+        &[],
+        move |arena| {
+            let dir = std::env::var("EQEMU_SERVER_DIR").unwrap();
+            let c = creds(&dir);
+            let p = rust_world::run_big_stack({
+                let (arena, only) = (arena.clone(), only.clone());
+                async move {
+                    let pool = pool(&c, &c.db);
+                    let mut conn = pool.get_conn().await.unwrap();
+                    let caps = diff_world::skills::caps(&mut conn).await;
+                    diff_world::skills::plans(&caps, &arena, per_group, &only)
+                }
+            });
+            let q = diff_world::skills::prep(arena, &p);
+            *pl_prep.lock().unwrap() = p;
+            q
+        },
+        move |side| {
+            let p = pl_drive.lock().unwrap().clone();
+            diff_world::skills::drive(side, p, secs)
+        },
+    ) else {
+        return;
+    };
+    let bad = diff_world::skills::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "skills differ: {bad:#?}");
 }

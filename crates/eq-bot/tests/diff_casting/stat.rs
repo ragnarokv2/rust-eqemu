@@ -41,6 +41,8 @@ struct Counts {
     skillups: u64,
     interrupts: u64,
     done: u64,
+    hits: u64,
+    swings: u64,
 }
 
 fn count(cap: &Capture, from: usize, me: u32) -> Counts {
@@ -57,6 +59,21 @@ fn count(cap: &Capture, from: usize, me: u32) -> Counts {
             }
             "OP_SimpleMessage" if matches!(u32_at(&e.body, 0), 173 | 180) => c.fizzles += 1,
             "OP_SkillUpdate" => c.skillups += 1,
+            "OP_Damage"
+                if e.body.len() >= 11
+                    && u32::from(u16::from_le_bytes([e.body[2], e.body[3]])) == me
+                    && u32_at(&e.body, 5) == 0 =>
+            {
+                c.swings += 1
+            }
+            // a hit on us that is no spell's: CombatDamage_Struct target at 0, spell id at 5
+            "OP_Damage"
+                if e.body.len() >= 11
+                    && u32::from(u16::from_le_bytes([e.body[0], e.body[1]])) == me
+                    && u32_at(&e.body, 7) == 0 =>
+            {
+                c.hits += 1
+            }
             "OP_InterruptCast" => c.interrupts += 1,
             // the spell landed: OP_Action with the effect flag of the success (4)
             "OP_Action" if e.body.get(38) == Some(&4) => c.done += 1,
@@ -147,6 +164,8 @@ pub async fn script(
         tot.skillups += k.skillups;
         tot.interrupts += k.interrupts;
         tot.done += k.done;
+        tot.hits += k.hits;
+        tot.swings += k.swings;
     }
     for (b, _) in &all {
         b.logout();
@@ -154,13 +173,15 @@ pub async fn script(
     w.push(Window {
         name: format!("{kind}: {n} rounds of {} bots", ids.len()),
         notes: vec![format!(
-            "casts={} fizzles={} skillups={} interrupts={} done={} finished={}",
+            "casts={} fizzles={} skillups={} interrupts={} done={} finished={} hits={} swings={}",
             tot.casts,
             tot.fizzles,
             tot.skillups,
             tot.interrupts,
             tot.done,
-            tot.casts.saturating_sub(tot.fizzles + tot.interrupts)
+            tot.casts.saturating_sub(tot.fizzles + tot.interrupts),
+            tot.hits,
+            tot.swings
         )],
         bots: vec![vec![]],
     });

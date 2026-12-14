@@ -18,22 +18,23 @@ with the variables of the other `diff_cpp` scenarios (`EQEMU_SERVER_DIR`, `EQBOT
 240) and `EQBOT_CASTING_BOTS` (characters per stack, default 4). The character is a level 30 cleric (class 2) or bard
 (8) with every casting skill seeded (200: a spell never fizzles for want of skill, except in the rate scenarios); the
 spells and items are **picked from the database by their properties** (`prepare`), so both stacks get the same rows. The
-zone holds only the scenario's own NPCs (`Cdummy` 15 units off and 1 hit point short of immortal with its melee off,
-`Cfar` 215 units off, and for `cchannel` a hitter standing on the bot).
+zone holds only the scenario's own NPCs (`Cdummy` 15 units off with 100 million hit points and no melee (special ability 39),
+`Cfar` 215 units off (out of a 200 unit spell's range, in range with a 20 % range focus), and for `cchannel` a hitter
+standing on the bot whose faction the seeded characters scowl at, so it fights them).
 
 ## Scenarios
 
 | test | kind | what the windows are |
 |---|---|---|
 | `diff_casting_memorize_and_scribe` | `cmem` | memorize into a free gem, the same spell into a second gem, over a taken gem, forget, forget an empty gem, a spell the book does not hold, above the level, gem 12 and 20, an id that does not exist, a scroll of another spell on the cursor, the scroll, scribe with an empty cursor, then a cast from the gem just memorized and one from the gem just forgotten |
-| `diff_casting_refusals_and_interruptions` | `crefuse` | a nuke, a heal on an NPC, no target, a nuke on oneself, out of range, an empty gem, a gem that holds another spell, a self spell aimed at the dummy, a spell with a recast time and again at once, a cast while casting, moving during a cast, a short step, the gem right after |
+| `diff_casting_refusals_and_interruptions` | `crefuse` | a nuke, a heal on an NPC, no target, a nuke on oneself, out of range, an empty gem, a gem that holds another spell, a self spell aimed at the dummy, a spell with a recast time and again at once, a cast while casting, moving during a cast, sitting down, a cast while sitting, sitting down in the middle of a cast, the gem right after |
 | `diff_casting_mana_cost` | `cmana` | a character with 10 mana: a spell that costs more, a cheap nuke, one for the rest, one with none left |
 | `diff_casting_item_clicks` | `cclick` | four clickies picked by click type (a charged one, one with an item recast timer, an expendable, an equip click) clicked until the charges or the recast stop them (`OP_ItemVerifyRequest` like the RoF2 client) |
 | `diff_casting_bard_songs` | `cbard` | a song and its pulses, a second song over it (twisting), a song on a target, a song while walking |
 | `diff_casting_focus_effects` | `cfocus` | seven foci worn through the cursor like a player: spell damage, healing, spell haste (two items), duration, range, mana cost (a detrimental and a beneficial one); each cast before, with and after |
 | `diff_casting_fizzle_rate` | `cfizzle` | statistical: bards at singing skill 10 sing two songs in turn; fizzles per cast |
 | `diff_casting_skill_up_rate` | `cskill` | statistical: the same bards; `OP_SkillUpdate` per finished cast |
-| `diff_casting_channeling_rate` | `cchannel` | statistical: a cleric at Channeling 60 casts a cheap spell with a hitter on it; interrupts per cast |
+| `diff_casting_channeling_rate` | `cchannel` | statistical: a cleric at Channeling 60 casts a cheap spell with a hitter on it (the regain-concentration roll of `CastedSpellFinished`); interrupts per cast |
 
 ## Masks (windows)
 

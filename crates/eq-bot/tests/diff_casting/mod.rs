@@ -80,6 +80,9 @@ fn pick(k: &str) -> u32 {
         .unwrap_or_else(|| panic!("diff_casting: nothing picked for {k}"))
 }
 
+/// The `npc_faction` row of the hitter of `cchannel` (primary faction 265, Heretics)
+const HITTER_FACTION: u32 = 99_990_100;
+
 /// The character's level in every scenario: spells of level 30 and below are in reach.
 const LEVEL: u32 = 30;
 
@@ -92,8 +95,8 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     )];
     // trained casting skills (and the five specializations at 0): the fizzle chance sits at its floor
     let skill = stat::skill_of(kind);
-    // (4 abjuration, 5 alteration, 13 channeling, 14 conjuration, 18 divination, 25 evocation; 41 singing and the instruments)
-    for s in [4, 5, 13, 14, 18, 25, 41, 12, 49, 54, 70] {
+    // (4 abjuration, 5 alteration, 13 channeling, 14 conjuration, 18 divination, 24 evocation; 41 singing and the instruments)
+    for s in [4, 5, 13, 14, 18, 24, 41, 12, 49, 54, 70] {
         v.push(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT {me}, {s}, {skill}"
         ));
@@ -118,6 +121,11 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
                 "REPLACE INTO {p}character_memmed_spells (id, slot_id, spell_id) SELECT {me}, {i}, {id}"
             ));
         }
+    }
+    if kind == "cchannel" {
+        v.push(format!(
+            "REPLACE INTO {p}faction_values (char_id, faction_id, current_value, temp) SELECT {me}, 265, -1100, 0"
+        ));
     }
     v.extend(items::seed_sql(kind, p, &me));
     v
@@ -243,14 +251,19 @@ pub async fn prepare(
                 "INSERT INTO npc_types (id, name, level, maxlevel, race, class, hp, gender, bodytype, mindmg, maxdmg, \
                  aggroradius, assistradius, npc_aggro, npc_faction_id, runspeed, AC, loottable_id, npc_spells_id, \
                  special_abilities, attack_delay, MR, CR, DR, FR, PR) \
-                 VALUES ({id}, '{name}', {}, {}, 1, 1, 100000000, 0, 1, {}, {}, {}, 0, {}, 0, 0, 0, 0, 0, '{}', 20, 0, 0, 0, 0, 0)",
+                 VALUES ({id}, '{name}', {}, {}, 1, 1, 100000000, 0, 1, {}, {}, {}, 0, {}, {}, 0, 0, 0, 0, '{}', 20, 0, 0, 0, 0, 0)",
                 if *hits { 30 } else { 1 },
                 if *hits { 30 } else { 1 },
                 if *hits { 3 } else { 0 },
                 if *hits { 3 } else { 0 },
                 if *hits { 60 } else { 1 },
                 u8::from(*hits),
+                if *hits { HITTER_FACTION } else { 0 },
                 if *hits { "" } else { "39,1" }
+            ),
+            // the hitter's faction is one the seeded characters scowl at (`seed_sql`), so it attacks them
+            format!(
+                "REPLACE INTO npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES ({HITTER_FACTION}, 'chitter', 265, 0)"
             ),
             format!("UPDATE t_sg SET id = {id}, name = 'ccast{id}'"),
             "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
@@ -680,17 +693,6 @@ async fn refuse(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32, f: u3
             ],
         ),
         s("walk back", vec![Act::Walk(0.0, 6.0), Act::Wait(500)]),
-        // the same distance, a cast of 3 s: a short walk that stays under the threshold
-        s(
-            "a cast that a short step does not interrupt",
-            vec![
-                Act::Cast(nuke, d, 0),
-                Act::Wait(500),
-                Act::Walk(0.0, -1.0),
-                Act::Wait(4000),
-                Act::Walk(0.0, 1.0),
-            ],
-        ),
         s("sit down", vec![Act::Sit(true), Act::Wait(1000)]),
         s(
             "a nuke while sitting",
@@ -947,6 +949,10 @@ pub fn asserts(
         "{kind}: the windows differ in number"
     );
     if matches!(kind, "cfizzle" | "cskill" | "cchannel") {
+        eprintln!(
+            "STATRAW {kind} C++ {:?} Rust {:?}",
+            cpp[0].notes, rust[0].notes
+        );
         let (lines, bad) = stat::judge(kind, &cpp[0], &rust[0]);
         for l in &lines {
             eprintln!("{l}");

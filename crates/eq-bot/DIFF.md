@@ -202,6 +202,10 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 
 `DIFF_COMBAT.md`: the opt-in `EQBOT_COMBAT=1` scenarios that compare the numbers of melee, NPC spells, hate and kills between the two stacks over many rounds (two-proportion, chi-square and Welch tests at p < 0.001), with their counts, power and what they found.
 
+## Casting mechanics and focus effects
+
+`DIFF_CASTING.md`: the opt-in `EQBOT_CASTING=1` scenarios (`tests/diff_casting/`) for memorize and scribe, refused and interrupted casts, mana, item clicks, bard songs, focus items, and the fizzle, skill-up and channeling rates, with the divergences they found and the ones left open.
+
 ## Death, experience, faction, hand-ins
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.

@@ -8,13 +8,22 @@ use eq_bot::wire;
 pub const GRIDS: &[(&str, u32, u32, u32)] = &[
     ("Wgcircle", 0, 1, 3),
     ("Wgpatrol", 3, 1, 3),
-    ("Wgrand10", 1, 1, 2),
-    ("Wgrandom", 2, 1, 2),
-    ("Wgcenter", 7, 1, 2),
+    ("Wgrand10", 1, 1, 1),
+    ("Wgrandom", 2, 1, 1),
+    ("Wgcenter", 7, 1, 1),
     ("Wgrndpse", 0, 0, 10),
 ];
 
 const WPS: usize = 5;
+
+/// The pentagon of the walks that are only the order of the waypoints is small, to get many hops in a few minutes.
+fn radius(i: usize) -> f32 {
+    if matches!(GRIDS[i].1, 0 | 3) {
+        30.0
+    } else {
+        15.0
+    }
+}
 
 /// The waypoint `k` of grid `i`: a pentagon of radius 30 around a centre of its own.
 pub fn wp(arena: &Arena, i: usize, k: usize) -> (f32, f32) {
@@ -23,7 +32,8 @@ pub fn wp(arena: &Arena, i: usize, k: usize) -> (f32, f32) {
         arena.y + 90.0 * (i / 3) as f32 + 40.0,
     );
     let a = std::f32::consts::TAU * k as f32 / WPS as f32;
-    (cx + 30.0 * a.cos(), cy + 30.0 * a.sin())
+    let r = radius(i);
+    (cx + r * a.cos(), cy + r * a.sin())
 }
 
 pub fn prep(arena: &Arena) -> Vec<String> {
@@ -60,7 +70,8 @@ pub fn prep(arena: &Arena) -> Vec<String> {
 /// A visit: the waypoint (0-based) an NPC's update put it on, seconds since the bot's zone-in.
 #[derive(Clone, Debug, Default)]
 pub struct Walk {
-    pub visits: Vec<Vec<(f64, usize)>>,
+    /// (first update at the waypoint, the waypoint, last update at it): the second is when the NPC set off
+    pub visits: Vec<Vec<(f64, usize, f64)>>,
     /// seconds after zone-in of the first update that moved a roamer (None: never)
     pub first_move: Vec<Option<f64>>,
     pub err: Option<String>,
@@ -114,8 +125,9 @@ pub async fn watch(side: Side, secs: u64) -> Walk {
                 let (x, y) = wp(&a, i, k);
                 if (u.x - x).hypot(u.y - y) <= 0.7 {
                     // a stop and a start at the same waypoint come twice: one visit
-                    if out.visits[i].last().is_none_or(|l| l.1 != k || t - l.0 > 2.0) {
-                        out.visits[i].push((t, k));
+                    match out.visits[i].last_mut() {
+                        Some(l) if l.1 == k && t - l.2 <= 14.0 => l.2 = t,
+                        _ => out.visits[i].push((t, k, t)),
                     }
                 }
             }
@@ -146,6 +158,29 @@ pub fn compare(cpp: &Walk, rust: &Walk) -> Vec<String> {
                 .collect::<Vec<_>>()
         };
         let (ga, gb) = (moments(&gaps(cpp)), moments(&gaps(rust)));
+        // how long the NPC stood at a waypoint: from its stop to the update that sent it off (not the first, which the
+        // bot may have joined half way)
+        let stand = |w: &Walk| {
+            w.visits[i]
+                .iter()
+                .skip(1)
+                .map(|v| v.2 - v.0)
+                .collect::<Vec<_>>()
+        };
+        let (pa, pb) = (moments(&stand(cpp)), moments(&stand(rust)));
+        eprintln!(
+            "GRID {name}: stood at a waypoint {:.2} | {:.2} s on average ({} | {} visits)",
+            pa.mean, pb.mean, pa.n, pb.n
+        );
+        if pa.n >= 8 && pb.n >= 8 && (pa.mean - pb.mean).abs() > 1.0 {
+            let (_, p) = welch(pa, pb);
+            if pa.n < 30 || p < ALPHA {
+                bad.push(format!(
+                    "{name}: the NPC stands {:.2} s at a waypoint on C++, {:.2} s on Rust",
+                    pa.mean, pb.mean
+                ));
+            }
+        }
         eprintln!(
             "GRID {name} (type {ty}, pause type {ty2}, {pause} s): visits {} | {}, first move after zone-in {:?} | {:?}, mean time between visits {:.2} | {:.2} s",
             sa.len(),

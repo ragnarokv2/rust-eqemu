@@ -1641,7 +1641,7 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
-    if kind.starts_with("combat") {
+    if kind.starts_with("combat") || kind == "world" {
         // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
         for t in [
             "npc_spells",
@@ -4077,7 +4077,7 @@ fn diff_world_non_combat_skills() {
 #[test]
 fn diff_world_respawn_timers() {
     let (n, secs) = (
-        diff_world::env_num("EQBOT_WORLD_KILLS", 10) as usize,
+        diff_world::env_num("EQBOT_WORLD_KILLS", 100) as usize,
         diff_world::env_num("EQBOT_WORLD_SECS", 420),
     );
     let Some(r) = diff_world::play(
@@ -4126,8 +4126,8 @@ fn diff_world_day_and_night_spawn_conditions() {
     let Some(r) = diff_world::play(
         "conditions",
         &["southkarana"],
-        diff_world::clock::prep_conditions,
-        diff_world::clock::pre_clock(20, 50),
+        |_| vec![],
+        diff_world::clock::pre_conditions(),
         move |side| diff_world::clock::conditions(side, secs),
     ) else {
         return;
@@ -4165,4 +4165,25 @@ fn diff_world_grids_and_wander_types() {
     };
     let bad = diff_world::grids::compare(&r.cpp, &r.rust);
     assert!(bad.is_empty(), "grids differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_zone_state_is_restored_at_boot() {
+    let zv = diff_world::zone_list("qeynos,southkarana");
+    let zones: Vec<String> = zv.clone();
+    let zones: Vec<&str> = zones.iter().map(|s| s.as_str()).collect();
+    let Some(r) = diff_world::play(
+        "restore",
+        &zones,
+        |_| vec![],
+        vec![],
+        move |side| {
+            let zv = zv.clone();
+            async move { diff_world::spawns::restore(side, zv).await }
+        },
+    ) else {
+        return;
+    };
+    let bad = diff_world::spawns::compare_restore(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "zone state differs: {bad:#?}");
 }

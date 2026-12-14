@@ -4,19 +4,19 @@
 use super::stats::*;
 use super::*;
 
-/// (name, respawn seconds, variance seconds)
-pub const POINTS: &[(&str, u32, u32)] = &[
-    ("Wrfixeda", 14, 0),
-    ("Wrfixedb", 20, 0),
-    ("Wrvarya", 16, 12),
-    ("Wrvaryb", 24, 20),
+/// (name, respawn seconds, variance seconds, kills): the ones with a variance get enough kills for a test of the mean
+pub const POINTS: &[(&str, u32, u32, usize)] = &[
+    ("Wrfixeda", 14, 0, 5),
+    ("Wrfixedb", 20, 0, 5),
+    ("Wrvarya", 8, 6, 36),
+    ("Wrvaryb", 10, 16, 36),
     // respawn 0: a Timer::Start(0) keeps the old duration (100 s), the row is deleted
-    ("Wrzeroa", 0, 0),
+    ("Wrzeroa", 0, 0, 2),
 ];
 
 pub fn prep(arena: &Arena) -> Vec<String> {
     let mut q = arena_head(&arena.short);
-    for (i, (name, r, v)) in POINTS.iter().enumerate() {
+    for (i, (name, r, v, _)) in POINTS.iter().enumerate() {
         q.extend(npc_rows(
             i,
             name,
@@ -56,7 +56,7 @@ fn zone_entry_id(b: &[u8], name: &str) -> Option<u16> {
 }
 
 /// A GM bot kills each NPC as it appears, `n` times, and times the respawn.
-pub async fn kills(side: Side, n: usize, secs: u64) -> Run {
+pub async fn kills(side: Side, scale: usize, secs: u64) -> Run {
     let mut run = Run::default();
     let r: Result<(), String> = async {
         let gm = move |p: &str, name: &str| {
@@ -75,12 +75,13 @@ pub async fn kills(side: Side, n: usize, secs: u64) -> Run {
         // per point: the entity id now standing, and when its death was seen
         let mut id: Vec<Option<u16>> = POINTS
             .iter()
-            .map(|(nm, _, _)| bot.with_model(|m| m.spawn_by_name(nm).map(|s| s.info.id as u16)))
+            .map(|(nm, _, _, _)| bot.with_model(|m| m.spawn_by_name(nm).map(|s| s.info.id as u16)))
             .collect();
         let mut dead_at: Vec<Option<Instant>> = vec![None; POINTS.len()];
         let mut done = vec![0usize; POINTS.len()];
         let mut seen = cap_len(&cap);
-        while Instant::now() < end && done.iter().any(|d| *d < n) {
+        let want = |p: usize| POINTS[p].3 * scale / 100;
+        while Instant::now() < end && (0..POINTS.len()).any(|p| done[p] < want(p)) {
             // read what came: deaths and spawns
             let fresh: Vec<Captured> = cap.lock().unwrap()[seen..].to_vec();
             seen += fresh.len();
@@ -94,7 +95,7 @@ pub async fn kills(side: Side, n: usize, secs: u64) -> Run {
                         }
                     }
                     "OP_ZoneEntry" => {
-                        for (p, (nm, _, _)) in POINTS.iter().enumerate() {
+                        for (p, (nm, _, _, _)) in POINTS.iter().enumerate() {
                             if let Some(v) = zone_entry_id(&c.body, nm) {
                                 if let Some(t) = dead_at[p].take() {
                                     run.kills.push(Kill {
@@ -112,7 +113,7 @@ pub async fn kills(side: Side, n: usize, secs: u64) -> Run {
             }
             // kill whatever stands and has not been killed enough
             for p in 0..POINTS.len() {
-                if let (Some(v), true) = (id[p], done[p] < n) {
+                if let (Some(v), true) = (id[p], done[p] < want(p)) {
                     bot.target_id(v);
                     tokio::time::sleep(Duration::from_millis(250)).await;
                     bot.say("#kill");
@@ -145,7 +146,7 @@ pub fn compare(cpp: &Run, rust: &Run) -> Vec<String> {
             bad.push(format!("{side}: {e}"));
         }
     }
-    for (i, (name, resp, var)) in POINTS.iter().enumerate() {
+    for (i, (name, resp, var, _)) in POINTS.iter().enumerate() {
         let gaps = |r: &Run| {
             r.kills
                 .iter()
@@ -209,6 +210,19 @@ pub fn compare(cpp: &Run, rust: &Run) -> Vec<String> {
     );
     // the rows: the same spawn points, each duration inside its range (a zero respawn: no row)
     let ids = |r: &Run| r.rows.iter().map(|x| x.0).collect::<Vec<_>>();
+    for (side, r) in [("C++", cpp), ("Rust", rust)] {
+        for (i, dur) in &r.rows {
+            let p = (*i - 99_990_001) as usize;
+            let (_, resp, var, _) = POINTS[p];
+            let (lo, hi) = (
+                i64::from(resp) - i64::from(var) / 2,
+                i64::from(resp) + i64::from(var) / 2,
+            );
+            if *dur < lo || *dur > hi.max(1) {
+                bad.push(format!("respawn_times of spawn point {p} on {side}: {dur} s, the formula says {lo} to {hi}"));
+            }
+        }
+    }
     if ids(cpp) != ids(rust) {
         bad.push(format!(
             "respawn_times rows: spawn2 ids {:?} on C++, {:?} on Rust",

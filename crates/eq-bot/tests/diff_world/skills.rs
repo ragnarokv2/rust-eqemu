@@ -25,6 +25,7 @@ pub enum Kind {
     Track,
     Bind,
     Sense,
+    Alcohol,
 }
 
 pub struct Spec {
@@ -94,6 +95,16 @@ pub const SPECS: &[Spec] = &[
         npc_level: 40,
     },
     Spec {
+        kind: Kind::Pick,
+        key: "pick pockets (level 66 NPC)",
+        class: 9,
+        skill: 48,
+        modi: 5,
+        timer: 8,
+        per_login: 99,
+        npc_level: 66,
+    },
+    Spec {
         kind: Kind::Fd,
         key: "feign death",
         class: 7,
@@ -141,6 +152,16 @@ pub const SPECS: &[Spec] = &[
         modi: 5,
         timer: 10,
         per_login: 3,
+        npc_level: 0,
+    },
+    Spec {
+        kind: Kind::Alcohol,
+        key: "alcohol tolerance",
+        class: 1,
+        skill: 66,
+        modi: 25,
+        timer: 0,
+        per_login: 1,
         npc_level: 0,
     },
     Spec {
@@ -290,6 +311,12 @@ fn seed(plan: &Plan, arena: &Arena, p: &str, name: &str) -> Vec<String> {
             v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 13, 13100, 1"));
             v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 23, 13106, 20"));
         }
+        Kind::Alcohol => {
+            v.push(format!(
+                "UPDATE {p}character_data SET intoxication = 0 WHERE name = '{name}'"
+            ));
+            v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 23, 2441, 20"));
+        }
         Kind::Bind => {
             v.push(format!("INSERT INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT {cid}, 23, (SELECT MIN(id) FROM items WHERE itemtype = 18 AND stackable = 1 AND name LIKE '%Bandage%'), 20"));
         }
@@ -314,6 +341,8 @@ pub struct Rec {
     pub p_up: f64,
     /// extra text for a difference (the message ids)
     pub note: String,
+    /// the bytes after the skill and its value in the OP_SkillUpdate (RoF2 adds 01 50 88 36)
+    pub up_tail: Vec<u8>,
 }
 
 /// `CheckIncreaseSkill`: the chance of a skill-up at `skill` with `modi` (rules at their defaults), as a probability
@@ -354,7 +383,6 @@ fn has_refusal(pk: &[(String, Vec<u8>)]) -> bool {
 /// Do one attempt of `plan`'s skill and say what came of it.
 async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Option<u16>) -> Rec {
     let sp = &SPECS[plan.spec];
-    let from = cap_len(cap);
     let before = st.skill;
     let mut rec = Rec {
         skill: before,
@@ -396,6 +424,15 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         Kind::Forage => bot.send_raw(ops::OP_Forage, vec![]),
         Kind::Fish => bot.send_raw(ops::OP_Fishing, vec![]),
         Kind::Sense => bot.send_raw(ops::OP_SenseHeading, vec![]),
+        Kind::Alcohol => {
+            // the client drinks and then deletes the bottle: DeleteItem_Struct from slot 23 (the first bag slot), one
+            let mut b = Vec::with_capacity(28);
+            for v in [0i16, 0, 23, -1, -1, 0, -1, 0, -1, -1, -1, 0] {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend(1u32.to_le_bytes());
+            bot.send_raw(ops::OP_DeleteItem, b);
+        }
         Kind::Track => bot.send_raw(ops::OP_Track, vec![]),
         Kind::Beg => bot.send_raw(ops::OP_Begging, vec![0; 20]),
         Kind::Pick => {
@@ -441,6 +478,15 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         .collect();
     let after = ups.last().copied().unwrap_or(before);
     rec.up = !ups.is_empty();
+    rec.up_tail = pk
+        .iter()
+        .find(|(n, b)| {
+            n == "OP_SkillUpdate"
+                && b.len() > 8
+                && u32::from_le_bytes(b[0..4].try_into().unwrap()) == sp.skill
+        })
+        .map(|(_, b)| b[8..].to_vec())
+        .unwrap_or_default();
     rec.p_up = p_skill_up(before, plan.cap, sp.modi);
     st.skill = after;
     let ids = string_ids(&pk);
@@ -629,7 +675,13 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
             // the skill-up check comes first: the roll uses the skill after it
             rec.skill = after;
             let c = (after * 100 / (5 * sp.npc_level + 5)) as f64;
-            rec.p = Some(0.95 * (c.min(100.0) / 100.0));
+            // an NPC more than 5 levels above the thief ("You are too inexperienced to pick pocket this target") is
+            // refused before any roll
+            rec.p = Some(if sp.npc_level > LEVEL + 5 {
+                0.0
+            } else {
+                0.95 * (c.min(100.0) / 100.0)
+            });
         }
         Kind::Track => {
             // the list: (name, level, npc) of the entries, as one number for the table and the text for a difference
@@ -663,6 +715,11 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         }
         Kind::Sense => {
             rec.ok = Some(rec.up);
+        }
+        Kind::Alcohol => {
+            // the skill after the skill-up: the intoxication it adds is read from the database when the bot is gone
+            rec.ok = Some(true);
+            rec.tag = i64::from(after);
         }
     }
     rec
@@ -775,6 +832,36 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
         drop(bot);
         // linkdead (2 s) and the save of the character
         tokio::time::sleep(Duration::from_secs(5)).await;
+        if sp.kind == Kind::Alcohol
+            && let Some(r) = out.last_mut()
+        {
+            // SetIntoxication(GetIntoxication() + inc), inc = (270 - tolerance) * 0.111111108 + 10, kept in 0..=200
+            let tol = r.tag as f64;
+            let inc = (((270.0 - tol) * 0.111_111_108 + 10.0) as i16).max(1);
+            let want = i64::from(inc.min(200));
+            if let Ok(mut c) = side.db.0.get_conn().await {
+                // the save of a camped character can come late on a busy zone: a second look at a zero
+                let mut got: Option<i64> = None;
+                for _ in 0..3 {
+                    got = c
+                        .query_first(format!(
+                            "SELECT intoxication FROM {}character_data WHERE name = '{}'",
+                            side.db.1,
+                            bot_names(plan.idx).1
+                        ))
+                        .await
+                        .ok()
+                        .flatten();
+                    if got != Some(0) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+                r.note = format!("intoxication {got:?}, expected {want}");
+                // a tic of the zone takes one off every six seconds
+                r.tag = got.map_or(99, |g| g - want);
+            }
+        }
     }
     out
 }
@@ -824,6 +911,27 @@ fn z_of(k: usize, ps: &[f64]) -> f64 {
 /// The table of the run and the rows that differ.
 pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
     let mut bad = vec![];
+    // the OP_SkillUpdate the zone sends for a skill-up (the client makes "You have become better at ..." of it): the
+    // same bytes on both stacks
+    let tails = |r: &Results| {
+        let mut t = std::collections::BTreeSet::new();
+        for rec in r.values().flatten().filter(|x| x.up) {
+            t.insert(rec.up_tail.clone());
+        }
+        t
+    };
+    eprintln!(
+        "SKILL OP_SkillUpdate tails: C++ {:?}, Rust {:?}",
+        tails(cpp),
+        tails(rust)
+    );
+    if tails(cpp) != tails(rust) {
+        bad.push(format!(
+            "OP_SkillUpdate bytes after the value differ: C++ {:?}, Rust {:?}",
+            tails(cpp),
+            tails(rust)
+        ));
+    }
     // a feign death that failed is heard by everyone within 200 units (message 1456): the bots of the other skills
     // heard some on a stack that sends it to those near
     let heard = |r: &Results| {
@@ -936,7 +1044,7 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
             );
         }
         let (zz, p) = two_prop(sa.2 as u64, sa.0 as u64, sb.2 as u64, sb.0 as u64);
-        let (zu, pu) = two_prop(sa.5 as u64, a.len() as u64, sb.5 as u64, b.len() as u64);
+        let (_zu, pu) = two_prop(sa.5 as u64, a.len() as u64, sb.5 as u64, b.len() as u64);
         eprintln!(
             "SKILL {name}: n {}({}) | {}({}), ok {} | {} (exp {:.1} z {:.1} | {:.1} z {:.1}), p {:.3}, ups {} | {} (exp {:.1} z {:.1} | {:.1} z {:.1}) p {:.3}",
             sa.0,
@@ -973,8 +1081,13 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 sa.5, sb.5
             ));
         }
-        // a refusal or silence on one stack only
-        if (sa.1 == 0) != (sb.1 == 0) && sa.1.max(sb.1) >= 3 {
+        // silence on one stack only: a bot whose answers never come (the zone is slow with a few dozen bots, the log shows
+        // it for either stack) is no finding, a fifth of the attempts on one stack only is
+        let (fa, fb) = (
+            sa.1 as f64 / (sa.0 + sa.1).max(1) as f64,
+            sb.1 as f64 / (sb.0 + sb.1).max(1) as f64,
+        );
+        if (fa > 0.2 && fb < fa / 2.0) || (fb > 0.2 && fa < fb / 2.0) {
             let note = |v: &Vec<Rec>| {
                 v.iter()
                     .find(|r| r.ok.is_none())
@@ -993,7 +1106,10 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
         let (ma, mb) = (moments(&sa.8), moments(&sb.8));
         if sa.8.len() > 10
             && sb.8.len() > 10
-            && matches!(sp.kind, Kind::Beg | Kind::Pick | Kind::Bind | Kind::Track)
+            && matches!(
+                sp.kind,
+                Kind::Beg | Kind::Pick | Kind::Bind | Kind::Track | Kind::Alcohol
+            )
         {
             let (_, pw) = welch(ma, mb);
             eprintln!(
@@ -1005,6 +1121,14 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                     "{name}: what came differs, mean {:.2} vs {:.2}",
                     ma.mean, mb.mean
                 ));
+            }
+        }
+        if sp.kind == Kind::Alcohol {
+            for (side, v) in [("C++", &a), ("Rust", &b)] {
+                let off: Vec<&Rec> = v.iter().filter(|r| r.tag < -2 || r.tag > 1).collect();
+                if !off.is_empty() {
+                    bad.push(format!("{name}: {} of {} drinks on {side} left another intoxication than the formula says, e.g. {}", off.len(), v.len(), off[0].note));
+                }
             }
         }
         if matches!(sp.kind, Kind::Forage | Kind::Fish) {

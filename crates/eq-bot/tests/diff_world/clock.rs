@@ -5,9 +5,13 @@ use std::collections::BTreeMap;
 
 /// The world clock the stacks start from: `eqtime` set to this EQ time as of the moment each stack starts.
 pub fn pre_clock(hour: u32, minute: u32) -> Vec<String> {
-    vec![format!(
-        "REPLACE INTO eqtime (minute, hour, day, month, year, realtime) VALUES ({minute}, {hour}, 11, 3, 4010, UNIX_TIMESTAMP())"
-    )]
+    // one row: both worlds read the first row of the table (`LIMIT 1`)
+    vec![
+        "DELETE FROM eqtime".into(),
+        format!(
+            "INSERT INTO eqtime (minute, hour, day, month, year, realtime) VALUES ({minute}, {hour}, 11, 3, 4010, UNIX_TIMESTAMP())"
+        ),
+    ]
 }
 
 /// Rain at every roll for a minute of real time (duration 1: three minutes), no snow.
@@ -190,8 +194,8 @@ pub fn compare(cpp: &Clock, rust: &Clock, hour: u32, minute: u32) -> Vec<String>
 
 /// southkarana's spawn events pulled into the next minutes of the EQ day: the night and the day sentry swap at 21:00 and
 /// the druid conditions at 21:06; the conditions start as the day has them.
-pub fn prep_conditions(_arena: &Arena) -> Vec<String> {
-    let mut q = vec![];
+pub fn pre_conditions() -> Vec<String> {
+    let mut q = pre_clock(20, 50);
     // (event id, hour, minute, day)
     for (id, h, m, d) in [
         (44, 21, 0, 11),
@@ -210,7 +214,9 @@ pub fn prep_conditions(_arena: &Arena) -> Vec<String> {
     q.push("DELETE FROM spawn_condition_values WHERE zone = 'southkarana'".into());
     // a day: sentries (2) and the druids' day (4) on, the werewolves (1) and the druids' night (3) off
     for (id, v) in [(1, 0), (2, 1), (3, 0), (4, 1)] {
-        q.push(format!("INSERT INTO spawn_condition_values (id, value, zone, instance_id) VALUES ({id}, {v}, 'southkarana', 0)"));
+        q.push(format!(
+            "INSERT INTO spawn_condition_values (id, value, zone, instance_id) VALUES ({id}, {v}, 'southkarana', 0)"
+        ));
     }
     q
 }

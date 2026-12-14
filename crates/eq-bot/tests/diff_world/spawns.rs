@@ -16,10 +16,17 @@ pub struct Seen {
 /// What a character entering `zone` sees after the zone booted: the zone's NPCs. The zone state a zone saves when it
 /// shuts down is cleared first, so every boot rolls the spawn groups again.
 pub async fn boot_once(side: &Side, zone: &str, i: usize) -> Result<Vec<Seen>, String> {
+    boot(side, zone, i, true).await
+}
+
+/// `clear` false keeps the state the last shutdown saved: the zone brings the same NPCs back.
+pub async fn boot(side: &Side, zone: &str, i: usize, clear: bool) -> Result<Vec<Seen>, String> {
     let mut c = side.db.0.get_conn().await.map_err(|e| e.to_string())?;
-    c.query_drop(format!("DELETE FROM {}zone_state_spawns", side.db.1))
-        .await
-        .map_err(|e| e.to_string())?;
+    if clear {
+        c.query_drop(format!("DELETE FROM {}zone_state_spawns", side.db.1))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     let z = zone.to_string();
     let (zid, sx, sy, sz): (u32, f32, f32, f32) = c
         .query_first(format!(
@@ -148,7 +155,11 @@ pub fn compare(cpp: &Boots, rust: &Boots) -> Vec<String> {
             let mut seen = std::collections::BTreeSet::new();
             for boot in b {
                 for n in boot {
-                    if n.name == "zone_controller" {
+                    // the controller is no spawn point, and a pet an NPC summons stands where its owner does
+                    if n.name == "zone_controller"
+                        || n.name.contains("_pet")
+                        || n.name.contains("`s_pet")
+                    {
                         continue;
                     }
                     if !near(n)
@@ -252,4 +263,67 @@ pub fn binom_half_p(k: u64, n: u64) -> f64 {
         tail += (ln_n - lg(i) - lg(n - i) - n as f64 * std::f64::consts::LN_2).exp();
     }
     (2.0 * tail).min(1.0)
+}
+
+/// A zone booted fresh and then again from the state its shutdown saved (`Zone:StateSavingOnShutdown`): per zone the NPCs of
+/// the two boots.
+pub type Restored = BTreeMap<String, (Vec<Seen>, Vec<Seen>)>;
+
+pub async fn restore(side: Side, zones: Vec<String>) -> Result<Restored, String> {
+    let mut out = Restored::new();
+    for (i, zone) in zones.iter().enumerate() {
+        let a = boot(&side, zone, i, true).await?;
+        let b = boot(&side, zone, i, false).await?;
+        out.insert(zone.clone(), (a, b));
+    }
+    Ok(out)
+}
+
+pub fn compare_restore(
+    cpp: &Result<Restored, String>,
+    rust: &Result<Restored, String>,
+) -> Vec<String> {
+    let (Ok(a), Ok(b)) = (cpp, rust) else {
+        return vec![format!(
+            "run: C++ {:?}, Rust {:?}",
+            cpp.as_ref().err(),
+            rust.as_ref().err()
+        )];
+    };
+    let mut bad = vec![];
+    let names = |v: &Vec<Seen>| {
+        let mut m = BTreeMap::<String, usize>::new();
+        for n in v.iter().filter(|n| !n.name.contains("_pet")) {
+            *m.entry(n.name.clone()).or_default() += 1;
+        }
+        m
+    };
+    for (side, r) in [("C++", a), ("Rust", b)] {
+        for (zone, (first, second)) in r {
+            let (x, y) = (names(first), names(second));
+            let differ: Vec<(&String, usize, usize)> = x
+                .keys()
+                .chain(y.keys())
+                .filter(|k| x.get(*k) != y.get(*k))
+                .map(|k| {
+                    (
+                        k,
+                        x.get(k).copied().unwrap_or(0),
+                        y.get(k).copied().unwrap_or(0),
+                    )
+                })
+                .collect();
+            eprintln!(
+                "RESTORE {side} {zone}: {} NPCs, then {} after the restart from the saved state; {} names differ {:?}",
+                first.len(),
+                second.len(),
+                differ.len(),
+                &differ[..differ.len().min(6)]
+            );
+            if !differ.is_empty() {
+                bad.push(format!("{side} {zone}: the zone did not come back with the NPCs it shut down with ({} names differ)", differ.len()));
+            }
+        }
+    }
+    bad
 }

@@ -178,7 +178,7 @@ jobs:
   diff-cpp:
     name: differential, C++ vs Rust (linux-arm64)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
@@ -267,6 +267,19 @@ jobs:
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_DEATH: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_death_ -- --nocapture --test-threads 1
+      - name: World state and non-combat skills scenarios (DIFF_WORLD.md)
+        # spawns at boot, respawn timers, spawn conditions, grids, zone time and weather, and the skills of a rogue, monk,
+        # ranger and warrior over many attempts; shorter than a local run (more bots and seconds: the knobs in DIFF_WORLD.md)
+        env:
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
+          EQBOT_WORLD: "1"
+          EQBOT_WORLD_BOOTS: "3"
+          EQBOT_WORLD_BOTS: "2"
+          EQBOT_WORLD_SECS: "200"
+          EQBOT_WORLD_WEATHER_SECS: "260"
+          EQBOT_WORLD_ATTEMPTS: "14"
+        run: cargo test -p eq-bot --test diff_cpp diff_world_ -- --nocapture --test-threads 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

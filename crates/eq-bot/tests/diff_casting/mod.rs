@@ -272,7 +272,7 @@ pub async fn prepare(
 
 /// The NPCs of a scenario: (name, y offset from the start point, hits the player).
 fn npcs(kind: &str) -> Vec<(&'static str, f32, bool)> {
-    let mut v = vec![("Cdummy", 15.0, false), ("Cfar", 350.0, false)];
+    let mut v = vec![("Cdummy", 15.0, false), ("Cfar", 215.0, false)];
     if kind == "cchannel" {
         v.push(("Chitter", 2.0, true));
     }
@@ -312,6 +312,12 @@ const NOISE: &[&str] = &[
 fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
     t.iter()
         .filter(|e| e.link == "zone" && !e.sent && !NOISE.contains(&e.op.as_str()))
+        // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report, made by the 2 s mana timer when the
+        // mana or endurance moved: which window it falls in is the timer's phase (the ones that end a cast, `keepcasting`
+        // 0, are compared)
+        .filter(|e| !(e.op == "OP_ManaChange" && e.body.get(12) == Some(&1)))
+        // OP_Buff with `bufffade` 2 is the duration update of the 6 s buff tic (Mob::SendBuffDurationPacket): the tic's phase
+        .filter(|e| !(e.op == "OP_Buff" && e.body.len() == 100 && u32_at(&e.body, 96) == 2))
         // the logging system's GMSay line of the combat record: the log settings of the server, no behaviour
         .filter(|e| {
             !(e.op == "OP_SpecialMesg"
@@ -372,8 +378,8 @@ fn fizzled(t: &[diff::Entry]) -> bool {
 pub enum Act {
     /// OP_CastSpell: spell, target spawn id, gem
     Cast(u32, u32, u32),
-    /// OP_ItemVerifyRequest (the click of an item): (unused), target, the item's slot
-    Click(u32, u32, i16),
+    /// OP_ItemVerifyRequest (the click of an item): target, the item's slot
+    Click(u32, i16),
     /// OP_MemorizeSpell: slot, spell, 0 scribe / 1 memorize / 2 forget
     Mem(u32, u32, u32),
     /// target a spawn
@@ -386,10 +392,10 @@ pub enum Act {
 }
 
 async fn act(bot: &mut Bot, a: Act) {
-    use eq_rof2::ops::{OP_CastSpell, OP_MemorizeSpell};
+    use eq_rof2::ops::OP_MemorizeSpell;
     match a {
         Act::Cast(s, t, g) => bot.cast_spell(s, t, g),
-        Act::Click(_, t, slot) => {
+        Act::Click(t, slot) => {
             // a RoF2 client clicks an item with OP_ItemVerifyRequest: InventorySlot_Struct (type 0, slot), target
             let mut b = Vec::with_capacity(16);
             for v in [0i16, 0, slot, -1, -1, -1] {
@@ -412,7 +418,7 @@ async fn act(bot: &mut Bot, a: Act) {
                 .move_to_and_wait(x + dx, y + dy, z, Duration::from_secs(8))
                 .await;
         }
-        Act::Move(from, to) => bot.move_item_slot(from, to, 1),
+        Act::Move(from, to) => bot.move_item_slot(from, to, 0),
         Act::Wait(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
     }
 }
@@ -491,7 +497,7 @@ async fn script(
         "cmem" => mem(bot, cap, w, me).await,
         "crefuse" => refuse(bot, cap, w, d, f, me).await,
         "cmana" => mana(bot, cap, w, d).await,
-        "cclick" | "cfocus" | "cbard" => items::script(kind, bot, cap, w, d, me).await,
+        "cclick" | "cfocus" | "cbard" => items::script(kind, bot, cap, w, (d, f, me)).await,
         _ => return stat::script(kind, bot, cap, w, cfg_b, spec, d).await,
     }
     Ok(())
@@ -716,7 +722,7 @@ async fn mana(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 fn hex(b: &[u8]) -> String {
-    b.iter().take(48).map(|x| format!("{x:02x}")).collect()
+    b.iter().take(120).map(|x| format!("{x:02x}")).collect()
 }
 
 /// One line a person can read per packet.
@@ -774,7 +780,7 @@ fn show(t: &[diff::Entry]) -> String {
 }
 
 /// The ops that differ between two windows, one line each (empty: they agree).
-fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     // OP_ItemRecastDelay carries the seconds left of a timer that runs while the bot waits: one second apart is the
     // moment the packet was made, not behaviour
     let (mut a, mut b) = (a.to_vec(), b.to_vec());
@@ -793,6 +799,17 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     for e in a.iter_mut().chain(b.iter_mut()) {
         if e.op == "OP_ItemPacket" && e.body.len() >= 60 {
             e.body[56..60].fill(0);
+        }
+    }
+    // a focus of damage or healing is a roll between its two values: the packets of the hit are counted, and the
+    // damage message loses its number
+    if kind == "cfocus" {
+        for e in a.iter_mut().chain(b.iter_mut()) {
+            match e.op.as_str() {
+                "OP_Damage" => e.body.clear(),
+                "OP_FormattedMessage" if u32_at(&e.body, 4) == 9073 => e.body.truncate(12),
+                _ => {}
+            }
         }
     }
     let (a, b) = (&a[..], &b[..]);
@@ -857,7 +874,13 @@ async fn second_character(
 type Steps<'a> = &'a [(&'static str, Option<String>)];
 
 /// Windows whose differences are understood: (kind, window, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[];
+const KNOWN: &[(&str, &str, &str)] = &[(
+    "cfocus",
+    "[\"nuke\"] with the focus 132 mana, detrimental",
+    "open, order only: SpellFinished spends the mana (GetActSpellCost, and the \"feels alive\" line of a mana focus) after \
+     SpellOnTarget, so upstream sends that line after the damage message; the Rust zone asks every focus as the cast \
+     finishes and sends it before. Both lines arrive, with the same text",
+)];
 
 /// The table of `WINRESULT` lines and the failure when a window or a database row differs.
 pub fn asserts(
@@ -913,7 +936,11 @@ pub fn asserts(
     for (a, b) in cpp.iter().zip(&rust) {
         let mut d = vec![];
         for (n, (ta, tb)) in a.bots.iter().zip(&b.bots).enumerate() {
-            d.extend(compare(ta, tb).into_iter().map(|x| format!("bot {n}: {x}")));
+            d.extend(
+                compare(kind, ta, tb)
+                    .into_iter()
+                    .map(|x| format!("bot {n}: {x}")),
+            );
         }
         if a.notes != b.notes {
             d.push(format!(
@@ -937,6 +964,26 @@ pub fn asserts(
                 .join(" || "),
             d.join(" | ")
         );
+        if !d.is_empty() {
+            // the packets of the ops that differ, both sides, as hex: the reading aid of a DIFF line
+            let ops: std::collections::BTreeSet<&str> = d
+                .iter()
+                .filter_map(|x| x.split(' ').find(|p| p.starts_with("OP_")))
+                .map(|o| o.trim_end_matches(':'))
+                .collect();
+            for (n, (ta, tb)) in a.bots.iter().zip(&b.bots).enumerate() {
+                for (side, t) in [("C++", ta), ("Rust", tb)] {
+                    for e in t.iter().filter(|e| ops.contains(e.op.as_str())) {
+                        eprintln!(
+                            "WINHEX {kind} {:?} bot {n} {side} {} {}",
+                            a.name,
+                            e.op,
+                            hex(&e.body)
+                        );
+                    }
+                }
+            }
+        }
         if d.is_empty() {
             same += 1;
         } else {

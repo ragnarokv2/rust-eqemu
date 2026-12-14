@@ -909,7 +909,12 @@ impl Server {
         };
         let requested_target = u16::try_from(request.target_id).unwrap_or(0);
         let entry = self.project_illusion_spell(id, requested_target, entry);
-        let Some(mob) = self.spell_mob_for(id, &entry) else {
+        // the cast time's focus says so now (DoCastSpell); the others when their number is used, as the cast finishes
+        let Some(mob) =
+            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, &entry)
+            })
+        else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1786,7 +1791,12 @@ impl Server {
                 }
             }
         }
-        let Some(mob) = self.spell_mob_for(id, entry) else {
+        // (the cast time's focus spoke when the cast began)
+        let Some(mob) = crate::spell_mods::with_focus_messages(
+            false,
+            crate::spell_mods::CAST_TIME_FOCI,
+            || self.spell_mob_for(id, entry),
+        ) else {
             return false;
         };
         // CastedSpellFinished: the components go before SpellFinished's range, sight and target checks

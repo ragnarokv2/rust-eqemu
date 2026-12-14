@@ -577,6 +577,8 @@ mod tests {
     async fn wear_changes_and_light_go_out() {
         let (mut s, id) = gm(0);
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        // (a client has a race: the look's key holds it, and a key of 0 is "already sent")
+        s.entity.clients.get_mut(&id).unwrap().race = 1;
         s.send_wear_change_and_lighting(id);
         let ops: Vec<eq_rof2::EmuOp> = s.entity.clients[&id]
             .outbox

@@ -3272,6 +3272,10 @@ mod exp_bar_tests {
         let b = s.buffs_mut(ids[1]).unwrap();
         b.slots.resize_with(4, || None);
         b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
+        // a real client has a race: a look is only sent when its key (which holds the race) differs from the last one sent
+        for &id in &ids {
+            s.entity.clients.get_mut(&id).unwrap().race = 1;
+        }
         s.complete_connect(ids[0]).await;
         // its look, one wear change for each of the 7 tintable slots
         let wear: Vec<u16> = s.entity.clients[&ids[0]]

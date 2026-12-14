@@ -8,15 +8,28 @@ use std::collections::BTreeMap;
 
 use super::{Act, Window, pick, win};
 
-/// The focus effects looked at: (the effect id of the focus spell, what the window casts).
-const FOCI: &[(u32, &str)] = &[
-    (124, "nuke"),     // spell damage
-    (125, "heal"),     // healing
-    (127, "nuke"),     // cast time (spell haste)
-    (128, "selfbuff"), // duration
-    (129, "nuke"),     // range
-    (132, "nuke"),     // mana cost
+/// The focus items looked at: (label, items, what the windows cast with them). Each focus spell is limited to the
+/// spells the casts below are (a maximum level, instant or beneficial or detrimental, no combat skill), found by reading
+/// the limits of the focus spells; `pick_all` checks that the character may use each. Two items of one focus: which
+/// applies.
+const FOCI: &[(&str, &[u32], &[&str])] = &[
+    ("124 spell damage", &[72842], &["nuke"]),
+    ("125 healing", &[75468], &["heal"]),
+    (
+        "127 spell haste",
+        &[68235, 25586],
+        &["nuke", "heal", "selfbuff"],
+    ),
+    ("128 duration", &[1200], &["selfbuff"]),
+    ("129 range", &[5975], &["nuke_far"]),
+    ("132 mana, detrimental", &[8780], &["nuke"]),
+    ("132 mana, beneficial", &[62389], &["heal"]),
 ];
+
+/// The general slot (23 up) an item of `FOCI` is seeded in.
+fn general_slot(entry: usize, n: usize) -> u32 {
+    23 + FOCI[..entry].iter().map(|f| f.1.len()).sum::<usize>() as u32 + n as u32
+}
 
 /// The clickies: item kinds by what the click does, see `pick`.
 const CLICKS: &[&str] = &["click_a", "click_b", "click_c", "click_d"];
@@ -47,14 +60,10 @@ pub fn seed_sql(kind: &str, p: &str, me: &str) -> Vec<String> {
             }
         }
         "cfocus" => {
-            for (i, (spa, _)) in FOCI.iter().enumerate() {
-                if let Some(id) = picks.get(&*format!("focus{spa}")) {
-                    v.push(put(23 + i as u32, *id, 1));
+            for (i, (_, items, _)) in FOCI.iter().enumerate() {
+                for (n, item) in items.iter().enumerate() {
+                    v.push(put(general_slot(i, n), *item, 1));
                 }
-            }
-            // a second, weaker item of the damage focus: which of two applies
-            if let Some(id) = picks.get("focus124b") {
-                v.push(put(29, *id, 1));
             }
         }
         _ => {}
@@ -129,20 +138,21 @@ pub async fn pick_all(
             }
         }
         "cfocus" => {
-            for (spa, _) in FOCI {
-                // the strongest item of the focus whose limits are a maximum spell level the scenario's spells are under
-                let q = format!(
-                    "SELECT i.id FROM items i JOIN spells_new s ON s.id = i.focuseffect WHERE {usable} \
-                     AND s.effectid1 = {spa} AND s.effectid2 = 134 AND s.effect_base_value2 >= {} AND i.slots > 0 \
-                     AND i.slots & 1 = 0 ORDER BY ABS(s.effect_base_value1) DESC, i.id LIMIT 2",
-                    super::LEVEL
-                );
-                let ids: Vec<u32> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
-                let first = *ids.first().ok_or(format!("no item for {q}"))?;
-                let k: &'static str = Box::leak(format!("focus{spa}").into_boxed_str());
-                picks.insert(k, first);
-                if let (124, Some(second)) = (*spa, ids.get(1)) {
-                    picks.insert("focus124b", *second);
+            for (label, items, _) in FOCI {
+                for item in *items {
+                    let q = format!(
+                        "SELECT i.slots FROM items i WHERE i.id = {item} AND {usable} AND i.slots > 0 AND i.focuseffect > 0"
+                    );
+                    let slots: u32 = c
+                        .query_first(&q)
+                        .await
+                        .map_err(|e| format!("{q}: {e}"))?
+                        .ok_or(format!(
+                            "{label}: item {item} is not a focus a level {} class {class} may wear: {q}",
+                            super::LEVEL
+                        ))?;
+                    let k: &'static str = Box::leak(format!("worn{item}").into_boxed_str());
+                    picks.insert(k, worn_slot(slots));
                 }
             }
         }
@@ -156,55 +166,67 @@ pub async fn script(
     bot: &mut Bot,
     cap: &Capture,
     w: &mut Vec<Window>,
-    d: u32,
-    me: u32,
+    (d, far, me): (u32, u32, u32),
 ) {
     let inv = "SELECT slot_id, item_id, charges FROM {p}inventory ORDER BY slot_id";
     match kind {
         "cclick" => {
             for (i, k) in CLICKS.iter().enumerate() {
                 let slot = pick(&format!("{k}_slot")) as i16;
-                let spell = pick(&format!("{k}_spell"));
                 let tries = if i == 0 { 5 } else { 3 };
                 for n in 1..=tries {
-                    let acts = [Act::Click(spell, me, slot), Act::Wait(7500)];
+                    let acts = [Act::Click(me, slot), Act::Wait(7500)];
                     win(bot, cap, w, &format!("click {k} (try {n})"), inv, &acts).await;
                 }
             }
         }
         "cfocus" => {
             // the spells sit in the gems of the book: 0 nuke, 1 heal, 2 selfbuff
-            let gem = |what: &str| match what {
-                "nuke" => 0,
-                "heal" => 1,
-                _ => 2,
-            };
             let (nuke, heal, selfbuff) = (pick("nuke"), pick("heal"), pick("selfbuff"));
-            for (i, (spa, what)) in FOCI.iter().enumerate() {
-                let item = pick(&format!("focus{spa}"));
-                let worn = worn_slot(slots_of(item).await);
-                let from = 23 + i as u32;
-                let (spell, target) = match *what {
-                    "nuke" => (nuke, d),
-                    "heal" => (heal, me),
-                    _ => (selfbuff, me),
-                };
-                let cast = [Act::Cast(spell, target, gem(what)), Act::Wait(5000)];
+            for (i, (label, items, casts)) in FOCI.iter().enumerate() {
+                let cast: Vec<Act> = casts
+                    .iter()
+                    .flat_map(|what| {
+                        let (spell, target, gem) = match *what {
+                            "nuke" => (nuke, d, 0),
+                            "nuke_far" => (nuke, far, 0),
+                            "heal" => (heal, me, 1),
+                            _ => (selfbuff, me, 2),
+                        };
+                        [Act::Cast(spell, target, gem), Act::Wait(4500)]
+                    })
+                    .collect();
                 win(
                     bot,
                     cap,
                     w,
-                    &format!("{what} before the focus {spa}"),
+                    &format!("{casts:?} before the focus {label}"),
                     "",
                     &cast,
                 )
                 .await;
-                let equip = [Act::Move(from, worn), Act::Wait(800)];
+                let mut equip = vec![];
+                let mut off = vec![];
+                for (n, item) in items.iter().enumerate() {
+                    let (worn, from) = (pick(&format!("worn{item}")), general_slot(i, n));
+                    equip.extend([
+                        Act::Move(from, 33),
+                        Act::Wait(300),
+                        Act::Move(33, worn),
+                        Act::Wait(500),
+                    ]);
+                    off.extend([
+                        Act::Move(worn, 33),
+                        Act::Wait(300),
+                        Act::Move(33, from),
+                        Act::Wait(500),
+                    ]);
+                }
                 win(
                     bot,
                     cap,
                     w,
-                    &format!("equip the focus {spa} (item {item})"),
+                    &format!("equip the focus {label} (items {items:?})"),
                     "",
                     &equip,
                 )
@@ -213,13 +235,20 @@ pub async fn script(
                     bot,
                     cap,
                     w,
-                    &format!("{what} with the focus {spa}"),
+                    &format!("{casts:?} with the focus {label}"),
                     "",
                     &cast,
                 )
                 .await;
-                let off = [Act::Move(worn, from), Act::Wait(800)];
-                win(bot, cap, w, &format!("take the focus {spa} off"), "", &off).await;
+                win(
+                    bot,
+                    cap,
+                    w,
+                    &format!("take the focus {label} off"),
+                    "",
+                    &off,
+                )
+                .await;
             }
         }
         _ => {
@@ -255,13 +284,4 @@ pub async fn script(
             }
         }
     }
-}
-
-/// `items.slots` of an item, from the scratch database.
-async fn slots_of(item: u32) -> u32 {
-    super::rows(&format!("SELECT slots FROM items WHERE id = {item}"))
-        .await
-        .first()
-        .and_then(|r| r.parse().ok())
-        .unwrap_or(0)
 }

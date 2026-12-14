@@ -42,7 +42,7 @@ OP_Bug	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tes
 OP_Camp	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x28ec; upstream's handler reads nothing
 OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x39f0; upstream's handler tests app->size!=sizeof(CancelTask_Struct)
 OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x354c; upstream's handler tests app->size!=sizeof(CancelTrade_Struct)
-OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_casting/mod.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
+OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
 OP_ChangePetName	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5dab; upstream's handler tests app->size!=sizeof(ChangePetName_Struct)
 OP_ChannelMessage	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/scenarios/gm_events_language.rs	connected; RoF2 0x2b2d; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(ChannelMessage_Struct)
 OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x34cb; upstream's handler tests app->size!=1
@@ -170,7 +170,7 @@ OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs	tests/scenarios/unc
 OP_ItemName	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_happy_g7b.rs	connected; no RoF2 number; upstream's handler tests app->size!=sizeof(ItemNamePacket_Struct)
 OP_ItemPreview	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6b5c; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreview,app,ItemPreview_Struct)
 OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7f80; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreviewRequest,app,ItemPreview_Struct)
-OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/gm_events_item_click.rs tests/scenarios/lua_names_e.rs tests/scenarios/uncovered.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
+OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_casting/mod.rs tests/scenarios/gm_events_item_click.rs tests/scenarios/lua_names_e.rs tests/scenarios/uncovered.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
 OP_ItemViewUnknown	present	crates/zone/src/ops_ad.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x465b; upstream's handler reads nothing
 OP_Jump	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x31f4; upstream's handler reads nothing
 OP_KeyRing	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1219; upstream's handler reads nothing

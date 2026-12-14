@@ -1,8 +1,6 @@
 //! The look opcodes a client sends: client_packet.cpp `Handle_OP_Dye` (`Client::DyeArmor`),
 //! `Handle_OP_FaceChange` (`Mob::SetFaceAppearance`) and `Handle_OP_Illusion`, with `Mob::SendWearChange` -
 //! upstream 1d9cb5c.
-//!
-//! shortcut: `SendWearChange` leaves out the per-client duplicate filter of 1d9cb5c (it only saves packets).
 
 use eq_db_repos::tables::character_material::CharacterMaterial;
 use eq_rof2::ops::*;
@@ -24,10 +22,49 @@ const FACE_ACCEPTED: u32 = 12028;
 
 impl Server {
     /// `Mob::SendWearChange(material_slot)` for a client: the look of one slot to everybody in the zone.
+    ///
+    /// Mob::SendWearChange (mob_appearance.cpp:386-428) sends a client the look of a slot only when it differs from what
+    /// that client was last sent for the slot: the key is the material, the elite flag, the hero forge model, the race
+    /// and the color folded to a byte, kept per recipient and slot in the mob's `m_last_seen_wearchange` (an absent entry
+    /// reads 0, and the cache is emptied every 10 minutes and when the race changes).
     pub(crate) fn send_wear_change(&mut self, id: u16, slot: usize) {
-        if let Some(w) = self.wear_change_packet(id, slot) {
+        let Some(w) = self.wear_change_packet(id, slot) else {
+            return;
+        };
+        let Ok(p) = eq_rof2::pod::read::<WearChange_Struct>(&w) else {
             self.entity
                 .queue_clients(Some(id), false, OP_WearChange, &w);
+            return;
+        };
+        let Some(sender) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let race = u64::from(sender.race);
+        if sender.last_wearchange_race != race {
+            sender.last_seen_wearchange.clear();
+            sender.last_wearchange_race = race;
+        }
+        let key = (u64::from(p.material) & 0xFFF)
+            | ((u64::from(p.elite_material) & 1) << 12)
+            | ((u64::from(p.hero_forge_model) & 0xF_FFFF) << 13)
+            | ((race & 0xFFFF) << 33)
+            | (((u64::from(p.color.Color) * 17) & 0xFF) << 49);
+        let recipients: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for r in recipients {
+            let sender = self.entity.clients.get_mut(&id).unwrap();
+            let last = sender
+                .last_seen_wearchange
+                .entry(u32::from(r))
+                .or_default()
+                .entry(slot as u8)
+                .or_insert(0);
+            if *last == key {
+                continue;
+            }
+            *last = key;
+            if let Some(c) = self.entity.clients.get_mut(&r) {
+                c.queue_connected(OP_WearChange, w.clone());
+            }
         }
     }
 
@@ -412,6 +449,39 @@ mod tests {
         let mut want = u32::from(npc).to_le_bytes().to_vec();
         want.extend(0u32.to_le_bytes());
         assert_eq!(sent(&mut s), [want]);
+    }
+
+    /// Mob::SendWearChange (mob_appearance.cpp:386-428): a look is sent again only when its key changed. Before, every
+    /// call went to everybody.
+    #[test]
+    fn a_wear_change_is_not_sent_twice_to_the_same_client() {
+        let (mut s, me, other) = world();
+        for id in [me, other] {
+            s.cl(id).unwrap().race = 1;
+        }
+        let sent = |s: &mut Server, id| {
+            let n = count(s, id, OP_WearChange);
+            s.cl(id).unwrap().outbox.clear();
+            n
+        };
+        s.send_wear_change(me, 7);
+        assert_eq!((sent(&mut s, me), sent(&mut s, other)), (1, 1));
+        s.send_wear_change(me, 7);
+        assert_eq!(
+            (sent(&mut s, me), sent(&mut s, other)),
+            (0, 0),
+            "the same look"
+        );
+        s.send_wear_change(me, 6);
+        assert_eq!(sent(&mut s, other), 1, "another slot");
+        s.send_wear_change(me, 1);
+        sent(&mut s, other);
+        give(&mut s, me, invslot::slotChest, 1001, 1);
+        s.send_wear_change(me, 1);
+        assert_eq!(sent(&mut s, other), 1, "another material");
+        s.cl(me).unwrap().last_seen_wearchange.clear();
+        s.send_wear_change(me, 1);
+        assert_eq!(sent(&mut s, other), 1, "the cache was emptied");
     }
 
     #[tokio::test]

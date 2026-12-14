@@ -304,6 +304,8 @@ pub struct Client {
     /// change each other mob last showed this client, per material slot
     pub clear_wearchange_cache_timer: Timer,
     pub last_seen_wearchange: std::collections::HashMap<u32, std::collections::HashMap<u8, u64>>,
+    /// Mob::m_last_wearchange_race_id: the race the cache above was made for
+    pub last_wearchange_race: u64,
     /// Client::AddPacket: packets queued while not CLIENT_CONNECTED (sent by SendAllPackets)
     pub pending: Vec<(EmuOp, Vec<u8>)>,
     /// what this client sends next: the server loop moves it onto the stream
@@ -570,6 +572,7 @@ impl Client {
             charm_update_timer: Timer::new(6000),
             clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
             last_seen_wearchange: Default::default(),
+            last_wearchange_race: 0,
             pending: vec![],
             outbox: vec![],
             close_stream: false,

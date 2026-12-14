@@ -128,7 +128,7 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
              JOIN spells_new s ON s.id = t.id ORDER BY t.seq",
             hit = any_slot("{} = n.seq"),
             skip = any_slot(&format!("{{}} IN ({SKIP_EFFECTS})")),
-            castable = CASTABLE.replace("s.", "s."),
+            castable = CASTABLE,
         );
         let all: Vec<mysql_async::Row> = c.query(q).await.unwrap();
         let n = |r: &mysql_async::Row, i: usize| r.get::<i64, _>(i).unwrap_or(0) as u32;
@@ -200,7 +200,11 @@ async fn stack_pairs(c: &mut mysql_async::Conn, group: usize) -> Vec<Row> {
     let mine: Vec<(String, u32, u32)> = pairs.into_iter().skip(group / 2 * per).take(per).collect();
     let mut out = vec![];
     for (why, a, b) in mine {
-        let (first, second) = if group % 2 == 0 { (a, b) } else { (b, a) };
+        let (first, second) = if group.is_multiple_of(2) {
+            (a, b)
+        } else {
+            (b, a)
+        };
         let q = |id: u32| {
             format!(
                 "SELECT s.name, s.targettype, s.goodEffect, CONCAT_WS(',', {}) FROM spells_new s WHERE s.id = {id}",

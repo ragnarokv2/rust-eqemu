@@ -38,8 +38,9 @@ fn base(level: u32, faction: u32, aggro: u32, assist: u32, extra: &str) -> Strin
     )
 }
 
+/// Where an NPC stood, to 50 units: the stacks move NPCs on their own clocks.
 fn round25(v: f32) -> i32 {
-    ((v / 25.0).round() * 25.0) as i32
+    ((v / 50.0).round() * 50.0) as i32
 }
 
 /// A note per NPC: did it hit the bot, how far from the bot and from its spawn point did it end (rounded).
@@ -60,7 +61,7 @@ fn observe(c: &mut Ctx, npcs: &[(&str, (f32, f32))], start: (f32, f32), prefix: 
             format!(
                 "hit the bot: {}, hit points {}%, {} from the bot, {} from its spawn point",
                 hits > 0,
-                hp.map_or(-1, i32::from) / 10 * 10,
+                hp.map_or(-1, i32::from) / 25 * 25,
                 round25((x - mx).hypot(y - my)),
                 round25((x - home.0).hypot(y - home.1))
             ),

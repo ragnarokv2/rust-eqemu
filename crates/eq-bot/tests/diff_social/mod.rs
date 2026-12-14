@@ -48,6 +48,9 @@ pub struct Scenario {
     pub keep_npcs: bool,
     /// the scenario's own NPCs
     pub npcs: Vec<NpcRow>,
+    /// steps with a divergence that is known and not fixed yet (DIFF_SOCIAL.md, "Open"): printed as OPEN and not
+    /// counted; a step that is listed here and agrees fails the test (take it off the list)
+    pub open: &'static [&'static str],
 }
 
 /// An NPC of the scenario: a harmless stationary level 1 clone of a zone NPC (no aggro, no faction, no spells, no
@@ -167,6 +170,7 @@ impl Scenario {
             dump: &[],
             keep_npcs: false,
             npcs: vec![],
+            open: &[],
         }
     }
 }
@@ -615,7 +619,13 @@ fn blank_task_start_time(b: &mut [u8]) {
 }
 
 /// Compare the two runs; returns the number of differences nobody explains.
-pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> usize {
+pub fn judge(
+    tag: &str,
+    sc_ignore: &[&str],
+    open: &[&str],
+    cpp: &StackRun,
+    rust: &StackRun,
+) -> usize {
     let masks = social_masks();
     let mut bad = 0;
     eprintln!(
@@ -629,6 +639,8 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
             continue;
         };
         let judged = !label.starts_with('~');
+        let is_open = open.contains(&label.as_str());
+        let mut step_bad = 0;
         for (j, (a, b)) in bots_c.iter().zip(bots_r).enumerate() {
             let keep = |e: &&diff::Entry| {
                 !e.sent
@@ -727,7 +739,7 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
                 line.join(" ")
             );
             if judged {
-                bad += rep.unexplained();
+                step_bad += rep.unexplained();
             }
             if let Ok(dir) = std::env::var("EQBOT_SOCIAL_DUMP") {
                 for (k, d) in &rep.ops {
@@ -745,6 +757,18 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
                     }
                 }
             }
+        }
+        if is_open {
+            if step_bad == 0 {
+                eprintln!(
+                    "diff_social {tag} [{label}] is listed as open and agrees: take it off the list"
+                );
+                bad += 1;
+            } else {
+                eprintln!("diff_social {tag} [{label}] OPEN: {step_bad} known differences");
+            }
+        } else {
+            bad += step_bad;
         }
     }
     for (k, v) in &cpp.notes {
@@ -787,8 +811,9 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
 pub fn agree(sc: Scenario) {
     let tag = sc.tag;
     let ignore = sc.ignore;
+    let open = sc.open;
     let Some((cpp, rust)) = play(sc) else { return };
-    let bad = judge(tag, ignore, &cpp, &rust);
+    let bad = judge(tag, ignore, open, &cpp, &rust);
     if std::env::var("EQBOT_SOCIAL_ONLY").is_ok() {
         return;
     }

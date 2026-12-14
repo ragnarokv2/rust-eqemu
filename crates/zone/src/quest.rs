@@ -3072,7 +3072,8 @@ impl Server {
             }
             // SetEXP(exp + award): the quest experience skips the kill formulas
             let total = u64::from(self.entity.clients.get(&id).map_or(0, |c| c.pp.exp)) + a;
-            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32, source);
+            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32, source)
+                .await;
         }
     }
 
@@ -3129,7 +3130,7 @@ impl Server {
             Default::default(),
             resexp,
         ) {
-            self.client_exp_changed(id, old_level, old_exp);
+            self.client_exp_changed(id, old_level, old_exp).await;
             self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;

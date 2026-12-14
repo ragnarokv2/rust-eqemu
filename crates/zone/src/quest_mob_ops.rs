@@ -1432,7 +1432,7 @@ impl Server {
             c.epp.perAA = 0;
         }
         crate::death::finish_set_exp(c, data, rules, &m, set_exp);
-        self.client_exp_changed(id, old_level, old_exp);
+        self.client_exp_changed(id, old_level, old_exp).await;
         if gain_message {
             self.send_exp_message(id);
         }

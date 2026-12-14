@@ -420,6 +420,8 @@ impl Server {
                 };
                 loot.items.push(loot_item_of(inst, slot));
                 removed.push(slot);
+                // what the client is told goes in C++'s order: the bag's contents, then the bag
+                let mut gone: Vec<i16> = vec![];
                 if inst.is_class_bag()
                     && (invslot::GENERAL_BEGIN..=invslot::slotCursor).contains(&slot)
                 {
@@ -428,11 +430,23 @@ impl Server {
                         if let Some(b) = c.items.inv.get(real) {
                             loot.items.push(loot_item_of(b, real));
                             removed.push(real);
+                            gone.push(real);
                         }
                     }
                 }
+                gone.push(slot);
                 // DeleteItemInInventory: a bag goes with its contents
                 c.items.inv.pop_item(slot);
+                // corpse.cpp:467, 471 `DeleteItemInInventory(slot, 0, true, false)`: nothing is left in the slot, so
+                // inventory.cpp:1022 tells the client with an OP_MoveItem from the slot to nowhere
+                for s in gone {
+                    let packet = crate::inventory::MoveItem {
+                        from_slot: i32::from(s) as u32,
+                        to_slot: 0xFFFF_FFFF,
+                        number_in_stack: 0xFFFF_FFFF,
+                    };
+                    c.queue(OP_MoveItem, packet.bytes());
+                }
             }
         }
         let name = corpse_entity_name(&owner, corpse_id);
@@ -2115,7 +2129,7 @@ impl Server {
                 c.message_string(334, REZ_REGAIN);
             }
         }
-        self.client_exp_changed(id, old_level, old_exp);
+        self.client_exp_changed(id, old_level, old_exp).await;
         self.client_save_character_data(id).await;
     }
 }

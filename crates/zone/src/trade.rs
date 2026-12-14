@@ -14,8 +14,7 @@
 //! inventory too (`handle_move_coin`).
 
 use eq_rof2::ops::{
-    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_MoneyUpdate,
-    OP_TradeRequestAck,
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_TradeRequestAck,
 };
 
 use crate::Server;
@@ -217,16 +216,10 @@ impl Server {
                 );
             }
         }
-        // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
+        // client_process.cpp:1609: OPMoveCoin ends with `SaveCurrency()` and sends no OP_MoneyUpdate (the client
+        // moved the coin itself). The differential run (DIFF_DEATH.md) saw the extra packet from this zone only.
         if !saved {
             self.save_coin(id).await;
-        }
-        if let Some(c) = self.cl(id) {
-            let b: Vec<u8> = [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper]
-                .iter()
-                .flat_map(|v| v.to_le_bytes())
-                .collect();
-            c.queue(OP_MoneyUpdate, b);
         }
     }
 
@@ -1915,5 +1908,28 @@ end"#,
         .await;
         s.process_corpses().await;
         assert!(!s.entity.corpses.contains_key(&id));
+    }
+    /// client_process.cpp:1609: a coin move into the give window of an NPC saves the purse and sends nothing back
+    /// (the client moved the coin itself). Before, this zone answered with an OP_MoneyUpdate of its own.
+    #[tokio::test]
+    async fn moving_coin_into_an_npcs_give_window_sends_no_money_update() {
+        let (mut s, cid, npc) = setup("");
+        s.entity.clients.get_mut(&cid).unwrap().trade.with = Some(npc);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        // MoveCoin_Struct {from_slot 1 (the purse), to_slot 3 (the window), cointype1 3, cointype2 3, amount 4}
+        let mut d = vec![];
+        for v in [1i32, 3, 3, 3, 4] {
+            d.extend(v.to_le_bytes());
+        }
+        s.handle_move_coin(cid, &d).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(({ c.pp.platinum }, c.trade.coin[3]), (6, 4));
+        assert!(
+            c.outbox
+                .iter()
+                .all(|(op, _)| *op != eq_rof2::ops::OP_MoneyUpdate),
+            "{:?}",
+            c.outbox.iter().map(|(op, _)| *op).collect::<Vec<_>>()
+        );
     }
 }

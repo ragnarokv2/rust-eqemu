@@ -29,6 +29,7 @@ use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
+mod diff_death;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -102,6 +103,7 @@ const DUMP: &[&str] = &[
     "guild_members",
     "character_corpses",
     "character_corpse_items",
+    "faction_values",
 ];
 
 /// Columns that legitimately differ between two runs: ids, timestamps, the session key.
@@ -704,6 +706,7 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
+            diff_death::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -1189,6 +1192,37 @@ fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
 
+/// Death, experience, faction and quest hand-ins (`diff_death`, DIFF_DEATH.md).
+#[test]
+fn cpp_and_rust_agree_on_the_experience_of_a_kill_at_every_level_gap() {
+    agree("dxp");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_experience_of_a_group_and_a_raid() {
+    agree("dgroup");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_death_experience_loss_and_the_corpse() {
+    agree("ddeath");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_resurrection_by_spell() {
+    agree("drez");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_faction_hits_and_cons() {
+    agree("dfaction");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_quest_hand_ins() {
+    agree("dhandin");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1661,7 +1695,8 @@ async fn start_rust(
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
                 if matches!(kind, "spells" | "aacast" | "aamelee")
-                    || kind.starts_with("combat") =>
+                    || kind.starts_with("combat")
+                    || diff_death::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -1950,6 +1985,11 @@ async fn run(
         .unwrap();
         DEST_ZONE.set(dest).ok();
     }
+    if diff_death::owns(kind) {
+        diff_death::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
@@ -2236,6 +2276,11 @@ async fn run(
     );
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_death::owns(kind) {
+        diff_death::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
@@ -2553,6 +2598,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             v
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
+        k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2586,6 +2632,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 
 /// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
 fn write_quests(kind: &str, dir: &Path, short: &str) {
+    diff_death::write_quests(kind, dir, short);
     if kind != "quest" {
         return;
     }
@@ -2754,6 +2801,12 @@ async fn scenario_steps(
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_death::owns(k) => steps.push((
+            diff_death::name(k),
+            diff_death::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
         )),
         "aacast" => steps.push(("aacast", aa_step(bot, cap, cfg_b, spec).await.err())),
         "aa" => steps.push(("aa", stats_window_step(bot).await.err())),

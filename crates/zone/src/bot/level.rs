@@ -205,7 +205,7 @@ mod tests {
         s.entity.clients.get_mut(&owner).unwrap().level = 25;
         s.entity.clients.get_mut(&owner).unwrap().pp.level = 25;
         s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
-        s.client_exp_changed(owner, 24, 0);
+        s.client_exp_changed(owner, 24, 0).await;
         let n = &s.entity.npcs[&bot];
         assert_eq!(n.level, 25);
         assert!(n.mob.max_hp > hp20 && level < n.level);

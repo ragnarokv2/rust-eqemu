@@ -1429,7 +1429,7 @@ impl Server {
         }
 
         for (cid, (old_level, old_exp)) in saved_ids {
-            self.client_exp_changed(cid, old_level, old_exp);
+            self.client_exp_changed(cid, old_level, old_exp).await;
             self.process_evolve_exp(cid, Some(npc)).await;
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);

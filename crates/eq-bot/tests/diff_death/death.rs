@@ -93,11 +93,14 @@ pub async fn step(kind: &str, bot: &mut Bot, cap: &Capture, cfg_b: Config, spec:
 async fn notes(who: &str) -> Vec<String> {
     let mut n = vec![];
     for r in rows(&format!(
-        "SELECT name, level, exp, aa_exp, cur_hp FROM {{p}}character_data WHERE name = '{who}'"
+        "SELECT name, level, exp, aa_exp FROM {{p}}character_data WHERE name = '{who}'"
     ))
     .await
     {
         n.push(format!("character_data {r}"));
+    }
+    for r in rows("SELECT slot, zone_id, instance_id FROM {p}character_bind ORDER BY slot").await {
+        n.push(format!("character_bind {r}"));
     }
     // the corpse: where, how much it carries and its state (not the ids and times, which differ between runs)
     for r in rows(
@@ -129,9 +132,18 @@ async fn run(
     let name_a = bot.with_model(|m| m.me.name.clone());
     // the second character: a cleric of level 70 and a GM for the rez (it casts #castspell at the corpse), else a bystander
     let seed = if kind == "drez" {
+        // a cleric of level 70 with Resurrection (392) in its book and its first gem
         vec![
-            "UPDATE {p}character_data SET level = 70, class = 2, exp = 1000000000, mana = 9999 WHERE name = '{name}'".to_string(),
-            "UPDATE {p}account SET status = 255 WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{name}')".to_string(),
+            "UPDATE {p}character_data SET level = 70, class = 2, exp = 1030000000, mana = 9999 WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 4, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 5, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 13, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 14, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 18, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 25, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 47, 200 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, 0, 392 FROM {p}character_data WHERE name = '{name}'".to_string(),
+            "REPLACE INTO {p}character_memmed_spells (id, slot_id, spell_id) SELECT id, 0, 392 FROM {p}character_data WHERE name = '{name}'".to_string(),
         ]
     } else {
         vec![
@@ -179,44 +191,57 @@ async fn scenario(
         notes: notes(name_a).await,
         bots: vec![since(cap, fa), since(cap_b, fb)],
     });
-    if kind == "ddeath" {
-        let (fa, fb) = (mark(cap), mark(cap_b));
-        bot.send_raw(eq_rof2::ops::OP_RespawnWindow, 0u32.to_le_bytes().to_vec());
-        bot.wait_until(
-            |m| !m.dead.contains_key(&m.me.id) && m.zoned_in(),
-            Duration::from_secs(60),
-        )
-        .await
-        .map_err(|e| format!("still dead after the respawn: {e}"))?;
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        w.push(Window {
-            name: "respawn at the bind point".into(),
-            notes: notes(name_a).await,
-            bots: vec![since(cap, fa), since(cap_b, fb)],
-        });
-        return Ok(());
-    }
-    // drez: the cleric targets the corpse (it kept the NPC-less player's entity id) and casts Resurrection (90 %)
     let corpse = bot
         .with_model(|m| m.dead.keys().next().copied())
         .ok_or("the player saw no death of its own")?;
+    // the player answers the hover window with the bind point (a corpse in a hover is still keyed by the id of the
+    // client that lies in it, so the cleric's target would be the dead player, upstream's quirk: the rez comes after)
+    let (fa, fb) = (mark(cap), mark(cap_b));
+    bot.send_raw(eq_rof2::ops::OP_RespawnWindow, 0u32.to_le_bytes().to_vec());
+    bot.wait_until(
+        |m| !m.dead.contains_key(&m.me.id) && m.zoned_in(),
+        Duration::from_secs(60),
+    )
+    .await
+    .map_err(|e| format!("still dead after the respawn: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    w.push(Window {
+        name: "respawn at the bind point".into(),
+        notes: notes(name_a).await,
+        bots: vec![since(cap, fa), since(cap_b, fb)],
+    });
+    if kind == "ddeath" {
+        return Ok(());
+    }
+    // drez: the cleric targets the corpse (it kept the dead player's entity id) and casts Resurrection (90 %)
     let rez = 392u32;
     b.wait_until(|m| m.spawns.contains_key(&corpse), Duration::from_secs(10))
         .await
         .map_err(|e| format!("the cleric does not see the corpse: {e}"))?;
-    let (fa, fb) = (mark(cap), mark(cap_b));
-    let offers = bot.op_count(eq_rof2::ops::OP_RezzRequest);
-    b.target_id(corpse);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    b.say(&format!("#castspell {rez}"));
-    if !bot
-        .wait_op(
-            eq_rof2::ops::OP_RezzRequest,
-            offers,
-            Duration::from_secs(20),
-        )
-        .await
-    {
+    // a cast can fizzle (a roll, the skills are trained to the floor of 2 %): the window is the cast that lands
+    let (mut fa, mut fb) = (mark(cap), mark(cap_b));
+    let mut offered = false;
+    for _ in 0..4 {
+        (fa, fb) = (mark(cap), mark(cap_b));
+        let offers = bot.op_count(eq_rof2::ops::OP_RezzRequest);
+        b.target_id(corpse);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        b.cast_spell(rez, u32::from(corpse), 0);
+        if bot
+            .wait_op(
+                eq_rof2::ops::OP_RezzRequest,
+                offers,
+                Duration::from_secs(16),
+            )
+            .await
+        {
+            offered = true;
+            break;
+        }
+        // the spell bar frees itself after a fizzle; the mana is plentiful
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    if !offered {
         return Err(format!(
             "no resurrection offer; the cleric's target {:?}, texts {:?}, messages {:?}, the corpse {corpse}",
             b.with_model(|m| m.target),

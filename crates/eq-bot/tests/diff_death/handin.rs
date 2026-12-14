@@ -32,15 +32,31 @@ const SCRIPTS: &[(&str, &str)] = &[
     ("Dprobe.lua", include_str!("quests/Dprobe.lua")),
 ];
 
+/// The stock `lua_modules` and `global/script_init.lua` of the PEQ quests (what a real server loads before any quest:
+/// `string.findi`, the `Client` / `Mob` / `NPC` extensions and `items.lua` that the scripts call), copied from
+/// `quests/` next to this file.
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let target = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &target);
+        } else if e.path().extension().is_some_and(|x| x == "lua") {
+            std::fs::copy(e.path(), target).unwrap();
+        }
+    }
+}
+
 pub fn write_quests(dir: &Path, short: &str) {
     let q = dir.join("quests").join(short);
     std::fs::create_dir_all(&q).unwrap();
     for (name, text) in SCRIPTS {
         std::fs::write(q.join(name), text).unwrap();
     }
-    let m = dir.join("lua_modules");
-    std::fs::create_dir_all(&m).unwrap();
-    std::fs::write(m.join("items.lua"), include_str!("quests/items.lua")).unwrap();
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/diff_death/quests");
+    copy_dir(&here.join("global"), &dir.join("quests").join("global"));
+    copy_dir(&here.join("lua_modules"), &dir.join("lua_modules"));
 }
 
 pub fn npcs() -> Vec<Npc> {

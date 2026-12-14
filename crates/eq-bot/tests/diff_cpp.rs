@@ -1223,6 +1223,21 @@ fn cpp_and_rust_agree_on_quest_hand_ins() {
     agree("dhandin");
 }
 
+#[test]
+fn cpp_and_rust_agree_on_corpse_drag_and_consent() {
+    agree("dcorpse");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_aa_experience_from_kills() {
+    agree("dxpaa");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_summoning_a_corpse_by_spell() {
+    agree("dsummon");
+}
+
 /// The activated AAs of a caster class (`EQBOT_AA=1` to run them: a class takes minutes on each stack): a
 /// level 100 character of the class owns every AA of the class that casts a spell, at its last rank, and
 /// activates each in turn against a target dummy, a group member and its pet; what both bots saw is compared
@@ -1502,6 +1517,8 @@ async fn start_rust(
         "dynamic_zones",
         "faction_association",
         "faction_base_data",
+        // the phrases of the say links of a Say (`Saylink::Create`): empty at the start, both stacks fill it
+        "saylink",
         "guild_permissions",
         "guild_ranks",
         "items_evolving_details",
@@ -1597,7 +1614,7 @@ async fn start_rust(
             }
         }
     }
-    if kind == "aacast" {
+    if kind == "aacast" || diff_death::owns(kind) {
         for t in [
             "character_buffs",
             "character_pet_info",
@@ -1801,6 +1818,8 @@ async fn start_rust(
         let zcfg = rust_zone::config::Config {
             dir: ztmp.clone(),
             quest_dir: "quests/".into(),
+            // the server's `lua_modules` folder, where the C++ zone also finds the PEQ quests' modules
+            lua_module_dir: "lua_modules/".into(),
             shared_key: KEY.into(),
             world_ip: "127.0.0.1".into(),
             world_tcp_port: world_tcp,
@@ -1812,7 +1831,12 @@ async fn start_rust(
         let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
         let mut s = rust_zone::Server::new(
             zcfg,
-            rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
+            // `with_opts`: the quest engine's thread runs its own runtime and asks for a connection pool of its own
+            // (`Db::detached`); without the options it shares this one, and a `Say` with a [link] in it (a saylink row
+            // is looked up) blocks that thread for good
+            rust_zone::db::Db::with_prefix(sp.clone(), &prefix).with_opts(mysql_async::Opts::from(
+                eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, scratch),
+            )),
             ztx,
         );
         s.launcher_name = "NONE".into();
@@ -2281,7 +2305,12 @@ async fn run(
     }
     if diff_death::owns(kind) {
         diff_death::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
-        let _ = std::fs::remove_dir_all(&tmp);
+        // EQBOT_KEEP=1: the C++ servers' folder (their logs) is left for a look; a run that fails leaves it anyway
+        if std::env::var("EQBOT_KEEP").is_ok() {
+            eprintln!("C++ logs kept in {}", tmp.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if kind != "basic" {

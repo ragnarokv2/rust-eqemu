@@ -109,6 +109,9 @@ pub struct PlayerCorpseData {
     pub owner_online: bool,
     /// m_is_corpse_changed
     pub changed: bool,
+    /// a resurrection was completed: `CompleteResurrection` ends with `Save()` (corpse.cpp:2036), which the next
+    /// corpse pass does (the world message that completes it is not async)
+    pub save_now: bool,
 }
 
 impl PlayerCorpseData {
@@ -143,6 +146,7 @@ impl PlayerCorpseData {
             graveyard_timer: Timer::disabled(),
             owner_online: false,
             changed: false,
+            save_now: false,
         }
     }
 
@@ -1276,6 +1280,9 @@ impl Server {
                     p.complete_resurrection(true);
                     save = true;
                 }
+                if std::mem::take(&mut p.save_now) {
+                    save = true;
+                }
                 to_graveyard = p.graveyard_timer.check();
                 decayed = c.decay.check();
             }
@@ -1345,10 +1352,16 @@ impl Server {
 
     /// Mob::GMMove for a corpse: the new place, in the spawn and to every client
     pub(crate) fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
+        // `GMMove(x, y, z)` has the heading 0.01 as its default (mob.h:734): every summon and drag turns the corpse to it
+        self.gm_move_corpse_to(id, [to[0], to[1], to[2], 0.01]);
+    }
+
+    /// `GMMove(x, y, z, heading)`
+    pub(crate) fn gm_move_corpse_to(&mut self, id: u16, to: [f32; 4]) {
         let Some(c) = self.entity.corpses.get_mut(&id) else {
             return;
         };
-        c.position[..3].copy_from_slice(&to);
+        c.position = to;
         set_spawn_position(c);
         use crate::client::{float_to_eq10, float_to_eq12, float_to_eq19};
         let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = pod::zeroed();
@@ -1837,6 +1850,7 @@ impl Server {
             {
                 p.rezzed = true;
                 p.complete_resurrection(false);
+                p.save_now = true;
             }
         }
     }
@@ -2231,6 +2245,52 @@ mod tests {
             ds.inv.last(),
             Some(crate::inventory::InvOp::Cursor(_))
         ));
+    }
+
+    /// `Corpse::Summon` and the drag call `GMMove(x, y, z)`, whose heading is 0.01 unless given (mob.h:734): the
+    /// differential run (DIFF_DEATH.md) read 0.01 in a dragged corpse's row where this zone kept the heading.
+    #[tokio::test]
+    async fn a_corpse_that_is_summoned_or_dragged_turns_to_heading_point_zero_one() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.entity.corpses.get_mut(&id).unwrap().position[3] = 321.0;
+        s.gm_move_corpse(id, [5.0, 6.0, 7.0]);
+        assert_eq!(s.entity.corpses[&id].position, [5.0, 6.0, 7.0, 0.01]);
+        // the GM command that fixes a corpse's z gives its own heading
+        s.gm_move_corpse_to(id, [5.0, 6.0, 8.0, 99.0]);
+        assert_eq!(s.entity.corpses[&id].position, [5.0, 6.0, 8.0, 99.0]);
+    }
+
+    /// corpse.cpp:2036: the resurrection that completes (`ServerOP_RezzPlayer` with OP_RezzComplete) ends with `Save()`.
+    /// Before, the row kept the experience to give back until the corpse was removed: the differential run
+    /// (DIFF_DEATH.md) read 450000 where the C++ had 0.
+    #[tokio::test]
+    async fn a_completed_resurrection_has_the_corpse_saved_with_no_experience_left() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let corpse = s
+            .make_player_corpse(c, 90, 450_000, 0)
+            .await
+            .expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        {
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            assert_eq!(p.rezzed_exp, 450_000);
+            p.db_id = 77;
+        }
+        let mut r: Resurrect_Struct = eq_rof2::pod::zeroed();
+        r.spellid = 392;
+        s.world_rezz_player(&rezz_player_packet(77, 0, OP_RezzComplete.0, &r));
+        let p = s.entity.corpses[&id].player.as_ref().unwrap();
+        assert!(p.rezzed && p.changed && p.save_now);
+        assert_eq!(p.rezzed_exp, 0);
     }
 
     /// A corpse save that cannot get a connection leaves the death's writes for the next try: lost, the corpse

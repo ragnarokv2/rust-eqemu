@@ -15,13 +15,16 @@ use eq_bot::net::Capture;
 use eq_bot::{Bot, CharSpec, Config};
 use mysql_async::prelude::Queryable;
 
+mod corpse;
 mod death;
 mod faction;
 mod handin;
 mod xp;
 
 /// The scenarios (`diff_cpp.rs` has one test each).
-pub const KINDS: &[&str] = &["dxp", "dgroup", "ddeath", "drez", "dfaction", "dhandin"];
+pub const KINDS: &[&str] = &[
+    "dxp", "dgroup", "ddeath", "drez", "dfaction", "dhandin", "dcorpse",
+];
 
 pub fn owns(kind: &str) -> bool {
     KINDS.contains(&kind)
@@ -63,8 +66,9 @@ fn keep(kind: &str, rust: bool, w: Vec<Window>) {
 /// The rows the character is seeded with before it enters the world (the `seed_sql` of the harness).
 pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     match kind {
-        "dxp" | "dgroup" => xp::seed_sql(kind, p, name),
-        "ddeath" | "drez" => death::seed_sql(kind, p, name),
+        "dxp" | "dgroup" | "dxpaa" => xp::seed_sql(kind, p, name),
+        "ddeath" | "drez" | "dcorpse" => death::seed_sql(kind, p, name),
+        "dsummon" => corpse::summon_seed_sql(p, name),
         "dfaction" => faction::seed_sql(p, name),
         "dhandin" => handin::seed_sql(p, name),
         _ => vec![],
@@ -98,15 +102,15 @@ pub async fn prepare(
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
-    if matches!(kind, "ddeath" | "drez") {
+    if matches!(kind, "ddeath" | "drez" | "dcorpse" | "dsummon") {
         // a dead player waits in the hover window (OP_RespawnWindow) for a rez or the bind point
         c.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
             .await
             .map_err(|e| e.to_string())?;
     }
     let npcs = match kind {
-        "dxp" | "dgroup" => xp::npcs(kind),
-        "ddeath" | "drez" => death::npcs(),
+        "dxp" | "dgroup" | "dxpaa" => xp::npcs(kind),
+        "ddeath" | "drez" | "dcorpse" | "dsummon" => death::npcs(),
         "dfaction" => faction::npcs(),
         "dhandin" => handin::npcs(),
         _ => vec![],
@@ -233,6 +237,12 @@ fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
     let mut rest = 0;
     t.iter()
         .filter(|e| e.link == "zone" && !e.sent && !NOISE.contains(&e.op.as_str()))
+        // the logging system's GMSay line of the combat record (`LogCombatRecord`, a log category the C++ database
+        // sends to GMs): the log settings of the server, no behaviour
+        .filter(|e| {
+            !(e.op == "OP_SpecialMesg"
+                && String::from_utf8_lossy(&e.body).contains("[CombatRecord]"))
+        })
         // OP_RestState: the first two of a window are the start of the fight (1) and its end (0, the rest timer); a
         // second pair is another swing before the bot's auto attack was off, a matter of timing
         .filter(|e| {
@@ -343,10 +353,12 @@ pub async fn step(
     spec: &CharSpec,
 ) -> Result<(), String> {
     let r = match kind {
-        "dxp" | "dgroup" => xp::step(kind, bot, cap, cfg_b, spec).await,
+        "dxp" | "dgroup" | "dxpaa" => xp::step(kind, bot, cap, cfg_b, spec).await,
         "ddeath" | "drez" => death::step(kind, bot, cap, cfg_b, spec).await,
         "dfaction" => faction::step(bot, cap).await,
         "dhandin" => handin::step(bot, cap).await,
+        "dcorpse" => corpse::step(bot, cap, cfg_b, spec).await,
+        "dsummon" => corpse::summon_step(bot, cap).await,
         _ => Err((vec![], format!("no scenario {kind}"))),
     };
     match r {
@@ -426,17 +438,48 @@ fn describe(e: &diff::Entry) -> String {
     }
 }
 
+/// What a window that holds a zone-in is compared on: the zone-in itself (the profile, the doors, the wear changes, the
+/// buffs, the extras that are the zoning scenario's) is not the death's.
+const RESPAWN_OPS: &[&str] = &[
+    "OP_ZonePlayerToBind",
+    "OP_ExpUpdate",
+    "OP_SpecialMesg",
+    "OP_SimpleMessage",
+    "OP_DeleteSpawn",
+    "OP_Death",
+    "OP_BecomeCorpse",
+];
+
+/// What the window of an accepted resurrection is compared on: the offer's answer (the actions of the spell, the
+/// sickness buff, the experience given back, the zone change that takes the player to the corpse) and not the zone-in.
+const ACCEPT_OPS: &[&str] = &[
+    "OP_Action",
+    "OP_BuffCreate",
+    "OP_RequestClientZoneChange",
+    "OP_ZonePlayerToBind",
+    "OP_ExpUpdate",
+    "OP_SpecialMesg",
+    "OP_SimpleMessage",
+    "OP_DeleteSpawn",
+    "OP_Death",
+];
+
 /// The ops that differ between two windows, one line each (empty: they agree).
-fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
-    let (mut ta, mut tb) = (a.to_vec(), b.to_vec());
+fn compare(a: &[diff::Entry], b: &[diff::Entry], only: &[&str]) -> Vec<String> {
+    let keep = |e: &&diff::Entry| only.is_empty() || only.contains(&e.op.as_str());
+    let (mut ta, mut tb): (Vec<_>, Vec<_>) = (
+        a.iter().filter(keep).cloned().collect(),
+        b.iter().filter(keep).cloned().collect(),
+    );
     for t in [&mut ta, &mut tb] {
         for e in t.iter_mut() {
             if COUNT_ONLY.contains(&e.op.as_str()) {
                 e.body.clear();
             }
-            // the damage of the killing blow is a roll
+            // the damage of the killing blow is a roll; the bind zone a new character got is one too (the start rows
+            // of a race, class and deity are picked from at random)
             if e.op == "OP_Death" && e.body.len() >= 28 {
-                e.body[24..28].fill(0);
+                e.body[20..28].fill(0);
             }
         }
     }
@@ -511,7 +554,18 @@ pub fn asserts(
     for (a, b) in cpp.iter().zip(&rust) {
         let mut d = vec![];
         for (n, (ta, tb)) in a.bots.iter().zip(&b.bots).enumerate() {
-            d.extend(compare(ta, tb).into_iter().map(|x| format!("bot {n}: {x}")));
+            let only: &[&str] = if a.name.starts_with("respawn") {
+                RESPAWN_OPS
+            } else if a.name.starts_with("the player accepts") {
+                ACCEPT_OPS
+            } else {
+                &[]
+            };
+            d.extend(
+                compare(ta, tb, only)
+                    .into_iter()
+                    .map(|x| format!("bot {n}: {x}")),
+            );
         }
         if a.notes != b.notes {
             d.push(format!(
@@ -574,6 +628,11 @@ pub fn asserts(
     // is what these scenarios measure)
     let db: Vec<&String> = rows
         .iter()
+        .filter(|r| {
+            // a corpse row rewritten after the first save carries a byte of the C++ corpse's `eye_color_1` that no code
+            // ever sets (253, 28 and 0 were seen): uninitialised memory
+            !(r.starts_with("character_corpses[") && r.contains("].eye_color_1:"))
+        })
         .filter(|r| {
             r.starts_with("character_data[0].exp:")
                 || !super::KNOWN_DB_DIFFS

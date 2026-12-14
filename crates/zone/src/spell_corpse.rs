@@ -732,4 +732,34 @@ mod tests {
             "REZZ_ALREADY_PENDING: the corpse row is not there to rez"
         );
     }
+
+    /// SpellOnTarget is the same for a corpse as for any target: the cast action (effect_flag 0) goes to the caster
+    /// before the effects and the success action (effect_flag 4) after them (spells.cpp:4013, 4673). The differential
+    /// run (DIFF_DEATH.md): a cleric casting a resurrection saw two OP_Action from the C++ zone and none from this one.
+    #[tokio::test]
+    async fn a_rez_spell_cast_at_a_corpse_sends_the_cast_and_the_success_action() {
+        let (mut s, caster, _) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().client_state =
+            crate::client::ClientState::Connected;
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        let corpse = corpse_of(&mut s, 7, [3.0, 3.0, 0.0, 0.0]);
+        let mut rez = spell(913, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.spell_finished(caster, corpse, &std::sync::Arc::new(rez))
+            .await;
+        // Action_Struct: the effect flag is the byte at 0x28 + 0x10?: found by name instead of by offset
+        let flags: Vec<u8> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Action)
+            .map(|(_, b)| {
+                let a: eq_rof2::structs::emu::Action_Struct = eq_rof2::pod::read(b).unwrap();
+                assert_eq!((a.target, a.source), (corpse, caster));
+                a.effect_flag
+            })
+            .collect();
+        assert_eq!(flags, vec![0, 4]);
+    }
 }

@@ -11,18 +11,40 @@ use super::{Npc, Window, kill, mark, second_character, since};
 /// The experience a character of level `n` starts a level with (`Client::GetEXPForLevel`, no race or class penalties
 /// in the PEQ rule set), and a little over, so that no kill or loss crosses a level.
 fn exp_at(level: u32) -> u64 {
+    // the modifiers of `Client::GetEXPForLevel`
     let m = match level {
         0..=30 => 1.0,
         31..=35 => 1.1,
         36..=40 => 1.2,
         41..=45 => 1.3,
-        _ => 1.4,
+        46..=51 => 1.4,
+        52 => 1.5,
+        53 => 1.6,
+        54 => 1.7,
+        55 => 1.9,
+        56 => 2.1,
+        57 => 2.3,
+        58 => 2.5,
+        59 => 2.7,
+        60 => 3.0,
+        _ => 3.1,
     };
     ((level - 1) as f64).powi(3).mul_add(1000.0 * m, 0.0) as u64 + 1_000_000
 }
 
 const MY_LEVEL: u32 = 30;
 const GAPS: [u32; 10] = [5, 13, 20, 24, 27, 30, 33, 36, 42, 50];
+/// `dxpaa`: a level 60 character that puts 40 % of what it earns into AA experience, against these NPC levels
+const AA_LEVEL: u32 = 60;
+const AA_GAPS: [u32; 4] = [52, 57, 60, 64];
+
+fn my_level(kind: &str) -> u32 {
+    if kind == "dxpaa" { AA_LEVEL } else { MY_LEVEL }
+}
+
+fn gaps(kind: &str) -> &'static [u32] {
+    if kind == "dxpaa" { &AA_GAPS } else { &GAPS }
+}
 
 pub fn npcs(kind: &str) -> Vec<Npc> {
     let mk = |name: String, level: u32, dx: f32| Npc {
@@ -36,8 +58,9 @@ pub fn npcs(kind: &str) -> Vec<Npc> {
         dx,
         dy: 0.0,
     };
-    if kind == "dxp" {
-        GAPS.iter()
+    if kind == "dxp" || kind == "dxpaa" {
+        gaps(kind)
+            .iter()
             .enumerate()
             .map(|(i, l)| mk(format!("Dxp{}", (b'a' + i as u8) as char), *l, 0.0))
             .collect()
@@ -49,10 +72,12 @@ pub fn npcs(kind: &str) -> Vec<Npc> {
 }
 
 /// Level 30 with the experience of the level, every skill trained so that one hit in a few swings lands.
-pub fn seed_sql(_kind: &str, p: &str, name: &str) -> Vec<String> {
+pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
+    let level = my_level(kind);
+    let aa = if kind == "dxpaa" { 40 } else { 0 };
     let mut v = vec![format!(
-        "UPDATE {p}character_data SET level = {MY_LEVEL}, exp = {}, cur_hp = 99999 WHERE name = '{name}'",
-        exp_at(MY_LEVEL)
+        "UPDATE {p}character_data SET level = {level}, exp = {}, cur_hp = 99999, e_percent_to_aa = {aa}, aa_exp = 0 WHERE name = '{name}'",
+        exp_at(level)
     )];
     for skill in (0..=77).filter(|s| !(43..=47).contains(s)) {
         v.push(format!(
@@ -80,14 +105,14 @@ async fn run(
     spec: &CharSpec,
     w: &mut Vec<Window>,
 ) -> Result<(), String> {
-    if kind == "dxp" {
-        for (i, level) in GAPS.iter().enumerate() {
+    if kind == "dxp" || kind == "dxpaa" {
+        for (i, level) in gaps(kind).iter().enumerate() {
             let name = format!("Dxp{}", (b'a' + i as u8) as char);
             let from = mark(cap);
             kill(bot, &name).await?;
             w.push(Window {
                 notes: vec![],
-                name: format!("level {MY_LEVEL} kills level {level}"),
+                name: format!("level {} kills level {level}", my_level(kind)),
                 bots: vec![since(cap, from)],
             });
         }

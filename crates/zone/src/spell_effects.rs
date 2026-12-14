@@ -415,9 +415,13 @@ impl Server {
         if self.bot_spell_on_target_refused(caster, target, entry) {
             return;
         }
-        // a revive spell on a player corpse
+        // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make
+        // the offer (`Corpse::CastRezz`) and the success action follows (4673), as for any target
         if self.entity.corpses.contains_key(&target) {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, target, m, entry, imod);
             Box::pin(self.corpse_land(caster, target, entry)).await;
+            self.send_spell_success_action(caster, target, m, entry, imod);
             return;
         }
         // SpellOnTarget: pcnpc_only_flag
@@ -725,6 +729,18 @@ impl Server {
         {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
         }
+        self.send_spell_success_action(caster, target, m, entry, imod);
+    }
+
+    /// SpellOnTarget's second action (zone/spells.cpp:4647), after the effects landed.
+    fn send_spell_success_action(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        imod: u32,
+    ) {
         // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
         // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
         // around, and not for a bind affinity (that sends its own)

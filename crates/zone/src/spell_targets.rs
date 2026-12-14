@@ -243,6 +243,46 @@ impl Server {
         }
     }
 
+    /// The refusals of `DetermineSpellTargets` that need the aim as well (spells.cpp:2011-2036, 2187-2262): an LDoN
+    /// object spell (appraise, disarm, unlock) takes only a treasure chest (SPELL_NEED_TAR), and a single target group
+    /// spell (ST_GroupClientAndPet) the caster, its pet or owner, or a member of its group (TARGET_GROUP_MEMBER 196).
+    pub(crate) fn aim_refusal(&self, caster: u16, aim: u16, spell: &SpellData) -> Option<u32> {
+        use st::*;
+        const SPELL_NEED_TAR: u32 = 214;
+        const TARGET_GROUP_MEMBER: u32 = 196;
+        let tt = spell.formula.target_type;
+        let ldon = spell
+            .formula
+            .effect_id
+            .iter()
+            .any(|e| matches!(e, 164..=166));
+        if matches!(tt, TARGET | TAP | 34) && ldon {
+            let chest = self
+                .entity
+                .npcs
+                .get(&aim)
+                .is_some_and(|n| n.class_ == crate::ldon::CLASS_LDON_TREASURE);
+            return (!chest).then_some(SPELL_NEED_TAR);
+        }
+        if tt == GROUP_CLIENT_AND_PET
+            && aim != caster
+            && !self.group_client_and_pet_same(caster, aim)
+        {
+            return Some(TARGET_GROUP_MEMBER);
+        }
+        None
+    }
+
+    /// The target of a `ST_GroupClientAndPet` spell is of the caster's side: the pet or the owner, or in the group.
+    fn group_client_and_pet_same(&self, caster: u16, aim: u16) -> bool {
+        let side = |id: u16| {
+            let owner = self.ultimate_owner(id);
+            (owner, self.spell_group_members(owner))
+        };
+        let ((mine, group), (theirs, _)) = (side(caster), side(aim));
+        mine == theirs || group.is_some_and(|g| g.contains(&theirs))
+    }
+
     /// DetermineSpellTargets' body type target types: the string the caster is told when `target` is
     /// not of the body the spell wants (SPELL_NEED_TAR, or CANNOT_AFFECT_NPC), else None.
     pub(crate) fn body_target_refusal(
@@ -548,13 +588,11 @@ impl Server {
                 if f.target_type == GROUP_CLIENT_AND_PET && aim != caster && !bot_single {
                     // the caster's pet or owner, else a member (or a member's pet) of the caster's
                     // group or raid group
-                    let side = |s: &Self, id: u16| {
-                        let owner = s.ultimate_owner(id);
-                        (owner, s.spell_group_members(owner))
-                    };
-                    let ((mine, group), (theirs, _)) = (side(self, caster), side(self, aim));
-                    let same = mine == theirs || group.is_some_and(|g| g.contains(&theirs));
-                    if same { vec![aim] } else { vec![] }
+                    if self.group_client_and_pet_same(caster, aim) {
+                        vec![aim]
+                    } else {
+                        vec![]
+                    }
                 } else {
                     vec![aim]
                 }
@@ -1226,6 +1264,33 @@ mod tests {
             .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
             .collect();
         assert_eq!(told, [251]);
+    }
+
+    /// DetermineSpellTargets' refusals that need the aim: an LDoN object spell wants a treasure chest (SPELL_NEED_TAR 214),
+    /// a `ST_GroupClientAndPet` spell the caster's own side (TARGET_GROUP_MEMBER 196); found by the `spfx` scenario.
+    #[tokio::test(flavor = "current_thread")]
+    async fn aim_refusals_of_ldon_object_and_group_member_spells() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let mut appraise = spell(st::TARGET, false);
+        appraise.formula.effect_id[0] = 164;
+        assert_eq!(s.aim_refusal(me, orc, &appraise), Some(214));
+        s.entity.npcs.get_mut(&orc).unwrap().class_ = crate::ldon::CLASS_LDON_TREASURE;
+        assert_eq!(s.aim_refusal(me, orc, &appraise), None);
+        let single = spell(st::GROUP_CLIENT_AND_PET, false);
+        assert_eq!(s.aim_refusal(me, orc, &single), Some(196));
+        assert_eq!(s.aim_refusal(me, me, &single), None);
+        // and SpellFinished says so
+        let sp = std::sync::Arc::new(single);
+        s.spell_finished(me, orc, &sp).await;
+        let told: Vec<u32> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[0..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(told, [196]);
     }
 
     fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {

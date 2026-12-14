@@ -227,14 +227,32 @@ pub fn seed_sql(p: &str, name: &str) -> Vec<String> {
 /// The Dummy: nothing else in the zone, a lot of hit points, no melee (a swing would interrupt nothing here but is a
 /// packet), no aggro.
 pub fn dummy_sql(short: &str) -> Vec<String> {
-    vec![
+    // the effects are the subject here, not the resist roll (the resist statistics test has that): every spell of the run
+    // is unresistable (`no_resist`, ResistSpell returns 100 at spells.cpp:5370) in the scratch database both stacks read
+    let ids: Vec<String> = ROWS
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|r| [Some(r.spell), r.second.as_ref().map(|s| s.0)])
+        .flatten()
+        .map(|i| i.to_string())
+        .collect();
+    let mut v = vec![];
+    if !ids.is_empty() {
+        v.push(format!(
+            "UPDATE spells_new SET field209 = 1 WHERE id IN ({})",
+            ids.join(",")
+        ));
+    }
+    v.extend(vec![
         format!("DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"),
         // freeportwest is a no combat zone: upstream refuses a detrimental spell there (spells.cpp:698), which the
         // restrictions unit test of the Rust zone has; the effect scenarios want the effects
         format!("UPDATE zone SET cancombat = 1 WHERE short_name = '{short}'"),
         "UPDATE npc_types SET special_abilities = '39,1', hp = 100000000 WHERE id = 99990001"
             .into(),
-    ]
+    ]);
+    v
 }
 
 /// ST_Self, the group types and the point-blank area types need no target; a beneficial single target goes on the
@@ -253,6 +271,12 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
 fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
     zone_rx(t, npc)
         .into_iter()
+        .map(|mut e| {
+            if e.op == "OP_OnLevelMessage" {
+                e.body = blank_vitals(&e.body);
+            }
+            e
+        })
         .filter(|e| {
             !(e.op == "OP_FormattedMessage"
                 && e.body.len() >= 8
@@ -262,6 +286,35 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
                 ))
         })
         .collect()
+}
+
+/// The stats popup (`SendStatsWindow`) with its current hit points, mana and endurance taken out: `<c "#FF0000">1,957</c> / `
+/// becomes `V / ` and the text is padded to the length of the packet again. Those are the regen tics' business (the
+/// phase of the 6 s timer, a mana or endurance cost); the maximums and every other stat stay.
+fn blank_vitals(body: &[u8]) -> Vec<u8> {
+    let end = body.iter().position(|&b| b == 0).unwrap_or(body.len());
+    let text = String::from_utf8_lossy(&body[..end]).into_owned();
+    let mut out = String::new();
+    let mut rest = text.as_str();
+    while let Some(i) = rest.find("</c> / ") {
+        // the tag before the number: `<c "#rrggbb">`
+        let head = &rest[..i];
+        match head.rfind("<c \"#") {
+            Some(j) => {
+                out.push_str(&head[..j]);
+                out.push_str("V / ");
+            }
+            None => {
+                out.push_str(head);
+                out.push_str("</c> / ");
+            }
+        }
+        rest = &rest[i + "</c> / ".len()..];
+    }
+    out.push_str(rest);
+    let mut v = out.into_bytes();
+    v.resize(body.len(), 0);
+    v
 }
 
 async fn settle() {
@@ -581,4 +634,16 @@ fn resist_rates_by_resist_type_level_gap_and_resist_value() {
         t.values(&f.label, "damage of a landed nuke", &a.2, &b.2);
     }
     t.finish(p.secs, 20);
+}
+
+#[test]
+fn the_stats_popup_loses_its_current_vitals_and_keeps_its_length() {
+    let text = b"HP: <c \"#FF0000\">1,957</c> / <c \"#00FF00\">2,077</c><br>AC: 5\0\0\0\0\0\0\0\0";
+    let out = blank_vitals(text);
+    assert_eq!(out.len(), text.len());
+    let end = out.iter().position(|&b| b == 0).unwrap();
+    assert_eq!(
+        &out[..end],
+        b"HP: V / <c \"#00FF00\">2,077</c><br>AC: 5".as_slice()
+    );
 }

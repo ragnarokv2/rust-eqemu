@@ -587,13 +587,24 @@ impl Server {
             mob.aabonuses.more.effective_casting_level = 0;
             mob.spellbonuses.more.effective_casting_level = 0;
         }
-        let Some(center) = self.spell_aim(caster, target, entry) else {
-            // DetermineSpellTargets tells the caster why (spells.cpp:1936-1950: SPELL_NEED_TAR, CANNOT_AFFECT_NPC)
-            if let Some(m) = self.body_target_refusal(caster, target, entry)
-                && let Some(c) = self.entity.clients.get_mut(&caster)
+        // DetermineSpellTargets tells the caster why it has no target (spells.cpp:1936-2262)
+        let aimed = self.spell_aim(caster, target, entry);
+        let refusal = match aimed {
+            Some(a) => self.aim_refusal(caster, a, entry),
+            None if entry.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
+                && self.pet_owner_of(target).is_some() =>
             {
-                c.message_string(crate::inventory::chat_color::RED, m);
+                Some(NO_CAST_ON_PET)
             }
+            None => self
+                .body_target_refusal(caster, target, entry)
+                .or(Some(self.no_target_string(target, entry))),
+        };
+        if let Some(m) = refusal {
+            self.tell_cast_refused(caster, m);
+            return;
+        }
+        let Some(center) = aimed else {
             return;
         };
         if entry.formula.detrimental && caster != target {
@@ -1446,6 +1457,9 @@ impl Server {
                 self.no_target_string(requested, spell)
             },
         )?;
+        if let Some(m) = self.aim_refusal(caster, aim, spell) {
+            return Err(m);
+        }
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (Some(c), Some(p)) = (

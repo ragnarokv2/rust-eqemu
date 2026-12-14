@@ -1144,7 +1144,8 @@ impl Server {
             commify(v.total_atk),
             commify(i64::from(ib.atk + sp.atk)),
             commify(i64::from(rule_i("Character:ItemATKCap"))),
-            commify(i64::from(m.atk + sp.atk))
+            // `GetATK()`: `m.atk` already holds the item and spell attack twice (see `client_mob`)
+            commify(i64::from(m.atk))
         ));
         if haste_total != 0 {
             lines.push(format!(

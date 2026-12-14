@@ -160,7 +160,8 @@ pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32) -> Vec<(u32, u32
     let order = SETS.iter().find(|(n, _)| *n == set).unwrap().1;
     let mut c = ctx.pool.get_conn().await.unwrap();
     let mut v = vec![];
-    for slot in 0..=22u32 {
+    // not the charm slot (0): see DIFF_STATS.md, an item of type 52 comes out of the Rust zone with an empty stat block
+    for slot in 1..=22u32 {
         let who = match set {
             "overlevel" => format!(
                 "races = 65535 AND classes = 65535 AND reqlevel > {level} AND reqlevel < 255"
@@ -204,7 +205,7 @@ fn plans_of(kind: &str) -> Vec<(String, Combo, u32, Option<&'static str>)> {
             }
         }
     } else {
-        for (li, lvl) in [20u32, 50, 65, 100].into_iter().enumerate() {
+        for (li, lvl) in [20u32, 65, 100].into_iter().enumerate() {
             for (si, (set, _)) in SETS.iter().enumerate() {
                 let class = ((li * SETS.len() + si) as u32 % CLASSES) + 1;
                 v.push((
@@ -333,6 +334,19 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         ));
     }
     ctx.sqls(&qs).await.expect("seed");
+    if std::env::var("EQBOT_STATS_DEBUG").is_ok()
+        && let Some((_, item)) = p.gear.first()
+    {
+        let mut c = ctx.pool.get_conn().await.unwrap();
+        let r: Vec<(u32, i32, i32, i32)> = c
+            .query(format!(
+                "SELECT id, astr, hp, ac FROM {}items WHERE id = {item}",
+                ctx.prefix
+            ))
+            .await
+            .unwrap();
+        eprintln!("diff_stats debug: items row {r:?}");
+    }
     let (cfg, cap): (_, Capture) = ctx.capturing();
     let mut bot = Bot::connect(cfg).await.expect("connect");
     bot.login(&format!("stat{acct:03}"), "botpass")

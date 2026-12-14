@@ -3183,7 +3183,7 @@ mod exp_bar_tests {
             u32::from_le_bytes(b[..4].try_into().unwrap())
         };
         assert_eq!(bar(&mut s, floor), 0, "at the level's base: an empty bar");
-        // below the base (a level set by hand): the float bar is negative and converts to 0 (client.cpp:849); the
+        // below the base (a level set by hand): the float bar is negative and converts to 0 on arm64 (undefined in C++, x86 wraps it; client.cpp:849); the
         // unsigned subtraction before gave a huge positive bar
         assert_eq!(bar(&mut s, 0), 0, "below the level's base: an empty bar");
         let half = floor + (next - floor) / 2;

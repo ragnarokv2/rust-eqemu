@@ -1082,3 +1082,38 @@ async fn a_reset_zone_does_not_keep_the_old_zone_controller() {
     assert!(s.spawn_zone_controller());
     assert_eq!(controllers(&s), 1, "one controller for the new zone");
 }
+
+/// mob.cpp:2696: "Server Side Attack" is `GetATK()` alone. It was `ATK + spell ATK` before the client's `atk` held the whole
+/// of `GetATK()`: a worn 50 attack shows 100 (the field and the bonus), and a spell's attack is not added a third time.
+#[test]
+fn the_server_side_attack_line_is_get_atk() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    s.rules.set("Character:UseNewStatsWindow", "false");
+    s.rules.set("Character:ItemATKCap", "250");
+    {
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        (cl.level, cl.class_, cl.pp.race) = (65, 1, 1);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9101;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.Attack = 50;
+        let mut serials = crate::item_instance::Serials::default();
+        let inst = crate::item_instance::ItemInstance::create_base(
+            std::sync::Arc::new(d),
+            1,
+            &mut serials,
+        );
+        cl.items.inv.put_item(1, inst);
+        cl.outbox.clear();
+    }
+    s.show_client_stats(c, c);
+    let text: String = s.entity.clients[&c]
+        .outbox
+        .iter()
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(text.contains("Server Side Attack: 100"), "{text}");
+}

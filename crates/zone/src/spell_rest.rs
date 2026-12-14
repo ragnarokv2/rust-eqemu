@@ -999,7 +999,7 @@ impl Server {
             c.vitals.worn_fx = fx;
             c.vitals.worn_all = all;
             // `Client::CalcBonuses` applies the worn effects with the item bonuses, before it calculates the maximums
-            // (bonuses.cpp:94): a worn effect of hit points, mana or endurance counts at once, not at the next tick
+            // (bonuses.cpp:64 to 96): a worn effect of hit points, mana or endurance counts at once, not at the next tick
             c.calc_max_values(&self.combat_data, &self.rules);
         }
     }

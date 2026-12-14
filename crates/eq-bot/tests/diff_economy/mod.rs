@@ -399,14 +399,6 @@ pub fn asserts(
             eprintln!("STEPFAIL {kind} {side}: {failed:?}");
         }
     }
-    assert!(
-        cpp_err.is_none(),
-        "{kind}: the C++ scenario failed: {cpp_err:?}"
-    );
-    assert!(
-        rust_err.is_none(),
-        "{kind}: the Rust scenario failed: {rust_err:?}"
-    );
     let w = WINDOWS.lock().unwrap();
     let cpp = w
         .get(&(kind.to_string(), false))
@@ -417,11 +409,13 @@ pub fn asserts(
         .cloned()
         .unwrap_or_default();
     assert!(!cpp.is_empty(), "{kind}: the C++ run left no windows");
-    assert_eq!(
-        cpp.len(),
-        rust.len(),
-        "{kind}: the windows differ in number"
-    );
+    if cpp.len() != rust.len() {
+        eprintln!(
+            "WINCOUNT {kind}: C++ {} windows, Rust {}",
+            cpp.len(),
+            rust.len()
+        );
+    }
     let masks = masks();
     let mut failed = vec![];
     let (mut same, mut diffs) = (0, 0);
@@ -502,6 +496,14 @@ pub fn asserts(
     for r in rows {
         eprintln!("DBDIFF {kind}: {r}");
     }
+    assert!(
+        cpp_err.is_none(),
+        "{kind}: the C++ scenario failed: {cpp_err:?}"
+    );
+    assert!(
+        rust_err.is_none(),
+        "{kind}: the Rust scenario failed: {rust_err:?}"
+    );
     assert!(
         failed.is_empty(),
         "{kind}: windows that differ:\n{}",

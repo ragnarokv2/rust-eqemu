@@ -266,6 +266,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.
 
+## World state and non-combat skills
+
+`DIFF_WORLD.md`: the opt-in `EQBOT_WORLD=1` scenarios (`tests/diff_world/`) for spawns at zone boot, respawn timers (fixed and with variance, across a zone restart), spawn conditions and events, NPC grids and wander types, zone time and weather, and the success rates, items and skill-ups of hide, sneak, feign death, mend, begging, pick pockets, forage, fishing, bind wound, alcohol tolerance, sense heading and tracking, with the divergences they found and the ones left open.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

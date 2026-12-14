@@ -33,6 +33,7 @@ mod diff_cast;
 mod diff_death;
 mod diff_melee;
 mod diff_spells;
+mod diff_world;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -1824,13 +1825,29 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
-    if kind.starts_with("combat") {
+    if kind.starts_with("combat") || kind == "world" {
         // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
         for t in [
             "npc_spells",
             "npc_spells_entries",
             "npc_spells_effects",
             "npc_spells_effects_entries",
+        ] {
+            tables.push(t.into());
+        }
+    }
+    if kind == "world" {
+        // diff_world: the skill tables, the timers and the zone state a zone saves when it shuts down
+        for t in [
+            "forage",
+            "fishing",
+            "timers",
+            "zone_state_spawns",
+            // the pets an NPC summons when it is idle (PetsRepository, the equipment of a pet)
+            "pets",
+            "pets_beastlord_data",
+            "pets_equipmentset",
+            "pets_equipmentset_entries",
         ] {
             tables.push(t.into());
         }
@@ -1893,16 +1910,26 @@ async fn start_rust(
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             // the NPCs the AAs summon (a pet's type is not in a spawn group of the zone)
-            "npc_types" if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst" | "c_pet") => {
+            "npc_types"
+                if matches!(
+                    kind,
+                    "aacast" | "aamelee" | "spfx" | "spst" | "c_pet" | "world"
+                ) =>
+            {
                 Some("1=1".into())
             }
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
+            "grid" | "grid_entries" if kind == "world" => Some(format!(
+                "zoneid IN (SELECT zoneidnumber FROM zone WHERE short_name IN ({zones_sql}))"
+            )),
             "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new"
-                if matches!(kind, "spells" | "aacast" | "aamelee" | "spfx" | "spst")
-                    || kind.starts_with("combat")
+                if matches!(
+                    kind,
+                    "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
+                ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
                     || diff_cast::is(kind) =>
             {
@@ -4273,4 +4300,185 @@ fn aa_finish(
         steps.1
     );
     assert!(bad.is_empty(), "diff_cpp aacast: AAs that differ: {bad:#?}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The zone's world state and the non-combat skills (diff_world, DIFF_WORLD.md): `EQBOT_WORLD=1` to run them.
+
+#[test]
+fn diff_world_spawns_at_boot() {
+    let zv = diff_world::zone_list("qeynos,commons,crushbone,southkarana");
+    let zones: Vec<&str> = zv.iter().map(|s| s.as_str()).collect();
+    let boots = diff_world::env_num("EQBOT_WORLD_BOOTS", 6) as usize;
+    let zv2 = zv.clone();
+    let Some(r) = diff_world::play(
+        "spawns",
+        &zones,
+        |_| vec![],
+        vec![],
+        move |side| diff_world::spawns::drive(side, zv2.clone(), boots),
+    ) else {
+        return;
+    };
+    let bad = diff_world::spawns::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "spawns differ: {bad:?}");
+}
+
+#[test]
+fn diff_world_non_combat_skills() {
+    if !diff_world::enabled() {
+        return;
+    }
+    // EQBOT_WORLD_BOTS bots per group and EQBOT_WORLD_SECS seconds of attempts; EQBOT_WORLD_SKILLS=hide,sneak: only those
+    let per_group = diff_world::env_num("EQBOT_WORLD_BOTS", 2) as usize;
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 240);
+    let only: Vec<String> = std::env::var("EQBOT_WORLD_SKILLS")
+        .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
+        .unwrap_or_default();
+    // the plans need the skill caps of the scratch database: read from the source one
+    let plans = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let (pl_prep, pl_drive) = (plans.clone(), plans.clone());
+    let Some(r) = diff_world::play(
+        "skills",
+        &[],
+        move |arena| {
+            let dir = std::env::var("EQEMU_SERVER_DIR").unwrap();
+            let c = creds(&dir);
+            let p = rust_world::run_big_stack({
+                let (arena, only) = (arena.clone(), only.clone());
+                async move {
+                    let pool = pool(&c, &c.db);
+                    let mut conn = pool.get_conn().await.unwrap();
+                    let caps = diff_world::skills::caps(&mut conn).await;
+                    diff_world::skills::plans(&caps, &arena, per_group, &only)
+                }
+            });
+            let q = diff_world::skills::prep(arena, &p);
+            *pl_prep.lock().unwrap() = p;
+            q
+        },
+        vec![],
+        move |side| {
+            let p = pl_drive.lock().unwrap().clone();
+            diff_world::skills::drive(side, p, secs)
+        },
+    ) else {
+        return;
+    };
+    let bad = diff_world::skills::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "skills differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_respawn_timers() {
+    let (n, secs) = (
+        diff_world::env_num("EQBOT_WORLD_KILLS", 100) as usize,
+        diff_world::env_num("EQBOT_WORLD_SECS", 420),
+    );
+    let Some(r) = diff_world::play(
+        "respawn",
+        &[],
+        diff_world::respawn::prep,
+        vec![],
+        move |side| diff_world::respawn::kills(side, n, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::respawn::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "respawn timers differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_respawn_across_a_zone_restart() {
+    let Some(r) = diff_world::play("restart", &[], diff_world::respawn::prep, vec![], |side| {
+        diff_world::respawn::restart(side, 60)
+    }) else {
+        return;
+    };
+    let bad = diff_world::respawn::compare_restart(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "respawn timers differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_zone_time_and_weather() {
+    let secs = diff_world::env_num("EQBOT_WORLD_WEATHER_SECS", 330);
+    let Some(r) = diff_world::play(
+        "clock",
+        &[],
+        diff_world::clock::prep_weather,
+        diff_world::clock::pre_clock(17, 30),
+        move |side| diff_world::clock::time_and_weather(side, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::clock::compare(&r.cpp, &r.rust, 17, 30);
+    assert!(bad.is_empty(), "the clock or the weather differs: {bad:#?}");
+}
+
+#[test]
+fn diff_world_day_and_night_spawn_conditions() {
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 150);
+    let Some(r) = diff_world::play(
+        "conditions",
+        &["southkarana"],
+        |_| vec![],
+        diff_world::clock::pre_conditions(),
+        move |side| diff_world::clock::conditions(side, secs),
+    ) else {
+        return;
+    };
+    let bad = diff_world::clock::compare_conditions(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "spawn conditions differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_who_hears_a_failed_feign_death() {
+    let n = diff_world::env_num("EQBOT_WORLD_ATTEMPTS", 25) as usize;
+    let Some(r) = diff_world::play(
+        "audience",
+        &[],
+        |a| diff_world::arena_head(&a.short),
+        vec![],
+        move |side| diff_world::audience::run(side, n),
+    ) else {
+        return;
+    };
+    let bad = diff_world::audience::compare(&r.cpp, &r.rust);
+    assert!(
+        bad.is_empty(),
+        "who hears a failed feign death differs: {bad:#?}"
+    );
+}
+
+#[test]
+fn diff_world_grids_and_wander_types() {
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 240);
+    let Some(r) = diff_world::play("grids", &[], diff_world::grids::prep, vec![], move |side| {
+        diff_world::grids::watch(side, secs)
+    }) else {
+        return;
+    };
+    let bad = diff_world::grids::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "grids differ: {bad:#?}");
+}
+
+#[test]
+fn diff_world_zone_state_is_restored_at_boot() {
+    let zv = diff_world::zone_list("qeynos,southkarana");
+    let zones: Vec<String> = zv.clone();
+    let zones: Vec<&str> = zones.iter().map(|s| s.as_str()).collect();
+    let Some(r) = diff_world::play(
+        "restore",
+        &zones,
+        |_| vec![],
+        vec![],
+        move |side| {
+            let zv = zv.clone();
+            async move { diff_world::spawns::restore(side, zv).await }
+        },
+    ) else {
+        return;
+    };
+    let bad = diff_world::spawns::compare_restore(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "zone state differs: {bad:#?}");
 }

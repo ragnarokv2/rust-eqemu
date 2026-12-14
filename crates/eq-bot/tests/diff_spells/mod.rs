@@ -609,12 +609,19 @@ fn resist_rates_by_resist_type_level_gap_and_resist_value() {
     }
     let mut fighters = vec![];
     let mut labels = vec![];
+    let mut spells_of: Vec<u32> = vec![];
+    // EQBOT_RESIST_ONLY=magic,chromatic: only these resist types
+    let only = std::env::var("EQBOT_RESIST_ONLY").unwrap_or_default();
     for &(kind, spell) in NUKES {
+        if !only.is_empty() && !only.split(',').any(|o| o == kind) {
+            continue;
+        }
         for &(level, resist) in CONFIGS {
             let cmd: &'static str = Box::leak(format!("#castspell {spell}").into_boxed_str());
             labels.push(format!(
                 "{kind} spell {spell}, NPC level {level} resist {resist}"
             ));
+            spells_of.push(spell);
             fighters.push(Fighter {
                 label: labels.last().unwrap().clone(),
                 class: CLASS,
@@ -648,7 +655,7 @@ fn resist_rates_by_resist_type_level_gap_and_resist_value() {
         "resists: a level 60 wizard's nuke by resist type against NPCs of level 50, 60, 70 and resist 0, 100, 200",
     );
     for (i, f) in fighters.iter().enumerate() {
-        let spell = NUKES[i / CONFIGS.len()].1;
+        let spell = spells_of[i];
         let tally = |r: &super::combatstats::CharRun| {
             // one cast per mark: the damage packets of that spell from the bot to its NPC until the next mark
             let (mut casts, mut landed, mut dmg) = (0u64, 0u64, vec![]);
@@ -671,6 +678,31 @@ fn resist_rates_by_resist_type_level_gap_and_resist_value() {
             (casts, landed, dmg)
         };
         let (a, b) = (tally(&p.cpp[i]), tally(&p.rust[i]));
+        if std::env::var("EQBOT_RESIST_DEBUG").is_ok() {
+            for (side, r) in [("C++", &p.cpp[i]), ("Rust", &p.rust[i])] {
+                let sw: Vec<_> = swings(&r.cap)
+                    .into_iter()
+                    .filter(|s| s.spell == spell && s.source == r.me && s.target == r.npc)
+                    .collect();
+                let line: String = r
+                    .marks
+                    .iter()
+                    .enumerate()
+                    .map(|(k, m)| {
+                        let end = r.marks.get(k + 1);
+                        if sw
+                            .iter()
+                            .any(|s| s.at >= *m && end.is_none_or(|e| s.at < *e) && s.dmg > 0)
+                        {
+                            '1'
+                        } else {
+                            '0'
+                        }
+                    })
+                    .collect();
+                eprintln!("RESISTDEBUG {} {side} {line}", f.label);
+            }
+        }
         t.prop(
             &f.label,
             "landed (not fully resisted)",

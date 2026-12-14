@@ -21,6 +21,7 @@ pub mod chat {
     pub const SHOUT: u32 = 262;
     pub const DEFAULT_TEXT: u32 = 273;
     pub const ECHO_TELL: u32 = 308;
+    pub const SYSTEM: u32 = 335;
 }
 
 /// The compile_time sent in ServerOP_LSZoneBoot (`LAST_MODIFIED` = `__TIMESTAMP__` in the C++).

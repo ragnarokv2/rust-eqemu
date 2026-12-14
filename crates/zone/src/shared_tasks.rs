@@ -400,8 +400,15 @@ impl Server {
             return;
         }
         let Some(c) = self.cl(id) else { return };
-        // live no-ops these commands without a shared task
         if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            // Handle_OP_SharedTaskAddPlayer (client_packet.cpp:16572) says so (Message(Chat::System,
+            // COULD_NOT_USE_COMMAND)); the other two live no-op without a shared task (16520, 16612)
+            if op == OP_SHARED_TASK_ADD_PLAYER {
+                c.message(
+                    crate::worldserver::chat::SYSTEM,
+                    "You could not use this command because you are not currently assigned to a shared task.",
+                );
+            }
             return;
         }
         let mut p = vec![0u8; 72];
@@ -1527,6 +1534,22 @@ mod tests {
         put_name(&mut cmd, 8, "Bob");
         s.handle_shared_task_member_command(id, OP_SHARED_TASK_ADD_PLAYER, &cmd);
         assert!(to_world(&mut rx).is_empty(), "no shared task: nothing");
+        // client_packet.cpp:16572: adding a player without a shared task is answered with the system line; the
+        // other two commands (16520, 16612) are silent. Before, all three were silent.
+        let said = |s: &mut Server| {
+            let c = s.cl(id).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_SpecialMesg)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        assert_eq!(said(&mut s), 1);
+        s.handle_shared_task_member_command(id, OP_SHARED_TASK_REMOVE_PLAYER, &cmd);
+        s.handle_shared_task_member_command(id, OP_SHARED_TASK_MAKE_LEADER, &cmd);
+        assert_eq!(said(&mut s), 0);
         s.cl(id).unwrap().requesting_shared_task = true;
         s.accept_task_at(id, 7, 0, false, Some(5)).await;
         let _ = to_world(&mut rx);

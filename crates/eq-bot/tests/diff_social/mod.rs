@@ -585,7 +585,27 @@ async fn stack_run(
 
 /// Masks of this module: what may differ in these scenarios besides the ones of `masks()`.
 fn social_masks() -> Vec<Mask> {
-    masks()
+    let mut m = masks();
+    m.push(Mask {
+        op: "OP_TaskDescription",
+        from: 0,
+        len: 0,
+        after_name: false,
+        custom: Some(blank_task_start_time),
+        why: "the time the task was accepted, on each stack's own clock",
+    });
+    m
+}
+
+/// OP_TaskDescription: header (17 bytes), the title, then duration, duration code and the start time.
+fn blank_task_start_time(b: &mut [u8]) {
+    let Some(end) = b.get(17..).and_then(|t| t.iter().position(|&c| c == 0)) else {
+        return;
+    };
+    let at = 17 + end + 1 + 8;
+    for x in b.iter_mut().skip(at).take(4) {
+        *x = 0;
+    }
 }
 
 /// Compare the two runs; returns the number of differences nobody explains.

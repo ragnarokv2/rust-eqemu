@@ -185,7 +185,7 @@ pub struct Npc {
     /// `npc_types.npc_faction_id` (0: none); the rows it names are made from `fac`
     pub faction: u32,
     /// the NPC's faction list: the primary faction and the other factions a kill moves (faction, value, npc_value, temp)
-    pub fac: Option<(u32, Vec<(u32, i32, i32, u8)>)>,
+    pub fac: Option<Faction>,
     /// the name of a row of the PEQ `npc_types` to copy (its stats, faction list and looks) instead of a plain row
     pub clone_of: Option<&'static str>,
     pub dx: f32,
@@ -505,6 +505,11 @@ fn show(t: &[diff::Entry]) -> String {
     t.iter().map(describe).collect::<Vec<_>>().join(" ; ")
 }
 
+/// A faction row set: the faction id and its entries (faction, value, temp, sign).
+pub type Faction = (u32, Vec<(u32, i32, i32, u8)>);
+
+type Steps<'a> = &'a [(&'static str, Option<String>)];
+
 /// Scenarios whose differences are understood: (kind, window, why). Anything else fails the test.
 const KNOWN: &[(&str, &str, &str)] = &[(
     "dhandin",
@@ -522,10 +527,7 @@ pub fn asserts(
     cpp_err: &Option<String>,
     rust_err: &Option<String>,
     rows: &[String],
-    steps: (
-        &[(&'static str, Option<String>)],
-        &[(&'static str, Option<String>)],
-    ),
+    steps: (Steps, Steps),
 ) {
     for (side, s) in [("C++", steps.0), ("Rust", steps.1)] {
         let failed: Vec<_> = s.iter().filter(|(_, e)| e.is_some()).collect();

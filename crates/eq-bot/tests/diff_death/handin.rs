@@ -60,10 +60,7 @@ pub fn write_quests(dir: &Path, short: &str) {
 }
 
 pub fn npcs() -> Vec<Npc> {
-    let real = |name: &str,
-                faction: u32,
-                fac: Option<(u32, Vec<(u32, i32, i32, u8)>)>,
-                clone: &'static str| Npc {
+    let real = |name: &str, faction: u32, fac: Option<super::Faction>, clone: &'static str| Npc {
         name: name.into(),
         level: 40,
         hp: 1000,

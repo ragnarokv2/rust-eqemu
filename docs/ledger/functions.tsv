@@ -3587,7 +3587,7 @@ zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/clie
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded	trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap	-	evidence.tsv
-zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/death.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
@@ -3705,7 +3705,7 @@ zone/inventory.cpp Client::SendItemPacket	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest_api.rs	-	
+zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	

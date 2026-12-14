@@ -287,7 +287,7 @@ async fn see(bot: &Bot, other: &str) -> Result<u32, String> {
     )
     .await
     .map_err(|e| format!("{other} is not in sight: {e}"))?;
-    bot.with_model(|m| m.spawn_by_name(other).map(|s| u32::from(s.info.id)))
+    bot.with_model(|m| m.spawn_by_name(other).map(|s| s.info.id))
         .ok_or_else(|| "no spawn".to_string())
 }
 

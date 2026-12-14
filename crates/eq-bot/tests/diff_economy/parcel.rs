@@ -173,7 +173,7 @@ async fn run(
         )
         .await
         .map_err(|e| format!("no parcel merchant: {e}"))
-        .map(|_| a.with_model(|m| m.spawn_by_name("Eparcel").map(|s| u32::from(s.info.id))))?
+        .map(|_| a.with_model(|m| m.spawn_by_name("Eparcel").map(|s| s.info.id)))?
         .ok_or("no merchant spawn")?;
     let (ia, ib) = (
         u32::from(a.with_model(|m| m.me.id)),

@@ -30,6 +30,7 @@ use tokio::net::{TcpListener, UdpSocket};
 
 mod diff_aamelee;
 mod diff_death;
+mod diff_economy;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -707,6 +708,7 @@ async fn run_bot(
 
         if kind != "basic" {
             diff_death::set_db(&db);
+            diff_economy::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty()).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -1345,6 +1347,41 @@ fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
     agree_class("aabuy", 12);
 }
 
+/// Player economy and instances (`diff_economy`, DIFF_ECONOMY.md): `EQBOT_ECONOMY=1` to run them (a few minutes each on
+/// both stacks).
+fn agree_economy(kind: &'static str) {
+    if std::env::var("EQBOT_ECONOMY").is_err() {
+        eprintln!("EQBOT_ECONOMY not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_economy_player_trade_window() {
+    agree_economy("etrade");
+}
+
+#[test]
+fn diff_economy_bazaar_trader_mode() {
+    agree_economy("ebazaar");
+}
+
+#[test]
+fn diff_economy_buyer_mode() {
+    agree_economy("ebuyer");
+}
+
+#[test]
+fn diff_economy_parcels() {
+    agree_economy("eparcel");
+}
+
+#[test]
+fn diff_economy_expedition_and_instance() {
+    agree_economy("edz");
+}
+
 /// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
 /// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
 /// next seconds, and of a second activation inside the recast, are compared one AA at a time.
@@ -1617,6 +1654,9 @@ async fn start_rust(
                 tables.push(t);
             }
         }
+    }
+    if diff_economy::owns(kind) {
+        tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
     if kind == "aacast" || diff_death::owns(kind) {
         for t in [
@@ -2018,6 +2058,11 @@ async fn run(
             .await
             .unwrap();
     }
+    if diff_economy::owns(kind) {
+        diff_economy::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
@@ -2305,6 +2350,13 @@ async fn run(
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
         let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_economy::owns(kind) {
+        diff_economy::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if diff_death::owns(kind) {
@@ -2632,6 +2684,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         }
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
+        k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
         "aacast" => {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 100, mana = 99999 WHERE name = '{name}'"
@@ -2666,6 +2719,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 /// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
 fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_death::write_quests(kind, dir, short);
+    diff_economy::write_quests(kind, dir, short);
     if kind != "quest" {
         return;
     }
@@ -2834,6 +2888,12 @@ async fn scenario_steps(
         "aamelee" => steps.push((
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
+        )),
+        k if diff_economy::owns(k) => steps.push((
+            diff_economy::name(k),
+            diff_economy::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
         )),
         k if diff_death::owns(k) => steps.push((
             diff_death::name(k),

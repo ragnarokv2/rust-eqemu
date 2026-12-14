@@ -4154,3 +4154,15 @@ fn diff_world_who_hears_a_failed_feign_death() {
         "who hears a failed feign death differs: {bad:#?}"
     );
 }
+
+#[test]
+fn diff_world_grids_and_wander_types() {
+    let secs = diff_world::env_num("EQBOT_WORLD_SECS", 240);
+    let Some(r) = diff_world::play("grids", &[], diff_world::grids::prep, vec![], move |side| {
+        diff_world::grids::watch(side, secs)
+    }) else {
+        return;
+    };
+    let bad = diff_world::grids::compare(&r.cpp, &r.rust);
+    assert!(bad.is_empty(), "grids differ: {bad:#?}");
+}

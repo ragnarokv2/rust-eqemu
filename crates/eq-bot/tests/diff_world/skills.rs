@@ -198,11 +198,16 @@ pub fn plans(
         }
         for tier in 0..2 {
             // a quarter and three quarters of what the class can have at this level
-            let skill = if tier == 0 {
+            let mut skill = if tier == 0 {
                 (cap / 4).max(2)
             } else {
                 cap * 3 / 4
             };
+            if SPECS[si].kind == Kind::Pick && tier == 0 {
+                // platinum is only taken from skill 125 (gold from 60) and an NPC has 9 gold, 9 silver and 9 copper to give
+                // at most: a thief below that runs out of coin after a dozen steals
+                skill = 130.min(cap);
+            }
             for _ in 0..per_group {
                 let idx = v.len();
                 v.push(Plan {
@@ -451,7 +456,17 @@ async fn attempt(bot: &Bot, cap: &Capture, plan: &Plan, st: &mut State, npc: Opt
         .collect();
     rec.note = format!("{ids:?} {texts:?}");
     if ids.is_empty() && texts.is_empty() {
-        rec.note = format!("ops {}", op_names(&pk));
+        let (there, dead, target) = bot.with_model(|m| {
+            (
+                npc.is_some_and(|n| m.spawns.contains_key(&n)),
+                npc.is_some_and(|n| m.dead.contains_key(&n)),
+                m.target,
+            )
+        });
+        rec.note = format!(
+            "ops {} (npc {npc:?} in the model {there}, dead {dead}, my target {target:?})",
+            op_names(&pk)
+        );
     }
     if has_refusal(&pk) {
         rec.note = format!("refused {}", rec.note);
@@ -734,6 +749,15 @@ async fn run_bot(side: Side, plan: Plan, secs: u64) -> Vec<Rec> {
             let rec = attempt(&bot, &cap, &plan, &mut st, npc).await;
             out.push(rec);
             n += 1;
+            // three answers in a row missing: the bot's link to the zone is gone (a busy zone, many bots): log in again
+            let len = out.len();
+            if len >= 3
+                && out[len - 3..]
+                    .iter()
+                    .all(|r| r.ok.is_none() && r.note.starts_with("ops"))
+            {
+                break;
+            }
             if matches!(sp.kind, Kind::Fish)
                 && out.last().is_some_and(|r| r.note.contains("pole broke"))
             {

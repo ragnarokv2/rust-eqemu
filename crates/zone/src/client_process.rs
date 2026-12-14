@@ -419,6 +419,23 @@ impl Server {
                 self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
             }
         }
+        // client_packet.cpp:4988-5002: a step (x or y changed) breaks hide unless the client is sneaking, and tells
+        // the others it is visible again (AT_Invis 0) when it was not invisible besides
+        if let Some(c) = self.cl(id)
+            && (cy != c.position[1] || cx != c.position[0])
+            && (c.combat.hidden || c.combat.improved_hidden)
+            && !c.combat.sneaking
+        {
+            c.combat.hidden = false;
+            c.combat.improved_hidden = false;
+            if c.invisible == 0 {
+                let mut p = id.to_le_bytes().to_vec();
+                p.extend(3u16.to_le_bytes());
+                p.extend(0u32.to_le_bytes());
+                self.entity
+                    .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
+            }
+        }
         let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta
         c.moving = !(cy == c.position[1] && cx == c.position[0]);
@@ -1162,6 +1179,54 @@ mod tests {
         assert_eq!(send(&mut s, &ppu), 1);
         assert_eq!(send(&mut s, &ppu), 0);
     }
+    /// client_packet.cpp:4988-5002: a step breaks hide (and improved hide) unless the client is sneaking, and the others
+    /// are told it is visible again (OP_SpawnAppearance, AT_Invis 0) unless it is invisible besides; standing still keeps it.
+    #[tokio::test]
+    async fn a_step_breaks_hide_unless_sneaking() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        let b = s.client_new("127.0.0.1:2".parse().unwrap());
+        s.cl(b).unwrap().client_state = ClientState::Connected;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        let appearances = |s: &mut Server| {
+            s.cl(b)
+                .unwrap()
+                .outbox
+                .drain(..)
+                .filter(|(o, _)| *o == OP_SpawnAppearance)
+                .count()
+        };
+        let hide = |s: &mut Server| {
+            let c = s.cl(a).unwrap();
+            (c.combat.hidden, c.combat.improved_hidden) = (true, true);
+        };
+        // no step: still hidden
+        hide(&mut s);
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert!(s.entity.clients[&a].combat.hidden);
+        // a step while sneaking keeps it
+        s.cl(a).unwrap().combat.sneaking = true;
+        ppu.x_pos = 5.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert!(s.entity.clients[&a].combat.hidden && s.entity.clients[&a].combat.improved_hidden);
+        // a step without sneaking breaks both and tells the others once
+        s.cl(a).unwrap().combat.sneaking = false;
+        ppu.y_pos = 5.0;
+        appearances(&mut s);
+        s.handle_client_update(a, pod::bytes(&ppu));
+        let c = &s.entity.clients[&a];
+        assert!(!c.combat.hidden && !c.combat.improved_hidden);
+        assert_eq!(appearances(&mut s), 1);
+        // an invisible client says nothing
+        hide(&mut s);
+        s.cl(a).unwrap().invisible = 1;
+        ppu.x_pos = 9.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert!(!s.entity.clients[&a].combat.hidden);
+        assert_eq!(appearances(&mut s), 0);
+    }
+
     /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond
     /// Range:ClientPositionUpdates still gets the update, a stranger that far does not.
     /// Before, only the clients in range were sent it.

@@ -8,6 +8,7 @@
 
 pub mod audience;
 pub mod clock;
+pub mod grids;
 pub mod respawn;
 pub mod skills;
 pub mod spawns;

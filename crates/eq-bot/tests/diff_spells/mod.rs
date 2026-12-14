@@ -217,6 +217,9 @@ pub fn seed_sql(p: &str, name: &str) -> Vec<String> {
 pub fn dummy_sql(short: &str) -> Vec<String> {
     vec![
         format!("DELETE FROM spawn2 WHERE zone = '{short}' AND id <> 99990001"),
+        // freeportwest is a no combat zone: upstream refuses a detrimental spell there (spells.cpp:698), which the
+        // restrictions unit test of the Rust zone has; the effect scenarios want the effects
+        format!("UPDATE zone SET cancombat = 1 WHERE short_name = '{short}'"),
         "UPDATE npc_types SET special_abilities = '39,1', hp = 100000000 WHERE id = 99990001"
             .into(),
     ]
@@ -382,12 +385,17 @@ fn detail(
 ) {
     let ops: std::collections::BTreeSet<&str> = diffs
         .iter()
-        .filter_map(|d| d.split(' ').next().map(|o| o.trim_end_matches(':')))
+        .filter_map(|d| d.split(' ').nth(2).map(|o| o.trim_end_matches(':')))
         .collect();
     for (side, t) in [("C++", a), ("Rust", b)] {
         for e in t {
             if ops.contains(e.op.as_str()) {
-                let hex: String = e.body.iter().take(96).map(|x| format!("{x:02x}")).collect();
+                let hex: String = e
+                    .body
+                    .iter()
+                    .take(160)
+                    .map(|x| format!("{x:02x}"))
+                    .collect();
                 eprintln!("SPDETAIL {kind} {} {which} {side} {} {hex}", r.spell, e.op);
             }
         }

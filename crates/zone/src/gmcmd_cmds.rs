@@ -2046,7 +2046,14 @@ impl Server {
         } else {
             true
         };
-        if instant {
+        // SpellFinished called directly (from_casted_spell false) asks the zone restrictions and then the checks on the
+        // target itself (spells.cpp:2453-2462); a cast spell did that at its start
+        let refused = instant
+            && (self.zone_restrictions_fail(id, &entry)
+                || self.target_restriction_fails(id, target_id, &entry));
+        if refused {
+            // the command still reports the cast, as upstream does after SpellFinished returns false
+        } else if instant {
             Box::pin(self.spell_finished(id, target_id, &entry)).await;
         } else {
             Box::pin(self.cast_spell_from_item_slot(

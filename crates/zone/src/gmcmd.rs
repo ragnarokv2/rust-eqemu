@@ -803,6 +803,51 @@ mod tests {
         memspell_body().await;
     }
 
+    /// `#castspell` is `SpellFinished` called directly, which asks the zone restrictions first (spells.cpp:2453-2455):
+    /// a detrimental spell in a no combat zone is refused with "You cannot cast detrimental spells here." and
+    /// does not land (found by the `spfx` differential scenario in freeportwest).
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_asks_the_zone_restrictions_like_spell_finished() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().can_combat = false;
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.name = "Test Hex".into();
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.detrimental = true;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let told: Vec<String> = c
+            .outbox
+            .drain(..)
+            .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
+            .collect();
+        let told = told.join("|");
+        assert!(
+            told.contains("You cannot cast detrimental spells here."),
+            "{told}"
+        );
+        assert!(
+            told.contains("Cast Test Hex (10) on yourself instantly."),
+            "{told}"
+        );
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let told: Vec<String> = c
+            .outbox
+            .drain(..)
+            .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
+            .collect();
+        assert!(!told.join("|").contains("cannot cast detrimental"));
+    }
+
     /// The cast path of #castspell on a 512 KB thread: the debug frames of the GM dispatch and the cast
     /// futures must not creep back to the 2 MB of a test thread.
     #[test]

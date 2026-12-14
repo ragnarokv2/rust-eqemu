@@ -1423,6 +1423,9 @@ async fn start_rust(
     // combat statistics' kind is "combat" for the same reason)
     let tag = if kind == "aamelee" {
         format!("am{want_class}")
+    } else if matches!(kind, "spfx" | "spst") {
+        // the longest copied table name leaves 5 characters for a 5 digit process id and the tag
+        format!("{}{want_class}", if kind == "spfx" { "sx" } else { "ss" })
     } else {
         format!("{kind}{want_class}")
     };

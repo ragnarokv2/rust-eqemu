@@ -206,6 +206,10 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.
 
+## Economy, expeditions, `/who`
+
+`DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

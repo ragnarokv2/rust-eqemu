@@ -491,6 +491,13 @@ type Steps<'a> = &'a [(&'static str, Option<String>)];
 /// Windows whose differences are understood and left open: (kind, window, why). Anything else fails the test.
 const KNOWN: &[(&str, &str, &str)] = &[
     (
+        "ewho",
+        "/who all, one in this zone",
+        "not a behaviour: the zone's own list (`EntityList::ZoneWho`) is in the order of the clients' entity ids, which a zone \
+         hands out from its own counter (the harness masks entity ids everywhere); the two stacks gave the two players \
+         their ids in another order. The names, levels, classes and counts of the list agree",
+    ),
+    (
         "edz",
         "A kills the NPC whose script sets a lockout",
         "open: the lockout list of the timer window is in the order the client received the lockouts in C++ (one list kept \

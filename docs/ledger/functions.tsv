@@ -14635,7 +14635,7 @@ common/strings.cpp wrap	excluded	C++ infrastructure: Rust uses std, tokio and it
 common/strings_legacy.cpp CleanMobName	present	crates/zone/src/chat.rs	-	
 common/strings_legacy.cpp ConvertArray	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp ConvertArrayF	present	crates/zone/src/pets.rs	-	evidence.tsv entry not needed (the scan says present)
-common/strings_legacy.cpp FormatName	present	crates/zone/src/gmcmd_dz.rs	-	
+common/strings_legacy.cpp FormatName	present	crates/zone/src/dz.rs	-	
 common/strings_legacy.cpp IsAllowedWorldServerCharacterList	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp MakeLowerString	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp RemoveApostrophes	present	crates/ucs/src/text.rs	-	evidence.tsv

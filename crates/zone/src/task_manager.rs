@@ -2898,11 +2898,8 @@ mod accept_tests {
         });
         let (mut s, id) = setup(task);
         s.accept_task(id, TASK, NPC, false).await;
-        let take = |s: &mut Server| {
-            let c = s.entity.clients.get_mut(&id).unwrap();
-            let v: Vec<_> = c.outbox.drain(..).collect();
-            v
-        };
+        let take =
+            |s: &mut Server| std::mem::take(&mut s.entity.clients.get_mut(&id).unwrap().outbox);
         let sent = take(&mut s);
         let desc: Vec<_> = sent
             .iter()

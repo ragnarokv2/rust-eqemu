@@ -683,11 +683,7 @@ pub fn judge(
                                     .map(|&c| c as char)
                                     .filter(|c| c.is_ascii_graphic())
                                     .collect();
-                                format!(
-                                    "{w}:{}:{}",
-                                    e.body.len(),
-                                    n.chars().last().map_or(' ', |c| c)
-                                )
+                                format!("{w}:{}:{}", e.body.len(), n.chars().last().unwrap_or(' '))
                             })
                             .collect::<Vec<_>>()
                             .join(" ")

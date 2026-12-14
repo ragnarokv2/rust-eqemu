@@ -75,7 +75,6 @@ fn script(c: &mut Ctx) -> Fut<'_> {
         let giver = c.bots[0]
             .with_model(|m| m.spawn_by_name("Taskgiver").map(|s| s.info.id))
             .ok_or("the task giver did not spawn")?;
-        let giver = u32::from(giver);
         c.bots[0].target_id(giver as u16);
         tokio::time::sleep(Duration::from_millis(400)).await;
         // the offer, and an accept of something nobody offered

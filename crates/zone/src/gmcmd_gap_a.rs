@@ -685,8 +685,9 @@ mod tests {
             run(&mut s, a, "#refreshgroup").await,
             [format!("Group has been refreshed for Other ({b}).")]
         );
-        // GroupUpdate2_Struct: action 7 (update), the member's own name, and with no group_leaders
-        // row to read the leader is UNKNOWN; then the main tank role
+        // GroupUpdate2_Struct: action 7 (update), the member's own name and, the group being held in memory (the
+        // zone's group writes are queued, so the database may not have them yet), the leader it has there; then the
+        // main tank role
         let c = &s.entity.clients[&b];
         let update = c
             .outbox
@@ -697,7 +698,7 @@ mod tests {
         assert_eq!(update.len(), 772);
         assert_eq!(update[..4], 7u32.to_le_bytes());
         assert_eq!(&update[4..10], b"Other\0");
-        assert_eq!(&update[388..396], b"UNKNOWN\0");
+        assert_eq!(&update[388..394], b"Other\0");
         assert_eq!(count(&s, b, OP_GroupRoles), 1);
         assert_eq!(said(&mut s, b), ["Your group has been refreshed by Admin."]);
     }

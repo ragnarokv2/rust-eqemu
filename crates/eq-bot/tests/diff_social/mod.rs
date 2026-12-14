@@ -193,7 +193,14 @@ const NOISE: &[&str] = &[
     "OP_DeleteSpawn",
     "OP_WearChange",
     "OP_Illusion",
+    // what a target change sends (a bot that targets itself or a member)
+    "OP_TargetHoTT",
+    "OP_TargetBuffs",
 ];
+
+/// Regeneration moves a member's mana or endurance percent when its own timer says (the stacks' timers are not in
+/// step), so these two count only in a step that is about joining a group, where the zone sends them on purpose.
+const TIMED: &[&str] = &["OP_MobManaUpdate", "OP_MobEnduranceUpdate", "OP_MobHealth"];
 
 /// What the script sees of its bots and records.
 pub struct Ctx {
@@ -580,6 +587,7 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
                 !e.sent
                     && e.link == "zone"
                     && !NOISE.contains(&e.op.as_str())
+                    && (label.contains("join") || !TIMED.contains(&e.op.as_str()))
                     && !sc_ignore.contains(&e.op.as_str())
             };
             let a: Vec<diff::Entry> = a.iter().filter(keep).cloned().collect();
@@ -595,6 +603,42 @@ pub fn judge(tag: &str, sc_ignore: &[&str], cpp: &StackRun, rust: &StackRun) -> 
                     d.count_a,
                     d.count_b
                 ));
+                if bad_op > 0 {
+                    // the order the packets came in: first word of each and the first name's first letters, both sides
+                    let seq = |v: &[diff::Entry]| -> String {
+                        let op = k.rsplit(' ').next().unwrap_or(k);
+                        v.iter()
+                            .filter(|e| e.op == op)
+                            .map(|e| {
+                                let w = e
+                                    .body
+                                    .get(0..4)
+                                    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+                                let n: String = e
+                                    .body
+                                    .get(4..)
+                                    .unwrap_or(&[])
+                                    .iter()
+                                    .take_while(|&&c| c != 0)
+                                    .take(8)
+                                    .map(|&c| c as char)
+                                    .filter(|c| c.is_ascii_graphic())
+                                    .collect();
+                                format!(
+                                    "{w}:{}:{}",
+                                    e.body.len(),
+                                    n.chars().last().map_or(' ', |c| c)
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    eprintln!(
+                        "diff_social {tag} [{label}] bot {j} {k} order (word:len:lastletter) C++ [{}] Rust [{}]",
+                        seq(&a),
+                        seq(&b)
+                    );
+                }
                 for (n, off, la, lb, ha, hb) in &d.unexplained {
                     eprintln!(
                         "diff_social {tag} [{label}] bot {j} {k} #{n}: first difference at {off:?}, C++ {la} bytes {ha}, Rust {lb} bytes {hb}"

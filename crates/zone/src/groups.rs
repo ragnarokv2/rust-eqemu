@@ -815,8 +815,8 @@ impl Server {
             self.refresh_lead_bonuses();
             // Client::GroupFollow (client.cpp:5210-5226): the inviter and the invitee are sent the group as the
             // database has it (with OP_SetGroupTarget), and the invitee the others' percents again
-            self.refresh_group_from_db(inviter_id, gid).await;
-            self.refresh_group_from_db(id, gid).await;
+            self.refresh_group_from_memory(inviter_id, gid);
+            self.refresh_group_from_memory(id, gid);
             self.send_hp_mana_end_packets_to(id);
             // an inviter who is looking for players tells world the group as it is now
             self.update_lfp(inviter_id).await;

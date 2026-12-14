@@ -19,9 +19,10 @@ mod bazaar;
 mod dz;
 mod parcel;
 mod trade;
+mod who;
 
 /// The scenarios (`diff_cpp.rs` has one test each).
-pub const KINDS: &[&str] = &["etrade", "ebazaar", "ebuyer", "eparcel", "edz"];
+pub const KINDS: &[&str] = &["etrade", "ebazaar", "ebuyer", "eparcel", "edz", "ewho"];
 
 pub fn owns(kind: &str) -> bool {
     KINDS.contains(&kind)
@@ -319,6 +320,7 @@ pub async fn step(
         "ebazaar" | "ebuyer" => bazaar::step(kind, bot, cap, cfg_b, spec).await,
         "eparcel" => parcel::step(bot, cap, cfg_b, spec).await,
         "edz" => dz::step(bot, cap, cfg_b, spec).await,
+        "ewho" => who::step(bot, cap, cfg_b, spec).await,
         _ => Err((vec![], format!("no scenario {kind}"))),
     };
     match r {
@@ -487,13 +489,21 @@ fn blank_digit_runs(b: &mut [u8]) {
 type Steps<'a> = &'a [(&'static str, Option<String>)];
 
 /// Windows whose differences are understood and left open: (kind, window, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[(
-    "ebuyer",
-    "B sells an item it does not have",
-    "guard kept: the C++ trusts the item id of the sell packet (trading.cpp:3817 asks only whether the seller holds that item, \
+const KNOWN: &[(&str, &str, &str)] = &[
+    (
+        "edz",
+        "A kills the NPC whose script sets a lockout",
+        "open: the lockout list of the timer window is in the order the client received the lockouts in C++ (one list kept \
+         in memory, new ones last); the Rust zone reads them from the database, which lists them by event name",
+    ),
+    (
+        "ebuyer",
+        "B sells an item it does not have",
+        "guard kept: the C++ trusts the item id of the sell packet (trading.cpp:3817 asks only whether the seller holds that item, \
      and sends the failure with error 6 first), the Rust zone also checks that the buyer's line is for that item and \
      refuses at once with the generic failure; a seller could otherwise sell any junk item into a line",
-)];
+    ),
+];
 
 /// The table of `WINRESULT` lines and the failure when a window or a database row differs.
 pub fn asserts(

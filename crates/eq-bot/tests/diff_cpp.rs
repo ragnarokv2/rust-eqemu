@@ -1382,6 +1382,11 @@ fn diff_economy_expedition_and_instance() {
     agree_economy("edz");
 }
 
+#[test]
+fn diff_economy_who() {
+    agree_economy("ewho");
+}
+
 /// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
 /// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
 /// next seconds, and of a second activation inside the recast, are compared one AA at a time.

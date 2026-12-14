@@ -52,13 +52,15 @@ fn observe(c: &mut Ctx, npcs: &[(&str, (f32, f32))], start: (f32, f32), prefix: 
             continue;
         };
         let hits = c.hits(0, id, me);
+        let hp = c.bots[0].with_model(|m| m.spawn_by_name(n).map(|s| s.info.hp_pct));
         let (x, y) = c.npc_at(0, n).unwrap_or((0.0, 0.0));
         let home = (start.0 + off.0, start.1 + off.1);
         c.note(
             format!("{prefix}{n}"),
             format!(
-                "hit the bot: {}, {} from the bot, {} from its spawn point",
+                "hit the bot: {}, hit points {}%, {} from the bot, {} from its spawn point",
                 hits > 0,
+                hp.map_or(-1, i32::from) / 10 * 10,
                 round25((x - mx).hypot(y - my)),
                 round25((x - home.0).hypot(y - home.1))
             ),

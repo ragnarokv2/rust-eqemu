@@ -1928,6 +1928,62 @@ mod invite_tests {
         assert_eq!(&create[13..18], b"Host\0");
     }
 
+    /// How many packets of `op` a client has queued.
+    fn queued(s: &Server, id: u16, op: EmuOp) -> usize {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    /// Client::GroupFollow (client.cpp:5052) and Group::AddMember (groups.cpp:288): the joining client gets no join
+    /// packet about itself and the inviter gets one; `RefreshGroupFromDB` (client.cpp:5210, 5225) sends both of them
+    /// the group (OP_GroupUpdate in the emu struct, OP_GroupUpdateB on the wire) and OP_SetGroupTarget; and no
+    /// OP_GroupLeadershipAAUpdate-only update goes out (SendLeadershipAAUpdate is not on the join path). A third member
+    /// reaches the second member with its join packet only. Before, every member got the full group again and
+    /// nobody an OP_SetGroupTarget.
+    #[tokio::test]
+    async fn a_join_sends_what_add_member_and_the_group_refresh_send() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (a, b, c) = (
+            add(&mut s, b"Aaa"),
+            add(&mut s, b"Bbb"),
+            add(&mut s, b"Ccc"),
+        );
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Bbb", b"Aaa"))
+            .await;
+        s.handle_group_follow(b, &packet(b"Aaa", b"Bbb")).await;
+        // the inviter: the create packet (UpdateB), the join of Bbb, the refresh; the joiner: the refresh
+        assert_eq!(queued(&s, a, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, b, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, a, OP_GroupUpdate), 2, "join of Bbb + refresh");
+        assert_eq!(queued(&s, b, OP_GroupUpdate), 1, "the refresh only");
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Ccc", b"Aaa"))
+            .await;
+        s.handle_group_follow(c, &packet(b"Aaa", b"Ccc")).await;
+        // the member that was there and did not invite: the join packet, no refresh, no SetGroupTarget
+        assert_eq!(queued(&s, b, OP_SetGroupTarget), 1);
+        assert_eq!(queued(&s, b, OP_GroupUpdate), 2, "the join of Ccc");
+        assert_eq!(queued(&s, a, OP_SetGroupTarget), 2);
+        assert_eq!(queued(&s, c, OP_SetGroupTarget), 1);
+    }
+
+    /// Group::DelMember / DisbandGroup -> Client::LeaveGroupXTargets -> RemoveAutoXTargets (client.cpp:7725): the
+    /// client that leaves gets an OP_XTargetResponse for each of its five auto slots, empty or not. Before, none.
+    #[tokio::test]
+    async fn leaving_a_group_clears_every_auto_xtarget_slot_on_the_wire() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (a, b) = (add(&mut s, b"Aaa"), add(&mut s, b"Bbb"));
+        s.handle_group_invite(a, eq_rof2::EmuOp(0), &packet(b"Bbb", b"Aaa"))
+            .await;
+        s.handle_group_follow(b, &packet(b"Aaa", b"Bbb")).await;
+        let before = queued(&s, b, OP_XTargetResponse);
+        s.handle_group_disband(b, &packet(b"Bbb", b"Bbb")).await;
+        assert_eq!(queued(&s, b, OP_XTargetResponse) - before, 5);
+        assert_eq!(queued(&s, a, OP_XTargetResponse), 5);
+    }
+
     /// `Client::Handle_OP_GroupInvite2` (client_packet.cpp:7471): a player in a raid cannot be invited to a group:
     /// ALREADY_IN_GRP_RAID (5088) when the inviter is not in that raid. Before, a raid member (in no group) got
     /// the invite.

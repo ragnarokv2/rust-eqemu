@@ -152,7 +152,8 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     let mut v = vec![format!(
         "UPDATE {p}character_data SET level = 60, mana = 9999, endurance = 9999, cur_hp = 99999 WHERE name = '{name}'"
     )];
-    for skill in [4, 5, 13, 14, 18, 25, 47] {
+    // 24 is evocation, which the necromancer's damage spells use; 47 the evocation specialization
+    for skill in [4, 5, 13, 14, 18, 24, 25, 47] {
         v.push(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
         ));

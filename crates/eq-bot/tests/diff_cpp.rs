@@ -1492,12 +1492,14 @@ fn cpp_and_rust_agree_on_melee_throwing() {
 /// that differs is tried once more: a real difference shows up twice.
 fn agree_cast(kind: &'static str) {
     let class = diff_cast::class_of(kind);
-    if std::panic::catch_unwind(|| agree_class(kind, class)).is_err() {
-        eprintln!(
-            "diff_cpp {kind}: the first try differed (a fizzle on one stack only?): trying once more"
-        );
-        agree_class(kind, class);
+    // three tries: a fizzle on either stack spoils that try (the skills are seeded so that it is a percent or two)
+    for _ in 0..2 {
+        if std::panic::catch_unwind(|| agree_class(kind, class)).is_ok() {
+            return;
+        }
+        eprintln!("diff_cpp {kind}: a try differed (a fizzle on one stack only?): trying again");
     }
+    agree_class(kind, class);
 }
 
 #[test]

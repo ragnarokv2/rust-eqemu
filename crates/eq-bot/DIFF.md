@@ -242,14 +242,21 @@ a second patch, and the calls on the two stacks would not line up anyway):
 3. **The mana a cast costs was reported at once, with the spell**: `Mob::SpellFinished` takes it with `Mob::SetMana` (mob.h:671, not
    virtual), which reports nothing; the client gets StopCasting's `OP_ManaChange` first and `CheckManaEndUpdate`'s (keepcasting 1,
    no spell) with the next `mana_timer` tick. This was why the `spells` scenario and several activated AAs were red on main.
-   `the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting`.
+   The same holds for every other `SetMana` that upstream reaches through a `Mob` (SE_CurrentMana, the mana take and tap of
+   spell_tail, mana absorb in `ReduceAllDamage`): those reported at once as well. `the_mana_a_cast_costs_is_reported_by_the_timer_after_stop_casting`,
+   `a_mana_effect_reports_with_the_timer_and_not_at_once`.
 
 ### Harness changes
 - A scenario with no inventory row at all makes upstream's `GetInventory` log an error and leaves the character without an
   inventory: a monk with bare hands carries a junk item.
 - A stock arrow (`slots` bit 21) does not stay in the ammo slot 22 of RoF2 on either stack: the clone has bits 21 and 22.
 - The AA melee tests no longer poison each other's statics after one failure (a `PoisonError` had turned the rest of the job red).
-- The job's time limit is 240 minutes: with 90 it was cancelled on every push of main (the step ran 80 minutes without finishing).
+- The job was one process that never finished: cancelled at its 90 minute limit on every push of main, and still cancelled at 240 with
+  the new scenarios (the scenarios take an hour, the nine activated-AA tests about 20 minutes each with their retry). It is now four
+  jobs, `differential, C++ vs Rust (linux-arm64-scenarios | -aas-1 | -aas-2 | -aas-3)`, each with its own C++ build (cached) and a
+  150 minute limit.
+- The melee scenarios seed every skill at 600 (a tiger claw was skilled up from 250: the cap of a level 60 monk is higher).
+- The spell scenarios seed Evocation (24) as well: the necromancer's damage spells use it, and a fizzle on one stack spoils a try.
 
 ## Combat statistics
 

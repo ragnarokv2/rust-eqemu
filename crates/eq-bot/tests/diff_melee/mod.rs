@@ -7,7 +7,7 @@
 //! - The NPC cannot avoid a swing (special ability 51 with every avoidance chance at -100: upstream's
 //!   `Mob::AvoidDamage` then rolls against 0) and cannot hit back (39, disable melee). What is left of the dice is the
 //!   hit roll and the damage, which `fold_damage` takes out of the comparison (see `masks`).
-//! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 250 (above the cap: no skill-up roll) except double attack, dual
+//! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 600 (above any cap: no skill-up roll) except double attack, dual
 //!   wield and triple attack, which a scenario sets itself where it wants the extra swing (each is a roll that skill
 //!   values high enough make certain), and no other gear than the scenario's items.
 //! - The items are rows of the scenario's own (a copy of a stock item with the fields the scenario needs), so what the
@@ -164,7 +164,7 @@ struct Def {
     class: u32,
     level: u32,
     items: Vec<Item>,
-    /// skills that differ from the 250 every scenario starts with (and 0 for double attack, dual wield, triple attack)
+    /// skills that differ from the 600 every scenario starts with (and 0 for double attack, dual wield, triple attack)
     skills: Vec<(u32, u32)>,
     act: Act,
     expect: Exp,
@@ -425,7 +425,7 @@ pub fn class_of(kind: &str) -> u32 {
     def(kind).class
 }
 
-/// The character: its level, the class, every skill at 250 (above the cap: no skill-up roll) but double attack, dual
+/// The character: its level, the class, every skill at 600 (above any cap: no skill-up roll) but double attack, dual
 /// wield and triple attack (an extra swing is a roll), the scenario's items and nothing else in the inventory.
 pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     let d = def(kind);
@@ -436,7 +436,7 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     // not the specializations (43 to 47): upstream resets them to 1 when more than one is above 50, at a time of its own
     let mut skills: Vec<(u32, u32)> = (0..=77)
         .filter(|s| !(43..=47).contains(s) && ![20, 22, 76].contains(s))
-        .map(|s| (s, 250))
+        .map(|s| (s, 600))
         .collect();
     skills.extend(d.skills.iter().copied());
     for (skill, value) in skills {
@@ -683,7 +683,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
                 // Disarm_Struct: source, target, the skill value it must equal, unknown
                 "disarm" => (
                     eq_rof2::ops::OP_Disarm,
-                    [u32::from(me), u32::from(id), 250, 0]
+                    [u32::from(me), u32::from(id), 600, 0]
                         .iter()
                         .flat_map(|n| word(*n))
                         .collect(),

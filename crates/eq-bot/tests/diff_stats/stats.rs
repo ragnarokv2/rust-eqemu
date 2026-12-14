@@ -334,19 +334,6 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         ));
     }
     ctx.sqls(&qs).await.expect("seed");
-    if std::env::var("EQBOT_STATS_DEBUG").is_ok()
-        && let Some((_, item)) = p.gear.first()
-    {
-        let mut c = ctx.pool.get_conn().await.unwrap();
-        let r: Vec<(u32, i32, i32, i32)> = c
-            .query(format!(
-                "SELECT id, astr, hp, ac FROM {}items WHERE id = {item}",
-                ctx.prefix
-            ))
-            .await
-            .unwrap();
-        eprintln!("diff_stats debug: items row {r:?}");
-    }
     let (cfg, cap): (_, Capture) = ctx.capturing();
     let mut bot = Bot::connect(cfg).await.expect("connect");
     bot.login(&format!("stat{acct:03}"), "botpass")
@@ -513,6 +500,15 @@ async fn item_of(ctx: &Ctx, property: &str, level: u32) -> Option<(u32, u32, i64
     r.map(|(id, slots, v)| (id, (slots & 0x1FFFFF).trailing_zeros(), v))
 }
 
+/// The level of the characters of `sitem` (65), `EQBOT_STATS_ITEM_LEVEL` for another: the items are the best of their property that
+/// the level may wear, and an item above its recommended level counts for less.
+fn item_level() -> u32 {
+    std::env::var("EQBOT_STATS_ITEM_LEVEL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(65)
+}
+
 /// `sitem`: one character per class in `CLASSES_OF_SITEM`, naked, zones in and wears the items of `PROPERTIES` one after
 /// the other (eight to a session, carried in the general slots 23..30), asking for the stats window with each on and
 /// with none on.
@@ -520,7 +516,7 @@ pub async fn items(ctx: &Ctx) -> Vec<Obs> {
     let all = combos(ctx).await;
     let mut found = vec![];
     for p in PROPERTIES {
-        if let Some((id, slot, v)) = item_of(ctx, p, 65).await {
+        if let Some((id, slot, v)) = item_of(ctx, p, item_level()).await {
             found.push((*p, id, slot, v));
         }
     }
@@ -532,7 +528,7 @@ pub async fn items(ctx: &Ctx) -> Vec<Obs> {
                 Plan {
                     label: format!("class {class} items {n}"),
                     combo: pick(&all, class, 0),
-                    level: 65,
+                    level: item_level(),
                     gear: vec![],
                     swap: chunk.iter().map(|(_, id, slot, _)| (*slot, *id)).collect(),
                 },
@@ -606,11 +602,10 @@ pub async fn items(ctx: &Ctx) -> Vec<Obs> {
                 ("mana", "OP_ManaUpdate"),
                 ("endurance", "OP_EnduranceUpdate"),
             ] {
-                let max: std::collections::BTreeSet<i64> = super::regen::series(&seen, op, me)
-                    .iter()
-                    .map(|x| x.1)
-                    .collect();
-                notes.push(format!("reported {name} maximum: {max:?}"));
+                // the last report: a client is told of a change at once (Rust) or on the next report timer (C++), so the
+                // reports in between are not the same
+                let last = super::regen::series(&seen, op, me).last().map(|x| x.1);
+                notes.push(format!("last reported {name} maximum: {last:?}"));
             }
             obs.push(Obs {
                 label: format!("wearing {prop} {id} in {slot}, {label}"),

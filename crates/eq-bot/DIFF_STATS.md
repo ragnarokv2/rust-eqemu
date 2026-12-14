@@ -67,11 +67,34 @@ Everything of `masks()` in `diff_cpp.rs`, and in `diff_stats/mod.rs`:
 | the zone-in experience bar of a character below the base experience of its level was a huge positive number | float arithmetic (client.cpp:849): negative | `wrapping_sub` on the unsigned numbers | `client_packet::exp_bar_tests::the_zone_in_exp_bar_follows_the_experience_inside_the_level` |
 | the stats button's update (`OP_PopupResponse` 1000000) answered with the window only | the `extra_info:` label ends `SendStatsWindow` itself (mob.cpp:2834): the window, or the chat lines, then the base race line (and the ids line for a GM) | the lines were `ShowStats`'s only (`stats_window.rs`) | `nondefault_rules_tests::the_stats_windows_own_update_ends_with_the_base_race_line` |
 | a worn effect of hit points, mana or endurance was left out of the maximums until the next tick | `CalcBonuses` applies the worn effects with the item bonuses, then calculates the maximums | `refresh_worn_fx` ran after the zone-in's and an equipment change's maximums (`spell_rest.rs`) | `spell_rest::tests::a_worn_effect_of_hit_points_raises_the_maximum_at_once` |
+| the offense of a client with attack items or buffs was low: 50 item attack added 25, upstream adds 50 (found by `sitem`: C++ 66, Rust 41) | `Mob::GetATK()` is `ATK + itembonuses.ATK + spellbonuses.ATK` and `Client::CalcATK` makes the `ATK` field the item, spell and AA attack plus the leadership offense: they count twice, which `Mob::offense` halves (mob.h:611, client_mods.cpp:1440, attack.cpp:1015) | `client_mob` set `atk` to the item attack and the leadership offense only (`combat.rs`) | `combat::tests::a_clients_atk_counts_the_item_attack_twice`, `nondefault_rules_tests::the_server_side_attack_line_is_get_atk` (the chat form of the report printed the spell attack once more) |
+| the mitigation AC showed an item's or buff's agility at once | `Client::CalcBonuses` calls `CalcAC()` (cached `mitigation_ac`) before `CalcAGI()` (bonuses.cpp:77): the AC has the AGI of the calculation before (`GetAGI() / 20` in `ACSum`), the next calculation catches up | the AC was computed from the new AGI (`vitals.rs` `ac_agi`, `agi_field`; `spell_effects.rs` for a buff change) | `combat::tests::the_mitigation_ac_reads_the_agility_of_the_calculation_before` |
+| a move of an item that touches no worn slot did not recalculate | `Client::SwapItem` ends with `CalcBonuses()` for every successful move (inventory.cpp:2233) | only a move from or to a worn slot did (`handle_move_item`); with the AC above, the AC then lagged a move longer than upstream's | `appearance_ops::tests::moving_armor_on_and_off_sends_a_wear_change` (last assertion) |
 
 ## Result
 
-SCENARIO-RESULTS
+Run on 2026-12-14 (x86-64, C++ 1d9cb5c built from source, the PEQ dump of that week), after the fixes above:
+
+| scenario | characters | observations SAME / DIFF |
+|---|---|---|
+| `screate` | 641 combinations, 15 refusals, 6 forged requests, 14 on one account | 1317 / 0 |
+| `sprofile` | 67 (a sample of the combinations) | 200 / 0 |
+| `sstat` | 96 (16 classes x 5 levels, 16 races) | 288 / 0 |
+| `sitem` | 46 items one at a time on a level 65 warrior and wizard (the first 24 items of the warrior also at level 20) | 116 / 0 (30 / 6 at level 20: the six are the order of the intermediate maximum reports, see the note in the code; the stats windows agree) |
+| `sregen` | 11 | 32 / 3 (open, below) |
+| `sgear` | 24 | 69 / 99, all of them the open item below (`KNOWN`) |
+
+Before the fixes `sstat` had 80 observations that differed (the zone-in experience bar), `sitem` 92 (the stats window's base race line, the offense, the AC), `screate` none after the character select clock was masked (the first run: 639, all `LastLogin`).
+
+The world side agrees completely: every row written for 641 new characters (`character_data` with its stats, position, bind and start zone, the skills, languages, materials, currency, starting inventory, faction rows), the packets for the creations and for the 15 refusals, the answer to forged requests (a refused race, class, create without approval, wrong size), and the character list of an account with more characters than the client shows. The regeneration of hit points, mana and endurance (standing, sitting, fighting, rested, with regeneration gear and buffs, the troll and iksar race bonus), and hunger and thirst (the 46 second timer, 92 for a monk, eating and drinking, a full stomach) agree except for the open endurance maximum.
 
 ## Open
 
-OPEN-ITEMS
+1. **A full set of worn gear at zone-in** (`sgear`, `KNOWN`). A level 20 human warrior in the best items for stats gets, in C++, 3,706 hit points, 2,913 endurance, 257 in every stat and 40 to 55 more of each resist than in Rust (2,857, 2,026, AGI 229, DEX 236...). Every one of the 46 properties alone agrees (`sitem`), a full set of 22 items agrees after the character changes equipment (the window after the four equips is SAME); levels 65 and 100 show the same kind of difference. Also in the sets: in `OP_CharInventory` and `OP_ItemPacket` the items of the charm slot (item type 52, found with slot 0 and 23 in the first runs) leave the Rust zone with every resist, stat, HP, mana, endurance, AC and regen field zero where C++ has the item's values; the gear sets skip the charm slot now, the difference stayed. Not traced.
+2. **The endurance maximum with a full set of regeneration gear** (`sregen`, `KNOWN`): a level 65 dwarf warrior has 6891 in C++ and 6321 in Rust (the hit points agree). Probably the same cause as 1.
+3. The zone controller's z (-9999.875 against -10000), masked, open since DIFF.md's first runs.
+4. `OP_HPUpdate` after an equipment change: Rust sends one at once (`send_hp_update(true)` in `equipment_changed`), C++ with its next report (the 2 second `hpupdate_timer`, client_process.cpp:108). The maximums agree once the report came; `sitem` compares the last report only.
+5. `Client::SwapItem` returns before step 8 on some paths (destroying an item, a tradeskill container, a trade slot, inventory.cpp:1677, 1718, 1723, 1918, 1986, 2010): Rust recalculates after every successful move.
+6. `OP_MoveItem` of a non-stackable item with a count of 1 from a general slot to a worn slot (no client does it): both servers answer with the inventory desynchronization messages, C++ with a destination line more.
+7. `send_exp_bar` (death.rs) clamps the experience to the level's range where `exp.cpp:865` does not.
+8. At zone-in a member of an expedition gets the compass after the window in Rust, before it in C++ (the order within one tick, not compared).

@@ -1567,6 +1567,7 @@ impl Server {
         for id in ids {
             // a cast that ended earlier in this pass may have taken the client out of the list: it left
             // the zone, or it died and its corpse keeps the id (the client has a new one)
+            self.sync_stun_state(id);
             let Some(c) = self.entity.clients.get_mut(&id) else {
                 continue;
             };

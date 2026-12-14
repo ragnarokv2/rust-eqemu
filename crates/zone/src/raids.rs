@@ -1169,6 +1169,11 @@ impl Server {
                 let Some(rid) = my_raid else { return };
                 if self.raids.raids[&rid].leader.eq_ignore_ascii_case(&me) {
                     self.raid_set_leader(rid, &leader_name).await;
+                    // client_packet.cpp:13126-13128: UpdateRaidAAs, then SendAllRaidLeadershipAA: every member
+                    // in the zone is sent its ranks again, whether they changed or not
+                    for i in self.raid_local_ids(rid) {
+                        self.raid_send_leadership_aa(rid, i);
+                    }
                 }
             }
             CMD_SET_MOTD => {

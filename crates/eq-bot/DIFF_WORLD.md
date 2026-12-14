@@ -84,6 +84,82 @@ at X!" line is the client's, so the bytes of that packet are compared.
 
 Not covered: swimming (the skill-up needs a water map, there are none), the item route of pick pockets (one steal per item).
 
-## Results
+## Results (2026-12-14, 4 cores, the C++ at 1d9cb5c, the Rust debug build; every test above passes)
 
-(filled in by the runs, below)
+| test | compared | SAME / DIFF |
+|---|---|---|
+| `spawns_at_boot` | 4 zones x 6 boots x 2 stacks: NPCs per boot (qeynos 174.3 / 174.5, commons 142 / 142, crushbone 105 / 105, southkarana 212 / 212), every NPC name's count, no NPC outside the candidates of the spawn points near it, and for the 1,200 multi-candidate spawn-point boots the share where the likeliest candidate stood (p 0.4 to 0.98) | 4 / 0 zones |
+| `zone_state_is_restored_at_boot` | a zone booted again without clearing `zone_state_spawns`: neither stack saved a row at shutdown (0 rows) and both bring back about the same NPCs as a fresh roll (5 / 6 names differ in qeynos, 56 / 42 in southkarana) | 2 / 0 |
+| `respawn_timers` | five spawn points, 5 to 36 kills each: fixed 14 s (14.76 / 14.88 s mean), 20 s (20.17 / 20.65), 0 s = 100 s (100.4 / 101.0), variance 6 around 8 s (8.54 / 8.93), variance 16 around 10 s (9.0 / 11.7 in this run, 11.2 / 9.1 in another: a tie within 2 sigma); every gap inside `respawn +- variance/2` plus the one second tick; the `respawn_times` rows hold the same ids and a duration inside the range | 5 / 0 |
+| `respawn_across_a_zone_restart` | kill, camp, zone down and up: not there at zone-in on either, back 19.7 s (C++) / 18.9 s (Rust) after the kill with a 20 s timer; the row is (start, 20) on both | 1 / 0 |
+| `day_and_night_spawn_conditions` | clock 20:50, events at 21:00 and 21:06: the day NPC leaves, the night one arrives, the five druids arrive together (the same five names), at 24 / 20 s and 43 / 39 s after zone-in (the Rust zone started its clock a few seconds earlier) | 3 / 0 changes |
+| `grids_and_wander_types` | circular and patrol: identical visit order (35 visits each) and 3.31 / 3.30 s at each waypoint; random, centre point: where it goes next (chi-square p 0.5 and 0.6) and 1.4 / 1.3 s at a waypoint; random pause 10: 7.8 / 8.5 s; random 10 (type 1): the NPC never walks on either stack | 6 / 0 |
+| `zone_time_and_weather` | `OP_TimeOfDay` at zone-in (3 / 4 EQ minutes after the table's time for 2.5 s of real time more or less), the two `OP_Weather` packets of zone-in identical, rain at 59 s, rain stops at 239 s; the intensity byte is a roll (3 / 10) | 4 / 0 packets |
+| `who_hears_a_failed_feign_death` | six listeners at 100, 195, 205, 400 units and 150 / 190 above: those inside 200 (3D) hear every failure, the others none | 6 / 0 listeners |
+| `non_combat_skills` | 28 groups (skill x skill value), 40 to 560 attempts each per stack | 28 / 0 groups |
+
+The skills table of the last run (attempts per stack, success C++ / Rust, skill-ups C++ / Rust; the p between the stacks was
+at least 0.027 in every row, and every row is inside 2.7 sigma of the C++ formula on both stacks):
+
+| skill (skill value) | attempts | success | skill-ups |
+|---|---|---|---|
+| hide (50 / 150) | 75 / 75 | 29 / 41, 60 / 62 | 14 / 17, 9 / 5 |
+| sneak (50 / 150) | 60 / 48 | 29 / 25, 41 / 39 | 9 / 15, 3 / 6 |
+| begging (75 / 225) | 69 | 11 / 13, 34 / 28 | 6 / 5, 1 / 2 |
+| pick pockets, level 10 NPC (130 / 191) | 69 | 65 / 67, 62 / 65 | 5 / 8, 5 / 6 |
+| pick pockets, level 40 NPC | 60 | 37 / 33, 53 / 56 | 8 / 7, 2 / 1 |
+| pick pockets, level 66 NPC (too high a level) | 69 | 0 / 0 | 10 / 5, 5 / 6 |
+| feign death (50 / 150) | 72 | 22 / 20, 62 / 55 | 19 / 13, 7 / 6 |
+| mend (50 / 150) | 90 | 17 / 25, 73 / 67 | 20 / 17, 13 / 8 |
+| forage (50 / 150) | 90 | 25 / 25, 68 / 66 | 23 / 11, 9 / 11 |
+| fishing (50 / 150) | 40 | 9 / 13, 24 / 29 | 6 / 6, 4 / 2 |
+| bind wound (81 / 243) | 42 | healed `skill/4` hit points on both | 5 / 9, 3 / 2 |
+| alcohol tolerance (81 / 243) | 100 | intoxication equal to the formula | 27 / 20, 17 / 6 |
+| sense heading (50 / 150) | 570 | skill-ups only | 74 / 93, 44 / 42 |
+| tracking (50 / 150) | 215 | the list of 24 NPCs, the same ones | 51 / 46, 18 / 22 |
+
+Also equal on both stacks: the second use of a skill at once is refused in every case ("Ability recovery time not yet met."
+for hide, sneak, feign death, mend, forage, begging and pick pockets), the bytes of `OP_SkillUpdate` (`01 50 88 36` after
+the value), the items a forage or a fishing cast produced (the eight common foods, the zone's own `forage` and `fishing` rows
+weighted by their chance and held back by their level, the five fishing junk items; chi-square p 0.04 to 0.8), the coin of
+a pick pocket and a beggar's silver, and the message ids of every outcome.
+
+## Divergences found
+
+### Fixed (each with a unit test in `crates/zone`)
+
+1. **A step did not break hide.** `Client::Handle_OP_ClientUpdate` (client_packet.cpp:4988-5002): when x or y changes and the
+   client is not sneaking, `hidden` and `improved_hidden` are cleared and the others get `OP_SpawnAppearance` AT_Invis 0
+   unless the client is invisible besides. The Rust zone never cleared them on a step, so a rogue who hid once stayed hidden
+   while walking and every later failed `/hide` still said "You have hidden yourself from view" (the hide scenario read
+   94 % success on Rust against the formula's 50 %). Fix in `client_process.rs::handle_client_update`; test
+   `a_step_breaks_hide_unless_sneaking`.
+2. **A step did not end trader mode or start the /rewind lockout** (the same C++ block, 4980 and 5003, found by the
+   review of the fix above): `trader_end_trader_now` and `tracking.rewind_timer.start_change(30000, true)` on a step. Test
+   `a_step_ends_trader_mode_and_starts_the_rewind_lockout`.
+
+### Left open
+
+- **A buyer's mode does not end on a step** (client_packet.cpp:4984 `ToggleBuyerMode(false)`): the Rust buyer toggle is
+  `async` and `handle_client_update` is not; making it async touches twenty call sites and tests of other workers. Not
+  compared by the differential run.
+- The swim and dismount block of `handle_client_update` runs before the position broadcast in Rust and after it in C++ (a
+  swimming rider sees the horse and buff-fade packets before the position update). Not observable by the scenarios here.
+- Not compared: swimming skill-ups (the C++ needs a water map and the test servers have none), the item route of pick pockets
+  (one steal per item: the scenarios give the NPCs coin only), spawn point `despawn` types 1 to 4, `OneWayRepop` /
+  `OneWayDepop` grids, `Zone:StateSavingOnShutdown` (neither stack saves a row at shutdown in this harness, 0 rows: the rule
+  is probably off in the PEQ rule set, not looked at), the C++ `initgrids_timer` 10 s delay is seen on both stacks (first
+  move 16 s after zone-in on both).
+
+## Harness findings (not divergences)
+
+- A loot table without a loot drop is not loaded by the C++ zone (`Zone::LoadLootTables` returns before it keeps the cash):
+  an NPC with only coin has none. The Rust zone does the same.
+- `eqtime` has no key: both worlds read its first row (`LIMIT 1`), so the scenario deletes the table's rows before it writes
+  its own.
+- A scenario that writes tables the zone also writes (`spawn_events`, `spawn_condition_values`) must reset them before
+  each stack: the C++ run moved the events on and the Rust run started from the result (looked like Rust ignoring the events).
+- The Rust copy of the scratch database needs the NPC type, spell, pet and NPC spell tables for the pets NPCs summon when
+  idle (the casters of southkarana); without them Rust looked as if it never summoned.
+- With a few dozen bots the debug-build Rust zone sometimes answers late: three attempts in a row without any answer
+  make the bot log in again, and a group with a fifth of its attempts silent on one stack only is a finding.

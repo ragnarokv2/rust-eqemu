@@ -120,8 +120,7 @@ Welch / chi-square on the damage, p < 0.001). A level 60 wizard on a GM account 
 about 300 casts a config on each stack, 100 million hit points, no spells, `Mode::Cast` of `combatstats`) and the bot counts the casts that did damage (not fully resisted) and
 the damage of those that did (a partial resist scales it). Nukes: magic 1639 Voltaic Draught, fire 1637 Draught of Fire, cold 1641 Draught of Ice, poison 7995 Call for Blood,
 disease 5334 Spear of Muram, chromatic 8006 Chromastrike (prismatic has no player nuke). NPCs: level 50, 60 and 70 with resist 0 (a gap of -10, 0 and +10 levels) and level 60 with
-resist 100 and 200 (all six resists set to it). Three runs of ten bots (`EQBOT_RESIST_ONLY=magic,fire` / `cold,poison` / `disease,chromatic`): with all thirty at once the debug build of the Rust zone
-drops some bots under the packet load (about 7000 packets a second; nine went linkdead and stopped landing at 37 s), which is the harness, not a rate.
+resist 100 and 200 (all six resists set to it). Three runs of ten bots (`EQBOT_RESIST_ONLY=magic,fire` / `cold,poison` / `disease,chromatic`): in a first run of all thirty at once nine Rust bots (the first four magic and the five chromatic) stopped landing at about 37 s; the cause is not traced (the debug build of the Rust zone handles about 7000 packets a second there), and with ten bots only the chromatic ones still do (below).
 
 | type | configs | landed rate | damage mean and histogram | result |
 |---|---:|---|---|---|

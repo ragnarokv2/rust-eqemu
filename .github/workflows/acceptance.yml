@@ -256,7 +256,7 @@ jobs:
         id: ccache
         with:
           path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-world-udp-port.patch') }}
+          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
           restore-keys: ccache-${{ env.CPP_SHA }}-
       - name: Build the C++ servers
         run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
@@ -378,7 +378,7 @@ jobs:
         id: ccache
         with:
           path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-world-udp-port.patch') }}
+          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
           restore-keys: ccache-${{ env.CPP_SHA }}-
       - name: Build the C++ servers
         run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
@@ -479,7 +479,7 @@ jobs:
         id: ccache
         with:
           path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-world-udp-port.patch') }}
+          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
           restore-keys: ccache-${{ env.CPP_SHA }}-
       - name: Build the C++ servers
         run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"

@@ -167,8 +167,10 @@ mod tests {
             r.summary(),
             "[Summary] Mob [Gmdummy] [Received] DPS [1] Heal/s [0] Duration [1 Minute and 5 Seconds] (65s)"
         );
-        let mut never = CombatRecord::default();
-        never.end = 100;
+        let never = CombatRecord {
+            end: 100,
+            ..Default::default()
+        };
         assert_eq!(
             never.summary(),
             "[Summary] Mob [] [Received] DPS [0] Heal/s [0] Duration [1 Minute and 40 Seconds] (100s)"

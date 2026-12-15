@@ -34,8 +34,6 @@ const WONT_SELL_DEEDS1: u32 = 1166;
 
 /// string ids (zone/string_ids.h)
 pub const MERCHANT_BUSY: u32 = 1143;
-const GENERIC_STRINGID_SAY: u32 = 554;
-const NPC_QUEST_SAY: u32 = 10;
 pub const ALREADY_SOLD: u32 = 1376;
 pub const DUPE_LORE_MERCHANT: u32 = 1573;
 
@@ -984,6 +982,10 @@ impl Server {
             .get(&merchant_id)
             .cloned()
             .unwrap_or_default();
+        // `if (merchant_list.empty()) return;` after the reload (client_process.cpp:844-850): no temp items either
+        if perm_list.is_empty() {
+            return;
+        }
         let temp_list = self
             .merchants
             .temporary
@@ -1033,7 +1035,7 @@ impl Server {
             if slot_id > merchant_slots {
                 break;
             }
-            // a data bucket that must hold (shortcut: only the character's own bucket scope, as the spell buckets)
+            // a data bucket that must hold (`GetScopedBucketKeys` of a client is its character scope)
             if !ml.bucket_name.is_empty() && !ml.bucket_value.is_empty() {
                 let value = crate::data_bucket::run(
                     &self.db,
@@ -1172,8 +1174,8 @@ impl Server {
             if let Some(cl) = self.entity.clients.get_mut(&id) {
                 if greet != 1144 {
                     cl.message_string_args(
-                        NPC_QUEST_SAY,
-                        GENERIC_STRINGID_SAY,
+                        crate::pets::NPC_QUEST_SAY,
+                        crate::pets::sid::GENERIC_STRINGID_SAY,
                         &[
                             &npc_name,
                             greet_id.as_bytes(),
@@ -1183,8 +1185,8 @@ impl Server {
                     );
                 } else {
                     cl.message_string_args(
-                        NPC_QUEST_SAY,
-                        GENERIC_STRINGID_SAY,
+                        crate::pets::NPC_QUEST_SAY,
+                        crate::pets::sid::GENERIC_STRINGID_SAY,
                         &[&npc_name, greet_id.as_bytes(), &player_name],
                     );
                 }
@@ -1278,7 +1280,7 @@ impl Server {
             }
             // `entity_list.SendMerchantInventory(tmp, slot, true)` (entity.cpp:5951): the slot is taken out of the
             // window of every client that has this merchant open
-            let merchant = mp.npcid;
+            let merchant = u32::from(mp.npcid as u16);
             for (cid, cl) in self.entity.clients.iter_mut() {
                 if cl.merchant_session_entity_id == merchant {
                     let delitem = Merchant_DelItem_Struct {
@@ -1415,7 +1417,7 @@ impl Server {
             crate::player_events::kind::MERCHANT_PURCHASE,
             mp.npcid as u16,
             &item,
-            charges,
+            quantity as i16,
             total_price,
         );
         self.quest_merchant_trade(

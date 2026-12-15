@@ -14,7 +14,7 @@ use crate::diff_economy;
 mod merchant;
 mod recipe;
 
-pub const KINDS: &[&str] = &["tmerch", "tmerchx", "trecipe"];
+pub const KINDS: &[&str] = &["tmerch", "tmerchx", "tmerchc", "tmerchm", "trecipe"];
 
 pub fn owns(kind: &str) -> bool {
     KINDS.contains(&kind)
@@ -29,7 +29,7 @@ pub const TABLES: &[&str] = &["alternate_currency", "character_alt_currency"];
 
 pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     match kind {
-        "tmerch" | "tmerchx" => merchant::seed_sql(kind, p, name),
+        "tmerch" | "tmerchx" | "tmerchc" | "tmerchm" => merchant::seed_sql(kind, p, name),
         "trecipe" => recipe::seed_sql(p, name),
         _ => vec![],
     }
@@ -66,7 +66,7 @@ pub async fn prepare(
         .map_err(|e| e.to_string())?
         .ok_or("the start point")?;
     let npcs = match kind {
-        "tmerch" | "tmerchx" => merchant::npcs(kind),
+        "tmerch" | "tmerchx" | "tmerchc" | "tmerchm" => merchant::npcs(kind),
         _ => vec![],
     };
     for n in &npcs {
@@ -96,7 +96,7 @@ pub async fn prepare(
         }
     }
     match kind {
-        "tmerch" | "tmerchx" => merchant::prepare(c, spec).await,
+        "tmerch" | "tmerchx" | "tmerchc" | "tmerchm" => merchant::prepare(c, kind, spec).await,
         "trecipe" => recipe::prepare(c, spec).await,
         _ => Ok(()),
     }
@@ -111,7 +111,9 @@ pub async fn step(
     spec: &CharSpec,
 ) -> Result<(), String> {
     let r = match kind {
-        "tmerch" | "tmerchx" => merchant::step(kind, bot, cap, cfg_b, spec).await,
+        "tmerch" | "tmerchx" | "tmerchc" | "tmerchm" => {
+            merchant::step(kind, bot, cap, cfg_b, spec).await
+        }
         "trecipe" => recipe::step(bot, cap).await,
         _ => Err((vec![], format!("no scenario {kind}"))),
     };

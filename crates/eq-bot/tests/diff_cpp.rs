@@ -1571,6 +1571,16 @@ fn diff_trade_alternate_currency_merchant() {
 }
 
 #[test]
+fn diff_trade_merchant_classic_prices() {
+    agree_trade("tmerchc");
+}
+
+#[test]
+fn diff_trade_merchant_price_rules() {
+    agree_trade("tmerchm");
+}
+
+#[test]
 fn diff_trade_recipes_and_world_container() {
     agree_trade("trecipe");
 }

@@ -64,7 +64,7 @@ pub fn npcs(kind: &str) -> Vec<Npc> {
 }
 
 /// The merchants' lists, their factions, the currency.
-pub async fn prepare(c: &mut mysql_async::Conn, spec: &CharSpec) -> Result<(), String> {
+pub async fn prepare(c: &mut mysql_async::Conn, kind: &str, spec: &CharSpec) -> Result<(), String> {
     // every class but the character's
     let others = 65535u32 & !(1u32 << (spec.class - 1));
     // merchant, slot, item, faction_required, level_required, min_status, classes_required, probability, alt cost
@@ -99,6 +99,13 @@ pub async fn prepare(c: &mut mysql_async::Conn, spec: &CharSpec) -> Result<(), S
         ]
     };
     let mut qs = vec![
+        // the rules of the price kinds: the classic price modifier (with a greedy merchant), and the plain multipliers
+        match kind {
+            "tmerchc" => "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Merchant:UseClassicPriceMod', 'true')".to_string(),
+            "tmerchm" => "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Merchant:UsePriceMod', 'false'), (1, 'Merchant:SellCostMod', '1.2'), (1, 'Merchant:BuyCostMod', '0.8')".to_string(),
+            _ => "SELECT 1".to_string(),
+        },
+        "UPDATE npc_types SET greed = 40 WHERE id = 99991001".to_string(),
         "DELETE FROM merchantlist WHERE merchantid >= 99991000".to_string(),
         "DELETE FROM merchantlist_temp".to_string(),
         format!(
@@ -155,6 +162,12 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             "REPLACE INTO {p}faction_values (char_id, faction_id, current_value, temp) SELECT id, {HOSTILE}, -2000, 0 FROM {p}character_data WHERE name = '{name}'"
         ),
     ];
+    if matches!(kind, "tmerchc" | "tmerchm") {
+        // a charisma below the formulas' break points
+        v.push(format!(
+            "UPDATE {p}character_data SET cha = 60 WHERE name = '{name}'"
+        ));
+    }
     if kind == "tmerchx" {
         v.push(format!(
             "REPLACE INTO {p}character_alt_currency (char_id, currency_id, amount) SELECT id, 4, 20 FROM {p}character_data WHERE name = '{name}'"

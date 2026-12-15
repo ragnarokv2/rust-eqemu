@@ -148,6 +148,16 @@ pub fn asserts(
     );
 }
 
+/// The merchant's greeting (`GENERIC_STRINGID_SAY` 554 with a random greeting and a random item of the list) is drawn
+/// from the zone's random numbers and whether it comes at all is a roll: it is taken out of both traces.
+pub fn without_greeting(t: Vec<eq_bot::diff::Entry>) -> Vec<eq_bot::diff::Entry> {
+    t.into_iter()
+        .filter(|e| {
+            !(e.op == "OP_FormattedMessage" && e.body.get(4..8) == Some(&554u32.to_le_bytes()[..]))
+        })
+        .collect()
+}
+
 /// A window: the script runs, the zone is given a moment, and the packets of every bot that listens are kept.
 macro_rules! window {
     ($w:ident, $name:expr, [$($cap:expr),+], $notes:expr, $body:block) => {{
@@ -157,7 +167,7 @@ macro_rules! window {
         let mut i = 0;
         let bots = vec![$({
             i += 1;
-            crate::diff_economy::since($cap, marks[i - 1])
+            crate::diff_trade::without_greeting(crate::diff_economy::since($cap, marks[i - 1]))
         }),+];
         let notes = $notes;
         eprintln!("WINNOTES {:?} {:?}", $name, notes);

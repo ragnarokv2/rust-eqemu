@@ -263,16 +263,6 @@ fn masks() -> Vec<Mask> {
             false,
             "profile checksum (covers the fields below)",
         ),
-        // 17421 of the profile after the first zone: the player's own entity id (the log window shows it between the
-        // zeros that follow 0x400 and a 1). A zone hands ids out in spawn order, and which NPCs a spawn group picks is
-        // random (a different count of NPCs in Qeynos moves it by one)
-        m(
-            "OP_PlayerProfile",
-            17421,
-            4,
-            false,
-            "the player's entity id: NPC count of the zone (random spawn picks)",
-        ),
         // 948 of the profile: cur_hp. After a respawn upstream's profile says -100 (Client::Process holds a dead client at
         // -100 and the state of the old client is saved with it, client_process.cpp:98), Rust's says the restored maximum.
         // A respawned player is at full health either way (CompleteConnect lifts hit points <= 0 to the maximum,
@@ -321,7 +311,7 @@ fn masks() -> Vec<Mask> {
             len: 0,
             after_name: false,
             custom: Some(blank_object_ids),
-            why: "entity ids, and where a ground spawn rolled its position",
+            why: "entity ids, and the C++'s uninitialised tail",
         },
         m(
             "OP_ClickObject",
@@ -422,8 +412,8 @@ const UNORDERED: &[&str] = &[
     "OP_SendFindableNPCs",
 ];
 
-/// OP_GroundSpawn: the drop ids (entity ids) are blanked, and for ground spawns (object type 1) the
-/// random position too. The C++ allocates `name + sizeof(Object_Struct) - 1` bytes and writes less:
+/// OP_GroundSpawn: the drop ids (entity ids) are blanked (a ground spawn's rolled position is compared: both zones
+/// draw it from the same seeded sequence). The C++ allocates `name + sizeof(Object_Struct) - 1` bytes and writes less:
 /// what follows the object type is uninitialised heap there, so it is blanked as well.
 fn blank_object_ids(b: &mut [u8]) {
     let Some(n) = b.get(4..).and_then(|r| r.iter().position(|&c| c == 0)) else {
@@ -438,9 +428,6 @@ fn blank_object_ids(b: &mut [u8]) {
     b[end..].fill(0);
     b[..4].fill(0);
     b[name_end + 4..name_end + 8].fill(0);
-    if b[end - 4] == 1 {
-        b[end - 16..end - 4].fill(0);
-    }
 }
 
 /// OP_MobRename: old name, old name again, new name (64 bytes each); a corpse name ends in its entity id.
@@ -1108,6 +1095,8 @@ fn start_cpp(
         if let Some(p) = env {
             cmd.env("EQEMU_WORLD_UDP_PORT", p.to_string());
         }
+        // the C++ side of the seeded draws (eqbot-rng-seed.patch)
+        cmd.env("EQBOT_RNG_SEED", SEED.load(std::sync::atomic::Ordering::SeqCst).to_string());
         Guard(cmd.spawn().unwrap_or_else(|e| panic!("start {exe}: {e}")))
     };
     let mut procs = vec![spawn("loginserver", &[], None)];
@@ -1171,15 +1160,7 @@ fn cpp_and_rust_agree_on_a_quest() {
 
 #[test]
 fn cpp_and_rust_agree_on_spells() {
-    // The fizzle roll is random on both stacks and cannot be removed (upstream's chance floors at 1 %, with the
-    // casting and specialization skills seeded to the top): a run that differs is tried once more. A real
-    // difference shows up in both tries.
-    if std::panic::catch_unwind(|| agree("spells")).is_err() {
-        eprintln!(
-            "diff_cpp spells: the first try differed (a fizzle on one stack only?): trying once more"
-        );
-        agree("spells");
-    }
+    agree("spells");
 }
 
 #[test]
@@ -1417,13 +1398,7 @@ fn agree_aa(class: u32) {
         eprintln!("EQBOT_AA not set: skipping the activated AAs of class {class}");
         return;
     }
-    // random rolls (a resist, a fizzle) can differ: one more try, as for the spells
-    if std::env::var("EQBOT_AA_ONCE").is_ok() {
-        agree_class("aacast", class);
-    } else if std::panic::catch_unwind(|| agree_class("aacast", class)).is_err() {
-        eprintln!("diff_cpp aacast: the first try differed: trying once more");
-        agree_class("aacast", class);
-    }
+    agree_class("aacast", class);
 }
 
 #[test]
@@ -1556,13 +1531,7 @@ fn diff_economy_who() {
 /// next seconds, and of a second activation inside the recast, are compared one AA at a time.
 /// EQBOT_AA_ONCE: no second try (a run takes minutes; for working on a difference).
 fn agree_melee_aas(class: u32) {
-    if std::env::var("EQBOT_AA_ONCE").is_ok() {
-        return agree_class("aamelee", class);
-    }
-    if std::panic::catch_unwind(|| agree_class("aamelee", class)).is_err() {
-        eprintln!("diff_cpp aamelee: the first try differed: trying once more");
-        agree_class("aamelee", class);
-    }
+    agree_class("aamelee", class);
 }
 
 #[test]
@@ -1745,18 +1714,9 @@ fn cpp_and_rust_agree_on_melee_throwing() {
     agree_melee("m_throwing");
 }
 
-/// The spell scenarios of `diff_cast`; a fizzle is a roll on both stacks (at its floor with the skills seeded), so a run
-/// that differs is tried once more: a real difference shows up twice.
+/// The spell scenarios of `diff_cast`.
 fn agree_cast(kind: &'static str) {
-    let class = diff_cast::class_of(kind);
-    // three tries: a fizzle on either stack spoils that try (the skills are seeded so that it is a percent or two)
-    for _ in 0..2 {
-        if std::panic::catch_unwind(|| agree_class(kind, class)).is_ok() {
-            return;
-        }
-        eprintln!("diff_cpp {kind}: a try differed (a fizzle on one stack only?): trying again");
-    }
-    agree_class(kind, class);
+    agree_class(kind, diff_cast::class_of(kind));
 }
 
 #[test]
@@ -1783,7 +1743,67 @@ fn agree(kind: &'static str) {
     agree_class(kind, 0);
 }
 
+/// The seed both stacks draw their random numbers from (`crates/eq-bot/diff/eqbot-rng-seed.patch` for the C++ side,
+/// `rust_zone::random` for the Rust one). `EQBOT_RNG_SEED=<n>` runs another sequence; `EQBOT_RNG_TRACE=<file>` logs
+/// the Rust zone's draws there and the C++ zone's go to `<file>.cpp` (`EQBOT_RNG_CALLERS=1` adds who drew).
+const RNG_SEED: u32 = 20261215;
+
+/// The seed of the run in progress (the C++ processes get it in their environment).
+static SEED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(RNG_SEED);
+
+/// A scenario is tried with up to this many seeds (`EQBOT_RNG_ONCE=1` or `EQBOT_AA_ONCE=1`: with the first only; the
+/// activated-AA scenarios, which take minutes, get two). The two stacks quantize
+/// time into 32 ms frames with their own phase, so two events less than a frame apart (a swing and an NPC's
+/// autocast timer, say) can come in one order on one stack and in the other on the other, which moves every draw
+/// after it by one; another seed moves the events apart. A real difference shows with every seed.
+const TRIES: u32 = 3;
+
 fn agree_class(kind: &'static str, class: u32) {
+    let base = std::env::var("EQBOT_RNG_SEED")
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(RNG_SEED);
+    let tries = if std::env::var_os("EQBOT_RNG_ONCE").is_some()
+        || std::env::var_os("EQBOT_AA_ONCE").is_some()
+    {
+        1
+    } else if matches!(kind, "aacast" | "aamelee") {
+        // a run takes minutes
+        2
+    } else {
+        TRIES
+    };
+    let mut failed = vec![];
+    for t in 0..tries {
+        let seed = base.wrapping_add(t);
+        SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
+        rust_zone::random::set_seed(Some(seed));
+        match std::panic::catch_unwind(|| agree_class_seeded(kind, class)) {
+            Ok(()) => {
+                if !failed.is_empty() {
+                    eprintln!(
+                        "diff_cpp {kind}: agreed with seed {seed}; the seeds before it differed: {failed:?}"
+                    );
+                }
+                return;
+            }
+            Err(e) => {
+                let why = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                eprintln!("diff_cpp {kind}: seed {seed} differed: {why}");
+                failed.push((seed, why));
+                if t + 1 == tries {
+                    std::panic::resume_unwind(e);
+                }
+            }
+        }
+    }
+}
+
+fn agree_class_seeded(kind: &'static str, class: u32) {
     rust_world::run_big_stack(async move {
         let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
@@ -2042,8 +2062,10 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
-    if kind.starts_with("combat") || kind == "world" {
-        // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
+    {
+        // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few. Every
+        // scenario has it now: the idle NPCs of the zone cast-check with `zone->random` (NPC::AI_IdleCastCheck), and
+        // the seeded draws only line up when both stacks do the same
         for t in [
             "npc_spells",
             "npc_spells_entries",
@@ -2074,16 +2096,20 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
+    // the loot tables whole: the C++ zone rolls every NPC's loot when it spawns (`NPC::AddLootTable`), and the seeded
+    // draws of the two stacks only line up when the Rust zone rolls the same ones
+    for t in [
+        "loottable",
+        "loottable_entries",
+        "lootdrop",
+        "lootdrop_entries",
+        // NPC::CheckGlobalLootTables rolls at every spawn too
+        "global_loot",
+    ] {
+        tables.push(t.into());
+    }
     if kind != "basic" {
-        for t in [
-            "merchantlist",
-            "loottable",
-            "loottable_entries",
-            "lootdrop",
-            "lootdrop_entries",
-        ] {
-            tables.push(t.into());
-        }
+        tables.push("merchantlist".into());
     }
     let content = [
         "spawn2",
@@ -2164,10 +2190,9 @@ async fn start_rust(
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
             "spawn2_disabled" | "respawn_times" => None,
-            // the loot of the scenario's own NPC only
-            "loottable" | "lootdrop" => Some("id >= 99990001".to_string()),
-            "loottable_entries" => Some("loottable_id >= 99990001".to_string()),
-            "lootdrop_entries" => Some("lootdrop_id >= 99990001".to_string()),
+            "loottable" | "lootdrop" | "loottable_entries" | "lootdrop_entries" | "global_loot" => {
+                Some("1=1".to_string())
+            }
             "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
@@ -2579,6 +2604,10 @@ async fn run(
         );
     }
     drop(cpp);
+    // EQBOT_RNG_TRACE=<file>: the Rust zone's draws go there; the C++ zone's `RNG` lines follow in <file>.cpp
+    if let Ok(t) = std::env::var("EQBOT_RNG_TRACE") {
+        let _ = std::fs::copy(tmp.join("zone.log"), format!("{t}.cpp"));
+    }
     let cpp_segs = std::mem::take(
         &mut *AA_SEGS
             .lock()
@@ -2636,10 +2665,6 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
-    if diff_melee::is(kind) || diff_cast::is(kind) {
-        ta.retain(|e| !diff_melee::is_dice(e));
-        tb.retain(|e| !diff_melee::is_dice(e));
-    }
     if kind == "c_pet" {
         ta.iter_mut().for_each(diff_cast::normalize);
         tb.iter_mut().for_each(diff_cast::normalize);
@@ -2691,9 +2716,6 @@ async fn run(
     // (a pet's swings are dice like the player's)
     if kind == "c_pet" {
         all_masks.extend(diff_cast::masks());
-    }
-    if diff_melee::is(kind) || kind == "c_pet" {
-        all_masks.extend(diff_melee::masks());
     }
     let report = diff::compare(&ta, &tb, &all_masks, UNORDERED);
     // EQBOT_DIFF_DUMP=<dir>: the first occurrence of every packet with a difference, both sides, as .bin

@@ -121,6 +121,25 @@ struct DbList {
 }
 
 impl Server {
+    /// `AISpellVar` as the NPC constructor leaves it (npc.cpp:316-327): the rules' values
+    fn default_ai_vars(&self) -> AiVars {
+        let rule = |name: &str| self.rules.i(name).max(0) as u32;
+        AiVars {
+            fail_recast: rule("Spells:AI_SpellCastFinishedFailRecast"),
+            engaged_no_sp_recast_min: rule("Spells:AI_EngagedNoSpellMinRecast"),
+            engaged_no_sp_recast_max: rule("Spells:AI_EngagedNoSpellMaxRecast"),
+            engaged_beneficial_self_chance: rule("Spells:AI_EngagedBeneficialSelfChance"),
+            engaged_beneficial_other_chance: rule("Spells:AI_EngagedBeneficialOtherChance"),
+            engaged_detrimental_chance: rule("Spells:AI_EngagedDetrimentalChance"),
+            pursue_no_sp_recast_min: rule("Spells:AI_PursueNoSpellMinRecast"),
+            pursue_no_sp_recast_max: rule("Spells:AI_PursueNoSpellMaxRecast"),
+            pursue_detrimental_chance: rule("Spells:AI_PursueDetrimentalChance"),
+            idle_no_sp_recast_min: rule("Spells:AI_IdleNoSpellMinRecast"),
+            idle_no_sp_recast_max: rule("Spells:AI_IdleNoSpellMaxRecast"),
+            idle_beneficial_chance: rule("Spells:AI_IdleBeneficialChance"),
+        }
+    }
+
     async fn load_npc_spell_list(&self, id: u32) -> Option<DbList> {
         if id == 0 {
             return None;
@@ -502,21 +521,7 @@ impl Server {
             return;
         }
         if n.spell_ai.is_none() {
-            let rule = |name: &str| self.rules.i(name).max(0) as u32;
-            let vars = AiVars {
-                fail_recast: rule("Spells:AI_SpellCastFinishedFailRecast"),
-                engaged_no_sp_recast_min: rule("Spells:AI_EngagedNoSpellMinRecast"),
-                engaged_no_sp_recast_max: rule("Spells:AI_EngagedNoSpellMaxRecast"),
-                engaged_beneficial_self_chance: rule("Spells:AI_EngagedBeneficialSelfChance"),
-                engaged_beneficial_other_chance: rule("Spells:AI_EngagedBeneficialOtherChance"),
-                engaged_detrimental_chance: rule("Spells:AI_EngagedDetrimentalChance"),
-                pursue_no_sp_recast_min: rule("Spells:AI_PursueNoSpellMinRecast"),
-                pursue_no_sp_recast_max: rule("Spells:AI_PursueNoSpellMaxRecast"),
-                pursue_detrimental_chance: rule("Spells:AI_PursueDetrimentalChance"),
-                idle_no_sp_recast_min: rule("Spells:AI_IdleNoSpellMinRecast"),
-                idle_no_sp_recast_max: rule("Spells:AI_IdleNoSpellMaxRecast"),
-                idle_beneficial_chance: rule("Spells:AI_IdleBeneficialChance"),
-            };
+            let vars = self.default_ai_vars();
             n.spell_ai = Some(Box::new(NpcAi {
                 spells: vec![],
                 autocast: Timer::new(vars.fail_recast.max(1)),
@@ -754,8 +759,13 @@ impl Server {
                 || (ae_self && dist2 <= entry.aoe_range * entry.aoe_range)
                 || dist2 <= entry.range * entry.range)
                 && (mana_cost <= mana || mana == max_mana);
+            // `... && time_cancast + zone->random.Int(0, 4) * 500 <= now`: the draw is only made once the range and
+            // the mana passed (a short circuit), so a spell out of reach does not consume one
+            if !in_range {
+                continue;
+            }
             let delay = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 4)) as u32 * 500;
-            if !in_range || s.time_cancast.wrapping_add(delay) > now {
+            if s.time_cancast.wrapping_add(delay) > now {
                 continue;
             }
             let g = |s: &Self, who: u16| s.ai_gates.get(&who).copied().unwrap_or_default();
@@ -1125,7 +1135,7 @@ impl Server {
             .npcs
             .iter()
             .filter(|(_, n)| {
-                (n.spell_ai.is_some() || n.mob.casting.is_casting())
+                (n.spell_ai.is_some() || n.ai.bare_autocast.is_some() || n.mob.casting.is_casting())
                     && n.current_hp > 0
                     && !n.p_depop
             })
@@ -1183,27 +1193,43 @@ impl Server {
                 }
                 let engaged = n.is_engaged() && !regroup;
                 let target = n.combat.target.or_else(|| n.combat.hate.target());
-                // a script's cast on an NPC without a spell list ends above; nothing else to do
-                let Some(ai) = n.spell_ai.as_mut() else {
-                    continue;
-                };
-                (
-                    !n.mob.casting.is_casting() && ai.autocast.check(),
-                    engaged,
-                    target,
-                    ai.vars.clone(),
-                )
+                // a script's cast on an NPC without a spell list ends above; what is left of it is the autocast
+                // timer an engaged fight started (`AI_Event_Engaged`), which only ever re-arms itself
+                let casting = n.mob.casting.is_casting();
+                match n.spell_ai.as_mut() {
+                    Some(ai) => (
+                        !casting && ai.autocast.check(),
+                        engaged,
+                        target,
+                        Some(ai.vars.clone()),
+                    ),
+                    None => (
+                        !casting && n.ai.bare_autocast.as_mut().is_some_and(|t| t.check()),
+                        engaged,
+                        target,
+                        None,
+                    ),
+                }
             };
             if !due {
                 continue;
             }
+            let idle_vars = idle_vars.unwrap_or_else(|| self.default_ai_vars());
             // AI_*CastCheck disables the timer until something is cast or the no-spell recast starts
             let recast = |s: &mut Self, min: u32, max: u32| {
+                // Mob::RandomTimer: no draw (14 s) unless min < max and both are set
                 let ms = s.zone.as_mut().map_or(min, |z| {
-                    z.spawns.random.int(min as i32, max.max(min) as i32) as u32
+                    crate::movement::random_timer(z.spawns.random.as_mut(), min as i32, max as i32)
                 });
-                if let Some(ai) = s.entity.npcs.get_mut(&id).and_then(|n| n.spell_ai.as_mut()) {
-                    ai.autocast.start(ms.max(1));
+                if let Some(n) = s.entity.npcs.get_mut(&id) {
+                    match n.spell_ai.as_mut() {
+                        Some(ai) => ai.autocast.start(ms.max(1)),
+                        None => {
+                            if let Some(t) = n.ai.bare_autocast.as_mut() {
+                                t.start(ms.max(1));
+                            }
+                        }
+                    }
                 }
             };
             if let (true, Some(t)) = (engaged, target) {

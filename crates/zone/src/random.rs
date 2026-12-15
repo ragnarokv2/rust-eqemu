@@ -54,9 +54,25 @@ impl Mt19937 {
     }
 }
 
+/// A seed the differential harness sets for the zones it starts next (-1: none). Test use only.
+static SEED_OVERRIDE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+
+/// Differential harness only: the zones started after this call draw from `seed` (None: back to `EQBOT_RNG_SEED`
+/// or the OS).
+pub fn set_seed(seed: Option<u32>) {
+    SEED_OVERRIDE.store(
+        seed.map_or(-1, i64::from),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
 /// `EQBOT_RNG_SEED` (test and differential-harness use only, like the C++ test patch
 /// `crates/eq-bot/diff/eqbot-rng-seed.patch`): every generator starts from this seed. Unset, the OS gives it.
 fn seed_from_env() -> u32 {
+    let o = SEED_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed);
+    if o >= 0 {
+        return o as u32;
+    }
     match std::env::var("EQBOT_RNG_SEED") {
         // strtoull then the cast to uint32_t, like the patch
         Ok(v) => v.trim().parse::<u64>().unwrap_or(0) as u32,
@@ -80,7 +96,20 @@ fn trace(line: std::fmt::Arguments) {
         Some(std::sync::Mutex::new(f))
     });
     if let Some(f) = f {
-        let _ = writeln!(f.lock().unwrap(), "RNG {line}");
+        let mut f = f.lock().unwrap();
+        let _ = writeln!(f, "RNG {line}");
+        // EQBOT_RNG_CALLERS=1: the three callers outside this file, like the C++ patch's backtrace
+        if std::env::var_os("EQBOT_RNG_CALLERS").is_some() {
+            let bt = std::backtrace::Backtrace::force_capture().to_string();
+            let callers: Vec<&str> = bt
+                .lines()
+                .filter(|l| l.trim_start().contains(": ") && !l.contains("random::") && !l.contains("FormulaRandom"))
+                .filter(|l| l.contains("rust_zone::") || l.contains("rust_world::"))
+                .take(3)
+                .map(str::trim)
+                .collect();
+            let _ = writeln!(f, "  @ {}", callers.join(" <- "));
+        }
     }
 }
 

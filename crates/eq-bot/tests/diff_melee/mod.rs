@@ -3,10 +3,10 @@
 //! double attack, the combat abilities of OP_CombatAbility (kick, bash, backstab from behind and from the front, the
 //! monk's attacks, frenzy), taunt, disarm, intimidation, archery and throwing.
 //!
-//! Nothing here is seeded: what is random is taken out of the setup instead.
+//! Both stacks draw from the same seeded generator (`RNG_SEED` in diff_cpp.rs), so the hit roll, the damage dice and the
+//! critical hits are compared byte for byte (no mask). What is still taken out of the setup:
 //! - The NPC cannot avoid a swing (special ability 51 with every avoidance chance at -100: upstream's
-//!   `Mob::AvoidDamage` then rolls against 0) and cannot hit back (39, disable melee). What is left of the dice is the
-//!   hit roll and the damage, which `fold_damage` takes out of the comparison (see `masks`).
+//!   `Mob::AvoidDamage` then rolls against 0) and cannot hit back (39, disable melee).
 //! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 600 (above any cap: no skill-up roll) except double attack, dual
 //!   wield and triple attack, which a scenario sets itself where it wants the extra swing (each is a roll that skill
 //!   values high enough make certain), and no other gear than the scenario's items.
@@ -19,7 +19,6 @@
 
 use std::time::Duration;
 
-use eq_bot::diff::Mask;
 use eq_bot::{Bot, CharSpec};
 use mysql_async::prelude::Queryable;
 
@@ -76,45 +75,6 @@ pub const WATCHED: &[&str] = &[
     "OP_ItemPacket",
     "OP_MoveItem",
 ];
-
-/// OP_Damage (RoF2 `CombatDamage_Struct`): the damage at 9..13 (i32), then the knock-back force, heading and pitch at
-/// 13..25, which upstream derives from the damage that was rolled. A swing that was not avoided (0 for a miss, any
-/// positive number for a hit) becomes 1 with a zero force: the hit roll and the damage dice are random on both
-/// stacks and cannot be seeded. -5 (invulnerable), -1 (blocked), -2 (parried), -3 (riposted), -4 (dodged) stay as
-/// they are, so an NPC that was hit where it is immune, or avoided where it cannot, is a difference.
-fn fold_damage(b: &mut [u8]) {
-    if b.len() < 25 {
-        return;
-    }
-    let dmg = i32::from_le_bytes([b[9], b[10], b[11], b[12]]);
-    if dmg >= 0 {
-        b[9..13].copy_from_slice(&1i32.to_le_bytes());
-        b[13..25].fill(0);
-    }
-}
-
-/// A zone message whose existence is a dice roll: critical hit (1023), crippling blow (1021), deadly strike (1024),
-/// finishing blow (1009), slay undead (1007, 1008) of `Mob::TryCriticalHit` and its kin. The count of them differs
-/// between two runs of the same stack, so they are left out of both traces (the damage they add is already folded).
-pub fn is_dice(e: &eq_bot::diff::Entry) -> bool {
-    !e.sent
-        && e.op == "OP_FormattedMessage"
-        && e.body.len() >= 8
-        && [1007, 1008, 1009, 1021, 1023, 1024].contains(&u32::from_le_bytes([
-            e.body[4], e.body[5], e.body[6], e.body[7],
-        ]))
-}
-
-pub fn masks() -> Vec<Mask> {
-    vec![Mask {
-        op: "OP_Damage",
-        from: 0,
-        len: 0,
-        after_name: false,
-        custom: Some(fold_damage),
-        why: "the hit roll and the damage dice (and the knock-back derived from them) are random on both stacks: a swing that was not avoided is one class; invulnerable and avoided swings keep their own values",
-    }]
-}
 
 /// What the bot must have seen of its own swings at the NPC.
 #[derive(Clone, Copy, Debug, PartialEq)]

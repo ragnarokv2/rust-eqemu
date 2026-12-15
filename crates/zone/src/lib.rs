@@ -1057,13 +1057,16 @@ impl Server {
             Box::pin(self.process_viruses()).await;
             self.process_xtargets();
             self.process_aggro_meters();
-            Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.process_clients()).await;
             self.process_dz_removal_timers();
             self.phase("phase: process_clients", t);
             let t = self.timed().then(Instant::now);
+            // the NPC's own pass (NPC::Process: SpellProcess, the cast checks of AI_Process): upstream's MobProcess walks
+            // `mob_list`, an unordered_map that yields the newest mob first, so a client that entered after the NPCs
+            // swings before an NPC's autocast timer is looked at in the same frame (the order of the two draws)
+            Box::pin(self.process_npc_spells()).await;
             Box::pin(self.npc_process_all()).await;
             self.phase("phase: npc_process_all", t);
             let t = self.timed().then(Instant::now);

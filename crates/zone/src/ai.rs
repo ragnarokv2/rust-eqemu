@@ -60,6 +60,10 @@ pub struct AiState {
     pub target_check: Timer,
     /// `AI_scan_area_timer` (npc_aggro NPCs)
     pub scan_area: Option<Timer>,
+    /// `AIautocastspell_timer` of an NPC without a spell list: `NPC::AI_Start` leaves it disabled, but
+    /// `Mob::AI_Event_Engaged` starts it (300 ms) for every NPC, so after its first fight it keeps firing the
+    /// engaged / pursue / idle cast check, each of which re-arms it with `RandomTimer` (a draw of `zone->random`)
+    pub bare_autocast: Option<Timer>,
     /// `m_z_clip_check_timer`
     pub z_clip: Timer,
     /// `tic_timer` for `ProcessFlee`
@@ -89,6 +93,7 @@ impl AiState {
             assist_timer: Timer::new(ASSIST_CHECK_MS),
             target_check: Timer::new(TARGET_CHECK_MS),
             scan_area: None,
+            bare_autocast: None,
             z_clip: Timer::new(1000),
             tic: Timer::new(6000),
             flee_mode: false,
@@ -619,9 +624,14 @@ impl Server {
         };
         n.ai.engaged = true;
         n.ai.last_hp = n.current_hp;
-        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon
+        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon (an NPC without spells has the timer
+        // too: it fails its checks and re-arms with a draw)
         if let Some(sp) = n.spell_ai.as_mut() {
             sp.autocast.start_change(300, false);
+        } else {
+            n.ai.bare_autocast
+                .get_or_insert_with(|| Timer::new(1000))
+                .start_change(300, false);
         }
         // SetAppearance(eaStanding)
         let stand = n.appearance != EA_STANDING;

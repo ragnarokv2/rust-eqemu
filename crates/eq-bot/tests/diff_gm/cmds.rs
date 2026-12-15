@@ -598,7 +598,7 @@ pub const KNOWN: &[(&str, &str)] = &[
     ),
     (
         "#killallnpcs",
-        "the NPCs killed one line before and the experience they gave",
+        "the order of the deaths (an unordered_map in the C++) and so the experience of each",
     ),
     (
         "#killallnpcs zone_controller",
@@ -606,7 +606,7 @@ pub const KNOWN: &[(&str, &str)] = &[
     ),
     (
         "#killallnpcs Gmspawned",
-        "the GMs' log lines of the deaths (the second player gets them too)",
+        "the order of the deaths (see the experience of #killallnpcs in DB_KNOWN) and the experience-target packets of the GM",
     ),
     (
         "#reload rules",
@@ -637,6 +637,11 @@ pub const DB_KNOWN: &[(&str, &str)] = &[
         "status 50: the C++ saved the GM flag set, the Rust saved it clear; not found out yet (see DIFF_GM.md, Open)",
     ),
     ("character_data[1].gm:", "as above"),
+    (
+        "].exp:",
+        "#killallnpcs: the C++ walks an unordered_map in an order the Rust zone only approximates (newest first), so the level \
+         ups between two kills fall elsewhere and the kills give a little different experience in all",
+    ),
 ];
 
 pub const KNOWN_PLAYER: &[(&str, &str)] = &[];

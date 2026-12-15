@@ -60,7 +60,36 @@ adding a line to `cmds.rs` (`SWEEP`, `GATE`) or `chat.rs` (`PLAYER`).
 
 Each fix cites the C++ in a comment and has a unit test.
 
-RESULT_FIXES
+| what a player or GM saw | the Rust | the C++ |
+|---|---|---|
+| `/emote` was never delivered | `eq-rof2/src/enc_var.rs` `emote` read a 1028 byte struct; a client sends a `u32` and the text | `Handle_OP_Emote` |
+| `/group` with no group said something | `groups.rs` `group_chat_from`: silent | `Client::ChannelMessageReceived` (group) |
+| `/target` at nobody only rejected | `combat.rs` `handle_melee_target`: "You cannot see your target." (string 303), then the reject | `Handle_OP_TargetCommand` |
+| `/who all` showed the wrong client names | `world/src/who.rs` `client_version_summary` (enum 2..=7) | `ClientList::SendWhoAll` |
+| `#help` printed plain text | `gmcmd.rs` `command_help`: every name a silent saylink | `command_help` |
+| `#set level` / `#level` | `gmcmd_cmds.rs` `client_set_level`: level glow (`SendLevelAppearance`), tribute update, skills above the new cap lowered, told (`OP_SkillUpdate`) and saved | `Client::SetLevel`, `SetLevel` command |
+| `#set level` as a GM over the dev-tools window | `mob_info.rs` `display_info` only for a GM with `World:EnableDevTools` | `Client::IsDevToolsEnabled` |
+| `#hideme` left the GM targeted | `spell_melee.rs` `remove_from_targets` clears a player's target too | `Mob::RemoveFromHateList` |
+| `#set mana_full`, `#set endurance_full` | `set_full_cmd`: "Set <who> to full Mana (n)." and NPCs | `SetManaFull`, `SetEnduranceFull` |
+| `#setskill`, `#set skill` text | `set_skill_cmd` | `SetSkill` |
+| `#damage` | `cmd_damage` through the melee damage path, hand to hand (damage type 4) | `command_damage` |
+| `#spawn` result | race, class and gender named, the weapon, merchant and body type lines and "New NPC spawned!" | `NPC::SpawnNPC` |
+| `#set last_name` | `set_last_name` sends the 200 byte `OP_GMLastName` (the 196 byte packet was refused by the encoder) | `Mob::SetSurname` |
+| `#set language` | message 449 | `SetLanguage` |
+| `#set haste`, `#set texture`, `#show timers` | "%" (not "%%"), "Yourself" | the command texts |
+| `#interrogateinv` | colours (Default for headers, Gray for items) | `command_interrogateinv` |
+| `#tune` help | 60 lines | `command_tune` |
+| `#find bot` | only with `Bots:Enabled` | `FindBot` |
+| `#show stats` / `#show aggro` of a player | the resist maximums are `GetMaxResist()` plus the cap mods (500 and up), not 255 | `Client::GetMaxMR` ... |
+| `#kill` on an NPC | `Death(this, 0, SPELL_UNKNOWN, HandtoHand)`: the NPC its own killer, no spell, damage type 4, no damage; a death packet with `SPELL_UNKNOWN` no longer names a spell | `Mob::Kill`, `Mob::Death` |
+| `#set exp exp` | the gain and loss messages, the level messages and the GM line (`death::set_exp`) | `Client::SetEXP` |
+| `#set level` saved nothing | the lowered skills are saved with the character | `Client::SetSkill` |
+| `#npcspawn create` then `delete` | the NPC takes the new NPC type id, so `delete` removes the rows `create` made (and not the type it was copied from) | `ZoneDatabase::CreateNewNPCCommand` |
+| an NPC's death to the GMs | `CombatRecord::Stop` logs its summary (the `[CombatRecord] [Stop] [Summary] ...` line goes to the GMs' say when the settings say so) | `CombatRecord::Stop` |
+| `#show aggro` of a scaled NPC | the `modify_stat_<name>` variables `ScaleNPC` sets are kept: the " *" after a scaled stat; run and walk speed printed as integers | `NpcScaleManager::ScaleNPC`, `Mob::DisplayInfo` |
+
+Each row has a unit test next to its code (`cargo test -p rust-zone --lib`, `-p eq-rof2`, `-p rust-world`).
+
 
 ## Upstream bugs the scenarios met (not Rust bugs; the Rust has a guard)
 
@@ -74,4 +103,18 @@ RESULT_FIXES
 - `#castspell 99999`: the C++ reads a spell past the end of its table and casts whatever is there; the Rust zone says
   "Invalid Spell ID.".
 
-RESULT_OPEN
+## Open
+
+- **Saylinks and item links in GM replies.** The C++ writes a command's results with saylinks (`#list`, `#find`, `#show`, `#set ...`
+  "is now located under", `#summonitem`, `#giveitem`, ...); the Rust zone writes plain text (`gmcmd.rs`, "Not ported: saylinks in
+  messages"; only `#help` is ported). Such steps are counted as `saylinks` in the `GMSUM` line and listed, **not failed**: they
+  also hide any other difference inside them. Porting them is one change per command (`data_bucket::saylink_text`).
+- **AA experience of `#set exp aa` / `#set aa_exp`**: `Client::SetEXP`'s AA half (the AA experience messages) is not ported.
+- **The entity info window** (a GM over `GMMgmt` with dev tools targeting something): the `Hp Regen` of a player the C++ has
+  not computed yet reads 0.
+- **`#show xtargets`** prints a heap address in the C++; **`#show zone_status`** prints ports and a process id.
+- **`#reload rules`** (the C++ tells every GM "Rules reloaded for PID ..."), **`#path`** (silent in the C++ without a navmesh).
+- **`#zone` / `#goto` to another zone** is not played (it needs a second zone process in the harness).
+- **The kick of the C++ player** after `#level 0` / `#level 255` (a level above the rule's maximum): upstream `Client::SetLevel`
+  takes any `uint8`; the sweep does not use them.
+

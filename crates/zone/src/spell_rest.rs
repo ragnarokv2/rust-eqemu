@@ -998,6 +998,9 @@ impl Server {
             c.vitals.worn_key = worn;
             c.vitals.worn_fx = fx;
             c.vitals.worn_all = all;
+            // `Client::CalcBonuses` applies the worn effects with the item bonuses, before it calculates the maximums
+            // (bonuses.cpp:64 to 96): a worn effect of hit points, mana or endurance counts at once, not at the next tick
+            c.calc_max_values(&self.combat_data, &self.rules);
         }
     }
 
@@ -1268,6 +1271,32 @@ mod tests {
             .clear();
         s.refresh_worn_fx(caster);
         assert_eq!(s.spell_mob(caster).unwrap().itembonuses.reflect[0], 80);
+    }
+
+    /// A worn effect that adds hit points is in the maximum when it is put on (`CalcBonuses` applies it before
+    /// `CalcMaxHP`); the zone-in's first maximum, calculated before the worn effects were resolved, lacked it until the
+    /// next tick.
+    #[tokio::test]
+    async fn a_worn_effect_of_hit_points_raises_the_maximum_at_once() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, _npc) = zone_fixture();
+        // SE_TotalHP
+        s.spells.insert_for_test(spell(422, 69, 500, 0, false));
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9003;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff_ffff;
+        d.Classes = 0xffff;
+        (d.Worn.Effect, d.Worn.Type, d.Worn.Level) = (422, 2, 10);
+        let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default());
+        let (data, rules) = (s.combat_data.clone(), s.rules.clone());
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.pp.race = 1;
+        c.calc_max_values(&data, &rules);
+        let before = c.max_hp;
+        c.items.inv.put_item(13, inst);
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.entity.clients[&caster].max_hp, before + 500);
     }
 
     /// A worn effect (`ItemEffectWorn`) puts the effects of its spell into the item bonuses.

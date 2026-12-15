@@ -292,11 +292,16 @@ impl Client {
 }
 
 impl Server {
-    /// `Mob::ShowStats(c)` of a player: `SendStatsWindow(c, Character:UseNewStatsWindow)` and the lines every
-    /// ShowStats ends with.
+    /// `Mob::ShowStats(c)` of a player: `SendStatsWindow(c, Character:UseNewStatsWindow)`, which ends with the lines
+    /// every stats report ends with.
     pub(crate) fn show_client_stats(&mut self, to: u16, who: u16) {
         let window = self.rules.b("Character:UseNewStatsWindow");
         self.send_stats_window(to, who, window);
+    }
+
+    /// The `extra_info:` label at the end of `Mob::SendStatsWindow` (mob.cpp:2834), after the window and after the chat
+    /// lines alike: the base race line and, for a GM viewer, the ids line. A player's.
+    fn client_stats_extra_info(&mut self, to: u16, who: u16) {
         let Some(c) = self.entity.clients.get(&who) else {
             return;
         };
@@ -472,10 +477,14 @@ impl Server {
         })
     }
 
-    /// `Mob::ShowStats(c)` of a bot: the stats window (or its chat form) and the lines every ShowStats ends with.
+    /// `Mob::ShowStats(c)` of a bot: `SendStatsWindow`, which ends with the lines every stats report ends with.
     pub(crate) fn show_bot_stats(&mut self, to: u16, bot: u16) {
         let window = self.rules.b("Character:UseNewStatsWindow");
         self.send_stats_window(to, bot, window);
+    }
+
+    /// The `extra_info:` lines of `Mob::SendStatsWindow` for a bot.
+    fn bot_stats_extra_info(&mut self, to: u16, bot: u16) {
         let Some(n) = self.entity.npcs.get(&bot) else {
             return;
         };
@@ -519,6 +528,12 @@ impl Server {
             return;
         };
         self.render_stats_window(to, &v, use_window);
+        // every path of the C++ function ends at `extra_info:`: the stats button's update (`OP_PopupResponse`) too
+        if self.entity.clients.contains_key(&who) {
+            self.client_stats_extra_info(to, who);
+        } else {
+            self.bot_stats_extra_info(to, who);
+        }
     }
 
     fn render_stats_window(&mut self, to: u16, v: &View, use_window: bool) {
@@ -1129,7 +1144,8 @@ impl Server {
             commify(v.total_atk),
             commify(i64::from(ib.atk + sp.atk)),
             commify(i64::from(rule_i("Character:ItemATKCap"))),
-            commify(i64::from(m.atk + sp.atk))
+            // `GetATK()`: `m.atk` already holds the item and spell attack twice (see `client_mob`)
+            commify(i64::from(m.atk))
         ));
         if haste_total != 0 {
             lines.push(format!(

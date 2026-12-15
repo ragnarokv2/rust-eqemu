@@ -680,7 +680,15 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.intoxication = pp.intoxication as i32;
     m.current_mana = c.mana;
     m.current_endurance = c.endurance;
-    m.atk = m.itembonuses.atk + c.lead_bonus.offense;
+    // `Mob::GetATK()` (mob.h:611) is `ATK + itembonuses.ATK + spellbonuses.ATK`, and `Client::CalcATK` makes the `ATK` field
+    // (client_mods.cpp:1440) the item, spell and AA attack and the leadership offense: the item and spell attack count twice
+    // (the comment of `Mob::offense` says so), which the halving there makes once
+    m.atk = m.itembonuses.atk
+        + m.spellbonuses.atk
+        + m.aabonuses.atk
+        + c.lead_bonus.offense
+        + m.itembonuses.atk
+        + m.spellbonuses.atk;
     m.group_lead_hp = c.lead_bonus.hp;
     m.group_lead_mana = c.lead_bonus.mana;
     // EQ::ItemData::IsType2HWeapon
@@ -730,7 +738,15 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.wis = rules.f().calc_wis(&m, r);
     let hp = rules.f().calc_max_hp(&m, r, &db.base).max.max(1);
     m.hp_ratio = m.current_hp as f32 * 100.0 / hp as f32;
+    // `Client::CalcBonuses` calls `CalcAC()` before `CalcAGI()` (bonuses.cpp:77): the mitigation AC it caches reads the AGI
+    // field of the calculation before (`ACSum`: `GetAGI() / 20`), so an item or a buff that changes AGI shows in the AC at
+    // the next recalculation only
+    let agi = m.agi;
+    if c.vitals.ac_agi != 0 {
+        m.agi = c.vitals.ac_agi;
+    }
     m.mitigation_ac = rules.f().ac_sum(&m, r, false);
+    m.agi = agi;
     m
 }
 
@@ -3346,6 +3362,61 @@ mod tests {
         assert!(!npc_dual_wields(&n, &m, true));
         n.equipment[SLOT_SECONDARY as usize] = Some(std::sync::Arc::new(eq_rof2::pod::zeroed()));
         assert!(npc_dual_wields(&n, &m, false));
+    }
+
+    /// A level 65 human warrior wearing an item that gives `agi` agility and `atk` attack in the ear slot.
+    fn warrior_with(agi: u32, atk: i32) -> (Client, Rules) {
+        let rules = Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        (c.level, c.class_, c.pp.race) = (65, 1, 1);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9100;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.AAgi = agi as _;
+        d.Attack = atk;
+        let mut serials = crate::item_instance::Serials::default();
+        let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
+        c.items.inv.put_item(1, inst);
+        (c, rules)
+    }
+
+    /// `Mob::GetATK()` is `ATK + itembonuses.ATK + spellbonuses.ATK`, and the client's `ATK` field already holds the item and
+    /// spell attack (`Client::CalcATK`): they count twice, which `Mob::offense` halves (attack.cpp:1015). A worn 50
+    /// attack gave the offense 25, not 50 (found by `diff_stats`: C++ 66, Rust 41).
+    #[test]
+    fn a_clients_atk_counts_the_item_attack_twice() {
+        let (c, rules) = warrior_with(0, 50);
+        let m = client_mob(&c, &CombatData::default(), &rules);
+        assert_eq!(m.itembonuses.atk, 50);
+        assert_eq!(m.atk, 100);
+    }
+
+    /// `Client::CalcBonuses` calls `CalcAC()` before `CalcAGI()` (bonuses.cpp:77): an item that adds agility shows in the
+    /// mitigation AC (`GetAGI() / 20`) after the next calculation, not at once. Found by `diff_stats`: the stats window
+    /// said 30 where upstream said 29 right after the item was put on.
+    #[test]
+    fn the_mitigation_ac_reads_the_agility_of_the_calculation_before() {
+        let (mut c, rules) = warrior_with(0, 0);
+        let db = CombatData::default();
+        for _ in 0..2 {
+            c.calc_bonuses(&db, &rules);
+        }
+        let before = client_mob(&c, &db, &rules).mitigation_ac;
+        let (worn, _) = warrior_with(120, 0);
+        c.items = worn.items;
+        c.calc_bonuses(&db, &rules);
+        assert_eq!(
+            client_mob(&c, &db, &rules).mitigation_ac,
+            before,
+            "the agility is not in the AC yet"
+        );
+        c.calc_bonuses(&db, &rules);
+        assert!(
+            client_mob(&c, &db, &rules).mitigation_ac > before,
+            "the next calculation has it"
+        );
     }
 
     #[test]

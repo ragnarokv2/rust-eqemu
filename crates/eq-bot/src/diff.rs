@@ -373,8 +373,13 @@ pub fn compare_rows(a: &Rows, b: &Rows, volatile: &[&str]) -> Vec<String> {
                 .collect::<std::collections::BTreeSet<_>>()
             {
                 if x.get(c) != y.get(c) {
+                    // the row's identity, where the table has one (id, skill_id, ...), so a position is not all there is
+                    let key: String = ["id", "skill_id", "name"]
+                        .iter()
+                        .filter_map(|k| x.get(*k).map(|v| format!(" {k}={v}")))
+                        .collect();
                     out.push(format!(
-                        "{t}[{i}].{c}: C++ {:?} vs Rust {:?}",
+                        "{t}[{i}].{c}: C++ {:?} vs Rust {:?}{key}",
                         x.get(c),
                         y.get(c)
                     ));

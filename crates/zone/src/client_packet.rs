@@ -445,7 +445,10 @@ impl Server {
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
-            OP_ClientUpdate => self.handle_client_update(id, d),
+            OP_ClientUpdate => {
+                self.handle_client_update(id, d);
+                self.drag_after_update(id).await;
+            }
             OP_Camp => heap(|| self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {

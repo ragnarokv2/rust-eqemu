@@ -64,7 +64,7 @@ pub fn set_db(db: &(mysql_async::Pool, String)) {
     *DB.lock().unwrap() = Some(db.clone());
 }
 
-fn db() -> (mysql_async::Pool, String) {
+pub fn db() -> (mysql_async::Pool, String) {
     DB.lock().unwrap().clone().expect("diff_economy::set_db")
 }
 
@@ -80,12 +80,12 @@ pub struct Window {
 
 static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
 
-fn keep(kind: &str, rust: bool, w: Vec<Window>) {
+pub fn keep(kind: &str, rust: bool, w: Vec<Window>) {
     WINDOWS.lock().unwrap().insert((kind.into(), rust), w);
 }
 
 /// The item the characters trade with: the first tradeable one of the given kind (the same on both stacks).
-fn give(p: &str, name: &str, slot: i32, charges: u32, pick: &str) -> String {
+pub fn give(p: &str, name: &str, slot: i32, charges: u32, pick: &str) -> String {
     format!(
         "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
          SELECT c.id, {slot}, i.id, {charges} FROM {p}character_data c \
@@ -211,7 +211,7 @@ const NOISE: &[&str] = &[
     "OP_SkillUpdate",
 ];
 
-fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
+pub fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
     t.iter()
         .filter(|e| e.link == "zone" && !e.sent && !NOISE.contains(&e.op.as_str()))
         .cloned()
@@ -219,7 +219,7 @@ fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
 }
 
 /// The rows a query gives, one string per row (the database as the scenario sees it so far).
-async fn rows(sql: &str) -> Vec<String> {
+pub async fn rows(sql: &str) -> Vec<String> {
     let (pool, p) = db();
     let mut c = pool.get_conn().await.expect("diff_economy: a connection");
     let q = sql.replace("{p}", &p);
@@ -237,18 +237,18 @@ async fn rows(sql: &str) -> Vec<String> {
         .collect()
 }
 
-fn mark(cap: &Capture) -> usize {
+pub fn mark(cap: &Capture) -> usize {
     cap.lock().unwrap().len()
 }
 
-fn since(cap: &Capture, from: usize) -> Vec<diff::Entry> {
+pub fn since(cap: &Capture, from: usize) -> Vec<diff::Entry> {
     let to = mark(cap);
     zone_rx(&diff::trace(&cap.lock().unwrap()[from..to]))
 }
 
 /// A second character on its own account (`Eqbotdiffb`), seeded with `sql` (`{p}` = the stack's table prefix, `{name}`
 /// = its name) before it enters the world; what it receives is kept in the returned capture.
-async fn second_character(
+pub async fn second_character(
     cfg: Config,
     spec: &CharSpec,
     sql: &[String],
@@ -289,7 +289,7 @@ async fn second_character(
 }
 
 /// Both players in sight of each other: the entity id of the other one.
-async fn see(bot: &Bot, other: &str) -> Result<u32, String> {
+pub async fn see(bot: &Bot, other: &str) -> Result<u32, String> {
     bot.wait_until(
         |m| m.spawn_by_name(other).is_some(),
         Duration::from_secs(10),
@@ -300,7 +300,7 @@ async fn see(bot: &Bot, other: &str) -> Result<u32, String> {
         .ok_or_else(|| "no spawn".to_string())
 }
 
-async fn nap() {
+pub async fn nap() {
     tokio::time::sleep(Duration::from_millis(700)).await;
 }
 
@@ -369,7 +369,7 @@ fn show(t: &[diff::Entry]) -> String {
 }
 
 /// The ops that differ between two windows, one line each (empty: they agree).
-fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<String> {
+pub fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<String> {
     // a formatted message's arguments end with a NUL; the C++ packet sometimes carries four bytes of heap garbage
     // after it (seen in the invite accepted line once in a few runs): what follows the last run of printable bytes is cut
     let trim = |t: &[diff::Entry]| -> Vec<diff::Entry> {
@@ -411,7 +411,7 @@ fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<St
 }
 
 /// The masks of this module: the harness's, plus what a window of the economy scenarios holds that is no behaviour.
-fn masks() -> Vec<diff::Mask> {
+pub fn masks() -> Vec<diff::Mask> {
     let mut v = super::masks();
     for op in [
         "OP_BazaarSearch",
@@ -511,7 +511,7 @@ fn blank_digit_runs(b: &mut [u8]) {
     }
 }
 
-type Steps<'a> = &'a [(&'static str, Option<String>)];
+pub type Steps<'a> = &'a [(&'static str, Option<String>)];
 
 /// Windows whose differences are understood and left open: (kind, window, why). Anything else fails the test.
 const KNOWN: &[(&str, &str, &str)] = &[
@@ -545,6 +545,19 @@ pub fn asserts(
     rows: &[String],
     steps: (Steps, Steps),
 ) {
+    asserts_known(kind, cpp_err, rust_err, rows, steps, KNOWN, &masks());
+}
+
+/// `asserts` with the module's own list of windows known to differ and its own masks (`diff_trade`).
+pub fn asserts_known(
+    kind: &str,
+    cpp_err: &Option<String>,
+    rust_err: &Option<String>,
+    rows: &[String],
+    steps: (Steps, Steps),
+    known: &[(&str, &str, &str)],
+    masks: &[diff::Mask],
+) {
     for (side, s) in [("C++", steps.0), ("Rust", steps.1)] {
         let failed: Vec<_> = s.iter().filter(|(_, e)| e.is_some()).collect();
         if !failed.is_empty() {
@@ -568,14 +581,13 @@ pub fn asserts(
             rust.len()
         );
     }
-    let masks = masks();
     let mut failed = vec![];
     let (mut same, mut diffs) = (0, 0);
     for (a, b) in cpp.iter().zip(&rust) {
         let mut d = vec![];
         for (n, (ta, tb)) in a.bots.iter().zip(&b.bots).enumerate() {
             d.extend(
-                compare(ta, tb, &masks)
+                compare(ta, tb, masks)
                     .into_iter()
                     .map(|x| format!("bot {n}: {x}")),
             );
@@ -631,7 +643,7 @@ pub fn asserts(
             same += 1;
         } else {
             diffs += 1;
-            if !KNOWN.iter().any(|(k, n, _)| *k == kind && *n == a.name) {
+            if !known.iter().any(|(k, n, _)| *k == kind && *n == a.name) {
                 failed.push(format!("{}: {}", a.name, d.join(" | ")));
             }
         }

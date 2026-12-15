@@ -40,7 +40,9 @@ mod diff_quest;
 mod diff_social;
 mod diff_spells;
 mod diff_stats;
+mod diff_trade;
 mod diff_world;
+mod diff_zoning;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -721,6 +723,7 @@ async fn run_bot(
         if kind != "basic" {
             diff_death::set_db(&db);
             diff_economy::set_db(&db);
+            diff_zoning::set_db(&db);
             diff_casting::set_db(&db);
             diff_quest::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
@@ -1571,6 +1574,71 @@ fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
     agree_class("aabuy", 12);
 }
 
+/// Zoning, binding, teleport spells, death and respawn, camping and instances (`diff_zoning`, DIFF_ZONING.md):
+/// `EQBOT_ZONING=1` to run them (a few minutes each on both stacks).
+fn agree_zoning(kind: &'static str) {
+    if std::env::var("EQBOT_ZONING").is_err() {
+        eprintln!("EQBOT_ZONING not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_zoning_through_a_zone_line_and_back() {
+    agree_zoning("zline");
+}
+
+#[test]
+fn diff_zoning_a_zone_the_character_is_too_low_for() {
+    agree_zoning("zrestrict");
+}
+
+#[test]
+fn diff_zoning_bind_affinity() {
+    agree_zoning("zbind");
+}
+
+#[test]
+fn diff_zoning_gate_succor_evacuate_translocate_teleport() {
+    agree_zoning("zspell");
+}
+
+#[test]
+fn diff_zoning_death_and_respawn_at_the_bind_point() {
+    agree_zoning("zdeath");
+}
+
+#[test]
+fn diff_zoning_the_hover_timer_runs_out() {
+    agree_zoning("zhover");
+}
+
+#[test]
+fn diff_zoning_death_without_a_hover_window() {
+    agree_zoning("zdeath0");
+}
+
+#[test]
+fn diff_zoning_camp_and_log_in_at_the_saved_spot() {
+    agree_zoning("zcamp");
+}
+
+#[test]
+fn diff_zoning_resurrection_from_another_zone() {
+    agree_zoning("zrez");
+}
+
+#[test]
+fn diff_zoning_expedition_instance() {
+    agree_zoning("zinst");
+}
+
+#[test]
+fn diff_zoning_summon_corpse_and_drag_across_a_zone_line() {
+    agree_zoning("zcorpse");
+}
+
 /// Player economy and instances (`diff_economy`, DIFF_ECONOMY.md): `EQBOT_ECONOMY=1` to run them (a few minutes each on
 /// both stacks).
 fn agree_economy(kind: &'static str) {
@@ -1609,6 +1677,40 @@ fn diff_economy_expedition_and_instance() {
 #[test]
 fn diff_economy_who() {
     agree_economy("ewho");
+}
+
+/// Merchants and tradeskills (`diff_trade`, DIFF_TRADE.md): `EQBOT_TRADE=1` to run them.
+fn agree_trade(kind: &'static str) {
+    if std::env::var("EQBOT_TRADE").is_err() {
+        eprintln!("EQBOT_TRADE not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_trade_merchant_window() {
+    agree_trade("tmerch");
+}
+
+#[test]
+fn diff_trade_alternate_currency_merchant() {
+    agree_trade("tmerchx");
+}
+
+#[test]
+fn diff_trade_merchant_classic_prices() {
+    agree_trade("tmerchc");
+}
+
+#[test]
+fn diff_trade_merchant_price_rules() {
+    agree_trade("tmerchm");
+}
+
+#[test]
+fn diff_trade_recipes_and_world_container() {
+    agree_trade("trecipe");
 }
 
 /// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
@@ -1884,7 +1986,10 @@ fn agree_class(kind: &'static str, class: u32) {
 
 /// A scenario that ends in a second zone, the destination of a zone line the run inserts
 fn two_zones(kind: &str) -> bool {
-    kind == "zoning" || diff_cast::zones_twice(kind) || diff_pets::zones_twice(kind)
+    kind == "zoning"
+        || diff_cast::zones_twice(kind)
+        || diff_zoning::owns(kind)
+        || diff_pets::zones_twice(kind)
 }
 
 /// Everything a Rust stack (login binary, world, zone threads) needs to stay alive while a bot plays.
@@ -2075,8 +2180,15 @@ async fn start_rust(
     if diff_economy::owns(kind) {
         tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
+    if diff_trade::owns(kind) {
+        tables.extend(diff_trade::TABLES.iter().map(|t| t.to_string()));
+    }
+    if diff_zoning::owns(kind) {
+        tables.extend(diff_zoning::TABLES.iter().map(|t| t.to_string()));
+    }
     if kind == "aacast"
         || diff_death::owns(kind)
+        || diff_zoning::owns(kind)
         || diff_quest::owns(kind)
         || diff_casting::owns(kind)
         || diff_pets::owns(kind)
@@ -2214,6 +2326,7 @@ async fn start_rust(
                     "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
+                    || diff_zoning::owns(kind)
                     || diff_cast::is(kind)
                     || diff_quest::owns(kind)
                     || diff_pets::owns(kind)
@@ -2530,6 +2643,16 @@ async fn run(
             .await
             .unwrap();
     }
+    if diff_trade::owns(kind) {
+        diff_trade::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_zoning::owns(kind) {
+        diff_zoning::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if diff_casting::owns(kind) {
         diff_casting::prepare(&mut conn, &short, &spec, kind)
             .await
@@ -2614,7 +2737,8 @@ async fn run(
     let patches = Path::new(&src).join("utils/patches");
     write_quests(kind, &tmp, &short);
     // EQBOT_RUST_ONLY: the Rust stack alone, to develop a scenario without the C++ build (diff_quest)
-    let rust_only = diff_quest::owns(kind) && std::env::var("EQBOT_RUST_ONLY").is_ok();
+    let rust_only = (diff_quest::owns(kind) || diff_zoning::owns(kind))
+        && std::env::var("EQBOT_RUST_ONLY").is_ok();
     let cpp = (!rust_only).then(|| {
         start_cpp(
             Path::new(&bin),
@@ -2887,8 +3011,22 @@ async fn run(
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
+    if diff_zoning::owns(kind) {
+        diff_zoning::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
     if diff_economy::owns(kind) {
         diff_economy::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
+    if diff_trade::owns(kind) {
+        diff_trade::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         if std::env::var("EQBOT_KEEP").is_err() {
             let _ = std::fs::remove_dir_all(&tmp);
         }
@@ -3257,6 +3395,8 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
+        k if diff_trade::owns(k) => diff_trade::seed_sql(k, p, name),
+        k if diff_zoning::owns(k) => diff_zoning::seed_sql(k, p, name),
         k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
         k if diff_pets::owns(k) => diff_pets::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
@@ -3304,6 +3444,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_death::write_quests(kind, dir, short);
     diff_economy::write_quests(kind, dir, short);
+    diff_zoning::write_quests(kind, dir, short);
     diff_quest::write_quests(kind, dir, short);
     if kind != "quest" {
         diff_social::write_quests(kind, dir, short);
@@ -3484,9 +3625,21 @@ async fn scenario_steps(
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
         )),
+        k if diff_zoning::owns(k) => steps.push((
+            diff_zoning::name(k),
+            diff_zoning::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
         k if diff_economy::owns(k) => steps.push((
             diff_economy::name(k),
             diff_economy::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
+        k if diff_trade::owns(k) => steps.push((
+            diff_trade::name(k),
+            diff_trade::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
         )),

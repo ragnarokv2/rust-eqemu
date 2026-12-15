@@ -1088,11 +1088,17 @@ fn start_cpp(
         if let Some(p) = env {
             cmd.env("EQEMU_WORLD_UDP_PORT", p.to_string());
         }
-        // the C++ side of the seeded draws (eqbot-rng-seed.patch)
-        cmd.env(
-            "EQBOT_RNG_SEED",
-            SEED.load(std::sync::atomic::Ordering::SeqCst).to_string(),
-        );
+        // the C++ side of the seeded draws (eqbot-rng-seed.patch): only for a scenario that compares the two stacks packet
+        // by packet. The statistical ones (diff_world, combatstats, ...) sample many zone boots and fights: a seed would
+        // give every boot of a C++ zone the same draws (`zone->random` is made again with each Zone)
+        if SEEDED.load(std::sync::atomic::Ordering::SeqCst) {
+            cmd.env(
+                "EQBOT_RNG_SEED",
+                SEED.load(std::sync::atomic::Ordering::SeqCst).to_string(),
+            );
+        } else {
+            cmd.env_remove("EQBOT_RNG_SEED");
+        }
         Guard(cmd.spawn().unwrap_or_else(|e| panic!("start {exe}: {e}")))
     };
     let mut procs = vec![spawn("loginserver", &[], None)];
@@ -1676,6 +1682,11 @@ fn cpp_and_rust_agree_on_melee_flying_kick() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_melee_rounds() {
+    agree_melee("m_rounds");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_melee_frenzy() {
     agree_melee("m_frenzy");
 }
@@ -1747,6 +1758,9 @@ const RNG_SEED: u32 = 20261215;
 /// The seed of the run in progress (the C++ processes get it in their environment).
 static SEED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(RNG_SEED);
 
+/// Set while `agree_class` runs a scenario: the seeded runs. Anything else (the statistics scenarios) draws at random.
+static SEEDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A scenario is tried with up to this many seeds (`EQBOT_RNG_ONCE=1` or `EQBOT_AA_ONCE=1`: with the first only; the
 /// activated-AA scenarios, which take minutes, get two). The two stacks quantize
 /// time into 32 ms frames with their own phase, so two events less than a frame apart (a swing and an NPC's
@@ -1773,8 +1787,12 @@ fn agree_class(kind: &'static str, class: u32) {
     for t in 0..tries {
         let seed = base.wrapping_add(t);
         SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
+        SEEDED.store(true, std::sync::atomic::Ordering::SeqCst);
         rust_zone::random::set_seed(Some(seed));
-        match std::panic::catch_unwind(|| agree_class_seeded(kind, class)) {
+        let res = std::panic::catch_unwind(|| agree_class_seeded(kind, class));
+        SEEDED.store(false, std::sync::atomic::Ordering::SeqCst);
+        rust_zone::random::set_seed(None);
+        match res {
             Ok(()) => {
                 if !failed.is_empty() {
                     eprintln!(
@@ -2172,7 +2190,7 @@ async fn start_rust(
             "spells_new"
                 if matches!(
                     kind,
-                    "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
+                    "basic" | "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
                     || diff_cast::is(kind)
@@ -2443,6 +2461,21 @@ async fn run(
             .await
             .unwrap();
     }
+    if kind == "m_rounds" {
+        // an engaged NPC re-arms its autocast timer with `RandomTimer(min, max)` every 0.5 to 1 s (a draw whether it has
+        // spells or not) and two events a frame apart can come in the other order on the other stack, which moves every
+        // draw after them: over 40 swings that is certain to happen. With min == max `RandomTimer` makes no draw at all
+        // (mob.cpp:4979), which leaves the swings alone in the stream
+        for rule in ["AI_EngagedNoSpell", "AI_PursueNoSpell", "AI_IdleNoSpell"] {
+            for end in ["MinRecast", "MaxRecast"] {
+                conn.query_drop(format!(
+                    "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Spells:{rule}{end}', '1000')"
+                ))
+                .await
+                .unwrap();
+            }
+        }
+    }
     if kind == "skillup" {
         // Sense Heading trains on every use with these rules; the skill-up roll itself (`Client::CheckIncreaseSkill`,
         // `zone->random`) is seeded on both stacks: ten times the stock chance so that a run of 30 uses has several
@@ -2605,6 +2638,7 @@ async fn run(
     // EQBOT_RNG_TRACE=<file>: the Rust zone's draws go there; the C++ zone's `RNG` lines follow in <file>.cpp
     if let Ok(t) = std::env::var("EQBOT_RNG_TRACE") {
         let _ = std::fs::copy(tmp.join("zone.log"), format!("{t}.cpp"));
+        let _ = std::fs::copy(tmp.join("zone2.log"), format!("{t}.cpp2"));
     }
     let cpp_segs = std::mem::take(
         &mut *AA_SEGS

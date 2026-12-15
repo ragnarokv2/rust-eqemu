@@ -27,6 +27,9 @@ cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either var
   databases), a copy of the source schema and content, with the character, account, inventory, guild... tables
   empty and `items` reduced to the starting items. C++ uses the plain tables, Rust uses `zz_rustzone_eqbot<pid>_*`
   copies inside the same database. Dropped at the end, even when the test fails.
+- **Seeded random numbers**: a second test-only patch (`diff/eqbot-rng-seed.patch`) and an mt19937 port in the Rust zone make
+  both stacks draw the same numbers; see [DIFF_RNG.md](DIFF_RNG.md). The rolls below that were masked or set up away
+  (melee dice, resists, fizzles, skill-ups, spawn picks, loot) are compared now.
 - **Test-only C++ patch**: C++ world hard-codes its client UDP port 9000 (`world/main.cpp`). `diff/eqbot-world-udp-port.patch`
   reads `EQEMU_WORLD_UDP_PORT`; unset, the port is 9000 as before. It
   was applied for the build and reverted in the source checkout; the C++ zone also needs a stub `CheckHandin`
@@ -201,8 +204,8 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 ## Melee, spell and pet scenarios (2026-12-14)
 
 Run by the same job (`differential, C++ vs Rust`): `tests/diff_melee/` (kinds `m_*`, one test each) and `tests/diff_cast/`
-(kinds `c_*`). What is random is taken out of the setup instead of seeded (the C++ `Random` cannot be seeded without
-a second patch, and the calls on the two stacks would not line up anyway):
+(kinds `c_*`). Their random rolls were first taken out of the setup; they are seeded now (DIFF_RNG.md), and the notes
+below that name a mask for a roll are history:
 
 - **Melee** (`diff_melee`): the NPC cannot avoid (special ability 51 with every avoidance chance at -100: `Mob::AvoidDamage`
   then rolls against 0) and cannot hit back (39). The character is level 12 with every skill at 250 (no skill-up roll) except
@@ -284,7 +287,5 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 ## Next
 
-Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small
-test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
-chance, damage and spawn picks become comparable), then drop the RNG masks. Add zoning through a zone line and
-bind/death/respawn scenarios.
+Seeded draws are in ([DIFF_RNG.md](DIFF_RNG.md)): NPC casting AI parity (the first difference of `basic`), NPC melee against the
+player, and the seeded statistics scenarios. Add zoning through a zone line and bind/death/respawn scenarios.

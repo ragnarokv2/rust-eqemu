@@ -7475,7 +7475,7 @@ zone/mob_ai.cpp NPC::AI_IdleCastCheck	present	crates/zone/src/npc_spells.rs	-
 zone/mob_ai.cpp NPC::AI_Init	present	crates/zone/src/npc.rs	-	
 zone/mob_ai.cpp NPC::AI_PursueCastCheck	present	crates/zone/src/merc_process.rs	-	
 zone/mob_ai.cpp NPC::AI_SetupNextWaypoint	present	crates/zone/src/movement.rs	-	
-zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/merc_ai.rs	-	
+zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp NPC::AI_Stop	excluded	only the NPC destructor calls it; Drop does the same	-	evidence.tsv
 zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob_ai.cpp NPC::AddSpellToNPCList	present	crates/zone/src/quest_mob_ops.rs	-	

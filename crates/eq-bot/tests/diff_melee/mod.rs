@@ -60,6 +60,7 @@ const KINDS: &[&str] = &[
     "m_no_combat",
     "m_disarm",
     "m_intimidation",
+    "m_rounds",
 ];
 
 /// The opcodes whose count and bytes (after `masks`) must agree.
@@ -205,6 +206,12 @@ fn def(kind: &str) -> Def {
     match kind {
         // Mob::Attack, attack.cpp:1564: a swing with each weapon type (its skill) and with the fists
         "m_1h_slash" => one(WARRIOR, 0, D1),
+        // 40 swings of the same: the hit roll, the damage, the critical hits and the dodges, parries, blocks and ripostes of
+        // the NPC, all from the seeded generator
+        "m_rounds" => Def {
+            act: Act::Swings(40),
+            ..one(WARRIOR, 0, D1)
+        },
         "m_2h_slash" => one(WARRIOR, 1, D2),
         "m_1h_blunt" => one(WARRIOR, 3, D1),
         "m_2h_blunt" => one(WARRIOR, 4, D2),
@@ -576,7 +583,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
                             .count()
                             >= k
                     },
-                    Duration::from_secs(40),
+                    Duration::from_secs(40 + 3 * k as u64),
                 )
                 .await;
             bot.auto_attack(false);

@@ -2833,12 +2833,7 @@ mod tests {
         s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
         let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         let id = s.entity.add_client(c);
-        let npc = s.add_npc(Npc::new(
-            Arc::new(NpcType::default()),
-            0,
-            [0.0; 4],
-            None,
-        ));
+        let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
         let n = s.entity.npcs.get_mut(&npc).unwrap();
         n.current_hp = 1;
         n.combat.hate.add(id, 1, 1);

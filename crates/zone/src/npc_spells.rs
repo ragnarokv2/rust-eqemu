@@ -2140,7 +2140,11 @@ mod tests {
         process_at(&mut s, 10_100).await;
         assert!(log.lock().unwrap().is_empty(), "300 ms have not passed");
         process_at(&mut s, 10_400).await;
-        assert_eq!(*log.lock().unwrap(), [(500, 1000)], "engaged, in reach: the engaged range");
+        assert_eq!(
+            *log.lock().unwrap(),
+            [(500, 1000)],
+            "engaged, in reach: the engaged range"
+        );
         // the hate list empties: the idle check re-arms it with the idle range
         s.entity.npcs.get_mut(&nid).unwrap().combat.hate.clear();
         s.entity.npcs.get_mut(&nid).unwrap().combat.target = None;
@@ -2168,7 +2172,10 @@ mod tests {
         s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 1000;
         assert!(!s.npc_ai_cast(nid, client, 100, NUKE, false));
         assert!(
-            log.lock().unwrap().iter().all(|&(lo, hi)| (lo, hi) != (0, 4)),
+            log.lock()
+                .unwrap()
+                .iter()
+                .all(|&(lo, hi)| (lo, hi) != (0, 4)),
             "no (0, 4) draw: {:?}",
             log.lock().unwrap()
         );

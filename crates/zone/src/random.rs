@@ -295,11 +295,11 @@ mod tests {
             ],
         );
         let mut r = StdRandom::seeded(777);
-        assert_eq!(r.real(0.0, 1.0), 0.64644975567997054);
+        assert_eq!(r.real(0.0, 1.0), 0.6464497556799705);
         assert_eq!(r.real(0.0, 1.0), 0.20072624979129913);
         let mut r = StdRandom::seeded(1);
         assert_eq!(r.int(0, 99), 41);
-        assert_eq!(r.real(0.0, 1.0), 0.72032448952020722);
+        assert_eq!(r.real(0.0, 1.0), 0.7203244895202072);
         assert_eq!(r.int(1, 20), 19);
         // 200000 rounds of mixed calls (a range that rejects, a degenerate one that still draws): one hash
         let mut r = StdRandom::seeded(4242);

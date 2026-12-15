@@ -40,16 +40,19 @@ adding a line to `cmds.rs` (`SWEEP`, `GATE`) or `chat.rs` (`PLAYER`).
 
 | test | who | what it types | steps | SAME / DIFF |
 |---|---|---|---|---|
-| `diff_gm_commands_of_a_gm` | status 250 | information and settings of the GM itself: `#help`, `#list`, `#find` (every kind and the old `#finditem`-style names), `#show` (self, an NPC, another player), `#set` (level, hp, mana, endurance, haste, gender, race, texture, last name, anon, exp, aa points, flymode, animation, pvp, language, bind point, time, weather, date, skills, gm, god mode, frozen) and their old names (`#level`, `#heal`, `#gm`, `#invul`, `#hideme`, `#setskill`) | RESULT_GMC |
-| `diff_gm_commands_of_a_gm_on_players_and_items` | status 250 | what acts on the other player and on items: `#summon`, levels, hp, exp, skills, `#giveitem`, `#givemoney`, `#peekinv`, `#summonitem`, `#castspell`, memorise and scribe | RESULT_GMO |
-| `diff_gm_commands_of_a_gm_on_an_npc` | status 250 | what acts on an NPC target: `#damage`, `#stun`, `#npcsay`, `#ai`, `#scale`, `#size`, `#feature`, `#appearance`, `#doanim`, `#dye`, `#fixmob`, `#npcedit`, `#modifynpcstat`, `#depop`, `#kill` | RESULT_GMN |
-| `diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts` | status 250 | spawns (`#spawn`, `#npctypespawn`, `#dbspawn2`, `#npcspawn`, `#spawnfix`, `#editmassrespawn`, `#corpse`), the zone (`#zone`, `#goto`, `#peqzone`, `#reload`, bad arguments only), `#ban`, `#suspend`, `#kick`, `#revoke`, `#movechar` on names nobody has, `#killallnpcs`, `#repop`, `#depopzone` | RESULT_GMZ |
-| `diff_gm_commands_of_a_player` | status 0 | `#help` (four forms), an unknown command and every registered command with no arguments: a command above the status is refused alike, one at or below answers with its usage | RESULT_GMP |
-| `diff_gm_commands_of_a_guide` | status 50 | the same list | RESULT_GMG |
-| `diff_gm_commands_of_a_gm_admin` | status 100 | the same list (the boundary of the gates at 100 and 150) | RESULT_GMA |
-| `diff_gm_player_chat_and_targeting` | status 0, two players | `/say /shout /ooc /auction /group /guild /tell` (to a player and to nobody) and an unknown channel, `/emote`, `/random` (default, equal, reversed and huge bounds), `/target` (an NPC, nobody, self, the other player), `/consider` on NPCs of ten con colours and ten faction standings, on the other player, on self and on a spawn that is not there, `/assist`, `/surname` (accepted, refused by the cooldown, name filter and length), `/afk /anon /role /lfg /sit /stand`, `/inspect` of a player, an NPC and nobody, and a few commands typed by a player | RESULT_GMT |
+| `diff_gm_commands_of_a_gm` | status 250 | information and settings of the GM itself: `#help`, `#list`, `#find` (every kind and the old `#finditem`-style names), `#show` (self, an NPC, another player), `#set` (level, hp, mana, endurance, haste, gender, race, texture, last name, anon, exp, aa points, flymode, animation, pvp, language, bind point, time, weather, date, skills, gm, god mode, frozen) and their old names (`#level`, `#heal`, `#gm`, `#invul`, `#hideme`, `#setskill`) | 123 / 50 (45 saylinks, 5 known) |
+| `diff_gm_commands_of_a_gm_on_players_and_items` | status 250 | what acts on the other player and on items: `#summon`, levels, hp, exp, skills, `#giveitem`, `#givemoney`, `#peekinv`, `#summonitem`, `#castspell`, memorise and scribe | 41 steps: 30 / 11 (8 saylinks, 3 known) |
+| `diff_gm_commands_of_a_gm_on_an_npc` | status 250 | what acts on an NPC target: `#damage`, `#stun`, `#npcsay`, `#ai`, `#scale`, `#size`, `#feature`, `#appearance`, `#doanim`, `#dye`, `#fixmob`, `#npcedit`, `#modifynpcstat`, `#depop`, `#kill` | 35 steps: 33 / 2 (1 saylink, 1 known) |
+| `diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts` | status 250 | spawns (`#spawn`, `#npctypespawn`, `#dbspawn2`, `#npcspawn`, `#spawnfix`, `#editmassrespawn`, `#corpse`), the zone (`#zone`, `#goto`, `#peqzone`, `#reload`, bad arguments only), `#ban`, `#suspend`, `#kick`, `#revoke`, `#movechar` on names nobody has, `#killallnpcs`, `#repop`, `#depopzone` | 90 steps: 80 / 10 (6 saylinks, 4 known) |
+| `diff_gm_commands_of_a_player` | status 0 | `#help` (four forms), an unknown command and every registered command with no arguments: a command above the status is refused alike, one at or below answers with its usage | 145 / 0 |
+| `diff_gm_commands_of_a_guide` | status 50 | the same list | 145 / 5 (all five `#help`: saylinks) |
+| `diff_gm_commands_of_a_gm_admin` | status 100 | the same list (the boundary of the gates at 100 and 150) | 145 / 8 (7 saylinks, `#npceditmass` known) |
+| `diff_gm_player_chat_and_targeting` | status 0, two players | `/say /shout /ooc /auction /group /guild /tell` (to a player and to nobody) and an unknown channel, `/emote`, `/random` (default, equal, reversed and huge bounds), `/target` (an NPC, nobody, self, the other player), `/consider` on NPCs of ten con colours and ten faction standings, on the other player, on self and on a spawn that is not there, `/assist`, `/surname` (accepted, refused by the cooldown, name filter and length), `/afk /anon /role /lfg /sit /stand`, `/inspect` of a player, an NPC and nobody, and a few commands typed by a player | 91 / 0 |
 
-(The counts of the last full runs are in "Results".)
+The counts are of the last full run (the Linux x86-64 sandbox, upstream 1d9cb5c, PEQ database); a "saylink" step is one whose C++
+answer carries a saylink or an item link (listed, not failed), a "known" step is in the `KNOWN` list of `cmds.rs` with its reason.
+`gmc` is 173 steps (the first number is SAME, the second DIFF). The database of every scenario is compared at the end; the
+differences that stay open are `DB_KNOWN` in `cmds.rs` (below).
 
 ## Masks (allowed differences, each with its reason in the source)
 
@@ -110,6 +113,12 @@ Each row has a unit test next to its code (`cargo test -p rust-zone --lib`, `-p 
   "Invalid Spell ID.".
 
 ## Open
+
+- **Database after the scenario** (`DB_KNOWN`): `gma` (status 100) and `gmg` (status 50) end with a player the C++ has saved and
+  the Rust zone has not (`character_currency` rows, `air_remaining`, `tribute_time_remaining`; the `gm` flag the C++ saved set):
+  the GM camps with the flag on (`Client::OnDisconnect` at once). The cause is not found; it may be the harness (the Rust writer
+  and the end of the scenario) and it may be a real loss of the GM's last changes. `gmz`: the experience of `#killallnpcs` differs
+  by a little (the order in which the C++ kills the NPCs is that of an `unordered_map`).
 
 - **Saylinks and item links in GM replies.** The C++ writes a command's results with saylinks (`#list`, `#find`, `#show`, `#set ...`
   "is now located under", `#summonitem`, `#giveitem`, ...); the Rust zone writes plain text (`gmcmd.rs`, "Not ported: saylinks in

@@ -101,7 +101,7 @@ impl Server {
         self.gm_msg(
             id,
             &format!(
-                "GM Haste Bonus set to {}%%{} for {d}.",
+                "GM Haste Bonus set to {}%{} for {d}.",
                 crate::gmcmd::commify(i64::from(haste)),
                 if save { " and saved" } else { "" }
             ),
@@ -118,7 +118,7 @@ mod tests {
         let (mut s, a, _b) = gm();
         assert_eq!(
             run(&mut s, a, "#set haste 100").await,
-            ["GM Haste Bonus set to 100%% for yourself."]
+            ["GM Haste Bonus set to 100% for yourself."]
         );
         assert_eq!(s.entity.clients[&a].extra_haste, 100);
         assert_eq!(

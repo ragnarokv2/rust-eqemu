@@ -1213,14 +1213,13 @@ impl Server {
     /// the language from it, the speaker too), unless they hide group chat; the other zones get it by world.
     pub async fn send_group_chat(&mut self, id: u16, language: u8, lang_skill: u8, message: &[u8]) {
         let sender_name = self.name_of(id);
-        self.group_chat_from(id, sender_name, language, lang_skill, message)
+        self.group_chat_from(sender_name, language, lang_skill, message)
             .await;
     }
 
     /// [`Self::send_group_chat`] for a speaker that is no client (a merc's `MercGroupSay`): the name is the speaker's.
     pub(crate) async fn group_chat_from(
         &mut self,
-        id: u16,
         sender_name: String,
         language: u8,
         lang_skill: u8,
@@ -1231,9 +1230,7 @@ impl Server {
             .get_group_by_client_name(&sender_name)
             .map(|g| g.id)
         else {
-            if let Some(c) = self.cl(id) {
-                c.message(chat::DEFAULT_TEXT, "You are not in a group.");
-            }
+            // `ChatChannel_Group` (client.cpp:1359) does nothing for a client who has no group
             return;
         };
         let Some(group) = self.groups.get_group(gid).cloned() else {
@@ -1862,6 +1859,16 @@ mod invite_tests {
         d.extend_from_slice(b"hail\0");
         s.handle_remote_ooz_group_message(&d).await;
         assert_eq!(heard(&mut s, pupil).0, [(0, 100)]);
+    }
+
+    /// `/group` with no group says nothing: `ChatChannel_Group` (client.cpp:1359) only calls `GroupMessage` for a client
+    /// that has a group (the Rust zone told the speaker "You are not in a group.").
+    #[tokio::test(flavor = "current_thread")]
+    async fn group_chat_of_a_client_with_no_group_is_silent() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        let id = add(&mut s, b"Loner");
+        s.send_group_chat(id, 0, 100, b"anybody?").await;
+        assert!(s.cl(id).unwrap().outbox.is_empty());
     }
 
     fn add(s: &mut Server, name: &[u8]) -> u16 {

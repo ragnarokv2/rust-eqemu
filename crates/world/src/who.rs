@@ -486,43 +486,51 @@ impl World {
 
     /// ServerOP_ClientVersionSummary -> SendClientVersionSummary
     pub fn send_client_version_summary(&self, name: &[u8]) {
-        let mut counts = [0u32; 7];
-        let mut ips: Vec<u32> = vec![];
-        for c in self.cles.iter().filter(|c| c.zone != 0) {
-            if (1..=6).contains(&c.client_version) {
-                counts[c.client_version as usize] += 1;
-            }
-            if !ips.contains(&c.ip) {
-                ips.push(c.ip);
-            }
-        }
-        for (i, label) in [
-            (1, "Titanium"),
-            (2, "SOF"),
-            (3, "SOD"),
-            (4, "UF"),
-            (5, "ROF"),
-            (6, "ROF2"),
-        ] {
-            if counts[i] != 0 {
-                self.send_emote(
-                    name,
-                    0,
-                    status::PLAYER,
-                    chat::WHITE,
-                    &format!("Client Counts | {label}: {}", counts[i]),
-                );
-            }
-        }
-        let total: u32 = counts[1..].iter().sum();
-        self.send_emote(
-            name,
-            0,
-            status::PLAYER,
-            chat::WHITE,
-            &format!("Client Counts | Total: {total} Unique IPs: {}", ips.len()),
+        let lines = client_version_summary(
+            self.cles
+                .iter()
+                .filter(|c| c.zone != 0)
+                .map(|c| (c.client_version, c.ip)),
         );
+        for l in &lines {
+            self.send_emote(name, 0, status::PLAYER, chat::WHITE, l);
+        }
     }
+}
+
+/// The lines of `ClientList::SendClientVersionSummary` for the clients in a zone, as (`EQ::versions::ClientVersion`, ip):
+/// a line per version that has clients, then the total and the number of different IPs. The enum is
+/// Unknown 0, Client62 1, Titanium 2, SoF 3, SoD 4, UF 5, RoF 6, RoF2 7.
+pub fn client_version_summary(clients: impl Iterator<Item = (u8, u32)>) -> Vec<String> {
+    let mut counts = [0u32; 8];
+    let mut ips: Vec<u32> = vec![];
+    for (version, ip) in clients {
+        if (2..=7).contains(&version) {
+            counts[version as usize] += 1;
+        }
+        if !ips.contains(&ip) {
+            ips.push(ip);
+        }
+    }
+    let mut out = vec![];
+    for (i, label) in [
+        (2, "Titanium"),
+        (3, "SOF"),
+        (4, "SOD"),
+        (5, "UF"),
+        (6, "ROF"),
+        (7, "ROF2"),
+    ] {
+        if counts[i] != 0 {
+            out.push(format!("Client Counts | {label}: {}", counts[i]));
+        }
+    }
+    let total: u32 = counts[2..].iter().sum();
+    out.push(format!(
+        "Client Counts | Total: {total} Unique IPs: {}",
+        ips.len()
+    ));
+    out
 }
 
 #[cfg(test)]
@@ -544,5 +552,24 @@ mod tests {
             47
         );
         assert_eq!(size::<WhoAllReturnStruct>(), 64);
+    }
+
+    /// `EQ::versions::ClientVersion` has Client62 at 1, so Titanium is 2 and RoF2 is 7 (the Rust list stopped at 6 and
+    /// counted no RoF2 client: "Total: 0")
+    #[test]
+    fn the_client_version_summary_counts_rof2_and_titanium_by_the_upstream_enum() {
+        let lines = client_version_summary([(7, 5), (7, 5), (2, 9), (1, 9), (0, 3)].into_iter());
+        assert_eq!(
+            lines,
+            [
+                "Client Counts | Titanium: 1",
+                "Client Counts | ROF2: 2",
+                "Client Counts | Total: 3 Unique IPs: 3"
+            ]
+        );
+        assert_eq!(
+            client_version_summary([].into_iter()),
+            ["Client Counts | Total: 0 Unique IPs: 0"]
+        );
     }
 }

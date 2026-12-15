@@ -51,6 +51,11 @@ pub struct Scenario {
     /// steps with a divergence that is known and not fixed yet (DIFF_SOCIAL.md, "Open"): printed as OPEN and not
     /// counted; a step that is listed here and agrees fails the test (take it off the list)
     pub open: &'static [&'static str],
+    /// how long a step waits for the servers to answer before the captures are cut (ms)
+    pub settle_ms: u64,
+    /// content tables the scenario's commands write on the C++ run (a spawn, an NPC edit): saved before it and put back
+    /// before the Rust copies are made, so the Rust stack starts from the same rows
+    pub restore: &'static [&'static str],
 }
 
 /// An NPC of the scenario: a harmless stationary level 1 clone of a zone NPC (no aggro, no faction, no spells, no
@@ -171,12 +176,14 @@ impl Scenario {
             keep_npcs: false,
             npcs: vec![],
             open: &[],
+            settle_ms: 1800,
+            restore: &[],
         }
     }
 }
 
 /// Packets that carry timing, regeneration or world state and not what the scenario is about.
-const NOISE: &[&str] = &[
+pub const NOISE: &[&str] = &[
     "OP_ClientUpdate",
     "OP_HPUpdate",
     "OP_ManaUpdate",
@@ -216,13 +223,14 @@ pub struct Ctx {
     labels: Vec<String>,
     notes: Vec<(String, String)>,
     pub db: (mysql_async::Pool, String),
+    settle_ms: u64,
 }
 
 impl Ctx {
     /// Wait for the servers to answer what the script just did, then cut the captures here: what the bots received
     /// before this point belongs to `label`.
     pub async fn step(&mut self, label: &str) {
-        tokio::time::sleep(Duration::from_millis(1800)).await;
+        tokio::time::sleep(Duration::from_millis(self.settle_ms)).await;
         self.cuts
             .push(self.caps.iter().map(|c| c.lock().unwrap().len()).collect());
         self.labels.push(label.to_string());
@@ -417,6 +425,14 @@ async fn play_inner(
     std::fs::create_dir_all(&tmp).unwrap();
     let patches = Path::new(src).join("utils/patches");
     write_quests(&format!("s{}", sc.tag), &tmp, &short);
+    for t in sc.restore {
+        conn.query_drop(format!("DROP TABLE IF EXISTS zzbak_{t}"))
+            .await
+            .unwrap();
+        conn.query_drop(format!("CREATE TABLE zzbak_{t} AS SELECT * FROM {t}"))
+            .await
+            .unwrap();
+    }
     let cpp_run = if only == "rust" {
         StackRun::default()
     } else {
@@ -434,6 +450,12 @@ async fn play_inner(
     };
     if std::env::var("EQBOT_SOCIAL_KEEP").is_err() {
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+    for t in sc.restore {
+        conn.query_drop(format!("DELETE FROM {t}")).await.unwrap();
+        conn.query_drop(format!("INSERT INTO {t} SELECT * FROM zzbak_{t}"))
+            .await
+            .unwrap();
     }
 
     // ---- Rust
@@ -479,6 +501,7 @@ async fn stack_run(
         labels: vec![],
         notes: vec![],
         db: db.clone(),
+        settle_ms: sc.settle_ms,
     };
     let ready: Result<(), String> = async {
         for (i, spec) in specs.iter().enumerate() {
@@ -594,7 +617,7 @@ async fn stack_run(
 }
 
 /// Masks of this module: what may differ in these scenarios besides the ones of `masks()`.
-fn social_masks() -> Vec<Mask> {
+pub fn social_masks() -> Vec<Mask> {
     let mut m = masks();
     m.push(Mask {
         op: "OP_TaskDescription",

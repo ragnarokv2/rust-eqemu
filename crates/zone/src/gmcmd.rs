@@ -456,42 +456,52 @@ impl Server {
             >= 0
     }
 
-    /// command_help: the commands this status may use, optionally filtered
-    pub fn command_help(&mut self, id: u16, sep: &Sep) {
-        let search = sep.plus(1).to_lowercase();
-        let Some(status) = self.cl(id).map(|c| c.admin) else {
-            return;
-        };
-        let mut lines = vec![];
-        let mut names: Vec<&String> = self.gm_commands.names.keys().collect();
-        names.sort();
-        for n in names {
-            let r = &self.gm_commands.recs[self.gm_commands.names[n]];
-            if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
-                continue;
-            }
-            if status < r.admin {
-                continue;
-            }
-            lines.push(format!("#{n} | {}", r.desc));
-        }
-        let Some(c) = self.cl(id) else { return };
-        for l in &lines {
-            c.message(WHITE, l);
-        }
-        c.message(
-            WHITE,
-            &format!(
-                "{} Command{} listed{}.",
-                lines.len(),
-                if lines.len() != 1 { "s" } else { "" },
-                if search.is_empty() {
-                    String::new()
-                } else {
-                    format!(" matching '{search}'")
+    /// command_help: the commands this status may use, optionally filtered; each name is a silent saylink
+    /// (`Saylink::Silent("#name")`) that runs the command when clicked
+    pub fn command_help<'a>(
+        &'a mut self,
+        id: u16,
+        sep: &'a Sep,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let search = sep.plus(1).to_lowercase();
+            let Some(status) = self.cl(id).map(|c| c.admin) else {
+                return;
+            };
+            let mut lines = vec![];
+            let mut names: Vec<String> = self.gm_commands.names.keys().cloned().collect();
+            names.sort();
+            for n in names {
+                let r = &self.gm_commands.recs[self.gm_commands.names[&n]];
+                if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
+                    continue;
                 }
-            ),
-        );
+                if status < r.admin {
+                    continue;
+                }
+                let desc = r.desc;
+                let phrase = format!("#{n}");
+                let link = crate::data_bucket::saylink_text(&self.db, &phrase, true, &phrase).await;
+                lines.push(format!("{link} | {desc}"));
+            }
+            let Some(c) = self.cl(id) else { return };
+            for l in &lines {
+                c.message(WHITE, l);
+            }
+            c.message(
+                WHITE,
+                &format!(
+                    "{} Command{} listed{}.",
+                    lines.len(),
+                    if lines.len() != 1 { "s" } else { "" },
+                    if search.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" matching '{search}'")
+                    }
+                ),
+            );
+        })
     }
 }
 
@@ -1046,7 +1056,12 @@ mod tests {
         let (mut s, id) = gm(0);
         assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);
         let out = said(&mut s, id);
-        assert!(out[0].starts_with("#acceptrules | "), "{out:?}");
+        // the name is a silent saylink: its text is still the command, between the link marks
+        assert!(
+            out[0].contains("#acceptrules") && out[0].contains("| "),
+            "{out:?}"
+        );
+        assert!(out[0].starts_with('\u{12}'), "a saylink: {out:?}");
         assert_eq!(
             out.last().unwrap(),
             "1 Command listed matching 'acceptrules'."

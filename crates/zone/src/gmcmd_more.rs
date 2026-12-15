@@ -1400,7 +1400,7 @@ impl Server {
     }
 
     /// The caller's target of any kind, else the caller.
-    fn any_target(&self, id: u16) -> Tgt {
+    pub(crate) fn any_target(&self, id: u16) -> Tgt {
         self.gm_target(id).unwrap_or(Tgt::Client(id))
     }
 

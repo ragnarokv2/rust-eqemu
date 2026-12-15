@@ -637,8 +637,7 @@ impl Server {
         if self.groups.get_group_by_client_name(&name).is_none() {
             return;
         }
-        self.group_chat_from(id, name, 0, 100, text.as_bytes())
-            .await;
+        self.group_chat_from(name, 0, 100, text.as_bytes()).await;
     }
 
     /// The part of `Mob::CastSpell(spell_id, target, slot, -1, mana_cost)` that starts a cast of the merc: the

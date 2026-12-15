@@ -1,4 +1,6 @@
 #![allow(non_upper_case_globals)]
+// the proof that the recursive command / spell / quest futures are `Send` needs a deeper search than the default 128
+#![recursion_limit = "256"]
 //! rust-zone: a port of EQEmu's zone server (zone/main.cpp and the core it drives).
 //!
 //! The C++ keeps its state in globals (`zone`, `entity_list`, `worldserver`, `database`, ...).

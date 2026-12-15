@@ -2878,15 +2878,22 @@ impl Server {
                 "Client::InterrogateInventory() called for [{target}] by [{me}] with an error state of [{flag}]"
             );
         }
+        // Client::InterrogateInventory: the headers are Chat::Default (1), each item line Chat::Gray (6)
+        let say = |s: &mut Self, color: u32, m: &str| {
+            if let Some(c) = s.cl(id) {
+                c.message(color, m);
+            }
+        };
         if !silent {
-            self.gm_msg(
-                id,
+            say(
+                self,
+                1,
                 &format!(
                     "--- Inventory Interrogation Report for {target} (requested by: {me}, error state: {flag}) ---"
                 ),
             );
             for l in &report {
-                self.gm_msg(id, l);
+                say(self, 6, l);
             }
         }
         if error && let Some(c) = self.cl(t) {
@@ -2904,8 +2911,8 @@ impl Server {
             );
         }
         if !silent {
-            self.gm_msg(id, "Target interrogation flag: FALSE");
-            self.gm_msg(id, "--- End of Interrogation Report ---");
+            say(self, 1, "Target interrogation flag: FALSE");
+            say(self, 1, "--- End of Interrogation Report ---");
         }
     }
 }
@@ -4156,6 +4163,34 @@ mod tests {
                 "Usage: #parcels listdb [Character Name]",
                 "You must provide a player name."
             ]
+        );
+    }
+
+    /// `Client::InterrogateInventory`: the header and the closing lines are `Chat::Default` (1), the item lines `Chat::Gray` (6);
+    /// the Rust zone sent all of them white (0).
+    #[tokio::test]
+    async fn the_interrogation_report_uses_the_default_and_gray_colours() {
+        let (mut s, a, _b) = gm();
+        s.command_dispatch(a, b"#interrogateinv", false).await;
+        let out: Vec<Vec<u8>> = s
+            .entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, d)| d)
+            .collect();
+        // SpecialMesg: three bytes, then the message type
+        let color = |d: &[u8]| u32::from_le_bytes([d[3], d[4], d[5], d[6]]);
+        assert!(out.len() >= 3);
+        assert_eq!(color(&out[0]), 1);
+        assert_eq!(color(&out[out.len() - 1]), 1);
+        assert_eq!(color(&out[out.len() - 2]), 1);
+        assert!(
+            out[1..out.len() - 2].iter().all(|d| color(d) == 6),
+            "item lines are gray"
         );
     }
 

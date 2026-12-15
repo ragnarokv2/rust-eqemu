@@ -33,6 +33,7 @@ mod diff_cast;
 mod diff_casting;
 mod diff_death;
 mod diff_economy;
+mod diff_gm;
 mod diff_items;
 mod diff_melee;
 mod diff_quest;
@@ -1998,7 +1999,7 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
-    if matches!(kind, "aamelee" | "spfx" | "spst") || kind == "c_pet" {
+    if matches!(kind, "aamelee" | "spfx" | "spst") || kind == "c_pet" || diff_gm::owns(kind) {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
         let all: Vec<String> = conn
@@ -2011,7 +2012,7 @@ async fn start_rust(
             }
         }
     }
-    if diff_economy::owns(kind) {
+    if diff_economy::owns(kind) || diff_gm::owns(kind) {
         tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
     if kind == "aacast"
@@ -2134,7 +2135,7 @@ async fn start_rust(
                 if matches!(
                     kind,
                     "aacast" | "aamelee" | "spfx" | "spst" | "c_pet" | "world"
-                ) =>
+                ) || diff_gm::owns(kind) =>
             {
                 Some("1=1".into())
             }
@@ -2153,7 +2154,8 @@ async fn start_rust(
                     || diff_death::owns(kind)
                     || diff_cast::is(kind)
                     || diff_quest::owns(kind)
-                    || diff_casting::owns(kind) =>
+                    || diff_casting::owns(kind)
+                    || diff_gm::owns(kind) =>
             {
                 Some("1=1".to_string())
             }

@@ -59,7 +59,12 @@ impl Server {
                 rows.push(vec![ty.to_string(), seconds_to_time(i64::from(left))]);
             }
         }
-        let who = self.target_desc(id, Tgt::Client(t), false);
+        // TargetDescriptionType::UCSelf: "Yourself"
+        let who = if id == t {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, Tgt::Client(t), false)
+        };
         self.send_popup(id, &format!("Recast Timers for {who}"), &Self::table(&rows));
     }
 

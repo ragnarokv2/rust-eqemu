@@ -155,7 +155,7 @@ impl Server {
     /// The command named by the C++ function, with the arguments of the line.
     pub(crate) async fn run_command(&mut self, id: u16, func: &str, sep: &Sep) {
         match func {
-            "command_help" => self.command_help(id, sep),
+            "command_help" => self.command_help(id, sep).await,
             "command_zone" => self.cmd_zone(id, sep),
             "command_goto" => Box::pin(self.cmd_goto(id, sep)).await,
             "command_summon" => Box::pin(self.cmd_summon(id, sep)).await,
@@ -237,14 +237,20 @@ impl Server {
             "show" => SHOW_COMMANDS,
             _ => FIND_COMMANDS,
         };
+        // command_find adds `#find bot` only `if (RuleB(Bots, Enabled))`
+        let bots = self.rules.b("Bots:Enabled");
+        let table: Vec<_> = table
+            .iter()
+            .filter(|t| bots || parent != "find" || t.0 != "bot")
+            .collect();
         if sep.argnum == 0 && parent == "find" {
-            for t in table {
+            for t in &table {
                 self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
             }
             return;
         }
         let arg0 = sep.a(0).to_lowercase();
-        for (cmd, _usage, func, aliases) in table {
+        for &&(cmd, _usage, func, aliases) in &table {
             if aliases.iter().any(|a| !a.is_empty() && *a == arg0) {
                 let args: Vec<String> = (1..=sep.argnum).map(|i| sep.a(i)).collect();
                 let rewrite = format!("#{parent} {cmd} {}", args.join(" "));
@@ -258,7 +264,7 @@ impl Server {
                 );
                 return;
             }
-            if *cmd == sep.a(1).to_lowercase() {
+            if cmd == sep.a(1).to_lowercase() {
                 Box::pin(self.run_sub(id, func, sep)).await;
                 return;
             }
@@ -267,7 +273,7 @@ impl Server {
             id,
             &format!("Command not found. Usage: #{parent} [command]"),
         );
-        for t in table {
+        for t in &table {
             self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
         }
     }
@@ -1073,7 +1079,11 @@ impl Server {
             return;
         }
         match t {
-            Tgt::Client(i) => Box::pin(self.client_set_level(i, level)).await,
+            Tgt::Client(i) => {
+                Box::pin(self.client_set_level(i, level)).await;
+                // the command's own `t->CastToClient()->SendLevelAppearance()`: the glow, to everybody near
+                self.npc_level_glow(i);
+            }
             Tgt::Npc(i) => self.npc_set_level(i, level),
         }
     }
@@ -1180,6 +1190,8 @@ impl Server {
             self.raid_update_level(&name, new_level as u8);
         }
         self.guild_member_level_update(i);
+        // Client::SetLevel (exp.cpp:989): DoTributeUpdate
+        Box::pin(self.do_tribute_update(i)).await;
         self.client_update_who(i, 0);
         self.client_save_character_data(i).await;
     }
@@ -1281,6 +1293,8 @@ impl Server {
             .await;
         // players below this status lose sight of the client (or get it back)
         if flag {
+            // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
+            self.remove_from_targets(t, 0, false);
             let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
                 spawn_id: u32::from(t),
                 Decay: 0,
@@ -1325,28 +1339,42 @@ impl Server {
         self.gm_msg(id, &format!("Set {d} to full Health ({}).", commify(max)));
     }
 
-    /// #set mana_full / endurance_full
+    /// #set mana_full / endurance_full (SetManaFull, SetEnduranceFull): the target mob (an NPC too, or the GM) is
+    /// filled and told "Set <who> to full Mana (<n>)."
     fn set_full_cmd(&mut self, id: u16, mana: bool) {
-        let t = match self.gm_target(id) {
-            Some(Tgt::Client(t)) => t,
-            _ => id,
-        };
-        let Some(c) = self.entity.clients.get_mut(&t) else {
-            return;
-        };
-        let max = if mana { c.max_mana } else { c.max_end };
-        if mana {
-            c.set_mana(max);
-        } else {
-            c.set_endurance(max);
+        let t = self.any_target(id);
+        if mana && let Tgt::Npc(i) = t {
+            // Mob::CalcMaxMana first
+            self.npc_refresh_max_mana(i);
         }
-        let d = self.target_desc(id, Tgt::Client(t), true);
+        let full = match t {
+            Tgt::Client(i) => self.entity.clients.get_mut(&i).map(|c| {
+                let max = if mana { c.max_mana } else { c.max_end };
+                if mana {
+                    c.set_mana(max);
+                } else {
+                    c.set_endurance(max);
+                }
+                max
+            }),
+            Tgt::Npc(i) => self.entity.npcs.get_mut(&i).map(|n| {
+                let max = if mana { n.max_mana } else { n.max_end };
+                if mana {
+                    n.mana = max;
+                } else {
+                    n.endurance = max;
+                }
+                max
+            }),
+        };
+        let Some(full) = full else { return };
+        let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,
             &format!(
-                "{d} {} full {}.",
-                if t == id { "now have" } else { "now has" },
-                if mana { "Mana" } else { "Endurance" }
+                "Set {d} to full {} ({}).",
+                if mana { "Mana" } else { "Endurance" },
+                commify(full)
             ),
         );
     }
@@ -1382,7 +1410,12 @@ impl Server {
         c.queue(eq_rof2::ops::OP_SkillUpdate, b);
         if t != id {
             let d = self.target_desc(id, Tgt::Client(t), false);
-            self.gm_msg(id, &format!("Set skill {skill} to {value} for {d}."));
+            // EQ::skills::GetSkillName: the name of the skill, empty past the table
+            let name = crate::gm_names::SKILL_NAMES
+                .iter()
+                .find(|(k, _)| i64::from(*k) == skill)
+                .map_or("", |(_, n)| *n);
+            self.gm_msg(id, &format!("Set {name} ({skill}) to {value} for {d}."));
         }
     }
 

@@ -208,8 +208,30 @@ fn masks() -> Vec<diff::Mask> {
             custom: Some(blank_pid),
             why: "\"PID (n)\" in a zone's description (#show zone_data, #set bind_point...) is the zone process's id",
         });
+        m.push(diff::Mask {
+            op,
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_saylink_ids),
+            why: "a saylink's id is the row `saylink` gave its phrase, in the order the phrases were first asked for (the C++ zone asks for some at zone-in)",
+        });
     }
     m
+}
+
+/// A saylink in RoF2 form is 0x12, "0FFFFF", the id as hex digits (8 of them, here `000000nn`), zeros and the text: the id
+/// is blanked.
+fn blank_saylink_ids(b: &mut [u8]) {
+    let mut i = 0;
+    while i + 15 <= b.len() {
+        if b[i] == 0x12 && &b[i + 1..i + 7] == b"0FFFFF" {
+            b[i + 7..i + 15].fill(b'0');
+            i += 15;
+        } else {
+            i += 1;
+        }
+    }
 }
 
 /// The digits of every "PID (n)" are the process id of the zone.

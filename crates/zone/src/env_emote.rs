@@ -260,6 +260,39 @@ mod tests {
         s.cl(id).unwrap().combat_hp()
     }
 
+    /// `Handle_OP_TargetCommand` for somebody who is not there: `MessageString(Chat::Red, DONT_SEE_TARGET)` (303), then
+    /// the reject; the Rust zone sent only the reject.
+    #[test]
+    fn a_target_command_at_nobody_says_it_cannot_see_the_target_and_rejects() {
+        use eq_rof2::ops::{OP_SimpleMessage, OP_TargetReject};
+        let (mut s, a, b, _) = world();
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_melee_target(a, eq_rof2::ops::OP_TargetCommand, &65000u32.to_le_bytes());
+        let out = &s.cl(a).unwrap().outbox;
+        let ops: Vec<_> = out.iter().map(|(o, _)| *o).collect();
+        assert_eq!(ops, [OP_SimpleMessage, OP_TargetReject]);
+        // SimpleMessage_Struct: string id, color
+        assert_eq!(u32::from_le_bytes(out[0].1[0..4].try_into().unwrap()), 303);
+        assert_eq!(u32::from_le_bytes(out[0].1[4..8].try_into().unwrap()), 13);
+        // somebody in range is simply echoed back
+        s.cl(b).unwrap().spawned = true;
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_melee_target(
+            a,
+            eq_rof2::ops::OP_TargetCommand,
+            &u32::from(b).to_le_bytes(),
+        );
+        assert_eq!(
+            s.cl(a)
+                .unwrap()
+                .outbox
+                .iter()
+                .map(|(o, _)| *o)
+                .collect::<Vec<_>>(),
+            [eq_rof2::ops::OP_TargetCommand]
+        );
+    }
+
     /// Lava, drowning and falling take the reported damage; the quest event gets the numbers.
     #[tokio::test]
     async fn the_reported_damage_is_taken() {

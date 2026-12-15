@@ -236,7 +236,7 @@ fn group7b_set_sub_commands_of_a_gm() {
                 ("#set exp 100", "Usage: #set exp"),
                 ("#set crystals 1 1", "Usage: #setcrystals"),
                 ("#set endurance 10", "Set yourself to 10 Endurance."),
-                ("#set endurance_full", "You now have full Endurance."),
+                ("#set endurance_full", "Set yourself to full Endurance ("),
                 ("#set flymode 1", "Fly Mode for yourself is now Flying (1)."),
                 (
                     "#set gender 1",
@@ -255,7 +255,7 @@ fn group7b_set_sub_commands_of_a_gm() {
                     "Last name has been changed and saved for yourself to 'Disc'.",
                 ),
                 ("#set mana 10", "Mana."),
-                ("#set mana_full", "You now have full Mana."),
+                ("#set mana_full", "Set yourself to full Mana ("),
                 ("#set ooc_mute off", "Server OOC is no longer muted."),
                 ("#set pvp_points 4", "You now have 4 PVP Points."),
                 ("#set race 1", "You are now temporarily a(n) Human (1)."),

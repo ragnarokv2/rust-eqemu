@@ -282,6 +282,8 @@ pub struct Npc {
     pub ignore_despawn: bool,
     pub p_depop: bool,
     pub spawned: bool,
+    /// the `modify_stat_<stat>` entity variables `ModifyNPCStat` set, until `Server::take_modified_stats` stores them
+    pub modified_stats: Vec<(String, String)>,
     pub spawned_in_water: bool,
     /// Mob::m_PlayerState (PlayerState bits; the AI sets Aggressive while engaged)
     pub player_state: u32,
@@ -625,6 +627,7 @@ impl Npc {
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
             spawned: false,
+            modified_stats: vec![],
             spawned_in_water: false,
             player_state: 0,
             moved: false,

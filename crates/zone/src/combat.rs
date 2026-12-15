@@ -1248,6 +1248,8 @@ impl Server {
             if allowed {
                 c.queue(op, body.to_vec());
             } else {
+                // MessageString(Chat::Red, DONT_SEE_TARGET) first, then the reject
+                c.message_string(crate::worldserver::chat::RED, 303);
                 c.queue(
                     OP_TargetReject,
                     vec![0x2f, 1, 0, 0, 0x0d, 0, 0, 0, 0, 0, 0, 0],

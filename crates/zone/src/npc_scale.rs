@@ -1,8 +1,10 @@
 //! zone/npc_scale_manager.cpp: the `npc_scale_global_base` table, `ScaleNPC` (what an NPC gets for the stats its
 //! type leaves at 0, run when the NPC spawns), the static and dynamic global base scaling of an NPC type
 //! (`#scale`), and `#scale` itself (zone/gm_commands/scale.cpp).
-//! Not ported: the `modify_stat_<name>` entity variables ScaleNPC leaves on the NPC (only `ResetNPCScaling` reads
-//! them), the `NPCScaling` log lines, `skip_auto_scale` (the column is not in this schema).
+//! The `modify_stat_<name>` entity variables ScaleNPC leaves on the NPC are stored by `Server::store_modified_stats`
+//! (`#show aggro` marks the stats with " *").
+//! Not ported: `ResetNPCScaling` reading them, the `NPCScaling` log lines, `skip_auto_scale` (the column is not in
+//! this schema).
 
 use std::collections::HashMap;
 
@@ -542,6 +544,14 @@ mod tests {
             (c.ac, c.strength, c.min_damage, c.max_damage),
             (40, 77, 2, 8)
         );
+        // NPC::ModifyNPCStat left the `modify_stat_<stat>` entity variables (they mark the stat in #show aggro)
+        assert_eq!(
+            s.quest_prox
+                .npc_vars
+                .get(&(n, "modify_stat_ac".to_string())),
+            Some(&"40".to_string())
+        );
+        assert!(s.entity.npcs[&n].modified_stats.is_empty());
         // a type that sets its own hp keeps it, its zero stats are still filled
         let m = s.add_npc(mk(10, 6));
         assert_eq!(s.entity.npcs[&m].max_hp, 10);

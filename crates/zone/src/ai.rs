@@ -663,13 +663,14 @@ impl Server {
                 .is_some_and(|c| c.combat_hp() > 0)
                 || self.entity.npcs.get(&a).is_some_and(|x| x.current_hp > 0)
         });
+        let clean = self.clean_name_s(id);
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && alive
             && !n.ai.combat_event
             && n.current_hp > 0
         {
             n.ai.combat_event = true;
-            n.combat_record.start(crate::unix_now());
+            n.combat_record.start_named(crate::unix_now(), clean);
             let sent = std::mem::replace(&mut n.ai.quest_sent, true);
             if !sent && let Some(a) = attacker {
                 let other = self

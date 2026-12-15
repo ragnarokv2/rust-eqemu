@@ -155,7 +155,7 @@ impl Server {
     /// The command named by the C++ function, with the arguments of the line.
     pub(crate) async fn run_command(&mut self, id: u16, func: &str, sep: &Sep) {
         match func {
-            "command_help" => self.command_help(id, sep),
+            "command_help" => self.command_help(id, sep).await,
             "command_zone" => self.cmd_zone(id, sep),
             "command_goto" => Box::pin(self.cmd_goto(id, sep)).await,
             "command_summon" => Box::pin(self.cmd_summon(id, sep)).await,
@@ -237,14 +237,20 @@ impl Server {
             "show" => SHOW_COMMANDS,
             _ => FIND_COMMANDS,
         };
+        // command_find adds `#find bot` only `if (RuleB(Bots, Enabled))`
+        let bots = self.rules.b("Bots:Enabled");
+        let table: Vec<_> = table
+            .iter()
+            .filter(|t| bots || parent != "find" || t.0 != "bot")
+            .collect();
         if sep.argnum == 0 && parent == "find" {
-            for t in table {
+            for t in &table {
                 self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
             }
             return;
         }
         let arg0 = sep.a(0).to_lowercase();
-        for (cmd, _usage, func, aliases) in table {
+        for &&(cmd, _usage, func, aliases) in &table {
             if aliases.iter().any(|a| !a.is_empty() && *a == arg0) {
                 let args: Vec<String> = (1..=sep.argnum).map(|i| sep.a(i)).collect();
                 let rewrite = format!("#{parent} {cmd} {}", args.join(" "));
@@ -258,7 +264,7 @@ impl Server {
                 );
                 return;
             }
-            if *cmd == sep.a(1).to_lowercase() {
+            if cmd == sep.a(1).to_lowercase() {
                 Box::pin(self.run_sub(id, func, sep)).await;
                 return;
             }
@@ -267,7 +273,7 @@ impl Server {
             id,
             &format!("Command not found. Usage: #{parent} [command]"),
         );
-        for t in table {
+        for t in &table {
             self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
         }
     }
@@ -281,7 +287,7 @@ impl Server {
             "SetHP" => self.set_hp_cmd(id, sep),
             "SetHPFull" => self.set_hp_full_cmd(id),
             "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
-            "SetSkill" => self.set_skill_cmd(id, sep),
+            "SetSkill" => Box::pin(self.set_skill_cmd(id, sep)).await,
             "SetEXP" => Box::pin(self.set_exp_cmd(id, sep)).await,
             "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
             "SetTime" => self.set_time_cmd(id, sep),
@@ -635,6 +641,15 @@ impl Server {
         {
             c.gminvul = false;
         }
+        // Death(this, ...): the NPC is its own killer, `SkillHandtoHand`, no damage
+        if let Tgt::Npc(i) = t {
+            let hit = eq_formulas::combat::DamageHitInfo {
+                skill: 28,
+                ..Default::default()
+            };
+            Box::pin(self.npc_death(i, i, &hit, None)).await;
+            return;
+        }
         let hp = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.combat_hp()),
             Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.current_hp),
@@ -656,8 +671,15 @@ impl Server {
         // Mob::Damage adds the attacker to the NPC's hate list with the damage (the corpse and the
         // loot go to whoever has the most damage on it)
         self.spell_hate(id, t.id(), 0, amount);
-        self.apply_spell_damage(id, t.id(), amount, SPELL_UNKNOWN, false)
-            .await;
+        // `target->Damage(c, damage, SPELL_UNKNOWN, SkillHandtoHand, false)`: a plain hit of that skill (the packet's
+        // type is the skill, no "non-melee damage" line), not a spell's damage
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: amount,
+            // EQ::skills::SkillHandtoHand (28); the packet's type is its entry of the damage type table (4)
+            skill: 28,
+            ..Default::default()
+        };
+        self.apply_melee_damage(id, t.id(), &hit).await;
     }
 
     async fn cmd_depop(&mut self, id: u16, sep: &Sep) {
@@ -886,15 +908,47 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&nid) else {
             return;
         };
-        let lines = [
+        let mut lines = vec![
             format!("Name | {}", eq_db_repos::latin1_decode(&n.name)),
             format!("Level | {}", n.level),
             format!("Health | {}", n.max_hp),
-            format!("Race | {}", n.race),
-            format!("Class | {}", n.class_),
-            format!("Gender | {}", n.gender),
+            // `GetRaceIDName(race) (race)`, `GetClassIDName(class) (class)`, `GetGenderName(gender) (gender)`
+            format!("Race | {} ({})", crate::names::race_name(n.race), n.race),
+            format!(
+                "Class | {} ({})",
+                crate::names::class_name(n.class_),
+                n.class_
+            ),
+            format!(
+                "Gender | {} ({})",
+                crate::gmcmd_set2::gender_name(n.gender),
+                n.gender
+            ),
             format!("Texture | {}", n.texture),
         ];
+        // NPC::SpawnNPC: the optional lines, then the closing one
+        let (w1, w2, merchant, body) = (
+            n.d_melee_texture1,
+            n.d_melee_texture2,
+            n.npc_type.merchanttype,
+            n.bodytype,
+        );
+        if w1 != 0 || w2 != 0 {
+            lines.push(format!(
+                "Weapon Item Number | Primary: {w1} Secondary: {w2}"
+            ));
+        }
+        if merchant != 0 {
+            lines.push(format!("Merchant ID | {merchant}"));
+        }
+        if body != 0 {
+            let name = crate::gm_names::BODY_TYPE_NAMES
+                .iter()
+                .find(|(i, _)| *i == u32::from(body))
+                .map_or("UNKNOWN BODY TYPE", |(_, n)| n);
+            lines.push(format!("Body Type | {name} ({body})"));
+        }
+        lines.push("New NPC spawned!".into());
         for l in lines {
             self.gm_msg(id, &l);
         }
@@ -1073,7 +1127,11 @@ impl Server {
             return;
         }
         match t {
-            Tgt::Client(i) => Box::pin(self.client_set_level(i, level)).await,
+            Tgt::Client(i) => {
+                Box::pin(self.client_set_level(i, level)).await;
+                // the command's own `t->CastToClient()->SendLevelAppearance()`: the glow, to everybody near
+                self.npc_level_glow(i);
+            }
             Tgt::Npc(i) => self.npc_set_level(i, level),
         }
     }
@@ -1133,18 +1191,40 @@ impl Server {
         let out = c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
         let (class, lvl) = (c.class_, c.level);
         let mut skills = c.pp.skills;
+        let mut reduced: Vec<Vec<u8>> = vec![];
+        let mut saves: Vec<(u32, usize, u16)> = vec![];
+        let cid = c.character_id;
         for (s, v) in skills
             .iter_mut()
             .enumerate()
             .take(crate::zonedb::MAX_PP_SKILL)
         {
             let max = u32::from(self.combat_data.cap(class, lvl, s));
+            if *v > max {
+                // `SetSkill` tells the client: OP_SkillUpdate {skill, value}
+                let mut b = (s as u32).to_le_bytes().to_vec();
+                b.extend(max.to_le_bytes());
+                reduced.push(b);
+                // SetSkill saves the row (`flush_skill_saves`)
+                saves.push((cid, s, max as u16));
+            }
             *v = (*v).min(max);
+        }
+        for b in reduced {
+            c.queue(eq_rof2::ops::OP_SkillUpdate, b);
         }
         c.pp.skills = skills;
         // the exp bar follows the new level (SetEXP's tail)
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         crate::death::send_exp_bar(c, &m, &self.rules);
+        // `SetSkill` saves each row, in the character's own queue (so a later `#set skill` lands after it)
+        for (cid, skill, value) in saves {
+            let sql = format!(
+                "REPLACE INTO `{}` (id, skill_id, value) VALUES ({cid}, {skill}, {value})",
+                self.db.t("character_skills")
+            );
+            self.queue_sql(cid, sql).await;
+        }
         let done = !out.is_empty();
         for (typ, v) in out {
             self.send_appearance(
@@ -1180,6 +1260,8 @@ impl Server {
             self.raid_update_level(&name, new_level as u8);
         }
         self.guild_member_level_update(i);
+        // Client::SetLevel (exp.cpp:989): DoTributeUpdate
+        Box::pin(self.do_tribute_update(i)).await;
         self.client_update_who(i, 0);
         self.client_save_character_data(i).await;
     }
@@ -1281,6 +1363,8 @@ impl Server {
             .await;
         // players below this status lose sight of the client (or get it back)
         if flag {
+            // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
+            self.remove_from_targets(t, 0, false);
             let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
                 spawn_id: u32::from(t),
                 Decay: 0,
@@ -1325,33 +1409,47 @@ impl Server {
         self.gm_msg(id, &format!("Set {d} to full Health ({}).", commify(max)));
     }
 
-    /// #set mana_full / endurance_full
+    /// #set mana_full / endurance_full (SetManaFull, SetEnduranceFull): the target mob (an NPC too, or the GM) is
+    /// filled and told "Set <who> to full Mana (<n>)."
     fn set_full_cmd(&mut self, id: u16, mana: bool) {
-        let t = match self.gm_target(id) {
-            Some(Tgt::Client(t)) => t,
-            _ => id,
-        };
-        let Some(c) = self.entity.clients.get_mut(&t) else {
-            return;
-        };
-        let max = if mana { c.max_mana } else { c.max_end };
-        if mana {
-            c.set_mana(max);
-        } else {
-            c.set_endurance(max);
+        let t = self.any_target(id);
+        if mana && let Tgt::Npc(i) = t {
+            // Mob::CalcMaxMana first
+            self.npc_refresh_max_mana(i);
         }
-        let d = self.target_desc(id, Tgt::Client(t), true);
+        let full = match t {
+            Tgt::Client(i) => self.entity.clients.get_mut(&i).map(|c| {
+                let max = if mana { c.max_mana } else { c.max_end };
+                if mana {
+                    c.set_mana(max);
+                } else {
+                    c.set_endurance(max);
+                }
+                max
+            }),
+            Tgt::Npc(i) => self.entity.npcs.get_mut(&i).map(|n| {
+                let max = if mana { n.max_mana } else { n.max_end };
+                if mana {
+                    n.mana = max;
+                } else {
+                    n.endurance = max;
+                }
+                max
+            }),
+        };
+        let Some(full) = full else { return };
+        let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,
             &format!(
-                "{d} {} full {}.",
-                if t == id { "now have" } else { "now has" },
-                if mana { "Mana" } else { "Endurance" }
+                "Set {d} to full {} ({}).",
+                if mana { "Mana" } else { "Endurance" },
+                commify(full)
             ),
         );
     }
 
-    fn set_skill_cmd(&mut self, id: u16, sep: &Sep) {
+    async fn set_skill_cmd(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 3 || !sep.is_number(2) || !sep.is_number(3) {
             self.gm_msg(id, "Usage: #set skill [Skill ID] [Skill Value]");
             return;
@@ -1368,21 +1466,23 @@ impl Server {
             self.gm_msg(id, &format!("Skill ID: 0 to {highest_skill}"));
             return;
         }
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(c) = self.entity.clients.get(&t) else {
             return;
         };
         let max = self
             .combat_data
             .client_cap(c.class_, c.class_mask, c.level, skill as usize);
         let value = value.min(max);
-        c.pp.skills[skill as usize] = value as _;
-        // OP_SkillUpdate {skill_id u32, value u32}
-        let mut b = (skill as u32).to_le_bytes().to_vec();
-        b.extend(u32::from(value).to_le_bytes());
-        c.queue(eq_rof2::ops::OP_SkillUpdate, b);
+        // Client::SetSkill: the value, OP_SkillUpdate {skill_id u32, value u32} and the character_skills row
+        self.set_skill(t, skill as usize, value).await;
         if t != id {
             let d = self.target_desc(id, Tgt::Client(t), false);
-            self.gm_msg(id, &format!("Set skill {skill} to {value} for {d}."));
+            // EQ::skills::GetSkillName: the name of the skill, empty past the table
+            let name = crate::gm_names::SKILL_NAMES
+                .iter()
+                .find(|(k, _)| i64::from(*k) == skill)
+                .map_or("", |(_, n)| *n);
+            self.gm_msg(id, &format!("Set {name} ({skill}) to {value} for {d}."));
         }
     }
 
@@ -1422,63 +1522,45 @@ impl Server {
         );
     }
 
-    /// Client::SetEXP(set_exp, same AA): the level the experience is worth
+    /// Client::SetEXP(set_exp, same AA): the gain or loss message, then the level the experience is worth (the level
+    /// messages, the experience bar and the GM line are `death::set_exp`'s)
     pub(crate) async fn client_set_exp(&mut self, t: u16, set_exp: u32, source: u8) {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
         let (old_exp, old_level) = (c.pp.exp, c.level);
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-        let aa = u64::from(c.pp.expAA);
+        let r = &self.rules.formula;
+        let span = u64::from(
+            self.rules
+                .f()
+                .exp_for_level(&m, r, u16::from(old_level) + 1)
+                .saturating_sub(self.rules.f().exp_for_level(&m, r, u16::from(old_level))),
+        );
+        // the experience a mod (a rule's rate for the source) lets through is what is compared and told
         let (xp, _) = crate::death::mod_set_exp(
             &self.rules,
             &m,
             source,
-            (u64::from(c.pp.exp), u64::from(set_exp)),
-            (aa, aa),
+            (u64::from(old_exp), u64::from(set_exp)),
+            (u64::from(c.pp.expAA), u64::from(c.pp.expAA)),
             false,
         );
-        let r = &self.rules.formula;
-        let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
-        let mut set_exp = xp.min(u64::from(u32::MAX)) as u32;
-        let mut check = u16::from(c.level) + 1;
-        while set_exp >= exp_for(check) {
-            check += 1;
-            if check > 127 {
-                check = 127;
-                break;
-            }
+        let new_exp = xp.min(u64::from(u32::MAX));
+        if new_exp > u64::from(old_exp) {
+            c.combat.exp_gain = Some((new_exp - u64::from(old_exp), 0));
         }
-        while set_exp < exp_for(check - 1) {
-            check -= 1;
-            if check < 2 {
-                check = 2;
-                break;
-            }
+        crate::death::set_exp(
+            c,
+            &self.combat_data,
+            &self.rules,
+            u64::from(set_exp),
+            source,
+        );
+        if new_exp < u64::from(old_exp) {
+            self.send_exp_lost_message(t, u64::from(old_exp) - new_exp, span);
         }
-        check -= 1;
-        let mut max_level = self.rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
-        if max_level <= 1 {
-            max_level = self.rules.i("Character:MaxLevel") as u8 as u16 + 1;
-        }
-        if c.client_max_level != 0 {
-            max_level = u16::from(c.client_max_level) + 1;
-        }
-        if check > max_level {
-            check = max_level;
-            // Client::SetEXP: over the maximum level the experience stays within the current level when
-            // Character:KeepLevelOverMax is on, else it is the maximum level's
-            set_exp = if self.rules.b("Character:KeepLevelOverMax") {
-                exp_for(u16::from(c.level) + 1)
-            } else {
-                exp_for(max_level)
-            };
-        }
-        // exp.cpp:823 SetLevel runs before 848 `m_pp.exp = set_exp`: the level packet's experience is the old one
-        if u16::from(c.level) != check && check < max_level {
-            c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
-        }
-        c.pp.exp = set_exp;
+        self.send_exp_message(t);
         // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN, EVENT_EXP_GAIN; the new level to the zone, the guild and world
         self.client_exp_changed(t, old_level, old_exp).await;
     }

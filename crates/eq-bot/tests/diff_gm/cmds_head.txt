@@ -1,0 +1,8 @@
+//! The `#` commands: a table of lines (`SWEEP`, typed by a GM with typical and bad arguments) and the same command names
+//! with no arguments (`GATE`, typed by a player, a guide and an admin to see which gate each one has).
+
+use super::{L, T, by, g, on};
+
+/// What a GM (status 250) types, in an order that keeps what comes later playable: information first, then the commands
+/// that change the character, then the ones that act on a target NPC, then spawns, and the ones that empty the zone last.
+pub const SWEEP: &[L] = &[

@@ -656,7 +656,7 @@ impl Server {
 
     async fn cmd_killallnpcs(&mut self, id: u16, sep: &Sep) {
         let search = sep.a(1).to_lowercase();
-        let targets: Vec<u16> = self
+        let mut targets: Vec<u16> = self
             .entity
             .npcs
             .values()
@@ -667,11 +667,14 @@ impl Server {
                     || String::from_utf8_lossy(&n.name)
                         .to_lowercase()
                         .contains(&search))
-                    // IsAttackAllowed(caster): not another player's pet (nor the caller's own)
-                    && self.attack_allowed(id, n.id)
+                    // `entity->IsAttackAllowed(c)`: the NPC is the attacker and the caller the target (not another
+                    // player's pet nor the caller's own; an NPC no client may hurt, like the zone controller, is killed)
+                    && self.attack_allowed(n.id, id)
             })
             .map(|n| n.id)
             .collect();
+        // `GetMobList()` is an unordered_map: the C++ walks it newest entity first (what the differential saw)
+        targets.sort_unstable_by(|a, b| b.cmp(a));
         let mut killed = 0;
         for n in targets {
             let hp = self.entity.npcs.get(&n).map_or(0, |n| n.current_hp);
@@ -1400,7 +1403,7 @@ impl Server {
     }
 
     /// The caller's target of any kind, else the caller.
-    fn any_target(&self, id: u16) -> Tgt {
+    pub(crate) fn any_target(&self, id: u16) -> Tgt {
         self.gm_target(id).unwrap_or(Tgt::Client(id))
     }
 
@@ -1675,6 +1678,8 @@ impl Server {
         let mut b = (100 + lang as u32).to_le_bytes().to_vec();
         b.extend((skill as u32).to_le_bytes());
         c.queue(OP_SkillUpdate, b);
+        // MessageString(Chat::Skills, LANG_SKILL_IMPROVED): "Your language skills have improved."
+        c.message_string(270, 449);
         let sql = format!(
             "REPLACE INTO `{}` (id, lang_id, value) VALUES ({cid}, {lang}, {skill})",
             self.db.t("character_languages")
@@ -1706,21 +1711,12 @@ impl Server {
             self.gm_msg(id, "Last name must be 64 characters or less.");
             return;
         }
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(cid) = self.entity.clients.get(&t).map(|c| c.character_id) else {
             return;
         };
-        // Client::ChangeLastName: OP_GMLastName {name[64], gmname[64], lastname[64], unknown[4]} to all
-        let (name, cid) = (c.name.clone(), c.character_id);
-        c.lastname = last.clone().into_bytes();
-        let mut b = Vec::new();
-        for field in [name.as_slice(), name.as_slice(), last.as_bytes()] {
-            let mut f = [0u8; 64];
-            let n = field.len().min(63);
-            f[..n].copy_from_slice(&field[..n]);
-            b.extend(f);
-        }
-        b.extend([1, 1, 1, 1]);
-        self.entity.queue_clients(None, false, OP_GMLastName, &b);
+        // Client::ChangeLastName: the profile's last name and OP_GMLastName (200 bytes: three names and four u16 ones)
+        // to everybody (the packet of this command had 196 bytes and the encoder refused it: nobody saw the name change)
+        self.change_last_name(t, &last);
         // the profile's last name is saved with the character
         let sql = format!(
             "UPDATE `{}` SET `last_name` = '{}' WHERE `id` = {cid}",
@@ -2013,6 +2009,16 @@ mod tests {
         let out = run(&mut s, a, "#set language 3 77").await;
         assert!(out.is_empty(), "no message for yourself");
         assert_eq!(s.entity.clients[&a].pp.languages[3], 77);
+        // Client::SetLanguageSkill also says "Your language skills have improved." (string 449, Chat::Skills)
+        s.command_dispatch(a, b"#set language 4 10", false).await;
+        assert!(
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .any(|(op, d)| *op == eq_rof2::ops::OP_SimpleMessage
+                    && d[..4] == 449u32.to_le_bytes())
+        );
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
         assert_eq!(
             run(&mut s, a, "#set language 30 1").await[0],
             "Usage: #set language [Language ID] [Language Skill]"
@@ -2028,12 +2034,18 @@ mod tests {
             ["Last name has been changed and saved for yourself to 'the Bold'."]
         );
         assert_eq!(s.entity.clients[&a].lastname, b"the Bold".to_vec());
-        assert!(
-            s.entity.clients[&b]
-                .outbox
-                .iter()
-                .any(|(op, _)| *op == OP_GMLastName)
-        );
+        // GMLastName_Struct is 200 bytes (three names, four u16): the 196 byte packet this command sent was refused by
+        // the RoF2 encoder, so no client ever saw the new name
+        let sent = s.entity.clients[&b]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_GMLastName)
+            .map(|(_, d)| d.clone())
+            .unwrap();
+        assert_eq!(sent.len(), 200);
+        assert_eq!(&sent[128..136], b"the Bold");
+        assert_eq!(&sent[192..], [1, 0, 1, 0, 1, 0, 1, 0]);
+        assert_eq!(s.entity.clients[&a].pp.last_name[0] as u8, b't');
         let out = run(&mut s, a, "#set last_name -1").await;
         assert_eq!(out, ["Last name has been removed for yourself."]);
         assert!(s.entity.clients[&a].lastname.is_empty());

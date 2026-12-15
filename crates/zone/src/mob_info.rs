@@ -98,6 +98,19 @@ impl Server {
             "GetMaxINT" => i64::from(fm()?.int),
             "GetMaxWIS" => i64::from(fm()?.wis),
             "GetMaxCHA" => i64::from(fm()?.cha),
+            // `Client::GetMaxMR ..`: `GetMaxResist()` (500, 5 more per level over 65) and the item, spell and AA cap mods
+            "GetMaxMR" | "GetMaxFR" | "GetMaxCR" | "GetMaxPR" | "GetMaxDR" if client.is_some() => {
+                let m = fm()?;
+                let (i, sp, aa) = (&m.itembonuses, &m.spellbonuses, &m.aabonuses);
+                let cap = match key {
+                    "GetMaxMR" => i.mr_cap_mod + sp.mr_cap_mod + aa.mr_cap_mod,
+                    "GetMaxFR" => i.fr_cap_mod + sp.fr_cap_mod + aa.fr_cap_mod,
+                    "GetMaxCR" => i.cr_cap_mod + sp.cr_cap_mod + aa.cr_cap_mod,
+                    "GetMaxPR" => i.pr_cap_mod + sp.pr_cap_mod + aa.pr_cap_mod,
+                    _ => i.dr_cap_mod + sp.dr_cap_mod + aa.dr_cap_mod,
+                };
+                i64::from(self.rules.f().max_resist(m) + cap)
+            }
             "GetMaxMR" | "GetMaxFR" | "GetMaxCR" | "GetMaxPR" | "GetMaxDR" => 255,
             "GetHeroicSTR" => i64::from(fm()?.itembonuses.more.heroic_str),
             "GetHeroicSTA" => i64::from(fm()?.itembonuses.more.heroic_sta),
@@ -335,16 +348,15 @@ impl Server {
         if let Some((_, key)) = plain.iter().find(|(a, _)| *a == attribute) {
             return Some(n(key).to_string());
         }
-        // std::to_string of a float: six decimals
+        // `std::to_string(npc->GetRunspeed())`: Mob::GetRunspeed and GetWalkspeed return an int
         if let Some(key) = match attribute {
             "runspeed" => Some("GetRunspeed"),
             "walkspeed" => Some("GetWalkspeed"),
             _ => None,
         } {
-            return Some(format!(
-                "{:.6}",
-                self.quest_mob_get(id, key, [0.0, 0.0]).unwrap_or(0.0)
-            ));
+            return Some(
+                (self.quest_mob_get(id, key, [0.0, 0.0]).unwrap_or(0.0) as i64).to_string(),
+            );
         }
         let scaled: &[(&str, &str)] = &[
             ("slow_mitigation", "GetSlowMitigation"),
@@ -466,7 +478,9 @@ impl Server {
         let Some(c) = self.entity.clients.get(&client) else {
             return;
         };
-        if c.admin <= GM_MGMT || !c.dev_tools_enabled || self.entity.mob_ref(target).is_none() {
+        // Client::IsDevToolsEnabled: the flag, a GM, and `World:EnableDevTools`
+        let dev_tools = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+        if c.admin <= GM_MGMT || !dev_tools || self.entity.mob_ref(target).is_none() {
             return;
         }
         let window = c.display_mob_info_window;
@@ -744,6 +758,11 @@ mod tests {
         s.display_info(c, npc);
         assert!(popups(&mut s).is_empty());
         s.entity.clients.get_mut(&c).unwrap().admin = 250;
+        // `IsDevToolsEnabled` also wants the GM flag: a status 250 account that is not flagged GM sees nothing
+        s.entity.clients.get_mut(&c).unwrap().pp.gm = 0;
+        s.display_info(c, npc);
+        assert!(popups(&mut s).is_empty());
+        s.entity.clients.get_mut(&c).unwrap().pp.gm = 1;
         s.display_info(c, npc);
         let p = popups(&mut s);
         assert_eq!(p.len(), 1);
@@ -758,6 +777,8 @@ mod tests {
         assert_eq!(s.mob_attribute(npc, "type"), "NPC");
         assert_eq!(s.mob_attribute(c, "type"), "Client");
         assert_eq!(s.mob_attribute(npc, "nonsense"), "null");
+        // `std::to_string(int)`: no decimals
+        assert!(!s.mob_attribute(npc, "runspeed").contains('.'));
         // the window switched off: only the line
         let cl = s.entity.clients.get_mut(&c).unwrap();
         cl.display_mob_info_window = false;
@@ -772,5 +793,14 @@ mod tests {
             out.iter()
                 .any(|(_, b)| String::from_utf8_lossy(b).contains("| # Target:"))
         );
+    }
+
+    /// `Client::GetMaxMR ..` is `GetMaxResist()` (500 at level 65 and below) plus the cap mods; an NPC stays 255.
+    #[tokio::test]
+    async fn a_client_resist_maximum_is_the_resist_cap_and_an_npcs_is_255() {
+        let (s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(s.info_num(npc, "GetMaxMR"), 255);
+        assert!(s.info_num(c, "GetMaxMR") >= 500);
+        assert_eq!(s.info_num(c, "GetMaxFR"), s.info_num(c, "GetMaxDR"));
     }
 }

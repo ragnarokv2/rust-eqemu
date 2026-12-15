@@ -1087,7 +1087,7 @@ zone/client.cpp Client::InitInnates	present	crates/zone/src/client_packet.rs	-
 zone/client.cpp Client::InvokeChangeNameWindow	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::InvokeChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
-zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/mob_info.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::IsDiscovered	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -1373,7 +1373,7 @@ zone/client_mods.cpp Client::GetMaxDEX	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxDR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxFR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxINT	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetMaxMR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::GetMaxMR	present	crates/zone/src/mob_info.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_mods.cpp Client::GetMaxPR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxSTA	present	crates/eq-formulas/src/formulas.rs	-	
@@ -1772,7 +1772,7 @@ zone/combat_record.cpp CombatRecord::GetStartTime	present	crates/zone/src/combat
 zone/combat_record.cpp CombatRecord::InCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/combat_record.cpp CombatRecord::ProcessHPEvent	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/combat_record.cpp CombatRecord::Start	present	crates/zone/src/combat_record.rs	-	evidence.tsv
-zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	
@@ -2996,7 +2996,7 @@ zone/entity.cpp EntityList::RemoveDoor	present	crates/zone/src/entity.rs	-	evide
 zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromAutoXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromHateLists	present	crates/zone/src/pet_kinds.rs	-	
-zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveFromTargets	present	crates/zone/src/spell_melee.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::RemoveFromTargetsFadingMemories	present	crates/zone/src/spell_melee.rs	-	
 zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
@@ -3067,7 +3067,7 @@ zone/exp.cpp Client::GetRequiredAAExperience	present	crates/eq-formulas/src/form
 zone/exp.cpp Client::SendLeadershipEXPUpdate	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::SetEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::SetLeadershipEXP	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd.rs	-	
 zone/exp.cpp GetConLevelModifierPercent	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Group::SplitExp	present	crates/eq-formulas/src/exp.rs	-	
 zone/exp.cpp MaxBankedGroupLeadershipPoints	present	crates/zone/src/leadership.rs	-	
@@ -7205,7 +7205,7 @@ zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.r
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-	
-zone/mob.cpp Mob::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob.cpp Mob::CalcMaxMana	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/bot/commands/db.rs	-	
@@ -7344,7 +7344,7 @@ zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::JoinHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
+zone/mob.cpp Mob::Kill	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::LeaveHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -7618,7 +7618,7 @@ zone/npc.cpp NPC::SetTarget	present	crates/zone/src/bot/ai.rs	-
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
-zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd.rs	-	
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs	-	
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
@@ -11816,7 +11816,7 @@ world/clientlist.cpp ClientList::RemoveCLEReferances	present	crates/world/src/cl
 world/clientlist.cpp ClientList::SendCLEList	present	crates/world/src/who.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::SendCharacterMessage	present	crates/world/src/shared_tasks.rs	-	3 definitions
 world/clientlist.cpp ClientList::SendCharacterMessageID	present	crates/world/src/shared_tasks.rs	-	3 definitions
-world/clientlist.cpp ClientList::SendClientVersionSummary	present	crates/world/src/who.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::SendClientVersionSummary	present	crates/world/src/who.rs	-	evidence.tsv entry not needed (the scan says present)
 world/clientlist.cpp ClientList::SendFriendsWho	present	crates/world/src/who.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::SendLFGMatches	present	crates/world/src/who.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::SendOnlineGuildMembers	present	crates/world/src/who.rs	-	evidence.tsv
@@ -14412,7 +14412,7 @@ common/skills.cpp EQ::SkillProfile::SkillProfile	excluded	no caller (grep zone/ 
 common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetExtraDamageSkills	present	crates/zone/src/bonuses.rs	-	
 common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	-	evidence.tsv
-common/skills.cpp EQ::skills::GetSkillName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
+common/skills.cpp EQ::skills::GetSkillName	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv entry not needed (the scan says present)
 common/skills.cpp EQ::skills::GetSkillTypeMap	present	crates/zone/src/gm_names.rs	-	
 common/skills.cpp EQ::skills::IsBardInstrumentSkill	present	crates/eq-formulas/src/formulas.rs	-	
 common/skills.cpp EQ::skills::IsCastingSkill	present	crates/zone/src/spells.rs	-	evidence.tsv

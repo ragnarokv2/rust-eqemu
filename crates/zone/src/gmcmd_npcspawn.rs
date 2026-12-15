@@ -219,8 +219,10 @@ impl Server {
                 if sg == 0 {
                     return;
                 }
+                // `n->SetSpawnGroupId(sg.id); n->SetNPCTypeID(e.id)`: a later #npcspawn delete takes the new rows
                 if let Some(n) = self.entity.npcs.get_mut(&nid) {
                     n.spawn_group_id = sg;
+                    std::sync::Arc::make_mut(&mut n.npc_type).npc_id = new_id;
                 }
                 self.insert_spawn2(&short, version, pos, respawn, sg).await;
                 self.db

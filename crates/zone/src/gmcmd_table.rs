@@ -1153,6 +1153,13 @@ pub const SET_COMMANDS: &[(&str, &str, &str, &[&str])] = &[
         "SetTitleSuffix",
         &["#titlesuffix"],
     ),
+    // set.cpp lists temporary_name twice (a copy and paste upstream): the usage prints both
+    (
+        "temporary_name",
+        "temporary_name [Name]",
+        "SetTemporaryName",
+        &["#tempname"],
+    ),
     ("weather", "weather [0|1|2|3]", "SetWeather", &["#weather"]),
     (
         "zone",

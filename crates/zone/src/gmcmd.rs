@@ -456,42 +456,52 @@ impl Server {
             >= 0
     }
 
-    /// command_help: the commands this status may use, optionally filtered
-    pub fn command_help(&mut self, id: u16, sep: &Sep) {
-        let search = sep.plus(1).to_lowercase();
-        let Some(status) = self.cl(id).map(|c| c.admin) else {
-            return;
-        };
-        let mut lines = vec![];
-        let mut names: Vec<&String> = self.gm_commands.names.keys().collect();
-        names.sort();
-        for n in names {
-            let r = &self.gm_commands.recs[self.gm_commands.names[n]];
-            if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
-                continue;
-            }
-            if status < r.admin {
-                continue;
-            }
-            lines.push(format!("#{n} | {}", r.desc));
-        }
-        let Some(c) = self.cl(id) else { return };
-        for l in &lines {
-            c.message(WHITE, l);
-        }
-        c.message(
-            WHITE,
-            &format!(
-                "{} Command{} listed{}.",
-                lines.len(),
-                if lines.len() != 1 { "s" } else { "" },
-                if search.is_empty() {
-                    String::new()
-                } else {
-                    format!(" matching '{search}'")
+    /// command_help: the commands this status may use, optionally filtered; each name is a silent saylink
+    /// (`Saylink::Silent("#name")`) that runs the command when clicked
+    pub fn command_help<'a>(
+        &'a mut self,
+        id: u16,
+        sep: &'a Sep,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let search = sep.plus(1).to_lowercase();
+            let Some(status) = self.cl(id).map(|c| c.admin) else {
+                return;
+            };
+            let mut lines = vec![];
+            let mut names: Vec<String> = self.gm_commands.names.keys().cloned().collect();
+            names.sort();
+            for n in names {
+                let r = &self.gm_commands.recs[self.gm_commands.names[&n]];
+                if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
+                    continue;
                 }
-            ),
-        );
+                if status < r.admin {
+                    continue;
+                }
+                let desc = r.desc;
+                let phrase = format!("#{n}");
+                let link = crate::data_bucket::saylink_text(&self.db, &phrase, true, &phrase).await;
+                lines.push(format!("{link} | {desc}"));
+            }
+            let Some(c) = self.cl(id) else { return };
+            for l in &lines {
+                c.message(WHITE, l);
+            }
+            c.message(
+                WHITE,
+                &format!(
+                    "{} Command{} listed{}.",
+                    lines.len(),
+                    if lines.len() != 1 { "s" } else { "" },
+                    if search.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" matching '{search}'")
+                    }
+                ),
+            );
+        })
     }
 }
 
@@ -641,9 +651,9 @@ mod tests {
     async fn spawn_takes_the_race_default_gender() {
         let (mut s, id) = gm(250);
         for (cmd, want) in [
-            ("#spawn Bob 54", "Gender | 2"),
-            ("#spawn Bob 1 1 0 10 -", "Gender | 0"),
-            ("#spawn Bob 1 1 0 10 1", "Gender | 1"),
+            ("#spawn Bob 54", "Gender | Neuter (2)"),
+            ("#spawn Bob 1 1 0 10 -", "Gender | Male (0)"),
+            ("#spawn Bob 1 1 0 10 1", "Gender | Female (1)"),
         ] {
             said(&mut s, id);
             s.command_dispatch(id, cmd.as_bytes(), false).await;
@@ -652,6 +662,23 @@ mod tests {
                 .find(|t| t.starts_with("Gender | "));
             assert_eq!(g.as_deref(), Some(want), "{cmd}");
         }
+        // the race and class lines name them, as `NPC::SpawnNPC` does: "Race | Human (1)", "Class | Warrior (1)"
+        said(&mut s, id);
+        s.command_dispatch(id, b"#spawn Bob 1 1", false).await;
+        let t = said(&mut s, id);
+        assert!(t.contains(&"Race | Human (1)".to_string()), "{t:?}");
+        assert!(t.contains(&"Class | Warrior (1)".to_string()), "{t:?}");
+        assert_eq!(t.last().map(String::as_str), Some("New NPC spawned!"));
+        // the weapon, merchant and body type lines come between the texture and the closing line
+        said(&mut s, id);
+        s.command_dispatch(id, b"#spawn Bob 1 1 0 10 1 1 5 6 7 3", false)
+            .await;
+        let t = said(&mut s, id);
+        let tail = &t[t.len() - 4..];
+        assert_eq!(tail[0], "Weapon Item Number | Primary: 5 Secondary: 6");
+        assert_eq!(tail[1], "Merchant ID | 7");
+        assert_eq!(tail[2], "Body Type | Undead (3)");
+        assert_eq!(tail[3], "New NPC spawned!");
     }
 
     /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the
@@ -1029,11 +1056,26 @@ mod tests {
         c.class_ = 1;
         c.level = 5;
         c.pp.level = 5;
+        // a skill above what level 12 allows (the test zone has no skill caps): the command lowers it and says so
+        c.pp.skills[0] = 250;
+        c.character_id = 1;
+        let submitted = s.writer.submitted(1);
         s.command_dispatch(id, b"#set level 12", false).await;
         let c = &s.entity.clients[&id];
         assert_eq!((c.level, c.pp.level), (12, 12));
         let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
         assert!(ops.contains(&eq_rof2::ops::OP_LevelUpdate));
+        assert!(
+            ops.contains(&eq_rof2::ops::OP_SkillUpdate),
+            "SetSkill reports a lowered skill"
+        );
+        assert!(
+            s.writer.submitted(1) > submitted,
+            "and saves it with the character's other skills"
+        );
+        // the command's own SendLevelAppearance and the tribute update of Client::SetLevel
+        assert!(ops.contains(&eq_rof2::ops::OP_LevelAppearance));
+        assert!(ops.contains(&eq_rof2::ops::OP_TributeUpdate));
         assert!(
             ops.contains(&eq_rof2::ops::OP_ExpUpdate),
             "the exp bar is refreshed"
@@ -1041,12 +1083,40 @@ mod tests {
         assert!(said(&mut s, id).contains(&"Welcome to level 12!".to_string()));
     }
 
+    /// `#set exp exp` is `Client::SetEXP`: the gain says GAIN_XP, a loss "You have lost experience."
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_exp_tells_a_gain_and_a_loss() {
+        let (mut s, id) = gm(255);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 5;
+        c.pp.level = 5;
+        c.pp.exp = 1000;
+        s.command_dispatch(id, b"#set exp exp 1200", false).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage),
+            "GAIN_XP"
+        );
+        c.outbox.clear();
+        s.command_dispatch(id, b"#set exp exp 1100", false).await;
+        let t = said(&mut s, id);
+        assert!(t.iter().any(|l| l == "You have lost experience."), "{t:?}");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn help_lists_only_what_the_status_may_use() {
         let (mut s, id) = gm(0);
         assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);
         let out = said(&mut s, id);
-        assert!(out[0].starts_with("#acceptrules | "), "{out:?}");
+        // the name is a silent saylink: its text is still the command, between the link marks
+        assert!(
+            out[0].contains("#acceptrules") && out[0].contains("| "),
+            "{out:?}"
+        );
+        assert!(out[0].starts_with('\u{12}'), "a saylink: {out:?}");
         assert_eq!(
             out.last().unwrap(),
             "1 Command listed matching 'acceptrules'."

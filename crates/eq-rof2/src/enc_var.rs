@@ -137,10 +137,16 @@ pub(super) fn dz_member_list_status(ctx: &Context, op: EmuOp, d: &[u8], o: &mut 
 }
 
 pub(super) fn emote(_: &Context, op: EmuOp, d: &[u8], o: &mut Out) -> Result<()> {
-    let emu: emu::Emote_Struct = pod::read(d)?;
+    // `Handle_OP_Emote` sends the packet at its real length (type, name and text, not a whole 1028 byte
+    // Emote_Struct), and ENCODE(OP_Emote) reads the text as a C string: no full struct is required
+    let ty = d.get(..4).ok_or(Error::Short {
+        need: 4,
+        got: d.len(),
+    })?;
+    let ty = u32::from_le_bytes([ty[0], ty[1], ty[2], ty[3]]);
     let msg = cstr_at(d, offset_of!(emu::Emote_Struct, message))?;
     let mut w = W::fixed(msg.len() + 5);
-    w.u32(emu.r#type)?;
+    w.u32(ty)?;
     w.cstr(msg)?;
     o.push((op, w.into_vec()));
     Ok(())

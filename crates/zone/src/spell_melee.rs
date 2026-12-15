@@ -323,6 +323,21 @@ impl Server {
                 self.client_remove_xtarget(who, nid);
             }
         }
+        // `m->RemoveFromHateList(mob)` runs for every mob of the list, clients included: `Mob::RemoveFromHateList`
+        // moves a mob whose target is `who` to its most hated mob, which for a client (no hate list) is nobody
+        let cids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for cid in cids {
+            let Some(c) = self.entity.clients.get_mut(&cid) else {
+                continue;
+            };
+            if fading && max_level != 0 && i64::from(c.level) > max_level {
+                continue;
+            }
+            if c.combat.target == Some(who) {
+                c.combat.target = None;
+                self.client_target_changed(cid);
+            }
+        }
     }
 
     /// SE_FadingMemories: on a roll of `base` percent the target drops out of every hate list and turns
@@ -518,6 +533,24 @@ mod tests {
         let none = spell(923, SE_FADING_MEMORIES, 0, 0, false);
         land(&mut s, caster, caster, &none).await;
         assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+    }
+
+    /// `EntityList::RemoveFromTargets(this)` (a hidden GM, a successful feign or escape): a client that had the mob
+    /// targeted has no target any more, whoever the mob is.
+    #[test]
+    fn a_player_loses_the_target_that_was_removed_from_the_targets() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let other = s.entity.add_client(crate::client::Client::new(
+            "127.0.0.1:0".parse().unwrap(),
+            0,
+            &s.rules,
+        ));
+        s.entity.clients.get_mut(&other).unwrap().combat.target = Some(caster);
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = Some(other);
+        s.remove_from_targets(caster, 0, false);
+        assert_eq!(s.entity.clients[&other].combat.target, None);
+        // the one who hid keeps looking at the other
+        assert_eq!(s.entity.clients[&caster].combat.target, Some(other));
     }
 
     /// SE_AddFaction gives the caster the alliance bonus for the NPC's primary faction, which the faction level

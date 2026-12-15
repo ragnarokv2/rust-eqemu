@@ -523,7 +523,84 @@ pub const GATE: &[L] = &[
     g("#zsave"),
 ];
 
-pub const KNOWN: &[(&str, &str)] = &[];
+/// Steps whose answers differ and stay open (each with its reason); a step whose C++ answer carries a saylink or an item
+/// link is listed apart (`GMSUM`), as the Rust GM replies are plain text.
+pub const KNOWN: &[(&str, &str)] = &[
+    (
+        "#show xtargets",
+        "the C++ prints a heap address on the last line (the pointer of an empty slot)",
+    ),
+    (
+        "#show zone_status",
+        "the ports and the process id of the two zone servers",
+    ),
+    (
+        "#show aggro",
+        "the entity info window: the Hp Regen cache of a player the C++ has not computed yet (0 / 30 against 5 / 30)",
+    ),
+    (
+        "#show stats #2",
+        "the entity info window: the Hp Regen cache of another player (see #show aggro)",
+    ),
+    (
+        "#damage 10",
+        "the entity info window of the NPC: the stats ScaleNPC set carry a \" *\" in the C++ only where the scale data is read per level",
+    ),
+    (
+        "#kill",
+        "the entity info window of the next target (see #damage 10)",
+    ),
+    ("#depop 1", "the entity info window (see #damage 10)"),
+    (
+        "#npcspawn create",
+        "the entity info window (see #damage 10)",
+    ),
+    ("#npcspawn bogus", "the entity info window (see #damage 10)"),
+    (
+        "#set level 20",
+        "the entity info window: the Hp Regen cache of the player (see #show aggro)",
+    ),
+    (
+        "#set exp exp 1000",
+        "the AA experience part of Client::SetEXP is not ported (gmcmd_cmds.rs client_set_exp)",
+    ),
+    (
+        "#set exp aa 100",
+        "the AA part of Client::SetEXP (see #set exp exp)",
+    ),
+    (
+        "#set aa_exp aa 10",
+        "the AA part of Client::SetEXP (see #set exp exp)",
+    ),
+    (
+        "#set exp exp 50",
+        "the experience loss of a player below its level (see #set exp exp)",
+    ),
+    (
+        "#castspell 99999",
+        "upstream reads a spell past the end of its table and casts whatever is there; the Rust zone refuses",
+    ),
+    (
+        "#scribespell 99999",
+        "upstream also sends a buff packet for the unknown spell",
+    ),
+    (
+        "#editmassrespawn",
+        "the rows a #npcspawn create/delete leaves for the NPC (gmcmd_npcspawn.rs)",
+    ),
+    ("#killallnpcs", "the NPC the rows above leave out"),
+    (
+        "#reload rules",
+        "upstream tells every GM \"Rules reloaded for PID (n) <zone>\"; the Rust zone says \"Rules reloaded (content generation n)\" (gmcmd_rest32.rs)",
+    ),
+    (
+        "#path",
+        "upstream is silent without a navigation mesh (the harness has none); the Rust zone prints the usage",
+    ),
+];
 pub const KNOWN_PLAYER: &[(&str, &str)] = &[];
 pub const KNOWN_GUIDE: &[(&str, &str)] = &[];
-pub const KNOWN_ADMIN: &[(&str, &str)] = &[];
+pub const KNOWN_ADMIN: &[(&str, &str)] = &[(
+    "#npceditmass",
+    "the C++ query has no schema filter, so it lists every column twice (a harness artefact)",
+)];

@@ -12,6 +12,9 @@ impl Npc {
     /// The stat was known (and applied).
     pub fn modify_stat(&mut self, stat: &str, value: &str) -> bool {
         let stat = stat.to_lowercase();
+        // NPC::ModifyNPCStat: `SetEntityVariable("modify_stat_<stat>", value)` first (the caller stores it with the id)
+        self.modified_stats
+            .push((format!("modify_stat_{stat}"), value.to_string()));
         let i = to_int(value);
         let f = to_float(value);
         match stat.as_str() {

@@ -366,6 +366,8 @@ impl Server {
         // NPC::ModifyNPCStat: the entity variable, then the stat itself
         if let Some(x) = self.entity.npcs.get_mut(&n) {
             x.modify_stat(&stat, &value);
+            // stored below
+            x.modified_stats.clear();
         }
         self.quest_prox.npc_vars.insert(
             (n, format!("modify_stat_{}", stat.to_lowercase())),

@@ -1067,6 +1067,10 @@ mod tests {
             ops.contains(&eq_rof2::ops::OP_SkillUpdate),
             "SetSkill reports a lowered skill"
         );
+        assert!(
+            s.skill_saves.iter().any(|&(_, skill, _)| skill == 0),
+            "and saves it with the character's other skills"
+        );
         // the command's own SendLevelAppearance and the tribute update of Client::SetLevel
         assert!(ops.contains(&eq_rof2::ops::OP_LevelAppearance));
         assert!(ops.contains(&eq_rof2::ops::OP_TributeUpdate));
@@ -1075,6 +1079,29 @@ mod tests {
             "the exp bar is refreshed"
         );
         assert!(said(&mut s, id).contains(&"Welcome to level 12!".to_string()));
+    }
+
+    /// `#set exp exp` is `Client::SetEXP`: the gain says GAIN_XP, a loss "You have lost experience."
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_exp_tells_a_gain_and_a_loss() {
+        let (mut s, id) = gm(255);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 5;
+        c.pp.level = 5;
+        c.pp.exp = 1000;
+        s.command_dispatch(id, b"#set exp exp 1200", false).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage),
+            "GAIN_XP"
+        );
+        c.outbox.clear();
+        s.command_dispatch(id, b"#set exp exp 1100", false).await;
+        let t = said(&mut s, id);
+        assert!(t.iter().any(|l| l == "You have lost experience."), "{t:?}");
     }
 
     #[tokio::test(flavor = "current_thread")]

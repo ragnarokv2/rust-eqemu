@@ -348,16 +348,15 @@ impl Server {
         if let Some((_, key)) = plain.iter().find(|(a, _)| *a == attribute) {
             return Some(n(key).to_string());
         }
-        // std::to_string of a float: six decimals
+        // `std::to_string(npc->GetRunspeed())`: Mob::GetRunspeed and GetWalkspeed return an int
         if let Some(key) = match attribute {
             "runspeed" => Some("GetRunspeed"),
             "walkspeed" => Some("GetWalkspeed"),
             _ => None,
         } {
-            return Some(format!(
-                "{:.6}",
-                self.quest_mob_get(id, key, [0.0, 0.0]).unwrap_or(0.0)
-            ));
+            return Some(
+                (self.quest_mob_get(id, key, [0.0, 0.0]).unwrap_or(0.0) as i64).to_string(),
+            );
         }
         let scaled: &[(&str, &str)] = &[
             ("slow_mitigation", "GetSlowMitigation"),
@@ -778,6 +777,8 @@ mod tests {
         assert_eq!(s.mob_attribute(npc, "type"), "NPC");
         assert_eq!(s.mob_attribute(c, "type"), "Client");
         assert_eq!(s.mob_attribute(npc, "nonsense"), "null");
+        // `std::to_string(int)`: no decimals
+        assert!(!s.mob_attribute(npc, "runspeed").contains('.'));
         // the window switched off: only the line
         let cl = s.entity.clients.get_mut(&c).unwrap();
         cl.display_mob_info_window = false;

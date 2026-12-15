@@ -1003,6 +1003,13 @@ impl Server {
     }
 
     /// EntityList::AddNPC(npc, send_spawn_packet = true, dont_queue = false). Returns its id.
+    /// The entity variables `NPC::ModifyNPCStat` leaves (`#show aggro` marks those stats with " *")
+    pub(crate) fn store_modified_stats(&mut self, id: u16, npc: &mut Npc) {
+        for (k, v) in std::mem::take(&mut npc.modified_stats) {
+            self.quest_prox.npc_vars.insert((id, k), v);
+        }
+    }
+
     pub fn add_npc(&mut self, npc: Npc) -> u16 {
         self.add_npc_as(npc, None)
     }
@@ -1050,6 +1057,7 @@ impl Server {
         npc.name = name;
         // NPC::NPC: npc_scale_manager->ScaleNPC(this)
         self.scale_npc(&mut npc, false, false);
+        self.store_modified_stats(id, &mut npc);
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
         let silent = npc.aura.is_some();

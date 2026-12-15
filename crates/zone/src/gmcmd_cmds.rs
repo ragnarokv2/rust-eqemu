@@ -1192,6 +1192,8 @@ impl Server {
         let (class, lvl) = (c.class_, c.level);
         let mut skills = c.pp.skills;
         let mut reduced: Vec<Vec<u8>> = vec![];
+        let mut saves: Vec<(u32, usize, u16)> = vec![];
+        let cid = c.character_id;
         for (s, v) in skills
             .iter_mut()
             .enumerate()
@@ -1203,6 +1205,8 @@ impl Server {
                 let mut b = (s as u32).to_le_bytes().to_vec();
                 b.extend(max.to_le_bytes());
                 reduced.push(b);
+                // SetSkill saves the row (`flush_skill_saves`)
+                saves.push((cid, s, max as u16));
             }
             *v = (*v).min(max);
         }
@@ -1210,6 +1214,7 @@ impl Server {
             c.queue(eq_rof2::ops::OP_SkillUpdate, b);
         }
         c.pp.skills = skills;
+        self.skill_saves.extend(saves);
         // the exp bar follows the new level (SetEXP's tail)
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         crate::death::send_exp_bar(c, &m, &self.rules);
@@ -1513,63 +1518,45 @@ impl Server {
         );
     }
 
-    /// Client::SetEXP(set_exp, same AA): the level the experience is worth
+    /// Client::SetEXP(set_exp, same AA): the gain or loss message, then the level the experience is worth (the level
+    /// messages, the experience bar and the GM line are `death::set_exp`'s)
     pub(crate) async fn client_set_exp(&mut self, t: u16, set_exp: u32, source: u8) {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
         let (old_exp, old_level) = (c.pp.exp, c.level);
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-        let aa = u64::from(c.pp.expAA);
+        let r = &self.rules.formula;
+        let span = u64::from(
+            self.rules
+                .f()
+                .exp_for_level(&m, r, u16::from(old_level) + 1)
+                .saturating_sub(self.rules.f().exp_for_level(&m, r, u16::from(old_level))),
+        );
+        // the experience a mod (a rule's rate for the source) lets through is what is compared and told
         let (xp, _) = crate::death::mod_set_exp(
             &self.rules,
             &m,
             source,
-            (u64::from(c.pp.exp), u64::from(set_exp)),
-            (aa, aa),
+            (u64::from(old_exp), u64::from(set_exp)),
+            (u64::from(c.pp.expAA), u64::from(c.pp.expAA)),
             false,
         );
-        let r = &self.rules.formula;
-        let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
-        let mut set_exp = xp.min(u64::from(u32::MAX)) as u32;
-        let mut check = u16::from(c.level) + 1;
-        while set_exp >= exp_for(check) {
-            check += 1;
-            if check > 127 {
-                check = 127;
-                break;
-            }
+        let new_exp = xp.min(u64::from(u32::MAX));
+        if new_exp > u64::from(old_exp) {
+            c.combat.exp_gain = Some((new_exp - u64::from(old_exp), 0));
         }
-        while set_exp < exp_for(check - 1) {
-            check -= 1;
-            if check < 2 {
-                check = 2;
-                break;
-            }
+        crate::death::set_exp(
+            c,
+            &self.combat_data,
+            &self.rules,
+            u64::from(set_exp),
+            source,
+        );
+        if new_exp < u64::from(old_exp) {
+            self.send_exp_lost_message(t, u64::from(old_exp) - new_exp, span);
         }
-        check -= 1;
-        let mut max_level = self.rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
-        if max_level <= 1 {
-            max_level = self.rules.i("Character:MaxLevel") as u8 as u16 + 1;
-        }
-        if c.client_max_level != 0 {
-            max_level = u16::from(c.client_max_level) + 1;
-        }
-        if check > max_level {
-            check = max_level;
-            // Client::SetEXP: over the maximum level the experience stays within the current level when
-            // Character:KeepLevelOverMax is on, else it is the maximum level's
-            set_exp = if self.rules.b("Character:KeepLevelOverMax") {
-                exp_for(u16::from(c.level) + 1)
-            } else {
-                exp_for(max_level)
-            };
-        }
-        // exp.cpp:823 SetLevel runs before 848 `m_pp.exp = set_exp`: the level packet's experience is the old one
-        if u16::from(c.level) != check && check < max_level {
-            c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
-        }
-        c.pp.exp = set_exp;
+        self.send_exp_message(t);
         // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN, EVENT_EXP_GAIN; the new level to the zone, the guild and world
         self.client_exp_changed(t, old_level, old_exp).await;
     }

@@ -349,6 +349,8 @@ fn judge(tag: &str, known: &[(&str, &str)], cpp: &StackRun, rust: &StackRun) {
         "endurance",
         "hunger_level",
         "thirst_level",
+        // the seconds the rest timer had left when the character was saved
+        "RestTimer",
     ]);
     let rows = diff::compare_rows(&cpp.rows, &rust.rows, &volatile);
     for r in &rows {

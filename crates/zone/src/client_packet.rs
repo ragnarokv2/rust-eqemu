@@ -1444,7 +1444,9 @@ impl Server {
         );
         // the C++ guards the divide by zero and the error value of GetEXPForLevel
         if next != this && next != u32::MAX && this != u32::MAX {
-            let bar = (c.pp.exp.wrapping_sub(this)) as f32 / next.wrapping_sub(this) as f32;
+            // client.cpp:849: float arithmetic, so a character below the base experience of its level (a level set
+            // by hand) has a negative bar; the unsigned subtraction made it a huge positive one
+            let bar = (c.pp.exp as f32 - this as f32) / (next as f32 - this as f32);
             let mut b = ((330.0f32 * bar) as u32).to_le_bytes().to_vec();
             b.extend(0u32.to_le_bytes());
             if let Some(c) = self.cl(id) {
@@ -1599,6 +1601,10 @@ impl Server {
             }
         };
         let Ok(rows) = rows else { return };
+        // zonedb.cpp:703: a character with no discipline row is left as it is, and nothing is sent
+        if rows.is_empty() {
+            return;
+        }
         let valid: Vec<(usize, u32)> = rows
             .iter()
             .filter(|e| self.spells.is_valid(u32::from(e.disc_id)) && usize::from(e.slot_id) < 100)
@@ -3177,6 +3183,9 @@ mod exp_bar_tests {
             u32::from_le_bytes(b[..4].try_into().unwrap())
         };
         assert_eq!(bar(&mut s, floor), 0, "at the level's base: an empty bar");
+        // below the base (a level set by hand): the float bar is negative and converts to 0 on arm64 (undefined in C++, x86 wraps it; client.cpp:849); the
+        // unsigned subtraction before gave a huge positive bar
+        assert_eq!(bar(&mut s, 0), 0, "below the level's base: an empty bar");
         let half = floor + (next - floor) / 2;
         let steps = bar(&mut s, half);
         assert!(
@@ -3369,6 +3378,51 @@ mod exp_bar_tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate),
             "OP_HPUpdate after the client is ready"
+        );
+    }
+}
+
+#[cfg(test)]
+mod disciplines_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::itest;
+    use crate::zone_entry::ConnectReads;
+    use eq_rof2::ops::OP_DisciplineUpdate;
+
+    fn reads(
+        rows: Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>,
+    ) -> ConnectReads {
+        ConnectReads {
+            zone_flags: vec![],
+            disciplines: Ok(rows),
+            group: None,
+            group_seq: 0,
+            seq: 0,
+            total_tribute: None,
+            raid_id: None,
+            shared_task: None,
+            dz_lockouts: vec![],
+            parcels: None,
+        }
+    }
+
+    /// `ZoneDatabase::LoadCharacterDisciplines` returns before `SendDisciplineUpdate` when the character has no
+    /// discipline row (zonedb.cpp:703), so a new character's zone-in carries no `OP_DisciplineUpdate`.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_character_without_disciplines_gets_no_discipline_update() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        s.zone_in_connect.insert(id, reads(vec![]));
+        s.load_character_disciplines(id).await;
+        assert!(
+            !s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == OP_DisciplineUpdate),
+            "an empty list sent an update"
         );
     }
 }

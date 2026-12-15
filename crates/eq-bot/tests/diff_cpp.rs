@@ -38,6 +38,7 @@ mod diff_melee;
 mod diff_quest;
 mod diff_social;
 mod diff_spells;
+mod diff_stats;
 mod diff_trade;
 mod diff_world;
 
@@ -2033,7 +2034,7 @@ async fn start_rust(
     ] {
         tables.push(t.into());
     }
-    if matches!(kind, "aamelee" | "spfx" | "spst") || kind == "c_pet" {
+    if matches!(kind, "aamelee" | "spfx" | "spst") || kind == "c_pet" || diff_stats::owns(kind) {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
         let all: Vec<String> = conn
@@ -2056,6 +2057,7 @@ async fn start_rust(
         || diff_death::owns(kind)
         || diff_quest::owns(kind)
         || diff_casting::owns(kind)
+        || diff_stats::owns(kind)
     {
         for t in [
             "character_buffs",
@@ -2191,7 +2193,8 @@ async fn start_rust(
                     || diff_death::owns(kind)
                     || diff_cast::is(kind)
                     || diff_quest::owns(kind)
-                    || diff_casting::owns(kind) =>
+                    || diff_casting::owns(kind)
+                    || diff_stats::owns(kind) =>
             {
                 Some("1=1".to_string())
             }

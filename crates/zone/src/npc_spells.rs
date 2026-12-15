@@ -2125,6 +2125,55 @@ mod tests {
         assert_eq!(s.entity.npcs[&nid].mob.mana, 0, "never more than it has");
     }
 
+    /// `Mob::AI_Event_Engaged` starts `AIautocastspell_timer` (300 ms) of every NPC, spells or not; each time it fires
+    /// the cast check fails and re-arms it with `RandomTimer` of the engaged range, a draw of `zone->random`, and an idle
+    /// NPC does the same with the idle range. A zone that skips them draws the other numbers of the seeded sequence.
+    #[tokio::test]
+    async fn an_npc_without_spells_draws_for_the_autocast_timer_once_it_was_engaged() {
+        let (mut s, _client, nid) = fixture();
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        assert!(s.entity.npcs[&nid].spell_ai.is_none());
+        process_at(&mut s, 10_000).await;
+        assert!(log.lock().unwrap().is_empty(), "never engaged: no timer");
+        s.ai_event_engaged(nid);
+        process_at(&mut s, 10_100).await;
+        assert!(log.lock().unwrap().is_empty(), "300 ms have not passed");
+        process_at(&mut s, 10_400).await;
+        assert_eq!(*log.lock().unwrap(), [(500, 1000)], "engaged, in reach: the engaged range");
+        // the hate list empties: the idle check re-arms it with the idle range
+        s.entity.npcs.get_mut(&nid).unwrap().combat.hate.clear();
+        s.entity.npcs.get_mut(&nid).unwrap().combat.target = None;
+        process_at(&mut s, 11_500).await;
+        process_at(&mut s, 20_000).await;
+        assert_eq!(log.lock().unwrap()[1], (6000, 60000), "idle range");
+    }
+
+    async fn process_at(s: &mut Server, now: u32) {
+        crate::timer::set_for_test(now);
+        s.process_npc_spells().await;
+    }
+
+    /// `... && time_cancast + zone->random.Int(0, 4) * 500 <= now` (mob_ai.cpp:128) is the last term of the `&&` chain:
+    /// the draw is made only for a spell in range and with the mana for it.
+    #[tokio::test]
+    async fn a_spell_out_of_range_does_not_draw_the_cast_delay() {
+        let (mut s, client, nid) = fixture();
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        give_spell(&mut s, nid, NUKE, 1, 0);
+        // far outside the nuke's range
+        s.entity.npcs.get_mut(&nid).unwrap().position = [9000.0, 9000.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&nid).unwrap().mob.mana = 1000;
+        s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 1000;
+        assert!(!s.npc_ai_cast(nid, client, 100, NUKE, false));
+        assert!(
+            log.lock().unwrap().iter().all(|&(lo, hi)| (lo, hi) != (0, 4)),
+            "no (0, 4) draw: {:?}",
+            log.lock().unwrap()
+        );
+    }
+
     #[tokio::test]
     async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
         let (mut s, client, nid) = fixture();

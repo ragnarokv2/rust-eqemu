@@ -845,6 +845,11 @@ impl Server {
             }
         }
 
+        // attack.cpp:2969 `WipeHateList()`: an engaged NPC whose hate list empties runs `AI_Event_NoLongerEngaged`; all
+        // that is left of it for an NPC that is already gone (no HP, off the entity list) are its two draws
+        if !n.combat.hate.is_empty() {
+            let _ = self.no_longer_engaged_draws(n.last_fighting_delay_zero);
+        }
         // Mob::Death: UpdateFindableNPCState(this, true)
         self.update_findable_npc_state(&n, true);
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
@@ -2809,6 +2814,42 @@ mod tests {
                 "source {source}"
             );
         }
+    }
+
+    /// attack.cpp:2969 `WipeHateList()` at the end of `NPC::Death`: an engaged NPC runs `AI_Event_NoLongerEngaged`, whose two
+    /// draws (the walking timer, the last fighting delay) are in the seeded sequence even though the NPC is gone.
+    #[tokio::test]
+    async fn an_engaged_npc_that_dies_makes_the_no_longer_engaged_draws() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(
+            Arc::new(NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(id, 1, 1);
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(id, npc, &hit).await;
+        let draws = log.lock().unwrap().clone();
+        assert!(draws.contains(&(3000, 20000)), "{draws:?}");
+        assert!(s.entity.corpses.contains_key(&npc));
     }
 
     #[tokio::test]

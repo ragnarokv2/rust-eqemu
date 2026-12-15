@@ -103,7 +103,11 @@ fn trace(line: std::fmt::Arguments) {
             let bt = std::backtrace::Backtrace::force_capture().to_string();
             let callers: Vec<&str> = bt
                 .lines()
-                .filter(|l| l.trim_start().contains(": ") && !l.contains("random::") && !l.contains("FormulaRandom"))
+                .filter(|l| {
+                    l.trim_start().contains(": ")
+                        && !l.contains("random::")
+                        && !l.contains("FormulaRandom")
+                })
                 .filter(|l| l.contains("rust_zone::") || l.contains("rust_world::"))
                 .take(3)
                 .map(str::trim)
@@ -218,6 +222,24 @@ impl ZoneRandom for Scripted {
     }
 }
 
+/// A test generator that returns the low end of every range and writes each `(low, high)` of an `int` call to a log the
+/// test keeps: the draws a code path makes, in order (the C++ draws a number whether or not its result matters).
+#[cfg(test)]
+pub(crate) struct Recorded(pub std::sync::Arc<std::sync::Mutex<Vec<(i32, i32)>>>);
+
+#[cfg(test)]
+impl ZoneRandom for Recorded {
+    fn int(&mut self, low: i32, high: i32) -> i32 {
+        self.0.lock().unwrap().push((low, high));
+        low
+    }
+
+    fn real(&mut self, low: f64, high: f64) -> f64 {
+        self.0.lock().unwrap().push((low as i32, high as i32));
+        low
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,21 +263,36 @@ mod tests {
         ints(5, 5, [5; 6]);
         ints(0, 1, [1, 0, 1, 1, 1, 0]);
         ints(-3, 3, [-3, -1, -3, -1, -1, 2]);
-        ints(0, 1_000_000, [656411, 627094, 809813, 907925, 872176, 556397]);
+        ints(
+            0,
+            1_000_000,
+            [656411, 627094, 809813, 907925, 872176, 556397],
+        );
         ints(
             1,
             2_000_000_000,
-            [1929295197, 1679838507, 1447370694, 100975914, 1284950655, 1612469690],
+            [
+                1929295197, 1679838507, 1447370694, 100975914, 1284950655, 1612469690,
+            ],
         );
         ints(
             0,
             i32::MAX,
-            [1540719904, 1998911479, 1004161217, 781747582, 699187774, 1483799362],
+            [
+                1540719904, 1998911479, 1004161217, 781747582, 699187774, 1483799362,
+            ],
         );
         ints(
             i32::MIN,
             i32::MAX,
-            [-259224433, -1592081801, 986507083, 1428877198, 2121776499, -780164783],
+            [
+                -259224433,
+                -1592081801,
+                986507083,
+                1428877198,
+                2121776499,
+                -780164783,
+            ],
         );
         let mut r = StdRandom::seeded(777);
         assert_eq!(r.real(0.0, 1.0), 0.64644975567997054);

@@ -169,13 +169,6 @@ fn masks() -> Vec<Mask> {
         why,
     };
     vec![
-        m(
-            "OP_InterruptCast",
-            4,
-            4,
-            false,
-            "the message: a fizzle is a random roll (the Rust zone also reports it as an interrupt, see DIFF.md)",
-        ),
         // Group::SendLeadershipAAUpdate (zone/groups.cpp:1085) rewrites yourname / membername of ONE packet for every
         // member and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the
         // last member's name. The client takes the ranks from it, not the name. The Rust zone sends each its own name.
@@ -1096,7 +1089,10 @@ fn start_cpp(
             cmd.env("EQEMU_WORLD_UDP_PORT", p.to_string());
         }
         // the C++ side of the seeded draws (eqbot-rng-seed.patch)
-        cmd.env("EQBOT_RNG_SEED", SEED.load(std::sync::atomic::Ordering::SeqCst).to_string());
+        cmd.env(
+            "EQBOT_RNG_SEED",
+            SEED.load(std::sync::atomic::Ordering::SeqCst).to_string(),
+        );
         Guard(cmd.spawn().unwrap_or_else(|e| panic!("start {exe}: {e}")))
     };
     let mut procs = vec![spawn("loginserver", &[], None)];
@@ -2448,10 +2444,12 @@ async fn run(
             .unwrap();
     }
     if kind == "skillup" {
-        // Sense Heading trains on every use with these rules, and a skill-up is certain: no roll to differ on
+        // Sense Heading trains on every use with these rules; the skill-up roll itself (`Client::CheckIncreaseSkill`,
+        // `zone->random`) is seeded on both stacks: ten times the stock chance so that a run of 30 uses has several
+        // skill-ups and several misses to compare
         for (rule, value) in [
             ("Skills:TrainSenseHeading", "true"),
-            ("Character:SkillUpModifier", "100000"),
+            ("Character:SkillUpModifier", "1000"),
         ] {
             conn.query_drop(format!(
                 "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{value}')"
@@ -2665,10 +2663,6 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
-    if kind == "c_pet" {
-        ta.iter_mut().for_each(diff_cast::normalize);
-        tb.iter_mut().for_each(diff_cast::normalize);
-    }
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {
@@ -2712,11 +2706,7 @@ async fn run(
     ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
-    let mut all_masks = masks();
-    // (a pet's swings are dice like the player's)
-    if kind == "c_pet" {
-        all_masks.extend(diff_cast::masks());
-    }
+    let all_masks = masks();
     let report = diff::compare(&ta, &tb, &all_masks, UNORDERED);
     // EQBOT_DIFF_DUMP=<dir>: the first occurrence of every packet with a difference, both sides, as .bin
     if let Ok(d) = std::env::var("EQBOT_DIFF_DUMP") {
@@ -3318,11 +3308,18 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
     ]);
     if loot {
+        // the corpse's loot is rolled when the NPC spawns (`NPC::AddLootTable`), from the seeded generator: coin between
+        // 50 and 5000 (average 400: the two-sided `avgcoin` roll), the guaranteed item the step looks for (drop 1), twelve
+        // plain items at 12 % with a multiplier of 2 that the loot table rolls twice at 70 % (drop 2), and a drop of
+        // six items at 30 % that gives one or two (`droplimit` 2, `mindrop` 1: the weighted pick, drop 3)
         qs.extend([
-            "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
-            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff')".to_string(),
+            "INSERT INTO loottable (id, name, mincash, maxcash, avgcoin) VALUES (99990001, 'diff', 50, 5000, 400)".to_string(),
+            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff'), (99990002, 'diff pool'), (99990003, 'diff pick')".to_string(),
             format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990001, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
-            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (99990001, 99990001, 1, 100)".to_string(),
+            "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance, multiplier) SELECT 99990002, id, 12, 2 FROM items WHERE itemclass = 0 AND price > 0 AND id BETWEEN 1000 AND 20000 ORDER BY id LIMIT 12".to_string(),
+            "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990003, id, 30 FROM items WHERE itemclass = 0 AND price > 0 AND id BETWEEN 20001 AND 30000 ORDER BY id LIMIT 6".to_string(),
+            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES \
+             (99990001, 99990001, 1, 0, 0, 100), (99990001, 99990002, 2, 0, 0, 70), (99990001, 99990003, 1, 2, 1, 100)".to_string(),
         ]);
     }
     for q in qs {
@@ -3393,13 +3390,9 @@ fn scenario_asserts(
     let unexpected: Vec<_> = rows
         .iter()
         .filter(|r| {
-            // a cast can raise a casting skill by one: the skill-up roll is random on both stacks
-            !((kind == "spells" || diff_cast::is(kind))
-                && r.starts_with("character_skills[")
-                && r.contains("].value:"))
-                && !KNOWN_DB_DIFFS
-                    .iter()
-                    .any(|(col, _)| r.starts_with(&format!("{col}:")))
+            !KNOWN_DB_DIFFS
+                .iter()
+                .any(|(col, _)| r.starts_with(&format!("{col}:")))
         })
         .collect();
     assert!(
@@ -4147,7 +4140,7 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
 
 /// Use Sense Heading five times; each raises the skill by one.
 async fn skillup_step(bot: &mut Bot) -> Result<(), String> {
-    for _ in 0..5 {
+    for _ in 0..30 {
         bot.send_raw(eq_rof2::ops::OP_SenseHeading, vec![]);
         tokio::time::sleep(Duration::from_millis(600)).await;
     }

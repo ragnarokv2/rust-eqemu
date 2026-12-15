@@ -5,8 +5,7 @@
 //!
 //! Both stacks draw from the same seeded generator (`RNG_SEED` in diff_cpp.rs), so the hit roll, the damage dice and the
 //! critical hits are compared byte for byte (no mask). What is still taken out of the setup:
-//! - The NPC cannot avoid a swing (special ability 51 with every avoidance chance at -100: upstream's
-//!   `Mob::AvoidDamage` then rolls against 0) and cannot hit back (39, disable melee).
+//! - The NPC cannot hit back (special ability 39, disable melee).
 //! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 600 (above any cap: no skill-up roll) except double attack, dual
 //!   wield and triple attack, which a scenario sets itself where it wants the extra swing (each is a roll that skill
 //!   values high enough make certain), and no other gear than the scenario's items.
@@ -79,7 +78,8 @@ pub const WATCHED: &[&str] = &[
 /// What the bot must have seen of its own swings at the NPC.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Exp {
-    /// at least one damage packet from the bot, none of them -5 (invulnerable)
+    /// at least one damage packet from the bot, none of them -5 (invulnerable); a dodge, parry, block or riposte of the
+    /// NPC (-1 to -4) is a roll like any other and agrees between the stacks
     Hits,
     /// not a packet of damage: the zone does no combat
     Nothing,
@@ -134,9 +134,9 @@ struct Def {
 
 const NPC_NAME: &str = "Dummy0";
 const FIRST_ID: u32 = 99990001;
-/// 39 = disable melee, 51 = modify avoid damage (the first parameter changes every avoidance chance, in percent): the
-/// NPC neither hits back nor dodges, parries, blocks or ripostes
-const ABILITIES: &str = "39,1^51,1,-100";
+/// 39 = disable melee: the NPC does not hit back (it still dodges, parries, blocks and ripostes: those rolls are the
+/// same on both stacks now)
+const ABILITIES: &str = "39,1";
 
 const H1: &str = "(slots & 8192) > 0 AND stackable = 0 AND bagtype = 0 AND itemclass = 0";
 fn template(itemtype: u32) -> &'static str {
@@ -465,7 +465,7 @@ pub async fn prepare(c: &mut mysql_async::Conn, kind: &str, short: &str, spec: &
     .await;
 }
 
-/// An NPC of a scenario: its name, special abilities beyond the 39 (no melee) and 51 (no avoidance) every one has, and
+/// An NPC of a scenario: its name, special abilities beyond the 39 (no melee) every one has, and
 /// the value of all five resists.
 pub struct NpcRow {
     pub name: &'static str,
@@ -663,7 +663,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
         Exp::Nothing if !got.is_empty() => Err(format!(
             "damage {got:?}: upstream attacks nothing in a zone that does no combat"
         )),
-        Exp::Hits if got.is_empty() || got.iter().any(|&v| v < 0) => Err(format!(
+        Exp::Hits if got.is_empty() || got.contains(&-5) => Err(format!(
             "damage {got:?}: upstream swings and the NPC is not immune (no -5, at least one packet); the bot heard {}",
             heard(bot, id)
         )),

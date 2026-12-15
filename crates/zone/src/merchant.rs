@@ -327,8 +327,9 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         // Indifferent or better
         if cha > 75.0 {
             if greed > 0.0 {
-                let denom = 1.0 + (cha / 135.1495).powf(1.001983);
-                price_multiplier = -0.2487768 + (1.599635 - -0.2487768) / denom;
+                // (a double expression, rounded to float once: the literals are doubles in the C++)
+                let denom = 1.0 + (f64::from(cha) / 135.1495).powf(1.001983);
+                price_multiplier = (-0.2487768 + (1.599635 + 0.2487768) / denom) as f32;
                 price_multiplier += (greed + 25.0) / 100.0;
                 price_multiplier = 1.0 / price_multiplier;
             } else {
@@ -343,8 +344,8 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         // Apprehensive or worse
         if cha > 75.0 {
             if greed > 0.0 {
-                let denom = 1.0 + (cha / 135.0);
-                price_multiplier = -0.25 + (1.823662 - -0.25) / denom;
+                let denom = f64::from(1.0 + (cha / 135.0));
+                price_multiplier = (-0.25 + (1.823662 + 0.25) / denom) as f32;
                 price_multiplier += (greed + 25.0) / 100.0;
                 price_multiplier = 1.0 / price_multiplier;
             } else {
@@ -353,11 +354,13 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         } else if cha > 60.0 {
             price_multiplier = 1.0 / (1.4 + greed / 100.0);
         } else {
-            price_multiplier = 1.0 / ((1.0 + (143.574 - cha) / 196.434) + (greed / 100.0));
+            price_multiplier = (1.0
+                / ((1.0 + (143.574 - f64::from(cha)) / 196.434) + f64::from(greed / 100.0)))
+                as f32;
         }
     }
 
-    let max_result = 1.0 / 1.05;
+    let max_result = (1.0f64 / 1.05) as f32;
     if price_multiplier > max_result {
         price_multiplier = max_result;
     }
@@ -2384,6 +2387,10 @@ mod tests {
         let p_sell = calc_classic_price_mod(100, 5, 0, true);
         assert!(p_buy > 0.0);
         assert!(p_sell > 0.0);
+        // an apprehensive customer of charisma 60: the C++ computes it in double and rounds once; the rate the
+        // window carries is 0x3fb67556 as the upstream zone sent it (the differential scenario `tmerchc`)
+        let m = calc_classic_price_mod(60, 6, 0, true);
+        assert_eq!((1.0f32 / (1.0 * m)).to_bits(), 0x3fb67556);
     }
 
     /// `Handle_OP_ShopPlayerBuy`: `int single_price` truncates after the sell rate, the sell cost modifier and the

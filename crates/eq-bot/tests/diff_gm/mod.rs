@@ -289,7 +289,11 @@ fn judge(tag: &str, known: &[(&str, &str)], cpp: &StackRun, rust: &StackRun) {
             continue;
         }
         let keep = |e: &&diff::Entry| {
-            !e.sent && e.link == "zone" && !NOISE.contains(&e.op.as_str()) && !noise(label, &e.op)
+            !e.sent
+                && e.link == "zone"
+                && !NOISE.contains(&e.op.as_str())
+                && !noise(label, &e.op)
+                && !gm_log_line(e)
         };
         let mut d = vec![];
         let (mut sc_, mut sr) = (vec![], vec![]);
@@ -380,6 +384,12 @@ fn linked(bots: &[Vec<diff::Entry>]) -> bool {
             && matches!(e.op.as_str(), "OP_SpecialMesg" | "OP_OnLevelMessage")
             && e.body.windows(7).any(|w| w[0] == 0x12 && w[1] == b'0')
     })
+}
+
+/// A line of the log system's GM say (`[CombatRecord] [Stop] [Summary] ...` when an NPC dies): it is no answer to a command,
+/// it follows the zone's log settings and arrives when the log queue is read, in the step of the command or after it.
+fn gm_log_line(e: &diff::Entry) -> bool {
+    matches!(e.op.as_str(), "OP_SpecialMesg") && e.body.windows(14).any(|w| w == b"[CombatRecord]")
 }
 
 /// Packets that follow from the clock or from the zone's own life and are no answer to a line.

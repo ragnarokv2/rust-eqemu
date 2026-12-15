@@ -287,7 +287,7 @@ impl Server {
             "SetHP" => self.set_hp_cmd(id, sep),
             "SetHPFull" => self.set_hp_full_cmd(id),
             "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
-            "SetSkill" => self.set_skill_cmd(id, sep),
+            "SetSkill" => Box::pin(self.set_skill_cmd(id, sep)).await,
             "SetEXP" => Box::pin(self.set_exp_cmd(id, sep)).await,
             "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
             "SetTime" => self.set_time_cmd(id, sep),
@@ -1449,7 +1449,7 @@ impl Server {
         );
     }
 
-    fn set_skill_cmd(&mut self, id: u16, sep: &Sep) {
+    async fn set_skill_cmd(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 3 || !sep.is_number(2) || !sep.is_number(3) {
             self.gm_msg(id, "Usage: #set skill [Skill ID] [Skill Value]");
             return;
@@ -1466,18 +1466,15 @@ impl Server {
             self.gm_msg(id, &format!("Skill ID: 0 to {highest_skill}"));
             return;
         }
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(c) = self.entity.clients.get(&t) else {
             return;
         };
         let max = self
             .combat_data
             .client_cap(c.class_, c.class_mask, c.level, skill as usize);
         let value = value.min(max);
-        c.pp.skills[skill as usize] = value as _;
-        // OP_SkillUpdate {skill_id u32, value u32}
-        let mut b = (skill as u32).to_le_bytes().to_vec();
-        b.extend(u32::from(value).to_le_bytes());
-        c.queue(eq_rof2::ops::OP_SkillUpdate, b);
+        // Client::SetSkill: the value, OP_SkillUpdate {skill_id u32, value u32} and the character_skills row
+        self.set_skill(t, skill as usize, value).await;
         if t != id {
             let d = self.target_desc(id, Tgt::Client(t), false);
             // EQ::skills::GetSkillName: the name of the skill, empty past the table

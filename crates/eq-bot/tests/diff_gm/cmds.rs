@@ -539,45 +539,42 @@ pub const KNOWN: &[(&str, &str)] = &[
     ),
     (
         "#show aggro",
-        "the entity info window: the Hp Regen cache of a player the C++ has not computed yet (0 / 30 against 5 / 30)",
+        "the entity info window of a player: the Hp Regen cache the C++ has not computed yet (0 / 30 against 5 / 30)",
     ),
     (
         "#show stats #2",
-        "the entity info window: the Hp Regen cache of another player (see #show aggro)",
+        "the entity info window and the debug line of another player: the Hp Regen cache, and the `Targeted` count (the C++ counts the GM's target, the Rust zone prints 0)",
+    ),
+    (
+        "#set level 20",
+        "the entity info window of the player: the Hp Regen cache (see #show aggro)",
     ),
     (
         "#damage 10",
-        "the entity info window of the NPC: the stats ScaleNPC set carry a \" *\" in the C++ only where the scale data is read per level",
+        "the entity info window of the NPC the next line targets",
     ),
     (
         "#kill",
-        "the entity info window of the next target (see #damage 10)",
+        "the entity info window of the next target, and the aggro meter packets",
     ),
-    ("#depop 1", "the entity info window (see #damage 10)"),
-    (
-        "#npcspawn create",
-        "the entity info window (see #damage 10)",
-    ),
-    ("#npcspawn bogus", "the entity info window (see #damage 10)"),
-    (
-        "#set level 20",
-        "the entity info window: the Hp Regen cache of the player (see #show aggro)",
-    ),
+    ("#depop 1", "the aggro meter packets of the next target"),
+    ("#npcspawn create", "the entity info window of the NPC"),
+    ("#npcspawn bogus", "the entity info window of the NPC"),
     (
         "#set exp exp 1000",
-        "the AA experience part of Client::SetEXP is not ported (gmcmd_cmds.rs client_set_exp)",
+        "the AA half of Client::SetEXP is not ported (gmcmd_cmds.rs client_set_exp)",
     ),
     (
         "#set exp aa 100",
-        "the AA part of Client::SetEXP (see #set exp exp)",
+        "the AA half of Client::SetEXP (see #set exp exp)",
     ),
     (
         "#set aa_exp aa 10",
-        "the AA part of Client::SetEXP (see #set exp exp)",
+        "the AA half of Client::SetEXP (see #set exp exp)",
     ),
     (
         "#set exp exp 50",
-        "the experience loss of a player below its level (see #set exp exp)",
+        "the experience loss of a player (see #set exp exp)",
     ),
     (
         "#castspell 99999",
@@ -588,10 +585,25 @@ pub const KNOWN: &[(&str, &str)] = &[
         "upstream also sends a buff packet for the unknown spell",
     ),
     (
+        "#memspell 288 1",
+        "the buff packet of the unknown spell scribed one line before arrives in this step (see #scribespell 99999)",
+    ),
+    (
         "#editmassrespawn",
         "the rows a #npcspawn create/delete leaves for the NPC (gmcmd_npcspawn.rs)",
     ),
-    ("#killallnpcs", "the NPC the rows above leave out"),
+    (
+        "#killallnpcs",
+        "the NPCs killed one line before and the experience they gave",
+    ),
+    (
+        "#killallnpcs zone_controller",
+        "the zone controller: the GMs' log lines of its death",
+    ),
+    (
+        "#killallnpcs Gmspawned",
+        "the GMs' log lines of the deaths (the second player gets them too)",
+    ),
     (
         "#reload rules",
         "upstream tells every GM \"Rules reloaded for PID (n) <zone>\"; the Rust zone says \"Rules reloaded (content generation n)\" (gmcmd_rest32.rs)",

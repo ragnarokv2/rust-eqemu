@@ -276,3 +276,35 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
     task.abort();
     let _ = task.await;
 }
+
+/// `Client::UnmemSpellAll` (a death with `Character:UnmemSpellsOnDeath`) goes through `UnmemSpell`, which deletes the
+/// saved row of the gem at once: a gem that stayed saved came back memorized at the zone-in of the respawn.
+#[tokio::test]
+pub(crate) async fn a_death_deletes_the_saved_gems() {
+    let tables = [("character_memmed_spells", "")];
+    with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        let t = db.t("character_memmed_spells");
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {t} (id, slot_id, spell_id) VALUES (7, 0, 200), (7, 3, 300), (8, 0, 200)"
+        ))
+        .await
+        .unwrap();
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        let mut cl = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        cl.character_id = 7;
+        cl.pp.mem_spells = [u32::MAX; 12];
+        cl.pp.mem_spells[0] = 200;
+        cl.pp.mem_spells[3] = 300;
+        let id = s.entity.add_client(cl);
+        s.unmem_spell_all(id, false).await;
+        let gems = s.entity.clients[&id].pp.mem_spells;
+        assert_eq!(gems, [u32::MAX; 12]);
+        let left: Vec<(u32, u32)> = c
+            .query(format!("SELECT id, slot_id FROM {t} ORDER BY id, slot_id"))
+            .await
+            .unwrap();
+        assert_eq!(left, vec![(8, 0)], "only the other character's gem is left");
+    })
+    .await;
+}

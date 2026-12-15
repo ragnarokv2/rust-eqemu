@@ -63,7 +63,7 @@ OP_Consider	present	crates/zone/src/client_packet.rs	tests/diff_death/faction.rs
 OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_loot.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5204; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consider_Struct)
 OP_Consume	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_stats/regen.rs	connected; RoF2 0x4b70; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consume_Struct)
 OP_ControlBoat	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ae7; upstream's handler tests app->size!=sizeof(ControlBoat_Struct)
-OP_CorpseDrag	present	crates/zone/src/client_packet.rs	tests/diff_death/corpse.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0904; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CorpseDrag,app,CorpseDrag_Struct)
+OP_CorpseDrag	present	crates/zone/src/client_packet.rs	tests/diff_death/corpse.rs tests/diff_zoning/corpse.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0904; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CorpseDrag,app,CorpseDrag_Struct)
 OP_CorpseDrop	present	crates/zone/src/client_packet.rs	tests/diff_death/corpse.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7037; upstream's handler tests app->size==1
 OP_CrashDump	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
@@ -194,7 +194,7 @@ OP_Logout	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x
 OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/scenarios/quest_events_more_g7b.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
 OP_LootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x0adf; upstream's handler tests app->size!=sizeof(uint32)
 OP_ManaChange	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5467; upstream's handler tests app->size==0
-OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	tests/diff_casting/mod.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x217c
+OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	tests/diff_casting/mod.rs tests/diff_zoning/corpse.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x217c
 OP_Mend	present	crates/zone/src/client_packet.rs	tests/diff_world/skills.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecf; upstream's handler reads nothing
 OP_MercenaryCommand	present	crates/zone/src/client_packet.rs	tests/scenarios/merc_fight.rs tests/scenarios/merc_zoned.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x27f2; upstream's handler tests app->size!=sizeof(MercenaryCommand_Struct)
 OP_MercenaryDataRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x11c1; upstream's handler tests app->size!=sizeof(MercenaryMerchantShopRequest_Struct)
@@ -251,9 +251,9 @@ OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_f
 OP_RequestGuildTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x4d5e; upstream's handler reads nothing
 OP_RequestTitles	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x6344; upstream's handler reads nothing
 OP_ResetAA	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1669; upstream's handler reads nothing
-OP_RespawnWindow	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/diff_death/corpse.rs tests/diff_death/death.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
+OP_RespawnWindow	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/diff_death/corpse.rs tests/diff_death/death.rs tests/diff_zoning/corpse.rs tests/diff_zoning/death.rs tests/diff_zoning/rez.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
 OP_Rewind	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1745; upstream's handler reads nothing
-OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_death/death.rs tests/scenarios/bot_spells.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
+OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_death/death.rs tests/diff_zoning/rez.rs tests/scenarios/bot_spells.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
 OP_Sacrifice	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1821; upstream's handler tests app->size!=sizeof(Sacrifice_Struct)
 OP_SafeFallSuccess	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2219; upstream's handler reads nothing
 OP_SafePoint	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
@@ -309,7 +309,7 @@ OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs	tests/scenarios/unc
 OP_Trader	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_economy/bazaar.rs	connected; RoF2 0x4ef5; decoded by the RoF2 patch
 OP_TraderBuy	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; no RoF2 number; decoded by the RoF2 patch
 OP_TraderShop	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_economy/bazaar.rs	connected; RoF2 0x31df; decoded by the RoF2 patch
-OP_Translocate	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_calls.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/opcodes.rs	connected; RoF2 0x6580; upstream's handler tests app->size!=sizeof(Translocate_Struct)
+OP_Translocate	present	crates/zone/src/client_packet.rs	tests/diff_zoning/spell.rs tests/g7c/lua_client_calls.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/opcodes.rs	connected; RoF2 0x6580; upstream's handler tests app->size!=sizeof(Translocate_Struct)
 OP_TributeItem	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4f3e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(TributeItem_Struct)
 OP_TributeMoney	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x58fb; upstream's handler tests app->size!=sizeof(TributeMoney_Struct)
 OP_TributeNPC	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number

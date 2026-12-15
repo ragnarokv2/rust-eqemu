@@ -841,6 +841,50 @@ mod tests {
         );
     }
 
+    /// `SendAltCurrencies` reads each currency item (icon and stack size) through `database.GetItem`: with an item source
+    /// that holds only what was loaded, the zone-in list still carries the item's icon and not the 1000 of a missing item.
+    #[tokio::test]
+    async fn the_zone_in_list_loads_the_currency_items_for_their_icons() {
+        struct Lazy {
+            all: Vec<Arc<ItemData>>,
+            seen: Vec<Arc<ItemData>>,
+        }
+        impl ItemSource for Lazy {
+            fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+                self.seen.iter().find(|i| i.ID == id).cloned()
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                for i in self.all.iter().filter(|i| ids.contains(&{ i.ID })) {
+                    self.seen.push(i.clone());
+                }
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let (mut s, id, _npc) = world();
+        let mut currency = item(CURRENCY_ITEM, true, 0);
+        currency.Icon = 1536;
+        s.items.source = Box::new(Lazy {
+            all: vec![Arc::new(currency)],
+            seen: vec![],
+        });
+        s.alt_currency_zone_in(id).await;
+        let populate = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, b)| *o == OP_AltCurrency && u32_at(b, 0) == MODE_POPULATE)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        // opcode, count, then (currency, 1, currency, item, icon, stack size)
+        assert_eq!(u32_at(&populate, 24), 1536);
+    }
+
     /// The item source holds only what was loaded: a merchant list whose items nobody read yet must
     /// still answer with its wares (an unread list answered empty).
     #[tokio::test]

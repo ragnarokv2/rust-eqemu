@@ -39,6 +39,7 @@ mod diff_quest;
 mod diff_social;
 mod diff_spells;
 mod diff_stats;
+mod diff_trade;
 mod diff_world;
 
 const KEY: &str = "eqbotdiffkey";
@@ -1551,6 +1552,40 @@ fn diff_economy_who() {
     agree_economy("ewho");
 }
 
+/// Merchants and tradeskills (`diff_trade`, DIFF_TRADE.md): `EQBOT_TRADE=1` to run them.
+fn agree_trade(kind: &'static str) {
+    if std::env::var("EQBOT_TRADE").is_err() {
+        eprintln!("EQBOT_TRADE not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_trade_merchant_window() {
+    agree_trade("tmerch");
+}
+
+#[test]
+fn diff_trade_alternate_currency_merchant() {
+    agree_trade("tmerchx");
+}
+
+#[test]
+fn diff_trade_merchant_classic_prices() {
+    agree_trade("tmerchc");
+}
+
+#[test]
+fn diff_trade_merchant_price_rules() {
+    agree_trade("tmerchm");
+}
+
+#[test]
+fn diff_trade_recipes_and_world_container() {
+    agree_trade("trecipe");
+}
+
 /// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
 /// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
 /// next seconds, and of a second activation inside the recast, are compared one AA at a time.
@@ -2015,6 +2050,9 @@ async fn start_rust(
     if diff_economy::owns(kind) {
         tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
+    if diff_trade::owns(kind) {
+        tables.extend(diff_trade::TABLES.iter().map(|t| t.to_string()));
+    }
     if kind == "aacast"
         || diff_death::owns(kind)
         || diff_quest::owns(kind)
@@ -2465,6 +2503,11 @@ async fn run(
             .await
             .unwrap();
     }
+    if diff_trade::owns(kind) {
+        diff_trade::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if diff_casting::owns(kind) {
         diff_casting::prepare(&mut conn, &short, &spec, kind)
             .await
@@ -2819,6 +2862,13 @@ async fn run(
     }
     if diff_economy::owns(kind) {
         diff_economy::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
+    if diff_trade::owns(kind) {
+        diff_trade::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         if std::env::var("EQBOT_KEEP").is_err() {
             let _ = std::fs::remove_dir_all(&tmp);
         }
@@ -3180,6 +3230,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
+        k if diff_trade::owns(k) => diff_trade::seed_sql(k, p, name),
         k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
         k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
@@ -3409,6 +3460,12 @@ async fn scenario_steps(
         k if diff_economy::owns(k) => steps.push((
             diff_economy::name(k),
             diff_economy::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
+        k if diff_trade::owns(k) => steps.push((
+            diff_trade::name(k),
+            diff_trade::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
         )),

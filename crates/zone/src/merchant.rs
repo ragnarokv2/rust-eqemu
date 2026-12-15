@@ -325,8 +325,9 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         // Indifferent or better
         if cha > 75.0 {
             if greed > 0.0 {
-                let denom = 1.0 + (cha / 135.1495).powf(1.001983);
-                price_multiplier = -0.2487768 + (1.599635 - -0.2487768) / denom;
+                // (a double expression, rounded to float once: the literals are doubles in the C++)
+                let denom = 1.0 + (f64::from(cha) / 135.1495).powf(1.001983);
+                price_multiplier = (-0.2487768 + (1.599635 + 0.2487768) / denom) as f32;
                 price_multiplier += (greed + 25.0) / 100.0;
                 price_multiplier = 1.0 / price_multiplier;
             } else {
@@ -341,8 +342,8 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         // Apprehensive or worse
         if cha > 75.0 {
             if greed > 0.0 {
-                let denom = 1.0 + (cha / 135.0);
-                price_multiplier = -0.25 + (1.823662 - -0.25) / denom;
+                let denom = f64::from(1.0 + (cha / 135.0));
+                price_multiplier = (-0.25 + (1.823662 + 0.25) / denom) as f32;
                 price_multiplier += (greed + 25.0) / 100.0;
                 price_multiplier = 1.0 / price_multiplier;
             } else {
@@ -351,11 +352,13 @@ pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: 
         } else if cha > 60.0 {
             price_multiplier = 1.0 / (1.4 + greed / 100.0);
         } else {
-            price_multiplier = 1.0 / ((1.0 + (143.574 - cha) / 196.434) + (greed / 100.0));
+            price_multiplier = (1.0
+                / ((1.0 + (143.574 - f64::from(cha)) / 196.434) + f64::from(greed / 100.0)))
+                as f32;
         }
     }
 
-    let max_result = 1.0 / 1.05;
+    let max_result = (1.0f64 / 1.05) as f32;
     if price_multiplier > max_result {
         price_multiplier = max_result;
     }
@@ -979,6 +982,10 @@ impl Server {
             .get(&merchant_id)
             .cloned()
             .unwrap_or_default();
+        // `if (merchant_list.empty()) return;` after the reload (client_process.cpp:844-850): no temp items either
+        if perm_list.is_empty() {
+            return;
+        }
         let temp_list = self
             .merchants
             .temporary
@@ -998,17 +1005,69 @@ impl Server {
             .map_or(0, |n| n.id);
         let price_mod = self.get_client_price_mod(id, npc_entity, false);
 
-        let (level, class_, admin) = match self.entity.clients.get(&id) {
-            Some(cl) => (cl.level, cl.class_, cl.admin),
-            None => return,
+        let (level, class_, admin, char_id, sneaking, player_name) =
+            match self.entity.clients.get(&id) {
+                Some(cl) => (
+                    cl.level,
+                    cl.class_,
+                    cl.admin,
+                    cl.character_id,
+                    cl.combat.sneaking,
+                    cl.name.clone(),
+                ),
+                None => return,
+            };
+        // the faction the rows are asked about is the merchant's primary one: none, or sneaking, is 0
+        let faction_id = self.primary_faction_of(npc_entity);
+        let faction_level = if faction_id == 0 || sneaking {
+            0
+        } else {
+            self.lua_mod_faction_level(id, faction_id)
         };
 
         let merchant_slots = MERCHANT_SIZE as u32;
         let mut slot_id = 1u32;
+        let mut handy_item: Option<Arc<crate::item_data::ItemData>> = None;
+        let mut handy_chance = 0i32;
+        let list_len = (perm_list.len() + temp_list.len()) as i32;
 
         for ml in &perm_list {
             if slot_id > merchant_slots {
                 break;
+            }
+            // a data bucket that must hold (`GetScopedBucketKeys` of a client is its character scope)
+            if !ml.bucket_name.is_empty() && !ml.bucket_value.is_empty() {
+                let value = crate::data_bucket::run(
+                    &self.db,
+                    eq_quest_lua::DataCall::BucketGet {
+                        scope: eq_quest_lua::BucketScope {
+                            character_id: char_id,
+                            ..Default::default()
+                        },
+                        key: ml.bucket_name.clone(),
+                    },
+                )
+                .await
+                .unwrap_or_default();
+                if value.is_empty()
+                    || !crate::spell_gates::compare_data_bucket(
+                        ml.bucket_comparison,
+                        &ml.bucket_value,
+                        &value,
+                    )
+                {
+                    continue;
+                }
+            }
+            // `ml.probability != 100 && zone->random.Int(1, 100) > ml.probability`
+            if ml.probability != 100
+                && self
+                    .zone
+                    .as_mut()
+                    .map_or(0, |z| z.spawns.random.int(1, 100))
+                    > i32::from(ml.probability)
+            {
+                continue;
             }
             if level < ml.level_required {
                 continue;
@@ -1022,10 +1081,26 @@ impl Server {
             if admin < ml.min_status as i16 || admin > ml.max_status as i16 {
                 continue;
             }
+            if faction_level < i32::from(ml.faction_required) {
+                continue;
+            }
+            // which item the greeting mentions: one in `handy_chance` of the rows that got this far
+            handy_chance = self
+                .zone
+                .as_mut()
+                .map_or(0, |z| z.spawns.random.int(0, (list_len - 1).max(0)));
 
             let Some(item) = self.get_item(ml.item) else {
+                if ml.slot >= slot_id {
+                    slot_id = ml.slot + 1;
+                }
                 continue;
             };
+            if handy_chance == 0 {
+                handy_item = Some(Arc::clone(&item));
+            } else {
+                handy_chance -= 1;
+            }
             let charges = if item.is_class_common() {
                 item.MaxCharges
             } else {
@@ -1060,6 +1135,11 @@ impl Server {
             }
             tl.slot = slot_id;
             if let Some(item) = self.get_item(tl.item) {
+                if handy_chance == 0 {
+                    handy_item = Some(Arc::clone(&item));
+                } else {
+                    handy_chance -= 1;
+                }
                 let charges = item.MaxCharges;
                 let mut inst =
                     ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
@@ -1082,6 +1162,36 @@ impl Server {
             slot_id += 1;
         }
         self.merchants.temporary.insert(npcid, updated_temp);
+
+        // the greeting (MERCHANT_GREETING 1144 .. MERCHANT_HANDY_ITEM4 1148), the first without an item
+        if let (true, Some(handy)) = (npc_entity != 0, handy_item) {
+            let greet = self
+                .zone
+                .as_mut()
+                .map_or(1144, |z| z.spawns.random.int(1144, 1148));
+            let npc_name = self.clean_name(npc_entity);
+            let greet_id = greet.to_string();
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                if greet != 1144 {
+                    cl.message_string_args(
+                        crate::pets::NPC_QUEST_SAY,
+                        crate::pets::sid::GENERIC_STRINGID_SAY,
+                        &[
+                            &npc_name,
+                            greet_id.as_bytes(),
+                            &player_name,
+                            handy.name().as_bytes(),
+                        ],
+                    );
+                } else {
+                    cl.message_string_args(
+                        crate::pets::NPC_QUEST_SAY,
+                        crate::pets::sid::GENERIC_STRINGID_SAY,
+                        &[&npc_name, greet_id.as_bytes(), &player_name],
+                    );
+                }
+            }
+        }
     }
 
     /// Client::Handle_OP_ShopPlayerBuy (zone/client_packet.cpp:14126).
@@ -1168,6 +1278,20 @@ impl Server {
             if let Some(cl) = self.entity.clients.get_mut(&id) {
                 cl.message_string(chat_color::WHITE, ALREADY_SOLD);
             }
+            // `entity_list.SendMerchantInventory(tmp, slot, true)` (entity.cpp:5951): the slot is taken out of the
+            // window of every client that has this merchant open
+            let merchant = u32::from(mp.npcid as u16);
+            for (cid, cl) in self.entity.clients.iter_mut() {
+                if cl.merchant_session_entity_id == merchant {
+                    let delitem = Merchant_DelItem_Struct {
+                        npcid: merchant,
+                        playerid: u32::from(*cid),
+                        itemslot: mp.itemslot,
+                        unknown012: 0,
+                    };
+                    cl.queue(OP_ShopDelItem, pod::to_vec(&delitem));
+                }
+            }
             self.send_merchant_end(id).await;
             return;
         };
@@ -1218,7 +1342,8 @@ impl Server {
         } else if item.MaxCharges >= 1 {
             item.MaxCharges
         } else {
-            1
+            // `(Stackable || tmpmer_used) ? qty : (MaxCharges >= 1 ? MaxCharges : 0)` (client_packet.cpp:14222)
+            0
         };
         let mut inst = ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
 
@@ -1292,7 +1417,7 @@ impl Server {
             crate::player_events::kind::MERCHANT_PURCHASE,
             mp.npcid as u16,
             &item,
-            charges,
+            quantity as i16,
             total_price,
         );
         self.quest_merchant_trade(
@@ -2016,6 +2141,140 @@ mod tests {
         assert_eq!(s.get_temp_merchant_quantity(900, slot), 3);
     }
 
+    /// A merchant 77 (the NPC of `reject_fixture`) selling items 1001..1004 and a client that can pay.
+    fn shop_fixture(rows: Vec<MerchantEntry>) -> (Server, u16, u16) {
+        let (mut s, id, npc) = reject_fixture(&[]);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let t = std::sync::Arc::make_mut(&mut n.npc_type);
+        t.merchanttype = 77;
+        t.npc_id = 900;
+        s.merchants.permanent.insert(77, rows);
+        let mut src = crate::item_data::DbItems::default();
+        for i in 1001..=1004 {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = i;
+            d.Price = 100;
+            d.SellRate = 1.0;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&id).unwrap().pp.platinum = 10;
+        (s, id, npc)
+    }
+
+    fn row(slot: u32, f: impl FnOnce(&mut MerchantEntry)) -> MerchantEntry {
+        let mut e = MerchantEntry {
+            merchant_id: 77,
+            slot,
+            item: 1000 + slot,
+            faction_required: -100,
+            max_status: 255,
+            classes_required: 65535,
+            probability: 100,
+            ..Default::default()
+        };
+        f(&mut e);
+        e
+    }
+
+    /// `Client::BulkSendMerchantInventory` (client_process.cpp:866-905): a row the merchant's faction (none: 0) is
+    /// below, or whose probability is 0, is not listed; the merchant greets the customer (the speech of the
+    /// listing). Before, such rows were sent and the greeting never was.
+    #[tokio::test]
+    async fn the_window_lists_only_the_rows_that_pass_and_the_merchant_greets() {
+        let (mut s, id, npc) = shop_fixture(vec![
+            row(1, |_| {}),
+            row(2, |e| e.faction_required = 1100),
+            row(3, |e| e.probability = 0),
+            row(4, |_| {}),
+        ]);
+        let _ = npc;
+        s.bulk_send_merchant_inventory(id, 77, 900).await;
+        let out: Vec<u16> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(op, _)| op.0)
+            .collect();
+        let listed = out.iter().filter(|o| **o == OP_ItemPacket.0).count();
+        assert_eq!(listed, 2, "{out:?}");
+        // a list of one row: the handy item is drawn from 0..=0, so the greeting always comes
+        let (mut s, id, _) = shop_fixture(vec![row(1, |_| {})]);
+        s.bulk_send_merchant_inventory(id, 77, 900).await;
+        let out: Vec<u16> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(op, _)| op.0)
+            .collect();
+        assert!(
+            out.contains(&OP_FormattedMessage.0),
+            "the greeting: {out:?}"
+        );
+    }
+
+    /// `Handle_OP_ShopPlayerBuy` (client_packet.cpp:14223): an item that is not stackable and holds no charges is
+    /// created with 0 charges, not 1.
+    #[tokio::test]
+    async fn a_bought_plain_item_has_no_charges() {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+        s.load_items(vec![1001]).await;
+        let buy = Merchant_Sell_Struct {
+            npcid: u32::from(npc),
+            playerid: u32::from(id),
+            itemslot: 1,
+            unknown12: 0,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        let c = &s.entity.clients[&id];
+        let got = c
+            .items
+            .inv
+            .get(23)
+            .or_else(|| {
+                c.items
+                    .inv
+                    .get(crate::inventory_profile::invslot::slotCursor)
+            })
+            .expect("the item was given");
+        assert_eq!((got.item.ID, got.charges), (1001, 0));
+    }
+
+    /// `Handle_OP_ShopPlayerBuy` (client_packet.cpp:14186): a slot that holds no item says it was sold and takes the
+    /// slot out of the window of the clients that have the merchant open.
+    #[tokio::test]
+    async fn buying_a_slot_with_no_item_deletes_it_from_the_open_windows() {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |e| e.level_required = 60)]);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .merchant_session_entity_id = u32::from(npc);
+        let buy = Merchant_Sell_Struct {
+            npcid: u32::from(npc),
+            playerid: u32::from(id),
+            itemslot: 1,
+            unknown12: 0,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        let ops: Vec<u16> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(o, _)| o.0)
+            .collect();
+        let del = ops
+            .iter()
+            .position(|o| *o == OP_ShopDelItem.0)
+            .expect("ShopDelItem");
+        let end = ops
+            .iter()
+            .position(|o| *o == OP_ShopEndConfirm.0)
+            .expect("ShopEndConfirm");
+        assert!(del < end, "{ops:?}");
+    }
+
     /// The merchant's answer to an OP_ShopRequest of `id`: the command of the OP_ShopRequest it got back.
     fn shop_answer(s: &mut Server, id: u16) -> Option<u32> {
         let c = s.entity.clients.get_mut(&id).unwrap();
@@ -2130,6 +2389,10 @@ mod tests {
         let p_sell = calc_classic_price_mod(100, 5, 0, true);
         assert!(p_buy > 0.0);
         assert!(p_sell > 0.0);
+        // an apprehensive customer of charisma 60: the C++ computes it in double and rounds once; the rate the
+        // window carries is 0x3fb67556 as the upstream zone sent it (the differential scenario `tmerchc`)
+        let m = calc_classic_price_mod(60, 6, 0, true);
+        assert_eq!((1.0f32 / (1.0 * m)).to_bits(), 0x3fb67556);
     }
 
     /// `Handle_OP_ShopPlayerBuy`: `int single_price` truncates after the sell rate, the sell cost modifier and the

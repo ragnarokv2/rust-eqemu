@@ -675,14 +675,6 @@ impl Server {
             {
                 Box::pin(self.respawn_from_hover(id, 0)).await;
             }
-            if self
-                .entity
-                .clients
-                .get(&id)
-                .is_some_and(|c| !c.dragged_corpses.is_empty())
-            {
-                Box::pin(self.drag_corpses(id)).await;
-            }
             // shield_timer: the /shield runs out
             if let Some(c) = self.cl(id)
                 && c.combat.shield.timer.check()

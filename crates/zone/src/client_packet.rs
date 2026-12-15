@@ -445,7 +445,19 @@ impl Server {
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
-            OP_ClientUpdate => self.handle_client_update(id, d),
+            OP_ClientUpdate => {
+                self.handle_client_update(id, d);
+                // `if (IsDraggingCorpse()) DragCorpses();` (client_packet.cpp:4937): the corpses follow when the client sends
+                // a position, not on every tick (a client the server moves, as a zone line does, leaves them where they are)
+                if self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .is_some_and(|c| !c.dragged_corpses.is_empty())
+                {
+                    Box::pin(self.drag_corpses(id)).await;
+                }
+            }
             OP_Camp => heap(|| self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {

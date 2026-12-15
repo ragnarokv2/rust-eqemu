@@ -1127,10 +1127,11 @@ impl Server {
     /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
     /// a corpse hands the id to it (the other clients know the corpse by the player's old id) and
     /// gets a fresh one (Client::SetID(0), then ClearHover's GetFreeID, at once here).
-    /// `Client::UnmemSpellAll(update_client)`: every memorized gem is forgotten (the saves write the
-    /// gems), and with `update_client` the client gets `OP_MemorizeSpell` forget (2) for each.
-    pub(crate) fn unmem_spell_all(&mut self, id: u16, update_client: bool) {
-        let Some(c) = self.entity.clients.get_mut(&id) else {
+    /// `Client::UnmemSpellAll(update_client)`: every memorized gem is forgotten: `UnmemSpell` deletes the saved row of
+    /// the gem at once (a saved gem would come back at the next zone-in), and with `update_client` the client gets
+    /// `OP_MemorizeSpell` forget (2) for each.
+    pub(crate) async fn unmem_spell_all(&mut self, id: u16, update_client: bool) {
+        let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let gems = c.pp.mem_spells;
@@ -1138,6 +1139,10 @@ impl Server {
             if spell == u32::MAX || spell == 0 {
                 continue;
             }
+            self.db_delete_memmed(id, slot).await;
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
             if update_client {
                 let mut p = (slot as u32).to_le_bytes().to_vec();
                 p.extend(spell.to_le_bytes());
@@ -1343,7 +1348,7 @@ impl Server {
             // (RoF2 is newer than SoF), else it learns of it when the screen reloads
             if self.rules.b("Character:UnmemSpellsOnDeath") {
                 let update_client = self.rules.b("Character:RespawnFromHover");
-                self.unmem_spell_all(target, update_client);
+                self.unmem_spell_all(target, update_client).await;
             }
             let level = i32::from(self.entity.clients[&target].level);
             leave_corpse = (self.rules.b("Character:LeaveCorpses")

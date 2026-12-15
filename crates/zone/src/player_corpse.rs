@@ -373,6 +373,12 @@ impl Server {
         let mut spawn: NewSpawn_Struct = c.fill_spawn_struct(false);
         // Corpse::Corpse(Client*) takes `c->GetSize()` (corpse.cpp:205): the race's size, not the 0 a player's own spawn carries
         spawn.spawn.size = c.size;
+        // a corpse's spawn is `Mob::FillSpawnStruct` of the corpse and the NPC / max_hp / light fields (corpse.cpp:1804): the
+        // `show_name` a client's own spawn sets (client.cpp:2531) is not set for it, so the name is not shown over the corpse
+        spawn.spawn.show_name = 0;
+        // `Corpse::Corpse(Client*)` passes runspeed 0 to Mob (walkspeed is half of it): the corpse does not carry the player's
+        spawn.spawn.runspeed = 0.0;
+        spawn.spawn.walkspeed = 0.0;
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
@@ -1134,7 +1140,6 @@ impl Server {
             s.NPC = 2;
             s.max_hp = 120;
             s.bodytype = 1;
-            s.show_name = 1;
             s.guildrank = 0xFF;
             s.set_to_0xFF = [0xFF; 8];
             s.mount_color = 0xFF;
@@ -2249,6 +2254,57 @@ mod tests {
 
     /// `Corpse::Summon` and the drag call `GMMove(x, y, z)`, whose heading is 0.01 unless given (mob.h:734): the
     /// differential run (DIFF_DEATH.md) read 0.01 in a dragged corpse's row where this zone kept the heading.
+    /// `Client::DragCorpses` runs from `Handle_OP_ClientUpdate` (client_packet.cpp:4937), not every tick: a client the
+    /// server moved (the destination coordinates of a zone line are in the client before it leaves) did not pull the corpse
+    /// it drags to a point of the other zone (the differential run, DIFF_ZONING.md).
+    #[tokio::test]
+    async fn a_dragged_corpse_follows_a_position_update_and_not_a_move_by_the_server() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        let at = s.entity.corpses[&id].position;
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .dragged_corpses
+            .push(("a corpse".into(), id));
+        // moved by the server, as DoZoneSuccess sets the destination: nothing was sent by the client
+        s.entity.clients.get_mut(&c).unwrap().position = [at[0] + 900.0, at[1] + 900.0, at[2], 0.0];
+        s.client_process(c).await;
+        assert_eq!(
+            s.entity.corpses[&id].position[..2],
+            at[..2],
+            "the corpse stays"
+        );
+        // the position update of the client (the dispatcher of OP_ClientUpdate does this) brings it along
+        s.drag_corpses(c).await;
+        assert_ne!(
+            s.entity.corpses[&id].position[..2],
+            at[..2],
+            "the corpse follows"
+        );
+    }
+
+    /// `Corpse::FillSpawnStruct` does not set `show_name` (only a client's and an NPC's own spawn do): no name over the corpse.
+    #[tokio::test]
+    async fn a_player_corpse_does_not_show_its_name() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&c).unwrap().position = [1.0, 2.0, 3.0, 0.0];
+        assert_eq!(
+            s.entity.clients[&c]
+                .fill_spawn_struct(false)
+                .spawn
+                .show_name,
+            1,
+            "the player's own spawn shows it"
+        );
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        assert_eq!(corpse.spawn.spawn.show_name, 0);
+        let (run, walk) = (corpse.spawn.spawn.runspeed, corpse.spawn.spawn.walkspeed);
+        assert_eq!((run, walk), (0.0, 0.0));
+    }
+
     #[tokio::test]
     async fn a_corpse_that_is_summoned_or_dragged_turns_to_heading_point_zero_one() {
         let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();

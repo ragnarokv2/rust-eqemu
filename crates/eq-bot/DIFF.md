@@ -278,9 +278,13 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
 
+## Zoning, bind, teleport spells, death and respawn, camp, instances
+
+`DIFF_ZONING.md`: the opt-in `EQBOT_ZONING=1` scenarios (`tests/diff_zoning/`) with a second zone process on both stacks for zone lines, Bind Affinity, Gate / Succor / Evacuate / Translocate / Teleport, death and the respawn window (hover, hover timer, no hover), camping out and logging back in, an expedition's instance, Summon Corpse and a dragged corpse across a zone line, and a resurrection from another zone, with the divergences they found and the ones left open.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small
 test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
-chance, damage and spawn picks become comparable), then drop the RNG masks. Add zoning through a zone line and
-bind/death/respawn scenarios.
+chance, damage and spawn picks become comparable), then drop the RNG masks. Zoning through a zone line and
+bind/death/respawn are `DIFF_ZONING.md` now.

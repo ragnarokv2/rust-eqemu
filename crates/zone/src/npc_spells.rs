@@ -1095,13 +1095,13 @@ impl Server {
         if n.mob.casting.is_casting() || n.current_hp <= 0 || n.p_depop {
             return;
         }
-        if ms == 0 {
-            self.spell_finished(caster, target, &entry).await;
-            return;
+        if ms > 0 {
+            let mut cast = crate::spells::Cast::npc(entry.clone(), target, ms, usize::MAX, 0);
+            cast.origin = n.position;
+            n.mob.casting.active = Some(cast);
         }
-        let mut cast = crate::spells::Cast::npc(entry.clone(), target, ms, usize::MAX, 0);
-        cast.origin = n.position;
-        n.mob.casting.active = Some(cast);
+        // Mob::DoCastSpell tells those near "even instant cast spells" (spells.cpp:446) and then, with no cast time,
+        // finishes the cast at once
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,
@@ -1114,6 +1114,9 @@ impl Server {
             eq_rof2::ops::OP_BeginCast,
             eq_rof2::pod::bytes(&begin),
         );
+        if ms == 0 {
+            self.spell_finished(caster, target, &entry).await;
+        }
     }
 
     /// (NPC::SpellProcess: a cast whose timer ran out is finished)
@@ -2146,6 +2149,16 @@ mod tests {
         })
         .await;
         assert!(s.entity.clients[&client].combat_hp() < hp);
+        // ... and those near saw it begin, as for any cast (an instant one is announced as well)
+        let begun = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_BeginCast)
+            .count();
+        assert_eq!(
+            begun, 2,
+            "one begin for the timed cast, one for the instant one"
+        );
         // an unknown spell does nothing
         s.quest_do(eq_quest_lua::HostAction::CastSpell {
             caster: u32::from(nid),

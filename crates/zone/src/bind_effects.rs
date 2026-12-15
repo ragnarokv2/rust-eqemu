@@ -612,6 +612,7 @@ mod tests {
         ) = (9.5, 64.0);
         let mut gate = spell(1217, SE_GATE, 100);
         gate.limit_value[0] = 1;
+        s.cl(a).unwrap().position[3] = 17.0;
         land(&mut s, a, a, gate).await;
         let c = s.cl(a).unwrap();
         // zone, instance, y, x, z, heading
@@ -627,7 +628,8 @@ mod tests {
         // ZonePC: the destination is the bind and the server's position moves there
         assert_eq!(c.zone_mode, ZoneMode::GateToBindPoint);
         assert_eq!(c.zone_summon_location, [7.5, 8.5, 9.5, 64.0]);
-        assert_eq!(c.position, [7.5, 8.5, 9.5, 64.0]);
+        // (`m_Position.x/y/z` only: the heading stays, the success action of the gate carries it)
+        assert_eq!(c.position, [7.5, 8.5, 9.5, 17.0]);
     }
 
     #[tokio::test]

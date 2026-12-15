@@ -85,9 +85,12 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 - **Summon Corpse by spell** (a `dsummon` scenario was written and dropped): the harness's necromancer casting spell 3
   at itself gets no `OP_BeginCast` at all from the C++ zone, the Rust zone begins the cast and interrupts it (string 439).
   The cause on the C++ side was not found; the Rust effect is covered by `spell_corpse::tests::summon_corpse_moves_the_corpse`.
+  Explained by `DIFF_ZONING.md` (`zcorpse`): a death forgets the memorized spells on both stacks (the gem was empty, so the C++ zone had nothing to cast;
+  the Rust zone had forgotten it in memory only and begun the cast: fixed), and the spell needs its reagent, a Jade Inlaid Coffin.
 - **Respawn from hover**: C++ saves `character_data.cur_hp` as -100 (4294967196) at the respawn and the next zone-in of a
   warrior shows the berserker frenzy message (string 1027) to itself and bystanders; Rust saves the maximum. Cause: the
-  C++ `Death` -> `Save` timing; `DIFF.md` already masks the profile's `cur_hp`. Not changed.
+  C++ `Death` -> `Save` timing; `DIFF.md` already masks the profile's `cur_hp`. Not changed. Traced in `DIFF_ZONING.md` (Open): `RestoreHealth` is a no-op
+  for a client that is still `dead` (client.cpp:1824), which `HandleRespawnFromHover` has not cleared yet.
 - **Zone-in extras** (`OP_AltCurrency`, `OP_ChangeSize`, Rust-only `OP_DzExpeditionInfo`/`OP_DzMemberList`, door order) are
   the zoning scenarios' and not compared here.
 - **Perl hand-ins** are not compared (see above).

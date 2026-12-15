@@ -867,7 +867,7 @@ impl Server {
     }
 
     /// GetTargetDescription(t, TargetDescriptionType::UCSelf)
-    fn sg_desc_uc_self(&self, id: u16, t: Tgt) -> String {
+    pub(crate) fn sg_desc_uc_self(&self, id: u16, t: Tgt) -> String {
         if t == Tgt::Client(id) {
             "Yourself".into()
         } else {

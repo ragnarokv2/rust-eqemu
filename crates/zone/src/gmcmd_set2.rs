@@ -174,7 +174,8 @@ impl Server {
                 },
             );
         }
-        let d = self.target_desc(id, t, true);
+        // GetTargetDescription(t, TargetDescriptionType::UCSelf)
+        let d = self.sg_desc_uc_self(id, t);
         let tail = if player {
             String::new()
         } else {
@@ -361,5 +362,16 @@ mod tests {
             ["You have been returned to your base race."]
         );
         assert!(run(&mut s, id, "#set frozen on").await[0].starts_with("You must have a target"));
+    }
+
+    /// `#set texture` describes the caller with `TargetDescriptionType::UCSelf`: "Yourself", not "You"
+    #[tokio::test(flavor = "current_thread")]
+    async fn texture_names_the_caller_yourself() {
+        let (mut s, id) = gm();
+        let out = run(&mut s, id, "#set texture 2").await;
+        assert!(
+            out[0].starts_with("Texture Changed for Yourself | Texture: 2"),
+            "{out:?}"
+        );
     }
 }

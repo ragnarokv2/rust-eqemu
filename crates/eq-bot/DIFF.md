@@ -266,6 +266,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_CASTING.md`: the opt-in `EQBOT_CASTING=1` scenarios (`tests/diff_casting/`) for memorize and scribe, refused and interrupted casts, mana, item clicks, bard songs, focus items, and the fizzle, skill-up and channeling rates, with the divergences they found and the ones left open.
 
+## Merchants and tradeskill recipes
+
+`DIFF_TRADE.md`: the opt-in `EQBOT_TRADE=1` scenarios (`tests/diff_trade/`) for the merchant window (price list, buying, selling, the temp list, factions, price rules), alternate currency merchants and the recipe window (search, favorites, details, a world container, combines), with the divergences they found and the ones left open.
+
 ## Death, experience, faction, hand-ins
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.

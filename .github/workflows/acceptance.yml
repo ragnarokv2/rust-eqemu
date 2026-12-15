@@ -307,6 +307,27 @@ jobs:
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ECONOMY: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_economy_ -- --nocapture --test-threads 1
+      - name: Merchant and tradeskill scenarios (DIFF_TRADE.md)
+        if: matrix.name == 'scenarios'
+        env:
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
+          EQBOT_TRADE: "1"
+        run: cargo test -p eq-bot --test diff_cpp diff_trade_ -- --nocapture --test-threads 1
+      - name: Zoning, bind, teleport, respawn, camp and instance scenarios (DIFF_ZONING.md)
+        if: matrix.name == 'scenarios'
+        env:
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
+          EQBOT_ZONING: "1"
+        run: cargo test -p eq-bot --test diff_cpp diff_zoning_ -- --nocapture --test-threads 1
+      - name: Pet scenarios (DIFF_PETS.md)
+        if: matrix.name == 'scenarios'
+        env:
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
+          EQBOT_PETS: "1"
+        run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

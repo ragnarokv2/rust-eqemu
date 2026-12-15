@@ -18,6 +18,7 @@
 
 use std::time::Duration;
 
+use eq_bot::diff::Mask;
 use eq_bot::{Bot, CharSpec};
 use mysql_async::prelude::Queryable;
 
@@ -75,6 +76,34 @@ pub const WATCHED: &[&str] = &[
     "OP_ItemPacket",
     "OP_MoveItem",
 ];
+
+/// Used by `diff_pets`: the pets' swings are masked there as before (the melee scenarios compare them whole).
+/// OP_Damage (RoF2 `CombatDamage_Struct`): the damage at 9..13 (i32), then the knock-back force, heading and pitch at
+/// 13..25, which upstream derives from the damage that was rolled. A swing that was not avoided (0 for a miss, any
+/// positive number for a hit) becomes 1 with a zero force: the hit roll and the damage dice are random on both
+/// stacks and cannot be seeded. -5 (invulnerable), -1 (blocked), -2 (parried), -3 (riposted), -4 (dodged) stay as
+/// they are, so an NPC that was hit where it is immune, or avoided where it cannot, is a difference.
+fn fold_damage(b: &mut [u8]) {
+    if b.len() < 25 {
+        return;
+    }
+    let dmg = i32::from_le_bytes([b[9], b[10], b[11], b[12]]);
+    if dmg >= 0 {
+        b[9..13].copy_from_slice(&1i32.to_le_bytes());
+        b[13..25].fill(0);
+    }
+}
+
+pub fn masks() -> Vec<Mask> {
+    vec![Mask {
+        op: "OP_Damage",
+        from: 0,
+        len: 0,
+        after_name: false,
+        custom: Some(fold_damage),
+        why: "the hit roll and the damage dice (and the knock-back derived from them) are random on both stacks: a swing that was not avoided is one class; invulnerable and avoided swings keep their own values",
+    }]
+}
 
 /// What the bot must have seen of its own swings at the NPC.
 #[derive(Clone, Copy, Debug, PartialEq)]

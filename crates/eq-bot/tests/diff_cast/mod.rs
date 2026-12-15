@@ -275,3 +275,35 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
     );
     Ok(())
 }
+
+/// Used by `diff_pets` (the pet scenarios there still mask what the pet's name and special attacks roll).
+/// What the pet's chat lines (`GENERIC_STRINGID_SAY` 554 "%1 says '%T2'", `PET_ATTACKING` 5501 "%1 tells you, 'Attacking
+/// %2 Master.'") say of its name: a pet's name is a random draw (`pets.petnaming` 3, `NPC::GetRandPetName`), so the
+/// first argument becomes "pet" on both stacks before they are compared.
+pub fn normalize(e: &mut eq_bot::diff::Entry) {
+    if e.sent || e.op != "OP_FormattedMessage" || e.body.len() < 13 {
+        return;
+    }
+    let id = u32::from_le_bytes([e.body[4], e.body[5], e.body[6], e.body[7]]);
+    if ![554, 5501].contains(&id) {
+        return;
+    }
+    if let Some(nul) = e.body[12..].iter().position(|b| *b == 0) {
+        let mut body = e.body[..12].to_vec();
+        body.extend(b"pet");
+        body.extend(&e.body[12 + nul..]);
+        e.body = body;
+    }
+}
+
+/// The pet's swings: which special attack it picks (kick, bash...) is a roll, so the skill byte of `OP_Damage` is left out.
+pub fn masks() -> Vec<eq_bot::diff::Mask> {
+    vec![eq_bot::diff::Mask {
+        op: "OP_Damage",
+        from: 4,
+        len: 1,
+        after_name: false,
+        custom: None,
+        why: "a pet's special attack (kick, bash, slam) is picked by a roll (the NPC class attack code)",
+    }]
+}

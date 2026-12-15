@@ -76,7 +76,7 @@ impl Server {
         );
     }
 
-    async fn db_delete_memmed(&self, id: u16, slot: usize) {
+    pub(crate) async fn db_delete_memmed(&self, id: u16, slot: usize) {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };

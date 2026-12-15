@@ -1165,10 +1165,10 @@ impl Server {
             }
             if let Some(i) = slot {
                 self.put_loot_in_inventory(id, i, inst.clone()).await;
+                // `worn_slot_material != EQ::textures::materialInvalid` compares a uint8 (255) with an int8 (-1):
+                // always true, so a slot that shows nothing sends a wear change of slot 255 too (once: the look cache)
                 let m = InventoryProfile::calc_material_from_slot(i);
-                if m != 255 {
-                    self.send_wear_change(id, usize::from(m));
-                }
+                self.send_wear_change(id, usize::from(m));
                 if self.quest_item_has_sub(inst, crate::quest::Event::EquipItem) {
                     self.quest_event_item(id, inst, crate::quest::Event::EquipItem, "", i as u32);
                 }

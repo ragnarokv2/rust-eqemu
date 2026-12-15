@@ -269,6 +269,10 @@ below that name a mask for a roll are history:
 
 `DIFF_CASTING.md`: the opt-in `EQBOT_CASTING=1` scenarios (`tests/diff_casting/`) for memorize and scribe, refused and interrupted casts, mana, item clicks, bard songs, focus items, and the fizzle, skill-up and channeling rates, with the divergences they found and the ones left open.
 
+## Merchants and tradeskill recipes
+
+`DIFF_TRADE.md`: the opt-in `EQBOT_TRADE=1` scenarios (`tests/diff_trade/`) for the merchant window (price list, buying, selling, the temp list, factions, price rules), alternate currency merchants and the recipe window (search, favorites, details, a world container, combines), with the divergences they found and the ones left open.
+
 ## Death, experience, faction, hand-ins
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.
@@ -281,6 +285,14 @@ below that name a mask for a roll are history:
 
 `DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
 
+## Pets, charm, familiars and mounts
+
+`DIFF_PETS.md`: the opt-in `EQBOT_PETS=1` scenarios (`tests/diff_pets/`) for the pet spells of the four pet classes with their spawn packets, every pet command and its answer, items given to a pet, the pet buff window, the suspended minion and a pet through a zone line, charm, a familiar and a mount, with the divergences they found and the ones left open.
+
+## Zoning, bind, teleport spells, death and respawn, camp, instances
+
+`DIFF_ZONING.md`: the opt-in `EQBOT_ZONING=1` scenarios (`tests/diff_zoning/`) with a second zone process on both stacks for zone lines, Bind Affinity, Gate / Succor / Evacuate / Translocate / Teleport, death and the respawn window (hover, hover timer, no hover), camping out and logging back in, an expedition's instance, Summon Corpse and a dragged corpse across a zone line, and a resurrection from another zone, with the divergences they found and the ones left open.
+
 ## Character creation, stats, regeneration
 
 `DIFF_STATS.md`: the opt-in `EQBOT_STATS=1` scenarios (`tests/diff_stats/`) that create a character for every valid race, class, deity and start zone combination and compare the world packets and the rows, the first zone-in profile, and the numbers a client gets (stats window, hit points, mana, endurance, AC, ATK, resists, regeneration, hunger), with their results and the divergences they found.
@@ -288,4 +300,4 @@ below that name a mask for a roll are history:
 ## Next
 
 Seeded draws are in ([DIFF_RNG.md](DIFF_RNG.md)): NPC casting AI parity (the first difference of `basic`), NPC melee against the
-player, and the seeded statistics scenarios. Add zoning through a zone line and bind/death/respawn scenarios.
+player, and the seeded statistics scenarios. Zoning through a zone line and bind/death/respawn are `DIFF_ZONING.md` now.

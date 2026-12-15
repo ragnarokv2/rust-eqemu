@@ -654,7 +654,10 @@ impl Server {
         };
         let mut cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
         if !stackable {
-            self.delete_item_in_inventory(id, slot, 0, true, true).await;
+            // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
+            // the client took the item out of its window itself
+            self.delete_item_in_inventory(id, slot, 0, false, true)
+                .await;
         } else {
             charges = charges.min(held.max(0) as u32);
             if charges == 0 {
@@ -663,7 +666,7 @@ impl Server {
                 }
                 return;
             }
-            self.delete_item_in_inventory(id, slot, charges as i16, true, true)
+            self.delete_item_in_inventory(id, slot, charges as i16, false, true)
                 .await;
             cost = cost.saturating_mul(charges);
         }
@@ -838,6 +841,50 @@ mod tests {
         );
     }
 
+    /// `SendAltCurrencies` reads each currency item (icon and stack size) through `database.GetItem`: with an item source
+    /// that holds only what was loaded, the zone-in list still carries the item's icon and not the 1000 of a missing item.
+    #[tokio::test]
+    async fn the_zone_in_list_loads_the_currency_items_for_their_icons() {
+        struct Lazy {
+            all: Vec<Arc<ItemData>>,
+            seen: Vec<Arc<ItemData>>,
+        }
+        impl ItemSource for Lazy {
+            fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+                self.seen.iter().find(|i| i.ID == id).cloned()
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                for i in self.all.iter().filter(|i| ids.contains(&{ i.ID })) {
+                    self.seen.push(i.clone());
+                }
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let (mut s, id, _npc) = world();
+        let mut currency = item(CURRENCY_ITEM, true, 0);
+        currency.Icon = 1536;
+        s.items.source = Box::new(Lazy {
+            all: vec![Arc::new(currency)],
+            seen: vec![],
+        });
+        s.alt_currency_zone_in(id).await;
+        let populate = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, b)| *o == OP_AltCurrency && u32_at(b, 0) == MODE_POPULATE)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        // opcode, count, then (currency, 1, currency, item, icon, stack size)
+        assert_eq!(u32_at(&populate, 24), 1536);
+    }
+
     /// The item source holds only what was loaded: a merchant list whose items nobody read yet must
     /// still answer with its wares (an unread list answered empty).
     #[tokio::test]
@@ -992,6 +1039,31 @@ mod tests {
         s.handle_alt_currency_purchase(id, &le(&[m, WARES])).await;
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 500);
         assert_eq!(count_of(&mut s, id, WARES), 2);
+    }
+
+    /// The auto-equip of a loot item (inventory.cpp:1249): an item worn into a slot that shows nothing (the
+    /// range slot) still sends a wear change, of slot 255 (`uint8 != materialInvalid` is always true).
+    #[tokio::test]
+    async fn an_item_worn_in_a_slot_that_shows_nothing_sends_a_wear_change() {
+        let (mut s, id, npc) = world();
+        let mut src = DbItems::default();
+        src.insert(item(CURRENCY_ITEM, true, 0));
+        let mut ranged = item(WARES, false, 50);
+        ranged.Slots = 1 << 11;
+        ranged.Classes = 0xFFFF;
+        ranged.Races = 0xFFFF;
+        src.insert(ranged);
+        s.items.source = Box::new(src);
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 250);
+        s.cl(id).unwrap().race = 1;
+        s.cl(id).unwrap().class_ = 1;
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_alt_currency_purchase(id, &le(&[u32::from(npc), WARES, 1]))
+            .await;
+        let c = s.cl(id).unwrap();
+        assert!(c.items.inv.get(11).is_some(), "worn in the range slot");
+        let wear = c.outbox.iter().find(|(o, _)| *o == OP_WearChange);
+        assert_eq!(wear.map(|(_, b)| *b.last().unwrap()), Some(255));
     }
 
     /// ClientTaskState::RewardTask's reward points: a task whose point type is an alternate currency adds that
@@ -1368,6 +1440,34 @@ mod tests {
         s.handle_alt_currency_sell(id, &le(&[m, 25, 1, 0])).await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+    }
+
+    /// `Handle_OP_AltCurrencySell` (client_packet.cpp:2874): a stack sold takes its charges out with
+    /// `DeleteItemInInventory(slot, charges)`, which tells the client nothing (the client took them itself).
+    #[tokio::test]
+    async fn selling_a_stack_does_not_send_a_delete_item_for_every_charge() {
+        let (mut s, id, npc) = world();
+        s.merchants
+            .permanent
+            .get_mut(&77)
+            .unwrap()
+            .push(MerchantEntry {
+                merchant_id: 77,
+                slot: 2,
+                item: CURRENCY_ITEM,
+                alt_currency_cost: 100,
+                ..Default::default()
+            });
+        let m = u32::from(npc);
+        let inst =
+            ItemInstance::create_base(s.get_item(CURRENCY_ITEM).unwrap(), 10, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_alt_currency_sell(id, &le(&[m, 23, 10, 0])).await;
+        assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 0);
+        let out = &s.cl(id).unwrap().outbox;
+        assert!(out.iter().any(|(o, _)| *o == OP_AltCurrencySell));
+        assert!(out.iter().all(|(o, _)| *o != OP_DeleteItem), "{out:?}");
     }
 
     /// EVENT_ALT_CURRENCY_MERCHANT_BUY and _SELL reach the player script with the currency, the merchant's

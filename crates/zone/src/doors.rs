@@ -1235,12 +1235,13 @@ impl Server {
         }
         b.extend(1u32.to_le_bytes());
         c.queue(OP_RequestClientZoneChange, b);
-        // ZonePC: the bind modes move the server's position to the bind first
+        // ZonePC: the bind modes move the server's position to the bind first: x, y and z only
+        // (`m_Position.x = m_pp.binds[0].x` ..., the heading stays: the success action of a Gate carries it)
         if matches!(
             mode,
             crate::client::ZoneMode::GateToBindPoint | crate::client::ZoneMode::ZoneToBindPoint
         ) {
-            c.position = to;
+            c.position[..3].copy_from_slice(&to[..3]);
         }
     }
 

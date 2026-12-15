@@ -1058,6 +1058,8 @@ mod tests {
         c.pp.level = 5;
         // a skill above what level 12 allows (the test zone has no skill caps): the command lowers it and says so
         c.pp.skills[0] = 250;
+        c.character_id = 1;
+        let submitted = s.writer.submitted(1);
         s.command_dispatch(id, b"#set level 12", false).await;
         let c = &s.entity.clients[&id];
         assert_eq!((c.level, c.pp.level), (12, 12));
@@ -1068,7 +1070,7 @@ mod tests {
             "SetSkill reports a lowered skill"
         );
         assert!(
-            s.skill_saves.iter().any(|&(_, skill, _)| skill == 0),
+            s.writer.submitted(1) > submitted,
             "and saves it with the character's other skills"
         );
         // the command's own SendLevelAppearance and the tribute update of Client::SetLevel

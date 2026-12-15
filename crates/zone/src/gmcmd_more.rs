@@ -667,8 +667,9 @@ impl Server {
                     || String::from_utf8_lossy(&n.name)
                         .to_lowercase()
                         .contains(&search))
-                    // IsAttackAllowed(caster): not another player's pet (nor the caller's own)
-                    && self.attack_allowed(id, n.id)
+                    // `entity->IsAttackAllowed(c)`: the NPC is the attacker and the caller the target (not another
+                    // player's pet nor the caller's own; an NPC no client may hurt, like the zone controller, is killed)
+                    && self.attack_allowed(n.id, id)
             })
             .map(|n| n.id)
             .collect();

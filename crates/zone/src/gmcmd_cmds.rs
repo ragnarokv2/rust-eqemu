@@ -647,7 +647,7 @@ impl Server {
                 skill: 28,
                 ..Default::default()
             };
-            self.npc_death(i, i, &hit, None).await;
+            Box::pin(self.npc_death(i, i, &hit, None)).await;
             return;
         }
         let hp = match t {
@@ -1214,10 +1214,17 @@ impl Server {
             c.queue(eq_rof2::ops::OP_SkillUpdate, b);
         }
         c.pp.skills = skills;
-        self.skill_saves.extend(saves);
         // the exp bar follows the new level (SetEXP's tail)
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         crate::death::send_exp_bar(c, &m, &self.rules);
+        // `SetSkill` saves each row, in the character's own queue (so a later `#set skill` lands after it)
+        for (cid, skill, value) in saves {
+            let sql = format!(
+                "REPLACE INTO `{}` (id, skill_id, value) VALUES ({cid}, {skill}, {value})",
+                self.db.t("character_skills")
+            );
+            self.queue_sql(cid, sql).await;
+        }
         let done = !out.is_empty();
         for (typ, v) in out {
             self.send_appearance(

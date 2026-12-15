@@ -9,7 +9,7 @@ use crate::gmcmd::{Sep, to_bool, to_int};
 use crate::gmcmd_cmds::Tgt;
 use crate::illusion::Appearance;
 
-fn gender_name(g: u8) -> &'static str {
+pub(crate) fn gender_name(g: u8) -> &'static str {
     match g {
         0 => "Male",
         1 => "Female",

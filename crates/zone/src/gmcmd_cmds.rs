@@ -666,7 +666,8 @@ impl Server {
         // type is the skill, no "non-melee damage" line), not a spell's damage
         let hit = eq_formulas::combat::DamageHitInfo {
             damage_done: amount,
-            skill: 4,
+            // EQ::skills::SkillHandtoHand (28); the packet's type is its entry of the damage type table (4)
+            skill: 28,
             ..Default::default()
         };
         self.apply_melee_damage(id, t.id(), &hit).await;
@@ -902,9 +903,18 @@ impl Server {
             format!("Name | {}", eq_db_repos::latin1_decode(&n.name)),
             format!("Level | {}", n.level),
             format!("Health | {}", n.max_hp),
-            format!("Race | {}", n.race),
-            format!("Class | {}", n.class_),
-            format!("Gender | {}", n.gender),
+            // `GetRaceIDName(race) (race)`, `GetClassIDName(class) (class)`, `GetGenderName(gender) (gender)`
+            format!("Race | {} ({})", crate::names::race_name(n.race), n.race),
+            format!(
+                "Class | {} ({})",
+                crate::names::class_name(n.class_),
+                n.class_
+            ),
+            format!(
+                "Gender | {} ({})",
+                crate::gmcmd_set2::gender_name(n.gender),
+                n.gender
+            ),
             format!("Texture | {}", n.texture),
         ];
         for l in lines {

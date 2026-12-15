@@ -1373,7 +1373,7 @@ zone/client_mods.cpp Client::GetMaxDEX	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxDR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxFR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxINT	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetMaxMR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::GetMaxMR	present	crates/zone/src/mob_info.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_mods.cpp Client::GetMaxPR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxSTA	present	crates/eq-formulas/src/formulas.rs	-	
@@ -7618,7 +7618,7 @@ zone/npc.cpp NPC::SetTarget	present	crates/zone/src/bot/ai.rs	-
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
-zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd.rs	-	
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs	-	
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	

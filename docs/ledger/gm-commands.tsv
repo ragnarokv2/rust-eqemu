@@ -2,7 +2,7 @@
 unit	state	rust	eq-bot	note
 #acceptrules	present	crates/zone/src/gmcmd_rest5.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_acceptrules
 #advnpcspawn	present	crates/zone/src/gmcmd_rest26.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_advnpcspawn
-#aggrozone	present	crates/zone/src/gmcmd_rest.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_destructive.rs	command_aggrozone
+#aggrozone	present	crates/zone/src/gmcmd_rest.rs	tests/scenarios/gm_destructive.rs	command_aggrozone
 #ai	present	crates/zone/src/gmcmd_rest4.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_ai
 #appearance	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_appearance
 #appearanceeffects	present	crates/zone/src/gmcmd_rest26.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_appearanceeffects
@@ -51,7 +51,7 @@ unit	state	rust	eq-bot	note
 #flagedit	present	crates/zone/src/gmcmd_gap_a.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_flagedit
 #fleeinfo	present	crates/zone/src/gmcmd_gap_b.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_fleeinfo
 #forage	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_forage
-#gearup	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_gearup
+#gearup	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/gm_commands.rs	command_gearup
 #giveitem	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_giveitem
 #givemoney	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_givemoney
 #gmzone	present	crates/zone/src/gmcmd_rest14.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_gmzone

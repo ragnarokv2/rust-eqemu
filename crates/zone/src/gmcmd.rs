@@ -651,9 +651,9 @@ mod tests {
     async fn spawn_takes_the_race_default_gender() {
         let (mut s, id) = gm(250);
         for (cmd, want) in [
-            ("#spawn Bob 54", "Gender | 2"),
-            ("#spawn Bob 1 1 0 10 -", "Gender | 0"),
-            ("#spawn Bob 1 1 0 10 1", "Gender | 1"),
+            ("#spawn Bob 54", "Gender | Neuter (2)"),
+            ("#spawn Bob 1 1 0 10 -", "Gender | Male (0)"),
+            ("#spawn Bob 1 1 0 10 1", "Gender | Female (1)"),
         ] {
             said(&mut s, id);
             s.command_dispatch(id, cmd.as_bytes(), false).await;
@@ -662,6 +662,12 @@ mod tests {
                 .find(|t| t.starts_with("Gender | "));
             assert_eq!(g.as_deref(), Some(want), "{cmd}");
         }
+        // the race and class lines name them, as `NPC::SpawnNPC` does: "Race | Human (1)", "Class | Warrior (1)"
+        said(&mut s, id);
+        s.command_dispatch(id, b"#spawn Bob 1 1", false).await;
+        let t = said(&mut s, id);
+        assert!(t.contains(&"Race | Human (1)".to_string()), "{t:?}");
+        assert!(t.contains(&"Class | Warrior (1)".to_string()), "{t:?}");
     }
 
     /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the

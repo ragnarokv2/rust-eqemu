@@ -98,6 +98,19 @@ impl Server {
             "GetMaxINT" => i64::from(fm()?.int),
             "GetMaxWIS" => i64::from(fm()?.wis),
             "GetMaxCHA" => i64::from(fm()?.cha),
+            // `Client::GetMaxMR ..`: `GetMaxResist()` (500, 5 more per level over 65) and the item, spell and AA cap mods
+            "GetMaxMR" | "GetMaxFR" | "GetMaxCR" | "GetMaxPR" | "GetMaxDR" if client.is_some() => {
+                let m = fm()?;
+                let (i, sp, aa) = (&m.itembonuses, &m.spellbonuses, &m.aabonuses);
+                let cap = match key {
+                    "GetMaxMR" => i.mr_cap_mod + sp.mr_cap_mod + aa.mr_cap_mod,
+                    "GetMaxFR" => i.fr_cap_mod + sp.fr_cap_mod + aa.fr_cap_mod,
+                    "GetMaxCR" => i.cr_cap_mod + sp.cr_cap_mod + aa.cr_cap_mod,
+                    "GetMaxPR" => i.pr_cap_mod + sp.pr_cap_mod + aa.pr_cap_mod,
+                    _ => i.dr_cap_mod + sp.dr_cap_mod + aa.dr_cap_mod,
+                };
+                i64::from(self.rules.f().max_resist(m) + cap)
+            }
             "GetMaxMR" | "GetMaxFR" | "GetMaxCR" | "GetMaxPR" | "GetMaxDR" => 255,
             "GetHeroicSTR" => i64::from(fm()?.itembonuses.more.heroic_str),
             "GetHeroicSTA" => i64::from(fm()?.itembonuses.more.heroic_sta),
@@ -779,5 +792,14 @@ mod tests {
             out.iter()
                 .any(|(_, b)| String::from_utf8_lossy(b).contains("| # Target:"))
         );
+    }
+
+    /// `Client::GetMaxMR ..` is `GetMaxResist()` (500 at level 65 and below) plus the cap mods; an NPC stays 255.
+    #[tokio::test]
+    async fn a_client_resist_maximum_is_the_resist_cap_and_an_npcs_is_255() {
+        let (s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(s.info_num(npc, "GetMaxMR"), 255);
+        assert!(s.info_num(c, "GetMaxMR") >= 500);
+        assert_eq!(s.info_num(c, "GetMaxFR"), s.info_num(c, "GetMaxDR"));
     }
 }

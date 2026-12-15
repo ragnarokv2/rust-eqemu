@@ -446,6 +446,27 @@ fn script_cmds(c: &mut Ctx) -> Fut<'_> {
     })
 }
 
+fn script_players(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        run_lines(c, cmds::SWEEP_PLAYERS).await;
+        Ok(())
+    })
+}
+
+fn script_npc(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        run_lines(c, cmds::SWEEP_NPC).await;
+        Ok(())
+    })
+}
+
+fn script_zone(c: &mut Ctx) -> Fut<'_> {
+    Box::pin(async move {
+        run_lines(c, cmds::SWEEP_ZONE).await;
+        Ok(())
+    })
+}
+
 fn script_chat(c: &mut Ctx) -> Fut<'_> {
     Box::pin(async move {
         run_lines(c, chat::PLAYER).await;
@@ -463,6 +484,21 @@ fn script_gate(c: &mut Ctx) -> Fut<'_> {
 #[test]
 fn diff_gm_commands_of_a_gm() {
     agree(scenario("gmc", 250, script_cmds, 1300), cmds::KNOWN);
+}
+
+#[test]
+fn diff_gm_commands_of_a_gm_on_players_and_items() {
+    agree(scenario("gmo", 250, script_players, 1300), cmds::KNOWN);
+}
+
+#[test]
+fn diff_gm_commands_of_a_gm_on_an_npc() {
+    agree(scenario("gmn", 250, script_npc, 1300), cmds::KNOWN);
+}
+
+#[test]
+fn diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts() {
+    agree(scenario("gmz", 250, script_zone, 1300), cmds::KNOWN);
 }
 
 #[test]

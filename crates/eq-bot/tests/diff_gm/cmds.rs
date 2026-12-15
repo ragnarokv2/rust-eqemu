@@ -6,8 +6,7 @@ use super::{L, T, by, g, on};
 
 const DUMMY: T = T::Npc("Gmdummy");
 
-/// What a GM (status 250) types, in an order that keeps what comes later playable: information first, then the commands
-/// that change the character, then the ones that act on a target NPC, then spawns, and the ones that empty the zone last.
+/// What a GM (status 250) types, in four scripts so that a command that kills or kicks the C++ zone only ends its own: information, `#find`, `#show`, `#set` and the GM's own state
 pub const SWEEP: &[L] = &[
     // help, lists, and what a command that does not exist says
     g("#help"),
@@ -188,6 +187,10 @@ pub const SWEEP: &[L] = &[
     g("#set frozen on"),
     g("#set frozen off"),
     g("#set gm off"),
+];
+
+/// The same GM acting on another player and on items, spells and money
+pub const SWEEP_PLAYERS: &[L] = &[
     // another player: summon, inspect what a GM reaches, give
     g("#summon {b1}"),
     on(T::Other, "#summon"),
@@ -231,6 +234,10 @@ pub const SWEEP: &[L] = &[
     g("#unmemspells"),
     g("#interrupt"),
     g("#nukebuffs"),
+];
+
+/// The same GM acting on a target NPC
+pub const SWEEP_NPC: &[L] = &[
     // the commands that act on a target NPC
     on(DUMMY, "#damage 10"),
     on(DUMMY, "#damage abc"),
@@ -267,6 +274,10 @@ pub const SWEEP: &[L] = &[
     on(T::None, "#kill"),
     on(T::None, "#depop"),
     on(T::None, "#damage 5"),
+];
+
+/// Spawns, the zone, bans and the admin commands, and what empties the zone last
+pub const SWEEP_ZONE: &[L] = &[
     // spawn and spawn tables
     g("#spawn"),
     g("#spawn Gmspawned 1 5"),

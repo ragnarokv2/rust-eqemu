@@ -2,12 +2,12 @@
 //! resist and on one that always does, a short buff left to fade, a long buff carried through a zone line, and a
 //! magician's pet that is summoned and sent at an NPC.
 //!
-//! The dice are taken out of the setup, as in `diff_melee`:
+//! Both stacks draw from the same seeded generator (`RNG_SEED` in diff_cpp.rs), so the resists, the fizzles and the
+//! skill-ups are compared too:
 //! - Whether a spell lands is `Mob::ResistSpell` (spells.cpp:5282): the roll (0..200) must beat the resist chance, which
 //!   is the target's resist stat plus a level term. An NPC with every resist at -1000 is never resisted, one with 30000
-//!   always is (a partial resist of 150 * (chance - roll) / chance is over 100 then).
-//! - The caster has the casting skills at 600, so a fizzle is at its floor of 1 %: a run that differs is tried again, up to
-//!   three times (a real difference shows up every time).
+//!   always is (a partial resist of 150 * (chance - roll) / chance is over 100 then), and one at 150 gets a real roll.
+//! - The caster has the casting skills at 600, so a fizzle is at its floor of 1 % (the roll is the same on both stacks).
 //! - The NPCs neither fight (special ability 39) nor aggro, and are the only spawns of the zone (equal entity ids).
 //! - The nuke damage and the damage over time have no dice in them for a character without focus effects or critical
 //!   chances; the packets are compared as they are.
@@ -85,8 +85,13 @@ fn npcs(kind: &str) -> Vec<NpcRow> {
         resist,
     };
     match kind {
-        // one that every spell lands on, one that resists every spell
-        "c_nuke_dot" => vec![row("Dummy0", "39,1", -1000), row("Resister", "39,1", 30000)],
+        // one that every spell lands on, one that resists every spell, one whose resist roll is a real one (a partial
+        // resist takes a share of the damage: `Mob::ResistSpell`, seeded on both stacks)
+        "c_nuke_dot" => vec![
+            row("Dummy0", "39,1", -1000),
+            row("Resister", "39,1", 30000),
+            row("Partial", "39,1", 150),
+        ],
         // the pet's target: it hits back at nobody, and is hit by everything
         "c_pet" => vec![row("Dummy0", "39,1", -1000)],
         _ => vec![row("Dummy0", "39,1", -1000)],
@@ -199,14 +204,14 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
     let secs = |n| tokio::time::sleep(Duration::from_secs(n));
     match kind {
         "c_nuke_dot" => {
-            for name in ["Dummy0", "Resister"] {
+            for name in ["Dummy0", "Resister", "Partial"] {
                 let id = super::walk_to_npc(bot, name, 10.0).await?;
                 secs(1).await;
                 bot.cast_spell(ids[0], u32::from(id), 0);
                 secs(7).await;
                 bot.cast_spell(ids[1], u32::from(id), 1);
                 // the whole damage over time: up to 7 ticks of 6 seconds, so every tick is in the window
-                secs(if name == "Dummy0" { 50 } else { 10 }).await;
+                secs(if name == "Resister" { 10 } else { 50 }).await;
             }
         }
         "c_buff_fade" => {
@@ -271,6 +276,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Used by `diff_pets` (the pet scenarios there still mask what the pet's name and special attacks roll).
 /// What the pet's chat lines (`GENERIC_STRINGID_SAY` 554 "%1 says '%T2'", `PET_ATTACKING` 5501 "%1 tells you, 'Attacking
 /// %2 Master.'") say of its name: a pet's name is a random draw (`pets.petnaming` 3, `NPC::GetRandPetName`), so the
 /// first argument becomes "pet" on both stacks before they are compared.

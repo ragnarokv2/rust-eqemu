@@ -1674,7 +1674,8 @@ impl Server {
             return true;
         }
         let keep = self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
-        if keep > 0 && self.roll_percent(i64::from(keep)) {
+        // `zone->random.Roll(reg_focus)` (spells.cpp:1583) draws whatever the focus is, none at all included
+        if self.roll_percent(i64::from(keep)) {
             return true;
         }
         let gm = mob.gm != 0;
@@ -3955,6 +3956,25 @@ mod knight_tests {
             aa_rank: 0,
             recast: None,
         }
+    }
+
+    /// `Mob::CastedSpellFinished` rolls `zone->random.Roll(reg_focus)` (spells.cpp:1583) for every cast that is not an
+    /// instant click, whatever the reagent focus is, so the seeded draws of the two stacks stay in step.
+    #[tokio::test]
+    async fn the_reagent_focus_roll_is_drawn_without_a_focus() {
+        let (mut s, client, _npc) = world(11);
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        let mut sp = spell(912, 10, 6, false);
+        sp.formula.classes = [255; 16];
+        let sp = Arc::new(sp);
+        let c = reagent_cast(&s, client, &sp, -1);
+        let _ = s.finish_client_spell_inner(client, &c, true).await;
+        assert!(
+            log.lock().unwrap().contains(&(0, 99)),
+            "{:?}",
+            log.lock().unwrap()
+        );
     }
 
     /// `Mob::CastedSpellFinished`, the reagents of a cast: a count that is spread over two stacks is found

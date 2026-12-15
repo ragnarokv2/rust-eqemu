@@ -3,10 +3,9 @@
 //! double attack, the combat abilities of OP_CombatAbility (kick, bash, backstab from behind and from the front, the
 //! monk's attacks, frenzy), taunt, disarm, intimidation, archery and throwing.
 //!
-//! Nothing here is seeded: what is random is taken out of the setup instead.
-//! - The NPC cannot avoid a swing (special ability 51 with every avoidance chance at -100: upstream's
-//!   `Mob::AvoidDamage` then rolls against 0) and cannot hit back (39, disable melee). What is left of the dice is the
-//!   hit roll and the damage, which `fold_damage` takes out of the comparison (see `masks`).
+//! Both stacks draw from the same seeded generator (`RNG_SEED` in diff_cpp.rs), so the hit roll, the damage dice and the
+//! critical hits are compared byte for byte (no mask). What is still taken out of the setup:
+//! - The NPC cannot hit back (special ability 39, disable melee).
 //! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 600 (above any cap: no skill-up roll) except double attack, dual
 //!   wield and triple attack, which a scenario sets itself where it wants the extra swing (each is a roll that skill
 //!   values high enough make certain), and no other gear than the scenario's items.
@@ -62,6 +61,7 @@ const KINDS: &[&str] = &[
     "m_no_combat",
     "m_disarm",
     "m_intimidation",
+    "m_rounds",
 ];
 
 /// The opcodes whose count and bytes (after `masks`) must agree.
@@ -77,6 +77,7 @@ pub const WATCHED: &[&str] = &[
     "OP_MoveItem",
 ];
 
+/// Used by `diff_pets`: the pets' swings are masked there as before (the melee scenarios compare them whole).
 /// OP_Damage (RoF2 `CombatDamage_Struct`): the damage at 9..13 (i32), then the knock-back force, heading and pitch at
 /// 13..25, which upstream derives from the damage that was rolled. A swing that was not avoided (0 for a miss, any
 /// positive number for a hit) becomes 1 with a zero force: the hit roll and the damage dice are random on both
@@ -93,18 +94,6 @@ fn fold_damage(b: &mut [u8]) {
     }
 }
 
-/// A zone message whose existence is a dice roll: critical hit (1023), crippling blow (1021), deadly strike (1024),
-/// finishing blow (1009), slay undead (1007, 1008) of `Mob::TryCriticalHit` and its kin. The count of them differs
-/// between two runs of the same stack, so they are left out of both traces (the damage they add is already folded).
-pub fn is_dice(e: &eq_bot::diff::Entry) -> bool {
-    !e.sent
-        && e.op == "OP_FormattedMessage"
-        && e.body.len() >= 8
-        && [1007, 1008, 1009, 1021, 1023, 1024].contains(&u32::from_le_bytes([
-            e.body[4], e.body[5], e.body[6], e.body[7],
-        ]))
-}
-
 pub fn masks() -> Vec<Mask> {
     vec![Mask {
         op: "OP_Damage",
@@ -119,7 +108,8 @@ pub fn masks() -> Vec<Mask> {
 /// What the bot must have seen of its own swings at the NPC.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Exp {
-    /// at least one damage packet from the bot, none of them -5 (invulnerable)
+    /// at least one damage packet from the bot, none of them -5 (invulnerable); a dodge, parry, block or riposte of the
+    /// NPC (-1 to -4) is a roll like any other and agrees between the stacks
     Hits,
     /// not a packet of damage: the zone does no combat
     Nothing,
@@ -174,9 +164,9 @@ struct Def {
 
 const NPC_NAME: &str = "Dummy0";
 const FIRST_ID: u32 = 99990001;
-/// 39 = disable melee, 51 = modify avoid damage (the first parameter changes every avoidance chance, in percent): the
-/// NPC neither hits back nor dodges, parries, blocks or ripostes
-const ABILITIES: &str = "39,1^51,1,-100";
+/// 39 = disable melee: the NPC does not hit back (it still dodges, parries, blocks and ripostes: those rolls are the
+/// same on both stacks now)
+const ABILITIES: &str = "39,1";
 
 const H1: &str = "(slots & 8192) > 0 AND stackable = 0 AND bagtype = 0 AND itemclass = 0";
 fn template(itemtype: u32) -> &'static str {
@@ -245,6 +235,12 @@ fn def(kind: &str) -> Def {
     match kind {
         // Mob::Attack, attack.cpp:1564: a swing with each weapon type (its skill) and with the fists
         "m_1h_slash" => one(WARRIOR, 0, D1),
+        // 40 swings of the same: the hit roll, the damage, the critical hits and the dodges, parries, blocks and ripostes of
+        // the NPC, all from the seeded generator
+        "m_rounds" => Def {
+            act: Act::Swings(40),
+            ..one(WARRIOR, 0, D1)
+        },
         "m_2h_slash" => one(WARRIOR, 1, D2),
         "m_1h_blunt" => one(WARRIOR, 3, D1),
         "m_2h_blunt" => one(WARRIOR, 4, D2),
@@ -505,7 +501,7 @@ pub async fn prepare(c: &mut mysql_async::Conn, kind: &str, short: &str, spec: &
     .await;
 }
 
-/// An NPC of a scenario: its name, special abilities beyond the 39 (no melee) and 51 (no avoidance) every one has, and
+/// An NPC of a scenario: its name, special abilities beyond the 39 (no melee) every one has, and
 /// the value of all five resists.
 pub struct NpcRow {
     pub name: &'static str,
@@ -616,7 +612,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
                             .count()
                             >= k
                     },
-                    Duration::from_secs(40),
+                    Duration::from_secs(40 + 3 * k as u64),
                 )
                 .await;
             bot.auto_attack(false);
@@ -703,7 +699,7 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
         Exp::Nothing if !got.is_empty() => Err(format!(
             "damage {got:?}: upstream attacks nothing in a zone that does no combat"
         )),
-        Exp::Hits if got.is_empty() || got.iter().any(|&v| v < 0) => Err(format!(
+        Exp::Hits if got.is_empty() || got.contains(&-5) => Err(format!(
             "damage {got:?}: upstream swings and the NPC is not immune (no -5, at least one packet); the bot heard {}",
             heard(bot, id)
         )),

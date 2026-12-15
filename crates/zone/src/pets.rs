@@ -1488,10 +1488,16 @@ impl Server {
             self.pet_attack_command(id, pet, command, target).await;
             return;
         }
-        let feign_roll = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99));
         let (aa_cmds, feign_chance) = self.aa_pet_bonuses(id);
         let aa = |c: u32| aa_cmds.contains(&c);
         let feared = self.pet_feared(pet);
+        // `zone->random.Int(0, 99)` of PET_FEIGN (client_packet.cpp:11705): drawn for that command only, once the pet
+        // has the AA and is not feared; no other pet command draws
+        let feign_roll = if command == cmd::FEIGN && aa(cmd::FEIGN) && !feared {
+            self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99))
+        } else {
+            0
+        };
         let cx = CmdCtx {
             feared,
             aa: &aa,
@@ -2871,6 +2877,23 @@ mod tests {
             .iter()
             .any(|(_, b)| b.windows(8).any(|w| w == b"Lord Bob"));
         assert!(said);
+    }
+
+    /// `zone->random.Int(0, 99)` belongs to PET_FEIGN alone (client_packet.cpp:11705); a back off, a health report and the
+    /// other commands draw nothing, so the seeded draws of the two stacks stay in step.
+    #[tokio::test]
+    async fn only_the_feign_command_draws() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        for c in [cmd::BACKOFF, cmd::HEALTHREPORT, cmd::SITDOWN, cmd::STOP] {
+            s.handle_pet_commands(owner, &[c.to_le_bytes(), [0; 4]].concat())
+                .await;
+        }
+        assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
     }
 
     /// AI_Process: a pet whose target is mezzed tells its owner CANNOT_WAKE and drops the target from its hate.

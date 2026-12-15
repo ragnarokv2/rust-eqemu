@@ -60,6 +60,10 @@ pub struct AiState {
     pub target_check: Timer,
     /// `AI_scan_area_timer` (npc_aggro NPCs)
     pub scan_area: Option<Timer>,
+    /// `AIautocastspell_timer` of an NPC without a spell list: `NPC::AI_Start` leaves it disabled, but
+    /// `Mob::AI_Event_Engaged` starts it (300 ms) for every NPC, so after its first fight it keeps firing the
+    /// engaged / pursue / idle cast check, each of which re-arms it with `RandomTimer` (a draw of `zone->random`)
+    pub bare_autocast: Option<Timer>,
     /// `m_z_clip_check_timer`
     pub z_clip: Timer,
     /// `tic_timer` for `ProcessFlee`
@@ -89,6 +93,7 @@ impl AiState {
             assist_timer: Timer::new(ASSIST_CHECK_MS),
             target_check: Timer::new(TARGET_CHECK_MS),
             scan_area: None,
+            bare_autocast: None,
             z_clip: Timer::new(1000),
             tic: Timer::new(6000),
             flee_mode: false,
@@ -606,7 +611,7 @@ impl Server {
     }
 
     /// `Mob::AI_Event_Engaged(attacker, yell_for_help)`
-    fn ai_event_engaged(&mut self, id: u16) {
+    pub(crate) fn ai_event_engaged(&mut self, id: u16) {
         let attacker = self
             .entity
             .npcs
@@ -619,9 +624,14 @@ impl Server {
         };
         n.ai.engaged = true;
         n.ai.last_hp = n.current_hp;
-        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon
+        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon (an NPC without spells has the timer
+        // too: it fails its checks and re-arms with a draw)
         if let Some(sp) = n.spell_ai.as_mut() {
             sp.autocast.start_change(300, false);
+        } else {
+            n.ai.bare_autocast
+                .get_or_insert_with(|| Timer::new(1000))
+                .start_change(300, false);
         }
         // SetAppearance(eaStanding)
         let stand = n.appearance != EA_STANDING;
@@ -677,28 +687,37 @@ impl Server {
     }
 
     /// `Mob::AI_Event_NoLongerEngaged`
-    pub(crate) fn ai_event_no_longer_engaged(&mut self, id: u16) {
-        let (min, max) = (
-            self.rules.i("NPC:LastFightingDelayMovingMin"),
-            self.rules.i("NPC:LastFightingDelayMovingMax"),
-        );
-        let (min, max) = if self
-            .entity
-            .npcs
-            .get(&id)
-            .is_some_and(|n| n.last_fighting_delay_zero)
-        {
+    /// The two draws of `Mob::AI_Event_NoLongerEngaged` (mob_ai.cpp:1798-1807): the walking timer
+    /// (`RandomTimer(3000, 20000)`) and the delay before the NPC may move again (`Int(min, max)` of the last fighting
+    /// delay, none when they are equal). `zero`: `SmartLastFightingDelayMoving` set both to 0.
+    pub(crate) fn no_longer_engaged_draws(&mut self, zero: bool) -> Option<(u32, u32)> {
+        let (min, max) = if zero {
             (0, 0)
         } else {
-            (min, max)
+            (
+                self.rules.i("NPC:LastFightingDelayMovingMin"),
+                self.rules.i("NPC:LastFightingDelayMovingMax"),
+            )
         };
-        let Some(z) = self.zone.as_mut() else { return };
+        let z = self.zone.as_mut()?;
         let rng = z.spawns.random.as_mut();
         let walking = movement::random_timer(rng, 3000, 20000);
         let delay = if min == max {
             min as u32
         } else {
             rng.int(min, max) as u32
+        };
+        Some((walking, delay))
+    }
+
+    pub(crate) fn ai_event_no_longer_engaged(&mut self, id: u16) {
+        let zero = self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.last_fighting_delay_zero);
+        let Some((walking, delay)) = self.no_longer_engaged_draws(zero) else {
+            return;
         };
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;

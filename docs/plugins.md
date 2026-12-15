@@ -139,6 +139,7 @@ hooks that are already registered (`ItemHooksTaken`).
 | `leave_group_on_disconnect` | first (`false` wins) |
 | `shutdown` | notify |
 | `aa_instant_cast` | first (`true` wins) |
+| `summon_immunity_seconds` | combine: the longest |
 | `exp_bonus_percent` | combine: the sum |
 | `aa_timer_slots` | combine: all slots, the first plugin's slot for an ability wins |
 | `aa_activate` | handled |

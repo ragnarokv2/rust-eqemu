@@ -931,16 +931,37 @@ impl ZoneTask {
                 // one zone request at a time: a second one is cancelled by the zone (success 1 naming
                 // the current zone), which must not be read as the answer to the first
                 if self.zoning_zeros.is_none()
-                    && let Some((z, i, x, y, zz)) = wire::request_zone_change(&d)
+                    && let Some((z, i, ry, rx, zz)) = wire::request_zone_change(&d)
                 {
-                    self.zoning_zeros = Some(self.zeros);
-                    self.zoning_to = z;
-                    let n = self.name();
-                    send(
-                        &self.zone,
-                        ops::OP_ZoneChange,
-                        &wire::zone_change(&n, z, i, y, x, zz),
-                    );
+                    // the zone is the one the client is in (a teleport inside the zone): the client moves itself and
+                    // tells the zone where it is, it does not zone (`Client::ZonePC` for the same zone, zoning.cpp:932)
+                    let (here, inst, id, h) = {
+                        let m = self.model.lock().unwrap();
+                        (m.me.zone_id, m.me.instance, m.me.id, m.me.heading)
+                    };
+                    if z == here && i == inst {
+                        self.seq = self.seq.wrapping_add(1);
+                        send(
+                            &self.zone,
+                            ops::OP_ClientUpdate,
+                            &wire::client_update(self.seq, id, rx, ry, zz, h, (0.0, 0.0, 0.0)),
+                        );
+                        {
+                            let mut m = self.model.lock().unwrap();
+                            (m.me.x, m.me.y, m.me.z) = (rx, ry, zz);
+                        }
+                        self.walk = None;
+                        self.publish(Event::Position { id });
+                    } else {
+                        self.zoning_zeros = Some(self.zeros);
+                        self.zoning_to = z;
+                        let n = self.name();
+                        send(
+                            &self.zone,
+                            ops::OP_ZoneChange,
+                            &wire::zone_change(&n, z, i, ry, rx, zz),
+                        );
+                    }
                 }
             }
             // the zone sends a dead player home (Client::Death without hover): the client asks to zone to its

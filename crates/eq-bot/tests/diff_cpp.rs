@@ -36,11 +36,14 @@ mod diff_economy;
 mod diff_gm;
 mod diff_items;
 mod diff_melee;
+mod diff_pets;
 mod diff_quest;
 mod diff_social;
 mod diff_spells;
 mod diff_stats;
+mod diff_trade;
 mod diff_world;
+mod diff_zoning;
 
 const KEY: &str = "eqbotdiffkey";
 const NAME: &str = "Eqbotdiff";
@@ -170,13 +173,6 @@ fn masks() -> Vec<Mask> {
         why,
     };
     vec![
-        m(
-            "OP_InterruptCast",
-            4,
-            4,
-            false,
-            "the message: a fizzle is a random roll (the Rust zone also reports it as an interrupt, see DIFF.md)",
-        ),
         // Group::SendLeadershipAAUpdate (zone/groups.cpp:1085) rewrites yourname / membername of ONE packet for every
         // member and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the
         // last member's name. The client takes the ranks from it, not the name. The Rust zone sends each its own name.
@@ -264,16 +260,6 @@ fn masks() -> Vec<Mask> {
             false,
             "profile checksum (covers the fields below)",
         ),
-        // 17421 of the profile after the first zone: the player's own entity id (the log window shows it between the
-        // zeros that follow 0x400 and a 1). A zone hands ids out in spawn order, and which NPCs a spawn group picks is
-        // random (a different count of NPCs in Qeynos moves it by one)
-        m(
-            "OP_PlayerProfile",
-            17421,
-            4,
-            false,
-            "the player's entity id: NPC count of the zone (random spawn picks)",
-        ),
         // 948 of the profile: cur_hp. After a respawn upstream's profile says -100 (Client::Process holds a dead client at
         // -100 and the state of the old client is saved with it, client_process.cpp:98), Rust's says the restored maximum.
         // A respawned player is at full health either way (CompleteConnect lifts hit points <= 0 to the maximum,
@@ -322,7 +308,7 @@ fn masks() -> Vec<Mask> {
             len: 0,
             after_name: false,
             custom: Some(blank_object_ids),
-            why: "entity ids, and where a ground spawn rolled its position",
+            why: "entity ids, and the C++'s uninitialised tail",
         },
         m(
             "OP_ClickObject",
@@ -423,8 +409,8 @@ const UNORDERED: &[&str] = &[
     "OP_SendFindableNPCs",
 ];
 
-/// OP_GroundSpawn: the drop ids (entity ids) are blanked, and for ground spawns (object type 1) the
-/// random position too. The C++ allocates `name + sizeof(Object_Struct) - 1` bytes and writes less:
+/// OP_GroundSpawn: the drop ids (entity ids) are blanked (a ground spawn's rolled position is compared: both zones
+/// draw it from the same seeded sequence). The C++ allocates `name + sizeof(Object_Struct) - 1` bytes and writes less:
 /// what follows the object type is uninitialised heap there, so it is blanked as well.
 fn blank_object_ids(b: &mut [u8]) {
     let Some(n) = b.get(4..).and_then(|r| r.iter().position(|&c| c == 0)) else {
@@ -439,9 +425,6 @@ fn blank_object_ids(b: &mut [u8]) {
     b[end..].fill(0);
     b[..4].fill(0);
     b[name_end + 4..name_end + 8].fill(0);
-    if b[end - 4] == 1 {
-        b[end - 16..end - 4].fill(0);
-    }
 }
 
 /// OP_MobRename: old name, old name again, new name (64 bytes each); a corpse name ends in its entity id.
@@ -721,6 +704,7 @@ async fn run_bot(
         if kind != "basic" {
             diff_death::set_db(&db);
             diff_economy::set_db(&db);
+            diff_zoning::set_db(&db);
             diff_casting::set_db(&db);
             diff_quest::set_db(&db);
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec, &plan, cap.clone(), !db.1.is_empty(), &db).await;
@@ -1109,6 +1093,17 @@ fn start_cpp(
         if let Some(p) = env {
             cmd.env("EQEMU_WORLD_UDP_PORT", p.to_string());
         }
+        // the C++ side of the seeded draws (eqbot-rng-seed.patch): only for a scenario that compares the two stacks packet
+        // by packet. The statistical ones (diff_world, combatstats, ...) sample many zone boots and fights: a seed would
+        // give every boot of a C++ zone the same draws (`zone->random` is made again with each Zone)
+        if SEEDED.load(std::sync::atomic::Ordering::SeqCst) {
+            cmd.env(
+                "EQBOT_RNG_SEED",
+                SEED.load(std::sync::atomic::Ordering::SeqCst).to_string(),
+            );
+        } else {
+            cmd.env_remove("EQBOT_RNG_SEED");
+        }
         Guard(cmd.spawn().unwrap_or_else(|e| panic!("start {exe}: {e}")))
     };
     let mut procs = vec![spawn("loginserver", &[], None)];
@@ -1172,15 +1167,7 @@ fn cpp_and_rust_agree_on_a_quest() {
 
 #[test]
 fn cpp_and_rust_agree_on_spells() {
-    // The fizzle roll is random on both stacks and cannot be removed (upstream's chance floors at 1 %, with the
-    // casting and specialization skills seeded to the top): a run that differs is tried once more. A real
-    // difference shows up in both tries.
-    if std::panic::catch_unwind(|| agree("spells")).is_err() {
-        eprintln!(
-            "diff_cpp spells: the first try differed (a fizzle on one stack only?): trying once more"
-        );
-        agree("spells");
-    }
+    agree("spells");
 }
 
 #[test]
@@ -1313,6 +1300,65 @@ fn diff_casting_skill_up_rate() {
     agree_casting("cskill");
 }
 
+/// Pets (`diff_pets`, DIFF_PETS.md): `EQBOT_PETS=1` to run them (a few minutes each on both stacks).
+fn agree_pets(kind: &'static str) {
+    if std::env::var("EQBOT_PETS").is_err() {
+        eprintln!("EQBOT_PETS not set: skipping {kind}");
+        return;
+    }
+    agree_class(kind, diff_pets::class_of(kind));
+}
+
+#[test]
+fn diff_pets_magician_pets() {
+    agree_pets("pmage");
+}
+
+#[test]
+fn diff_pets_necromancer_pets() {
+    agree_pets("pnec");
+}
+
+#[test]
+fn diff_pets_beastlord_warders() {
+    agree_pets("pbst");
+}
+
+#[test]
+fn diff_pets_enchanter_animations() {
+    agree_pets("penc");
+}
+
+#[test]
+fn diff_pets_commands() {
+    agree_pets("pcmd");
+}
+
+#[test]
+fn diff_pets_items_given_to_a_pet() {
+    agree_pets("pgive");
+}
+
+#[test]
+fn diff_pets_buffs_and_the_buff_window() {
+    agree_pets("pbuff");
+}
+
+#[test]
+fn diff_pets_zoning_and_the_suspended_minion() {
+    agree_pets("pzone");
+}
+
+#[test]
+fn diff_pets_charm() {
+    agree_pets("pcharm");
+}
+
+#[test]
+fn diff_pets_familiar_and_mount() {
+    agree_pets("pfam");
+}
+
 /// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
 #[test]
 fn cpp_and_rust_agree_on_item_moves() {
@@ -1418,13 +1464,7 @@ fn agree_aa(class: u32) {
         eprintln!("EQBOT_AA not set: skipping the activated AAs of class {class}");
         return;
     }
-    // random rolls (a resist, a fizzle) can differ: one more try, as for the spells
-    if std::env::var("EQBOT_AA_ONCE").is_ok() {
-        agree_class("aacast", class);
-    } else if std::panic::catch_unwind(|| agree_class("aacast", class)).is_err() {
-        eprintln!("diff_cpp aacast: the first try differed: trying once more");
-        agree_class("aacast", class);
-    }
+    agree_class("aacast", class);
 }
 
 #[test]
@@ -1512,6 +1552,71 @@ fn cpp_and_rust_agree_on_buying_aas_as_a_wizard() {
     agree_class("aabuy", 12);
 }
 
+/// Zoning, binding, teleport spells, death and respawn, camping and instances (`diff_zoning`, DIFF_ZONING.md):
+/// `EQBOT_ZONING=1` to run them (a few minutes each on both stacks).
+fn agree_zoning(kind: &'static str) {
+    if std::env::var("EQBOT_ZONING").is_err() {
+        eprintln!("EQBOT_ZONING not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_zoning_through_a_zone_line_and_back() {
+    agree_zoning("zline");
+}
+
+#[test]
+fn diff_zoning_a_zone_the_character_is_too_low_for() {
+    agree_zoning("zrestrict");
+}
+
+#[test]
+fn diff_zoning_bind_affinity() {
+    agree_zoning("zbind");
+}
+
+#[test]
+fn diff_zoning_gate_succor_evacuate_translocate_teleport() {
+    agree_zoning("zspell");
+}
+
+#[test]
+fn diff_zoning_death_and_respawn_at_the_bind_point() {
+    agree_zoning("zdeath");
+}
+
+#[test]
+fn diff_zoning_the_hover_timer_runs_out() {
+    agree_zoning("zhover");
+}
+
+#[test]
+fn diff_zoning_death_without_a_hover_window() {
+    agree_zoning("zdeath0");
+}
+
+#[test]
+fn diff_zoning_camp_and_log_in_at_the_saved_spot() {
+    agree_zoning("zcamp");
+}
+
+#[test]
+fn diff_zoning_resurrection_from_another_zone() {
+    agree_zoning("zrez");
+}
+
+#[test]
+fn diff_zoning_expedition_instance() {
+    agree_zoning("zinst");
+}
+
+#[test]
+fn diff_zoning_summon_corpse_and_drag_across_a_zone_line() {
+    agree_zoning("zcorpse");
+}
+
 /// Player economy and instances (`diff_economy`, DIFF_ECONOMY.md): `EQBOT_ECONOMY=1` to run them (a few minutes each on
 /// both stacks).
 fn agree_economy(kind: &'static str) {
@@ -1552,18 +1657,46 @@ fn diff_economy_who() {
     agree_economy("ewho");
 }
 
+/// Merchants and tradeskills (`diff_trade`, DIFF_TRADE.md): `EQBOT_TRADE=1` to run them.
+fn agree_trade(kind: &'static str) {
+    if std::env::var("EQBOT_TRADE").is_err() {
+        eprintln!("EQBOT_TRADE not set: skipping {kind}");
+        return;
+    }
+    agree(kind);
+}
+
+#[test]
+fn diff_trade_merchant_window() {
+    agree_trade("tmerch");
+}
+
+#[test]
+fn diff_trade_alternate_currency_merchant() {
+    agree_trade("tmerchx");
+}
+
+#[test]
+fn diff_trade_merchant_classic_prices() {
+    agree_trade("tmerchc");
+}
+
+#[test]
+fn diff_trade_merchant_price_rules() {
+    agree_trade("tmerchm");
+}
+
+#[test]
+fn diff_trade_recipes_and_world_container() {
+    agree_trade("trecipe");
+}
+
 /// The activated AAs of the melee and hybrid classes (`diff_aamelee`): a level 70 character of the class owns every
 /// activatable AA of it at the top rank, each is activated on the same script on both stacks and the packets of the
 /// next seconds, and of a second activation inside the recast, are compared one AA at a time.
 /// EQBOT_AA_ONCE: no second try (a run takes minutes; for working on a difference).
 fn agree_melee_aas(class: u32) {
-    if std::env::var("EQBOT_AA_ONCE").is_ok() {
-        return agree_class("aamelee", class);
-    }
-    if std::panic::catch_unwind(|| agree_class("aamelee", class)).is_err() {
-        eprintln!("diff_cpp aamelee: the first try differed: trying once more");
-        agree_class("aamelee", class);
-    }
+    agree_class("aamelee", class);
 }
 
 #[test]
@@ -1712,6 +1845,11 @@ fn cpp_and_rust_agree_on_melee_flying_kick() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_melee_rounds() {
+    agree_melee("m_rounds");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_melee_frenzy() {
     agree_melee("m_frenzy");
 }
@@ -1746,18 +1884,9 @@ fn cpp_and_rust_agree_on_melee_throwing() {
     agree_melee("m_throwing");
 }
 
-/// The spell scenarios of `diff_cast`; a fizzle is a roll on both stacks (at its floor with the skills seeded), so a run
-/// that differs is tried once more: a real difference shows up twice.
+/// The spell scenarios of `diff_cast`.
 fn agree_cast(kind: &'static str) {
-    let class = diff_cast::class_of(kind);
-    // three tries: a fizzle on either stack spoils that try (the skills are seeded so that it is a percent or two)
-    for _ in 0..2 {
-        if std::panic::catch_unwind(|| agree_class(kind, class)).is_ok() {
-            return;
-        }
-        eprintln!("diff_cpp {kind}: a try differed (a fizzle on one stack only?): trying again");
-    }
-    agree_class(kind, class);
+    agree_class(kind, diff_cast::class_of(kind));
 }
 
 #[test]
@@ -1784,7 +1913,74 @@ fn agree(kind: &'static str) {
     agree_class(kind, 0);
 }
 
+/// The seed both stacks draw their random numbers from (`crates/eq-bot/diff/eqbot-rng-seed.patch` for the C++ side,
+/// `rust_zone::random` for the Rust one). `EQBOT_RNG_SEED=<n>` runs another sequence; `EQBOT_RNG_TRACE=<file>` logs
+/// the Rust zone's draws there and the C++ zone's go to `<file>.cpp` (`EQBOT_RNG_CALLERS=1` adds who drew).
+const RNG_SEED: u32 = 20261215;
+
+/// The seed of the run in progress (the C++ processes get it in their environment).
+static SEED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(RNG_SEED);
+
+/// Set while `agree_class` runs a scenario: the seeded runs. Anything else (the statistics scenarios) draws at random.
+static SEEDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A scenario is tried with up to this many seeds (`EQBOT_RNG_ONCE=1` or `EQBOT_AA_ONCE=1`: with the first only; the
+/// activated-AA scenarios, which take minutes, get two). The two stacks quantize
+/// time into 32 ms frames with their own phase, so two events less than a frame apart (a swing and an NPC's
+/// autocast timer, say) can come in one order on one stack and in the other on the other, which moves every draw
+/// after it by one; another seed moves the events apart. A real difference shows with every seed.
+const TRIES: u32 = 3;
+
 fn agree_class(kind: &'static str, class: u32) {
+    let base = std::env::var("EQBOT_RNG_SEED")
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(RNG_SEED);
+    let tries = if std::env::var_os("EQBOT_RNG_ONCE").is_some()
+        || std::env::var_os("EQBOT_AA_ONCE").is_some()
+    {
+        1
+    } else if matches!(kind, "aacast" | "aamelee") {
+        // a run takes minutes
+        2
+    } else {
+        TRIES
+    };
+    let mut failed = vec![];
+    for t in 0..tries {
+        let seed = base.wrapping_add(t);
+        SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
+        SEEDED.store(true, std::sync::atomic::Ordering::SeqCst);
+        rust_zone::random::set_seed(Some(seed));
+        let res = std::panic::catch_unwind(|| agree_class_seeded(kind, class));
+        SEEDED.store(false, std::sync::atomic::Ordering::SeqCst);
+        rust_zone::random::set_seed(None);
+        match res {
+            Ok(()) => {
+                if !failed.is_empty() {
+                    eprintln!(
+                        "diff_cpp {kind}: agreed with seed {seed}; the seeds before it differed: {failed:?}"
+                    );
+                }
+                return;
+            }
+            Err(e) => {
+                let why = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                eprintln!("diff_cpp {kind}: seed {seed} differed: {why}");
+                failed.push((seed, why));
+                if t + 1 == tries {
+                    std::panic::resume_unwind(e);
+                }
+            }
+        }
+    }
+}
+
+fn agree_class_seeded(kind: &'static str, class: u32) {
     rust_world::run_big_stack(async move {
         let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
@@ -1825,7 +2021,10 @@ fn agree_class(kind: &'static str, class: u32) {
 
 /// A scenario that ends in a second zone, the destination of a zone line the run inserts
 fn two_zones(kind: &str) -> bool {
-    kind == "zoning" || diff_cast::zones_twice(kind)
+    kind == "zoning"
+        || diff_cast::zones_twice(kind)
+        || diff_zoning::owns(kind)
+        || diff_pets::zones_twice(kind)
 }
 
 /// Everything a Rust stack (login binary, world, zone threads) needs to stay alive while a bot plays.
@@ -2020,10 +2219,18 @@ async fn start_rust(
     if diff_economy::owns(kind) || diff_gm::owns(kind) {
         tables.extend(diff_economy::TABLES.iter().map(|t| t.to_string()));
     }
+    if diff_trade::owns(kind) {
+        tables.extend(diff_trade::TABLES.iter().map(|t| t.to_string()));
+    }
+    if diff_zoning::owns(kind) {
+        tables.extend(diff_zoning::TABLES.iter().map(|t| t.to_string()));
+    }
     if kind == "aacast"
         || diff_death::owns(kind)
+        || diff_zoning::owns(kind)
         || diff_quest::owns(kind)
         || diff_casting::owns(kind)
+        || diff_pets::owns(kind)
         || diff_stats::owns(kind)
     {
         for t in [
@@ -2047,8 +2254,10 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
-    if kind.starts_with("combat") || kind == "world" {
-        // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few
+    {
+        // what NPC casting reads (the spells of the NPC's list), kept whole: the scenario's rows are few. Every
+        // scenario has it now: the idle NPCs of the zone cast-check with `zone->random` (NPC::AI_IdleCastCheck), and
+        // the seeded draws only line up when both stacks do the same
         for t in [
             "npc_spells",
             "npc_spells_entries",
@@ -2079,16 +2288,20 @@ async fn start_rust(
             tables.push(t.into());
         }
     }
+    // the loot tables whole: the C++ zone rolls every NPC's loot when it spawns (`NPC::AddLootTable`), and the seeded
+    // draws of the two stacks only line up when the Rust zone rolls the same ones
+    for t in [
+        "loottable",
+        "loottable_entries",
+        "lootdrop",
+        "lootdrop_entries",
+        // NPC::CheckGlobalLootTables rolls at every spawn too
+        "global_loot",
+    ] {
+        tables.push(t.into());
+    }
     if kind != "basic" {
-        for t in [
-            "merchantlist",
-            "loottable",
-            "loottable_entries",
-            "lootdrop",
-            "lootdrop_entries",
-        ] {
-            tables.push(t.into());
-        }
+        tables.push("merchantlist".into());
     }
     let content = [
         "spawn2",
@@ -2141,7 +2354,8 @@ async fn start_rust(
                 if matches!(
                     kind,
                     "aacast" | "aamelee" | "spfx" | "spst" | "c_pet" | "world"
-                ) || diff_gm::owns(kind) =>
+                ) || diff_gm::owns(kind)
+                    || diff_pets::owns(kind) =>
             {
                 Some("1=1".into())
             }
@@ -2155,11 +2369,13 @@ async fn start_rust(
             "spells_new"
                 if matches!(
                     kind,
-                    "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
+                    "basic" | "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
+                    || diff_zoning::owns(kind)
                     || diff_cast::is(kind)
                     || diff_quest::owns(kind)
+                    || diff_pets::owns(kind)
                     || diff_casting::owns(kind)
                     || diff_gm::owns(kind)
                     || diff_stats::owns(kind) =>
@@ -2170,10 +2386,9 @@ async fn start_rust(
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
             "spawn2_disabled" | "respawn_times" => None,
-            // the loot of the scenario's own NPC only
-            "loottable" | "lootdrop" => Some("id >= 99990001".to_string()),
-            "loottable_entries" => Some("loottable_id >= 99990001".to_string()),
-            "lootdrop_entries" => Some("lootdrop_id >= 99990001".to_string()),
+            "loottable" | "lootdrop" | "loottable_entries" | "lootdrop_entries" | "global_loot" => {
+                Some("1=1".to_string())
+            }
             "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
@@ -2335,7 +2550,10 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") || diff_casting::owns(kind) {
+        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst")
+            || diff_casting::owns(kind)
+            || diff_pets::owns(kind)
+        {
             want_class
         } else {
             0
@@ -2428,11 +2646,28 @@ async fn run(
             .await
             .unwrap();
     }
+    if kind == "m_rounds" {
+        // an engaged NPC re-arms its autocast timer with `RandomTimer(min, max)` every 0.5 to 1 s (a draw whether it has
+        // spells or not) and two events a frame apart can come in the other order on the other stack, which moves every
+        // draw after them: over 40 swings that is certain to happen. With min == max `RandomTimer` makes no draw at all
+        // (mob.cpp:4979), which leaves the swings alone in the stream
+        for rule in ["AI_EngagedNoSpell", "AI_PursueNoSpell", "AI_IdleNoSpell"] {
+            for end in ["MinRecast", "MaxRecast"] {
+                conn.query_drop(format!(
+                    "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Spells:{rule}{end}', '1000')"
+                ))
+                .await
+                .unwrap();
+            }
+        }
+    }
     if kind == "skillup" {
-        // Sense Heading trains on every use with these rules, and a skill-up is certain: no roll to differ on
+        // Sense Heading trains on every use with these rules; the skill-up roll itself (`Client::CheckIncreaseSkill`,
+        // `zone->random`) is seeded on both stacks: ten times the stock chance so that a run of 30 uses has several
+        // skill-ups and several misses to compare
         for (rule, value) in [
             ("Skills:TrainSenseHeading", "true"),
-            ("Character:SkillUpModifier", "100000"),
+            ("Character:SkillUpModifier", "1000"),
         ] {
             conn.query_drop(format!(
                 "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{value}')"
@@ -2471,8 +2706,23 @@ async fn run(
             .await
             .unwrap();
     }
+    if diff_trade::owns(kind) {
+        diff_trade::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_zoning::owns(kind) {
+        diff_zoning::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
     if diff_casting::owns(kind) {
         diff_casting::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_pets::owns(kind) {
+        diff_pets::prepare(&mut conn, &short, &spec, kind)
             .await
             .unwrap();
     }
@@ -2550,7 +2800,8 @@ async fn run(
     let patches = Path::new(&src).join("utils/patches");
     write_quests(kind, &tmp, &short);
     // EQBOT_RUST_ONLY: the Rust stack alone, to develop a scenario without the C++ build (diff_quest)
-    let rust_only = diff_quest::owns(kind) && std::env::var("EQBOT_RUST_ONLY").is_ok();
+    let rust_only = (diff_quest::owns(kind) || diff_zoning::owns(kind))
+        && std::env::var("EQBOT_RUST_ONLY").is_ok();
     let cpp = (!rust_only).then(|| {
         start_cpp(
             Path::new(&bin),
@@ -2585,6 +2836,11 @@ async fn run(
         );
     }
     drop(cpp);
+    // EQBOT_RNG_TRACE=<file>: the Rust zone's draws go there; the C++ zone's `RNG` lines follow in <file>.cpp
+    if let Ok(t) = std::env::var("EQBOT_RNG_TRACE") {
+        let _ = std::fs::copy(tmp.join("zone.log"), format!("{t}.cpp"));
+        let _ = std::fs::copy(tmp.join("zone2.log"), format!("{t}.cpp2"));
+    }
     let cpp_segs = std::mem::take(
         &mut *AA_SEGS
             .lock()
@@ -2642,14 +2898,6 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
-    if diff_melee::is(kind) || diff_cast::is(kind) {
-        ta.retain(|e| !diff_melee::is_dice(e));
-        tb.retain(|e| !diff_melee::is_dice(e));
-    }
-    if kind == "c_pet" {
-        ta.iter_mut().for_each(diff_cast::normalize);
-        tb.iter_mut().for_each(diff_cast::normalize);
-    }
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {
@@ -2693,14 +2941,7 @@ async fn run(
     ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
-    let mut all_masks = masks();
-    // (a pet's swings are dice like the player's)
-    if kind == "c_pet" {
-        all_masks.extend(diff_cast::masks());
-    }
-    if diff_melee::is(kind) || kind == "c_pet" {
-        all_masks.extend(diff_melee::masks());
-    }
+    let all_masks = masks();
     let report = diff::compare(&ta, &tb, &all_masks, UNORDERED);
     // EQBOT_DIFF_DUMP=<dir>: the first occurrence of every packet with a difference, both sides, as .bin
     if let Ok(d) = std::env::var("EQBOT_DIFF_DUMP") {
@@ -2823,8 +3064,22 @@ async fn run(
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
+    if diff_zoning::owns(kind) {
+        diff_zoning::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
     if diff_economy::owns(kind) {
         diff_economy::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
+    if diff_trade::owns(kind) {
+        diff_trade::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         if std::env::var("EQBOT_KEEP").is_err() {
             let _ = std::fs::remove_dir_all(&tmp);
         }
@@ -2833,6 +3088,13 @@ async fn run(
     if diff_casting::owns(kind) {
         diff_casting::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_pets::owns(kind) {
+        diff_pets::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if diff_quest::owns(kind) {
@@ -3186,7 +3448,10 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         "aamelee" => diff_aamelee::seed_sql(p, name),
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
+        k if diff_trade::owns(k) => diff_trade::seed_sql(k, p, name),
+        k if diff_zoning::owns(k) => diff_zoning::seed_sql(k, p, name),
         k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
+        k if diff_pets::owns(k) => diff_pets::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
         k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
         k if diff_quest::owns(k) => diff_quest::seed_sql(k, p, name),
@@ -3232,6 +3497,7 @@ static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 fn write_quests(kind: &str, dir: &Path, short: &str) {
     diff_death::write_quests(kind, dir, short);
     diff_economy::write_quests(kind, dir, short);
+    diff_zoning::write_quests(kind, dir, short);
     diff_quest::write_quests(kind, dir, short);
     if kind != "quest" {
         diff_social::write_quests(kind, dir, short);
@@ -3302,11 +3568,18 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
     ]);
     if loot {
+        // the corpse's loot is rolled when the NPC spawns (`NPC::AddLootTable`), from the seeded generator: coin between
+        // 50 and 5000 (average 400: the two-sided `avgcoin` roll), the guaranteed item the step looks for (drop 1), twelve
+        // plain items at 12 % with a multiplier of 2 that the loot table rolls twice at 70 % (drop 2), and a drop of
+        // six items at 30 % that gives one or two (`droplimit` 2, `mindrop` 1: the weighted pick, drop 3)
         qs.extend([
-            "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
-            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff')".to_string(),
+            "INSERT INTO loottable (id, name, mincash, maxcash, avgcoin) VALUES (99990001, 'diff', 50, 5000, 400)".to_string(),
+            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff'), (99990002, 'diff pool'), (99990003, 'diff pick')".to_string(),
             format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990001, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
-            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (99990001, 99990001, 1, 100)".to_string(),
+            "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance, multiplier) SELECT 99990002, id, 12, 2 FROM items WHERE itemclass = 0 AND price > 0 AND id BETWEEN 1000 AND 20000 ORDER BY id LIMIT 12".to_string(),
+            "INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990003, id, 30 FROM items WHERE itemclass = 0 AND price > 0 AND id BETWEEN 20001 AND 30000 ORDER BY id LIMIT 6".to_string(),
+            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES \
+             (99990001, 99990001, 1, 0, 0, 100), (99990001, 99990002, 2, 0, 0, 70), (99990001, 99990003, 1, 2, 1, 100)".to_string(),
         ]);
     }
     for q in qs {
@@ -3377,13 +3650,9 @@ fn scenario_asserts(
     let unexpected: Vec<_> = rows
         .iter()
         .filter(|r| {
-            // a cast can raise a casting skill by one: the skill-up roll is random on both stacks
-            !((kind == "spells" || diff_cast::is(kind))
-                && r.starts_with("character_skills[")
-                && r.contains("].value:"))
-                && !KNOWN_DB_DIFFS
-                    .iter()
-                    .any(|(col, _)| r.starts_with(&format!("{col}:")))
+            !KNOWN_DB_DIFFS
+                .iter()
+                .any(|(col, _)| r.starts_with(&format!("{col}:")))
         })
         .collect();
     assert!(
@@ -3412,9 +3681,21 @@ async fn scenario_steps(
             "aamelee",
             diff_aamelee::step(bot, &cap, rust, cfg_b, spec).await.err(),
         )),
+        k if diff_zoning::owns(k) => steps.push((
+            diff_zoning::name(k),
+            diff_zoning::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
         k if diff_economy::owns(k) => steps.push((
             diff_economy::name(k),
             diff_economy::step(k, bot, &cap, rust, cfg_b, spec)
+                .await
+                .err(),
+        )),
+        k if diff_trade::owns(k) => steps.push((
+            diff_trade::name(k),
+            diff_trade::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
         )),
@@ -3423,6 +3704,10 @@ async fn scenario_steps(
             diff_casting::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
+        )),
+        k if diff_pets::owns(k) => steps.push((
+            diff_pets::name(k),
+            diff_pets::step(k, bot, &cap, rust, cfg_b, spec).await.err(),
         )),
         k if diff_quest::owns(k) => steps.push((
             diff_quest::name(k),
@@ -4131,7 +4416,7 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
 
 /// Use Sense Heading five times; each raises the skill by one.
 async fn skillup_step(bot: &mut Bot) -> Result<(), String> {
-    for _ in 0..5 {
+    for _ in 0..30 {
         bot.send_raw(eq_rof2::ops::OP_SenseHeading, vec![]);
         tokio::time::sleep(Duration::from_millis(600)).await;
     }

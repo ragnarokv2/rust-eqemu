@@ -847,6 +847,11 @@ impl Server {
             }
         }
 
+        // attack.cpp:2969 `WipeHateList()`: an engaged NPC whose hate list empties runs `AI_Event_NoLongerEngaged`; all
+        // that is left of it for an NPC that is already gone (no HP, off the entity list) are its two draws
+        if !n.combat.hate.is_empty() {
+            let _ = self.no_longer_engaged_draws(n.last_fighting_delay_zero);
+        }
         // Mob::Death: UpdateFindableNPCState(this, true)
         self.update_findable_npc_state(&n, true);
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
@@ -1129,10 +1134,11 @@ impl Server {
     /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
     /// a corpse hands the id to it (the other clients know the corpse by the player's old id) and
     /// gets a fresh one (Client::SetID(0), then ClearHover's GetFreeID, at once here).
-    /// `Client::UnmemSpellAll(update_client)`: every memorized gem is forgotten (the saves write the
-    /// gems), and with `update_client` the client gets `OP_MemorizeSpell` forget (2) for each.
-    pub(crate) fn unmem_spell_all(&mut self, id: u16, update_client: bool) {
-        let Some(c) = self.entity.clients.get_mut(&id) else {
+    /// `Client::UnmemSpellAll(update_client)`: every memorized gem is forgotten: `UnmemSpell` deletes the saved row of
+    /// the gem at once (a saved gem would come back at the next zone-in), and with `update_client` the client gets
+    /// `OP_MemorizeSpell` forget (2) for each.
+    pub(crate) async fn unmem_spell_all(&mut self, id: u16, update_client: bool) {
+        let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let gems = c.pp.mem_spells;
@@ -1140,6 +1146,10 @@ impl Server {
             if spell == u32::MAX || spell == 0 {
                 continue;
             }
+            self.db_delete_memmed(id, slot).await;
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
             if update_client {
                 let mut p = (slot as u32).to_le_bytes().to_vec();
                 p.extend(spell.to_le_bytes());
@@ -1345,7 +1355,7 @@ impl Server {
             // (RoF2 is newer than SoF), else it learns of it when the screen reloads
             if self.rules.b("Character:UnmemSpellsOnDeath") {
                 let update_client = self.rules.b("Character:RespawnFromHover");
-                self.unmem_spell_all(target, update_client);
+                self.unmem_spell_all(target, update_client).await;
             }
             let level = i32::from(self.entity.clients[&target].level);
             leave_corpse = (self.rules.b("Character:LeaveCorpses")
@@ -1424,10 +1434,11 @@ impl Server {
             packet.push(0);
             c.pp.zone_id = bind.zone_id as _;
             c.pp.zoneInstance = bind.instance_id as _;
-            c.position = [bind.x, bind.y, bind.z, bind.heading];
+            // ZonePC ZoneToBindPoint: `m_Position.x/y/z` only (zoning.cpp:731), the heading stays
+            c.position[..3].copy_from_slice(&[bind.x, bind.y, bind.z]);
             c.zone_mode = ZoneMode::ZoneToBindPoint;
             c.zonesummon_ignorerestrictions = 1;
-            c.zone_summon_location = c.position;
+            c.zone_summon_location = [bind.x, bind.y, bind.z, bind.heading];
             c.zonesummon_id = bind.zone_id as u16;
             c.queue(OP_ZonePlayerToBind, packet);
         }
@@ -2811,6 +2822,37 @@ mod tests {
                 "source {source}"
             );
         }
+    }
+
+    /// attack.cpp:2969 `WipeHateList()` at the end of `NPC::Death`: an engaged NPC runs `AI_Event_NoLongerEngaged`, whose two
+    /// draws (the walking timer, the last fighting delay) are in the seeded sequence even though the NPC is gone.
+    #[tokio::test]
+    async fn an_engaged_npc_that_dies_makes_the_no_longer_engaged_draws() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(id, 1, 1);
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(id, npc, &hit).await;
+        let draws = log.lock().unwrap().clone();
+        assert!(draws.contains(&(3000, 20000)), "{draws:?}");
+        assert!(s.entity.corpses.contains_key(&npc));
     }
 
     #[tokio::test]

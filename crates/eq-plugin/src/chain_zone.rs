@@ -226,6 +226,15 @@ impl ZoneHooks for Chain {
             .any(|h| h.aa_instant_cast(z, client, rank_spell))
     }
 
+    /// combine: the longest
+    fn summon_immunity_seconds(&self, z: &Server) -> u32 {
+        self.p
+            .iter()
+            .map(|h| h.summon_immunity_seconds(z))
+            .max()
+            .unwrap_or(0)
+    }
+
     /// combine: the sum
     fn exp_bonus_percent(&self, z: &Server, client: u16) -> u32 {
         self.p.iter().fold(0u32, |s, h| {

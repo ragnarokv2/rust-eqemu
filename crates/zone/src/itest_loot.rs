@@ -232,15 +232,13 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         .map(|i| u32::from_le_bytes(money[4 + i * 4..8 + i * 4].try_into().unwrap()))
         .collect();
     assert_eq!(coin, [1, 2, 3, 4], "platinum, gold, silver, copper");
-    let (_, update) = client.wait_for(ops::OP_MoneyUpdate).await;
-    assert_eq!(
-        update
-            .chunks(4)
-            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
-            .collect::<Vec<_>>(),
-        [1, 2, 3, 4]
+    // Corpse::MakeLootRequestPackets takes the coin with `AddMoneyToPP(c, s, g, p)` (corpse.cpp:1298), whose
+    // `update_client` defaults to false: the client learns the coin from OP_MoneyOnCorpse alone
+    let (before, item) = client.wait_for(ops::OP_ItemPacket).await;
+    assert!(
+        !before.contains(&ops::OP_MoneyUpdate),
+        "looting coin sends no OP_MoneyUpdate"
     );
-    let (_, item) = client.wait_for(ops::OP_ItemPacket).await;
     assert_eq!(&item[..4], &0x66u32.to_le_bytes(), "ItemPacketLoot");
     assert!(contains(&item, b"Loot Test Blade"));
     client.wait_for(ops::OP_LootRequest).await;

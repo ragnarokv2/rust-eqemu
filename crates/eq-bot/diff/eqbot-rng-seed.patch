@@ -1,0 +1,85 @@
+diff --git a/common/random.h b/common/random.h
+index 08c6329..098d08b 100644
+--- a/common/random.h
++++ b/common/random.h
+@@ -18,6 +18,11 @@
+ #pragma once
+ 
+ #include <random>
++#include <cstdio>
++#include <cstdlib>
++#if defined(__linux__)
++#include <execinfo.h>
++#endif
+ #include <algorithm>
+ #include <iterator>
+ #include <type_traits>
+@@ -46,6 +51,26 @@
+ namespace EQ {
+ 	class Random {
+ 	public:
++		// eq-bot differential harness (test-only): EQBOT_RNG_TRACE logs every draw of every generator to stderr
++		static bool eqbot_rng_trace()
++		{
++			static const bool on = std::getenv("EQBOT_RNG_TRACE") != nullptr;
++			return on;
++		}
++
++		// EQBOT_RNG_CALLERS=1 also prints the callers of every draw (resolve with addr2line -i -f -e <exe> <offset>)
++		static void eqbot_rng_callers()
++		{
++#if defined(__linux__)
++			static const bool on = std::getenv("EQBOT_RNG_CALLERS") != nullptr;
++			if (on) {
++				void* frames[7];
++				int   n = backtrace(frames, 7);
++				backtrace_symbols_fd(frames + 1, n - 1, 2);
++			}
++#endif
++		}
++
+ 		// AKA old MakeRandomInt
+ 		int Int(int low, int high)
+ 		{
+@@ -55,7 +80,13 @@ namespace EQ {
+ #ifdef BIASED_INT_DIST
+ 			return low + m_gen() % (high - low + 1);
+ #else
+-			return int_dist(m_gen, int_param_t(low, high)); // [low, high]
++			int r = int_dist(m_gen, int_param_t(low, high)); // [low, high]
++			if (eqbot_rng_trace())
++			{
++				std::fprintf(stderr, "RNG %p i %d %d %d\n", (void*)this, low, high, r);
++				eqbot_rng_callers();
++			}
++			return r;
+ #endif
+ 		}
+ 
+@@ -64,7 +95,13 @@ namespace EQ {
+ 		{
+ 			if (low > high)
+ 				std::swap(low, high);
+-			return real_dist(m_gen, real_param_t(low, high)); // [low, high)
++			double r = real_dist(m_gen, real_param_t(low, high)); // [low, high)
++			if (eqbot_rng_trace())
++			{
++				std::fprintf(stderr, "RNG %p r %.17g %.17g %.17g\n", (void*)this, low, high, r);
++				eqbot_rng_callers();
++			}
++			return r;
+ 		}
+ 
+ 		// example Roll(50) would have a 50% success rate
+@@ -104,6 +141,11 @@ namespace EQ {
+ 		{
+ 			// We could do the seed_seq thing here too if we need better seeding
+ 			// but that is mostly overkill for us, so just seed once
++			// eq-bot differential harness (test-only): EQBOT_RNG_SEED seeds every generator with that number
++			if (const char* seed = std::getenv("EQBOT_RNG_SEED")) {
++				m_gen.seed(static_cast<uint32_t>(std::strtoull(seed, nullptr, 10)));
++				return;
++			}
+ 			std::random_device rd;
+ 			m_gen.seed(rd());
+ 		}

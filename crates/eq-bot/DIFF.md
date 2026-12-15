@@ -27,6 +27,9 @@ cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either var
   databases), a copy of the source schema and content, with the character, account, inventory, guild... tables
   empty and `items` reduced to the starting items. C++ uses the plain tables, Rust uses `zz_rustzone_eqbot<pid>_*`
   copies inside the same database. Dropped at the end, even when the test fails.
+- **Seeded random numbers**: a second test-only patch (`diff/eqbot-rng-seed.patch`) and an mt19937 port in the Rust zone make
+  both stacks draw the same numbers; see [DIFF_RNG.md](DIFF_RNG.md). The rolls below that were masked or set up away
+  (melee dice, resists, fizzles, skill-ups, spawn picks, loot) are compared now.
 - **Test-only C++ patch**: C++ world hard-codes its client UDP port 9000 (`world/main.cpp`). `diff/eqbot-world-udp-port.patch`
   reads `EQEMU_WORLD_UDP_PORT`; unset, the port is 9000 as before. It
   was applied for the build and reverted in the source checkout; the C++ zone also needs a stub `CheckHandin`
@@ -201,8 +204,8 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 ## Melee, spell and pet scenarios (2026-12-14)
 
 Run by the same job (`differential, C++ vs Rust`): `tests/diff_melee/` (kinds `m_*`, one test each) and `tests/diff_cast/`
-(kinds `c_*`). What is random is taken out of the setup instead of seeded (the C++ `Random` cannot be seeded without
-a second patch, and the calls on the two stacks would not line up anyway):
+(kinds `c_*`). Their random rolls were first taken out of the setup; they are seeded now (DIFF_RNG.md), and the notes
+below that name a mask for a roll are history:
 
 - **Melee** (`diff_melee`): the NPC cannot avoid (special ability 51 with every avoidance chance at -100: `Mob::AvoidDamage`
   then rolls against 0) and cannot hit back (39). The character is level 12 with every skill at 250 (no skill-up roll) except
@@ -266,6 +269,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_CASTING.md`: the opt-in `EQBOT_CASTING=1` scenarios (`tests/diff_casting/`) for memorize and scribe, refused and interrupted casts, mana, item clicks, bard songs, focus items, and the fizzle, skill-up and channeling rates, with the divergences they found and the ones left open.
 
+## Merchants and tradeskill recipes
+
+`DIFF_TRADE.md`: the opt-in `EQBOT_TRADE=1` scenarios (`tests/diff_trade/`) for the merchant window (price list, buying, selling, the temp list, factions, price rules), alternate currency merchants and the recipe window (search, favorites, details, a world container, combines), with the divergences they found and the ones left open.
+
 ## Death, experience, faction, hand-ins
 
 `DIFF_DEATH.md`: the opt-in `EQBOT_DEATH=1` scenarios (`tests/diff_death/`) for kill experience, group and raid splits, death, corpse, rez, faction and Lua quest hand-ins, with the divergences they found and the ones left open.
@@ -278,6 +285,14 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
 
+## Pets, charm, familiars and mounts
+
+`DIFF_PETS.md`: the opt-in `EQBOT_PETS=1` scenarios (`tests/diff_pets/`) for the pet spells of the four pet classes with their spawn packets, every pet command and its answer, items given to a pet, the pet buff window, the suspended minion and a pet through a zone line, charm, a familiar and a mount, with the divergences they found and the ones left open.
+
+## Zoning, bind, teleport spells, death and respawn, camp, instances
+
+`DIFF_ZONING.md`: the opt-in `EQBOT_ZONING=1` scenarios (`tests/diff_zoning/`) with a second zone process on both stacks for zone lines, Bind Affinity, Gate / Succor / Evacuate / Translocate / Teleport, death and the respawn window (hover, hover timer, no hover), camping out and logging back in, an expedition's instance, Summon Corpse and a dragged corpse across a zone line, and a resurrection from another zone, with the divergences they found and the ones left open.
+
 ## Character creation, stats, regeneration
 
 `DIFF_STATS.md`: the opt-in `EQBOT_STATS=1` scenarios (`tests/diff_stats/`) that create a character for every valid race, class, deity and start zone combination and compare the world packets and the rows, the first zone-in profile, and the numbers a client gets (stats window, hit points, mana, endurance, AC, ATK, resists, regeneration, hunger), with their results and the divergences they found.
@@ -288,7 +303,5 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 ## Next
 
-Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small
-test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
-chance, damage and spawn picks become comparable), then drop the RNG masks. Add zoning through a zone line and
-bind/death/respawn scenarios.
+Seeded draws are in ([DIFF_RNG.md](DIFF_RNG.md)): NPC casting AI parity (the first difference of `basic`), NPC melee against the
+player, and the seeded statistics scenarios. Zoning through a zone line and bind/death/respawn are `DIFF_ZONING.md` now.

@@ -208,7 +208,8 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        // the OP_ZoneEntry of ClearHover: our spawn, NPC 0, z lifted by 6, to everyone else
+        // the OP_ZoneEntry of ClearHover: our spawn, NPC 0, z lifted by 6, to everyone (`QueueClients(this, outapp, false)`
+        // does not skip the sender: the client gets its own spawn again too), then, for UF and later, its buffs
         let mut ns = c.fill_spawn_struct(false);
         ns.spawn.NPC = 0;
         let z = ns.spawn.z();
@@ -216,6 +217,7 @@ impl Server {
         c.combat.dead = false;
         c.current_hp = i64::from(c.pp.cur_hp);
         self.entity
-            .queue_clients(Some(id), true, OP_ZoneEntry, pod::bytes(&ns));
+            .queue_clients(Some(id), false, OP_ZoneEntry, pod::bytes(&ns));
+        self.send_buffs_packet(id);
     }
 }

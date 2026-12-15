@@ -335,6 +335,9 @@ pub struct Client {
     pub buyer: crate::barter::BuyerState,
     /// DraggedCorpses: (corpse name, corpse entity id)
     pub dragged_corpses: Vec<(String, u16)>,
+    /// where the client was before the position update `handle_client_update` took, when it got to the point where
+    /// `Handle_OP_ClientUpdate` calls `DragCorpses` (client_packet.cpp:4937): the corpses are brought to that position
+    pub drag_corpses_from: Option<[f32; 4]>,
     /// RespawnFromHoverTimer (None = disabled)
     pub hover_timer: Option<Timer>,
     /// PendingRezzXP (-1: no OP_RezzAnswer is expected), PendingRezzSpellID, PendingRezzDBID and
@@ -590,6 +593,7 @@ impl Client {
             tracking: Default::default(),
             buyer: Default::default(),
             dragged_corpses: Vec::new(),
+            drag_corpses_from: None,
             hover_timer: None,
             pending_rezz_exp: -1,
             pending_rezz_spell_id: 0,

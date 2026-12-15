@@ -485,7 +485,9 @@ impl Server {
             let c = [coin.copper, coin.silver, coin.gold, coin.platinum];
             self.quest_group_split_money(id, c).await;
         } else if !peek && !coin.is_empty() {
-            self.add_money_to_pp(id, coin).await;
+            // corpse.cpp:1298 `c->AddMoneyToPP(c, s, g, p)`: update_client defaults to false, the client has the coin
+            // from the OP_MoneyOnCorpse above
+            self.add_money_to_pp_update(id, coin, false).await;
         }
         if kind == LootRequestType::AllowedPvpDefined {
             // the reward item, made fresh, in the first corpse slot
@@ -961,8 +963,9 @@ impl Server {
         }
     }
 
-    /// Client::AddMoneyToPP(copper, silver, gold, platinum, update_client = true): each
-    /// denomination only grows while it stays positive.
+    /// Client::AddMoneyToPP(copper, silver, gold, platinum, true): each denomination only grows while it stays
+    /// positive. (The C++ default is `update_client = false`: a caller that leaves it out there uses
+    /// `add_money_to_pp_update(.., false)`.)
     pub async fn add_money_to_pp(&mut self, id: u16, coin: Coin) {
         self.add_money_to_pp_update(id, coin, true).await;
     }
@@ -1162,10 +1165,10 @@ impl Server {
             }
             if let Some(i) = slot {
                 self.put_loot_in_inventory(id, i, inst.clone()).await;
+                // `worn_slot_material != EQ::textures::materialInvalid` compares a uint8 (255) with an int8 (-1):
+                // always true, so a slot that shows nothing sends a wear change of slot 255 too (once: the look cache)
                 let m = InventoryProfile::calc_material_from_slot(i);
-                if m != 255 {
-                    self.send_wear_change(id, usize::from(m));
-                }
+                self.send_wear_change(id, usize::from(m));
                 if self.quest_item_has_sub(inst, crate::quest::Event::EquipItem) {
                     self.quest_event_item(id, inst, crate::quest::Event::EquipItem, "", i as u32);
                 }

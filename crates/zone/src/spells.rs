@@ -635,12 +635,9 @@ impl Server {
                 .await;
             return;
         }
-        let targets = self.spell_target_list(caster, center, entry);
-        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
-        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
-        if targets.is_empty()
+        let mut targets = self.spell_target_list(caster, center, entry);
+        let single_by_client = targets.is_empty()
             && center != caster
-            && !entry.formula.detrimental
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
                 == crate::spell_targets::CastAction::Single
             && self
@@ -649,8 +646,15 @@ impl Server {
                 .get(&caster)
                 .is_some_and(|c| c.pp.gm == 0)
             && self.entity.mob_ref(center).is_some()
-            && self.pcnpc_refusal(center, entry).is_none()
-        {
+            && self.pcnpc_refusal(center, entry).is_none();
+        // SpellOnTarget (spells.cpp:3915): a detrimental single target the list dropped still goes to it, which lands it or
+        // says SPELL_NO_HOLD
+        if single_by_client && entry.formula.detrimental && self.fighter_alive(center) {
+            targets.push(center);
+        }
+        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
+        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
+        if single_by_client && !entry.formula.detrimental {
             let imod = self.instrument_mod(caster, entry);
             self.send_spell_action(caster, center, &mob, entry, imod);
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -1183,14 +1187,16 @@ impl Server {
             return;
         }
         // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
+        // (a refused check is `StopCastSpell(spell_id, true)`, which only frees the spell bar: no interrupt, no "Your spell is
+        // interrupted"; the check says what is wrong itself)
         if self.caster_requirement_fails(id, &entry) {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         let mana = f.mana.max(0) as u32;
         // the target must pass the spell's restriction
         if self.target_restriction_fails(id, target, &entry) {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         let no_fizzle = self.bonus_max(id, 265) as u8;
@@ -1668,7 +1674,8 @@ impl Server {
             return true;
         }
         let keep = self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
-        if keep > 0 && self.roll_percent(i64::from(keep)) {
+        // `zone->random.Roll(reg_focus)` (spells.cpp:1583) draws whatever the focus is, none at all included
+        if self.roll_percent(i64::from(keep)) {
             return true;
         }
         let gm = mob.gm != 0;
@@ -1944,10 +1951,10 @@ impl Server {
         // (spells.cpp:4166-4262) and the cast goes on to take its mana. Before, the cast ended with a spell bar enable.
         if targets.is_empty()
             && !ae
-            && !entry.formula.detrimental
             && center != id
             && self.entity.clients.contains_key(&id)
             && self.entity.mob_ref(center).is_some()
+            && (!entry.formula.detrimental || self.fighter_alive(center))
         {
             targets.push(center);
         }
@@ -3249,6 +3256,75 @@ mod knight_tests {
         assert_eq!(c.mana, 95, "the mana is taken");
     }
 
+    /// SpellOnTarget (spells.cpp:3915-3924): a damage spell a player casts at its own pet is an attack `IsAttackAllowed` refuses
+    /// ("can't damage own pet"): it says SPELL_NO_HOLD, sends no cast action, lands nothing and still takes the mana. Before,
+    /// the cast ended in silence.
+    #[tokio::test]
+    async fn a_detrimental_spell_on_the_casters_own_pet_does_not_take_hold() {
+        let (mut s, client, npc) = world(5);
+        let mut dot = spell(717, -100, 5, true);
+        dot.formula.mana = 5;
+        s.spells.insert_for_test(dot);
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(client, Vec::new(), 0, 0, 0));
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.gm = 0;
+        c.pp.mem_spells[0] = 717;
+        c.max_mana = 100;
+        c.mana = 100;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 717, npc)).await;
+        let c = &s.entity.clients[&client];
+        let has = |op, first: Option<u32>| {
+            c.outbox
+                .iter()
+                .any(|(o, b)| *o == op && first.is_none_or(|f| b[..4] == f.to_le_bytes()))
+        };
+        assert!(
+            has(eq_rof2::ops::OP_SimpleMessage, Some(263)),
+            "SPELL_NO_HOLD"
+        );
+        assert!(!has(eq_rof2::ops::OP_Action, None), "no cast action");
+        assert_eq!(c.mana, 95, "the mana is taken");
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why
+    /// (ONLY_ONE_PET) and `StopCastSpell(spell_id, true)` frees the spell bar: no OP_InterruptCast and no "Your spell is
+    /// interrupted". Before, the interrupt went out too.
+    #[tokio::test]
+    async fn a_cast_the_target_checks_refuse_is_not_an_interrupt() {
+        let (mut s, client, npc) = world(5);
+        let mut charm = spell(718, 0, 5, true);
+        charm.formula.effect_id[0] = 22;
+        charm.formula.mana = 5;
+        s.spells.insert_for_test(charm);
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(client, Vec::new(), 0, 0, 0));
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 718;
+        c.max_mana = 100;
+        c.mana = 100;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 718, npc)).await;
+        let c = &s.entity.clients[&client];
+        let has = |op, first: Option<u32>| {
+            c.outbox
+                .iter()
+                .any(|(o, b)| *o == op && first.is_none_or(|f| b[..4] == f.to_le_bytes()))
+        };
+        assert!(
+            has(eq_rof2::ops::OP_SimpleMessage, Some(246)),
+            "ONLY_ONE_PET"
+        );
+        assert!(!has(eq_rof2::ops::OP_InterruptCast, None), "no interrupt");
+        assert!(
+            has(eq_rof2::ops::OP_ManaChange, None),
+            "the spell bar is free"
+        );
+        assert_eq!(c.mana, 100, "no mana taken");
+    }
+
     /// DetermineSpellTargets (spells.cpp:1936-2002): a body type spell (here an undead one) aimed at a mob of another body
     /// is refused when the cast finishes with CANNOT_AFFECT_NPC (251); a gem of another spell is answered with nothing even
     /// for a silenced caster. Before, the first was refused without a word and the second with the silence line.
@@ -3880,6 +3956,25 @@ mod knight_tests {
             aa_rank: 0,
             recast: None,
         }
+    }
+
+    /// `Mob::CastedSpellFinished` rolls `zone->random.Roll(reg_focus)` (spells.cpp:1583) for every cast that is not an
+    /// instant click, whatever the reagent focus is, so the seeded draws of the two stacks stay in step.
+    #[tokio::test]
+    async fn the_reagent_focus_roll_is_drawn_without_a_focus() {
+        let (mut s, client, _npc) = world(11);
+        let log = Arc::new(std::sync::Mutex::new(vec![]));
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+        let mut sp = spell(912, 10, 6, false);
+        sp.formula.classes = [255; 16];
+        let sp = Arc::new(sp);
+        let c = reagent_cast(&s, client, &sp, -1);
+        let _ = s.finish_client_spell_inner(client, &c, true).await;
+        assert!(
+            log.lock().unwrap().contains(&(0, 99)),
+            "{:?}",
+            log.lock().unwrap()
+        );
     }
 
     /// `Mob::CastedSpellFinished`, the reagents of a cast: a count that is spread over two stacks is found

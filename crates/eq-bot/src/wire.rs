@@ -629,10 +629,12 @@ pub fn zone_change_reply(d: &[u8]) -> Option<(u16, u16, i32)> {
     ))
 }
 
-/// OP_RequestClientZoneChange: zone u16, instance u16, y, x, z, heading, type u32.
+/// OP_RequestClientZoneChange (RoF2, 176 bytes): zone u16, instance u16, an unknown u32 (0xffffffff), y, x, z, heading,
+/// type u32. Returns (zone, instance, y, x, z).
 pub fn request_zone_change(d: &[u8]) -> Option<(u16, u16, f32, f32, f32)> {
     let mut c = Cur::new(d);
     let (z, i) = (c.u16()?, c.u16()?);
+    c.u32()?;
     Some((z, i, c.f32()?, c.f32()?, c.f32()?))
 }
 

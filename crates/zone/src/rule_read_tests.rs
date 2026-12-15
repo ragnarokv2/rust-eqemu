@@ -202,8 +202,8 @@ fn exp_gain_messages_follow_show_exp_values() {
 
 /// `Client::UnmemSpellAll` (`Character:UnmemSpellsOnDeath`): the gems empty; the client is told only
 /// when asked to.
-#[test]
-fn unmem_spell_all_empties_the_gems() {
+#[tokio::test]
+async fn unmem_spell_all_empties_the_gems() {
     use crate::client::{Client, ClientState, ConnState};
     let mut s = fixture();
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -220,12 +220,12 @@ fn unmem_spell_all_empties_the_gems() {
             .filter(|(o, _)| *o == eq_rof2::ops::OP_MemorizeSpell)
             .count()
     };
-    s.unmem_spell_all(id, false);
+    s.unmem_spell_all(id, false).await;
     let gems = s.entity.clients[&id].pp.mem_spells;
     assert_eq!(gems, [u32::MAX; 12]);
     assert_eq!(n(&s), 0);
     s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[3] = 400;
-    s.unmem_spell_all(id, true);
+    s.unmem_spell_all(id, true).await;
     assert_eq!(n(&s), 1);
 }
 

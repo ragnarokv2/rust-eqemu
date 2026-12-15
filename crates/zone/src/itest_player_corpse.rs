@@ -909,6 +909,9 @@ async fn hover_window_respawns_at_bind_and_a_rez_brings_the_player_back_to_the_c
     let c = &s.entity.clients[&id];
     assert!(!c.combat.dead, "back among the living");
     assert!(ops_of(&s, id).contains(&ops::OP_ZonePlayerToBind));
+    // ClearHover: the player gets its own spawn again and its buffs
+    assert!(ops_of(&s, id).contains(&ops::OP_ZoneEntry));
+    assert!(ops_of(&s, id).contains(&ops::OP_BuffCreate));
     // 90% of the lost experience came back (the C++ divides by 100 first)
     assert_eq!({ c.pp.exp }, 5_000_000 - LOSS + (LOSS / 100 * 90));
     assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));

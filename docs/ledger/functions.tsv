@@ -1802,7 +1802,7 @@ zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api.rs	-
 zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::DepopPlayerCorpse	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::EndLoot	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/player_corpse.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/corpse.cpp Corpse::GetEquipmentColor	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::GetEquippedItemFromTextureSlot	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
@@ -7475,7 +7475,7 @@ zone/mob_ai.cpp NPC::AI_IdleCastCheck	present	crates/zone/src/npc_spells.rs	-
 zone/mob_ai.cpp NPC::AI_Init	present	crates/zone/src/npc.rs	-	
 zone/mob_ai.cpp NPC::AI_PursueCastCheck	present	crates/zone/src/merc_process.rs	-	
 zone/mob_ai.cpp NPC::AI_SetupNextWaypoint	present	crates/zone/src/movement.rs	-	
-zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/merc_ai.rs	-	
+zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp NPC::AI_Stop	excluded	only the NPC destructor calls it; Drop does the same	-	evidence.tsv
 zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob_ai.cpp NPC::AddSpellToNPCList	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -10874,7 +10874,7 @@ zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-
 zone/spells.cpp Mob::ConeDirectional	present	crates/zone/src/spell_targets.rs	-	
 zone/spells.cpp Mob::DetermineSpellTargets	present	crates/zone/src/spell_targets.rs	-	
 zone/spells.cpp Mob::DoBardCastingFromItemClick	present	crates/zone/src/item_use.rs	-	
-zone/spells.cpp Mob::DoCastSpell	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::DoCastSpell	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::DoCastingChecksOnCaster	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::DoCastingChecksOnTarget	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blocked_spells.rs	-	
@@ -11641,7 +11641,7 @@ zone/zoning.cpp Client::SetBindPoint	present	crates/zone/src/bind_effects.rs	-
 zone/zoning.cpp Client::SetBindPoint2	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::SetZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/zoning.cpp Client::ZonePC	present	crates/eq-bot/src/bot.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zoning.cpp Mob::Gate	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 world/adventure.cpp Adventure::AddPlayer	present	crates/world/src/adventure.rs	-	evidence.tsv

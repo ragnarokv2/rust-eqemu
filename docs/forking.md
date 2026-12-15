@@ -177,6 +177,7 @@ per-client state inside the hook keyed by the entity ID (`client: u16`) and remo
 | `leave_group_on_disconnect` | Whether a hard disconnect calls `LeaveGroup()`. | `true` |
 | `shutdown` | Runs at `Zone::Shutdown` before the stock save and kick of all clients. | no-op |
 | `aa_instant_cast` | Returns `true` to cast an AA rank spell immediately without a cast bar (stock only does this for bard 0-cast-time AAs while casting). | `false` |
+| `summon_immunity_seconds` | Seconds a client is immune to another NPC summon after one pulled it (`Combat:SummonImmunitySeconds`). | `0` |
 | `exp_bonus_percent` | Extra percentage of experience (and AA experience) paid on top of a kill's stock gain. | `0` |
 | `aa_timer_slots` | Overrides the AA timer slot map (`ability_id -> timer_slot`) sent in the AA table and used for cooldowns/resets. | empty map |
 | `aa_activate` | Runs during `ActivateAlternateAdvancementAbility` before cooldown; return `true` if the fork handled activation. | `false` |

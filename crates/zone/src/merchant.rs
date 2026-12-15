@@ -1273,6 +1273,20 @@ impl Server {
             if let Some(cl) = self.entity.clients.get_mut(&id) {
                 cl.message_string(chat_color::WHITE, ALREADY_SOLD);
             }
+            // `entity_list.SendMerchantInventory(tmp, slot, true)` (entity.cpp:5951): the slot is taken out of the
+            // window of every client that has this merchant open
+            let merchant = mp.npcid;
+            for (cid, cl) in self.entity.clients.iter_mut() {
+                if cl.merchant_session_entity_id == merchant {
+                    let delitem = Merchant_DelItem_Struct {
+                        npcid: merchant,
+                        playerid: u32::from(*cid),
+                        itemslot: mp.itemslot,
+                        unknown012: 0,
+                    };
+                    cl.queue(OP_ShopDelItem, pod::to_vec(&delitem));
+                }
+            }
             self.send_merchant_end(id).await;
             return;
         };
@@ -2219,6 +2233,41 @@ mod tests {
             })
             .expect("the item was given");
         assert_eq!((got.item.ID, got.charges), (1001, 0));
+    }
+
+    /// `Handle_OP_ShopPlayerBuy` (client_packet.cpp:14186): a slot that holds no item says it was sold and takes the
+    /// slot out of the window of the clients that have the merchant open.
+    #[tokio::test]
+    async fn buying_a_slot_with_no_item_deletes_it_from_the_open_windows() {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |e| e.level_required = 60)]);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .merchant_session_entity_id = u32::from(npc);
+        let buy = Merchant_Sell_Struct {
+            npcid: u32::from(npc),
+            playerid: u32::from(id),
+            itemslot: 1,
+            unknown12: 0,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        let ops: Vec<u16> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(o, _)| o.0)
+            .collect();
+        let del = ops
+            .iter()
+            .position(|o| *o == OP_ShopDelItem.0)
+            .expect("ShopDelItem");
+        let end = ops
+            .iter()
+            .position(|o| *o == OP_ShopEndConfirm.0)
+            .expect("ShopEndConfirm");
+        assert!(del < end, "{ops:?}");
     }
 
     /// The merchant's answer to an OP_ShopRequest of `id`: the command of the OP_ShopRequest it got back.

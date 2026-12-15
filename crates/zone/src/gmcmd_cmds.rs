@@ -641,6 +641,15 @@ impl Server {
         {
             c.gminvul = false;
         }
+        // Death(this, ...): the NPC is its own killer, `SkillHandtoHand`, no damage
+        if let Tgt::Npc(i) = t {
+            let hit = eq_formulas::combat::DamageHitInfo {
+                skill: 28,
+                ..Default::default()
+            };
+            self.npc_death(i, i, &hit, None).await;
+            return;
+        }
         let hp = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.combat_hp()),
             Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.current_hp),

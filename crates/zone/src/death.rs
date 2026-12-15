@@ -42,6 +42,8 @@ pub(crate) fn death_packet(
     hit: &DamageHitInfo,
     spell: Option<u16>,
 ) -> Vec<u8> {
+    // Mob::Death: `IsValidSpell(spell)` is false for 0 and SPELL_UNKNOWN: the skill's damage type, no spell
+    let spell = spell.filter(|&s| s != 0 && s != 0xFFFF);
     [
         u32::from(target),
         u32::from(source),
@@ -2926,6 +2928,23 @@ mod tests {
         s.npc_death(npc, npc, &hit, None).await;
         assert!(!s.entity.npcs.contains_key(&npc), "the NPC is gone");
         assert!(!s.entity.corpses.contains_key(&npc), "and left no corpse");
+    }
+
+    /// `Mob::Kill` is `Death(this, 0, SPELL_UNKNOWN, HandtoHand)`: the packet names the mob its own killer, no spell
+    /// (`IsValidSpell` is false for SPELL_UNKNOWN), the hand to hand damage type and no damage.
+    #[test]
+    fn a_kill_without_a_valid_spell_sends_the_skill_damage_type() {
+        let hit = DamageHitInfo {
+            skill: 28,
+            ..Default::default()
+        };
+        let p = death_packet(3, 3, 0, &hit, Some(0xFFFF));
+        let word = |i: usize| u32::from_le_bytes(p[i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!((word(0), word(1), word(2)), (3, 3, 3));
+        assert_eq!(word(4), u32::MAX, "spell_id");
+        assert_eq!(word(5), 4, "attack_skill is the hand to hand damage type");
+        assert_eq!(word(6), 0, "damage");
+        assert_eq!(death_packet(3, 3, 0, &hit, None), p);
     }
 
     #[test]

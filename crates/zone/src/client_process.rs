@@ -386,6 +386,13 @@ impl Server {
         }
         let (prev_delta, prev_position) = (c.delta, c.position);
         self.cheat_movement_check(id, [cx, cy, cz]);
+        // `if (IsDraggingCorpse()) DragCorpses();` (client_packet.cpp:4937) comes here, before the new position is taken: the
+        // corpses are brought to where the client was; `drag_after_update` does it (this handler is not async)
+        if let Some(c) = self.cl(id)
+            && !c.dragged_corpses.is_empty()
+        {
+            c.drag_corpses_from = Some(prev_position);
+        }
         self.quest_proximity_update(id, [cx, cy, cz]);
         // Skills:TrackingAutoRefreshSkillUps: a tracking client that moves may raise the skill
         let tracking_moved_xy = self

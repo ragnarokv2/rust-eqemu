@@ -1427,10 +1427,11 @@ impl Server {
             packet.push(0);
             c.pp.zone_id = bind.zone_id as _;
             c.pp.zoneInstance = bind.instance_id as _;
-            c.position = [bind.x, bind.y, bind.z, bind.heading];
+            // ZonePC ZoneToBindPoint: `m_Position.x/y/z` only (zoning.cpp:731), the heading stays
+            c.position[..3].copy_from_slice(&[bind.x, bind.y, bind.z]);
             c.zone_mode = ZoneMode::ZoneToBindPoint;
             c.zonesummon_ignorerestrictions = 1;
-            c.zone_summon_location = c.position;
+            c.zone_summon_location = [bind.x, bind.y, bind.z, bind.heading];
             c.zonesummon_id = bind.zone_id as u16;
             c.queue(OP_ZonePlayerToBind, packet);
         }

@@ -1522,13 +1522,25 @@ impl Server {
         }
     }
 
-    /// Client::DragCorpses (every Process while a corpse is dragged)
-    pub(crate) async fn drag_corpses(&mut self, id: u16) {
+    /// What `Handle_OP_ClientUpdate` does at client_packet.cpp:4937 once `handle_client_update` got there (not for a feared
+    /// client, a bad packet, another spawn's update): the dragged corpses follow, to where the client was before this update.
+    pub(crate) async fn drag_after_update(&mut self, id: u16) {
+        let from = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.drag_corpses_from.take());
+        if let Some(pos) = from {
+            Box::pin(self.drag_corpses(id, pos)).await;
+        }
+    }
+
+    /// Client::DragCorpses: the corpses the client drags are brought to `pos` (its `m_Position`) when they are too far
+    pub(crate) async fn drag_corpses(&mut self, id: u16, pos: [f32; 4]) {
         let dist = self.rules.r("Character:DragCorpseDistance");
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
-        let pos = me.position;
         let dragged: Vec<(String, u16)> = me.dragged_corpses.clone();
         for (name, corpse) in dragged {
             let near = self
@@ -1544,7 +1556,15 @@ impl Server {
                 continue;
             }
             let moved = match near {
-                Some((_, false)) => self.summon_corpse(id, corpse, false).await,
+                // `Corpse::Summon(this)` takes the client's `m_Position`, which is where the client was before the update
+                Some((_, false)) => {
+                    let now = self.cl(id).map(|c| std::mem::replace(&mut c.position, pos));
+                    let moved = self.summon_corpse(id, corpse, false).await;
+                    if let (Some(now), Some(c)) = (now, self.cl(id)) {
+                        c.position = now;
+                    }
+                    moved
+                }
                 _ => false,
             };
             if !moved && let Some(c) = self.cl(id) {
@@ -2277,8 +2297,11 @@ mod tests {
             at[..2],
             "the corpse stays"
         );
-        // the position update of the client (the dispatcher of OP_ClientUpdate does this) brings it along
-        s.drag_corpses(c).await;
+        // the position update of the client (`drag_after_update`, after `handle_client_update`) brings it along, to where
+        // the client was before the update
+        let before = [at[0] + 100.0, at[1] + 100.0, at[2], 0.0];
+        s.entity.clients.get_mut(&c).unwrap().drag_corpses_from = Some(before);
+        s.drag_after_update(c).await;
         assert_ne!(
             s.entity.corpses[&id].position[..2],
             at[..2],

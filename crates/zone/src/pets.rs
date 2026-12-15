@@ -2335,7 +2335,8 @@ impl Server {
             n.current_hp = p.hp.clamp(0, n.max_hp);
             // SetMana(m_petinfo.Mana / m_suspendedminion.Mana)
             n.mana = p.mana.clamp(0, n.max_mana.max(0));
-            if let Some(st) = n.pet.as_mut() {
+            // "Taunt persists when zoning on newer clients" (client_packet.cpp:1736-1741): not for a character still `ingame`
+            if !ingame && let Some(st) = n.pet.as_mut() {
                 st.taunting = p.taunting;
             }
         }

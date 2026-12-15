@@ -635,10 +635,8 @@ impl Server {
                 .await;
             return;
         }
-        let targets = self.spell_target_list(caster, center, entry);
-        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
-        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
-        if targets.is_empty()
+        let mut targets = self.spell_target_list(caster, center, entry);
+        let single_by_client = targets.is_empty()
             && center != caster
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
                 == crate::spell_targets::CastAction::Single
@@ -648,19 +646,23 @@ impl Server {
                 .get(&caster)
                 .is_some_and(|c| c.pp.gm == 0)
             && self.entity.mob_ref(center).is_some()
-            && self.pcnpc_refusal(center, entry).is_none()
-        {
-            // (a detrimental spell is refused before SpellOnTarget's cast action, spells.cpp:3915)
-            if !entry.formula.detrimental {
-                let imod = self.instrument_mod(caster, entry);
-                self.send_spell_action(caster, center, &mob, entry, imod);
-            }
+            && self.pcnpc_refusal(center, entry).is_none();
+        // SpellOnTarget (spells.cpp:3915): a detrimental single target the list dropped still goes to it, which lands it or
+        // says SPELL_NO_HOLD
+        if single_by_client && entry.formula.detrimental && self.fighter_alive(center) {
+            targets.push(center);
+        }
+        // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
+        // NPC) still sends its cast action, then says "Your spell did not take hold." and lands nothing
+        if single_by_client && !entry.formula.detrimental {
+            let imod = self.instrument_mod(caster, entry);
+            self.send_spell_action(caster, center, &mob, entry, imod);
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 // Chat::SpellFailure, SPELL_NO_HOLD
                 c.message_string(289, 263);
             }
             // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
-            if entry.formula.buff_duration != 0 && !entry.formula.detrimental {
+            if entry.formula.buff_duration != 0 {
                 return;
             }
         }
@@ -1951,6 +1953,7 @@ impl Server {
             && center != id
             && self.entity.clients.contains_key(&id)
             && self.entity.mob_ref(center).is_some()
+            && (!entry.formula.detrimental || self.fighter_alive(center))
         {
             targets.push(center);
         }

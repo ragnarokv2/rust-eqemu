@@ -231,8 +231,14 @@ impl Server {
             self.pet_button(caster, b, s);
         }
         // "This was done in AddBuff, but we were not a pet yet, so the target windows didn't get updated" (spell_effects.cpp:814):
-        // the buff list again to everyone who targets the NPC, which is a pet now
-        self.queue_buffs_to_targeters(target);
+        // the buff list again to every client that targets the NPC, which is a pet now (no PVP, GM or inspect filter: the default `inspect_buffs` false of QueueClientsByTarget)
+        if let Some(packet) = self.make_buffs_packet(target, true) {
+            for c in self.entity.clients.values_mut() {
+                if c.combat.target == Some(target) {
+                    c.queue(eq_rof2::ops::OP_TargetBuffs, packet.clone());
+                }
+            }
+        }
         // OP_Charm command 1 to everyone, the pet buff window, the pet appearance
         self.send_charm_packet(caster, target, 1);
         self.send_pet_buffs(target);

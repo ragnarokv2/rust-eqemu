@@ -422,7 +422,6 @@ impl Server {
         }
     }
 
-    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     /// `target->GetOwner() == this || GetOwner() == target`: the one is the other's pet.
     fn owner_and_pet(&self, a: u16, b: u16) -> bool {
         let owner_of = |id: u16| {
@@ -435,6 +434,7 @@ impl Server {
         owner_of(b) == Some(a) || owner_of(a) == Some(b)
     }
 
+    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     pub(crate) async fn land_spell_with(
         &mut self,
         caster: u16,
@@ -482,11 +482,10 @@ impl Server {
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
         if caster != target && !gm_caster && !bind_sight && !(entry.formula.detrimental && revive) {
-            let pvp =
-                self.pvp_spell_allowed(caster, target, entry.formula.detrimental) == Some(false);
-            let blocked = pvp
-                || (entry.formula.detrimental
-                    && (self.harm_immune(caster, target) || self.owner_and_pet(caster, target)));
+            let blocked = entry.formula.detrimental
+                && (self.pvp_spell_allowed(caster, target, true) == Some(false)
+                    || self.harm_immune(caster, target)
+                    || self.owner_and_pet(caster, target));
             if blocked {
                 if let Some(c) = self.entity.clients.get_mut(&caster) {
                     c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
@@ -552,6 +551,18 @@ impl Server {
         {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(289, 271); // SpellFailure, SPELL_WOULDNT_HOLD
+            }
+            return;
+        }
+        // a beneficial spell between players whose PVP flags forbid it: after the cast action (spells.cpp:4257)
+        if caster != target
+            && !gm_caster
+            && !bind_sight
+            && !entry.formula.detrimental
+            && self.pvp_spell_allowed(caster, target, false) == Some(false)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
             }
             return;
         }

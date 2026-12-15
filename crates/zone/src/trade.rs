@@ -698,6 +698,7 @@ impl Server {
     }
 }
 
+/// (For a pet: `owned` is the `GetOwner()` of the secondary slot test; an NPC's own dual wield roll is not made.)
 /// The `OP_WearChange` of `NPC::AddLootDrop(.., wear_change = true)` (loot.cpp:326-333, 436-505) for an item worn in
 /// inventory slot `slot` (-1: not worn): the material is the item's model number (`IDFile` after the two letters) when it
 /// has no material or goes in a hand, else its material; no tint, no hero forge model. The packet goes out even when no

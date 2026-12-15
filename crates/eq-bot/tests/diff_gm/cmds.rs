@@ -120,8 +120,10 @@ pub const SWEEP: &[L] = &[
     g("#set bogus"),
     g("#set level 35"),
     g("#level 30"),
-    g("#level 0"),
-    g("#level 255"),
+    // not 0 and 255: a level above the rule's maximum leaves the C++ zone in a state that kicks the player a few
+    // lines later (upstream: `Client::SetLevel` takes any `uint8`)
+    g("#level 65"),
+    g("#level 1"),
     g("#level abc"),
     g("#level"),
     g("#set hp 100"),

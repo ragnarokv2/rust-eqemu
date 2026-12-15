@@ -908,7 +908,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&nid) else {
             return;
         };
-        let lines = [
+        let mut lines = vec![
             format!("Name | {}", eq_db_repos::latin1_decode(&n.name)),
             format!("Level | {}", n.level),
             format!("Health | {}", n.max_hp),
@@ -926,6 +926,29 @@ impl Server {
             ),
             format!("Texture | {}", n.texture),
         ];
+        // NPC::SpawnNPC: the optional lines, then the closing one
+        let (w1, w2, merchant, body) = (
+            n.d_melee_texture1,
+            n.d_melee_texture2,
+            n.npc_type.merchanttype,
+            n.bodytype,
+        );
+        if w1 != 0 || w2 != 0 {
+            lines.push(format!(
+                "Weapon Item Number | Primary: {w1} Secondary: {w2}"
+            ));
+        }
+        if merchant != 0 {
+            lines.push(format!("Merchant ID | {merchant}"));
+        }
+        if body != 0 {
+            let name = crate::gm_names::BODY_TYPE_NAMES
+                .iter()
+                .find(|(i, _)| *i == u32::from(body))
+                .map_or("UNKNOWN BODY TYPE", |(_, n)| n);
+            lines.push(format!("Body Type | {name} ({body})"));
+        }
+        lines.push("New NPC spawned!".into());
         for l in lines {
             self.gm_msg(id, &l);
         }

@@ -668,6 +668,17 @@ mod tests {
         let t = said(&mut s, id);
         assert!(t.contains(&"Race | Human (1)".to_string()), "{t:?}");
         assert!(t.contains(&"Class | Warrior (1)".to_string()), "{t:?}");
+        assert_eq!(t.last().map(String::as_str), Some("New NPC spawned!"));
+        // the weapon, merchant and body type lines come between the texture and the closing line
+        said(&mut s, id);
+        s.command_dispatch(id, b"#spawn Bob 1 1 0 10 1 1 5 6 7 3", false)
+            .await;
+        let t = said(&mut s, id);
+        let tail = &t[t.len() - 4..];
+        assert_eq!(tail[0], "Weapon Item Number | Primary: 5 Secondary: 6");
+        assert_eq!(tail[1], "Merchant ID | 7");
+        assert_eq!(tail[2], "Body Type | Undead (3)");
+        assert_eq!(tail[3], "New NPC spawned!");
     }
 
     /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the

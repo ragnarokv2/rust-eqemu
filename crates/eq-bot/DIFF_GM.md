@@ -40,7 +40,10 @@ adding a line to `cmds.rs` (`SWEEP`, `GATE`) or `chat.rs` (`PLAYER`).
 
 | test | who | what it types | steps | SAME / DIFF |
 |---|---|---|---|---|
-| `diff_gm_commands_of_a_gm` | status 250 | help, `#list`, `#find` (every kind and the old `#finditem`-style aliases), `#show` (self, an NPC, another player), `#set` (level, hp, mana, endurance, haste, gender, race, texture, last name, anon, exp, aa points, flymode, animation, pvp, language, bind point, time, weather, date, skills, gm, god mode, frozen) and their old names (`#level`, `#heal`, `#gm`, `#invul`, `#hideme`, `#setskill`), another player (`#summon`, levels, hp, items, money, `#peekinv`), `#summonitem`, `#castspell`, memorise and scribe, what acts on an NPC target (`#damage`, `#stun`, `#npcsay`, `#ai`, `#scale`, `#size`, `#feature`, `#appearance`, `#doanim`, `#dye`, `#fixmob`, `#npcedit`, `#modifynpcstat`, `#depop`, `#kill`), spawns (`#spawn`, `#npctypespawn`, `#dbspawn2`, `#npcspawn`, `#spawnfix`, `#editmassrespawn`, `#corpse`), the zone (`#zone`, `#goto`, `#peqzone`, `#reload`, bad arguments only), `#ban`, `#suspend`, `#kick`, `#revoke`, `#movechar` on names nobody has, `#killallnpcs`, `#repop`, `#depopzone` | RESULT_GMC |
+| `diff_gm_commands_of_a_gm` | status 250 | information and settings of the GM itself: `#help`, `#list`, `#find` (every kind and the old `#finditem`-style names), `#show` (self, an NPC, another player), `#set` (level, hp, mana, endurance, haste, gender, race, texture, last name, anon, exp, aa points, flymode, animation, pvp, language, bind point, time, weather, date, skills, gm, god mode, frozen) and their old names (`#level`, `#heal`, `#gm`, `#invul`, `#hideme`, `#setskill`) | RESULT_GMC |
+| `diff_gm_commands_of_a_gm_on_players_and_items` | status 250 | what acts on the other player and on items: `#summon`, levels, hp, exp, skills, `#giveitem`, `#givemoney`, `#peekinv`, `#summonitem`, `#castspell`, memorise and scribe | RESULT_GMO |
+| `diff_gm_commands_of_a_gm_on_an_npc` | status 250 | what acts on an NPC target: `#damage`, `#stun`, `#npcsay`, `#ai`, `#scale`, `#size`, `#feature`, `#appearance`, `#doanim`, `#dye`, `#fixmob`, `#npcedit`, `#modifynpcstat`, `#depop`, `#kill` | RESULT_GMN |
+| `diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts` | status 250 | spawns (`#spawn`, `#npctypespawn`, `#dbspawn2`, `#npcspawn`, `#spawnfix`, `#editmassrespawn`, `#corpse`), the zone (`#zone`, `#goto`, `#peqzone`, `#reload`, bad arguments only), `#ban`, `#suspend`, `#kick`, `#revoke`, `#movechar` on names nobody has, `#killallnpcs`, `#repop`, `#depopzone` | RESULT_GMZ |
 | `diff_gm_commands_of_a_player` | status 0 | `#help` (four forms), an unknown command and every registered command with no arguments: a command above the status is refused alike, one at or below answers with its usage | RESULT_GMP |
 | `diff_gm_commands_of_a_guide` | status 50 | the same list | RESULT_GMG |
 | `diff_gm_commands_of_a_gm_admin` | status 100 | the same list (the boundary of the gates at 100 and 150) | RESULT_GMA |
@@ -54,7 +57,10 @@ adding a line to `cmds.rs` (`SWEEP`, `GATE`) or `chat.rs` (`PLAYER`).
 - `OP_RandomReply` result when the bounds differ: a roll (a roll between equal bounds is compared).
 - The seconds in "You have been rate limited, you can send more messages in N seconds": each stack's chat limiter clock.
 - `PID (n)` in `OP_SpecialMesg` / `OP_OnLevelMessage`: the process id of the zone in a zone's description.
-- `cur_hp`, `mana`, `endurance`, `hunger_level`, `thirst_level` columns: a heal and the regeneration clocks.
+- `cur_hp`, `mana`, `endurance`, `hunger_level`, `thirst_level`, `RestTimer` columns: a heal, the regeneration clocks and the rest timer.
+- `[CombatRecord] ...` lines in `OP_SpecialMesg`: the log system's GM say (an NPC's death) follows the zone's log settings and
+  arrives when the log queue is read, in the step of the command or after it. (The Rust port logs the same line.)
+- A saylink or an item link in the C++ reply is not a mask: see "Open".
 
 ## Divergences found and fixed in the Rust
 

@@ -1772,7 +1772,7 @@ zone/combat_record.cpp CombatRecord::GetStartTime	present	crates/zone/src/combat
 zone/combat_record.cpp CombatRecord::InCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/combat_record.cpp CombatRecord::ProcessHPEvent	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/combat_record.cpp CombatRecord::Start	present	crates/zone/src/combat_record.rs	-	evidence.tsv
-zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	

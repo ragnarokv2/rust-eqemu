@@ -367,6 +367,7 @@ pub const SWEEP_ZONE: &[L] = &[
     by(1, "#help"),
     by(1, "#kill"),
     // what empties the zone, last
+    g("#list npcs"),
     g("#killallnpcs"),
     g("#repop"),
     g("#depopzone"),

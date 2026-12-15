@@ -5,6 +5,7 @@
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CombatRecord {
+    name: String,
     start: i64,
     end: i64,
     damage_received: i64,
@@ -20,9 +21,40 @@ impl CombatRecord {
         };
     }
 
-    /// `Stop`
+    /// `Start(GetCleanName())`
+    pub fn start_named(&mut self, now: i64, name: String) {
+        self.start(now);
+        self.name = name;
+    }
+
+    /// `Stop`: with its `LogCombatRecord` summary (a category that goes to the GMs' say when the settings say so)
     pub fn stop(&mut self, now: i64) {
         self.end = now;
+        eq_log::instance().out(
+            eq_log::Level::General,
+            eq_log::Category::CombatRecord,
+            file!(),
+            "Stop",
+            line!(),
+            &self.summary(),
+        );
+    }
+
+    /// The text of `Stop`'s log line
+    pub fn summary(&self) -> String {
+        let t = self.time_in_combat();
+        format!(
+            "[Summary] Mob [{}] [Received] DPS [{:.0}] Heal/s [{:.0}] Duration [{}] ({}s)",
+            self.name,
+            self.damage_per_second(),
+            self.heal_per_second(),
+            if t > 0.0 {
+                crate::strings::seconds_to_time(t as i64)
+            } else {
+                String::new()
+            },
+            t
+        )
     }
 
     /// `InCombat`
@@ -122,6 +154,29 @@ mod tests {
         n.start(5);
         n.process_hp_event(1, 11);
         assert_eq!((n.time_in_combat(), n.damage_per_second()), (0.0, 10.0));
+    }
+
+    /// `CombatRecord::Stop`'s summary line; a record that never started shows the whole clock as its duration
+    #[test]
+    fn the_summary_line_reads_as_upstream_writes_it() {
+        let mut r = CombatRecord::default();
+        r.start_named(1000, "Gmdummy".into());
+        r.process_hp_event(40, 100);
+        r.end = 1065;
+        assert_eq!(
+            r.summary(),
+            "[Summary] Mob [Gmdummy] [Received] DPS [1] Heal/s [0] Duration [1 Minute and 5 Seconds] (65s)"
+        );
+        let mut never = CombatRecord::default();
+        never.end = 100;
+        assert_eq!(
+            never.summary(),
+            "[Summary] Mob [] [Received] DPS [0] Heal/s [0] Duration [1 Minute and 40 Seconds] (100s)"
+        );
+        assert_eq!(
+            CombatRecord::default().summary(),
+            "[Summary] Mob [] [Received] DPS [0] Heal/s [0] Duration [] (0s)"
+        );
     }
 
     #[test]

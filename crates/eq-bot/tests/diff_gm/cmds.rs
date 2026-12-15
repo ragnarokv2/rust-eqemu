@@ -546,6 +546,10 @@ pub const KNOWN: &[(&str, &str)] = &[
         "the entity info window and the debug line of another player: the Hp Regen cache, and the `Targeted` count (the C++ counts the GM's target, the Rust zone prints 0)",
     ),
     (
+        "#summon",
+        "the entity info window of the player: the Hp Regen cache (see #show aggro)",
+    ),
+    (
         "#set level 20",
         "the entity info window of the player: the Hp Regen cache (see #show aggro)",
     ),

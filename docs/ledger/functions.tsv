@@ -1335,7 +1335,7 @@ zone/client_evolving_items.cpp Client::SendEvolveXPTransferWindow	present	crates
 zone/client_evolving_items.cpp Client::SendEvolveXPWindowDetails	present	crates/zone/src/evolving_items.rs	-	
 zone/client_evolving_items.cpp Client::SendEvolvingPacket	present	crates/zone/src/evolving_items.rs	-	
 zone/client_mods.cpp Client::CalcAGI	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcATK	present	crates/zone/src/quest_mob_get.rs	-	
+zone/client_mods.cpp Client::CalcATK	present	crates/zone/src/combat.rs	-	
 zone/client_mods.cpp Client::CalcAlcoholPhysicalEffect	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseEndurance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseHP	present	crates/eq-formulas/src/formulas.rs	-	
@@ -3706,7 +3706,7 @@ zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventor
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/eq-quest-lua/src/api.rs	-	
-zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp Client::SwapItem	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp CopyBagContents	present	crates/zone/src/inventory.rs	-	

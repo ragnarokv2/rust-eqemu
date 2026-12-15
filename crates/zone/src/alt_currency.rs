@@ -224,9 +224,8 @@ impl Server {
         if list.is_empty() {
             return;
         }
-        // `database.GetItem` reads the item whenever it is asked: an item source that holds only what was loaded
-        // (the database-backed one) must be asked to load the currency items first
-        self.load_items(list.iter().map(|&(_, item)| item).collect())
+        // `database.GetItem` reads every item (shared memory); this item source holds only what was loaded
+        self.load_items(list.iter().map(|(_, item)| *item).collect())
             .await;
         let mut items = vec![];
         for (_, item_id) in &list {
@@ -925,6 +924,51 @@ mod tests {
             .map(|(_, b)| String::from_utf8_lossy(b).to_string())
             .unwrap_or_default();
         assert!(reply.contains("|1^"), "{reply:?}");
+    }
+
+    /// client.cpp:7311: the list carries the icon and stack size of each currency's item; the item source holds only
+    /// the items that were loaded, so the zone-in loads them first (the icon was 1000, the stack size 1000 without).
+    #[tokio::test]
+    async fn the_currency_list_carries_the_icon_of_an_item_nobody_read_yet() {
+        struct Lazy {
+            all: Vec<Arc<ItemData>>,
+            seen: Vec<Arc<ItemData>>,
+        }
+        impl ItemSource for Lazy {
+            fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+                self.seen.iter().find(|i| i.ID == id).cloned()
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                for i in self.all.iter().filter(|i| ids.contains(&{ i.ID })) {
+                    self.seen.push(i.clone());
+                }
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let (mut s, id, _npc) = world();
+        let mut d = item(CURRENCY_ITEM, true, 0);
+        d.StackSize = 250;
+        s.items.source = Box::new(Lazy {
+            all: vec![Arc::new(d)],
+            seen: vec![],
+        });
+        s.alt_currency_zone_in(id).await;
+        let p = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, b)| *o == OP_AltCurrency && u32_at(b, 0) == MODE_POPULATE)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        // entry 0: currency, 1, currency, item, icon, stack size
+        assert_eq!(u32_at(&p, 8 + 16), 500 + CURRENCY_ITEM);
+        assert_eq!(u32_at(&p, 8 + 20), 250);
     }
 
     /// The merchant list answer names the wares; one out of reach or not an alt currency merchant answers

@@ -230,6 +230,15 @@ impl Server {
         ] {
             self.pet_button(caster, b, s);
         }
+        // "This was done in AddBuff, but we were not a pet yet, so the target windows didn't get updated" (spell_effects.cpp:814):
+        // the buff list again to every client that targets the NPC, which is a pet now (no PVP, GM or inspect filter: the default `inspect_buffs` false of QueueClientsByTarget)
+        if let Some(packet) = self.make_buffs_packet(target, true) {
+            for c in self.entity.clients.values_mut() {
+                if c.combat.target == Some(target) {
+                    c.queue(eq_rof2::ops::OP_TargetBuffs, packet.clone());
+                }
+            }
+        }
         // OP_Charm command 1 to everyone, the pet buff window, the pet appearance
         self.send_charm_packet(caster, target, 1);
         self.send_pet_buffs(target);
@@ -267,11 +276,15 @@ impl Server {
         }
     }
 
+    /// `SetAppearance(eaStanding)`: the animation goes out when the appearance changes (mob.cpp, `_appearance != app`).
     fn pet_stand_after_charm(&mut self, pet: u16) {
-        if let Some(n) = self.entity.npcs.get_mut(&pet) {
-            n.appearance = crate::npc::EA_STANDING;
+        let Some(n) = self.entity.npcs.get_mut(&pet) else {
+            return;
+        };
+        if std::mem::replace(&mut n.appearance, crate::npc::EA_STANDING) != crate::npc::EA_STANDING
+        {
+            self.npc_appearance_packet(pet, crate::npc::EA_STANDING, false);
         }
-        self.npc_appearance_packet(pet, crate::npc::EA_STANDING, false);
     }
 
     /// OP_Charm: `Charm_Struct { owner_id, pet_id, command }` to every client (1 = charmed, 0 = broken).

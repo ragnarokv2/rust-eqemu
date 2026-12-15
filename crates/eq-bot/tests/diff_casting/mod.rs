@@ -48,11 +48,14 @@ pub fn name(kind: &str) -> &'static str {
 static DB: Mutex<Option<(mysql_async::Pool, String)>> = Mutex::new(None);
 
 pub fn set_db(db: &(mysql_async::Pool, String)) {
-    *DB.lock().unwrap() = Some(db.clone());
+    *DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(db.clone());
 }
 
 fn db() -> (mysql_async::Pool, String) {
-    DB.lock().unwrap().clone().expect("diff_casting::set_db")
+    DB.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .expect("diff_casting::set_db")
 }
 
 /// What one window of the script left on the wire and in the database.
@@ -65,8 +68,11 @@ pub struct Window {
 
 static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
 
-fn keep(kind: &str, rust: bool, w: Vec<Window>) {
-    WINDOWS.lock().unwrap().insert((kind.into(), rust), w);
+pub(crate) fn keep(kind: &str, rust: bool, w: Vec<Window>) {
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((kind.into(), rust), w);
 }
 
 /// Spells and items the scenario picked from the database (by what they do, not by id): name -> id.
@@ -101,7 +107,10 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT {me}, {s}, {skill}"
         ));
     }
-    let picks = PICKS.lock().unwrap().clone();
+    let picks = PICKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
     // the book (slot 0 up) and the gems: the first two picks memorised, the rest only scribed
     let book: &[&str] = if picks.contains_key("song1") {
         &["song1", "song2", "song3", "song4"]
@@ -229,7 +238,9 @@ pub async fn prepare(
         picks.insert("scroll", scroll);
     }
     items::pick_all(c, kind, class, &mut picks).await?;
-    *PICKS.lock().unwrap() = picks;
+    *PICKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = picks;
 
     // a zone with nothing in it but the scenario's own NPCs
     for q in [
@@ -324,7 +335,14 @@ const NOISE: &[&str] = &[
 
 fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
     t.iter()
-        .filter(|e| e.link == "zone" && !e.sent && !NOISE.contains(&e.op.as_str()))
+        .filter(|e| {
+            e.link == "zone"
+                && !e.sent
+                && (!NOISE.contains(&e.op.as_str())
+                    // (a pet scenario also keeps the spawn packet of a pet, `OP_ZoneEntry` to a client in the zone)
+                    || (matches!(e.op.as_str(), "OP_SpawnAppearance" | "OP_ZoneEntry")
+                        && super::diff_pets::keep_appearance()))
+        })
         // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report, made by the 2 s mana timer when the
         // mana or endurance moved: which window it falls in is the timer's phase (the ones that end a cast, `keepcasting`
         // 0, are compared)
@@ -341,7 +359,7 @@ fn zone_rx(t: &[diff::Entry]) -> Vec<diff::Entry> {
 }
 
 /// The rows a query gives, one string per row (the database as the scenario sees it so far).
-async fn rows(sql: &str) -> Vec<String> {
+pub(crate) async fn rows(sql: &str) -> Vec<String> {
     let (pool, p) = db();
     let mut c = pool.get_conn().await.expect("diff_casting: a connection");
     let q = sql.replace("{p}", &p);
@@ -359,16 +377,21 @@ async fn rows(sql: &str) -> Vec<String> {
         .collect()
 }
 
-fn mark(cap: &Capture) -> usize {
-    cap.lock().unwrap().len()
+pub(crate) fn mark(cap: &Capture) -> usize {
+    cap.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .len()
 }
 
-fn since(cap: &Capture, from: usize) -> Vec<diff::Entry> {
+pub(crate) fn since(cap: &Capture, from: usize) -> Vec<diff::Entry> {
     let to = mark(cap);
-    zone_rx(&diff::trace(&cap.lock().unwrap()[from..to]))
+    zone_rx(&diff::trace(
+        &cap.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)[from..to],
+    ))
 }
 
-fn u32_at(b: &[u8], at: usize) -> u32 {
+pub(crate) fn u32_at(b: &[u8], at: usize) -> u32 {
     b.get(at..at + 4)
         .map(|x| u32::from_le_bytes(x.try_into().unwrap()))
         .unwrap_or(0)
@@ -389,6 +412,16 @@ fn fizzled(t: &[diff::Entry]) -> bool {
 /// One thing the bot does inside a window.
 #[derive(Clone, Copy, Debug)]
 pub enum Act {
+    /// OP_PetCommands: command, target (`diff_pets`)
+    Pet(u32, u32),
+    /// activate an AA: rank id, target
+    Aa(u32, u32),
+    /// cast a spell on the pet: spell, gem
+    CastPet(u32, u32),
+    /// a function of the bot (a step that needs what the model says now)
+    Fn(fn(&Bot)),
+    /// target the pet (the NPC that was not in the zone when the script began)
+    TargetPet,
     /// OP_CastSpell: spell, target spawn id, gem
     Cast(u32, u32, u32),
     /// OP_ItemVerifyRequest (the click of an item): target, the item's slot
@@ -406,7 +439,7 @@ pub enum Act {
     Wait(u64),
 }
 
-async fn act(bot: &mut Bot, a: Act) {
+pub(crate) async fn act(bot: &mut Bot, a: Act) {
     use eq_rof2::ops::OP_MemorizeSpell;
     match a {
         Act::Cast(s, t, g) => bot.cast_spell(s, t, g),
@@ -425,6 +458,19 @@ async fn act(bot: &mut Bot, a: Act) {
                 b.extend(v.to_le_bytes());
             }
             bot.send_raw(OP_MemorizeSpell, b);
+        }
+        Act::Pet(c, t) => bot.pet_command(c, t),
+        Act::CastPet(s, g) => {
+            if let Some(p) = super::diff_pets::pet_of(bot) {
+                bot.cast_spell(s, u32::from(p), g)
+            }
+        }
+        Act::Aa(r, t) => bot.aa_activate(r, t),
+        Act::Fn(f) => f(bot),
+        Act::TargetPet => {
+            if let Some(p) = super::diff_pets::pet_of(bot) {
+                bot.target_id(p)
+            }
         }
         Act::Target(id) => bot.target_id(id),
         Act::Walk(dx, dy) => {
@@ -446,7 +492,7 @@ async fn act(bot: &mut Bot, a: Act) {
 }
 
 /// Run `acts` as one window; a window that holds a fizzle (a roll) is run again, up to three more times.
-async fn win(
+pub(crate) async fn win(
     bot: &mut Bot,
     cap: &Capture,
     w: &mut Vec<Window>,
@@ -459,7 +505,8 @@ async fn win(
         for a in acts {
             act(bot, *a).await;
         }
-        let t = since(cap, from);
+        let mut t = since(cap, from);
+        super::diff_pets::scrub(bot, &mut t);
         if fizzled(&t) {
             continue;
         }
@@ -749,7 +796,7 @@ async fn mana(bot: &mut Bot, cap: &Capture, w: &mut Vec<Window>, d: u32) {
 // The comparison
 // ---------------------------------------------------------------------------------------------------------------------
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().take(120).map(|x| format!("{x:02x}")).collect()
 }
 
@@ -804,15 +851,18 @@ fn describe(e: &diff::Entry) -> String {
     }
 }
 
-fn show(t: &[diff::Entry]) -> String {
+pub(crate) fn show(t: &[diff::Entry]) -> String {
     t.iter().map(describe).collect::<Vec<_>>().join(" ; ")
 }
 
 /// The ops that differ between two windows, one line each (empty: they agree).
-fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
+pub(crate) fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     // OP_ItemRecastDelay carries the seconds left of a timer that runs while the bot waits: one second apart is the
     // moment the packet was made, not behaviour
     let (mut a, mut b) = (a.to_vec(), b.to_vec());
+    for e in a.iter_mut().chain(b.iter_mut()) {
+        super::diff_pets::normalize(kind, e);
+    }
     for (x, y) in a
         .iter_mut()
         .filter(|e| e.op == "OP_ItemRecastDelay")
@@ -841,8 +891,17 @@ fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
             }
         }
     }
+    // a pet's swings per window are its attack timer's phase: that it swung is compared
+    if super::diff_pets::owns(kind) {
+        for t in [&mut a, &mut b] {
+            let mut seen = false;
+            t.retain(|e| e.op != "OP_Damage" || !std::mem::replace(&mut seen, true));
+        }
+    }
     let (a, b) = (&a[..], &b[..]);
-    let rep = diff::compare(a, b, &super::masks(), &[]);
+    let mut masks = super::masks();
+    masks.extend(super::diff_pets::masks(kind));
+    let rep = diff::compare(a, b, &masks, &[]);
     let mut out = vec![];
     for (k, d) in &rep.ops {
         if d.count_a != d.count_b {
@@ -859,7 +918,7 @@ fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
 
 /// A further character on its own account (`botuser{i + 1}`, the name plus a letter), seeded with `sql` (`{p}` = the
 /// stack's table prefix, `{name}` = its name) before it enters the world.
-async fn second_character(
+pub(crate) async fn second_character(
     cfg: Config,
     spec: &CharSpec,
     i: u32,
@@ -900,7 +959,7 @@ async fn second_character(
     Ok((b, spec.name, cap))
 }
 
-type Steps<'a> = &'a [(&'static str, Option<String>)];
+pub(crate) type Steps<'a> = &'a [(&'static str, Option<String>)];
 
 /// Windows whose differences are understood: (kind, window, why). Anything else fails the test.
 const KNOWN: &[(&str, &str, &str)] = &[(
@@ -919,21 +978,32 @@ pub fn asserts(
     rows: &[String],
     steps: (Steps, Steps),
 ) {
+    asserts_with(kind, KNOWN, cpp_err, rust_err, rows, steps)
+}
+
+/// `asserts` with the known differences of the module that owns `kind`.
+pub(crate) fn asserts_with(
+    kind: &str,
+    known: &[(&str, &str, &str)],
+    cpp_err: &Option<String>,
+    rust_err: &Option<String>,
+    rows: &[String],
+    steps: (Steps, Steps),
+) {
     for (side, s) in [("C++", steps.0), ("Rust", steps.1)] {
         let failed: Vec<_> = s.iter().filter(|(_, e)| e.is_some()).collect();
         if !failed.is_empty() {
             eprintln!("STEPFAIL {kind} {side}: {failed:?}");
         }
     }
-    assert!(
-        cpp_err.is_none(),
-        "{kind}: the C++ scenario failed: {cpp_err:?}"
-    );
-    assert!(
-        rust_err.is_none(),
-        "{kind}: the Rust scenario failed: {rust_err:?}"
-    );
-    let all = WINDOWS.lock().unwrap();
+    // a scenario that failed still gets its windows compared and printed (the failure is asserted at the end)
+    let scenario_failed = cpp_err.is_some() || rust_err.is_some();
+    if scenario_failed {
+        eprintln!("SCENARIOFAIL {kind}: C++ {cpp_err:?} Rust {rust_err:?}");
+    }
+    let all = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = all
         .get(&(kind.to_string(), false))
         .cloned()
@@ -942,11 +1012,19 @@ pub fn asserts(
         .get(&(kind.to_string(), true))
         .cloned()
         .unwrap_or_default();
-    assert!(!cpp.is_empty(), "{kind}: the C++ run left no windows");
-    assert_eq!(
+    assert!(
+        !scenario_failed || !cpp.is_empty() || !rust.is_empty(),
+        "{kind}: the scenario failed before its first window: C++ {cpp_err:?} Rust {rust_err:?}"
+    );
+    assert!(
+        scenario_failed || !cpp.is_empty(),
+        "{kind}: the C++ run left no windows"
+    );
+    assert!(
+        scenario_failed || cpp.len() == rust.len(),
+        "{kind}: the windows differ in number ({} and {})",
         cpp.len(),
-        rust.len(),
-        "{kind}: the windows differ in number"
+        rust.len()
     );
     if matches!(kind, "cfizzle" | "cskill" | "cchannel") {
         eprintln!(
@@ -1021,7 +1099,7 @@ pub fn asserts(
             same += 1;
         } else {
             diffs += 1;
-            if !KNOWN.iter().any(|(k, n, _)| *k == kind && *n == a.name) {
+            if !known.iter().any(|(k, n, _)| *k == kind && *n == a.name) {
                 failed.push(format!("{}: {}", a.name, d.join(" | ")));
             }
         }
@@ -1041,6 +1119,10 @@ pub fn asserts(
     for r in rows {
         eprintln!("DBDIFF {kind}: {r}");
     }
+    assert!(
+        !scenario_failed,
+        "{kind}: the scenario failed: C++ {cpp_err:?} Rust {rust_err:?}"
+    );
     assert!(
         failed.is_empty(),
         "{kind}: windows that differ:\n{}",

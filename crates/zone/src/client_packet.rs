@@ -974,6 +974,8 @@ impl Server {
         let rules = self.rules.clone();
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
+        // (`character_data.ingame` as it was read: the restored pet's taunt button depends on it)
+        let was_ingame = c.ingame;
         c.ingame = true;
         (c.data_loaded, c.currency_loaded, c.binds_loaded) =
             (loaded, currency_loaded, binds_loaded);
@@ -1162,7 +1164,8 @@ impl Server {
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner) and the suspended minion: `restore_pet`
         tm.step("profile, buffs, bonuses");
-        self.restore_pet(id, pet, Some(suspended_pet)).await;
+        self.restore_pet(id, pet, Some(suspended_pet), was_ingame)
+            .await;
         tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)

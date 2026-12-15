@@ -7322,7 +7322,7 @@ zone/mob.cpp Mob::HasAnInvisibilityEffect	present	crates/zone/src/spell_invis.rs
 zone/mob.cpp Mob::HasBotAttackFlag	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::HasSpecialAbilities	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::HasSpellEffect	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::HateSummon	present	crates/zone/src/special_attacks.rs	-	
+zone/mob.cpp Mob::HateSummon	present	crates/zone/src/hooks.rs	-	
 zone/mob.cpp Mob::HeadingAngleToMob	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::HealRotationExtendedHealCount	excluded	bot heal rotations only	-	evidence.tsv
 zone/mob.cpp Mob::HealRotationExtendedHealFrequency	excluded	bot heal rotations only	-	evidence.tsv

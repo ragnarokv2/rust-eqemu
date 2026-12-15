@@ -282,6 +282,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_STATS.md`: the opt-in `EQBOT_STATS=1` scenarios (`tests/diff_stats/`) that create a character for every valid race, class, deity and start zone combination and compare the world packets and the rows, the first zone-in profile, and the numbers a client gets (stats window, hit points, mana, endurance, AC, ATK, resists, regeneration, hunger), with their results and the divergences they found.
 
+## GM commands, status gates and player chat
+
+`DIFF_GM.md`: the opt-in `EQBOT_GM=1` scenarios (`tests/diff_gm/`) that type `#` commands (a table-driven sweep with typical and bad arguments, and every registered command with no arguments at status 0, 50 and 100 for the gates) and player chat (`/say`, `/shout`, `/ooc`, `/auction`, `/tell`, `/emote`, `/random`, `/consider`, `/target`, `/assist`, `/surname`, `/afk`, `/anon`, `/role`, `/lfg`, `/inspect`) on both stacks, with their results and the divergences they found.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

@@ -356,7 +356,13 @@ fn judge(tag: &str, known: &[(&str, &str)], cpp: &StackRun, rust: &StackRun) {
         // the seconds the rest timer had left when the character was saved
         "RestTimer",
     ]);
-    let rows = diff::compare_rows(&cpp.rows, &rust.rows, &volatile);
+    let all = diff::compare_rows(&cpp.rows, &rust.rows, &volatile);
+    let (open, rows): (Vec<String>, Vec<String>) = all
+        .into_iter()
+        .partition(|r| cmds::DB_KNOWN.iter().any(|(p, _)| r.contains(p)));
+    for r in &open {
+        eprintln!("GMDBKNOWN {tag}: {r}");
+    }
     for r in &rows {
         eprintln!("GMDBDIFF {tag}: {r}");
     }

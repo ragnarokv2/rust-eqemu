@@ -159,9 +159,11 @@ macro_rules! window {
             i += 1;
             crate::diff_economy::since($cap, marks[i - 1])
         }),+];
+        let notes = $notes;
+        eprintln!("WINNOTES {:?} {:?}", $name, notes);
         $w.push(Window {
             name: $name.into(),
-            notes: $notes,
+            notes,
             bots,
         });
     }};

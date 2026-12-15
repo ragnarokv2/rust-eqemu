@@ -466,7 +466,9 @@ impl Server {
         let Some(c) = self.entity.clients.get(&client) else {
             return;
         };
-        if c.admin <= GM_MGMT || !c.dev_tools_enabled || self.entity.mob_ref(target).is_none() {
+        // Client::IsDevToolsEnabled: the flag, a GM, and `World:EnableDevTools`
+        let dev_tools = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+        if c.admin <= GM_MGMT || !dev_tools || self.entity.mob_ref(target).is_none() {
             return;
         }
         let window = c.display_mob_info_window;
@@ -744,6 +746,11 @@ mod tests {
         s.display_info(c, npc);
         assert!(popups(&mut s).is_empty());
         s.entity.clients.get_mut(&c).unwrap().admin = 250;
+        // `IsDevToolsEnabled` also wants the GM flag: a status 250 account that is not flagged GM sees nothing
+        s.entity.clients.get_mut(&c).unwrap().pp.gm = 0;
+        s.display_info(c, npc);
+        assert!(popups(&mut s).is_empty());
+        s.entity.clients.get_mut(&c).unwrap().pp.gm = 1;
         s.display_info(c, npc);
         let p = popups(&mut s);
         assert_eq!(p.len(), 1);

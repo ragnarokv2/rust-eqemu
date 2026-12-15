@@ -1039,11 +1039,20 @@ mod tests {
         c.class_ = 1;
         c.level = 5;
         c.pp.level = 5;
+        // a skill above what level 12 allows (the test zone has no skill caps): the command lowers it and says so
+        c.pp.skills[0] = 250;
         s.command_dispatch(id, b"#set level 12", false).await;
         let c = &s.entity.clients[&id];
         assert_eq!((c.level, c.pp.level), (12, 12));
         let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
         assert!(ops.contains(&eq_rof2::ops::OP_LevelUpdate));
+        assert!(
+            ops.contains(&eq_rof2::ops::OP_SkillUpdate),
+            "SetSkill reports a lowered skill"
+        );
+        // the command's own SendLevelAppearance and the tribute update of Client::SetLevel
+        assert!(ops.contains(&eq_rof2::ops::OP_LevelAppearance));
+        assert!(ops.contains(&eq_rof2::ops::OP_TributeUpdate));
         assert!(
             ops.contains(&eq_rof2::ops::OP_ExpUpdate),
             "the exp bar is refreshed"

@@ -662,8 +662,14 @@ impl Server {
         // Mob::Damage adds the attacker to the NPC's hate list with the damage (the corpse and the
         // loot go to whoever has the most damage on it)
         self.spell_hate(id, t.id(), 0, amount);
-        self.apply_spell_damage(id, t.id(), amount, SPELL_UNKNOWN, false)
-            .await;
+        // `target->Damage(c, damage, SPELL_UNKNOWN, SkillHandtoHand, false)`: a plain hit of that skill (the packet's
+        // type is the skill, no "non-melee damage" line), not a spell's damage
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: amount,
+            skill: 4,
+            ..Default::default()
+        };
+        self.apply_melee_damage(id, t.id(), &hit).await;
     }
 
     async fn cmd_depop(&mut self, id: u16, sep: &Sep) {
@@ -1143,13 +1149,23 @@ impl Server {
         let out = c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
         let (class, lvl) = (c.class_, c.level);
         let mut skills = c.pp.skills;
+        let mut reduced: Vec<Vec<u8>> = vec![];
         for (s, v) in skills
             .iter_mut()
             .enumerate()
             .take(crate::zonedb::MAX_PP_SKILL)
         {
             let max = u32::from(self.combat_data.cap(class, lvl, s));
+            if *v > max {
+                // `SetSkill` tells the client: OP_SkillUpdate {skill, value}
+                let mut b = (s as u32).to_le_bytes().to_vec();
+                b.extend(max.to_le_bytes());
+                reduced.push(b);
+            }
             *v = (*v).min(max);
+        }
+        for b in reduced {
+            c.queue(eq_rof2::ops::OP_SkillUpdate, b);
         }
         c.pp.skills = skills;
         // the exp bar follows the new level (SetEXP's tail)

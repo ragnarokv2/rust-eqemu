@@ -1087,7 +1087,7 @@ zone/client.cpp Client::InitInnates	present	crates/zone/src/client_packet.rs	-
 zone/client.cpp Client::InvokeChangeNameWindow	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::InvokeChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
-zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/mob_info.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::IsDiscovered	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -3067,7 +3067,7 @@ zone/exp.cpp Client::GetRequiredAAExperience	present	crates/eq-formulas/src/form
 zone/exp.cpp Client::SendLeadershipEXPUpdate	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::SetEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::SetLeadershipEXP	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd.rs	-	
 zone/exp.cpp GetConLevelModifierPercent	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Group::SplitExp	present	crates/eq-formulas/src/exp.rs	-	
 zone/exp.cpp MaxBankedGroupLeadershipPoints	present	crates/zone/src/leadership.rs	-	

@@ -278,6 +278,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_ECONOMY.md`: the opt-in `EQBOT_ECONOMY=1` scenarios (`tests/diff_economy/`) for the player trade window, bazaar trader and buyer mode, parcels, expeditions and lockouts, and `/who all`, with the divergences they found and the ones left open.
 
+## Pets, charm, familiars and mounts
+
+`DIFF_PETS.md`: the opt-in `EQBOT_PETS=1` scenarios (`tests/diff_pets/`) for the pet spells of the four pet classes with their spawn packets, every pet command and its answer, items given to a pet, the pet buff window, the suspended minion and a pet through a zone line, charm, a familiar and a mount, with the divergences they found and the ones left open.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

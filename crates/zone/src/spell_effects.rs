@@ -420,6 +420,18 @@ impl Server {
     }
 
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
+    /// `target->GetOwner() == this || GetOwner() == target`: the one is the other's pet.
+    fn owner_and_pet(&self, a: u16, b: u16) -> bool {
+        let owner_of = |id: u16| {
+            self.entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.pet.as_ref())
+                .map(|p| p.owner)
+        };
+        owner_of(b) == Some(a) || owner_of(a) == Some(b)
+    }
+
     pub(crate) async fn land_spell_with(
         &mut self,
         caster: u16,
@@ -454,6 +466,30 @@ impl Server {
             Box::pin(self.corpse_land(caster, target, entry)).await;
             self.send_spell_success_action(caster, target, m, entry, imod);
             return;
+        }
+        // SpellOnTarget (spells.cpp:3915-3924, before the cast action and the pcnpc check): a detrimental spell on a target the
+        // caster may not attack (`IsAttackAllowed`: the PVP flags or a duel, the NPC damage immunities, "can't damage own pet",
+        // aggro.cpp:769) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes ("GMs can cast on
+        // anything"). A beneficial spell between players that may not help each other says the same, below.
+        let bind_sight = entry.formula.effect_id.contains(&73);
+        let revive = entry.formula.effect_id.contains(&81);
+        let gm_caster = self
+            .entity
+            .clients
+            .get(&caster)
+            .is_some_and(|c| c.pp.gm != 0);
+        if caster != target && !gm_caster && !bind_sight && !(entry.formula.detrimental && revive) {
+            let pvp =
+                self.pvp_spell_allowed(caster, target, entry.formula.detrimental) == Some(false);
+            let blocked = pvp
+                || (entry.formula.detrimental
+                    && (self.harm_immune(caster, target) || self.owner_and_pet(caster, target)));
+            if blocked {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
+                }
+                return;
+            }
         }
         // SpellOnTarget: pcnpc_only_flag
         if self.pcnpc_refusal(target, entry).is_some() {
@@ -515,28 +551,6 @@ impl Server {
                 c.message_string(289, 271); // SpellFailure, SPELL_WOULDNT_HOLD
             }
             return;
-        }
-        // SpellOnTarget: a detrimental spell on a target the caster may not attack (the PVP flags or a duel, the
-        // NPC damage immunities) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster
-        // passes ("GMs can cast on anything", the whole check is skipped). A beneficial spell between players
-        // that may not help each other says the same. Before, the target heard YOU_ARE_PROTECTED, an immune NPC
-        // was refused without a word and a GM was refused too.
-        let bind_sight = s.effect_id.contains(&73);
-        let revive = s.effect_id.contains(&81);
-        let gm_caster = self
-            .entity
-            .clients
-            .get(&caster)
-            .is_some_and(|c| c.pp.gm != 0);
-        if caster != target && !gm_caster && !bind_sight && !(s.detrimental && revive) {
-            let pvp = self.pvp_spell_allowed(caster, target, s.detrimental) == Some(false);
-            let blocked = pvp || (s.detrimental && self.harm_immune(caster, target));
-            if blocked {
-                if let Some(c) = self.entity.clients.get_mut(&caster) {
-                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
-                }
-                return;
-            }
         }
         if caster != target
             && !gm_caster
@@ -3287,6 +3301,46 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// SE_Charm (spell_effects.cpp:804-830): the buff list goes again to those who target the NPC, now a pet
+    /// (`QueueClientsByTarget(MakeBuffsPacket)`), and `SetAppearance(eaStanding)` says so only when the NPC was not standing
+    /// already. Before, the target window was not told and a standing NPC was told to stand.
+    #[tokio::test]
+    async fn a_charm_updates_the_target_window_and_stands_a_sitting_npc_only() {
+        use crate::client::{ClientState, ConnState};
+        use eq_rof2::ops::{OP_SpawnAppearance, OP_TargetBuffs};
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.combat.target = Some(npc);
+        }
+        let sp = charm_spell(301, 20);
+        s.spells.insert_for_test(sp.clone());
+        let count = |s: &Server, op| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == op)
+                .count()
+        };
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc));
+        assert_eq!(count(&s, OP_TargetBuffs), 1, "the target window");
+        assert_eq!(count(&s, OP_SpawnAppearance), 1, "only the pet appearance");
+        // a sitting NPC is stood up
+        s.depop_pet_of(caster);
+        s.entity.npcs.get_mut(&npc).unwrap().appearance = 1; // eaSitting
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(
+            count(&s, OP_SpawnAppearance),
+            2,
+            "stand up and the pet appearance"
+        );
     }
 
     /// SE_CurrentMana: a drain lowers an NPC's mana; a mana tap gives the caster what it takes; a bard's mana does

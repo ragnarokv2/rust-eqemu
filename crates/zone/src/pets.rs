@@ -2290,6 +2290,7 @@ impl Server {
         owner: u16,
         pre: Option<Option<SavedPet>>,
         suspended: Option<Result<Option<SavedPet>, ()>>,
+        ingame: bool,
     ) {
         self.load_suspended_minion(owner, suspended).await;
         if !self.rules.b("Character:PetZoneWithOwner") {
@@ -2337,6 +2338,11 @@ impl Server {
             if let Some(st) = n.pet.as_mut() {
                 st.taunting = p.taunting;
             }
+        }
+        // "Taunt persists when zoning on newer clients" (client_packet.cpp:1736): `pet->SetTaunting(m_petinfo.taunting)` moves
+        // the taunt button, unless the character was still `ingame` (it did not log out cleanly)
+        if !ingame {
+            self.pet_button(owner, button::TAUNT, u8::from(p.taunting));
         }
         self.pet_reset_buttons(owner);
     }
@@ -2427,6 +2433,8 @@ impl Server {
                     st.taunting = p.taunting;
                 }
             }
+            // NPC::SetTaunting(m_suspendedminion.taunting) (client.cpp:6397): the taunt button follows, before the message
+            self.pet_button(owner, button::TAUNT, u8::from(p.taunting));
             let nm = self.clean_name(pet);
             if let Some(c) = self.entity.clients.get_mut(&owner) {
                 c.message_string_args(MAGENTA, SUSPEND_MINION_UNSUSPEND, &[&nm]);

@@ -410,11 +410,10 @@ impl Server {
             };
             crate::loot::npc_add_item(n, &inst.item, inst.charges.max(0) as u16, true, augs);
             let slot = n.loot_items.last().map_or(-1, |l| l.equip_slot);
-            let material =
-                crate::inventory_profile::InventoryProfile::calc_material_from_slot(slot);
-            if material != 255 {
-                self.send_mob_wear_change(npc, material, None);
-            }
+            let owned = n.pet.is_some();
+            let w = pet_wear_change(npc, &inst.item, slot, owned);
+            self.entity
+                .queue_clients(Some(npc), false, eq_rof2::ops::OP_WearChange, &w);
             self.npc_update_light(npc);
         }
     }
@@ -630,6 +629,9 @@ impl Server {
             b.extend(action.to_le_bytes());
             c.queue(OP_CancelTrade, b);
         }
+        // `FinishTrade(this)` is `AddMoneyToPP(trade cp.., true)` (trading.cpp:330, client_packet.cpp:4341): the client is
+        // sent its purse after the cancel, coin or not
+        send_purse(c);
         let (cid, pp) = (c.character_id, c.pp.clone());
         crate::writer::save_currency(&self.writer, cid, &pp).await;
         self.trade_return_items(id).await;
@@ -654,6 +656,7 @@ impl Server {
             let mut b = u32::from(npc).to_le_bytes().to_vec();
             b.extend(0u32.to_le_bytes());
             c.queue(OP_CancelTrade, b);
+            send_purse(c);
         }
     }
 
@@ -693,6 +696,56 @@ impl Server {
             self.inv_save(id, Save::Clear(slot)).await;
         }
     }
+}
+
+/// The `OP_WearChange` of `NPC::AddLootDrop(.., wear_change = true)` (loot.cpp:326-333, 436-505) for an item worn in
+/// inventory slot `slot` (-1: not worn): the material is the item's model number (`IDFile` after the two letters) when it
+/// has no material or goes in a hand, else its material; no tint, no hero forge model. The packet goes out even when no
+/// texture slot fits (a bag, a ring): then it is the zero struct (slot 0, material 0).
+fn pet_wear_change(npc: u16, item: &crate::item_data::ItemData, slot: i16, owned: bool) -> Vec<u8> {
+    // ItemData::IsType1HWeapon: 1H slashing (0), 1H piercing (2), 1H blunt (3), martial (45)
+    let one_hand = matches!(item.ItemType, 0 | 2 | 3 | 45);
+    // textures: 0 head, 1 chest, 2 arms, 3 wrist, 4 hands, 5 legs, 6 feet, 7 primary, 8 secondary
+    let texture = match slot {
+        13 => Some(7),
+        14 if (owned || item.Damage == 0)
+            && (one_hand || item.ItemType == 8 || item.ItemType == 29) =>
+        {
+            Some(8)
+        }
+        2 => Some(0),
+        17 => Some(1),
+        7 => Some(2),
+        9 | 10 => Some(3),
+        12 => Some(4),
+        18 => Some(5),
+        19 => Some(6),
+        _ => None,
+    };
+    let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+    w.spawn_id = npc;
+    if let Some(t) = texture {
+        let hands = item.Slots & ((1 << 13) | (1 << 14)) != 0;
+        w.material = if item.Material == 0 || hands {
+            let file = crate::pod::cstr(&item.IDFile);
+            file.get(2..)
+                .and_then(|f| std::str::from_utf8(f).ok())
+                .map_or(0, crate::strings::to_unsigned_int)
+        } else {
+            u32::from(item.Material)
+        };
+        w.wear_slot_id = t;
+    }
+    eq_rof2::pod::bytes(&w).to_vec()
+}
+
+/// `Client::SendMoneyUpdate` (client.cpp:2975): the purse as it is now.
+fn send_purse(c: &mut crate::client::Client) {
+    let mut b = vec![];
+    for v in [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper] {
+        b.extend(v.to_le_bytes());
+    }
+    c.queue(eq_rof2::ops::OP_MoneyUpdate, b);
 }
 
 /// A coin counter of the profile by `MoveCoin_Struct` slot (0 cursor, 1 purse, 2 bank) and type
@@ -1198,6 +1251,58 @@ end"#,
         );
     }
 
+    /// The wear change of an item a pet is given (`NPC::AddLootDrop`, loot.cpp:326-333, 436-505): armour with no material shows
+    /// its model number (`IDFile` "IT63" is 63), a bag or a ring shows nothing but is announced all the same, and a held
+    /// item is its model number even when it has a material.
+    #[test]
+    fn a_pets_wear_change_has_the_model_number_of_an_item_with_no_material() {
+        let item = |f: &dyn Fn(&mut eq_rof2::structs::emu::ItemData)| {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            f(&mut d);
+            d
+        };
+        let parse = |w: Vec<u8>| {
+            let w: eq_rof2::structs::emu::WearChange_Struct =
+                eq_rof2::pod::read(&w).expect("a wear change");
+            ({ w.spawn_id }, { w.material }, w.wear_slot_id)
+        };
+        let chest = item(&|d| {
+            d.Slots = 1 << 17;
+            for (i, b) in b"IT63".iter().enumerate() {
+                d.IDFile[i] = *b as i8;
+            }
+        });
+        assert_eq!(
+            parse(super::pet_wear_change(9, &chest, 17, true)),
+            (9, 63, 1)
+        );
+        let with_material = item(&|d| {
+            d.Slots = 1 << 17;
+            d.Material = 5;
+            for (i, b) in b"IT63".iter().enumerate() {
+                d.IDFile[i] = *b as i8;
+            }
+        });
+        assert_eq!(
+            parse(super::pet_wear_change(9, &with_material, 17, true)),
+            (9, 5, 1)
+        );
+        let sword = item(&|d| {
+            d.Slots = 1 << 13;
+            d.Material = 5;
+            for (i, b) in b"IT97".iter().enumerate() {
+                d.IDFile[i] = *b as i8;
+            }
+        });
+        assert_eq!(
+            parse(super::pet_wear_change(9, &sword, 13, true)),
+            (9, 97, 7)
+        );
+        // no slot (a bag, an item the pet could not fit): the zero struct, still sent
+        let bag = item(&|d| d.ItemClass = 1);
+        assert_eq!(parse(super::pet_wear_change(9, &bag, -1, true)), (9, 0, 0));
+    }
+
     // A RoF2 client asks again for each item dropped on the NPC: the window stays as it is
     // (Trade::Start keeps the items of the trade slots), and each request is acked to the asker from
     // the NPC. Reported from a live server: items could not be given to NPCs.
@@ -1271,9 +1376,19 @@ end"#,
         s.handle_trade_request(cid, &req).await;
         s.handle_move_coin(cid, &coin).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 7);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
         s.handle_cancel_trade(cid, &[0; 8]).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
+        // FinishTrade(this) is AddMoneyToPP(.., true): the purse goes to the client, once
+        let purse: Vec<&Vec<u8>> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_MoneyUpdate)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(purse.len(), 1);
+        assert_eq!(purse[0][..4], 10i32.to_le_bytes());
     }
 
     fn move_coin(from: i32, to: i32, amount: i32) -> Vec<u8> {

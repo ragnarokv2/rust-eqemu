@@ -35,6 +35,7 @@ mod diff_death;
 mod diff_economy;
 mod diff_items;
 mod diff_melee;
+mod diff_pets;
 mod diff_quest;
 mod diff_social;
 mod diff_spells;
@@ -1311,6 +1312,65 @@ fn diff_casting_skill_up_rate() {
     agree_casting("cskill");
 }
 
+/// Pets (`diff_pets`, DIFF_PETS.md): `EQBOT_PETS=1` to run them (a few minutes each on both stacks).
+fn agree_pets(kind: &'static str) {
+    if std::env::var("EQBOT_PETS").is_err() {
+        eprintln!("EQBOT_PETS not set: skipping {kind}");
+        return;
+    }
+    agree_class(kind, diff_pets::class_of(kind));
+}
+
+#[test]
+fn diff_pets_magician_pets() {
+    agree_pets("pmage");
+}
+
+#[test]
+fn diff_pets_necromancer_pets() {
+    agree_pets("pnec");
+}
+
+#[test]
+fn diff_pets_beastlord_warders() {
+    agree_pets("pbst");
+}
+
+#[test]
+fn diff_pets_enchanter_animations() {
+    agree_pets("penc");
+}
+
+#[test]
+fn diff_pets_commands() {
+    agree_pets("pcmd");
+}
+
+#[test]
+fn diff_pets_items_given_to_a_pet() {
+    agree_pets("pgive");
+}
+
+#[test]
+fn diff_pets_buffs_and_the_buff_window() {
+    agree_pets("pbuff");
+}
+
+#[test]
+fn diff_pets_zoning_and_the_suspended_minion() {
+    agree_pets("pzone");
+}
+
+#[test]
+fn diff_pets_charm() {
+    agree_pets("pcharm");
+}
+
+#[test]
+fn diff_pets_familiar_and_mount() {
+    agree_pets("pfam");
+}
+
 /// Inventory, tradeskills and doors (`diff_items`, DIFF_ITEMS.md): one script of operations per kind.
 #[test]
 fn cpp_and_rust_agree_on_item_moves() {
@@ -1823,7 +1883,7 @@ fn agree_class(kind: &'static str, class: u32) {
 
 /// A scenario that ends in a second zone, the destination of a zone line the run inserts
 fn two_zones(kind: &str) -> bool {
-    kind == "zoning" || diff_cast::zones_twice(kind)
+    kind == "zoning" || diff_cast::zones_twice(kind) || diff_pets::zones_twice(kind)
 }
 
 /// Everything a Rust stack (login binary, world, zone threads) needs to stay alive while a bot plays.
@@ -2018,6 +2078,7 @@ async fn start_rust(
         || diff_death::owns(kind)
         || diff_quest::owns(kind)
         || diff_casting::owns(kind)
+        || diff_pets::owns(kind)
     {
         for t in [
             "character_buffs",
@@ -2134,7 +2195,7 @@ async fn start_rust(
                 if matches!(
                     kind,
                     "aacast" | "aamelee" | "spfx" | "spst" | "c_pet" | "world"
-                ) =>
+                ) || diff_pets::owns(kind) =>
             {
                 Some("1=1".into())
             }
@@ -2153,6 +2214,7 @@ async fn start_rust(
                     || diff_death::owns(kind)
                     || diff_cast::is(kind)
                     || diff_quest::owns(kind)
+                    || diff_pets::owns(kind)
                     || diff_casting::owns(kind) =>
             {
                 Some("1=1".to_string())
@@ -2326,7 +2388,10 @@ async fn run(
 ) {
     // pick_spec: the activated-AA scenario wants a start row with coordinates
     AA_CLASS.store(
-        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst") || diff_casting::owns(kind) {
+        if matches!(kind, "aacast" | "aamelee" | "spfx" | "spst")
+            || diff_casting::owns(kind)
+            || diff_pets::owns(kind)
+        {
             want_class
         } else {
             0
@@ -2464,6 +2529,11 @@ async fn run(
     }
     if diff_casting::owns(kind) {
         diff_casting::prepare(&mut conn, &short, &spec, kind)
+            .await
+            .unwrap();
+    }
+    if diff_pets::owns(kind) {
+        diff_pets::prepare(&mut conn, &short, &spec, kind)
             .await
             .unwrap();
     }
@@ -2826,6 +2896,13 @@ async fn run(
         let _ = std::fs::remove_dir_all(&tmp);
         return;
     }
+    if diff_pets::owns(kind) {
+        diff_pets::asserts(kind, &cpp_err, &rust_err, &rows, (&cpp_steps, &rust_steps));
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        return;
+    }
     if diff_quest::owns(kind) {
         diff_quest::asserts(kind, &cpp_err, &rust_err, (&cpp_steps, &rust_steps));
         let _ = std::fs::remove_dir_all(&tmp);
@@ -3178,6 +3255,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         k if diff_death::owns(k) => diff_death::seed_sql(k, p, name),
         k if diff_economy::owns(k) => diff_economy::seed_sql(k, p, name),
         k if diff_casting::owns(k) => diff_casting::seed_sql(k, p, name),
+        k if diff_pets::owns(k) => diff_pets::seed_sql(k, p, name),
         "spfx" | "spst" => diff_spells::seed_sql(p, name),
         k if diff_items::is_kind(k) => diff_items::seed_sql(k, p, name),
         k if diff_quest::owns(k) => diff_quest::seed_sql(k, p, name),
@@ -3414,6 +3492,10 @@ async fn scenario_steps(
             diff_casting::step(k, bot, &cap, rust, cfg_b, spec)
                 .await
                 .err(),
+        )),
+        k if diff_pets::owns(k) => steps.push((
+            diff_pets::name(k),
+            diff_pets::step(k, bot, &cap, rust, cfg_b, spec).await.err(),
         )),
         k if diff_quest::owns(k) => steps.push((
             diff_quest::name(k),

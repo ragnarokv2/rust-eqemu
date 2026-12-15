@@ -1,8 +1,8 @@
 # World client opcodes. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-OP_ApproveName	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x56a2
+OP_ApproveName	present	crates/world/src/client.rs	src/bot.rs tests/diff_stats/create.rs	RoF2 0x56a2
 OP_ApproveWorld	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x7499
-OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x6bbf
+OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs tests/diff_stats/create.rs	RoF2 0x6bbf
 OP_CharacterCreateRequest	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x6773
 OP_CrashDump	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_DeleteCharacter	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x1808

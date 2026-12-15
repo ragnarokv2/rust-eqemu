@@ -1232,6 +1232,10 @@ impl Server {
             self.refresh_client_attack_timers(id);
             self.equipment_changed(id);
             Box::pin(self.apply_weapons_stance(id)).await;
+        } else if ok {
+            // `Client::SwapItem` ends with `CalcBonuses()` for every move (inventory.cpp:2233): a bag, a stack or the
+            // cursor too, and the mitigation AC, which it caches before it calculates the stats, catches up with them
+            self.recalculate_bonuses(id);
         }
         if !ok
             && let Some(cl) = self.cl(id)
@@ -1361,15 +1365,23 @@ impl Server {
     /// changed, so the bonuses, the maximums and what the client is told of its HP follow at once (not
     /// at the next tic, and not with the item HP of what was worn before).
     pub(crate) fn equipment_changed(&mut self, id: u16) {
-        // the worn effects of what is worn now join the item bonuses (`AddItemBonuses`' ApplySpellsBonuses)
+        self.recalculate_bonuses(id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let health = c.send_hp_update(true);
+        self.send_health_to_targeters(id, health);
+    }
+
+    /// `Client::CalcBonuses()`: the worn effects of what is worn now join the item bonuses (`AddItemBonuses`'
+    /// ApplySpellsBonuses), then the bonuses and the maximums.
+    pub(crate) fn recalculate_bonuses(&mut self, id: u16) {
         self.refresh_worn_fx(id);
         let (data, rules) = (&self.combat_data, &self.rules);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
         c.calc_bonuses(data, rules);
-        let health = c.send_hp_update(true);
-        self.send_health_to_targeters(id, health);
     }
 
     /// Handle_OP_ItemLinkResponse

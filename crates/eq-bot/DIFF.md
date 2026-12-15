@@ -282,6 +282,10 @@ a second patch, and the calls on the two stacks would not line up anyway):
 
 `DIFF_PETS.md`: the opt-in `EQBOT_PETS=1` scenarios (`tests/diff_pets/`) for the pet spells of the four pet classes with their spawn packets, every pet command and its answer, items given to a pet, the pet buff window, the suspended minion and a pet through a zone line, charm, a familiar and a mount, with the divergences they found and the ones left open.
 
+## Character creation, stats, regeneration
+
+`DIFF_STATS.md`: the opt-in `EQBOT_STATS=1` scenarios (`tests/diff_stats/`) that create a character for every valid race, class, deity and start zone combination and compare the world packets and the rows, the first zone-in profile, and the numbers a client gets (stats window, hit points, mana, endurance, AC, ATK, resists, regeneration, hunger), with their results and the divergences they found.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

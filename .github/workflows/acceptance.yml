@@ -313,7 +313,7 @@ jobs:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_GM: "1"
-        run: cargo test -p eq-bot --test diff_cpp diff_gm:: -- --nocapture --test-threads 1
+        run: cargo test -p eq-bot --test diff_cpp diff_gm -- --nocapture --test-threads 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

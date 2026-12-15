@@ -6,7 +6,7 @@ each bot received **per step**: one step is one thing typed (a `#` command or a 
 step are compared per opcode after the masks. A step is SAME when every kind of packet agrees in count and in body.
 
 ```
-EQBOT_GM=1 cargo test -p eq-bot --test diff_cpp diff_gm:: -- --nocapture --test-threads 1
+EQBOT_GM=1 cargo test -p eq-bot --test diff_cpp diff_gm -- --nocapture --test-threads 1
 ```
 
 with the variables of the other `diff_cpp` scenarios (`EQEMU_SERVER_DIR`, `EQBOT_CPP_BIN`, `EQBOT_CPP_SRC`; see

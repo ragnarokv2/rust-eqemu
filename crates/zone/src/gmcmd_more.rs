@@ -656,7 +656,7 @@ impl Server {
 
     async fn cmd_killallnpcs(&mut self, id: u16, sep: &Sep) {
         let search = sep.a(1).to_lowercase();
-        let targets: Vec<u16> = self
+        let mut targets: Vec<u16> = self
             .entity
             .npcs
             .values()
@@ -673,6 +673,8 @@ impl Server {
             })
             .map(|n| n.id)
             .collect();
+        // `GetMobList()` is an unordered_map: the C++ walks it newest entity first (what the differential saw)
+        targets.sort_unstable_by(|a, b| b.cmp(a));
         let mut killed = 0;
         for n in targets {
             let hp = self.entity.npcs.get(&n).map_or(0, |n| n.current_hp);

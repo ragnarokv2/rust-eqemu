@@ -52,7 +52,7 @@ unit	state	rust	eq-bot	note
 #set hero_model	present	crates/zone/src/gmcmd_rest25.rs	tests/scenarios/gm_sub_commands.rs	SetHeroModel
 #set hide_me	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/gm_sub_commands.rs	SetHideMe
 #set hp	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetHP
-#set hp_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetHPFull
+#set hp_full	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/diff_spells/mod.rs tests/scenarios/gm_sub_commands.rs	SetHPFull
 #set invulnerable	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/gm_sub_commands.rs tests/scenarios/quest_events_g7b.rs	SetInvulnerable
 #set language	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetLanguage
 #set last_name	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_sub_commands.rs	SetLastName

@@ -471,9 +471,11 @@ impl Server {
             chance_to_attack = -chance_to_attack;
         }
         if random_chance < chance_to_attack {
-            // GetTarget()->Attack(this): the target hates the beggar
-            if let Some(n) = self.entity.npcs.get_mut(&t) {
-                n.combat.hate.add(id, 1, 0);
+            // GetTarget()->Attack(this): NPC::Attack swings once at the beggar (attack.cpp:2200-2400); it does not put
+            // the beggar on its hate list. (Its SetTarget(other) when it has none is left out: a Rust NPC with a target
+            // pursues it, a C++ one only with a hate list.)
+            if self.entity.npcs.contains_key(&t) && self.attack_allowed(t, id) {
+                Box::pin(self.melee_swing(t, id, crate::procs::SLOT_PRIMARY)).await;
             }
             if let Some(c) = self.cl(id) {
                 respond(c, 0, 0);
@@ -1833,6 +1835,21 @@ mod tests {
         s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
+    }
+
+    /// An NPC far above the beggar always takes offence (ChanceToAttack 195..200): it swings once
+    /// (`GetTarget()->Attack(this)`) and the beggar is not on its hate list, so it does not fight on.
+    #[tokio::test]
+    async fn an_offended_npc_swings_once_and_does_not_hate_the_beggar() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().pp.skills[SKILL_BEGGING] = 100;
+        s.cl(a).unwrap().level = 1;
+        let giant = npc(&mut s, "a_giant", 21, true, [0.0; 4]);
+        s.cl(a).unwrap().combat.target = Some(giant);
+        s.handle_begging(a).await;
+        let r = sent(&mut s, a, OP_Begging);
+        assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
+        assert!(!s.entity.npcs[&giant].combat.hate.contains(a));
     }
 
     fn with_items(s: &mut Server, items: &[(u32, u8)]) {

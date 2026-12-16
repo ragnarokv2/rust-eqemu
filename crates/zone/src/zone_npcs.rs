@@ -1467,9 +1467,12 @@ impl Server {
                 }
                 // Mob::AI_Process's engaged part: fear, leash, pursuit (movement only; the
                 // swings are npc_melee_tick). An engaged or fleeing NPC runs on the think timer.
+                // a stopped or regrouping pet is not engaged (mob_ai.cpp:979), whatever its target
+                let held = n.pet.as_ref().is_some_and(|p| p.stop || p.regroup);
                 let target = n
                     .combat
                     .target
+                    .filter(|_| !held)
                     .and_then(|id| target_bodies.get(&id).copied())
                     .map(|to| {
                         let los = ctx.map.is_none()

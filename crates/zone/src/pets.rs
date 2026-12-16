@@ -1891,7 +1891,7 @@ impl Server {
 
     /// (`Mob::SetOwnerID(0)`: a non-charmed pet without an owner depops)
     /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
-    /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
+    /// a non-charmed pet), and a feigning pet has no target.
     pub(crate) fn pets_tick(&mut self) {
         self.npc_owned_pets_share_hate();
         self.npc_swarm_pets_share_hate();
@@ -1904,10 +1904,24 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         let clients = &self.entity.clients;
+        let assist_cap = self.rules.i("Combat:NPCAssistCap");
         // NPC::SetTarget of a pet: the owner hears of its pet's new target (OP_PetHoTT) and the
         // MyPetTarget XTarget slots follow (Mob::SetTarget)
         let mut told: Vec<(u16, Option<u16>)> = vec![];
         for n in self.entity.npcs.values_mut() {
+            // NPC::Process's assist timer (npc.cpp:773-778): an engaged pet (not a charmed NPC) without a target takes the
+            // top of its hate list, a stopped or regrouping one too (it does not fight it: AI_Process has it not engaged)
+            if n.pet
+                .as_ref()
+                .is_some_and(|p| p.pet_type != pet_type::CHARMED)
+                && n.ai.assist_timer.check()
+                && n.combat.target.is_none()
+                && !n.combat.hate.is_empty()
+                && !n.ai.assist_aggro
+                && n.ai.assist_cap < assist_cap
+            {
+                n.combat.target = n.combat.hate.target();
+            }
             let target = n.combat.target;
             let Some(p) = n.pet.as_mut() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
@@ -1921,8 +1935,8 @@ impl Server {
                 n.pet = None;
                 continue;
             }
-            let hold = p.stop || p.regroup || p.feigned;
-            let target = if hold { None } else { target };
+            // (a stopped or regrouping pet keeps a target: the commands clear it, the assist timer gives one back)
+            let target = if p.feigned { None } else { target };
             if p.hott_target != target {
                 p.hott_target = target;
                 if p.pet_type != pet_type::SWARM {
@@ -1932,7 +1946,7 @@ impl Server {
             if gone && !n.p_depop {
                 n.p_depop = true;
             }
-            if hold {
+            if p.feigned {
                 n.combat.target = None;
             }
         }
@@ -3492,6 +3506,38 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
+    }
+
+    /// NPC::Process's assist timer (npc.cpp:773-778): a stopped pet with a foe on its hate list and no target takes
+    /// the foe as its target again within 3 s, and the owner is told (OP_PetHoTT), though the pet does not fight.
+    #[test]
+    fn a_stopped_pet_takes_its_foe_as_target_again_on_the_assist_timer() {
+        use crate::client::{ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, owner, other, pet) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+        }
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.combat.hate.add(other, 10, 0);
+            n.pet.as_mut().unwrap().stop = true;
+        }
+        let hott = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .filter(|(op, b)| *op == OP_PetHoTT && b[..2] == other.to_le_bytes())
+                .count()
+        };
+        s.pets_tick();
+        assert_eq!(s.entity.npcs[&pet].combat.target, None);
+        crate::timer::set_for_test(3001);
+        s.pets_tick();
+        assert_eq!(s.entity.npcs[&pet].combat.target, Some(other));
+        assert_eq!(hott(&s), 1);
     }
 
     /// An NPC caster's pet: the pet and its owner share their foes (each joins the other's top hate),

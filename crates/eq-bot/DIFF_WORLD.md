@@ -137,6 +137,11 @@ a pick pocket and a beggar's silver, and the message ids of every outcome.
 2. **A step did not end trader mode or start the /rewind lockout** (the same C++ block, 4980 and 5003, found by the
    review of the fix above): `trader_end_trader_now` and `tracking.rewind_timer.start_change(30000, true)` on a step. Test
    `a_step_ends_trader_mode_and_starts_the_rewind_lockout`.
+3. **An offended NPC fought a beggar to the end.** `Handle_OP_Begging`'s `GetTarget()->Attack(this)` (client_packet.cpp,
+   `NPC::Attack`, attack.cpp:2200-2400) is one swing; the beggar does not go on the NPC's hate list. The Rust zone put the
+   beggar on it, so the NPC kept fighting the beggar. Fix in
+   `player_skills.rs::handle_begging` (one `melee_swing`); test `an_offended_npc_swings_once_and_does_not_hate_the_beggar`.
+   The NPC's `SetTarget(beggar)` is left out (a Rust NPC with a target pursues it, a C++ one needs a hate list).
 
 ### Left open
 

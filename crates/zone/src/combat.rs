@@ -2876,6 +2876,9 @@ impl Server {
         let mut charmed = vec![];
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
+            if n.trade_with == Some(id) {
+                n.trade_with = None;
+            }
             // NPC::TryDepopTargetLockedPets: a swarm pet that was locked to this target leaves with it
             if n.swarm.as_ref().is_some_and(|s| s.target == id) {
                 n.p_depop = true;

@@ -11145,7 +11145,7 @@ zone/trading.cpp Trade::AddEntity	present	crates/zone/src/trade_pc.rs	-
 zone/trading.cpp Trade::GetOwner	excluded	trivial: accessor of the owner pointer; the Rust TradeState is a field of its owning client	-	evidence.tsv
 zone/trading.cpp Trade::Reset	present	crates/zone/src/trade.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/trading.cpp Trade::SendItemData	present	crates/zone/src/trade_pc.rs	-	
-zone/trading.cpp Trade::Start	present	crates/zone/src/trade.rs	-	
+zone/trading.cpp Trade::Start	present	crates/zone/src/npc.rs	-	
 zone/trading.cpp Trade::Trade	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/trading.cpp Trade::~Trade	excluded	trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client	-	evidence.tsv

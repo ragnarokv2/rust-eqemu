@@ -283,6 +283,8 @@ pub struct Npc {
     pub orig_name: Vec<u8>,
     pub ignore_despawn: bool,
     pub p_depop: bool,
+    /// the NPC's `trade->With()`: the client that last opened a give window with it (Trade::Start), kept after the trade
+    pub trade_with: Option<u16>,
     pub spawned: bool,
     /// the `modify_stat_<stat>` entity variables `ModifyNPCStat` set, until `Server::take_modified_stats` stores them
     pub modified_stats: Vec<(String, String)>,
@@ -639,6 +641,7 @@ impl Npc {
             extra_haste: 0,
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
+            trade_with: None,
             spawned: false,
             modified_stats: vec![],
             spawned_in_water: false,

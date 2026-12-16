@@ -99,6 +99,10 @@ impl Server {
                 ..Default::default()
             };
         }
+        // Trade::Start(to_mob_id): the NPC's own trade is with the asker from now on, after the trade too
+        if let Some(n) = self.entity.npcs.get_mut(&to) {
+            n.trade_with = Some(id);
+        }
         let Some(c) = self.cl(id) else { return };
         // TradeRequest_Struct {to_mob_id, from_mob_id}: the ack goes back the other way round, to the
         // asker from the NPC. (Sent as the request was, a RoF2 client does not open its give window.)
@@ -656,6 +660,22 @@ impl Server {
             let mut b = u32::from(npc).to_le_bytes().to_vec();
             b.extend(0u32.to_le_bytes());
             c.queue(OP_CancelTrade, b);
+            send_purse(c);
+        }
+    }
+
+    /// `Mob::~Mob` (mob.cpp:565-571): the client the NPC last opened a give window with (`trade->With()`) gets
+    /// `FinishTrade(itself)` and a reset; with no trade open that is `AddMoneyToPP(0, 0, 0, 0, true)`, an OP_MoneyUpdate.
+    /// (A trade still open with this NPC is `trade_npc_removed`'s.)
+    /// Fixed vs C++: a trade open with someone else is left alone (the C++ gives the client's side back and resets
+    /// it under the partner).
+    pub(crate) fn trade_partner_npc_gone(&mut self, npc: u16) {
+        let Some(cid) = self.entity.npcs.get(&npc).and_then(|n| n.trade_with) else {
+            return;
+        };
+        if let Some(c) = self.entity.clients.get_mut(&cid)
+            && c.trade.with.is_none()
+        {
             send_purse(c);
         }
     }
@@ -1570,6 +1590,25 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         s.cl(cid).unwrap().outbox.clear();
         s.handle_trade_accept_click(cid, &[]).await;
         assert!(s.entity.clients[&cid].outbox.is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_npc_traded_with_before_sends_the_purse_when_it_leaves() {
+        let (mut s, cid, nid) = setup("");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.handle_cancel_trade(cid, &[]).await;
+        assert_eq!(s.entity.clients[&cid].trade.with, None);
+        s.cl(cid).unwrap().outbox.clear();
+        // Mob::~Mob: FinishTrade on the client the NPC's trade is still with
+        s.remove_npc(nid);
+        let updates = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_MoneyUpdate)
+            .count();
+        assert_eq!(updates, 1);
     }
 
     #[tokio::test(flavor = "current_thread")]

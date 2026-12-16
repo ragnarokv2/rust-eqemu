@@ -296,6 +296,7 @@ impl Server {
         self.afk_forget(id);
         self.gm_tools.forget(id);
         let zoned = self.group_member_zoned_roles(id);
+        self.trade_partner_npc_gone(id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),

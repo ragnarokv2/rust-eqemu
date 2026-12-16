@@ -538,13 +538,23 @@ pub const KNOWN: &[(&str, &str, &str)] = &[
     (
         "pcmd",
         "stop",
-        "open: PET_STOP clears the pet's target (OP_PetHoTT 0) and upstream's pet takes the dummy it hates as its target again \
-         a moment later (a second OP_PetHoTT), though it no longer attacks; the Rust pet keeps no target while it is stopped",
+        "timing: NPC::Process's 3 s assist timer (npc.cpp:773-778) gives the stopped pet the dummy it hates as its target again \
+         (OP_PetHoTT), on both stacks (`pets_tick`); which of the windows `stop`, `stop on` and `stop off` it fires in is the \
+         timer's phase on each stack",
     ),
     (
         "pcmd",
         "stop on",
-        "open: the same as `stop`: upstream's pet had a target again (from the line above) to clear",
+        "timing: NPC::Process's 3 s assist timer (npc.cpp:773-778) gives the stopped pet the dummy it hates as its target again \
+         (OP_PetHoTT), on both stacks (`pets_tick`); which of the windows `stop`, `stop on` and `stop off` it fires in is the \
+         timer's phase on each stack",
+    ),
+    (
+        "pcmd",
+        "stop off",
+        "timing: NPC::Process's 3 s assist timer (npc.cpp:773-778) gives the stopped pet the dummy it hates as its target again \
+         (OP_PetHoTT), on both stacks (`pets_tick`); which of the windows `stop`, `stop on` and `stop off` it fires in is the \
+         timer's phase on each stack",
     ),
     (
         "pcharm",
@@ -552,13 +562,6 @@ pub const KNOWN: &[(&str, &str, &str)] = &[
         "open: the two OP_RestState of the charmer (Client::IncrementAggroCount when the cast puts the charmer on the NPC's hate \
          list, DecrementAggroCount when the charm wipes it): the Rust zone derives a client's aggro count from the hate lists \
          once per NPC cycle (`sync_aggro`), so a hate entry that comes and goes inside one cycle tells the client nothing",
-    ),
-    (
-        "pgive",
-        "pet leaves",
-        "left as it is: `Mob::~Mob` (mob.cpp:565) calls `FinishTrade` on the client an NPC once traded with, which sends it \
-         OP_MoneyUpdate (and would return the items and reset a trade the client has open with somebody else); the Rust zone \
-         forgets an NPC's old trades, which is the safe side",
     ),
 ];
 

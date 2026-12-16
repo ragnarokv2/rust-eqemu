@@ -70,6 +70,8 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`, except
 | cancelling the trade window of an NPC or a pet did not tell the client its purse: `Handle_OP_CancelTrade` ends in `FinishTrade(this)`, which is `AddMoneyToPP(.., true)` (client_packet.cpp:4337-4342, trading.cpp:330); the same when the NPC leaves mid-trade | `trade.rs` `trade_cancel_for`, `trade_npc_removed` (`send_purse`) | `trade::tests::a_fighting_npc_does_not_trade_and_cancel_returns_the_coin` (now asserts the one `OP_MoneyUpdate`) |
 | a charm sent a standing NPC a stand-up animation (`SetAppearance(eaStanding)` says so only when the appearance changes, mob.cpp), and did not refresh the buff list of those who had the NPC targeted, now somebody's pet (`QueueClientsByTarget(MakeBuffsPacket)`, spell_effects.cpp:814-818) | `pet_kinds.rs` `pet_stand_after_charm`, `charm_effect` | `spell_effects::tests::a_charm_updates_the_target_window_and_stands_a_sitting_npc_only` |
 | bringing a suspended minion back, and a pet that zones with its owner, did not move the taunt button first (`pet->SetTaunting(taunting)` -> `SetPetCommandState(Taunt)`, client.cpp:6397 and client_packet.cpp:1736-1741 unless the character was `ingame`): the pet window kept the old taunt state | `pets.rs` `suspend_minion`, `restore_pet` (`client_packet.rs` passes the `ingame` it read) | none (the paths need the spell and NPC tables; windows `bring the minion back` and `zone with the pet` of `pzone`) |
+| a stopped pet kept no target: `NPC::Process`'s assist timer (npc.cpp:773-778) gives an engaged NPC without a target the top of its hate list every 3 s, a stopped or regrouping pet too (it does not fight it, `AI_Process` has it not engaged): upstream's pet window shows the foe again (`OP_PetHoTT`). Which window the timer fires in is its phase (`KNOWN`: `stop`, `stop on`, `stop off`) | `pets.rs` `pets_tick` (the timer; a stopped or regrouping pet keeps its target); `zone_npcs.rs` (such a pet does not pursue it) | `pets::tests::a_stopped_pet_takes_its_foe_as_target_again_on_the_assist_timer` |
+| an NPC (a pet) that the client once gave something to left without the purse update: `Mob::~Mob` (mob.cpp:565-571) calls `FinishTrade` on the client its trade is still with, an `OP_MoneyUpdate` when the client has no trade open. Not ported: with a trade open with somebody else, upstream gives back and resets that trade under the partner | `trade.rs` `trade_partner_npc_gone` (`Npc::trade_with`, set by `handle_trade_request`) | `trade::tests::an_npc_traded_with_before_sends_the_purse_when_it_leaves` |
 
 Checked and equal, window by window: the cast, the 9 pet button states, the full spawn packet and the owner's lines of every pet spell of the
 four pet classes (21 pet spells), the replies and button changes of 48 pet command windows (including the ones that do nothing), the pet's health report
@@ -79,18 +81,10 @@ and appearance, the familiar's and the mount's spawns.
 
 ## Open
 
-- **`/pet stop` while the pet is fighting** (`pcmd`, windows `stop` and `stop on`, in `KNOWN`): `PET_STOP` clears the pet's target
-  (`OP_PetHoTT` 0) and upstream's pet takes the dummy it still hates as its target again a moment later (a second `OP_PetHoTT` with the dummy), though
-  it stops attacking (`Mob::AI_Process` skips the engaged branch for `IsPetStop`). The Rust pet keeps no target while it is stopped. Where upstream sets
-  the target again was not found (it is not `AI_Process`'s hate list branch, which a stopped pet does not reach); the effect is the pet window's target
-  line only.
 - **The charmer's rest state** (`pcharm`, window `charm the NPC`, in `KNOWN`): upstream sends `OP_RestState` twice, `IncrementAggroCount` when the
   cast puts the charmer on the NPC's hate list and `DecrementAggroCount` when the charm wipes it, a few milliseconds apart. The Rust zone brings
   `aggro_count` in line with the hate lists once per NPC cycle (`vitals.rs` `sync_aggro`), so an entry that comes and goes inside a cycle tells the client
   nothing. The charmer's rest timer UI is the only effect.
-- **An NPC that traded with a client and then leaves** (`pgive`, window `pet leaves`, in `KNOWN`): `Mob::~Mob` (mob.cpp:565) finishes the trade of the
-  client the NPC last traded with, which sends it `OP_MoneyUpdate` and also returns the items of, and resets, a trade that client has open with somebody else.
-  Not ported on purpose (a trade voided by an unrelated mob's death is a data-loss quirk); the purse update alone would be harmless.
 - **The empty suspended-minion row**: upstream writes a `character_pet_info` row of type 1 (all zeros) whenever a pet zones with no suspended minion; the
   Rust zone writes none. Both read back as "no suspended minion"; the scenario's `notes` leave the empty row out.
 - **The charm's duration** is shortened to two ticks and its per-tick break roll switched off (`Spells:CharmBreakCheckChance` 0): the stock charm is

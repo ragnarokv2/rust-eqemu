@@ -2222,6 +2222,17 @@ impl Inner {
                 t.set("damage_received", n(7))?;
                 t.set("healing_received", n(8))?;
             }
+            // handle_player_discover_item: `item`, the item data of the discovered id (an Item of id 0 when there is none)
+            Event::DiscoverItem => {
+                let id = self.player_extra.borrow().0.as_ref().map_or(0, |i| i.id);
+                t.set(
+                    "item",
+                    lua.create_userdata(item_api::Item {
+                        id,
+                        host: Some(self.host.clone()),
+                    })?,
+                )?;
+            }
             Event::TargetChange => {
                 let other = self.player_extra.borrow().1.unwrap_or(null_ref());
                 t.set("other", self.ent(lua, other)?)?;

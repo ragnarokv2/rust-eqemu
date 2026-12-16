@@ -81,12 +81,14 @@ impl Server {
                     let mut set = false;
                     if let Some(b) = self.buffs_mut(id) {
                         for b in b.slots.iter_mut().flatten() {
-                            if b.row.spell_id == entry.id {
+                            if b.row.spell_id == entry.id && b.row.ticsremaining != d {
                                 b.row.ticsremaining = d;
                                 set = true;
                             }
                         }
                     }
+                    // SpellOnTarget(.., duration) lands the buff once with its duration: the buff list goes out again only when
+                    // the set duration is not the one the spell gave it
                     if set {
                         self.send_buffs_to_own_client(id);
                     }

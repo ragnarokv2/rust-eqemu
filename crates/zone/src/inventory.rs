@@ -993,7 +993,13 @@ impl Server {
             }
             to_slot = invslot::slotCursor as u16;
         }
-        // item discovery is not ported
+        // inventory.cpp:812: the first character to get an item discovers it (not a GM); EVENT_DISCOVER_ITEM follows
+        if !self.entity.clients.get(&id).is_some_and(|c| c.get_gm())
+            && self.rules.b("Character:EnableDiscoveredItems")
+            && !self.is_discovered(item.ID).await
+        {
+            self.discover_item(id, item.ID).await;
+        }
         self.pe_item_creation(id, &item, to_slot, charges, augs, attuned);
         if to_slot == invslot::slotCursor as u16 {
             self.push_item_on_cursor(id, inst.clone(), false).await;
@@ -2351,6 +2357,84 @@ mod tests {
             !s.inv_save(id, Save::Cursor).await,
             "no write without a load"
         );
+    }
+
+    /// Client::SummonItem (inventory.cpp:812, 833): the first character to be given an item discovers it, whatever the way it is
+    /// given; a known item and a GM discover nothing.
+    #[tokio::test]
+    async fn summoning_an_item_discovers_it() {
+        let (mut s, id) = server_with_client();
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.rules.set("Character:EnableDiscoveredItems", "true");
+        s.discovered_items.insert(999);
+        assert!(
+            s.summon_item(id, 1234, 1, [0; 6], false, 33, (0, 0, 0))
+                .await
+        );
+        assert!(s.discovered_items.contains(&1234));
+        s.cl(id).unwrap().pp.gm = 1;
+        s.discovered_items.clear();
+        assert!(
+            s.summon_item(id, 1234, 1, [0; 6], false, 33, (0, 0, 0))
+                .await
+        );
+        assert!(
+            !s.discovered_items.contains(&1234),
+            "a GM discovers nothing"
+        );
+    }
+
+    /// Client::DiscoverItem raises EVENT_DISCOVER_ITEM with the item; the script
+    /// runs once the summon is flushed.
+    #[tokio::test]
+    async fn a_discovery_by_a_summon_reaches_the_script() {
+        let (mut s, id) = server_with_client();
+        let dir = std::env::temp_dir().join(format!("zz_discover_event_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_discover_item(e) e.self:Message(15, 'found ' .. e.item:ID()) end",
+        )
+        .unwrap();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.rules.set("Character:EnableDiscoveredItems", "true");
+        assert!(
+            s.summon_item(id, 1234, 1, [0; 6], false, 33, (0, 0, 0))
+                .await
+        );
+        s.quest_flush().await;
+        let text = "found 1234";
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Client::SummonItemIntoInventory (what QuestReward uses) has no lore check and keeps its charges of -1: a lore

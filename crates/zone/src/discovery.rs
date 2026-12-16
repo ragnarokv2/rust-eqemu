@@ -11,7 +11,7 @@ use eq_db_repos::tables::discovered_items::DiscoveredItems;
 
 impl Server {
     /// `Client::IsDiscovered`: the cache, else the table (a hit is cached).
-    async fn is_discovered(&mut self, item_id: u32) -> bool {
+    pub(crate) async fn is_discovered(&mut self, item_id: u32) -> bool {
         if self.discovered_items.contains(&item_id) {
             return true;
         }
@@ -50,7 +50,7 @@ impl Server {
     }
 
     /// `Client::DiscoverItem`
-    async fn discover_item(&mut self, id: u16, item_id: u32) {
+    pub(crate) async fn discover_item(&mut self, id: u16, item_id: u32) {
         let Some((name, admin)) = self.entity.clients.get(&id).map(|c| {
             (
                 eq_db_repos::latin1_decode(&crate::npc::remove_numbers(&c.name)),

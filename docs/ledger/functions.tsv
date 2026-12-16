@@ -6423,7 +6423,7 @@ zone/lua_parser_events.cpp handle_player_crystal_gain_loss	present	crates/eq-que
 zone/lua_parser_events.cpp handle_player_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_destroy_item	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_discover_item	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_duel_loss	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_player_duel_win	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv

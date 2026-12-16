@@ -3733,6 +3733,74 @@ pub(crate) mod tests {
         assert_eq!(left, [50]);
     }
 
+    /// `ApplySpellBuff` with the duration the spell gives anyway sends the buff once, as SpellOnTarget does (the set time is
+    /// only sent again when it differs).
+    #[tokio::test]
+    async fn a_quest_buff_with_the_spells_own_duration_is_sent_once() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut buff = spell(102, 58, 60, 10, false);
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        s.spells.insert_for_test(buff);
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: 50,
+            },
+        )
+        .await;
+        let own = s.entity.clients[&caster].buffs.slots[0]
+            .as_ref()
+            .map(|b| b.row.ticsremaining)
+            .unwrap();
+        s.buff_fade_by_spell_id(caster, 102);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: 50,
+            },
+        )
+        .await;
+        let sent = |s: &Server| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
+                .count()
+        };
+        let different = sent(&s);
+        s.buff_fade_by_spell_id(caster, 102);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        // the spell's own length: what it gets with no duration given
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: 0,
+            },
+        )
+        .await;
+        let natural = s.entity.clients[&caster].buffs.slots[0]
+            .as_ref()
+            .map(|b| b.row.ticsremaining)
+            .unwrap();
+        s.buff_fade_by_spell_id(caster, 102);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: natural,
+            },
+        )
+        .await;
+        assert_eq!(sent(&s), 1, "its own duration: one packet");
+        assert!(different >= 1 && own == 50);
+    }
+
     /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes
     /// nothing unless `Spells:PreNerfBardAEDoT`.
     #[tokio::test]

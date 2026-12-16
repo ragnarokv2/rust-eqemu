@@ -167,6 +167,12 @@ async fn scenario(
     name_a: &str,
     w: &mut Vec<Window>,
 ) -> Result<(), String> {
+    // the experience the character starts with (the row of the death and of the resurrection are read against it)
+    w.push(Window {
+        name: "before the fight".into(),
+        notes: notes(name_a).await,
+        bots: vec![vec![], vec![]],
+    });
     // walk up to the NPC first: the window is the death
     let id = super::super::walk_to_npc(bot, "Dkiller", 2.0).await?;
     let window = bot.op_count(eq_rof2::ops::OP_RespawnWindow);
@@ -271,9 +277,26 @@ async fn scenario(
         .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
         .await;
     tokio::time::sleep(Duration::from_secs(4)).await;
+    // The experience a resurrection gives back is in the player's memory and on the wire (OP_ExpUpdate, compared above) on both
+    // stacks. Rust saves it at once (`add_resurrection_exp`, kept on purpose: a crash would lose it), the C++ never does here
+    // (`Client::SetEXP` does not save, only `SetLevel` does, exp.cpp:996), so its row still has the exp of the death.
+    let accepted: Vec<String> = notes(name_a)
+        .await
+        .into_iter()
+        .map(|l| match l.strip_prefix("character_data ") {
+            Some(r) => {
+                let mut f: Vec<&str> = r.split(',').collect();
+                if f.len() > 2 {
+                    f[2] = "(saved exp not compared)";
+                }
+                format!("character_data {}", f.join(","))
+            }
+            None => l,
+        })
+        .collect();
     w.push(Window {
         name: "the player accepts".into(),
-        notes: notes(name_a).await,
+        notes: accepted,
         bots: vec![since(cap, fa), since(cap_b, fb)],
     });
     Ok(())

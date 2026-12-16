@@ -710,6 +710,7 @@ async fn run_bot(
 
         if kind != "basic" {
             diff_death::set_db(&db);
+            diff_aamelee::set_db(&db);
             diff_economy::set_db(&db);
             diff_zoning::set_db(&db);
             diff_casting::set_db(&db);

@@ -43,6 +43,12 @@ fn round25(v: f32) -> i32 {
     ((v / 50.0).round() * 50.0) as i32
 }
 
+/// The hit points of an NPC with 100000 of them, in steps of 25 %: a hit of 1 or 2 points is 99 %, and whether the bot's
+/// one swing landed in the time of the scenario is a roll of each stack, so anything from 90 % up is full.
+fn hp_bucket(pct: i32) -> i32 {
+    if pct >= 90 { 100 } else { pct / 25 * 25 }
+}
+
 /// A note per NPC: did it hit the bot, how far from the bot and from its spawn point did it end (rounded).
 fn observe(c: &mut Ctx, npcs: &[(&str, (f32, f32))], start: (f32, f32), prefix: &str) {
     let me = c.id(0);
@@ -61,7 +67,7 @@ fn observe(c: &mut Ctx, npcs: &[(&str, (f32, f32))], start: (f32, f32), prefix: 
             format!(
                 "hit the bot: {}, hit points {}%, {} from the bot, {} from its spawn point",
                 hits > 0,
-                hp.map_or(-1, i32::from) / 25 * 25,
+                hp_bucket(hp.map_or(-1, i32::from)),
                 round25((x - mx).hypot(y - my)),
                 round25((x - home.0).hypot(y - home.1))
             ),
@@ -391,4 +397,17 @@ fn cpp_and_rust_agree_on_leash_and_tether() {
     sc.npcs = rows(LEASH_NPCS, 1, 99_990_600);
     sc.ignore = AI_IGNORE;
     agree(sc);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_scratch_of_the_npc_is_full_health_and_a_real_loss_is_not() {
+        assert_eq!(super::hp_bucket(100), 100);
+        assert_eq!(super::hp_bucket(99), 100);
+        assert_eq!(super::hp_bucket(90), 100);
+        assert_eq!(super::hp_bucket(80), 75);
+        assert_eq!(super::hp_bucket(0), 0);
+        assert_eq!(super::hp_bucket(-1), 0);
+    }
 }

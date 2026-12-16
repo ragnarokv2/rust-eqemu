@@ -35,6 +35,53 @@ pub struct Row {
 
 static ROWS: Mutex<BTreeMap<u32, Vec<Row>>> = Mutex::new(BTreeMap::new());
 
+/// The scratch database and the table prefix of the stack that is running ("" for C++): the group member is made a GM
+/// after its account exists.
+static DB: Mutex<Option<(mysql_async::Pool, String)>> = Mutex::new(None);
+
+pub fn set_db(db: &(mysql_async::Pool, String)) {
+    *DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(db.clone());
+}
+
+/// The group member of the scenario, `second_bot` with the account made GM 250 before it enters: it nukes the buffs of
+/// the character, of itself and of the Dummy before every AA (the character stays a player, as the AAs are meant to run).
+async fn gm_member(cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String> {
+    let mut spec = spec.clone();
+    spec.name = format!("{}b", spec.name);
+    let mut b = Bot::connect(cfg)
+        .await
+        .map_err(|e| format!("b connect: {e}"))?;
+    b.login("botuser2", "botpass")
+        .await
+        .map_err(|e| format!("b login: {e}"))?;
+    b.create_character(&spec)
+        .await
+        .map_err(|e| format!("b create: {e}"))?;
+    let (pool, p) = DB
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .expect("diff_aamelee::set_db");
+    let mut c = pool.get_conn().await.map_err(|e| format!("db: {e}"))?;
+    c.query_drop(format!(
+        "UPDATE {p}account SET status = 250 WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{}')",
+        spec.name
+    ))
+    .await
+    .map_err(|e| format!("b status: {e}"))?;
+    b.enter_world(&spec.name)
+        .await
+        .map_err(|e| format!("b enter: {e}"))?;
+    b.wait_until(
+        |m| m.spawns.values().any(|s| s.info.is_npc),
+        Duration::from_secs(15),
+    )
+    .await
+    .map_err(|e| format!("b npcs: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    Ok((b, spec.name))
+}
+
 /// What one AA left on the wire on one stack: the zone packets of the activation and of the second activation.
 #[derive(Clone, Debug, Default)]
 struct Window {
@@ -148,6 +195,8 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         .filter(|e| !(e.op == "OP_Damage" && e.body.len() > 4 && e.body[2..4] == npc.to_le_bytes()))
         .filter(|e| e.link == "zone" && !(e.sent && e.op != "OP_AAAction"))
         .filter(|e| !NOISE.contains(&e.op.as_str()))
+        // a skill-up roll of the cast's skill (`CheckIncreaseSkill`): random on both stacks, in a different AA each run
+        .filter(|e| e.op != "OP_SkillUpdate")
         // OP_ManaChange of a regen tic (keepcasting 1, no spell): when the tic falls is timing
         .filter(|e| {
             !(e.op == "OP_ManaChange"
@@ -238,7 +287,7 @@ pub async fn step(
 ) -> Result<(), String> {
     let class = class();
     let rows = rows_of(class);
-    let (b, name_b) = super::second_bot(cfg_b, spec).await?;
+    let (b, name_b) = gm_member(cfg_b, spec).await?;
     let name_a = bot.with_model(|m| m.me.name.clone());
     let mut ev_b = b.events();
     bot.group_invite(&name_b);
@@ -271,7 +320,16 @@ pub async fn step(
     let mut windows = vec![];
     // does this class show regen tics at all (a warrior has no mana to regen: waiting for one would cost 7 s per AA)
     let mut tics = true;
+    let id_b = b.with_model(|m| m.me.id);
     for (i, r) in rows.iter().enumerate() {
+        // the buffs of the earlier AAs fade and refresh at the 6 s buff tic, whose phase is a stack's own: every AA starts
+        // from none (the member, a GM, nukes them by target: the character, itself, the Dummy)
+        for who in [me as u16, id_b, npc] {
+            b.target_id(who);
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            b.say("#nukebuffs");
+            tokio::time::sleep(Duration::from_millis(350)).await;
+        }
         if let Err(e) = bot
             .move_to_and_wait(spot.0, spot.1, spot.2, Duration::from_secs(20))
             .await

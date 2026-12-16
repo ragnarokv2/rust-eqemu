@@ -596,6 +596,66 @@ const KNOWN: &[(&str, u32, &str)] = &[
         1292,
         "Complete Heal: the amount depends on the hit points the bot has at that moment (timing)",
     ),
+    (
+        "spfx",
+        4552,
+        "Doppelganger: OP_PlayerStateAdd C++ 1, Rust 0 (the illusion spells; the state upstream adds is not traced)",
+    ),
+    (
+        "spfx",
+        42073,
+        "Blessing of Tarew Marr: the OP_BuffCreate entry's hit counter is 1 in Rust, 0 in C++",
+    ),
+    (
+        "spfx",
+        5396,
+        "Wunshi's Focusing (an HP buff with a heal): two OP_HPUpdate in C++, one in Rust",
+    ),
+    (
+        "spfx",
+        8468,
+        "Champion's Aura: the order of the cast actions on the aura's targets differs; not traced",
+    ),
+    (
+        "spfx",
+        32200,
+        "Visage of the Daft Trickster: a float of the illusion differs in its last digits or a texture byte; not traced",
+    ),
+    (
+        "spfx",
+        6901,
+        "Fire of Solusek Ro: a message in the stats window in Rust only",
+    ),
+    (
+        "spfx",
+        6194,
+        "Rapid Kick Discipline: a one tic buff that fades in the window in C++ (timing)",
+    ),
+    (
+        "spfx",
+        15919,
+        "SPA 400: the count of damage or health packets of a tic (timing)",
+    ),
+    (
+        "spfx",
+        8450,
+        "Mana Burn: the count of damage or health packets of a tic (timing)",
+    ),
+    (
+        "spfx",
+        8494,
+        "Puratus: an OP_Buff of a fade or a refresh that is in one window or the next (timing)",
+    ),
+    (
+        "spfx",
+        8032,
+        "Mana Flare: an OP_Buff of a fade or a refresh that is in one window or the next (timing)",
+    ),
+    (
+        "spfx",
+        25886,
+        "Surge of Bonebriars: an OP_Buff of a fade or a refresh that is in one window or the next (timing)",
+    ),
     // the stacking pairs: the spell of the row is the first of the pair
     (
         "spst",

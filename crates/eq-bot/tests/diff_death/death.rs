@@ -167,6 +167,12 @@ async fn scenario(
     name_a: &str,
     w: &mut Vec<Window>,
 ) -> Result<(), String> {
+    // the experience the character starts with (the row of the death and of the resurrection are read against it)
+    w.push(Window {
+        name: "before the fight".into(),
+        notes: notes(name_a).await,
+        bots: vec![vec![], vec![]],
+    });
     // walk up to the NPC first: the window is the death
     let id = super::super::walk_to_npc(bot, "Dkiller", 2.0).await?;
     let window = bot.op_count(eq_rof2::ops::OP_RespawnWindow);

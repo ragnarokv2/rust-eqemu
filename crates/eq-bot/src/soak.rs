@@ -1292,7 +1292,7 @@ impl BotWorker {
             return Ok(());
         };
         let money0 = bot.op_count(ops::OP_MoneyOnCorpse);
-        let coin0 = bot.op_count(ops::OP_MoneyUpdate);
+        let coin0 = bot.with_model(|m| m.corpse_coin_packets);
         let item0 = bot.op_count(ops::OP_ItemPacket);
         bot.loot_request(corpse);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
@@ -1310,7 +1310,7 @@ impl BotWorker {
             return Err(format!("loot request refused: responses {responses:?}"));
         }
         self.out("corpses_opened");
-        if bot.op_count(ops::OP_MoneyUpdate) > coin0 {
+        if bot.with_model(|m| m.corpse_coin_packets) > coin0 {
             self.out("coin_looted");
         }
         if !bot

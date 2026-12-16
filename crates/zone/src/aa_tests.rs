@@ -913,6 +913,16 @@ async fn safe_move_and_track_npc_set_the_client() {
     s.quest_mob_set_async(id, "GoToSafeCoords", [0.0; 4]).await;
     let c = &s.entity.clients[&id];
     assert_eq!(c.zone_mode, ZoneMode::ZoneToSafeCoords);
+    // ZonePC: the request names the zone's safe point (y, x, z after the two u16), not the zeros the script passes
+    let safe = s.zone.as_ref().unwrap().safe_points;
+    let (_, req) = c
+        .outbox
+        .iter()
+        .find(|(o, _)| *o == eq_rof2::ops::OP_RequestClientZoneChange)
+        .unwrap();
+    let f = |i: usize| f32::from_le_bytes(req[i..i + 4].try_into().unwrap());
+    assert_eq!([f(4), f(8), f(12)], [safe[1], safe[0], safe[2]]);
+    assert_ne!(safe, [0.0; 4]);
 }
 
 /// Lua `Mob:SetAA(rank_id, value, charges)`: a value up to the ability's max level is set (with its charges),

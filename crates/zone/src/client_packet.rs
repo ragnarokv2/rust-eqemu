@@ -1904,8 +1904,6 @@ impl Server {
         }
         // MakeBuffsPacket(false): the whole buff list
         self.send_buffs_packet(id);
-        // CompleteConnect: a RoF or later client (the only kind here) gets the traders of the bazaar window
-        self.send_bulk_bazaar_traders(id).await;
         self.load_auras(id).await;
         // LoadCharacterDisciplines
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
@@ -3252,10 +3250,10 @@ mod exp_bar_tests {
         );
     }
 
-    /// CompleteConnect (client_packet.cpp:1001): a RoF or later client is sent the bulk list of the bazaar's traders at
-    /// zone-in, whatever the zone. Before, only the search window's first open sent it.
+    /// Upstream CompleteConnect does not send the bulk list of the bazaar's traders: only the search window's first open
+    /// does (Handle_OP_BazaarSearch BazaarSearchFirstOpen)
     #[tokio::test(flavor = "current_thread")]
-    async fn zone_in_sends_the_bulk_bazaar_traders() {
+    async fn zone_in_does_not_send_the_bulk_bazaar_traders() {
         let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
@@ -3272,7 +3270,7 @@ mod exp_bar_tests {
             .iter()
             .filter(|(op, _)| *op == eq_rof2::ops::OP_TraderBulkSend)
             .count();
-        assert_eq!(sent, 1);
+        assert_eq!(sent, 0);
     }
 
     /// CompleteConnect: a client that zones in is sent the particle effects of the mobs that have some

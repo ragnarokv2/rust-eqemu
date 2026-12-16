@@ -2036,6 +2036,16 @@ impl Server {
         appearance: &mut Vec<(u16, u8)>,
     ) {
         let Some(p) = n.pet.as_ref() else { return };
+        // A teleport queued by the owner's command (`^botsummon`) runs on this pass's movement step. In the C++ the AI
+        // rarely thinks between the push and that step, so its `StopNavigation` does not meet the queued teleport; here
+        // the pet thinks on every pass and would wipe it (movement.rs `teleport`).
+        if n.mv
+            .commands
+            .iter()
+            .any(|c| matches!(c, movement::Cmd::Teleport { .. }))
+        {
+            return;
+        }
         if p.stop || n.is_rooted() || !n.ai_movement_timer.check() {
             return;
         }

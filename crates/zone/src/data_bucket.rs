@@ -1193,6 +1193,10 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             if id == 0 && name.is_empty() {
                 return None;
             }
+            // QuestManager::getguildnamebyid(int guild_id): `if (guild_id > 0)`; the Lua number -1 arrives as 4294967295
+            if what == "guild_name" && id as i32 <= 0 {
+                return None;
+            }
             let rows = db
                 .raw(&format!(
                     "SELECT `{col}` FROM {} WHERE {filter}",
@@ -2302,6 +2306,7 @@ mod db_tests {
                     get("guild_name", 99, "").await.as_deref(),
                     Some("Invalid Guild")
                 );
+                assert_eq!(get("guild_name", u32::MAX, "").await, None);
                 assert_eq!(get("group_id", 7, "").await.as_deref(), Some("11"));
                 assert_eq!(get("raid_id", 7, "").await.as_deref(), Some("21"));
                 assert_eq!(get("npc_name", 5, "").await.as_deref(), Some("a_gnoll02"));

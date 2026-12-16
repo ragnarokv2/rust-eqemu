@@ -1211,9 +1211,6 @@ impl Server {
         to: [f32; 4],
         mode: crate::client::ZoneMode,
     ) {
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
         // zone 0 is "here": the current zone and its instance, as the C++ callers pass
         // zone->GetZoneID(), zone->GetInstanceID() (instance 0 would send an instanced client out)
         let (zone_id, instance_id) = if zone_id == 0 {
@@ -1222,6 +1219,24 @@ impl Server {
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id))
         } else {
             (zone_id, instance_id)
+        };
+        // ZonePC: the safe-coords modes ask for the target zone's safe point, and the request carries it (a request for
+        // the client's own zone is a move inside it)
+        let mut to = to;
+        if matches!(
+            mode,
+            crate::client::ZoneMode::ZoneToSafeCoords | crate::client::ZoneMode::EvacToSafeCoords
+        ) {
+            let version = self.zone.as_ref().map_or(0, |z| z.instance_version);
+            if let Some(row) =
+                self.store
+                    .zone_with_fallback(&self.rules, zone_id, i32::from(version))
+            {
+                to = [row.safe_x, row.safe_y, row.safe_z, row.safe_heading];
+            }
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
         };
         c.zone_mode = mode;
         c.zone_summon_location = to;

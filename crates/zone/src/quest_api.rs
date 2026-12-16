@@ -3579,6 +3579,9 @@ pub(crate) fn mob_op_is_sync(op: &eq_quest_lua::MobOp) -> bool {
         | M::RangedAttackDmg { .. }
         | M::GmCommand { .. }
         | M::ResetAaRank(_)
+        // like `Kick` and `WorldKick` (MOB_SET_ASYNC): the state change is seen by the next Client::Process, not by the
+        // packet loop that raised the event, which would make the client linkdead and not drop it
+        | M::Disconnect
         | M::SpellEffect { .. } => false,
         // they raise EVENT_SPELL_FADE (and the charm events)
         M::BuffFade(_) | M::BuffFadeBySpell(_) | M::BuffFadeByEffect { .. } | M::BuffFadeAll => {

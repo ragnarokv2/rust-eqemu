@@ -125,8 +125,8 @@ fn a_bot_script_reads_its_ids_animates_a_spell_speaks_to_its_raid_and_camps() {
                 "{id} (bot id {bot_id})"
             );
             let exp = ask("exp", "EXP ").await;
-            // (the set runs after the script: the same script still reads the old mask)
-            assert!(exp.contains("before=16383 after=16383"), "{exp}");
+            // (the set is applied inside the call, as in the C++: the same script reads the new mask)
+            assert!(exp.contains("before=16383 after=5"), "{exp}");
             let entry = ask("entry", "ENTRY ").await;
             assert!(entry.contains("heal=true other=false"), "{entry}");
             // the spell's animation goes to the clients near the bot

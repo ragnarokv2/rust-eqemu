@@ -227,8 +227,8 @@ async fn spawn_crowd(gm: &eq_bot::Bot, st: &Stack, times: usize) -> Vec<u16> {
     })
 }
 
-/// A targeted area nuke of a GM caster hits at most `Spells:TargetedAOEMaxTargets` (4) of 8 NPCs standing on
-/// the target (`EntityList::AESpell`).
+/// A targeted area nuke of a GM caster hits at most `Spells:TargetedAOEMaxTargets` (4) of what stands on the target:
+/// the caster and 3 of the 8 NPCs (`EntityList::AESpell`).
 #[test]
 fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
     run_with(crowd_and_charm_tweaks(), |st| async move {
@@ -266,10 +266,12 @@ fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
         // a target that resists is still a target of the spell: count both (TARGET_RESISTED, string 425)
         let resisted =
             gm.with_model(|m| m.messages[seen..].iter().filter(|&&id| id == 425).count());
+        // (the caster stands in the area and takes one of the four: `IsAttackAllowed` is true for oneself, aggro.cpp:737;
+        // it sees no resist message of its own)
         assert_eq!(
             hurt + resisted,
-            4,
-            "the cap of the targeted area spell is 4: hurt {hurt} resisted {resisted} of 8"
+            3,
+            "the cap of the targeted area spell is 4, one of them the caster: hurt {hurt} resisted {resisted} of 8"
         );
     });
 }

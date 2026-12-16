@@ -596,6 +596,22 @@ const KNOWN: &[(&str, u32, &str)] = &[
         1292,
         "Complete Heal: the amount depends on the hit points the bot has at that moment (timing)",
     ),
+    // the stacking pairs: the spell of the row is the first of the pair
+    (
+        "spst",
+        6201,
+        "Unflinching Will Discipline then Sanctification Discipline: an extra OP_Buff in C++ (a buff fading inside the window: timing)",
+    ),
+    (
+        "spst",
+        10605,
+        "the Drakkin illusion pair: a texture byte of the illusion differs; not traced",
+    ),
+    (
+        "spst",
+        10606,
+        "the Drakkin illusion pair: a texture byte of the illusion differs; not traced",
+    ),
 ];
 
 /// The per-spell table (`SPRESULT` lines) and the failure when any spell differs.

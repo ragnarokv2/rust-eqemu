@@ -889,9 +889,10 @@ impl Server {
             {
                 continue;
             }
-            self.npc_begin_cast(id, i, t, mana_cost);
-            // the gates the C++ passes as oDontDoAgainBefore: the cast time plus a little
-            let until = now.wrapping_add(f.cast_time + f.recovery_time + 1000);
+            let cast_ms = self.npc_begin_cast(id, i, t, mana_cost);
+            // the gates the C++ passes as oDontDoAgainBefore (`Mob::DoCastSpell`: the time the cast ends and 100 ms): the next
+            // buff on the target may come as soon as the autocast timer, which starts when the cast ends, allows it
+            let until = now.wrapping_add(cast_ms + 100);
             let gates = self.ai_gates.entry(t).or_default();
             match s.kind {
                 HEAL => gates.heal = until,
@@ -1014,16 +1015,16 @@ impl Server {
     }
 
     /// NPC::AIDoSpellCast: the cast starts (OP_BeginCast) and finishes after the cast time.
-    fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16, mana_cost: i64) {
+    fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16, mana_cost: i64) -> u32 {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
+            return 0;
         };
         let Some(ai) = n.spell_ai.as_mut() else {
-            return;
+            return 0;
         };
         let s = ai.spells[index].clone();
         let Some(entry) = self.spells.get(s.spell_id).cloned() else {
-            return;
+            return 0;
         };
         // AIDoSpellCast: a spell with manacost -2 is cast with time 0 (instant, no mana); every other with -1
         // (the spell's own cast time). Before, the -2 spells took their cast time too.
@@ -1062,6 +1063,7 @@ impl Server {
             eq_rof2::ops::OP_BeginCast,
             eq_rof2::pod::bytes(&begin),
         );
+        cast_ms
     }
 
     /// `Mob::CastSpell(spell_id, target_id, slot, cast_time)` from a script (the Lua default slot is
@@ -1145,6 +1147,13 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
+            // `Mob::AI_Init`: `m_dont_buff_me_before = now + 400`. The autocast timer fires as soon as the list is built, inside
+            // those 400 ms, so a new NPC's first idle check finds nothing to cast and waits the idle recast (6 to 60 s).
+            let first_look = timer::current_time().wrapping_add(400);
+            self.ai_gates.entry(id).or_insert(AiGates {
+                buff: first_look,
+                ..AiGates::default()
+            });
             if self
                 .entity
                 .npcs
@@ -1714,6 +1723,51 @@ mod tests {
             "still on cooldown"
         );
         assert_eq!(s.entity.clients[&client].combat_hp(), hp);
+    }
+
+    /// `Mob::DoCastSpell`'s `oSpellWillFinish` is `now + cast time + 100`: the gate an NPC puts on its target after a cast
+    /// ends where the autocast timer (recovery time) lets the next spell come. Before, it was the cast time plus the recovery
+    /// time plus a second: the next buff found the gate shut, the check cast nothing and the NPC waited 6 to 60 s.
+    #[tokio::test]
+    async fn the_dont_do_again_gate_ends_with_the_cast_and_100_ms() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, DOT, 0, -1);
+        s.buffs_mut(client).unwrap().slots.resize_with(25, || None);
+        let now = crate::timer::current_time();
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting(), "the cast began");
+        let cast_time = s.spells.get(900).unwrap().formula.cast_time;
+        assert_eq!(s.ai_gates[&client].dot, now + cast_time + 100);
+    }
+
+    /// `Mob::AI_Init`: a new mob may not be buffed for 400 ms. An idle NPC whose list was just built looks at once, finds no buff
+    /// to cast and waits its idle recast (6 to 60 s), as the C++ NPCs do. Before, it cast at once.
+    #[tokio::test]
+    async fn a_new_npcs_first_idle_look_finds_no_buff_to_cast() {
+        let (mut s, _client, nid) = fixture();
+        give_spell(&mut s, nid, BUFF, 1, -1);
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.combat.hate.clear();
+        n.combat.target = None;
+        let ai = n.spell_ai.as_mut().unwrap();
+        ai.vars.idle_no_sp_recast_min = 6000;
+        ai.vars.idle_no_sp_recast_max = 60000;
+        ai.vars.idle_beneficial_chance = 100;
+        s.process_npc_spells().await;
+        assert!(
+            !s.entity.npcs[&nid].casting.is_casting(),
+            "inside the 400 ms"
+        );
+        let wait = s.entity.npcs[&nid]
+            .spell_ai
+            .as_ref()
+            .unwrap()
+            .autocast
+            .remaining();
+        assert!(
+            (6000..=60000).contains(&wait),
+            "waits the idle recast: {wait}"
+        );
     }
 
     /// NPC::AIDoSpellCast: an AI spell with manacost -2 is cast with time 0, instant and without mana. Before, it

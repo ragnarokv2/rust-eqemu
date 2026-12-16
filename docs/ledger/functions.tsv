@@ -7447,7 +7447,7 @@ zone/mob_ai.cpp IsSpellEffectInList	present	crates/zone/src/npc_spells.rs	-
 zone/mob_ai.cpp IsSpellInList	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_Engaged	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_NoLongerEngaged	present	crates/zone/src/ai.rs	-	
-zone/mob_ai.cpp Mob::AI_Init	excluded	constructor reset of the AI timers; a Rust NPC is built with its timers set	-	evidence.tsv
+zone/mob_ai.cpp Mob::AI_Init	present	crates/zone/src/npc_spells.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob_ai.cpp Mob::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp Mob::AI_ShutDown	excluded	disables the timers before teardown; the zone drops its entities	-	evidence.tsv
 zone/mob_ai.cpp Mob::AI_Start	present	crates/zone/src/npc.rs	-	

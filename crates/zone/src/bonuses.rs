@@ -958,6 +958,7 @@ mod tests {
         d.HeroicMR = 5;
         let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
         c.items.inv.put_item(1, inst);
+        c.calc_bonuses(&crate::combat_data::CombatData::default(), &rules);
         let m = crate::combat::client_mob(&c, &crate::combat_data::CombatData::default(), &rules);
         // human paladin level 65: racial MR 25, FR 25, CR 25, PR 15, DR 15 + 8 + 16, Corrup 15
         assert_eq!(

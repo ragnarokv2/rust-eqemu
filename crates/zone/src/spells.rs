@@ -4088,6 +4088,8 @@ mod knight_tests {
             d.BardValue = 18;
         });
         give(&mut s, client, 14, &pipes, 0);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.calc_bonuses(&s.combat_data, &s.rules);
         let c = reagent_cast(&s, client, &song, -1);
         assert!(s.finish_client_spell_inner(client, &c, true).await);
         assert!(

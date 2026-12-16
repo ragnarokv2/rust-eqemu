@@ -770,7 +770,8 @@ impl Server {
         if client_update {
             self.send_item_packet(id, slot, &inst, packet_type::TRADE);
         }
-        // CalcBonuses: stats are not ported
+        // CalcBonuses (inventory.cpp:1070)
+        self.recalculate_bonuses(id);
         self.inv_save(id, Save::Inst(&inst, slot)).await
     }
 

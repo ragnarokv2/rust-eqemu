@@ -624,7 +624,9 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         // of three tests then need caps) when that matters
         m.has_skill[i] = v != 0;
     }
-    let ib = crate::bonuses::ItemBonuses::calc(c, rules);
+    // `itembonuses` is what the last `Client::CalcBonuses` left (bonuses.cpp:63-64): an item that leaves the inventory
+    // without one (RemoveDuplicateLore at zone-in, inventory.cpp:2795) still counts until the next
+    let ib = &c.vitals.item;
     // Client::GetSkill: the item skill modifiers
     for &s in ib.skillmod.keys() {
         if s <= HIGHEST_SKILL {
@@ -3389,7 +3391,8 @@ mod tests {
     /// attack gave the offense 25, not 50 (found by `diff_stats`: C++ 66, Rust 41).
     #[test]
     fn a_clients_atk_counts_the_item_attack_twice() {
-        let (c, rules) = warrior_with(0, 50);
+        let (mut c, rules) = warrior_with(0, 50);
+        c.calc_bonuses(&CombatData::default(), &rules);
         let m = client_mob(&c, &CombatData::default(), &rules);
         assert_eq!(m.itembonuses.atk, 50);
         assert_eq!(m.atk, 100);

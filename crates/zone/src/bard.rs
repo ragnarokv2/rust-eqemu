@@ -654,6 +654,7 @@ mod tests {
         let inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
         let c = s.entity.clients.get_mut(&id).unwrap();
         c.items.inv.put_item(14, inst);
+        c.calc_bonuses(&s.combat_data, &s.rules);
         let mut skills = c.pp.skills;
         skills[70] = 100;
         c.pp.skills = skills;

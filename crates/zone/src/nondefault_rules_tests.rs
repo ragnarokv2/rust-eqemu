@@ -1107,6 +1107,7 @@ fn the_server_side_attack_line_is_get_atk() {
             &mut serials,
         );
         cl.items.inv.put_item(1, inst);
+        cl.calc_bonuses(&s.combat_data, &s.rules);
         cl.outbox.clear();
     }
     s.show_client_stats(c, c);

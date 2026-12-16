@@ -123,8 +123,8 @@ fn hp_update_takes_off_the_hp_of_what_is_worn_now() {
     c.calc_bonuses(d, r);
     let bare = c.max_hp;
     c.items.inv.put_item(17, item(|i| i.HP = 100));
-    // the tic: CalcMaxHP sees the new item
-    c.calc_max_values(d, r);
+    // the equip: CalcBonuses sees the new item
+    c.calc_bonuses(d, r);
     assert_eq!(c.max_hp, bare + 100);
     c.set_hp(c.max_hp - 30);
     c.send_hp_update(true);
@@ -842,4 +842,24 @@ fn aa_regen_adds_to_the_regen_of_the_client() {
     let mut b = eq_formulas::mob::StatBonuses::default();
     crate::aa_bonuses::apply_aa_bonus(&mut b, 15, 5, 0);
     assert_eq!(b.more.mana_regen, 5);
+}
+
+/// `Client::CalcMaxEndurance` and `CalcMaxHP` read the `itembonuses` of the last `CalcBonuses` (bonuses.cpp:63-98), not
+/// the inventory: an item that leaves without one (`RemoveDuplicateLore` at zone-in, inventory.cpp:2795, runs after the
+/// zone-in's `CalcBonuses`, client_packet.cpp:1656) still counts at the tic. Found by `sregen`: a dwarf warrior wearing two
+/// copies of two lore items had 6891 endurance in C++, 6321 in Rust.
+#[test]
+fn an_item_gone_without_calc_bonuses_counts_until_the_next() {
+    let (mut c, s) = client(10, 1);
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.items
+        .inv
+        .put_item(15, item(|i| (i.Endur, i.HP) = (100, 50)));
+    c.calc_bonuses(d, r);
+    let (end, hp) = (c.max_end, c.max_hp);
+    c.items.inv.pop_item(15);
+    c.calc_max_values(d, r);
+    assert_eq!((c.max_end, c.max_hp), (end, hp));
+    c.calc_bonuses(d, r);
+    assert_eq!((c.max_end, c.max_hp), (end - 100, hp - 50));
 }

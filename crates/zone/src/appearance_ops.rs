@@ -457,6 +457,34 @@ mod tests {
         assert_eq!(sent(&mut s), [want]);
     }
 
+    /// `EntityList::SendZoneAppearance`: a client zoning in hears the size of each NPC whose size is not its
+    /// `npc_types.size` (a size of 0 there becomes the race's height).
+    #[test]
+    fn a_zoning_client_hears_the_size_of_npcs_not_at_their_base_size() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let sent = |s: &mut Server| -> Vec<Vec<u8>> {
+            let c = s.cl(client).unwrap();
+            let v = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_SpawnAppearance)
+                .map(|(_, b)| b.clone())
+                .collect();
+            c.outbox.clear();
+            v
+        };
+        s.entity.npcs.get_mut(&npc).unwrap().size = 7.5;
+        s.send_zone_appearance(client);
+        let got = sent(&mut s);
+        assert_eq!(got.len(), 1);
+        let sa: crate::structs::emu::SpawnAppearance_Struct = crate::pod::read(&got[0]).unwrap();
+        assert_eq!((sa.spawn_id, sa.r#type, sa.parameter), (npc, 29, 7));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.size = n.npc_type.size;
+        s.send_zone_appearance(client);
+        assert!(sent(&mut s).is_empty());
+    }
+
     /// Mob::SendWearChange (mob_appearance.cpp:386-428): a look is sent again only when its key changed. Before, every
     /// call went to everybody.
     #[test]

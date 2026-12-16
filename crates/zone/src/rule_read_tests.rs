@@ -877,6 +877,8 @@ fn a_worn_skill_modifier_raises_the_skill() {
         let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
         inv.pop_item(13);
         inv.put_item(13, inst);
+        let c = s.entity.clients.get_mut(&me).unwrap();
+        c.calc_bonuses(&s.combat_data, &s.rules);
     };
     let skill = |s: &Server, id: usize| s.fighter(me).unwrap().get_skill(id);
     assert_eq!((skill(&s, 8), skill(&s, 60)), (200, 100));

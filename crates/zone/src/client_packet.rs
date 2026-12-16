@@ -1352,6 +1352,34 @@ impl Server {
         }
     }
 
+    /// `EntityList::SendZoneAppearance` (entity.cpp:4766-4768): the size of every other NPC or client whose size is
+    /// not its base size (an NPC's `npc_types.size`, a client's 0), as OP_SpawnAppearance (RoF2: OP_ChangeSize).
+    pub(crate) fn send_zone_appearance(&mut self, id: u16) {
+        let sized: Vec<(u16, f32)> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.size != n.npc_type.size)
+            .map(|(&i, n)| (i, n.size))
+            .chain(
+                self.entity
+                    .clients
+                    .iter()
+                    .filter(|(_, c)| c.size != 0.0)
+                    .map(|(&i, c)| (i, c.size)),
+            )
+            .filter(|&(i, _)| i != id)
+            .collect();
+        let Some(c) = self.cl(id) else { return };
+        for (mob, size) in sized {
+            let mut sa: SpawnAppearance_Struct = pod::zeroed();
+            sa.spawn_id = mob;
+            sa.r#type = 29; // AppearanceType::Size
+            sa.parameter = size as u32;
+            c.queue_connected(OP_SpawnAppearance, pod::to_vec(&sa));
+        }
+    }
+
     /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
     /// up to 100 per OP_ZoneSpawns; far ones (and illusion-race clients) as OP_NewSpawn later.
     pub(crate) fn send_zone_spawns_bulk(&mut self, id: u16) {
@@ -1740,7 +1768,8 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.send_guild_zone_in_packets(id).await;
         self.phase("cc: guild", t);
-        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState).
+        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState); the sizes
+        self.send_zone_appearance(id);
         // EntityList::SendNimbusEffects: the particle effects (up to 3) of every other mob that has some
         let nimbus: Vec<(u16, [u32; 3])> = self
             .entity

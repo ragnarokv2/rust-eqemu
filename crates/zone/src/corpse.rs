@@ -1026,7 +1026,8 @@ impl Server {
         if !(slot == invslot::slotCursor && !cursor_empty) {
             self.send_item_packet(id, slot, &inst, packet_type::TRADE);
         }
-        // CalcBonuses: stats are not ported
+        // CalcBonuses (inventory.cpp:1152)
+        self.recalculate_bonuses(id);
     }
 
     /// Client::MoveItemCharges: the stack at `to_slot` takes what fits of `from`.

@@ -3028,7 +3028,7 @@ zone/entity.cpp EntityList::SendNimbusEffects	present	crates/zone/src/client_pac
 zone/entity.cpp EntityList::SendPetitionToAdmins	present	crates/zone/src/petitions.rs	-	2 definitions
 zone/entity.cpp EntityList::SendTraders	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::SendUntargetable	present	crates/zone/src/appearance_ops.rs	-	
-zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/client_packet.rs	-	
+zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneCorpsesBulk	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneObjects	present	crates/zone/src/doors.rs	-	

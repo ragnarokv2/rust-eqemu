@@ -2794,6 +2794,8 @@ async fn find_bot_looks_up_by_id_and_by_name() {
         }
         db.raw(&format!("INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`) VALUES (5, 1, 'Alpha'), (6, 1, 'Alphabet'), (7, 1, 'Alpha-deleted-7'), (1234, 1, 'Beta')")).await;
         let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        // command_find lists `bot` only if (RuleB(Bots, Enabled))
+        s.rules.set("Bots:Enabled", "true");
         let id = client(&mut s, "Gm", 1, 255);
         let mut run = async |cmd: &str| {
             s.command_dispatch(id, cmd.as_bytes(), false).await;

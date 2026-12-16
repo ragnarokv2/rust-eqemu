@@ -171,12 +171,14 @@ async fn the_spawn_and_grid_editors_write_the_right_rows() {
             one(&db, &format!("SELECT COUNT(*) FROM {se} WHERE npcID = {new_id}")).await,
             [Some("1".into())]
         );
-        // update: the type takes the live NPC's level
+        // update: the type takes the live NPC's level (create gave the NPC the new type: SetNPCTypeID(e.id))
         s.entity.npcs.get_mut(&s.entity.clients[&id].combat.target.unwrap()).unwrap().level = 33;
         run(&mut s, "#npcspawn update").await;
-        assert_eq!(one(&db, &format!("SELECT level FROM {nt} WHERE id = {TYPE_ID}")).await, [Some("33".into())]);
-        // (create gave the NPC its new group: put the old one back)
-        s.entity.npcs.get_mut(&s.entity.clients[&id].combat.target.unwrap()).unwrap().spawn_group_id = 77;
+        assert_eq!(one(&db, &format!("SELECT level FROM {nt} WHERE id = {new_id}")).await, [Some("33".into())]);
+        // (create gave the NPC its new group and type: put the old ones back)
+        let live = s.entity.npcs.get_mut(&s.entity.clients[&id].combat.target.unwrap()).unwrap();
+        live.spawn_group_id = 77;
+        std::sync::Arc::make_mut(&mut live.npc_type).npc_id = TYPE_ID;
         // remove: only the spawn2 row; remove 1 also the group and its entries
         run(&mut s, "#npcspawn remove").await;
         assert_eq!(one(&db, &format!("SELECT COUNT(*) FROM {s2} WHERE id = 500")).await, [Some("0".into())]);

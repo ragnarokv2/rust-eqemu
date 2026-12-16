@@ -57,7 +57,7 @@ async fn seed_spells(db: &Db, id: u32) {
         "INSERT INTO {spells} (id,name,player_1,teleport_zone,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,classes6,skill,resisttype,effectid1,effect_base_value1,formula1,max1{slots}) VALUES ({BUFF_SPELL},'Test Aura Buff','PLAYER_1','',0,0,0,0,1,2,5,3,100,1,24,0,1,10,100,0{blank})"
     )).await.unwrap();
     conn.query_drop(format!(
-        "INSERT INTO {auras} (type,npc_type,name,spell_id,distance,aura_type,spawn_type,movement,duration,icon,cast_time) VALUES ({AURA_SPELL},2,'Test Aura',{BUFF_SPELL},60,1,0,0,600,-1,0)"
+        "INSERT INTO {auras} (type,npc_type,name,spell_id,distance,aura_type,spawn_type,movement,duration,icon,cast_time) VALUES ({AURA_SPELL},2,'Test_Aura',{BUFF_SPELL},60,1,0,0,600,-1,0)"
     )).await.unwrap();
     conn.query_drop(format!(
         "INSERT INTO {gems} (id, slot_id, spell_id) VALUES ({id}, 1, {AURA_SPELL})"
@@ -79,7 +79,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     let (_, create) = client.wait_for(ops::OP_UpdateAura).await;
     assert_eq!(create.len(), 80);
     assert_eq!(u32::from_le_bytes(create[0..4].try_into().unwrap()), 0);
-    assert!(create[8..].starts_with(b"Test Aura"));
+    assert!(create[8..].starts_with(b"Test Aura\0"));
     let aura = u32::from_le_bytes(create[72..76].try_into().unwrap());
     // the aura NPC spawns for its caster at the next process
     let spawned = loop {

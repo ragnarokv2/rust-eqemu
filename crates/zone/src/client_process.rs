@@ -637,6 +637,14 @@ impl Server {
         self.pe_empty(id, crate::player_events::kind::WENT_OFFLINE);
         // EVENT_DISCONNECT
         self.quest_event_player(crate::quest::Event::Disconnect, id, "");
+        // what the script asked for (an item summoned, a flush of offers) happens as the C++ does it inside the event; left for
+        // the next tick it found the client gone. The camp saved the character before this event (`instalog`), so what the
+        // script changed is saved again (the C++ writes an item to the database as it is given)
+        let script_asked = !self.quest_pending.is_empty();
+        self.quest_flush().await;
+        if script_asked {
+            Box::pin(self.client_save(id, 0)).await;
+        }
         self.record_stats(id).await;
         // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
         // here held the loop 12 s in 3 minutes)
@@ -1681,6 +1689,18 @@ mod zone_line_tests {
             assert!(!s.cl(b).unwrap().outbox.is_empty());
             let _ = c;
         }
+    }
+
+    /// EVENT_DISCONNECT: what the script asked for is done before the client is saved and removed (the C++ runs the script's
+    /// calls inside the event). Before, the requests waited for the next tick, when the client was gone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_disconnect_script_gets_its_requests_done_before_the_save() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Leaver");
+        s.quest_pending
+            .push(crate::quest::Action::AddExp(u32::from(a), 100));
+        s.on_disconnect(a, false).await;
+        assert!(s.quest_pending.is_empty());
     }
 
     /// `Client::Process`: the fishing timer is checked inside the tic and never while dead. Before, a dead client's

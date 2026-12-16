@@ -380,7 +380,10 @@ impl Server {
                 "{} {} {} {target_zone_id} {target_instance_id} {target_instance_version}",
                 z.zone_id, z.instance_id, z.instance_version
             );
-            if self.quest_event_player(crate::quest::Event::Zone, id, &data) != 0 {
+            let cancelled = self.quest_event_player(crate::quest::Event::Zone, id, &data) != 0;
+            // what the script asked for is done before the zone change (offers handed back, items summoned)
+            Box::pin(self.quest_flush()).await;
+            if cancelled {
                 self.send_zone_cancel(id, &zc);
                 return;
             }

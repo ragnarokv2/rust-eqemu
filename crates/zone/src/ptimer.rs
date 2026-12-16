@@ -122,6 +122,11 @@ impl PTimers {
         }
     }
 
+    /// whether a timer of this type is in the list (`PTimerList::_list.count(type)`)
+    pub fn has(&self, ty: u32) -> bool {
+        self.list.contains_key(&ty)
+    }
+
     /// PTimerList::Clear(type)
     pub fn clear(&mut self, ty: u32) {
         if self.list.remove(&ty).is_some() {

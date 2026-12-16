@@ -1816,7 +1816,21 @@ impl Server {
             && entry.formula.recast_time > 1000
         {
             c.casting.recast.retain(|_, timer| !timer.check());
-            if c.casting.recast.contains_key(&entry.id) {
+            // the check is the persistent timer's (`GetPTimers().Expired`, whole seconds from a start in whole seconds, the
+            // recast time cut to whole seconds): a recast of 4.5 s is over 4 s after the finish of the cast before; the zone's
+            // millisecond timer answers for what has no persistent one
+            let now = crate::unix_now() as u32;
+            let ty = crate::ptimer::SPELL_START + u32::from(entry.id);
+            let running = if c.ptimers.has(ty) {
+                let over = c.ptimers.expired(ty, false, now);
+                if over {
+                    c.casting.recast.remove(&entry.id);
+                }
+                !over
+            } else {
+                c.casting.recast.contains_key(&entry.id)
+            };
+            if running {
                 c.message_string(13, 236);
                 self.send_spell_mana(id, entry.id, cast.slot as i32, false);
                 return false;
@@ -3582,6 +3596,39 @@ mod knight_tests {
                 .expect("a mana change");
             assert_eq!(mc[16..20], wire.to_le_bytes(), "slot {slot}");
         }
+    }
+
+    /// `Mob::CastedSpellFinished` (spells.cpp:1419): a gem spell's reuse is the persistent timer's, in whole seconds, and `SpellFinished`
+    /// cuts the recast time to whole seconds (spells.cpp:2813: 4500 ms is 4 s). A recast of 4.5 s asked for 4.4 s after the request of
+    /// the cast before (3 s of casting and 1.4 s later) lands, where the millisecond timer of the zone said 3.1 s are left.
+    /// Before, the millisecond timer answered and every other request of such a spell was refused.
+    #[tokio::test]
+    async fn a_recast_of_four_and_a_half_seconds_is_over_after_four() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(700, -100, 5, true);
+        sp.formula.recast_time = 4500;
+        s.spells.insert_for_test(sp);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[2] = 700;
+        s.handle_cast_spell(client, &gem_cast(2, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let ty = crate::ptimer::SPELL_START + 700;
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(ty, now), 4, "4500 ms are 4 s");
+        // 4 s on the persistent timer's clock: the zone's timer of 4.5 s has 0.4 s to run
+        c.ptimers.start(ty, 4, now - 4);
+        c.casting.recovery = None;
+        s.handle_cast_spell(client, &gem_cast(2, 700, npc)).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            10_000 - 200,
+            "the second cast lands"
+        );
+        // a timer that still runs refuses
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.casting.recovery = None;
+        s.handle_cast_spell(client, &gem_cast(2, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200, "refused");
     }
 
     /// `Mob::CastSpell` refuses a cast while one is going on or the last one is still recovering with

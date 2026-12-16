@@ -167,6 +167,34 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         .collect()
 }
 
+/// The caster's own regen report: `Client::CheckManaEndUpdate` after the 2 s mana tic sends OP_ManaChange with keepcasting
+/// 1 (carrying the spell being cast, if any). The 6 s tic that heals and ticks buffs falls in the same few seconds.
+fn is_regen_report(e: &diff::Entry) -> bool {
+    e.link == "zone" && !e.sent && e.op == "OP_ManaChange" && e.body.len() >= 13 && e.body[12] == 1
+}
+
+/// Wait for the next regen report of the caster (up to `limit`): the activation that follows starts just after a tic, so
+/// its window of about 3 s holds none of its own, on either stack. False when none came (a class with no mana).
+async fn wait_for_regen_tic(cap: &Capture, limit: Duration) -> bool {
+    let from = cap.lock().unwrap().len();
+    let end = tokio::time::Instant::now() + limit;
+    while tokio::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let seen = diff::trace(&cap.lock().unwrap()[from..])
+            .iter()
+            .any(is_regen_report);
+        if seen {
+            return true;
+        }
+    }
+    false
+}
+
+/// A window longer than this cannot stay clear of a tic (the mana tic is 2 s, the other 6 s): its keepcasting 1 reports
+/// are regen and are left out by content (coverage lost: a cost report that is keepcasting 1 as well; the cast's own
+/// report is keepcasting 0).
+const TIC_FREE_MS: u64 = 5500;
+
 /// What the second activation (inside the recast) is compared on.
 const SECOND_OPS: &[&str] = &[
     "OP_AAAction",
@@ -241,6 +269,8 @@ pub async fn step(
         home
     };
     let mut windows = vec![];
+    // does this class show regen tics at all (a warrior has no mana to regen: waiting for one would cost 7 s per AA)
+    let mut tics = true;
     for (i, r) in rows.iter().enumerate() {
         if let Err(e) = bot
             .move_to_and_wait(spot.0, spot.1, spot.2, Duration::from_secs(20))
@@ -255,12 +285,20 @@ pub async fn step(
         let t = target_of(r, me, u32::from(npc));
         bot.target_id(t as u16);
         tokio::time::sleep(Duration::from_millis(300)).await;
+        // start just after a regen tic: the tics of the two stacks fall at their own phases, and a tic inside the window
+        // is a mana report with the casting spell id, a buff tic (offset 19 of OP_BuffCreate), an HP update
+        if tics {
+            tics = wait_for_regen_tic(cap, Duration::from_secs(7)).await;
+        }
         let start = cap.lock().unwrap().len();
         bot.aa_activate(r.rank_id, t);
         let wait = 3000 + u64::from(r.cast_time);
         tokio::time::sleep(Duration::from_millis(wait)).await;
         let mid = cap.lock().unwrap().len();
-        let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc);
+        let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc)
+            .into_iter()
+            .filter(|e| !(wait > TIC_FREE_MS && is_regen_report(e)))
+            .collect::<Vec<_>>();
         let second = if r.recast >= 10 {
             bot.aa_activate(r.rank_id, t);
             tokio::time::sleep(Duration::from_millis(1200)).await;
@@ -380,7 +418,12 @@ pub(super) fn sketch(t: &[diff::Entry]) -> String {
 }
 
 /// AAs whose difference is understood: (class, ability id, why). Anything else fails the test.
-const KNOWN: &[(u32, u32, &str)] = &[];
+const KNOWN: &[(u32, u32, &str)] = &[
+    // an OP_SkillUpdate is the roll of a skill-up (`CheckIncreaseSkill` of the cast's skill), seen on one stack in one run
+    // and on the other in the next (beastlord, Greater Countenance and Armor of Experience)
+    (15, 586, "skill-up roll"),
+    (15, 2000, "skill-up roll"),
+];
 
 /// The per-AA table (`AARESULT` lines, one per AA) and the failure when any AA differs.
 pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) {

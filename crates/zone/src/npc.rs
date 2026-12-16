@@ -213,6 +213,8 @@ pub struct Npc {
     pub is_horse: bool,
     /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
     pub regen_tic: crate::timer::Timer,
+    /// `Mob::last_hp_percent`: the integer percentage the last `SendHPUpdate` sent (0 before the first)
+    pub last_hp_percent: i32,
     /// `NPC::taunt_timer` (`TauntReuseTime`): how often a taunting pet taunts
     pub pet_taunt: crate::timer::Timer,
     /// `itembonuses` of what the NPC wears (`NPC::CalcBonuses`), refreshed when `item_key` changes
@@ -407,6 +409,16 @@ pub(crate) fn item_slot_material(item: &crate::item_data::ItemData, slot: u8) ->
     item.Material as u32
 }
 
+/// `Mob::GetIntHPRatio`: the whole percentage of hit points, from the float ratio the C++ uses (a hit that takes a millionth of a
+/// 1000000000 hit point mob still makes it 99)
+pub(crate) fn int_hp_ratio(current: i64, max: i64) -> i32 {
+    if max == 0 {
+        0
+    } else {
+        (current as f32 / max as f32 * 100.0) as i32
+    }
+}
+
 impl Npc {
     /// What the item bonuses and the light are made from: the NPC's `equipment[]`, but a bot's is the bots's inventory
     /// (`m_inv`), as `Bot::CalcItemBonuses` and `Bot::UpdateEquipmentLight` read it (`equipment[]` of a bot holds
@@ -579,6 +591,7 @@ impl Npc {
             swarm: None,
             is_horse: false,
             regen_tic: crate::timer::Timer::new(6000),
+            last_hp_percent: 0,
             pet_taunt: crate::timer::Timer::new(5000),
             item_bonuses: None,
             item_key: 0,

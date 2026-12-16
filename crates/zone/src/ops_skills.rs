@@ -168,6 +168,8 @@ impl Server {
         } else {
             Box::pin(self.throwing_volley(id, t)).await;
         }
+        // `ranged_timer.Start()` after the shot or the complaint (no ammo, no bow): the next look comes a shot delay later
+        self.start_ranged_timer(id, item.delay);
     }
 
     /// `Client::CheckWaterAutoFireLoS`: both in the water or both out of it.

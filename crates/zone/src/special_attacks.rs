@@ -5048,6 +5048,34 @@ mod tests {
         c
     }
 
+    /// `Client::Process`: `ranged_timer.Start()` after every look at the auto fire, the shot or not. A bow without arrows said
+    /// "you have no ammo" once per shot delay (C++: 24 times in 30 s); before, it said it on every tick (938 times).
+    #[tokio::test]
+    async fn auto_fire_without_ammo_complains_once_per_shot_delay() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::RANGER, 50, NEAR);
+        give_skill(&mut s, c, sk::ARCHERY, 100, 200);
+        give_item(&mut s, c, invslot::slotRange, 1, |d| {
+            d.ItemType = ITEM_BOW;
+            d.Range = 100;
+            d.Delay = 30;
+            d.Damage = 20;
+        });
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.entity.clients.get_mut(&c).unwrap().combat.auto_fire = true;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        for _ in 0..5 {
+            s.auto_fire_tick(c).await;
+        }
+        let said = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(_, d)| d.windows(8).any(|w| w == b"no ammo!"))
+            .count();
+        assert_eq!(said, 1, "one complaint, then the ranged timer runs");
+    }
+
     #[tokio::test]
     async fn archery_shoots_in_range_consumes_an_arrow_and_obeys_the_ranged_timer() {
         let mut s = server_with_zone(&[]);

@@ -901,7 +901,7 @@ impl Server {
             if !n.regen_tic.check() {
                 continue;
             }
-            // SendHPUpdate at every tic, hurt or not
+            // SendHPUpdate at every tic, hurt or not (it says nothing when the percentage is the same)
             if n.current_hp >= n.max_hp {
                 hurt.push((n.id, n.current_hp, n.max_hp));
                 continue;
@@ -927,8 +927,16 @@ impl Server {
             n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp);
             hurt.push((n.id, n.current_hp, n.max_hp));
         }
-        // SendHPUpdate: whoever targets the pet sees its health
+        // SendHPUpdate: whoever targets the pet sees its health, when the whole percentage is not the one sent last
         for (id, hp, max) in hurt {
+            let pct = crate::npc::int_hp_ratio(hp, max);
+            let Some(n) = self.entity.npcs.get_mut(&id) else {
+                continue;
+            };
+            if pct == n.last_hp_percent {
+                continue;
+            }
+            n.last_hp_percent = pct;
             let packet = crate::combat::mob_health(id, hp, max);
             for c in self.entity.clients.values_mut() {
                 if c.combat.target == Some(id) {

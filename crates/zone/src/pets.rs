@@ -3399,6 +3399,43 @@ mod tests {
         assert!(s.pet_of(owner).is_none());
     }
 
+    /// `NPC::Process` ends its 6 s tic in `SendHPUpdate`, which says nothing when the whole percentage is the one sent last: whoever
+    /// targets a full health NPC hears of its health once, not at every tic. Before, at every tic.
+    #[test]
+    fn the_tic_sends_the_npcs_health_only_when_the_percentage_changed() {
+        use crate::client::{ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, owner, other, pet) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.combat.target = Some(pet);
+        }
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 100;
+            n.combat.target = Some(other);
+        }
+        let health = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count()
+        };
+        for tic in 1..=3u32 {
+            crate::timer::set_for_test(6001 * tic);
+            s.npc_regen_tick();
+        }
+        assert_eq!(health(&s), 1, "three tics, one packet");
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 50;
+        crate::timer::set_for_test(6001 * 4);
+        s.npc_regen_tick();
+        assert_eq!(health(&s), 2, "the percentage changed");
+    }
+
     /// The owner hears of its pet's new target (OP_PetHoTT, once per change); a hurt pet heals on
     /// the 6 s tick: level / 5 out of combat, nothing extra while it fights.
     #[test]

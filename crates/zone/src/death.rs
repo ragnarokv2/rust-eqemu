@@ -537,6 +537,7 @@ impl Server {
             let packet = mob_health(target, n.current_hp, n.max_hp);
             if packet != previous {
                 npc_health = Some(packet);
+                n.last_hp_percent = crate::npc::int_hp_ratio(n.current_hp, n.max_hp);
             }
             npc_hit = true;
         } else if let Some(c) = self.entity.clients.get_mut(&target) {

@@ -672,9 +672,12 @@ pub fn judge(
                     && (label.contains("join") || !TIMED.contains(&e.op.as_str()))
                     && !sc_ignore.contains(&e.op.as_str())
             };
-            let a: Vec<diff::Entry> = a.iter().filter(keep).cloned().collect();
-            let b: Vec<diff::Entry> = b.iter().filter(keep).cloned().collect();
-            let rep = diff::compare(&a, &b, &masks, &[]);
+            let mut a: Vec<diff::Entry> = a.iter().filter(keep).cloned().collect();
+            let mut b: Vec<diff::Entry> = b.iter().filter(keep).cloned().collect();
+            // the doors of the zone-in come in the standard library's order, a door at a time as a set
+            super::split_doors(&mut a);
+            super::split_doors(&mut b);
+            let rep = diff::compare(&a, &b, &masks, super::UNORDERED);
             let mut line = vec![];
             for (k, d) in &rep.ops {
                 let bad_op = d.unexplained.len() + d.count_a.abs_diff(d.count_b);

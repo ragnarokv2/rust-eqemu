@@ -324,7 +324,7 @@ pub async fn run_script(
     }
     WINDOWS
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert((kind.to_string(), rust), windows);
     Ok(())
 }
@@ -464,7 +464,9 @@ pub fn asserts(
     if matches!(kind, "tsrate" | "tslow" | "tsup") {
         return tsrate::asserts(kind);
     }
-    let w = WINDOWS.lock().unwrap();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w
         .get(&(kind.to_string(), false))
         .cloned()

@@ -335,6 +335,31 @@ const COUNT_ONLY: &[&str] = &[
     "OP_SpecialMesg",
 ];
 
+/// The tics left of each buff of an OP_BuffCreate / OP_TargetBuffs (RoF2: entity id, tic timer, all_buffs u8, count u16, then
+/// per buff slot, spell, tics remaining, hits as u32 and the caster's name with its NUL): the 6 s tic that counts them
+/// down falls at a phase of its own on each stack, and the window cannot be aligned to it (it sends nothing of its own), so
+/// a buff shows one tic more or less. What the buff is, its slot and its hits are compared.
+fn blank_buff_tics(body: &mut [u8]) {
+    let Some(count) = body
+        .get(9..11)
+        .map(|c| usize::from(u16::from_le_bytes([c[0], c[1]])))
+    else {
+        return;
+    };
+    let mut at = 11;
+    for _ in 0..count {
+        if body.len() < at + 17 {
+            return;
+        }
+        body[at + 8..at + 12].fill(0);
+        let name = body[at + 16..].iter().position(|&b| b == 0);
+        match name {
+            Some(n) => at += 16 + n + 1,
+            None => return,
+        }
+    }
+}
+
 /// Compare two windows: the ops that differ, one line each (empty = agree).
 pub(super) fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
     let (mut ta, mut tb) = (a.to_vec(), b.to_vec());
@@ -342,6 +367,9 @@ pub(super) fn compare(a: &[diff::Entry], b: &[diff::Entry]) -> Vec<String> {
         for e in t.iter_mut() {
             if COUNT_ONLY.contains(&e.op.as_str()) {
                 e.body.clear();
+            }
+            if matches!(e.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
+                blank_buff_tics(&mut e.body);
             }
             // OP_AAAction the zone sends (SendAlternateAdvancementTimer: begin, ability, end): an expendable AA's
             // timer carries the wall clock of the run
@@ -487,4 +515,37 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
         "aamelee {class}: AAs that differ:\n{}",
         failed.join("\n")
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::blank_buff_tics;
+
+    #[test]
+    fn the_tics_of_every_buff_are_blanked_and_the_rest_stays() {
+        let entry = |slot: u32, spell: u32, tics: u32, name: &[u8]| {
+            let mut e = vec![];
+            for v in [slot, spell, tics, 7] {
+                e.extend(v.to_le_bytes());
+            }
+            e.extend(name);
+            e.push(0);
+            e
+        };
+        let mut body = vec![0u8; 9];
+        body.extend(2u16.to_le_bytes());
+        body.extend(entry(0, 6880, 133, b"Eqbotdiff"));
+        body.extend(entry(1, 6881, 9, b""));
+        body.push(0);
+        let mut want = body.clone();
+        want[19..23].fill(0);
+        let second = 11 + 16 + 10 + 8;
+        want[second..second + 4].fill(0);
+        blank_buff_tics(&mut body);
+        assert_eq!(body, want);
+        // a cut packet is left alone, not a panic
+        let mut short = vec![0u8; 12];
+        short[9] = 3;
+        blank_buff_tics(&mut short);
+    }
 }

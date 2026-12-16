@@ -81,7 +81,10 @@ pub struct Window {
 static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
 
 pub fn keep(kind: &str, rust: bool, w: Vec<Window>) {
-    WINDOWS.lock().unwrap().insert((kind.into(), rust), w);
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((kind.into(), rust), w);
 }
 
 /// The item the characters trade with: the first tradeable one of the given kind (the same on both stacks).
@@ -564,7 +567,9 @@ pub fn asserts_known(
             eprintln!("STEPFAIL {kind} {side}: {failed:?}");
         }
     }
-    let w = WINDOWS.lock().unwrap();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w
         .get(&(kind.to_string(), false))
         .cloned()

@@ -149,7 +149,9 @@ pub async fn load_rows(c: &mut mysql_async::Conn, kind: &str) {
             .collect()
     };
     eprintln!("diff_cpp {kind}: batch {batch}: {} runs", rows.len());
-    *ROWS.lock().unwrap() = rows;
+    *ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = rows;
 }
 
 /// Pairs of beneficial spells with a duration that a player casts on itself: the same effect in the first slot (the
@@ -397,7 +399,10 @@ pub async fn step(
     cfg_b: Config,
     spec: &CharSpec,
 ) -> Result<(), String> {
-    let rows = ROWS.lock().unwrap().clone();
+    let rows = ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
     let cap_b = Capture::default();
     let (b, name_b) = super::second_bot_capturing(cfg_b, spec, Some(cap_b.clone())).await?;
     let name_a = bot.with_model(|m| m.me.name.clone());
@@ -462,7 +467,10 @@ pub async fn step(
             member,
         });
     }
-    WINDOWS.lock().unwrap().insert(rust, windows);
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(rust, windows);
     clear(bot, [me as u16, npc, id_b]).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let _ = b.camp(Duration::from_millis(300)).await;
@@ -482,8 +490,13 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
         rust_err.is_none(),
         "{kind}: Rust scenario failed: {rust_err:?}"
     );
-    let rows = ROWS.lock().unwrap().clone();
-    let w = WINDOWS.lock().unwrap();
+    let rows = ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w.get(&false).cloned().unwrap_or_default();
     let rust = w.get(&true).cloned().unwrap_or_default();
     assert_eq!(cpp.len(), rows.len(), "{kind}: the C++ run stopped early");

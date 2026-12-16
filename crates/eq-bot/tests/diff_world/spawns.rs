@@ -137,7 +137,9 @@ pub fn compare(cpp: &Boots, rust: &Boots) -> Vec<String> {
             mc.mean,
             mr.mean
         );
-        if p < ALPHA || (mc.mean - mr.mean).abs() > 0.5 {
+        // (a mean off by more than half an NPC and than 1 % of the count: with the three boots of the CI run the half NPC alone is
+        // a coin toss, 175.7 against 174.7 is p-value territory)
+        if p < ALPHA || (mc.mean - mr.mean).abs() > 0.5_f64.max(0.01 * mc.mean) {
             bad.push(format!(
                 "{zone}: NPCs per boot {:.1} vs {:.1}",
                 mc.mean, mr.mean

@@ -2137,6 +2137,8 @@ async fn start_rust(
         "aa_ranks",
         "aa_rank_effects",
         "aa_rank_prereqs",
+        // Client::SendAltCurrencies at every zone-in: without the table the Rust zone sends no OP_AltCurrency
+        "alternate_currency",
     ] {
         tables.push(t.into());
     }

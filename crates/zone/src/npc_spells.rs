@@ -2740,4 +2740,52 @@ mod tests {
         let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
         assert!(ai.autocast.enabled());
     }
+
+    /// `Mob::CastSpell` (spells.cpp:153): asking for the spell that is being cast starts the cast over (`ZeroCastingVars`), where
+    /// a different spell asked for in the middle of a cast is refused.
+    /// Before, the second request of the same spell was refused too, and a cast time longer than the gap between two requests
+    /// (a cleric's heal over time asked for every 2.6 seconds) finished every other request instead of restarting each.
+    #[tokio::test]
+    async fn the_same_spell_asked_for_while_it_is_cast_starts_over() {
+        let (mut s, client, _foe) = fixture();
+        let mut spell = heal_spell(901);
+        spell.formula.cast_time = 4000;
+        s.spells.insert_for_test(spell.clone());
+        let mut other = heal_spell(902);
+        other.formula.cast_time = 4000;
+        s.spells.insert_for_test(other);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 901;
+            c.pp.mem_spells[1] = 902;
+            c.pp.mana = 500;
+            c.casting.active = Some(crate::spells::Cast::for_test(Arc::new(spell)));
+        }
+        let ask = |spell: u32, slot: u32| {
+            let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+            p.slot = slot;
+            p.spell_id = spell;
+            p.target_id = u32::from(client);
+            eq_rof2::pod::to_vec(&p)
+        };
+        s.handle_cast_spell(client, &ask(902, 1)).await;
+        assert!(
+            s.entity.clients[&client]
+                .casting
+                .active
+                .as_ref()
+                .is_some_and(|a| a.spell.id == 901 && a.target.is_none()),
+            "another spell: the cast goes on"
+        );
+        s.handle_cast_spell(client, &ask(901, 0)).await;
+        // the old cast is over (the new request ran its own checks: nothing of the first one stays in the air)
+        assert!(
+            !s.entity.clients[&client]
+                .casting
+                .active
+                .as_ref()
+                .is_some_and(|a| a.target.is_none()),
+            "the same spell: the cast in the air was dropped"
+        );
+    }
 }

@@ -1033,6 +1033,14 @@ impl Server {
         let gems = c.pp.mem_spells;
         let slot = request.slot;
         c.casting.recast.retain(|_, timer| !timer.check());
+        // Mob::CastSpell (spells.cpp:153): asking for the spell that is being cast starts it over (ZeroCastingVars)
+        if c.casting
+            .active
+            .as_ref()
+            .is_some_and(|a| a.spell.id == spell_id)
+        {
+            c.casting.active = None;
+        }
         let recovering = c
             .casting
             .recovery

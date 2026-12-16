@@ -103,7 +103,7 @@ pub struct Model {
     /// the first byte of each OP_MoneyOnCorpse (the loot response: 1 = normal, 6 = loot all)
     pub loot_responses: Vec<u8>,
     /// how many OP_MoneyOnCorpse carried coin (platinum, gold, silver, copper at 4..20): the coin of a corpse reaches
-    /// the client in it alone (`AddMoneyToPP` of Corpse::MakeLootRequestPackets sends no OP_MoneyUpdate)
+    /// the client in it alone (opening a corpse sends no OP_MoneyUpdate)
     pub corpse_coin_packets: u64,
     /// (to_mob_id, from_mob_id) of each OP_TradeRequestAck: a client opens its trade window with the mob
     /// in `from_mob_id`

@@ -95,7 +95,10 @@ pub struct Window {
 static WINDOWS: Mutex<BTreeMap<(String, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
 
 fn keep(kind: &str, rust: bool, w: Vec<Window>) {
-    WINDOWS.lock().unwrap().insert((kind.into(), rust), w);
+    WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((kind.into(), rust), w);
 }
 
 /// The rows the character is seeded with before it enters the world (the `seed_sql` of the harness).
@@ -529,6 +532,20 @@ fn compare(kind: &str, a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask
             }
         }
     }
+    // "PID (12405) South Qeynos (1) (Instance ID 101) will expire in 59 Minutes and 57 Seconds.": the number in the first
+    // parentheses is the instance's process id of that run (different on every server) and the seconds left are timing;
+    // the rest of the text, the minutes included, is compared
+    for t in [&mut a, &mut b] {
+        for e in t.iter_mut().filter(|e| e.op == "OP_SpecialMesg") {
+            let text = String::from_utf8_lossy(&e.body[e.body.len().min(24)..]).into_owned();
+            if let (Some(pid), Some(and)) = (text.find("PID ("), text.find(" Minutes and ")) {
+                let close = text[pid..].find(')').map_or(pid, |c| pid + c);
+                let blanked = format!("{}{}{}", &text[..pid + 5], &text[close..and], " Minutes");
+                e.body.truncate(e.body.len().min(24));
+                e.body.extend(blanked.into_bytes());
+            }
+        }
+    }
     super::split_doors(&mut a);
     super::split_doors(&mut b);
     let rep = diff::compare(&a, &b, masks, super::UNORDERED);
@@ -696,7 +713,9 @@ pub fn asserts(
             eprintln!("STEPFAIL {kind} {side}: {failed:?}");
         }
     }
-    let w = WINDOWS.lock().unwrap();
+    let w = WINDOWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cpp = w
         .get(&(kind.to_string(), false))
         .cloned()

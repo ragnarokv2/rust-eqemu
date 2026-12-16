@@ -279,6 +279,13 @@ fn masks() -> Vec<Mask> {
             "birthday and last login timestamps",
         ),
         m(
+            "OP_PlayerProfile",
+            17421,
+            4,
+            false,
+            "RestTimer: the seconds left of the rest timer, one more or less with the moment of the profile",
+        ),
+        m(
             "OP_ManaUpdate",
             0,
             4,

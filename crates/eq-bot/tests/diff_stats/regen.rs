@@ -365,12 +365,30 @@ async fn run_script(
             .map(
                 |l| match l.strip_prefix("character_skills: skill_id='31' value=") {
                     Some(_) => "character_skills: skill_id='31' (a skill-up roll)".to_string(),
-                    None => l,
+                    None => blank_vitals(l),
                 },
             )
             .collect(),
     });
     out
+}
+
+/// The hit points, mana and endurance saved with the character are what the regen tics so far made them (three more
+/// or less with the moment of the camp save): the vitals are compared by the observations of the scenario, not here.
+fn blank_vitals(mut l: String) -> String {
+    if !l.starts_with("character_data: ") {
+        return l;
+    }
+    for key in ["cur_hp", "mana", "endurance"] {
+        let at = format!(" {key}='");
+        if let Some(i) = l.find(&at) {
+            let from = i + at.len();
+            if let Some(n) = l[from..].find('\'') {
+                l.replace_range(from..from + n, "*");
+            }
+        }
+    }
+    l
 }
 
 pub async fn play(ctx: &Ctx) -> Vec<Obs> {
@@ -447,4 +465,19 @@ pub async fn play(ctx: &Ctx) -> Vec<Obs> {
         obs.extend(t.await.expect("a regen script"));
     }
     obs
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_saved_vitals_of_a_character_row_are_blanked() {
+        let row = "character_data: name='A' cur_hp='68' mana='0' endurance='152' intoxication='0'"
+            .to_string();
+        assert_eq!(
+            super::blank_vitals(row),
+            "character_data: name='A' cur_hp='*' mana='*' endurance='*' intoxication='0'"
+        );
+        let other = "character_skills: skill_id='1' value='5'".to_string();
+        assert_eq!(super::blank_vitals(other.clone()), other);
+    }
 }

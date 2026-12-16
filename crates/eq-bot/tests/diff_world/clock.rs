@@ -363,6 +363,13 @@ pub fn compare_conditions(cpp: &Result<Sets, String>, rust: &Result<Sets, String
             mb.len()
         ));
     }
+    // The clock of each stack was set (`pre_clock`: the EQ time at the second the rows were written) before it booted; how long
+    // that took to the bot's zone-in differs by stack, so the first change comes at its own second after zone-in. The
+    // changes are compared by the time since the first one (the clock itself is the business of diff_world_zone_time_and_weather).
+    let (t0a, t0b) = (
+        ma.first().map_or(0.0, |x| x.0),
+        mb.first().map_or(0.0, |y| y.0),
+    );
     for (x, y) in ma.iter().zip(&mb) {
         if (x.1, x.2) != (y.1, y.2) {
             bad.push(format!(
@@ -370,10 +377,11 @@ pub fn compare_conditions(cpp: &Result<Sets, String>, rust: &Result<Sets, String
                 x.0, x.1, x.2, y.0, y.1, y.2
             ));
         }
-        if (x.0 - y.0).abs() > 8.0 {
+        if ((x.0 - t0a) - (y.0 - t0b)).abs() > 8.0 {
             bad.push(format!(
-                "a change came at {:.0} s on C++ and {:.0} s on Rust",
-                x.0, y.0
+                "a change came at {:.0} s after the first on C++ and {:.0} s on Rust",
+                x.0 - t0a,
+                y.0 - t0b
             ));
         }
         // a group that arrives together (the druids) is the same NPCs

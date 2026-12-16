@@ -463,7 +463,7 @@ impl Server {
 
     /// Client::SendBulkBazaarTraders (the traders of this instance, up to the window's limit; with
     /// Bazaar:UseAlternateBazaarSearch the traders of the instance and a pseudo trader for every other shard)
-    async fn send_bulk_bazaar_traders(&mut self, id: u16) {
+    pub(crate) async fn send_bulk_bazaar_traders(&mut self, id: u16) {
         let (zone_id, instance) = self
             .zone
             .as_ref()

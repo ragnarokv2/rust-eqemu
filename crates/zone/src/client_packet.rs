@@ -1653,6 +1653,37 @@ impl Server {
         self.entering_messages(id).await;
         self.phase("cc: entering messages", t);
         self.send_discipline_timers(id);
+        // CompleteConnect: LoadClientTaskState (and the task windows it sends) comes before the EVENT_ENTER_ZONE scripts, so a task
+        // they assign (a new character's first one) is sent once, by AssignTask, and not again with the list
+        if self.rules.b("TaskSystem:EnableTaskSystem") {
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let mut cts = crate::tasks::ClientTaskState::new();
+            // the state was built at zone entry (zone_entry.rs); a client that got here another way loads it now
+            if !self.zone_in_tasks.remove(&id)
+                && self
+                    .tasks
+                    .load_client_state(
+                        &self.db,
+                        cid,
+                        &mut cts,
+                        self.rules.b("TaskSystem:RecordCompletedTasks"),
+                    )
+                    .await
+                    .is_ok()
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.tasks = cts;
+            }
+            self.phase("cc: tasks", t);
+            self.load_exp_modifier(id).await;
+            self.load_client_shared_completed_tasks(id).await;
+            self.load_shared_task_state(id).await;
+            self.phase("cc: shared task", t);
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                self.tasks.send_active_tasks_to_client(c);
+                self.tasks.send_completed_tasks_to_client(c);
+            }
+        }
         // EVENT_ENTER_ZONE of the player scripts
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         // EVENT_ENTER_ZONE of the zone script
@@ -1871,37 +1902,10 @@ impl Server {
             self.send_parcel_status(id).await;
             self.phase("cc: parcels", t);
         }
-        if self.rules.b("TaskSystem:EnableTaskSystem") {
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
-            let mut cts = crate::tasks::ClientTaskState::new();
-            // the state was built at zone entry (zone_entry.rs); a client that got here another way loads it now
-            if !self.zone_in_tasks.remove(&id)
-                && self
-                    .tasks
-                    .load_client_state(
-                        &self.db,
-                        cid,
-                        &mut cts,
-                        self.rules.b("TaskSystem:RecordCompletedTasks"),
-                    )
-                    .await
-                    .is_ok()
-                && let Some(c) = self.entity.clients.get_mut(&id)
-            {
-                c.tasks = cts;
-            }
-            self.phase("cc: tasks", t);
-            self.load_exp_modifier(id).await;
-            self.load_client_shared_completed_tasks(id).await;
-            self.load_shared_task_state(id).await;
-            self.phase("cc: shared task", t);
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                self.tasks.send_active_tasks_to_client(c);
-                self.tasks.send_completed_tasks_to_client(c);
-            }
-        }
         // MakeBuffsPacket(false): the whole buff list
         self.send_buffs_packet(id);
+        // CompleteConnect: a RoF or later client (the only kind here) gets the traders of the bazaar window
+        self.send_bulk_bazaar_traders(id).await;
         self.load_auras(id).await;
         // LoadCharacterDisciplines
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
@@ -3246,6 +3250,29 @@ mod exp_bar_tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_RemoveNimbusEffect)
         );
+    }
+
+    /// CompleteConnect (client_packet.cpp:1001): a RoF or later client is sent the bulk list of the bazaar's traders at
+    /// zone-in, whatever the zone. Before, only the search window's first open sent it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn zone_in_sends_the_bulk_bazaar_traders() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ReceivedZoneEntry;
+        c.level = 10;
+        c.class_ = 1;
+        let id = s.entity.add_client(c);
+        s.complete_connect(id).await;
+        let sent = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_TraderBulkSend)
+            .count();
+        assert_eq!(sent, 1);
     }
 
     /// CompleteConnect: a client that zones in is sent the particle effects of the mobs that have some

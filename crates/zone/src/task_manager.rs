@@ -2635,6 +2635,34 @@ mod accept_tests {
         b
     }
 
+    /// Client::CompleteConnect (client_packet.cpp:685, 833): LoadClientTaskState sends the task windows before the
+    /// EVENT_ENTER_ZONE scripts run, so the task a zone-in script assigns (a new character's first one) reaches the
+    /// client once, as AssignTask sends it, and not again with the list of active tasks.
+    #[tokio::test]
+    async fn a_task_assigned_at_enter_zone_is_sent_once() {
+        let (mut s, id) = setup(quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                goal_count: 1,
+                ..Default::default()
+            });
+            t.activity_count = 1;
+        }));
+        s.quest_pending.push(crate::quest::Action::AssignTask {
+            client_id: u32::from(id),
+            mob_id: 0,
+            task_id: TASK,
+            enforce_level_requirement: false,
+        });
+        s.complete_connect(id).await;
+        let sent = &s.entity.clients[&id].outbox;
+        let desc: Vec<_> = sent
+            .iter()
+            .filter(|(o, _)| *o == OP_TaskDescription)
+            .collect();
+        assert_eq!(desc.len(), 1, "once, by AssignTask");
+        assert_eq!(desc[0].1[8], 1, "with the window open");
+    }
+
     /// Client::CashReward: a completed task's cash is saved (AddMoneyToPP's SaveCurrency) along with the task.
     /// Before, the cash waited for the next autosave while the task was already recorded as done.
     #[tokio::test]

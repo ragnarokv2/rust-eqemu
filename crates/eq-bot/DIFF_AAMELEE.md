@@ -16,6 +16,12 @@ food tics, the fade text of an earlier buff; damage and health packets are compa
 
 Results of the last runs, PASS = the two stacks sent the same packets in both windows.
 
+Regen tics: the 2 s mana tic and the 6 s tic (HP, buffs) fall at a phase of their own on each stack, and a tic inside a window
+shows as an OP_ManaChange of keepcasting 1 carrying the casting spell, a buff tic byte (offset 19 of OP_BuffCreate) or an
+HP update. So each activation of a class that regenerates mana starts just after the caster's next keepcasting 1 report
+(`wait_for_regen_tic`, up to 7 s; a class that shows none, a warrior's or a berserker's, does not wait), and a window longer than
+5.5 s leaves its keepcasting 1 reports out by content. A class with no mana still has its buff tics at a phase of their own.
+
 
 ## Warrior: 47 of 47 identical
 

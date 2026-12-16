@@ -259,7 +259,7 @@ below that name a mask for a roll are history:
   jobs, `differential, C++ vs Rust (linux-arm64-scenarios | -aas-1 | -aas-2 | -aas-3)`, each with its own C++ build (cached) and a
   150 minute limit. That was still too little: the scenarios shard alone took 132 minutes without starting its env-gated steps, and
   the stats job did not finish its six scenarios either. The shards are now `scenarios`, `melee`, `spells-stacking`,
-  `spells-effects-1`, `spells-effects-2`, `social`, `aas-1..3`, `world`, `death-economy-trade` and `zoning-pets-gm` (the filters are in
+  `spells-effects-1..4`, `social`, `aas-1..3`, `world`, `death-economy-trade` and `zoning-pets-gm` (the filters are in
   the matrix of `acceptance.yml`), and the stats scenarios run as `differential stats ... (linux-arm64-1 | -2)`.
 - The melee scenarios seed every skill at 600 (a tiger claw was skilled up from 250: the cap of a level 60 monk is higher).
 - The spell scenarios seed the casting skills at 600 (Evocation 24 included) and no specialization: Ignite Blood (level 47) at 200 still fizzled one cast in five, on both stacks, which spoiled a try.

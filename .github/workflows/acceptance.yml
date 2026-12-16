@@ -195,10 +195,15 @@ jobs:
           # the spell scenarios (DIFF_SPELLS.md): about 20 minutes per buff stacking test, the effect batches between them
           - name: spells-stacking
             args: "diff_spells::cpp_and_rust_agree_on_buff_stacking"
+          # (four batches took 141 and 131 minutes in one shard, two batches take about 70)
           - name: spells-effects-1
-            args: "spell_effects_batch_0 spell_effects_batch_1 spell_effects_batch_2 spell_effects_batch_3"
+            args: "spell_effects_batch_0 spell_effects_batch_1"
           - name: spells-effects-2
-            args: "spell_effects_batch_4 spell_effects_batch_5 spell_effects_batch_6 spell_effects_batch_7 resist_rates the_buff_list the_stats_popup"
+            args: "spell_effects_batch_2 spell_effects_batch_3"
+          - name: spells-effects-3
+            args: "spell_effects_batch_4 spell_effects_batch_5"
+          - name: spells-effects-4
+            args: "spell_effects_batch_6 spell_effects_batch_7 resist_rates the_buff_list the_stats_popup"
           # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md): about 45 minutes, apart so the scenarios shard keeps its margin
           - name: social
             args: "diff_social::"

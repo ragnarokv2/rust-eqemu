@@ -1917,8 +1917,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
-        let has = |id| crate::combat_data::ability(&n.npc_type.special_abilities, id).0 != 0;
-        if has(24) || has(49) {
+        // AddToHateList: AggroImmunity, and the immunity to the kind of mob the caster is (a client, or an NPC pet)
+        let caster_is_client = self.entity.clients.contains_key(&caster);
+        let sp = &n.ai.special;
+        if sp[24] != 0 || (caster_is_client && sp[49] != 0) || (!caster_is_client && sp[50] != 0) {
             return;
         }
         // AddToHateList: on the list the caster's hate modifier (SE 114) scales the hate, off it the
@@ -4995,6 +4997,60 @@ end"#,
             s.spell_hate(pet, npc, 100, 0);
             assert_eq!(
                 s.entity.npcs[&npc].combat.hate.contains(pet),
+                !immune,
+                "immune {immune}"
+            );
+        }
+    }
+
+    /// `Mob::AddToHateList`: ClientAggroImmunity (49) is for a client attacker and NPCAggroImmunity (50) for an NPC one, so a
+    /// client's pet is kept off the list by 50 and not by 49, whatever the npc_type string says.
+    #[tokio::test]
+    async fn a_spells_hate_follows_the_immunity_of_the_casters_kind() {
+        for (ability, hated) in [(49, true), (50, false)] {
+            let (mut s, owner, npc) = zone_fixture();
+            s.entity.npcs.get_mut(&npc).unwrap().ai.special[ability] = 1;
+            let mut pet =
+                crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+            pet.pet = Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                crate::pets::pet_type::NORMAL,
+                0,
+                0,
+            ));
+            let pet = s.add_npc(pet);
+            s.spell_hate(pet, npc, 100, 0);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(pet),
+                hated,
+                "ability {ability}"
+            );
+            s.spell_hate(owner, npc, 100, 0);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(owner),
+                ability != 49,
+                "owner, ability {ability}"
+            );
+        }
+    }
+
+    /// `Mob::AddToHateList` returns when the one to be hated has BeingAggroImmunity, for the other hate paths too (a call for help).
+    #[tokio::test]
+    async fn an_npc_never_hates_a_mob_with_being_aggro_immunity() {
+        for immune in [false, true] {
+            let (mut s, _owner, npc) = zone_fixture();
+            let other = s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(Default::default()),
+                0,
+                [0.0; 4],
+                None,
+            ));
+            s.entity.npcs.get_mut(&other).unwrap().ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] =
+                i32::from(immune);
+            s.npc_add_to_hate_list(npc, other, 10, true);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(other),
                 !immune,
                 "immune {immune}"
             );

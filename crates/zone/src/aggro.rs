@@ -21,6 +21,7 @@ const AGGRO_IMMUNITY: usize = 24;
 pub(crate) const BEING_AGGRO_IMMUNITY: usize = 25;
 const TUNNEL_VISION: usize = 29;
 const CLIENT_AGGRO_IMMUNITY: usize = 49;
+const BOT_AGGRO_IMMUNITY: usize = 56;
 /// `BodyType::Undead`
 const UNDEAD: u8 = 3;
 
@@ -298,6 +299,17 @@ impl Server {
             return;
         }
         let is_client = self.entity.clients.contains_key(&other);
+        let other_is_bot = self
+            .entity
+            .npcs
+            .get(&other)
+            .is_some_and(|o| o.bot.is_some());
+        // `other->GetSpecialAbility(BeingAggroImmunity)`: what has it is never hated
+        let other_immune = self
+            .entity
+            .npcs
+            .get(&other)
+            .is_some_and(|o| o.ai.special[BEING_AGGRO_IMMUNITY] != 0);
         if is_client {
             let ok = self
                 .entity
@@ -324,9 +336,11 @@ impl Server {
         // AggroImmunity, the client/NPC immunities and a pet's own owner never get on the list
         let s = &n.ai.special;
         if s[AGGRO_IMMUNITY] != 0
+            || (other_is_bot && s[BOT_AGGRO_IMMUNITY] != 0)
             || (is_client && s[CLIENT_AGGRO_IMMUNITY] != 0)
-            || (!is_client && s[NPC_AGGRO_IMMUNITY] != 0)
+            || (!is_client && !other_is_bot && s[NPC_AGGRO_IMMUNITY] != 0)
             || n.pet.as_ref().is_some_and(|p| p.owner == other)
+            || other_immune
         {
             return;
         }

@@ -125,7 +125,11 @@ impl Server {
             .clients
             .get(&from)
             .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
-            || self.entity.npcs.contains_key(&from);
+            || self
+                .entity
+                .npcs
+                .get(&from)
+                .is_some_and(|n| n.ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] == 0);
         if from != to
             && damage > 0
             && live

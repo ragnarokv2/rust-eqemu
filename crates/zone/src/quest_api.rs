@@ -1074,13 +1074,16 @@ impl Server {
                     // `Mob::SpellFinished(.., resist_adjust, isproc)` of a script: the adjust given (0 by default)
                     // is what the spell lands with, not the spell's resist difficulty
                     self.script_resist_adjust = Some(resist_adjust);
+                    self.spell_finished_false = false;
                     crate::client_packet::heap(|| {
                         self.spell_finished_ex(caster as u16, target as u16, &entry, is_proc)
                     })
                     .await;
                     self.script_resist_adjust = None;
-                    self.script_spell_costs(caster as u16, &entry, slot, mana_used, is_proc)
-                        .await;
+                    if !self.spell_finished_false {
+                        self.script_spell_costs(caster as u16, &entry, slot, mana_used, is_proc)
+                            .await;
+                    }
                 }
             }
             HostAction::DeleteItem {

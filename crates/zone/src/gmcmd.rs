@@ -907,6 +907,41 @@ mod tests {
         assert_eq!(s.entity.clients[&id].endurance, 0);
     }
 
+    /// `SpellFinished` returns false for a beneficial buff that does not take hold (spells.cpp:2590), before it takes
+    /// the endurance cost: Unflinching Will (1785) cast over a stronger discipline drains nothing (found by `spst`: the
+    /// drain faded Sanctification at its upkeep in Rust only).
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_of_a_blocked_buff_takes_no_endurance() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        for (sid, value, cost) in [(10, 10000, 0), (11, 100, 300)] {
+            let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), sid);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.effect_id[0] = 180;
+            sp.formula.formula[0] = 100;
+            sp.formula.base_value[0] = value;
+            sp.formula.target_type = 6;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.buff_duration_formula = 11;
+            sp.formula.buff_duration = 3;
+            sp.formula.endurance_cost = cost;
+            sp.extra.ints.is_discipline = -1;
+            s.spells.insert_for_test(sp);
+        }
+        s.spells.records = 12;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.aa.bonuses.endurance = 1000;
+        (c.max_end, c.endurance) = (1000, 500);
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        s.command_dispatch(id, b"#castspell 11", false).await;
+        assert!(s.entity.clients[&id].buffs.slots[crate::buffs::DISC_SLOT].is_some());
+        assert_eq!(s.entity.clients[&id].endurance, 500);
+    }
+
     /// The checks on the target run on the target `DetermineSpellTargets` settles on: a self spell is checked against the
     /// caster, not against the NPC the GM happens to have targeted (spells.cpp:2447-2462, 753-768).
     #[tokio::test(flavor = "current_thread")]

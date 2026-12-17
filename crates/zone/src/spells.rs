@@ -663,6 +663,7 @@ impl Server {
             }
             // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
             if entry.formula.buff_duration != 0 {
+                self.spell_finished_false = true;
                 return;
             }
         }
@@ -678,9 +679,21 @@ impl Server {
             // a script's `SpellFinished` lands with the adjust it gave (0 by default)
             _ => Some(script_resist.unwrap_or_else(|| i32::from(entry.formula.resist_difficulty))),
         };
+        self.spell_on_target_refused = false;
         for t in targets {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
                 .await;
+        }
+        // spells.cpp:2590: a single target beneficial buff that does not take hold (`SpellOnTarget` false) ends
+        // `SpellFinished` with false, before the tail, the nimbus and the mana and endurance it takes
+        self.spell_finished_false = self.spell_on_target_refused
+            && !is_proc
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && !entry.formula.detrimental
+            && self.is_buff_spell(entry.id);
+        if self.spell_finished_false {
+            return;
         }
         crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
         // SpellFinished ends with the nimbus of the spell (spells.cpp:2745), whoever called it (a cast does the same in

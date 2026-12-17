@@ -1358,7 +1358,9 @@ impl Server {
                 let refused = self.hate_refused(id, t);
                 if activate && let Some(p) = self.entity.npcs.get_mut(&id) {
                     let rampage = p.rampage_ability();
-                    if !refused {
+                    if refused {
+                        p.combat.add_rampage(t, rampage);
+                    } else {
                         p.combat.add_hate(t, 1, 0, rampage);
                     }
                     p.combat.target = Some(t);
@@ -1769,13 +1771,16 @@ impl Server {
                 }
             }
             let on_list = n.combat.hate.contains(target);
-            if !refused {
+            let rampage = n.rampage_ability();
+            if refused {
+                n.combat.add_rampage(target, rampage);
+            } else {
                 n.combat
-                    .hate
-                    .add(target, hate + if on_list { 0 } else { initial }, 0);
+                    .add_hate(target, hate + if on_list { 0 } else { initial }, 0, rampage);
             }
             n.combat.target = n.combat.hate.target();
-            if command == cmd::ATTACK {
+            // (a target the pet refuses to hate is not its target: only the hate list picks it, as in C++)
+            if command == cmd::ATTACK && !refused {
                 n.combat.target = Some(target);
             }
         }
@@ -1876,24 +1881,41 @@ impl Server {
                 t.combat.hate.add(owner, 0, 0);
             }
         }
-        let owner = self
+        let Some(owner) = self
             .entity
             .npcs
             .get(&pet)
             .and_then(|n| n.pet.as_ref())
             .map(|p| p.owner)
-            .filter(|o| {
-                self.entity
-                    .clients
-                    .get(o)
-                    .is_some_and(|c| !c.combat.dead && c.in_zone() && !c.combat.feigned)
-            });
-        let (Some(owner), Some(t)) = (owner, self.entity.npcs.get_mut(&target)) else {
+        else {
             return;
         };
-        // the owner joins unless the target refuses clients (ClientAggroImmunity, attack.cpp:3238-3242; a client has no
-        // AggroImmunity of its own; a feigning owner is the feign memory's)
-        if t.ai.special[49] == 0 && !t.combat.hate.contains(owner) {
+        // the owner (a client, a bot or an NPC) joins unless its own AggroImmunity or the target's immunity to its kind
+        // refuses (attack.cpp:3232-3248); a feigning client is the feign memory's
+        let special = if let Some(c) = self.entity.clients.get(&owner) {
+            if c.combat.dead || !c.in_zone() || c.combat.feigned {
+                return;
+            }
+            Some((None, 49))
+        } else {
+            self.entity
+                .npcs
+                .get(&owner)
+                .filter(|o| !o.p_depop && o.current_hp > 0)
+                .map(|o| {
+                    (
+                        Some(o.ai.special[24]),
+                        if o.bot.is_some() { 56 } else { 50 },
+                    )
+                })
+        };
+        let Some((owner_24, kind)) = special else {
+            return;
+        };
+        let Some(t) = self.entity.npcs.get_mut(&target) else {
+            return;
+        };
+        if owner_24.unwrap_or(0) == 0 && t.ai.special[kind] == 0 && !t.combat.hate.contains(owner) {
             t.combat.hate.add(owner, 0, 0);
         }
     }
@@ -3053,11 +3075,25 @@ mod tests {
             ));
             s.entity.npcs.get_mut(&mob).unwrap().ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] =
                 i32::from(immune);
+            // a rampage pet: AddRampage runs before AddToHateList's refusals
+            let mut t = (*s.entity.npcs[&pet].npc_type).clone();
+            t.special_abilities = format!("{},1", crate::special_attacks::spec::RAMPAGE);
+            s.entity.npcs.get_mut(&pet).unwrap().npc_type = Arc::new(t);
             s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
             assert_eq!(
                 s.entity.npcs[&pet].combat.hate.contains(mob),
                 !immune,
                 "immune {immune}"
+            );
+            // the pet's target is whatever its hate list picks: a refused mob is not it
+            assert_eq!(
+                s.entity.npcs[&pet].combat.target == Some(mob),
+                !immune,
+                "target, immune {immune}"
+            );
+            assert!(
+                s.entity.npcs[&pet].combat.rampage.contains(&mob),
+                "rampage, immune {immune}"
             );
         }
     }
@@ -3086,6 +3122,59 @@ mod tests {
                 s.entity.npcs[&mob].combat.hate.contains(owner),
                 !immune,
                 "immune {immune}"
+            );
+        }
+    }
+
+    /// The pet of an NPC or a bot brings its owner onto the target's list too: unless the owner has AggroImmunity or the target
+    /// refuses the owner's kind (NPCAggroImmunity for an NPC, BotAggroImmunity for a bot).
+    #[tokio::test]
+    async fn the_pet_of_an_npc_or_a_bot_brings_its_owner_onto_the_hate_list() {
+        for (bot, ability, owner_24, joins) in [
+            (false, 50, false, false),
+            (false, 56, false, true),
+            (true, 56, false, false),
+            (true, 50, false, true),
+            (false, 0, true, false),
+            (false, 0, false, true),
+        ] {
+            let (mut s, _owner, _other, _pet) = fixture();
+            let o = if bot {
+                let row = eq_db_repos::tables::bot_data::BotData {
+                    bot_id: 7,
+                    owner_id: 1,
+                    name: "Botty".into(),
+                    race: 1,
+                    class_: 1,
+                    level: 60,
+                    ..Default::default()
+                };
+                let mut b = crate::bot::spawn::bot_from_data(&row, None);
+                b.max_hp = 100;
+                b.current_hp = 100;
+                s.add_bot(b)
+            } else {
+                let mut o = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+                o.current_hp = 10;
+                s.add_npc(o)
+            };
+            let on = s.entity.npcs.get_mut(&o).unwrap();
+            on.ai.special[24] = i32::from(owner_24);
+            let mut p = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            p.pet = Some(PetState::new(o, b"Owner".to_vec(), pet_type::NORMAL, 0, 0));
+            let p = s.add_npc(p);
+            let mob = s.add_npc(Npc::new(
+                Arc::new(Default::default()),
+                0,
+                [5.0, 0.0, 0.0, 0.0],
+                None,
+            ));
+            s.entity.npcs.get_mut(&mob).unwrap().ai.special[ability] = 1;
+            s.pet_owner_joins_hate(p, mob);
+            assert_eq!(
+                s.entity.npcs[&mob].combat.hate.contains(o),
+                joins,
+                "bot {bot}, ability {ability}, owner 24 {owner_24}"
             );
         }
     }

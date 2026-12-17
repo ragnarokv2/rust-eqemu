@@ -199,10 +199,15 @@ impl Combat {
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
     pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
+        self.add_rampage(id, rampage);
+        self.hate.add(id, hate, damage);
+    }
+
+    /// `Mob::AddRampage`, which `AddToHateList` runs before its refusals (attack.cpp:3087).
+    pub fn add_rampage(&mut self, id: u16, rampage: bool) {
         if rampage && !self.rampage.contains(&id) {
             self.rampage.push(id);
         }
-        self.hate.add(id, hate, damage);
     }
 }
 

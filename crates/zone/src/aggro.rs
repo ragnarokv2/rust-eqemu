@@ -288,8 +288,14 @@ impl Server {
     /// `Mob::AddToHateList`'s refusals for an NPC that is to hate `other`: its own AggroImmunity, the immunity to the kind of mob `other` is
     /// (a bot, a client, an NPC), `other` being the NPC's own owner, and `other` having BeingAggroImmunity (attack.cpp:3121-3150).
     pub(crate) fn hate_refused(&self, npc: u16, other: u16) -> bool {
+        // (a swarm pet has no owner in C++: `GetOwner()` is null, only its swarm info names one)
         self.entity.npcs.get(&npc).is_some_and(|n| {
-            self.hate_refused_by(&n.ai.special, n.pet.as_ref().map(|p| p.owner), other)
+            let owner = n
+                .pet
+                .as_ref()
+                .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
+                .map(|p| p.owner);
+            self.hate_refused_by(&n.ai.special, owner, other)
         })
     }
 

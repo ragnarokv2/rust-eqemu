@@ -176,7 +176,9 @@ impl Server {
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
             let mut npc = self.make_swarm_npc(&t, pos, caster, secs, true);
             let rampage = npc.rampage_ability();
-            if !self.hate_refused_by(&npc.ai.special, Some(caster), target) {
+            if self.hate_refused_by(&npc.ai.special, None, target) {
+                npc.combat.add_rampage(target, rampage);
+            } else {
                 npc.combat.add_hate(target, 1000, 1000, rampage);
             }
             let pet = self.add_npc(npc);
@@ -278,12 +280,13 @@ impl Server {
         t.d_melee_texture2 = 0;
         let mut npc = self.make_swarm_npc(&t, pos, owner, duration.max(0) as u32, true);
         // give the pets somebody to "love"
-        if target != 0
-            && self.entity.npcs.contains_key(&target)
-            && !self.hate_refused_by(&npc.ai.special, Some(owner), target)
-        {
+        if target != 0 && self.entity.npcs.contains_key(&target) {
             let rampage = npc.rampage_ability();
-            npc.combat.add_hate(target, 10000, 1000, rampage);
+            if self.hate_refused_by(&npc.ai.special, None, target) {
+                npc.combat.add_rampage(target, rampage);
+            } else {
+                npc.combat.add_hate(target, 10000, 1000, rampage);
+            }
         }
         self.add_npc(npc);
         self.flush_spawn_now();

@@ -609,25 +609,47 @@ impl Server {
         if !client && !self.entity.npcs.contains_key(&attacker) {
             return;
         }
-        // AddToHateList refuses: AggroImmunity, the client / NPC / bot immunity, an attacker with BeingAggroImmunity
+        // the loop's own test (entity.cpp:4381-4385): AggroImmunity and the immunity to the kind of the attacker (a bot is no NPC)
+        let bot = self
+            .entity
+            .npcs
+            .get(&attacker)
+            .is_some_and(|a| a.bot.is_some());
+        let skips: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.swarm.as_ref().is_some_and(|s| s.owner == owner))
+            .filter(|(_, n)| {
+                let sp = &n.ai.special;
+                sp[24] != 0
+                    || (bot && sp[56] != 0)
+                    || (client && sp[49] != 0)
+                    || (!client && !bot && sp[50] != 0)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        // AddToHateList's own refusals (no owner for a swarm pet; the attacker's BeingAggroImmunity) keep the hate off, not the target
         let refusing: Vec<u16> = self
             .entity
             .npcs
             .iter()
             .filter(|(_, n)| n.swarm.as_ref().is_some_and(|s| s.owner == owner))
-            .filter(|(_, n)| self.hate_refused_by(&n.ai.special, Some(owner), attacker))
+            .filter(|(_, n)| self.hate_refused_by(&n.ai.special, None, attacker))
             .map(|(&id, _)| id)
             .collect();
         for (&id, n) in self.entity.npcs.iter_mut() {
             if id == attacker
                 || n.swarm.as_ref().is_none_or(|s| s.owner != owner)
                 || n.is_engaged()
-                || refusing.contains(&id)
+                || skips.contains(&id)
             {
                 continue;
             }
-            let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
-            n.combat.hate.add(attacker, 1 + initial, 0);
+            if !refusing.contains(&id) {
+                let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
+                n.combat.hate.add(attacker, 1 + initial, 0);
+            }
             n.combat.target = Some(attacker);
         }
     }
@@ -874,7 +896,9 @@ impl Server {
             // give the pets somebody to "love"
             if let Some(t) = targ.filter(|&t| t != owner) {
                 let rampage = npc.rampage_ability();
-                if !self.hate_refused_by(&npc.ai.special, Some(owner), t) {
+                if self.hate_refused_by(&npc.ai.special, None, t) {
+                    npc.combat.add_rampage(t, rampage);
+                } else {
                     npc.combat.add_hate(t, 1000, 1000, rampage);
                 }
                 if (self.rules.b("Spells:SwarmPetTargetLock") || sticktarg)
@@ -1054,6 +1078,10 @@ mod tests {
         s.entity.npcs.get_mut(&idle).unwrap().combat.hate = Default::default();
         s.swarm_defend_owner(owner, shy);
         assert!(!s.entity.npcs[&idle].combat.hate.contains(shy));
+        // (AddToHateList refused, SetTarget did not)
+        assert_eq!(s.entity.npcs[&idle].combat.target, Some(shy));
+        // a swarm pet has no owner in C++, so its swarm owner is not refused as "its own owner"
+        assert!(!s.hate_refused(idle, owner));
         s.swarm_defend_owner(owner, mob);
         assert_eq!(s.entity.npcs[&idle].combat.target, Some(mob));
         assert!(s.entity.npcs[&idle].combat.hate.contains(mob));

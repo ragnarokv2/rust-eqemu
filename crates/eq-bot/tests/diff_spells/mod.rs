@@ -646,7 +646,7 @@ const KNOWN: &[(&str, u32, &str)] = &[
     (
         "spfx",
         15927,
-        "Concordia Discors: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+        "Concordia Discors (a DoT buff): the OP_Buff of the first tick of the buff and the count of damage packets of its tics (C++ 2 / Rust 3 in the cast window, C++ 3 / Rust 2 in another run) are in the cast window on one stack and in the next on the other: the direction flips between runs, so timing (a row of the spell covers every op)",
     ),
     (
         "spfx",

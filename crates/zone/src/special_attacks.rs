@@ -2124,6 +2124,20 @@ impl Server {
                 return;
             }
             let is_client = self.entity.clients.contains_key(&taunter);
+            // `DivineAura() || (IsNPC() && IsCharmed())` return before anything else (special_attacks.cpp:2240)
+            let divine_aura = self
+                .entity
+                .mob_ref(taunter)
+                .is_some_and(|m| m.buffs.divine_aura);
+            let charmed = self
+                .entity
+                .npcs
+                .get(&taunter)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED);
+            if divine_aura || charmed {
+                return;
+            }
             if !always_succeed && is_client {
                 self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
             }
@@ -5345,6 +5359,45 @@ mod tests {
         hate(&mut s, imm, other, 500);
         s.taunt(tank, imm, true, 0, false, 0).await;
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
+    }
+
+    /// `Mob::Taunt` returns at once for a taunter under Divine Aura and for a charmed NPC (special_attacks.cpp:2240).
+    #[tokio::test]
+    async fn a_divine_aura_taunter_and_a_charmed_npc_taunt_nothing() {
+        for (aura, charmed, taunts) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let other = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+            hate(&mut s, n, other, 500);
+            let taunter = if charmed {
+                let mut c = Npc::new(Arc::new(Default::default()), 0, [2.0, 0.0, 0.0, 0.0], None);
+                c.level = 50;
+                c.pet = Some(crate::pets::PetState::new(
+                    tank,
+                    b"Tank".to_vec(),
+                    crate::pets::pet_type::CHARMED,
+                    0,
+                    0,
+                ));
+                s.add_npc(c)
+            } else {
+                tank
+            };
+            if aura {
+                s.entity.clients.get_mut(&tank).unwrap().buffs.divine_aura = true;
+            }
+            s.taunt(taunter, n, true, 0, true, 0).await;
+            assert_eq!(
+                s.entity.npcs[&n].combat.hate.contains(taunter),
+                taunts,
+                "aura {aura} charmed {charmed}"
+            );
+        }
     }
 
     /// A taunted NPC of a race that speaks answers SUCCESSFUL_TAUNT (1095, the GENERIC_STRINGID_SAY argument) to the

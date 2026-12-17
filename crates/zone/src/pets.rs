@@ -1211,14 +1211,14 @@ impl Server {
                     .next()
             }
             .await;
-            // an unknown race leaves the PetStruct defaults (all zero, size modifier 0)
+            // an unknown race leaves the PetStruct defaults (zonedb.h: a wolf, neuter, size modifier 1)
             let d = d.unwrap_or(PetsBeastlordData {
                 player_race: 0,
-                pet_race: 0,
+                pet_race: 42,
                 texture: 0,
                 helm_texture: 0,
-                gender: 0,
-                size_modifier: 0.0,
+                gender: 2,
+                size_modifier: 1.0,
                 face: 0,
             });
             t.race = d.pet_race as u16;

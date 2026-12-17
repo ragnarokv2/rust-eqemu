@@ -486,6 +486,50 @@ impl Server {
         if !entry.formula.valid {
             return;
         }
+        // Mob::ExecWeaponProc's early returns (mob.cpp:5286-5330): what is immune to harm from a client or to the damage of
+        // the proccer's kind, a proccer that cannot cast (no-cast pet), is silenced (a discipline is no spell) or is
+        // amnesiac (a discipline is all it cannot use)
+        let special = |id: u16, ability: usize| {
+            self.entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.ai.special[ability] != 0)
+        };
+        let caster_bot = self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.bot.is_some());
+        let caster_client = self.entity.clients.contains_key(&caster);
+        if special(on, 35)
+            || (caster_bot && special(on, 57))
+            || (caster_client && special(on, 47))
+            || (!caster_client && !caster_bot && special(on, 48))
+            || self
+                .entity
+                .npcs
+                .get(&caster)
+                .is_some_and(|n| n.pet.as_ref().is_some_and(|p| p.nocast))
+        {
+            return;
+        }
+        let discipline = self.rules.f().is_discipline(entry.id, &entry.formula);
+        let (silenced, amnesiac) = self
+            .entity
+            .mob_ref(caster)
+            .map_or((false, false), |m| (m.buffs.silenced, m.buffs.amnesiac));
+        if silenced && !discipline {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(13, 207);
+            }
+            return;
+        }
+        if amnesiac && discipline {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(13, 5806);
+            }
+            return;
+        }
         if let Some(inst) = inst
             && self.entity.clients.contains_key(&caster)
             && self.quest_item_has_sub(inst, crate::quest::Event::WeaponProc)
@@ -1157,6 +1201,39 @@ mod tests {
             );
         }
         inst
+    }
+
+    /// `Mob::ExecWeaponProc` returns before casting for a silenced proccer (the red SILENCED_STRING), for a target immune to harm from
+    /// a client or to a client's damage (mob.cpp:5286-5330).
+    #[tokio::test]
+    async fn a_weapon_proc_does_not_fire_when_silenced_or_into_an_immune_target() {
+        // (silenced, HarmFromClientImmunity, ClientDamageImmunity, hits)
+        for (silenced, harm_immune, damage_immune, hits) in [
+            (false, false, false, true),
+            (true, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+        ] {
+            let (mut s, client, npc) = world();
+            s.spells.insert_for_test(nuke(800, 40));
+            s.entity.clients.get_mut(&client).unwrap().buffs.silenced = silenced;
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.ai.special[35] = i32::from(harm_immune);
+            n.ai.special[47] = i32::from(damage_immune);
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+                .await;
+            let hp = s.entity.npcs[&npc].current_hp;
+            assert_eq!(
+                hp,
+                if hits { 960 } else { 1000 },
+                "silenced {silenced} harm {harm_immune} damage {damage_immune}"
+            );
+            let told = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == 207u32.to_le_bytes()));
+            assert_eq!(told, silenced, "SILENCED_STRING");
+        }
     }
 
     /// A weapon combat proc, an augment one when the weapon has none, and a proc that needs a higher level.

@@ -48,6 +48,11 @@ pub async fn script(
     // A client asks to be saved before it zones (OP_SaveOnZoneReq). The C++ writes the pet's rows only when the old zone
     // destroys its Client (`Save(2)`), which comes after the new zone's `LoadPetInfo` when the bot does not ask: the new zone
     // then reads stale rows and has no pet. (The Rust zone saves before the next one reads, kept as a data-loss guard.)
+    // what the pet is called in the first zone, to look for it in the second (`pet_of` below is no use there: it takes any
+    // NPC that was not in the zone when the bot arrived)
+    let pet_name = pet_of(bot)
+        .and_then(|p| bot.with_model(|m| m.spawns.get(&p).map(|s| s.info.name.clone())))
+        .unwrap_or_default();
     bot.send_raw(eq_rof2::ops::OP_SaveOnZoneReq, vec![]);
     tokio::time::sleep(Duration::from_secs(2)).await;
     let from = mark(cap);
@@ -68,8 +73,27 @@ pub async fn script(
         notes,
         bots: vec![t],
     });
+    // the pet by its name (the digits at its end are the zone's own): is it in the second zone for the bot, and how many
+    // NPCs are
+    let stem = |n: &str| n.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let (named, npcs, level_of) = bot.with_model(|m| {
+        let same: Vec<(u32, u8)> = m
+            .spawns
+            .values()
+            .filter(|s| s.info.is_npc && stem(&s.info.name) == stem(&pet_name))
+            .map(|s| (s.info.id, s.info.level))
+            .collect();
+        (
+            same,
+            m.spawns.values().filter(|s| s.info.is_npc).count(),
+            m.me.level,
+        )
+    });
+    eprintln!(
+        "diff_cpp pzone: the pet {pet_name:?} (first zone) in the second zone by its name: {named:?}, {npcs} NPCs, the bot level {level_of}"
+    );
     super::entered_second_zone(bot);
-    let pet_there = pet_of(bot).is_some();
+    let pet_there = !named.is_empty();
     for (name, acts) in [
         (
             "a pet command in the new zone",

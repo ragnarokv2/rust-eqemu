@@ -1308,7 +1308,30 @@ impl Server {
         }
         // "Only use one of this focus per AA effect": every purchased rank of a client rolls `CalcAAFocus`; the proc
         // names no focus spell (`TryTriggerOnCastProc(0, ...)`). A bot holds no AA state here.
-        let aa_ranks: Vec<(i32, Vec<FocusEff>)> = match (
+        let aa_ranks = self.client_aa_focus_ranks(caster);
+        for (rank, effs) in aa_ranks {
+            if !effs.iter().any(|e| e.id == 339) {
+                continue;
+            }
+            let Some(who) = self.focus_who(caster, spell) else {
+                continue;
+            };
+            let who = FocusWho {
+                timer: Some((caster, -rank)),
+                ..who
+            };
+            let proc = self.calc_focus(FocusKind::TriggerOnCast, &effs, spell, &who, false, true);
+            if proc > 0 && i32::from(spell.id) != proc {
+                out.push(proc as u16);
+            }
+        }
+        out
+    }
+
+    /// The purchased AA ranks of a client that have effects, as `(rank id, effects)`: what `CalcAAFocus` walks (a bot holds
+    /// no AA state here).
+    fn client_aa_focus_ranks(&self, caster: u16) -> Vec<(i32, Vec<FocusEff>)> {
+        match (
             self.entity.clients.get(&caster),
             self.zone.as_ref().map(|z| z.aa.clone()),
         ) {
@@ -1333,24 +1356,7 @@ impl Server {
                     .collect()
             }
             _ => vec![],
-        };
-        for (rank, effs) in aa_ranks {
-            if !effs.iter().any(|e| e.id == 339) {
-                continue;
-            }
-            let Some(who) = self.focus_who(caster, spell) else {
-                continue;
-            };
-            let who = FocusWho {
-                timer: Some((caster, -rank)),
-                ..who
-            };
-            let proc = self.calc_focus(FocusKind::TriggerOnCast, &effs, spell, &who, false, true);
-            if proc > 0 && i32::from(spell.id) != proc {
-                out.push(proc as u16);
-            }
         }
-        out
     }
 
     /// (Mob::GetSympatheticFocusEffect, Mob::GetSympatheticSpellProcID, Mob::GetSympatheticSpellProcRate)
@@ -1440,6 +1446,35 @@ impl Server {
                 .map_or(1.0, |z| z.spawns.random.real(0.0, 1.0));
             if roll <= f64::from(chance) {
                 list.push(fs.limit_value[i]);
+            }
+        }
+        // `aabonuses.FocusEffects` (spell_effects.cpp:6476): every purchased AA rank with an SE_SympatheticProc rolls its own chance
+        // with the base value of the rank's first effect; the proc is the effect's limit value
+        for (_, effs) in self.client_aa_focus_ranks(caster) {
+            if list.len() > MAX_SYMPATHETIC_PROCS {
+                break;
+            }
+            let Some(proc) = effs.iter().find(|e| e.id == 383).map(|e| e.limit) else {
+                continue;
+            };
+            let Some(who) = self.focus_who(caster, spell) else {
+                continue;
+            };
+            if self.calc_focus(FocusKind::SympatheticProc, &effs, spell, &who, false, true) <= 0 {
+                continue;
+            }
+            let chance = sympathetic_proc_chance(
+                spell,
+                effs[0].base,
+                0,
+                self.rules.r("Spells:AvgSpellProcsPerMinute"),
+            );
+            let roll = self
+                .zone
+                .as_mut()
+                .map_or(1.0, |z| z.spawns.random.real(0.0, 1.0));
+            if roll <= f64::from(chance) {
+                list.push(proc);
             }
         }
         if list.is_empty() {
@@ -2965,6 +3000,54 @@ mod tests {
         let m = s.spell_mob(caster).unwrap();
         s.land_spell(caster, caster, &m, &focus).await;
         assert_eq!(s.sympathetic_proc(caster, &nuke), Some(331));
+    }
+
+    /// `GetSympatheticFocusEffect` reads the AA ranks too (spell_effects.cpp:6476): a purchased AA rank with SE_SympatheticProc (the proc
+    /// is the effect's limit value) procs after a spell it is not limited out of (here a minimum of 2 tics, SE_LimitMinDur).
+    #[tokio::test]
+    async fn a_sympathetic_aa_rank_procs_its_spell() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        use eq_db_repos::tables::{aa_ability::AaAbility, aa_rank_effects::AaRankEffects};
+        let mut dot = spell(333, 0, -10, 10, true);
+        dot.formula.cast_time = 2000;
+        let mut nuke = spell(334, 0, -10, 0, true);
+        nuke.formula.cast_time = 2000;
+        let (mut s, caster, _) = zone_fixture();
+        s.spells.insert_for_test(dot.clone());
+        s.spells.insert_for_test(nuke.clone());
+        let effect = |slot, effect_id, base1, base2| AaRankEffects {
+            rank_id: 100,
+            slot,
+            effect_id,
+            base1,
+            base2,
+        };
+        let data = crate::aa::AaData::from_rows(
+            vec![AaAbility {
+                id: 10,
+                first_rank_id: 100,
+                classes: 65535,
+                ..Default::default()
+            }],
+            vec![crate::aa_tests::rank(100, 1, 1, -1)],
+            vec![effect(1, 383, 1000, 331), effect(2, 140, 2, 0)],
+            vec![],
+        );
+        s.zone.as_mut().unwrap().aa = Arc::new(data);
+        assert_eq!(s.sympathetic_proc(caster, &dot), None, "not bought");
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(10, (1, 0));
+        assert_eq!(s.sympathetic_proc(caster, &dot), Some(331));
+        assert_eq!(
+            s.sympathetic_proc(caster, &nuke),
+            None,
+            "under the duration limit"
+        );
     }
 
     /// `Mob::TrySympatheticProc` is for a client, bot or merc: a bot's worn item with a sympathetic focus procs.

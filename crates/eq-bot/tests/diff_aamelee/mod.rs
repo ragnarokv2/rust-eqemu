@@ -204,6 +204,9 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
                 && e.body[8..12] == [0; 4]
                 && e.body[12] == 1)
         })
+        // the OP_Buff duration of a hit counter buff (`SendBuffDurationPacket` from `Mob::BuffProcess`): the buff timer
+        // sends it on its next 6 s pass, which a 2.5 s window catches or misses by phase, in either stack
+        .filter(|e| !is_hit_buff_duration(e))
         // a buff of an earlier AA running out ("Your intensity fades.", spell_fades): when it ends is timing
         .filter(|e| {
             !(e.op == "OP_ColoredText"
@@ -214,6 +217,18 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
         })
         .cloned()
         .collect()
+}
+
+/// An RoF2 OP_Buff (`SpellBuffPacket_Struct`, 100 bytes) that is not a fade, of a buff with hits left (`num_hits` at 24,
+/// the fade at 96 is 1): the duration packet of a hit counter buff. Only this packet is dropped: a fade (no hits) and an
+/// OP_Buff of a buff without hits are compared.
+fn is_hit_buff_duration(e: &diff::Entry) -> bool {
+    let b = &e.body;
+    e.op == "OP_Buff"
+        && b.len() == 100
+        && b[4] == 2
+        && b[24..28] != [0; 4]
+        && b[96..100] != 1u32.to_le_bytes()
 }
 
 /// The caster's own regen report: `Client::CheckManaEndUpdate` after the 2 s mana tic sends OP_ManaChange with keepcasting
@@ -577,7 +592,8 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
 
 #[cfg(test)]
 mod tests {
-    use super::blank_buff_tics;
+    use super::{blank_buff_tics, is_hit_buff_duration};
+    use crate::diff;
 
     #[test]
     fn the_tics_of_every_buff_are_blanked_and_the_rest_stays() {
@@ -605,5 +621,24 @@ mod tests {
         let mut short = vec![0u8; 12];
         short[9] = 3;
         blank_buff_tics(&mut short);
+    }
+
+    #[test]
+    fn only_the_duration_packet_of_a_hit_counter_buff_is_timing() {
+        let op_buff = |hits: u32, fade: u32| {
+            let mut body = vec![0u8; 100];
+            body[4] = 2;
+            body[24..28].copy_from_slice(&hits.to_le_bytes());
+            body[96..100].copy_from_slice(&fade.to_le_bytes());
+            diff::Entry {
+                link: "zone",
+                sent: false,
+                op: "OP_Buff".into(),
+                body,
+            }
+        };
+        assert!(is_hit_buff_duration(&op_buff(4, 2)));
+        assert!(!is_hit_buff_duration(&op_buff(0, 2)));
+        assert!(!is_hit_buff_duration(&op_buff(4, 1)));
     }
 }

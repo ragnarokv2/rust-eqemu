@@ -790,11 +790,44 @@ impl Server {
         item_slot: i16,
         cast_time: u32,
     ) {
+        self.cast_item_slot(caster, target, entry, item_slot, cast_time, false)
+            .await;
+    }
+
+    /// `cast_spell_from_item_slot` of a click: `bard_path` says a bard clicked (`DoBardCastingFromItemClick`,
+    /// client_packet.cpp:9653), whose instant click does not call `CastSpell` (spells.cpp:7305): no implied target pass-through.
+    pub(crate) async fn cast_item_slot(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        item_slot: i16,
+        cast_time: u32,
+        bard_path: bool,
+    ) {
+        let mut target = target;
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
         if c.casting.is_casting() {
             return;
+        }
+        // CastSpell's Spells:UseSpellImpliedTargeting pass-through (spells.cpp:173-192): every click goes through CastSpell
+        // except a bard's instant one. No spell bar enable when an item click is instant (spells.cpp:159-161)
+        if !(bard_path && cast_time == 0)
+            && self.rules.b("Spells:UseSpellImpliedTargeting")
+            && let Some(mob) = self.spell_mob_for(caster, entry)
+        {
+            match self.implied_target(caster, target, entry, &mob) {
+                Some(t) => target = t,
+                None => {
+                    // StopCastSpell: no enable only for an instant item click (`item_slot != -1 && cast_time == 0`)
+                    if cast_time != 0 || item_slot == -1 {
+                        self.send_spell_bar_enable(caster, i32::from(entry.id));
+                    }
+                    return;
+                }
+            }
         }
         if !self.item_click_allowed(caster, item_slot) {
             if cast_time != 0
@@ -4420,6 +4453,53 @@ mod cast_check_tests {
         s.spell_finished(caster, npc, &nuke).await;
         assert!(!s.spell_finished_false, "in range goes on");
         assert!(said(&mut s).is_empty());
+    }
+
+    /// Spells:UseSpellImpliedTargeting for an item click (`CastSpell`, upstream spells.cpp:173-192): every click goes through it, a
+    /// non-bard's instant one too; a bard's instant click does not call `CastSpell` (spells.cpp:7305) and keeps its target.
+    #[tokio::test]
+    async fn an_item_click_passes_through_to_the_targets_target_except_a_bards_instant_one() {
+        use std::sync::Arc;
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Spells:UseSpellImpliedTargeting", "true");
+        // a GM, so that no level restriction stops the buff
+        s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
+        // the NPC targets the caster: a beneficial click at the NPC passes through to the caster
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
+        let mut buff = spell(520, 4, 20, 10, false);
+        buff.formula.target_type = 5;
+        buff.formula.good_effect = 1;
+        buff.range = 200.0;
+        let buff = Arc::new(buff);
+        s.spells.insert_for_test((*buff).clone());
+        let has = |s: &mut crate::Server, id: u16| {
+            s.buffs_mut(id)
+                .is_some_and(|b| b.slots.iter().flatten().any(|b| b.row.spell_id == 520))
+        };
+        // a timed click: the cast aims at the NPC's target
+        s.cast_item_slot(caster, npc, &buff, 23, 3000, false).await;
+        let target = s.entity.clients[&caster]
+            .casting
+            .active
+            .as_ref()
+            .and_then(|c| c.target);
+        assert_eq!(target, Some(caster), "the NPC's target");
+        s.entity.clients.get_mut(&caster).unwrap().casting.active = None;
+        // a non-bard's instant click lands on the NPC's target
+        s.cast_item_slot(caster, npc, &buff, -1, 0, false).await;
+        let (on_caster, on_npc) = (has(&mut s, caster), has(&mut s, npc));
+        assert!(
+            on_caster && !on_npc,
+            "the instant click went to the caster: {on_caster} {on_npc}"
+        );
+        // a bard's instant click keeps its own target
+        s.buffs_mut(caster).unwrap().slots.fill(None);
+        s.cast_item_slot(caster, npc, &buff, -1, 0, true).await;
+        let (on_caster, on_npc) = (has(&mut s, caster), has(&mut s, npc));
+        assert!(
+            on_npc && !on_caster,
+            "the bard's instant click kept the NPC: {on_caster} {on_npc}"
+        );
     }
 
     /// An AE duration spell is aimed on a beacon (spells.cpp:2467): the range is the bare one (no size modifier) and

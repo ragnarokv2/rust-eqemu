@@ -183,7 +183,13 @@ impl Server {
         } else {
             None
         };
-        self.cast_spell_from_item_slot(id, target, &entry, slot, cast_time)
+        // client_packet.cpp:9653: only a bard goes through DoBardCastingFromItemClick, the rest call CastSpell
+        let bard_path = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.class_ == crate::bard::BARD);
+        self.cast_item_slot(id, target, &entry, slot, cast_time, bard_path)
             .await;
         if let Some((Some(cast), pulse)) = song_cast
             && let Some(c) = self.entity.clients.get_mut(&id)

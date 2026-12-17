@@ -804,12 +804,58 @@ impl Server {
         // (SendHPUpdate(true) of `this`, the caster)
         let has = |e: i32| entry.formula.effect_id.contains(&e);
         if (has(SE_TOTAL_HP) || has(SE_MAX_HP_CHANGE)) && (has(SE_CURRENT_HP_ONCE) || has(0)) {
-            let health = self
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                let health = c.send_hp_update(true);
+                self.send_health_to_targeters(caster, health);
+            } else {
+                self.forced_npc_hp_update(caster);
+            }
+        }
+    }
+
+    /// `Mob::SendHPUpdate(true)` of an NPC, a bot or a pet (mob.cpp:1563-1600): `last_hp_percent` is set; whoever targets it
+    /// or holds it in an extended target slot gets the health (`queue_mob_health`: also the group health AA and EVENT_HP); a bot's
+    /// group gets its percents; a pet's owner (a client's, or a bot's owner) gets the health and the owner's group and raid the
+    /// percents.
+    fn forced_npc_hp_update(&mut self, id: u16) {
+        let Some((hp, max)) = self.mob_hp(id) else {
+            return;
+        };
+        let pct = (hp.max(0) * 100 / max.max(1)) as i32;
+        let mut is_bot = false;
+        let mut bot_owner = None;
+        let mut owner = None;
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.last_hp_percent = crate::npc::int_hp_ratio(hp, max);
+            if let Some(b) = n.bot.as_deref_mut() {
+                b.process.last_hp_percent = pct;
+                is_bot = true;
+                bot_owner = b.owner;
+            }
+            owner = n.pet.as_ref().map(|p| p.owner);
+        }
+        self.queue_mob_health(id, &mob_health(id, hp, max));
+        if is_bot {
+            self.send_hp_packets_from(id);
+            // `Bot::GetOwner` is the bot's client: mob.cpp's "Pet" block sends it the health and its group's and raid's packets too
+            if let Some(client) = bot_owner {
+                self.send_bot_pet_packets(id, client);
+            }
+        } else if let Some(owner) = owner {
+            if self.entity.clients.contains_key(&owner) {
+                self.send_bot_pet_packets(id, owner);
+            } else if let Some(client) = self
                 .entity
-                .clients
-                .get_mut(&caster)
-                .and_then(|c| c.send_hp_update(true));
-            self.send_health_to_targeters(caster, health);
+                .npcs
+                .get_mut(&owner)
+                .and_then(|n| n.bot.as_deref_mut())
+                .and_then(|b| {
+                    b.process.pet_hp_percent = pct;
+                    b.owner
+                })
+            {
+                self.send_bot_pet_packets(id, client);
+            }
         }
     }
 
@@ -5350,11 +5396,11 @@ end"#,
     /// caster is sent its hit points again after the buff and the action packet. DIFF_SPELLS.md: two OP_HPUpdate in C++, one here.
     #[tokio::test]
     async fn an_hp_buff_with_a_heal_resends_the_hp_update() {
-        let (mut s, caster, _npc) = zone_fixture();
-        let hp_updates = |s: &mut Server| {
+        let (mut s, caster, npc) = zone_fixture();
+        let count = |s: &mut Server, op| {
             std::mem::take(&mut s.entity.clients.get_mut(&caster).unwrap().outbox)
                 .iter()
-                .filter(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate)
+                .filter(|(o, _)| *o == op)
                 .count()
         };
         let mut aegolism = spell(900, 69, 100, 0, false);
@@ -5362,18 +5408,108 @@ end"#,
         aegolism.formula.base_value[1] = 0;
         s.spells.insert_for_test(aegolism.clone());
         let mob = s.spell_mob(caster).unwrap();
-        hp_updates(&mut s);
-        s.land_spell(caster, caster, &mob, &aegolism).await;
-        assert!(hp_updates(&mut s) >= 1, "the forced update");
+        count(&mut s, eq_rof2::ops::OP_HPUpdate);
+        // cast on another mob: it is the caster's own hit points that go out, once
+        s.land_spell(caster, npc, &mob, &aegolism).await;
+        assert_eq!(
+            count(&mut s, eq_rof2::ops::OP_HPUpdate),
+            1,
+            "the forced update of the caster"
+        );
         // without the heal effect nothing forces it
         let mut stamina = spell(901, 69, 100, 0, false);
         stamina.formula.effect_id[1] = 254;
         s.spells.insert_for_test(stamina.clone());
-        s.entity.clients.get_mut(&caster).unwrap().vitals.last_hp =
-            s.entity.clients[&caster].combat_hp();
-        hp_updates(&mut s);
-        s.land_spell(caster, caster, &mob, &stamina).await;
-        assert_eq!(hp_updates(&mut s), 0, "no heal effect, no forced update");
+        s.land_spell(caster, npc, &mob, &stamina).await;
+        assert_eq!(
+            count(&mut s, eq_rof2::ops::OP_HPUpdate),
+            0,
+            "no heal effect, no forced update"
+        );
+        // an NPC caster: the forced OP_MobHealth goes to the client that targets it
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = Some(npc);
+        let npc_mob = s.spell_mob(npc).unwrap();
+        count(&mut s, eq_rof2::ops::OP_MobHealth);
+        s.land_spell(npc, npc, &npc_mob, &aegolism).await;
+        assert_eq!(
+            count(&mut s, eq_rof2::ops::OP_MobHealth),
+            1,
+            "the NPC's health is sent to its targeter once"
+        );
+        // a client's pet: the owner, who is not targeting it, gets the health once (mob.cpp:1588)
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = None;
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
+            caster,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        count(&mut s, eq_rof2::ops::OP_MobHealth);
+        s.land_spell(npc, npc, &npc_mob, &aegolism).await;
+        assert_eq!(
+            count(&mut s, eq_rof2::ops::OP_MobHealth),
+            1,
+            "the pet's owner gets its health once"
+        );
+    }
+
+    /// mob.cpp:1588-1600 with bot.cpp `Bot::GetOwner`: a bot's forced HP update (an HP buff with a heal it cast) sends its health to its client
+    /// owner, who is not targeting it and has no group, once.
+    #[tokio::test]
+    async fn a_bots_forced_hp_update_reaches_its_owner() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, caster, _) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Healbot".into(),
+            race: 1,
+            class_: 2,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.bot.as_deref_mut().unwrap().owner = Some(caster);
+        }
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = None;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        // the forced update SpellOnTarget ends with for a non-client caster
+        s.forced_npc_hp_update(bot);
+        let health = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_MobHealth)
+            .count();
+        assert_eq!(health, 1, "the bot's owner gets its health once");
+    }
+
+    /// `Mob::HealDamage` of an NPC at full hit points does nothing: no OP_MobHealth to whoever targets it.
+    #[tokio::test]
+    async fn a_heal_on_a_full_health_npc_sends_no_mob_health() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = Some(npc);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.current_hp = n.max_hp;
+            let h = n.current_hp;
+            assert!(h > 0);
+        }
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.spell_hit_points(caster, npc, 300, 0, false).await;
+        assert!(
+            !s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_MobHealth),
+            "nothing is sent for a heal at full health"
+        );
     }
 
     /// A heal that lands with a cast calls `HealDamage(amount, caster)` upstream, with no spell, so a buff that heals once

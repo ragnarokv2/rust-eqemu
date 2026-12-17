@@ -293,6 +293,74 @@ mod tests {
         assert_eq!(s.entity.clients[&id].horse_id, 0);
     }
 
+    /// `Client::CompleteConnect`: a levitate buff fades at zone-in in a zone that cannot be levitated in, unless the client is a GM.
+    #[tokio::test]
+    async fn a_levitate_buff_fades_at_zone_in_where_the_zone_forbids_it() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = fixture();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 2600);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = 57;
+        s.spells.insert_for_test(sp);
+        let put = |s: &mut Server| {
+            let m = s.entity.mob_mut(id).unwrap();
+            m.buffs.slots.resize_with(1, || None);
+            m.buffs.slots[0] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 2600,
+                    ticsremaining: 100,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        };
+        let held = |s: &Server| s.entity.mob_ref(id).unwrap().buffs.slots[0].is_some();
+        s.zone.as_mut().unwrap().can_levitate = true;
+        put(&mut s);
+        s.restore_levitate_buffs(id);
+        assert!(held(&s), "a zone that allows it keeps the buff");
+        s.zone.as_mut().unwrap().can_levitate = false;
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
+        s.restore_levitate_buffs(id);
+        assert!(held(&s), "a GM keeps it");
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 0;
+        s.restore_levitate_buffs(id);
+        assert!(!held(&s), "anyone else loses it");
+        // what one levitate buff costs the client (the fly-mode packets, the message), then two: the same, the second goes with the first
+        let sent = |s: &Server| {
+            let ob = &s.entity.clients[&id].outbox;
+            (
+                ob.iter()
+                    .filter(|(op, _)| *op == eq_rof2::ops::OP_SpawnAppearance)
+                    .count(),
+                ob.iter()
+                    .filter(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+                    .count(),
+            )
+        };
+        put(&mut s);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.restore_levitate_buffs(id);
+        let one = sent(&s);
+        assert_eq!(one.1, 1, "the red line");
+        put(&mut s);
+        let m = s.entity.mob_mut(id).unwrap();
+        m.buffs.slots.resize_with(2, || None);
+        m.buffs.slots[1] = m.buffs.slots[0].clone();
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.restore_levitate_buffs(id);
+        assert!(
+            s.entity
+                .mob_ref(id)
+                .unwrap()
+                .buffs
+                .slots
+                .iter()
+                .all(Option::is_none)
+        );
+        assert_eq!(sent(&s), one, "two buffs are told as one");
+    }
+
     #[tokio::test]
     async fn an_unknown_horse_spell_does_nothing() {
         let (mut s, id) = fixture();

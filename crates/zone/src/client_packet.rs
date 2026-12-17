@@ -1925,6 +1925,7 @@ impl Server {
         }
         // the buffs are reapplied: a mount buff summons its horse again
         self.restore_mount_buffs(id).await;
+        self.restore_levitate_buffs(id);
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
             let t = self.loop_stats.is_some().then(std::time::Instant::now);

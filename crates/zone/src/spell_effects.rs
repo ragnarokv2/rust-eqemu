@@ -808,16 +808,16 @@ impl Server {
                 let health = c.send_hp_update(true);
                 self.send_health_to_targeters(caster, health);
             } else {
-                self.forced_npc_hp_update(caster);
+                self.npc_hp_update(caster, true);
             }
         }
     }
 
-    /// `Mob::SendHPUpdate(true)` of an NPC, a bot or a pet (mob.cpp:1563-1600): `last_hp_percent` is set; whoever targets it
+    /// `Mob::SendHPUpdate` of an NPC, a bot, a merc or a pet (mob.cpp:1522-1600; `force` is `force_update_all`): `last_hp_percent` is set; whoever targets it
     /// or holds it in an extended target slot gets the health (`queue_mob_health`: also the group health AA and EVENT_HP); a bot's
     /// group gets its percents; a pet's owner (a client's, or a bot's owner) gets the health and the owner's group and raid the
     /// percents.
-    fn forced_npc_hp_update(&mut self, id: u16) {
+    pub(crate) fn npc_hp_update(&mut self, id: u16, force: bool) {
         let Some((hp, max)) = self.mob_hp(id) else {
             return;
         };
@@ -825,8 +825,15 @@ impl Server {
         let mut is_bot = false;
         let mut bot_owner = None;
         let mut owner = None;
+        let mut grouped = false;
         if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.last_hp_percent = crate::npc::int_hp_ratio(hp, max);
+            let ratio = crate::npc::int_hp_ratio(hp, max);
+            // `current_hp_percent == last_hp_percent && !force_update_all` (mob.cpp:1553): nothing to say
+            if !force && n.bot.is_none() && ratio == n.last_hp_percent {
+                return;
+            }
+            n.last_hp_percent = ratio;
+            grouped = n.merc.is_some();
             if let Some(b) = n.bot.as_deref_mut() {
                 b.process.last_hp_percent = pct;
                 is_bot = true;
@@ -835,6 +842,10 @@ impl Server {
             owner = n.pet.as_ref().map(|p| p.owner);
         }
         self.queue_mob_health(id, &mob_health(id, hp, max));
+        if grouped {
+            // a merc's group
+            self.send_hp_packets_from(id);
+        }
         if is_bot {
             self.send_hp_packets_from(id);
             // `Bot::GetOwner` is the bot's client: mob.cpp's "Pet" block sends it the health and its group's and raid's packets too
@@ -2010,9 +2021,14 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 c.send_hp_update(false);
             }
-            let hp = self.mob_ref(target).map_or(0, |m| m.current_hp);
-            let packet = mob_health(target, hp, max);
-            self.queue_mob_health(target, &packet);
+            if self.entity.npcs.contains_key(&target) {
+                // Mob::HealDamage's SendHPUpdate() of an NPC: when its percent changed, to everyone the update reaches
+                self.npc_hp_update(target, false);
+            } else {
+                let hp = self.mob_ref(target).map_or(0, |m| m.current_hp);
+                let packet = mob_health(target, hp, max);
+                self.queue_mob_health(target, &packet);
+            }
         }
     }
 
@@ -2488,7 +2504,8 @@ impl Server {
                                 amt = i64::from(max);
                             }
                             let hp = if base < 0 { -amt } else { amt };
-                            Box::pin(self.spell_hit_points(id, id, hp, entry.id, true)).await;
+                            // Damage(this, amt, 0, SkillEvocation, false): not a tic (`iBuffTic` is false), so the update goes out at once
+                            Box::pin(self.spell_hit_points(id, id, hp, entry.id, false)).await;
                         } else {
                             self.pct_resource_effect(id, effect, base, max);
                         }
@@ -5622,7 +5639,7 @@ end"#,
         s.entity.clients.get_mut(&caster).unwrap().combat.target = None;
         s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
         // the forced update SpellOnTarget ends with for a non-client caster
-        s.forced_npc_hp_update(bot);
+        s.npc_hp_update(bot, true);
         let health = s.entity.clients[&caster]
             .outbox
             .iter()

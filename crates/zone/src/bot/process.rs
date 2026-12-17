@@ -546,13 +546,12 @@ impl Server {
         self.send_bot_pet_packets(pet, owner);
     }
 
-    /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
+    /// `Mob::SendHPUpdate()` for a bot: when the percent changed, to everyone the update reaches (`npc_hp_update`).
     pub(crate) fn bot_send_hp_update(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
         let pct = (n.current_hp.max(0) * 100 / n.max_hp.max(1)) as i32;
-        let (hp, max) = (n.current_hp, n.max_hp);
         let Some(b) = n.bot.as_deref_mut() else {
             return;
         };
@@ -561,18 +560,9 @@ impl Server {
             return;
         }
         b.process.last_hp_percent = pct;
-        let owner = b.owner;
-        let packet = crate::combat::mob_health(id, hp, max);
-        for c in self.entity.clients.values_mut() {
-            if c.combat.target == Some(id) {
-                c.queue(eq_rof2::ops::OP_MobHealth, packet.clone());
-            }
-        }
-        self.send_hp_packets_from(id);
-        // mob.cpp:1588 "Pet": `Bot::GetOwner` is the bot's client, which gets the health, and its group and raid the percents
-        if let Some(owner) = owner {
-            self.send_bot_pet_packets(id, owner);
-        }
+        // the whole of SendHPUpdate(true): the targeters and extended targets, the group health AA, the bot's group, its owner and the
+        // owner's group and raid
+        self.npc_hp_update(id, true);
     }
 }
 

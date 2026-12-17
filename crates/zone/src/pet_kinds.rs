@@ -947,22 +947,10 @@ impl Server {
             n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp);
             hurt.push((n.id, n.current_hp, n.max_hp));
         }
-        // SendHPUpdate: whoever targets the pet sees its health, when the whole percentage is not the one sent last
-        for (id, hp, max) in hurt {
-            let pct = crate::npc::int_hp_ratio(hp, max);
-            let Some(n) = self.entity.npcs.get_mut(&id) else {
-                continue;
-            };
-            if pct == n.last_hp_percent {
-                continue;
-            }
-            n.last_hp_percent = pct;
-            let packet = crate::combat::mob_health(id, hp, max);
-            for c in self.entity.clients.values_mut() {
-                if c.combat.target == Some(id) {
-                    c.queue(eq_rof2::ops::OP_MobHealth, packet.clone());
-                }
-            }
+        // SendHPUpdate (npc.cpp:699): when the whole percentage is not the one sent last, to whoever targets it, holds it
+        // in an extended target slot or the group health AA, and for a pet to its owner, the owner's group and raid
+        for (id, _, _) in hurt {
+            self.npc_hp_update(id, false);
         }
     }
 

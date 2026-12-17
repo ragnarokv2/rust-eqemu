@@ -617,14 +617,32 @@ impl Server {
             let Some(c) = self.entity.clients.get_mut(&target) else {
                 return;
             };
-            if current != previous {
+            // Mob::CommonDamage: "let regen handle buff tics unless this tic killed us" (attack.cpp:4489): a buff tic's
+            // damage sends no HP update now; hpupdate_timer (2 s) does, as the own OP_HPUpdate has the HP changed
+            if current != previous && !dot {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
             }
         }
-        if let Some(p) = npc_health {
-            // whoever targets the NPC or holds it in an extended target slot
-            self.queue_mob_health(target, &p);
+        let is_bot = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some());
+        if is_bot && hit.damage_done > 0 {
+            // a bot is no NPC to `Mob::CommonDamage`: a hit of its own sends SendHPUpdate(true) (the percent changed or not,
+            // attack.cpp:4489), a buff tic's damage none; then `Bot::Damage` calls SendHPUpdate() whatever came before
+            // (bot.cpp:5018-5025), which sends when the percent changed
+            if dot {
+                self.bot_send_hp_update(target);
+            } else {
+                self.npc_hp_update(target, true);
+            }
+        } else if !is_bot && npc_health.is_some() {
+            // Mob::CommonDamage: an NPC whose percent changed calls SendHPUpdate(true), a buff tic's damage too: whoever
+            // targets it or holds it in an extended target slot, the group health AA, and for a pet its owner's packet
+            // and the owner's group and raid
+            self.npc_hp_update(target, true);
         }
         if npc_hit {
             // Mob::SendHPUpdate's EVENT_HP
@@ -2029,6 +2047,179 @@ mod tests {
         assert_eq!(shown, [-5, -5]);
         s.apply_damage(client, npc, &hit(1), None, false).await;
         assert_eq!(hp(&s), full - 20, "a sword");
+    }
+
+    /// `Mob::CommonDamage` (attack.cpp:4489): "let regen handle buff tics unless this tic killed us". The damage of a buff
+    /// tic sends the client no OP_HPUpdate at once (before, it did); the update still waits for the timer, which sends
+    /// the own HP as it has changed since the last one. A direct hit sends it at once.
+    #[tokio::test]
+    async fn a_buff_tics_damage_sends_the_client_its_hp_later_by_the_timer() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let hp_updates = |s: &mut Server| -> usize {
+            std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_HPUpdate)
+                .count()
+        };
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.max_hp = 100;
+            c.set_combat_hp(100);
+            c.send_hp_update(true);
+        }
+        hp_updates(&mut s);
+        // a tic of a DoT
+        s.apply_spell_damage(npc, client, 10, 777, true).await;
+        assert_eq!(hp_updates(&mut s), 0, "no update for a buff tic");
+        assert_eq!(s.entity.clients[&client].combat_hp(), 90);
+        // what the 2 s timer does in `Client::Process`: the own HP, as it differs from the last one sent
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .send_hp_update(false);
+        assert_eq!(hp_updates(&mut s), 1, "the timer sends it");
+        // a direct spell hit, not a tic: at once
+        s.apply_spell_damage(npc, client, 10, 777, false).await;
+        assert_eq!(hp_updates(&mut s), 1, "a direct hit sends it at once");
+    }
+
+    /// `Mob::CommonDamage` of an NPC whose percent changed: `SendHPUpdate(true)` at once, a buff tic's damage too: a pet's owner
+    /// gets its health (mob.cpp:1588-1600), though it does not target the pet. Before, only whoever targeted the NPC did.
+    #[tokio::test]
+    async fn damage_to_a_pet_tells_its_owner_its_health_even_on_a_tic() {
+        let (mut s, owner, pet) = crate::spell_effects::tests::zone_fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.cl(owner).unwrap().outbox.clear();
+        s.apply_spell_damage(0, pet, 10, 777, true).await;
+        assert_eq!(health(&mut s), 1, "a tic's damage: the owner is told");
+        s.apply_spell_damage(0, pet, 10, 777, false).await;
+        assert_eq!(health(&mut s), 1, "a direct hit");
+    }
+
+    /// `Mob::SendHPUpdate()` without force (the heal, the regen tic of `NPC::Process`): a pet's owner is told when the percent
+    /// changed and not again while it has not.
+    #[tokio::test]
+    async fn an_unforced_npc_hp_update_tells_the_owner_only_when_the_percent_changed() {
+        let (mut s, owner, pet) = crate::spell_effects::tests::zone_fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 60;
+        s.cl(owner).unwrap().outbox.clear();
+        s.npc_hp_update(pet, false);
+        assert_eq!(health(&mut s), 1);
+        s.npc_hp_update(pet, false);
+        assert_eq!(health(&mut s), 0, "the percent is the same");
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 70;
+        s.npc_hp_update(pet, false);
+        assert_eq!(health(&mut s), 1);
+    }
+
+    /// `Bot::Damage` ends in `SendHPUpdate()` (bot.cpp:5018-5025) and a bot's own hit sends `SendHPUpdate(true)` (attack.cpp:4489):
+    /// the bot's owner (not targeting it) is told at once, by a buff tic's damage when the percent changed, and by a hit
+    /// even when it did not.
+    #[tokio::test]
+    async fn a_bots_damage_tells_its_owner_at_once_a_tic_when_the_percent_changed() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+        let row = BotData {
+            bot_id: 9,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.mob.max_hp = 10_000;
+            n.mob.current_hp = 4950;
+            n.bot.as_deref_mut().unwrap().owner = Some(owner);
+        }
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.bot_send_hp_update(bot);
+        health(&mut s);
+        // a tic that changes the percent (49 to 40): at once
+        s.apply_spell_damage(0, bot, 900, 777, true).await;
+        assert_eq!(health(&mut s), 1, "a tic, the percent changed");
+        // a tic that does not (40 to 40): nothing
+        s.apply_spell_damage(0, bot, 1, 777, true).await;
+        assert_eq!(health(&mut s), 0, "a tic, the same percent");
+        // a hit of its own: forced, the percent the same or not
+        s.apply_spell_damage(0, bot, 1, 777, false).await;
+        assert_eq!(health(&mut s), 1, "a hit, the same percent");
+    }
+
+    /// SE_Duration_HP_Pct of a buff (spell_effects.cpp:4189): `Damage(this, amt, 0, SkillEvocation, false)` is not a tic, so
+    /// the client's own HP update goes out with it. Before, it waited for the timer.
+    #[tokio::test]
+    async fn the_percent_damage_of_a_buff_sends_the_hp_update_at_once() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.max_hp = 100;
+            c.set_combat_hp(100);
+            c.send_hp_update(true);
+        }
+        let mut sp = crate::spell_effects::tests::spell(110, 524, -10, 100, false);
+        sp.formula.target_type = 6;
+        s.spells.insert_for_test(sp.clone());
+        let mob = s.spell_mob(client).unwrap();
+        s.land_spell(client, client, &mob, &sp).await;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        let sent = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate)
+            .count();
+        assert!(s.entity.clients[&client].combat_hp() < 100);
+        assert_eq!(sent, 1);
     }
 
     /// `Mob::CommonDamage`: a hit on an invulnerable NPC (SetInvul) or one under Divine Aura does nothing, and the

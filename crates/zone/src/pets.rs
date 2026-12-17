@@ -3516,11 +3516,13 @@ mod tests {
             crate::timer::set_for_test(6001 * tic);
             s.npc_regen_tick();
         }
-        assert_eq!(health(&s), 1, "three tics, one packet");
+        // the owner targets its pet, so it hears of it twice, as in the C++ (QueueClientsByTarget, then the pet block of
+        // `SendHPUpdate`, mob.cpp:1573 and :1603)
+        assert_eq!(health(&s), 2, "three tics, one update");
         s.entity.npcs.get_mut(&pet).unwrap().current_hp = 50;
         crate::timer::set_for_test(6001 * 4);
         s.npc_regen_tick();
-        assert_eq!(health(&s), 2, "the percentage changed");
+        assert_eq!(health(&s), 4, "the percentage changed");
     }
 
     /// The owner hears of its pet's new target (OP_PetHoTT, once per change); a hurt pet heals on
@@ -3757,12 +3759,16 @@ mod tests {
         assert_eq!(health(&s), 0, "and told nobody");
         crate::timer::set_for_test(6001);
         s.npc_regen_tick();
-        assert_eq!(health(&s), 1, "the tic's SendHPUpdate");
+        assert_eq!(
+            health(&s),
+            2,
+            "the tic's SendHPUpdate: the targeter and the owner"
+        );
         // at full health the tic still sends it
         s.entity.npcs.get_mut(&pet).unwrap().current_hp = 100;
         crate::timer::set_for_test(12002);
         s.npc_regen_tick();
-        assert_eq!(health(&s), 2);
+        assert_eq!(health(&s), 4);
     }
 
     #[test]

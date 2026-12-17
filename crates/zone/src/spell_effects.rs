@@ -5263,6 +5263,20 @@ end"#,
         assert_eq!(s.entity.npcs[&npc].current_hp, 55);
     }
 
+    /// `Mob::MeleeLifeTap` sums the AA bonus too (`aabonuses.MeleeLifetap`, mob.cpp:6853): an AA lifetap with no buff heals.
+    #[tokio::test]
+    async fn an_aa_melee_lifetap_heals_the_attacker() {
+        let (mut s, caster, _npc) = zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.aa.bonuses.melee_lifetap = 50;
+            c.max_hp = 1000;
+            c.current_hp = 100;
+        }
+        s.melee_life_tap(caster, 10).await;
+        assert_eq!(s.entity.clients[&caster].current_hp, 105);
+    }
+
     /// `Mob::HealDamage` ends in `SendHPUpdate`: a heal on a client goes through `send_hp_update`, which marks the
     /// stats a fork sends after the own HP (`vitals.stats_sent`) and keeps `last_hp`. Before, a bare OP_HPUpdate
     /// went out and the whole-HP stats waited for the next regular update, so the bar lagged after a heal.

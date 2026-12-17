@@ -1739,11 +1739,18 @@ impl Server {
         let Some(m) = self.entity.mob_ref(id) else {
             return;
         };
+        // Mob::MeleeLifeTap (mob.cpp:6850): spell + AA bonuses (the worn items' are not read here)
+        let aa = self.entity.clients.get(&id).map_or(0, |c| {
+            c.aa.bonuses
+                .melee_lifetap
+                .saturating_add(c.aa.bonuses.vampirism)
+        });
         let tap = m
             .buffs
             .stats
             .melee_lifetap
-            .saturating_add(m.buffs.stats.vampirism);
+            .saturating_add(m.buffs.stats.vampirism)
+            .saturating_add(aa);
         if tap == 0 || damage <= 0 {
             return;
         }

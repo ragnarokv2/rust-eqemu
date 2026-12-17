@@ -57,6 +57,9 @@ struct Window {
     cast: Vec<diff::Entry>,
     stats: Vec<diff::Entry>,
     member: Vec<diff::Entry>,
+    /// the HP and buff packets of the spell's windows with the time since the cast (ms), and the marks
+    /// (second cast, #showstats, end): the reading aid of a FAIL (`SPTIME`)
+    timeline: Vec<String>,
 }
 
 static WINDOWS: Mutex<BTreeMap<bool, Vec<Window>>> = Mutex::new(BTreeMap::new());
@@ -295,7 +298,7 @@ fn target_of(r: &Row, me: u32, npc: u32) -> u32 {
 /// of a mob runs on its own clock (6 s from the mob's making), so whether the first tic falls in a 2.5 s window is a
 /// roll of the phase.
 fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
-    zone_rx(t, npc)
+    let v = zone_rx(t, npc)
         .into_iter()
         .map(|mut e| {
             if e.op == "OP_OnLevelMessage" {
@@ -326,6 +329,39 @@ fn rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
                     u32::from_le_bytes(e.body[4..8].try_into().unwrap()),
                     9072 | 13327
                 ))
+        })
+        .collect::<Vec<_>>();
+    without_crit_roll(v)
+}
+
+/// The wizard's innate spell crit is a roll on each stack (the bot is a wizard): the lines of a crit (428 to the caster,
+/// 1040 to a group member, chat type `SpellCrit`) are in the window of the stack that rolled it, and the crit multiplied
+/// the damage number of the hit message (9073, whose OP_Damage is compared as it is). The crit lines are left out and the
+/// number of 9073 is blanked, on both stacks, so a window compares the same either way.
+fn without_crit_roll(v: Vec<diff::Entry>) -> Vec<diff::Entry> {
+    let id = |e: &diff::Entry| {
+        (e.op == "OP_FormattedMessage" && e.body.len() >= 12)
+            .then(|| u32::from_le_bytes(e.body[4..8].try_into().unwrap()))
+    };
+    v.into_iter()
+        .filter(|e| !matches!(id(e), Some(428 | 1040)))
+        .map(|mut e| {
+            if id(&e) == Some(9073) {
+                let args: Vec<&[u8]> = e.body[12..].split(|&b| b == 0).collect();
+                let mut body = e.body[..12].to_vec();
+                for (n, a) in args.iter().enumerate() {
+                    if !a.is_empty() && a.iter().all(u8::is_ascii_digit) {
+                        body.push(b'0');
+                    } else {
+                        body.extend_from_slice(a);
+                    }
+                    if n + 1 < args.len() {
+                        body.push(0);
+                    }
+                }
+                e.body = body;
+            }
+            e
         })
         .collect()
 }
@@ -436,14 +472,17 @@ pub async fn step(
         bot.target_id(t as u16);
         settle().await;
         let (start, start_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
+        let t0 = std::time::Instant::now();
         bot.say(&format!("#castspell {}", r.spell));
         tokio::time::sleep(Duration::from_millis(if stack { 1800 } else { 2500 })).await;
+        let t_second = t0.elapsed().as_millis();
         if let Some((second, _)) = &r.second {
             bot.say(&format!("#castspell {second}"));
             tokio::time::sleep(Duration::from_millis(1800)).await;
         }
         let (mid, mid_b) = (cap.lock().unwrap().len(), cap_b.lock().unwrap().len());
         // the numbers after the effect
+        let t_stats = t0.elapsed().as_millis();
         bot.say("#showstats");
         tokio::time::sleep(Duration::from_millis(800)).await;
         let end = cap.lock().unwrap().len();
@@ -465,11 +504,35 @@ pub async fn step(
             })
             .collect();
         let member = rx(&diff::trace(&cb[start_b..mid_b]), npc);
+        let mut timeline = vec![format!(
+            "marks: second cast {t_second} ms, #showstats {t_stats} ms, end {} ms",
+            t0.elapsed().as_millis()
+        )];
+        for (e, at) in diff::trace(&c[start..end])
+            .iter()
+            .zip(c[start..end].iter().map(|x| x.at))
+        {
+            if e.link == "zone"
+                && !e.sent
+                && matches!(
+                    e.op.as_str(),
+                    "OP_HPUpdate" | "OP_BuffCreate" | "OP_Buff" | "OP_TargetBuffs"
+                )
+            {
+                let hex: String = e.body.iter().take(64).map(|x| format!("{x:02x}")).collect();
+                timeline.push(format!(
+                    "+{} ms {} {hex}",
+                    at.saturating_duration_since(t0).as_millis(),
+                    e.op
+                ));
+            }
+        }
         drop((c, cb));
         windows.push(Window {
             cast,
             stats,
             member,
+            timeline,
         });
     }
     WINDOWS
@@ -681,6 +744,32 @@ const KNOWN: &[(&str, u32, &str)] = &[
     ),
 ];
 
+/// The ops of a spell whose count or bytes differ by the phase of a timer, not by what the spell does: only that op of
+/// that spell is left out of the verdict (the rest of the spell is compared). `Mob::BuffProcess` and the regen timer
+/// run on a 6 s clock of their own on each stack, and the HP update of a tic is in the cast window or not.
+const PHASE_OPS: &[(&str, u32, &str, &str)] = &[
+    (
+        "spfx",
+        13077,
+        "OP_HPUpdate",
+        "Resurrection Effects - Test 1: C++ sends a second OP_HPUpdate of the caster whose hit points are 9 more (514, then 523, the same maximum): a regen tic in the window (features worker, against upstream)",
+    ),
+    (
+        "spfx",
+        643,
+        "OP_HPUpdate",
+        "Call of Bones: Rust sends one OP_HPUpdate (2560 of 2571) that C++ has not in the window: a buff tic of the spell's buff and the 2 s timer (features worker, against upstream)",
+    ),
+];
+
+/// A `compare` line (`zone < OP_x: C++ n Rust m ...`) of an op that `PHASE_OPS` leaves out for this spell.
+fn phase_op(kind: &str, spell: u32, line: &str) -> bool {
+    let op = line.split(' ').nth(2).map(|o| o.trim_end_matches(':'));
+    PHASE_OPS
+        .iter()
+        .any(|(k, s, o, _)| *k == kind && *s == spell && Some(*o) == op)
+}
+
 /// The per-spell table (`SPRESULT` lines) and the failure when any spell differs.
 pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) {
     assert!(
@@ -710,13 +799,21 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
             ("stats", &cpp[i].stats, &rust[i].stats),
             ("member", &cpp[i].member, &rust[i].member),
         ] {
-            let x = compare(a, b);
+            let mut x = compare(a, b);
+            x.retain(|l| !phase_op(kind, r.spell, l));
             if !x.is_empty() {
                 detail(kind, r, what, a, b, &x);
             }
             d.extend(x.into_iter().map(|x| format!("{what}: {x}")));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
+        if !d.is_empty() {
+            for (side, w) in [("C++", &cpp[i]), ("Rust", &rust[i])] {
+                for l in &w.timeline {
+                    eprintln!("SPTIME {kind} {} {side} {l}", r.spell);
+                }
+            }
+        }
         eprintln!(
             "SPRESULT {kind} {} spell {} {:?}{} target {} fx [{}] {verdict} C++ [{}] {}",
             r.why,
@@ -981,4 +1078,41 @@ fn the_buff_list_loses_its_tics_only() {
     let second = 11 + 16 + 4;
     assert_eq!(&b[second + 8..second + 12], [0; 4]);
     assert_eq!(&b[second + 4..second + 8], [0x96, 0, 0, 0]);
+}
+
+#[test]
+fn a_crit_roll_loses_its_lines_and_the_hit_number_only() {
+    let msg = |id: u32, args: &[&[u8]]| {
+        let mut body = vec![0u8; 4];
+        body.extend(id.to_le_bytes());
+        body.extend(0x11bu32.to_le_bytes());
+        for a in args {
+            body.extend(*a);
+            body.push(0);
+        }
+        body.push(0);
+        diff::Entry {
+            link: "zone",
+            sent: false,
+            op: "OP_FormattedMessage".into(),
+            body,
+        }
+    };
+    let out = without_crit_roll(vec![
+        msg(9073, &[b"Eqbotdiff", b"Dummy", b"16200"]),
+        msg(428, &[b"16200"]),
+        msg(1040, &[b"Eqbotdiff", b"16200"]),
+        msg(9072, &[b"Dummy", b"16200"]),
+    ]);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0].body, msg(9073, &[b"Eqbotdiff", b"Dummy", b"0"]).body);
+    assert_eq!(out[1].body, msg(9072, &[b"Dummy", b"16200"]).body);
+}
+
+#[test]
+fn a_phase_op_leaves_out_its_spell_and_op_only() {
+    assert!(phase_op("spfx", 643, "zone < OP_HPUpdate: C++ 0 Rust 1"));
+    assert!(!phase_op("spfx", 643, "zone < OP_Buff: C++ 0 Rust 1"));
+    assert!(!phase_op("spfx", 5374, "zone < OP_HPUpdate: C++ 1 Rust 0"));
+    assert!(!phase_op("spst", 643, "zone < OP_HPUpdate: C++ 0 Rust 1"));
 }

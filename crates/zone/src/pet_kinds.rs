@@ -1072,4 +1072,37 @@ mod tests {
         assert!(!s.entity.npcs[&busy].combat.hate.contains(mob));
         assert!(!s.entity.npcs[&immune].combat.hate.contains(mob));
     }
+
+    /// A charm that fades: what hated the pet takes the former owner onto its list as `AddToHateList` allows (ClientAggroImmunity
+    /// keeps a client off it), and so does the NPC itself.
+    #[tokio::test]
+    async fn what_hated_a_charmed_pet_takes_its_owner_unless_it_refuses_clients() {
+        use crate::client::Client;
+        crate::timer::set_for_test(0);
+        for (immune, takes) in [(0, true), (1, false)] {
+            let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+            let owner =
+                s.entity
+                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.pet = Some(PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                pet_type::CHARMED,
+                0,
+                0,
+            ));
+            let pet = s.add_npc(n);
+            let foe = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+            let foe_state = s.entity.npcs.get_mut(&foe).unwrap();
+            foe_state.combat.hate.add(pet, 5, 0);
+            foe_state.ai.special[49] = immune;
+            s.entity.npcs.get_mut(&pet).unwrap().ai.special[49] = immune;
+            s.charm_faded(pet);
+            let hates = |s: &Server, id: u16| s.entity.npcs[&id].combat.hate.contains(owner);
+            assert_eq!(hates(&s, foe), takes, "foe, immune {immune}");
+            assert_eq!(hates(&s, pet), takes, "pet, immune {immune}");
+            assert!(!s.entity.npcs[&foe].combat.hate.contains(pet));
+        }
+    }
 }

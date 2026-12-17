@@ -297,12 +297,14 @@ impl Combat {
     }
 }
 
-/// `Mob::AddToHateList`'s early returns for the defender `d` of `a`'s hit: AggroImmunity, ClientAggroImmunity against a
-/// client, NPCAggroImmunity against an NPC, and an attacker with BeingAggroImmunity.
+/// `Mob::AddToHateList`'s early returns for the defender `d` of `a`'s hit: AggroImmunity, BotAggroImmunity against a bot,
+/// ClientAggroImmunity against a client, NPCAggroImmunity against an NPC (a bot is not one), and an attacker with
+/// BeingAggroImmunity.
 pub(crate) fn aggro_immune(a: &Mob, d: &Mob) -> bool {
     d.special[24] != 0
+        || (a.is_bot && d.special[56] != 0)
         || (a.is_client && d.special[49] != 0)
-        || (!a.is_client && d.special[50] != 0)
+        || (!a.is_client && !a.is_bot && d.special[50] != 0)
         || a.special[25] != 0
 }
 

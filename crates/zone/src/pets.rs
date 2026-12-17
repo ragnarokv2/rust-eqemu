@@ -1355,9 +1355,12 @@ impl Server {
                 } else {
                     true
                 };
+                let refused = self.hate_refused(id, t);
                 if activate && let Some(p) = self.entity.npcs.get_mut(&id) {
                     let rampage = p.rampage_ability();
-                    p.combat.add_hate(t, 1, 0, rampage);
+                    if !refused {
+                        p.combat.add_hate(t, 1, 0, rampage);
+                    }
                     p.combat.target = Some(t);
                     // nobody else gets on its hate list (SpecialAbility::AggroImmunity)
                     p.ai.special[crate::special_attacks::spec::AGGRO_IMMUNITY] = 1;
@@ -1752,6 +1755,8 @@ impl Server {
             return;
         };
         let effects = st.attack_started();
+        // AddToHateList returns for a target with BeingAggroImmunity (and the pet's own immunities); the command goes on
+        let refused = self.hate_refused(pet, target);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
             let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
             n.pet = Some(st);
@@ -1764,9 +1769,11 @@ impl Server {
                 }
             }
             let on_list = n.combat.hate.contains(target);
-            n.combat
-                .hate
-                .add(target, hate + if on_list { 0 } else { initial }, 0);
+            if !refused {
+                n.combat
+                    .hate
+                    .add(target, hate + if on_list { 0 } else { initial }, 0);
+            }
             n.combat.target = n.combat.hate.target();
             if command == cmd::ATTACK {
                 n.combat.target = Some(target);
@@ -1879,12 +1886,14 @@ impl Server {
                 self.entity
                     .clients
                     .get(o)
-                    .is_some_and(|c| !c.combat.dead && c.in_zone())
+                    .is_some_and(|c| !c.combat.dead && c.in_zone() && !c.combat.feigned)
             });
         let (Some(owner), Some(t)) = (owner, self.entity.npcs.get_mut(&target)) else {
             return;
         };
-        if !t.combat.hate.contains(owner) {
+        // the owner joins unless the target refuses clients (ClientAggroImmunity, attack.cpp:3238-3242; a client has no
+        // AggroImmunity of its own; a feigning owner is the feign memory's)
+        if t.ai.special[49] == 0 && !t.combat.hate.contains(owner) {
             t.combat.hate.add(owner, 0, 0);
         }
     }
@@ -3025,6 +3034,60 @@ mod tests {
             !s.entity.npcs[&pet].combat.hate.is_empty(),
             "attacks once neither"
         );
+    }
+
+    /// PET_ATTACK at a target with BeingAggroImmunity: `AddToHateList` returns (attack.cpp:3150), so the pet says it attacks and hates nothing.
+    #[tokio::test]
+    async fn a_pet_does_not_hate_a_target_with_being_aggro_immunity() {
+        for immune in [false, true] {
+            let (mut s, owner, _other, pet) = fixture();
+            let mob = s.add_npc(Npc::new(
+                Arc::new(crate::npc_types::NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [5.0, 0.0, 0.0, 0.0],
+                None,
+            ));
+            s.entity.npcs.get_mut(&mob).unwrap().ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] =
+                i32::from(immune);
+            s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
+            assert_eq!(
+                s.entity.npcs[&pet].combat.hate.contains(mob),
+                !immune,
+                "immune {immune}"
+            );
+        }
+    }
+
+    /// A pet's owner joins the hate list of what the pet hit, unless that refuses clients (ClientAggroImmunity, attack.cpp:3238-3242).
+    #[tokio::test]
+    async fn a_pets_owner_joins_the_hate_list_unless_the_target_refuses_clients() {
+        for immune in [false, true] {
+            let (mut s, owner, _other, pet) = fixture();
+            let mob = s.add_npc(Npc::new(
+                Arc::new(crate::npc_types::NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [5.0, 0.0, 0.0, 0.0],
+                None,
+            ));
+            s.entity.npcs.get_mut(&mob).unwrap().ai.special[49] = i32::from(immune);
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            s.pet_owner_joins_hate(pet, mob);
+            assert_eq!(
+                s.entity.npcs[&mob].combat.hate.contains(owner),
+                !immune,
+                "immune {immune}"
+            );
+        }
     }
 
     #[test]

@@ -125,11 +125,9 @@ impl Server {
             .clients
             .get(&from)
             .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
-            || self
-                .entity
-                .npcs
-                .get(&from)
-                .is_some_and(|n| n.ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] == 0);
+            || self.entity.npcs.contains_key(&from);
+        // AddToHateList: AddRampage comes before the refusals (the target's immunities, an attacker with BeingAggroImmunity)
+        let refused = self.hate_refused(to, from);
         if from != to
             && damage > 0
             && live
@@ -137,7 +135,13 @@ impl Server {
         {
             let rampage = n.rampage_ability();
             let dmg = damage.min(n.current_hp);
-            n.combat.add_hate(from, damage, dmg, rampage);
+            if refused {
+                if rampage && !n.combat.rampage.contains(&from) {
+                    n.combat.rampage.push(from);
+                }
+            } else {
+                n.combat.add_hate(from, damage, dmg, rampage);
+            }
         }
         Box::pin(self.apply_damage(from, to, &hit, spell, buff_tic)).await;
         // Mob::CommonDamage: a valid spell that is not a tic may break the target's root (attack.cpp:4466-4469)

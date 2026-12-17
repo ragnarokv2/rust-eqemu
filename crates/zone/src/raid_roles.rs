@@ -608,6 +608,10 @@ impl Server {
 
     /// The raid XTarget types of `Handle_OP_XTargetRequest`: the slot is filled from the raid.
     pub(crate) fn raid_xtarget_request(&mut self, id: u16, ty: u32) {
+        // `GetRaid()` is null until `CompleteConnect` has put the client in its raid
+        if !self.entity.clients.get(&id).is_some_and(|c| c.connected()) {
+            return;
+        }
         let Some(rid) = self.raid_of_client(id) else {
             return;
         };

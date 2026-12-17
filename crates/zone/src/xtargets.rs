@@ -462,7 +462,8 @@ impl Server {
 
     /// Handle_OP_XTargetRequest
     pub(crate) fn handle_xtarget_request(&mut self, id: u16, d: &[u8]) {
-        if !self.xtarget_available() || d.len() < 12 {
+        // (no Character:EnableXTargetting test here: the C++ handler has none)
+        if d.len() < 12 {
             return;
         }
         let w = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
@@ -585,10 +586,7 @@ impl Server {
         if send {
             self.send_xtarget_slot(id, slot);
         }
-        // a new auto slot may be filled at once
-        if ty == kind::AUTO {
-            self.process_xtarget_auto_haters(id);
-        }
+        // (an auto slot is filled by the xtarget timer, not here: the C++ case just breaks)
     }
 
     /// Handle_OP_XTargetAutoAddHaters
@@ -855,5 +853,59 @@ mod tests {
         s.handle_xtarget_request(me, &req(1, kind::CURRENT_TARGET_NPC, "Nobody"));
         assert_eq!(s.entity.clients[&me].xt.slots[2].id, orcs[1]);
         assert_eq!(s.entity.clients[&me].xt.slots[1].id, 0);
+    }
+
+    /// A connecting client's `OP_XTargetRequest` and `OP_XTargetAutoAddHaters` are handled (ConnectingOpcodes), with no
+    /// `Character:EnableXTargetting` test in the handler, and an auto slot just breaks: it is filled by the timer, not by the request.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_connecting_client_sets_its_slots_and_the_auto_add_flag() {
+        use eq_rof2::ops::{OP_XTargetAutoAddHaters, OP_XTargetRequest};
+        let (mut s, _me, orcs) = fixture();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connecting;
+        c.name = b"Joiner".to_vec();
+        let id = s.entity.add_client(c);
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .add(id, 5, 0);
+        let request = |slot: u32, ty: u32, name: &[u8]| {
+            let mut d: Vec<u8> = [1u32, slot, ty]
+                .iter()
+                .flat_map(|w| w.to_le_bytes())
+                .collect();
+            d.extend_from_slice(name);
+            d.push(0);
+            d
+        };
+        // a named NPC slot
+        s.handle_packet(
+            id,
+            OP_XTargetRequest,
+            &request(1, kind::CURRENT_TARGET_NPC, &s.entity.npcs[&orcs[3]].name),
+        )
+        .await;
+        assert_eq!(s.entity.clients[&id].xt.slots[1].id, orcs[3]);
+        // an auto slot is set and left empty, the hater is not put in it by the request
+        s.handle_packet(id, OP_XTargetRequest, &request(2, kind::AUTO, b""))
+            .await;
+        assert_eq!(s.entity.clients[&id].xt.slots[2].kind, kind::AUTO);
+        assert_eq!(s.entity.clients[&id].xt.slots[2].id, 0);
+        // with the feature off the handler still sets the slot
+        s.rules.set("Character:EnableXTargetting", "false");
+        s.handle_packet(
+            id,
+            OP_XTargetRequest,
+            &request(3, kind::CURRENT_TARGET_NPC, &s.entity.npcs[&orcs[4]].name),
+        )
+        .await;
+        assert_eq!(s.entity.clients[&id].xt.slots[3].id, orcs[4]);
+        s.handle_packet(id, OP_XTargetAutoAddHaters, &[0]).await;
+        assert!(!s.entity.clients[&id].xt.auto_add);
+        s.handle_packet(id, OP_XTargetAutoAddHaters, &[1]).await;
+        assert!(s.entity.clients[&id].xt.auto_add);
     }
 }

@@ -5054,6 +5054,43 @@ end"#,
         }
     }
 
+    /// BotAggroImmunity (56) keeps a bot off an NPC's hate list and NPCAggroImmunity (50) does not: a bot is not an NPC to
+    /// `AddToHateList`, on the NPC's own hate path and in a melee hit's.
+    #[tokio::test]
+    async fn bot_aggro_immunity_refuses_a_bot_and_npc_aggro_immunity_does_not() {
+        for (ability, hated) in [(56, false), (50, true)] {
+            let (mut s, _owner, npc) = zone_fixture();
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 7,
+                owner_id: 1,
+                name: "Botty".into(),
+                race: 1,
+                class_: 1,
+                level: 60,
+                ..Default::default()
+            };
+            let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+            s.entity.npcs.get_mut(&npc).unwrap().ai.special[ability] = 1;
+            s.npc_add_to_hate_list(npc, bot, 10, true);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(bot),
+                hated,
+                "ability {ability}"
+            );
+            let (mut a, mut d) = (
+                eq_formulas::mob::Mob::default(),
+                eq_formulas::mob::Mob::default(),
+            );
+            a.is_bot = true;
+            d.special[ability] = 1;
+            assert_eq!(
+                crate::combat::aggro_immune(&a, &d),
+                !hated,
+                "melee, ability {ability}"
+            );
+        }
+    }
+
     /// SE_SkillAttack: the caster attacks with the spell's skill and hates the target for the damage.
     #[tokio::test]
     async fn skill_attack_puts_hate_on_the_target() {

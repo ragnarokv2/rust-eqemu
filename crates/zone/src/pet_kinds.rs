@@ -341,18 +341,29 @@ impl Server {
         let owner_alive = self.entity.clients.contains_key(&owner);
         // ReplaceWithTarget(this, owner), WipeHateList, AddToHateList(owner, 1, 0)
         if owner_alive {
+            // (AddToHateList: what hated the pet takes the owner only if its own immunities allow it)
+            let refusing: Vec<u16> = self
+                .entity
+                .npcs
+                .keys()
+                .copied()
+                .filter(|&n| self.hate_refused(n, owner))
+                .collect();
             for n in self.entity.npcs.values_mut() {
                 if n.id != id && n.combat.hate.contains(id) {
                     n.combat.hate.remove(id);
-                    n.combat.hate.add(owner, 1, 0);
+                    if !refusing.contains(&n.id) {
+                        n.combat.hate.add(owner, 1, 0);
+                    }
                 }
             }
         }
         self.remove_from_hate_lists_if_ownerless(id, owner_alive);
+        let pet_refuses_owner = self.hate_refused(id, owner);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.hate = Default::default();
             n.combat.target = None;
-            if owner_alive {
+            if owner_alive && !pet_refuses_owner {
                 n.combat.hate.add(owner, 1, 0);
             }
         }
@@ -598,14 +609,20 @@ impl Server {
         if !client && !self.entity.npcs.contains_key(&attacker) {
             return;
         }
-        // special ability ids: AggroImmunity, ClientAggroImmunity, NPCAggroImmunity
-        let immune = if client { 49 } else { 50 };
+        // AddToHateList refuses: AggroImmunity, the client / NPC / bot immunity, an attacker with BeingAggroImmunity
+        let refusing: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.swarm.as_ref().is_some_and(|s| s.owner == owner))
+            .filter(|(_, n)| self.hate_refused_by(&n.ai.special, Some(owner), attacker))
+            .map(|(&id, _)| id)
+            .collect();
         for (&id, n) in self.entity.npcs.iter_mut() {
             if id == attacker
                 || n.swarm.as_ref().is_none_or(|s| s.owner != owner)
                 || n.is_engaged()
-                || n.ai.special[24] != 0
-                || n.ai.special[immune] != 0
+                || refusing.contains(&id)
             {
                 continue;
             }
@@ -857,7 +874,9 @@ impl Server {
             // give the pets somebody to "love"
             if let Some(t) = targ.filter(|&t| t != owner) {
                 let rampage = npc.rampage_ability();
-                npc.combat.add_hate(t, 1000, 1000, rampage);
+                if !self.hate_refused_by(&npc.ai.special, Some(owner), t) {
+                    npc.combat.add_hate(t, 1000, 1000, rampage);
+                }
                 if (self.rules.b("Spells:SwarmPetTargetLock") || sticktarg)
                     && let Some(s) = npc.swarm.as_mut()
                 {
@@ -870,6 +889,7 @@ impl Server {
         self.flush_spawn_now();
         // the target of these swarm pets will take offense to being cast on...
         if let Some(t) = targ.filter(|&t| t != owner)
+            && !self.hate_refused(t, owner)
             && let Some(n) = self.entity.npcs.get_mut(&t)
         {
             n.combat.hate.add(owner, 1, 0);
@@ -1039,6 +1059,13 @@ mod tests {
             .hate
             .add(other, 5, 0);
         s.entity.npcs.get_mut(&immune).unwrap().ai.special[50] = 1;
+        s.swarm_defend_owner(owner, mob);
+        // an attacker with BeingAggroImmunity is not hated by anything
+        let shy = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&shy).unwrap().ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] = 1;
+        s.entity.npcs.get_mut(&idle).unwrap().combat.hate = Default::default();
+        s.swarm_defend_owner(owner, shy);
+        assert!(!s.entity.npcs[&idle].combat.hate.contains(shy));
         s.swarm_defend_owner(owner, mob);
         assert_eq!(s.entity.npcs[&idle].combat.target, Some(mob));
         assert!(s.entity.npcs[&idle].combat.hate.contains(mob));

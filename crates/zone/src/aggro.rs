@@ -285,6 +285,27 @@ impl Server {
             )
     }
 
+    /// `Mob::AddToHateList`'s refusals for an NPC that is to hate `other`: its own AggroImmunity, the immunity to the kind of mob `other` is
+    /// (a bot, a client, an NPC), `other` being the NPC's own owner, and `other` having BeingAggroImmunity (attack.cpp:3121-3150).
+    pub(crate) fn hate_refused(&self, npc: u16, other: u16) -> bool {
+        self.entity.npcs.get(&npc).is_some_and(|n| {
+            self.hate_refused_by(&n.ai.special, n.pet.as_ref().map(|p| p.owner), other)
+        })
+    }
+
+    /// `hate_refused` for a hater that is not in the zone yet (a swarm pet being made): its special abilities and its owner.
+    pub(crate) fn hate_refused_by(&self, special: &[i32], owner: Option<u16>, other: u16) -> bool {
+        let is_client = self.entity.clients.contains_key(&other);
+        let o = self.entity.npcs.get(&other);
+        let other_is_bot = o.is_some_and(|o| o.bot.is_some());
+        special[AGGRO_IMMUNITY] != 0
+            || (other_is_bot && special[BOT_AGGRO_IMMUNITY] != 0)
+            || (is_client && special[CLIENT_AGGRO_IMMUNITY] != 0)
+            || (!is_client && !other_is_bot && special[NPC_AGGRO_IMMUNITY] != 0)
+            || owner == Some(other)
+            || o.is_some_and(|o| o.ai.special[BEING_AGGRO_IMMUNITY] != 0)
+    }
+
     /// `Mob::AddToHateList(other, hate, 0, yell_for_help)` for an NPC drawn into a fight (not a
     /// swing): the initial aggro bonus, the primary or assist aggro flag, and the owner of a pet
     /// joining the list. The engaged event runs on the next AI pass.
@@ -299,17 +320,6 @@ impl Server {
             return;
         }
         let is_client = self.entity.clients.contains_key(&other);
-        let other_is_bot = self
-            .entity
-            .npcs
-            .get(&other)
-            .is_some_and(|o| o.bot.is_some());
-        // `other->GetSpecialAbility(BeingAggroImmunity)`: what has it is never hated
-        let other_immune = self
-            .entity
-            .npcs
-            .get(&other)
-            .is_some_and(|o| o.ai.special[BEING_AGGRO_IMMUNITY] != 0);
         if is_client {
             let ok = self
                 .entity
@@ -325,6 +335,7 @@ impl Server {
         let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
         let pet_initial = i64::from(self.rules.i("Aggro:InitialPetAggroBonus"));
         let tunnel_mod = f64::from(self.rules.r("Aggro:TunnelVisionAggroMod"));
+        let refused = self.hate_refused(npc, other);
         let Some(n) = self.entity.npcs.get_mut(&npc) else {
             return;
         };
@@ -333,15 +344,8 @@ impl Server {
         } else {
             n.ai.assist_aggro = true;
         }
-        // AggroImmunity, the client/NPC immunities and a pet's own owner never get on the list
-        let s = &n.ai.special;
-        if s[AGGRO_IMMUNITY] != 0
-            || (other_is_bot && s[BOT_AGGRO_IMMUNITY] != 0)
-            || (is_client && s[CLIENT_AGGRO_IMMUNITY] != 0)
-            || (!is_client && !other_is_bot && s[NPC_AGGRO_IMMUNITY] != 0)
-            || n.pet.as_ref().is_some_and(|p| p.owner == other)
-            || other_immune
-        {
+        // AggroImmunity, the client/NPC immunities, a pet's own owner and what has BeingAggroImmunity never get on the list
+        if refused {
             return;
         }
         let on_list = n.combat.hate.contains(other);

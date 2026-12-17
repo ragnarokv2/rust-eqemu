@@ -258,7 +258,7 @@ OP_Sacrifice	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcod
 OP_SafeFallSuccess	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2219; upstream's handler reads nothing
 OP_SafePoint	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_Save	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4a39; decoded by the RoF2 patch; upstream's handler reads nothing
-OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x600d
+OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs	tests/diff_pets/zoning.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x600d
 OP_SelectTribute	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x79fc; upstream's handler tests app->size!=sizeof(SelectTributeReq_Struct)
 OP_SendAAStats	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs	connecting; RoF2 0x43c8; upstream's handler reads nothing
 OP_SendAATable	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs	connecting; RoF2 0x66b5; upstream's handler reads nothing

@@ -45,6 +45,11 @@ pub async fn script(
             l.notes = pet_rows().await;
         }
     }
+    // A client asks to be saved before it zones (OP_SaveOnZoneReq). The C++ writes the pet's rows only when the old zone
+    // destroys its Client (`Save(2)`), which comes after the new zone's `LoadPetInfo` when the bot does not ask: the new zone
+    // then reads stale rows and has no pet. (The Rust zone saves before the next one reads, kept as a data-loss guard.)
+    bot.send_raw(eq_rof2::ops::OP_SaveOnZoneReq, vec![]);
+    tokio::time::sleep(Duration::from_secs(2)).await;
     let from = mark(cap);
     super::super::zoning_step(bot).await?;
     tokio::time::sleep(Duration::from_secs(8)).await;

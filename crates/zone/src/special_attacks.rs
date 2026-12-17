@@ -757,6 +757,15 @@ impl Server {
         }
     }
 
+    /// `Mob::DoRiposte`'s "You cannot see your target." (CANT_SEE_TARGET, Chat::TooFarAway) for a riposter that is not facing.
+    pub(crate) fn riposter_cannot_see(&mut self, defender: u16) {
+        const TOO_FAR_AWAY: u32 = 303;
+        const CANT_SEE_TARGET: u32 = 108;
+        if let Some(c) = self.entity.clients.get_mut(&defender) {
+            c.message_string(TOO_FAR_AWAY, CANT_SEE_TARGET);
+        }
+    }
+
     /// `Mob::DoAnim` (throttled by the 100 ms attack animation timer).
     pub(crate) fn do_anim(&mut self, id: u16, action: u8) {
         self.do_anim_speed(id, action, 10);
@@ -1557,6 +1566,9 @@ impl Server {
             }
         }
         // DoAttack -> DoRiposte: the defender's counter lands before the riposted damage message
+        if hit.damage_done == DMG_RIPOSTED && !is_facing(to, from) {
+            self.riposter_cannot_see(target);
+        }
         if hit.damage_done == DMG_RIPOSTED
             && is_facing(to, from)
             && let Some((h, hate)) = self.single_swing(target, source, SLOT_PRIMARY, true)

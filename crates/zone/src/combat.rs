@@ -2042,6 +2042,10 @@ impl Server {
                         .combat_body(source)
                         .zip(self.combat_body(target))
                         .is_some_and(|(a, d)| is_facing(d, a)));
+            // Mob::DoRiposte (attack.cpp:5650-5653): a riposter that does not face the attacker is told so
+            if swing.0.damage_done == DMG_RIPOSTED && !counter {
+                self.riposter_cannot_see(target);
+            }
             pending.push((source, target, swing));
             // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
             if depth != 0 {
@@ -4709,6 +4713,72 @@ mod tests {
         let packet = &c.outbox.iter().find(|(op, _)| *op == OP_Damage).unwrap().1;
         let hit = pod::read::<CombatDamage_Struct>(packet).unwrap();
         assert_eq!(i64::from(hit.damage as i32), DMG_INVULNERABLE);
+    }
+
+    /// `Mob::DoRiposte`: a riposter that is not facing the attacker does not counter and is told "You cannot see your target."
+    /// (CANT_SEE_TARGET, attack.cpp:5650-5653); one that faces it counters and hears nothing.
+    #[tokio::test]
+    async fn a_riposter_that_does_not_face_the_attacker_is_told_it_cannot_see() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let mut outcomes = vec![];
+        for heading in [256.0_f32, 150.0, 180.0, 330.0, 360.0, 100.0, 400.0, 0.0] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.spawns.random = Box::new(Scripted::default());
+            s.zone = Some(z);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.class_ = 1;
+            c.level = 1;
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.1, 6.0, 3.0, heading];
+            c.combat.sitting = false;
+            c.pp.skills[skill::RIPOSTE] = 250;
+            c.pp.gm = 1;
+            c.current_hp = 50;
+            let id = s.entity.add_client(c);
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .caps
+                .insert((1, 1, skill::RIPOSTE as u8), 10);
+            let mut t = NpcType {
+                class_: 1,
+                level: 1,
+                max_hp: 10,
+                current_hp: 10,
+                ..Default::default()
+            };
+            t.combat.min_damage = 1;
+            t.combat.max_damage = 2;
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+            s.melee_swing(npc, id, SLOT_PRIMARY).await;
+            let c = &s.entity.clients[&id];
+            let countered = c.outbox.iter().any(|(op, p)| {
+                *op == OP_Damage
+                    && pod::read::<CombatDamage_Struct>(p)
+                        .is_ok_and(|d| d.source == id && i64::from(d.damage as i32) > 0)
+            });
+            let told = c.outbox.iter().any(|(op, p)| {
+                *op == eq_rof2::ops::OP_SimpleMessage
+                    && p.len() >= 4
+                    && u32::from_le_bytes(p[0..4].try_into().unwrap()) == 108
+            });
+            assert!(
+                !(countered && told),
+                "heading {heading}: countered and told"
+            );
+            outcomes.push((countered, told));
+        }
+        // facing: it counters and hears nothing; in front but not facing: no counter and the message
+        assert!(outcomes.contains(&(true, false)), "{outcomes:?}");
+        assert!(outcomes.contains(&(false, true)), "{outcomes:?}");
     }
 
     /// `Mob::Attack` for a bot (attack.cpp:1564-1700, bot.cpp:5800 `Bot::SetAttackTimer`): a bot swings with the

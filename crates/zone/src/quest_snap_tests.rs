@@ -861,3 +861,32 @@ end"#,
         "{text}"
     );
 }
+
+/// `NPC::Death` says the damage of a killing spell only once EVENT_DEATH has let the NPC die (attack.cpp:2492-2517): a script that
+/// keeps it alive at 0 hp keeps the line back too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_script_that_spares_the_npc_keeps_the_killing_spell_line_back() {
+    for (script, told) in [
+        ("function event_death(e) return 1 end", false),
+        ("function event_death(e) end", true),
+    ] {
+        let (mut s, cid, nid) = populated_with(script, 2, 1);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 100,
+            ..Default::default()
+        };
+        s.npc_death(nid, cid, &hit, Some(777)).await;
+        let heard = s.entity.clients[&cid].outbox.iter().any(|(op, p)| {
+            *op == eq_rof2::ops::OP_FormattedMessage
+                && p.len() > 8
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 9073
+        });
+        assert_eq!(heard, told, "script {script:?}");
+        assert_eq!(
+            s.entity.npcs.contains_key(&nid),
+            !told,
+            "kept alive: {script:?}"
+        );
+    }
+}

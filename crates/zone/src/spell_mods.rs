@@ -2232,7 +2232,9 @@ impl Server {
                 // the AA shield adds to it, a worn +damage shield only works with a shield spell
                 ds += self.aa_effect_sum(defender, DAMAGE_SHIELD);
                 ds -= item(self, defender).map_or(0, |b| i64::from(b.damage_shield));
+                // (aabonuses + itembonuses + spellbonuses; attack.cpp:3353)
                 let amount = self.aa_effect_sum(attacker, DS_MITIGATION_AMOUNT)
+                    + self.worn_effect_sum(attacker, DS_MITIGATION_AMOUNT)
                     + self.buff_effect_sum(attacker, DS_MITIGATION_AMOUNT).0;
                 ds -= amount;
                 if ds >= 0 {
@@ -2245,6 +2247,7 @@ impl Server {
                 }
                 let mut percent = item(self, attacker).map_or(0, |b| i64::from(b.ds_mitigation));
                 percent -= self.aa_effect_sum(attacker, DS_MITIGATION_PERCENT)
+                    + self.worn_effect_sum(attacker, DS_MITIGATION_PERCENT)
                     + self.buff_effect_sum(attacker, DS_MITIGATION_PERCENT).0;
                 ds -= ds * percent / 100;
             }
@@ -2570,6 +2573,51 @@ mod tests {
             .iter()
             .any(|(_, b)| b.windows(10).any(|w| w == b"magical sk"));
         assert!(told, "the magical skin line");
+    }
+
+    /// The spell that kills sends "%1 hit %2 for %3 points of non-melee damage." (9073) to those near the victim, the caster
+    /// included: its damage packet is never sent (attack.cpp:2517-2530); a NPC's spell says nothing.
+    #[tokio::test]
+    async fn a_killing_spell_tells_the_damage_to_everybody_near() {
+        for by_client in [true, false] {
+            let (mut s, client, npc) = world();
+            s.spells.insert_for_test(sp(777));
+            s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+            let (killer, victim) = if by_client {
+                (client, npc)
+            } else {
+                (npc, client)
+            };
+            if !by_client {
+                s.entity.clients.get_mut(&client).unwrap().set_combat_hp(10);
+            }
+            s.apply_spell_damage(killer, victim, 2000, 777, false).await;
+            let told = s.entity.clients[&client].outbox.iter().any(|(o, b)| {
+                *o == eq_rof2::ops::OP_FormattedMessage
+                    && b.len() > 8
+                    && u32::from_le_bytes(b[4..8].try_into().unwrap()) == 9073
+            });
+            assert_eq!(told, by_client, "killed by a client: {by_client}");
+        }
+    }
+
+    /// The attacker's worn effects count in a damage shield's mitigation too (`itembonuses.DS_Mitigation_Amount` and `_Percentage`,
+    /// attack.cpp:3353, 3369): a -7 shield with a worn -3 amount and a worn -50 percent takes 2 off the attacker.
+    #[tokio::test]
+    async fn worn_effects_mitigate_a_damage_shield() {
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(902, DAMAGE_SHIELD, -7, 0));
+        put_buff(&mut s, npc, 902, |_| {});
+        let fx = |id: i32, value: i32| crate::spell_bonuses::Fx {
+            id,
+            value,
+            ..Default::default()
+        };
+        s.entity.clients.get_mut(&client).unwrap().vitals.worn_fx =
+            vec![fx(DS_MITIGATION_AMOUNT, -3), fx(DS_MITIGATION_PERCENT, -50)];
+        s.apply_melee_damage(client, npc, &hit(10)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500 - 2);
     }
 
     /// A lifetap heals the caster by the damage before the rune (attack.cpp:4092-4098): a target whose spell rune absorbs it all

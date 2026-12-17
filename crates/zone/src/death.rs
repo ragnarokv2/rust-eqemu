@@ -725,6 +725,35 @@ impl Server {
         }
     }
 
+    /// `Client::Death` / `NPC::Death`: the killing blow of a client's or a bot's spell says "%1 hit %2 for %3 points of non-melee
+    /// damage." to everybody near the victim (Range:DamageMessages, no filter; attack.cpp:1841-1853, 2517-2530), as the damage
+    /// packet of a spell that kills is never sent.
+    fn killing_spell_message(&mut self, killer: u16, victim: u16, damage: i64, spell: Option<u16>) {
+        const NON_MELEE: u32 = 283;
+        let killer_ok = self.entity.clients.contains_key(&killer)
+            || self
+                .entity
+                .npcs
+                .get(&killer)
+                .is_some_and(|n| n.bot.is_some());
+        if !killer_ok || spell.is_none() || damage <= 0 {
+            return;
+        }
+        let Some(from) = self.combat_body(victim) else {
+            return;
+        };
+        let (kn, vn) = (self.clean_name(killer), self.clean_name(victim));
+        let range = self.rules.i("Range:DamageMessages") as f32;
+        let dmg = damage.to_string();
+        self.message_close_string(
+            from,
+            range,
+            NON_MELEE,
+            crate::filtered_msgs::HIT_NON_MELEE,
+            &[&kn, &vn, dmg.as_bytes()],
+        );
+    }
+
     pub(crate) async fn npc_death(
         &mut self,
         target: u16,
@@ -760,6 +789,7 @@ impl Server {
             .and_then(|n| n.pet.as_ref())
             .is_some_and(|p| !p.owner_npc)
         {
+            self.killing_spell_message(source, target, hit.damage_done, spell);
             self.pet_death(target, source, hit, spell);
             return;
         }
@@ -770,6 +800,8 @@ impl Server {
             }
             return;
         }
+        // NPC::Death says the killing spell's damage once EVENT_DEATH has let it die (attack.cpp:2492-2498, 2517)
+        self.killing_spell_message(source, target, hit.damage_done, spell);
         // HateList::AddEntToHateList (hate_list.cpp:250) counted the killer in as soon as it hit (`IncrementAggroCount`,
         // client.cpp:5408: OP_RestState 1); the zone brings the counts in line once a cycle, which a one hit kill never
         // reaches, so the combat indicator did not come up before the death
@@ -1248,6 +1280,7 @@ impl Server {
             .get(&target)
             .is_some_and(|c| !c.combat.dead)
         {
+            self.killing_spell_message(source, target, hit.damage_done, spell);
             self.depop_pet_of(target);
             // coin and items in an open trade window go back before the corpse takes the rest
             self.trade_cancel_for_death(target).await;

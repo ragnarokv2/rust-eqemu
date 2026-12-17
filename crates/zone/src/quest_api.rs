@@ -1532,6 +1532,7 @@ impl Server {
                         weapon_damage: i64::from(weapon_damage),
                         chance_mod,
                         focus: i64::from(focus),
+                        disable_procs: false,
                     };
                     self.quest_ranged_attack_dmg(id as u16, target as u16, shot)
                         .await;

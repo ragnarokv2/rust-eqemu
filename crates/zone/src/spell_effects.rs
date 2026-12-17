@@ -1235,20 +1235,17 @@ impl Server {
                         skill,
                         crate::special_attacks::sk::THROWING | crate::special_attacks::sk::ARCHERY
                     ) {
-                        let base = if base > 0 {
-                            base + base * focus / 100
-                        } else {
-                            eq_formulas::combat::DMG_INVULNERABLE
+                        // DoThrowingAttackDmg / DoArcheryAttackDmg(target, no items, base, limit value, focus, ReuseTime, ..., DisableProcs)
+                        let shot = crate::special_attacks::ScriptShot {
+                            throwing: skill == crate::special_attacks::sk::THROWING,
+                            range_id: 0,
+                            ammo_id: 0,
+                            weapon_damage: base,
+                            chance_mod: entry.limit_value[i],
+                            focus,
+                            disable_procs: true,
                         };
-                        let min = self
-                            .entity
-                            .npcs
-                            .get(&caster)
-                            .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
-                        Box::pin(
-                            self.do_special_attack_damage(caster, target, skill, base, min, -1, 0),
-                        )
-                        .await;
+                        self.quest_ranged_attack_dmg(caster, target, shot).await;
                     } else {
                         Box::pin(self.do_melee_skill_attack_dmg(
                             caster,

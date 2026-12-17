@@ -1601,6 +1601,28 @@ mod tests {
         assert!((950..=960).contains(&hp), "the kick and its proc: {hp}");
     }
 
+    /// `DoMeleeSkillAttackDmg` tries `TryCastOnSkillUse` with the shown skill: the offense skill (the dummy skill 67 of a script or a spell) is a
+    /// Tiger Claw there, so a skill-use cast for the Tiger Claw fires and one for the offense skill does not.
+    #[tokio::test]
+    async fn an_offense_skill_attack_casts_on_the_use_of_a_tiger_claw() {
+        let hp_after = |limit: i32| async move {
+            let (mut s, client, npc) = world();
+            s.spells.insert_for_test(nuke(820, 40));
+            proc_buff(&mut s, client, 830, 288, 1000, limit);
+            let mut b: SpellData = (**s.spells.get(830).unwrap()).clone();
+            b.formula.max_value[0] = 820;
+            s.spells.insert_for_test(b);
+            s.entity.clients.get_mut(&client).unwrap().combat.target = Some(npc);
+            s.do_melee_skill_attack_dmg(client, npc, 10, 67, 0, 0, false)
+                .await;
+            s.entity.npcs[&npc].current_hp
+        };
+        let tiger_claw = hp_after(52).await;
+        let offense = hp_after(33).await;
+        assert!(tiger_claw <= 960, "the cast landed: {tiger_claw}");
+        assert!(offense > 960, "no cast for the offense skill: {offense}");
+    }
+
     /// `Mob::Taunt` (the modern system): a taunt with an SE_SkillProcAttempt buff for the taunt skill lands its
     /// proc over the 5 second taunt window. Before, a taunt never tried a skill proc.
     #[tokio::test]

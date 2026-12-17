@@ -1198,8 +1198,10 @@ impl Server {
         .await;
     }
 
-    /// `Bot::DoSpecialAttackDamage`: the special attack of a bot's own class attacks. It is `Mob::DoSpecialAttackDamage` with a bot's worn
-    /// shield and off hand focus in a bash's hate (the Mob one has them for a client only, whoever calls it: a script, a spell).
+    /// `Bot::DoSpecialAttackDamage` (bot.cpp:5255-5302): the special attack of a bot's own class attacks. It is `Mob::DoSpecialAttackDamage`
+    /// with a bot's worn shield and off hand focus in a bash's hate (the Mob one has them for a client only, whoever calls it: a script, a
+    /// spell), no base damage looked up for a zero one and no `TryCastOnSkillUse`. Not ported: the forced invulnerable hit of the Mob one
+    /// (the bot's lets `DoAttack` decide) and the second `CheckNumHitsRemaining`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn do_bot_special_attack_damage(
         &mut self,
@@ -1237,7 +1239,7 @@ impl Server {
             return;
         };
         let mut base = base_damage;
-        if base == 0 {
+        if base == 0 && !bot {
             base = self.base_skill_damage_of(source, s);
         }
         let gm_invul = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
@@ -1276,8 +1278,18 @@ impl Server {
             hand,
             ..Default::default()
         };
-        let done =
-            Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        let done = Box::pin(self.finish_special_hit(
+            source,
+            target,
+            a,
+            d,
+            hit,
+            hate,
+            from,
+            to,
+            (0, false),
+        ))
+        .await;
         // the attacker that lost its target or died stops here (GetTarget, HasDied)
         let has_target = self.entity.clients.get(&source).map_or_else(
             || self.entity.npcs.get(&source).and_then(|n| n.combat.target),
@@ -1286,7 +1298,9 @@ impl Server {
         if has_target.is_none() || !self.fighter_alive(source) {
             return;
         }
-        Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+        if !bot {
+            Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+        }
         // TrySkillProc(who, skill, ReuseTime * 1000): its ReuseTime is a uint16, so the product is cut to 16 bits
         // (an NPC's reuse is in milliseconds already: kept)
         let window = u32::from((reuse as u32).wrapping_mul(1000) as u16);
@@ -1375,7 +1389,12 @@ impl Server {
         focus: i64,
         can_riposte: bool,
     ) {
-        // CanDoSpecialAttack
+        // CanDoSpecialAttack: a caster with no target takes the victim as its target
+        if let Some(c) = self.entity.clients.get_mut(&source) {
+            c.combat.target.get_or_insert(target);
+        } else if let Some(n) = self.entity.npcs.get_mut(&source) {
+            n.combat.target.get_or_insert(target);
+        }
         if !self.attack_allowed(source, target) {
             return;
         }
@@ -1433,12 +1452,32 @@ impl Server {
             return;
         };
         a.behind = behind(from, to);
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, chance_mod))
-            .await;
-        Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        Box::pin(self.finish_special_hit(
+            source,
+            target,
+            a,
+            d,
+            hit,
+            hate,
+            from,
+            to,
+            (chance_mod, true),
+        ))
+        .await;
+        // `if (HasDied()) return;`, then TryCastOnSkillUse with the shown skill (a Tiger Claw for the offense skill)
+        if !self.fighter_alive(source) {
+            return;
+        }
+        let shown = if skill == skill::OFFENSE {
+            sk::TIGER_CLAW
+        } else {
+            skill
+        };
+        Box::pin(self.try_cast_on_skill_use(source, target, shown as i32)).await;
     }
 
-    /// `DoAttack` and the damage that follows it (`AddToHateList`, `Damage`) for a prepared hit.
+    /// `DoAttack` and the damage that follows it (`AddToHateList`, `Damage`) for a prepared hit; `(chance to hit modifier, show the
+    /// offense skill as a Tiger Claw)`.
     #[allow(clippy::too_many_arguments)]
     async fn finish_special_hit(
         &mut self,
@@ -1450,7 +1489,7 @@ impl Server {
         hate: i64,
         from: Body,
         to: Body,
-        chance_mod: i32,
+        (chance_mod, offense_as_tiger_claw): (i32, bool),
     ) -> i64 {
         let mut d = d;
         // the state `TryHeadShot` / the archery bonus / `TryBackstab`'s chaotic stab read
@@ -1469,7 +1508,7 @@ impl Server {
         let Some(z) = self.zone.as_mut() else {
             return 0;
         };
-        let (hit, stun) = crate::combat::resolve_chance(
+        let (mut hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
             &mut a,
             &d,
@@ -1481,6 +1520,11 @@ impl Server {
             chance_mod,
             None,
         );
+        // DoMeleeSkillAttackDmg (and no other caller): the offense skill hits with its own numbers and is shown (and dealt) as a
+        // Tiger Claw, "strike"
+        if offense_as_tiger_claw && hit.skill == skill::OFFENSE {
+            hit.skill = sk::TIGER_CLAW;
+        }
         // CommonOutgoingHitSuccess's messages (MessageCloseString, 200 units)
         for (bit, string) in [(1u8, 143u32), (2, 5745), (4, 1016)] {
             if hit.outgoing & bit == 0 {
@@ -2670,7 +2714,8 @@ impl Server {
             )
         };
         // a feigning client adds no hate (`deliver_hit` skips a feigned attacker, as `!GetFeigned()` upstream)
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, (0, false)))
+            .await;
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
     }
 
@@ -2725,7 +2770,7 @@ impl Server {
                 damage.max(0),
                 from,
                 to,
-                0,
+                (0, false),
             ))
             .await;
         } else {
@@ -2777,8 +2822,18 @@ impl Server {
                     hand: SLOT_RANGE,
                     ..Default::default()
                 };
-                Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
-                    .await;
+                Box::pin(self.finish_special_hit(
+                    id,
+                    target,
+                    a,
+                    d,
+                    hit,
+                    w.max(0),
+                    from,
+                    to,
+                    (0, false),
+                ))
+                .await;
                 Box::pin(self.ranged_procs(id, target, sk::THROWING, shot)).await;
             }
         }
@@ -3797,6 +3852,8 @@ pub(crate) struct ScriptShot {
     pub weapon_damage: i64,
     pub chance_mod: i32,
     pub focus: i64,
+    /// `DisableProcs` (the shot of a spell effect): no weapon, ammo or skill procs
+    pub disable_procs: bool,
 }
 
 impl Server {
@@ -3824,7 +3881,12 @@ impl Server {
             return;
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
-        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+        let invul = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.invulnerable);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm || invul {
             return;
         }
         let ids: Vec<u32> = [shot.range_id, shot.ammo_id]
@@ -3898,8 +3960,9 @@ impl Server {
             hand: SLOT_RANGE,
             ..Default::default()
         };
-        // the hate: bow and arrow damage, a thrown item's damage
-        let hate = if some { total } else { 0 };
+        // the hate: bow and arrow damage, a thrown item's damage; only a client hates the target for it (an NPC's shot adds none)
+        let client = self.entity.clients.contains_key(&source);
+        let hate = if some && client { total } else { 0 };
         Box::pin(self.finish_special_hit(
             source,
             target,
@@ -3909,10 +3972,13 @@ impl Server {
             hate,
             from,
             to,
-            shot.chance_mod,
+            (shot.chance_mod, false),
         ))
         .await;
-        Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        // a throw casts on skill use once, in `ranged_procs` after its combat procs (the procs are off for a spell's)
+        if !(shot.throwing && !shot.disable_procs) {
+            Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        }
         let items = ShotItems {
             range_id: shot.range_id,
             ammo_id: shot.ammo_id,
@@ -3922,7 +3988,19 @@ impl Server {
                 invslot::slotAmmo
             },
         };
-        Box::pin(self.ranged_procs(source, target, skill, items)).await;
+        if !shot.disable_procs {
+            Box::pin(self.ranged_procs(source, target, skill, items)).await;
+        }
+        // DoThrowingAttackDmg ends with CheckIncreaseSkill (the archery one is in RangedAttack)
+        if shot.throwing && client {
+            let against = self
+                .entity
+                .clients
+                .get(&source)
+                .and_then(|c| c.combat.target);
+            self.check_increase_skill(source, sk::THROWING, against, 0);
+            Box::pin(self.flush_skill_saves()).await;
+        }
     }
 }
 
@@ -4446,6 +4524,87 @@ mod tests {
         assert!(!s.entity.npcs[&n3].combat.hate.contains(c));
     }
 
+    /// `DoMeleeSkillAttackDmg` (special_attacks.cpp:2598): the offense skill (the dummy skill 67 of a script or a spell) is shown as a Tiger
+    /// Claw, "strike": its damage packet has that skill's type.
+    #[tokio::test]
+    async fn an_offense_skill_attack_is_shown_as_a_tiger_claw() {
+        let mut types = vec![];
+        for skill in [67, sk::TIGER_CLAW] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            s.do_melee_skill_attack_dmg(c, n, 100, skill, 10_000, 0, false)
+                .await;
+            let t: Vec<u8> = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == c)
+                .map(|h| h.r#type)
+                .collect();
+            assert_eq!(t.len(), 1, "skill {skill}");
+            types.push(t[0]);
+        }
+        // the Tiger Claw's damage type (SkillDamageTypes[52])
+        assert_eq!(types, [23, 23]);
+    }
+
+    /// `CanDoSpecialAttack` (special_attacks.cpp:2620): a caster with no target takes the victim as its target.
+    #[tokio::test]
+    async fn a_melee_skill_attack_targets_a_caster_without_a_target() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        assert_eq!(s.entity.clients[&c].combat.target, None);
+        s.do_melee_skill_attack_dmg(c, n, 100, sk::KICK, 10_000, 0, false)
+            .await;
+        assert_eq!(s.entity.clients[&c].combat.target, Some(n));
+    }
+
+    /// `Mob::DoSpecialAttackDamage` leaves the offense skill (33) as it is (255); only `DoMeleeSkillAttackDmg` switches it to a Tiger Claw.
+    #[tokio::test]
+    async fn a_special_attack_with_the_offense_skill_keeps_its_damage_type() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.do_special_attack_damage(c, n, 33, 100, 1, -1, 0).await;
+        let t: Vec<u8> = damage_packets(&mut s, c)
+            .iter()
+            .filter(|h| h.source == c)
+            .map(|h| h.r#type)
+            .collect();
+        assert_eq!(t, [255]);
+    }
+
+    /// SE_SkillAttack with the throwing or archery skill is `DoThrowingAttackDmg` / `DoArcheryAttackDmg` (spell_effects.cpp:2444): their hit has
+    /// no minimum damage (an NPC's own minimum is not part of it, as it is in `DoMeleeSkillAttackDmg`'s), so a one point shot of an NPC with a
+    /// minimum of 50 does not hit for 50.
+    #[tokio::test]
+    async fn a_ranged_skill_attack_spell_of_an_npc_has_no_minimum_damage() {
+        for skill in [sk::ARCHERY, sk::THROWING] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 10_000_000, "", npc_at(2.0, 128.0));
+            let mut t = (*s.entity.npcs[&n].npc_type).clone();
+            t.combat.min_damage = 50;
+            t.combat.max_damage = 100;
+            s.entity.npcs.get_mut(&n).unwrap().npc_type = std::sync::Arc::new(t);
+            s.rules.set("Combat:ProjectileDmgOnImpact", "false");
+            let mut spell = crate::spell_effects::tests::spell(5300, 193, 1, 0, true);
+            spell.formula.skill = skill as i32;
+            s.spells.insert_for_test(spell.clone());
+            let mob = s.spell_mob(n).unwrap();
+            for _ in 0..20 {
+                s.land_spell(n, c, &mob, &spell).await;
+            }
+            let hits: Vec<u32> = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n && h.damage as i32 > 0)
+                .map(|h| h.damage)
+                .collect();
+            assert!(!hits.is_empty(), "skill {skill}: it hit");
+            assert!(hits.iter().all(|&d| d < 50), "skill {skill}: {hits:?}");
+        }
+    }
+
     // ---- class abilities ------------------------------------------------------------------
 
     #[tokio::test]
@@ -4727,8 +4886,9 @@ mod tests {
                 "route {route}"
             );
         }
+        // (10 + 50) * 2 against 10, both with the same initial aggro bonus: the shield's armor class, doubled by its furious bash focus
         let (with, without) = (bot_bash_hate(2, true).await, bot_bash_hate(2, false).await);
-        assert!(with >= without + 50, "{with} {without}");
+        assert_eq!(with - without, (10 + 50) * 2 - 10, "{with} {without}");
     }
 
     #[tokio::test]
@@ -6039,6 +6199,7 @@ mod tests {
                 weapon_damage: 50,
                 chance_mod: 10_000,
                 focus: 0,
+                disable_procs: false,
             };
             s.quest_ranged_attack_dmg(n, c, shot).await;
             let want = if throwing { sk::THROWING } else { sk::ARCHERY } as u8;

@@ -24,6 +24,7 @@ pub const F_SPELL_DAMAGE: usize = 13;
 pub const F_MY_MISSES: usize = 14;
 pub const F_OTHERS_MISS: usize = 15;
 pub const F_OTHERS_HIT: usize = 16;
+pub const F_DAMAGE_SHIELDS: usize = 18;
 pub const F_DOT: usize = 19;
 pub const F_PET_HITS: usize = 20;
 pub const F_PET_MISSES: usize = 21;

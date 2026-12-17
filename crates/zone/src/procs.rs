@@ -1236,6 +1236,85 @@ mod tests {
         }
     }
 
+    /// The other `Mob::ExecWeaponProc` early returns (mob.cpp:5286-5330): a target immune to the damage of a bot (57) or of an NPC (48),
+    /// a no-cast pet, and an amnesiac proccer for a discipline (MELEE_SILENCE) while a silenced one still casts a discipline.
+    #[tokio::test]
+    async fn a_weapon_proc_follows_the_kind_immunities_no_cast_and_amnesia() {
+        // (proccer kind, ability on the target, no-cast, amnesiac, silenced, discipline, hits)
+        let cases = [
+            ("npc", 48, false, false, false, false, false),
+            ("npc", 57, false, false, false, false, true),
+            ("npc", 0, true, false, false, false, false),
+            ("bot", 57, false, false, false, false, false),
+            ("bot", 0, false, false, false, false, true),
+            ("bot", 48, false, false, false, false, true),
+            ("client", 0, false, true, false, true, false),
+            ("client", 0, false, true, false, false, true),
+            ("client", 0, false, false, true, true, true),
+        ];
+        for (kind, ability, nocast, amnesiac, silenced, discipline, hits) in cases {
+            let (mut s, client, npc) = world();
+            let mut spell = nuke(800, 40);
+            if discipline {
+                spell.formula.mana = 0;
+                spell.formula.endurance_cost = 10;
+            }
+            s.spells.insert_for_test(spell);
+            let proccer = match kind {
+                "client" => client,
+                "bot" => {
+                    let row = eq_db_repos::tables::bot_data::BotData {
+                        bot_id: 7,
+                        owner_id: 1,
+                        name: "Botty".into(),
+                        race: 1,
+                        class_: 1,
+                        level: 60,
+                        ..Default::default()
+                    };
+                    let mut b = crate::bot::spawn::bot_from_data(&row, None);
+                    b.max_hp = 100;
+                    b.current_hp = 100;
+                    s.add_bot(b)
+                }
+                _ => {
+                    let mut n =
+                        Npc::new(Arc::new(NpcType::default()), 0, [2.0, 1.0, 0.0, 0.0], None);
+                    n.max_hp = 100;
+                    n.current_hp = 100;
+                    let id = s.add_npc(n);
+                    if nocast {
+                        s.entity.npcs.get_mut(&id).unwrap().pet = Some(crate::pets::PetState {
+                            nocast: true,
+                            ..crate::pets::PetState::new(
+                                client,
+                                b"Owner".to_vec(),
+                                crate::pets::pet_type::NORMAL,
+                                0,
+                                0,
+                            )
+                        });
+                    }
+                    id
+                }
+            };
+            if ability != 0 {
+                s.entity.npcs.get_mut(&npc).unwrap().ai.special[ability] = 1;
+            }
+            if let Some(m) = s.buffs_mut(proccer) {
+                m.amnesiac = amnesiac;
+                m.silenced = silenced;
+            }
+            s.exec_weapon_proc(proccer, 800, npc).await;
+            let hp = s.entity.npcs[&npc].current_hp;
+            assert_eq!(
+                hp,
+                if hits { 960 } else { 1000 },
+                "{kind} ability {ability} nocast {nocast} amnesiac {amnesiac} silenced {silenced} discipline {discipline}"
+            );
+        }
+    }
+
     /// A weapon combat proc, an augment one when the weapon has none, and a proc that needs a higher level.
     #[tokio::test]
     async fn weapon_and_augment_procs_fire_and_a_low_level_is_told() {

@@ -285,6 +285,20 @@ impl Server {
             )
     }
 
+    /// `Mob::AddToHateList`'s hold rules for a pet (attack.cpp:3109-3118; not for a pet command): a pet on ghold, or on hold and
+    /// focus, adds nobody that is not on its list already, and a pet on hold, stop or regroup adds nobody while it is not engaged.
+    pub(crate) fn pet_holds_off(n: &Npc, other_on_list: bool) -> bool {
+        let Some(p) = n
+            .pet
+            .as_ref()
+            .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
+        else {
+            return false;
+        };
+        ((p.gheld || (p.held && p.focused)) && !other_on_list)
+            || ((p.held || p.stop || p.regroup) && !n.is_engaged())
+    }
+
     /// `Mob::AddToHateList`'s refusals for an NPC that is to hate `other`: its own AggroImmunity, the immunity to the kind of mob `other` is
     /// (a bot, a client, an NPC), `other` being the NPC's own owner, and `other` having BeingAggroImmunity (attack.cpp:3121-3150).
     pub(crate) fn hate_refused(&self, npc: u16, other: u16) -> bool {
@@ -349,6 +363,12 @@ impl Server {
             n.ai.primary_aggro = true;
         } else {
             n.ai.assist_aggro = true;
+        }
+        // AddRampage comes before the refusals (attack.cpp:3087)
+        let rampage = n.rampage_ability();
+        n.combat.add_rampage(other, rampage);
+        if Self::pet_holds_off(n, n.combat.hate.contains(other)) {
+            return;
         }
         // AggroImmunity, the client/NPC immunities, a pet's own owner and what has BeingAggroImmunity never get on the list
         if refused {

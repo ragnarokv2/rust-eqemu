@@ -2538,6 +2538,61 @@ mod tests {
         );
     }
 
+    /// `Mob::CommonDamage` tests `damage > 0` on the damage before the runes: a melee hit that a rune takes whole still ends the
+    /// target's sneaking (attack.cpp:4086, 4199-4207).
+    #[tokio::test]
+    async fn a_hit_that_a_rune_eats_whole_still_ends_sneaking() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(ds_spell(900, RUNE, 300, 0));
+        put_buff(&mut s, client, 900, |r| r.melee_rune = 300);
+        s.entity.clients.get_mut(&client).unwrap().combat.sneaking = true;
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            500,
+            "the rune took it all"
+        );
+        assert!(!s.entity.clients[&client].combat.sneaking);
+    }
+
+    /// A spell that a client's rune takes whole: "%s tries to cast on YOU, but YOUR magical skin absorbs the spell." (attack.cpp:4191).
+    #[tokio::test]
+    async fn a_spell_the_magical_skin_absorbs_whole_is_told_to_the_client() {
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(901, ABSORB_MAGIC, 1000, 0));
+        put_buff(&mut s, client, 901, |r| r.magic_rune = 1000);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.apply_spell_damage(npc, client, 40, 777, false).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
+        let told = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(10).any(|w| w == b"magical sk"));
+        assert!(told, "the magical skin line");
+    }
+
+    /// A lifetap heals the caster by the damage before the rune (attack.cpp:4092-4098): a target whose spell rune absorbs it all
+    /// still gives the caster the heal.
+    #[tokio::test]
+    async fn a_lifetap_heals_by_the_damage_before_the_rune() {
+        let (mut s, client, npc) = world();
+        let mut tap = sp(777);
+        tap.formula.target_type = 13;
+        s.spells.insert_for_test(tap);
+        s.spells
+            .insert_for_test(ds_spell(901, ABSORB_MAGIC, 1000, 0));
+        put_buff(&mut s, npc, 901, |r| r.magic_rune = 1000);
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .set_combat_hp(300);
+        s.apply_spell_damage(client, npc, 100, 777, false).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "the rune took it all");
+        assert_eq!(s.entity.clients[&client].combat_hp(), 400);
+    }
+
     #[tokio::test]
     async fn a_damage_shield_hurts_the_melee_attacker() {
         let (mut s, client, npc) = world();

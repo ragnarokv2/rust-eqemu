@@ -433,7 +433,12 @@ impl Server {
             Some(_) if dot => crate::spell_mods::DamageKind::Dot,
             Some(_) => crate::spell_mods::DamageKind::Spell,
         };
+        // Mob::CommonDamage's `if (damage > 0)` is on the damage before the runes take their share: a hit that a rune eats whole
+        // still heals a lifetap, wakes a mez, breaks invisibility, stuns on a bash and sends the pets in (attack.cpp:4086-4497)
+        let dealt = hit.damage_done;
         let mut absorbed = self.reduce_damage(target, hit.damage_done, kind);
+        // AffectMagicalDamage's result, before ReduceAllDamage: what the Spellshield lines compare (attack.cpp:4175-4195)
+        let magical = absorbed;
         if kind == crate::spell_mods::DamageKind::Melee {
             // ReduceAllDamage, TryTriggerThreshHold, then the counted incoming hits
             absorbed = self.reduce_all_damage(target, absorbed);
@@ -456,19 +461,36 @@ impl Server {
             ))
             .await;
         }
-        if spell.is_some()
-            && absorbed != hit.damage_done
-            && hit.damage_done > 0
-            && let Some(c) = self.entity.clients.get_mut(&source)
-        {
-            c.message(
-                crate::inventory::chat_color::YELLOW,
-                &format!(
-                    "The Spellshield absorbed {} of {} points of damage",
-                    hit.damage_done - absorbed.max(0),
-                    hit.damage_done
-                ),
-            );
+        if spell.is_some() && magical != dealt && dealt > 0 {
+            // (only a mana or endurance absorb of ReduceAllDamage is no Spellshield line; the attacker may hide them: damage shields)
+            if let Some(c) = self.entity.clients.get_mut(&source)
+                && c.filters[crate::filtered_msgs::F_DAMAGE_SHIELDS] != crate::live_opcodes::HIDE
+            {
+                c.message(
+                    crate::inventory::chat_color::YELLOW,
+                    &format!(
+                        "The Spellshield absorbed {} of {} points of damage",
+                        dealt - magical.max(0),
+                        dealt
+                    ),
+                );
+            }
+            // a spell the magical skin took whole: the target client hears whose it was
+            if magical == 0
+                && source != 0
+                && self.entity.mob_ref(source).is_some()
+                && self.entity.clients.contains_key(&target)
+            {
+                let name = String::from_utf8_lossy(&self.clean_name(source)).into_owned();
+                if let Some(c) = self.entity.clients.get_mut(&target) {
+                    c.message(
+                        263,
+                        &format!(
+                            "{name} tries to cast on YOU, but YOUR magical skin absorbs the spell."
+                        ),
+                    );
+                }
+            }
         }
         let mut reduced;
         let hit = if absorbed != hit.damage_done {
@@ -480,7 +502,7 @@ impl Server {
         };
         // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
         let scripted;
-        let hit = if hit.damage_done > 0
+        let hit = if dealt > 0
             && let Some(d) =
                 self.quest_damage_events(source, target, hit.damage_done, spell, hit.skill)
         {
@@ -492,11 +514,10 @@ impl Server {
         } else {
             hit
         };
-        if hit.damage_done > 0
+        if dealt > 0
             && let Some((spell_id, _)) = spell
         {
-            self.lifetap_heal(source, target, spell_id, hit.damage_done)
-                .await;
+            self.lifetap_heal(source, target, spell_id, dealt).await;
         }
         let from = match self.combat_body(source) {
             Some(from) => from,
@@ -526,7 +547,7 @@ impl Server {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
             // Mob::Damage: a melee hit on a casting mob counts against its concentration (attacked_count)
-            if hit.damage_done > 0 && spell.is_none() {
+            if dealt > 0 && spell.is_none() {
                 n.mob.casting.hit();
             }
             n.set_hp_recorded(new_hp);
@@ -546,7 +567,7 @@ impl Server {
             if c.combat.dead || (c.gminvul && hit.damage_done > 0) {
                 return;
             }
-            if hit.damage_done > 0 && spell.is_none() {
+            if dealt > 0 && spell.is_none() {
                 c.casting.hit();
             }
             let previous = c.combat_hp();
@@ -631,7 +652,7 @@ impl Server {
             .npcs
             .get(&target)
             .is_some_and(|n| n.bot.is_some());
-        if is_bot && hit.damage_done > 0 {
+        if is_bot && dealt > 0 {
             // a bot is no NPC to `Mob::CommonDamage`: a hit of its own sends SendHPUpdate(true) (the percent changed or not,
             // attack.cpp:4489), a buff tic's damage none; then `Bot::Damage` calls SendHPUpdate() whatever came before
             // (bot.cpp:5018-5025), which sends when the percent changed
@@ -650,28 +671,28 @@ impl Server {
             // Mob::SendHPUpdate's EVENT_HP
             self.npc_hp_events(target);
         }
-        if hit.damage_done > 0 && self.entity.clients.contains_key(&target) {
+        if dealt > 0 && self.entity.clients.contains_key(&target) {
             // Mob::Damage: a pet joins the fight when its owner is attacked
             self.pet_defend_owner(target, source);
         }
-        if hit.damage_done > 0 && source != target {
+        if dealt > 0 && source != target {
             self.swarm_defend_owner(target, source);
         }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
         }
-        if hit.damage_done > 0 {
+        if dealt > 0 {
             self.damage_breaks_invis_and_sneak(source, target, spell.is_none());
         }
         // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
-        if hit.damage_done > 0 {
+        if dealt > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(target)).await;
         }
-        if hit.damage_done > 0 {
+        if dealt > 0 {
             self.damage_wakes_mez(source, target, to.pos);
         }
         // Mob::CommonDamage: a bash (or a warrior's kick) that did damage may stun
-        if hit.damage_done > 0 && spell.is_none() && matches!(hit.skill, 10 | 30) {
+        if dealt > 0 && spell.is_none() && matches!(hit.skill, 10 | 30) {
             self.common_damage_bash_stun(source, target, hit.skill);
         }
         if let Some((spell, tick)) = spell {

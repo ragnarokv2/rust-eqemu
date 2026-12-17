@@ -635,9 +635,16 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&target) else {
             return false;
         };
+        // (aggro.cpp:743-755: BotDamageImmunity for a bot, NPCDamageImmunity for an NPC, which a bot is not)
+        let bot = self
+            .entity
+            .npcs
+            .get(&source)
+            .is_some_and(|s| s.bot.is_some());
         n.ai.special[35] != 0
             || (n.ai.special[47] != 0 && self.entity.clients.contains_key(&source))
-            || (n.ai.special[48] != 0 && self.entity.npcs.contains_key(&source))
+            || (n.ai.special[57] != 0 && bot)
+            || (n.ai.special[48] != 0 && self.entity.npcs.contains_key(&source) && !bot)
     }
 
     /// `Mob::IsAttackAllowed(target)` as a script asks it: a mob may attack itself ("you can attack yourself", before any
@@ -2466,7 +2473,7 @@ impl Server {
     }
 
     /// The checks shared by the ranged attacks: the attacker's state, then the range band.
-    fn ranged_ready(&mut self, id: u16, target: u16, item_range: f32) -> bool {
+    fn ranged_ready(&mut self, id: u16, target: u16, item_range: f32, throwing: bool) -> bool {
         let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
             return false;
         };
@@ -2482,9 +2489,16 @@ impl Server {
             c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
             return false;
         }
-        !(c.casting.is_casting()
+        // Client::RangedAttack / ThrowingAttack (special_attacks.cpp:975-985, 1599-1605): casting (a bard may throw while it
+        // sings), sitting, Divine Aura (not for a GM), stun, fear, mez and a feigning (dead) appearance stop the shot
+        let casting = c.casting.is_casting() && !(throwing && c.class_ == class::BARD);
+        !(casting
             || c.combat.sitting
-            || (c.combat.stun.active() || c.buffs.mezzed)
+            || (c.buffs.divine_aura && c.pp.gm == 0)
+            || c.combat.stun.active()
+            || c.buffs.feared
+            || c.buffs.mezzed
+            || c.combat.feigned
             || c.combat.dead)
     }
 
@@ -2570,7 +2584,7 @@ impl Server {
         let (ammo_slot, used) = self.find_ammo(id, invslot::slotAmmo, ammo.id);
         let used = used.unwrap_or(ammo);
         let range = f32::from(bow.range) + f32::from(ammo.range);
-        if !self.ranged_ready(id, target, range) || !self.attack_allowed(id, target) {
+        if !self.ranged_ready(id, target, range, false) || !self.attack_allowed(id, target) {
             return false;
         }
         self.start_ranged_timer(id, bow.delay);
@@ -2891,7 +2905,8 @@ impl Server {
                 }
             }
         }
-        if !self.ranged_ready(id, target, f32::from(item.range)) || !self.attack_allowed(id, target)
+        if !self.ranged_ready(id, target, f32::from(item.range), true)
+            || !self.attack_allowed(id, target)
         {
             return;
         }
@@ -5531,6 +5546,37 @@ mod tests {
                 .charges,
             18
         );
+    }
+
+    /// `Client::RangedAttack` returns for a feared player, one under Divine Aura (a GM may shoot) and one feigning death
+    /// (special_attacks.cpp:975-985): no arrow flies and none is used.
+    #[tokio::test]
+    async fn a_feared_or_divine_aura_archer_does_not_shoot() {
+        // (feared, divine aura, gm, feigned, shoots)
+        for (feared, aura, gm, feigned, shoots) in [
+            (false, false, false, false, true),
+            (true, false, false, false, false),
+            (false, true, false, false, false),
+            (false, true, true, false, true),
+            (false, false, false, true, false),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let c = archer(&mut s);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+            target(&mut s, c, n);
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.buffs.feared = feared;
+            cl.buffs.divine_aura = aura;
+            cl.pp.gm = u8::from(gm);
+            cl.combat.feigned = feigned;
+            // (the auto fire reaches it with no earlier fear test: client_process.cpp:363)
+            s.ranged_volley(c, n).await;
+            assert_eq!(
+                !damage_packets(&mut s, c).is_empty(),
+                shoots,
+                "feared {feared} aura {aura} gm {gm} feigned {feigned}"
+            );
+        }
     }
 
     /// A fork's ranged skill: its client's shots read, train and cap on that skill (id 78 here), the

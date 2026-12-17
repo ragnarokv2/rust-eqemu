@@ -1713,16 +1713,9 @@ impl Server {
         if self.pet_feared(pet) {
             return;
         }
-        // IsAttackAllowed (simplified): a living NPC that is not the owner, not a pet of the
-        // owner and not another client's pet (no PVP pets here), not a corpse
-        let legal = target != owner
-            && target != pet
-            && self.entity.npcs.get(&target).is_some_and(|n| {
-                !n.p_depop
-                    && n.current_hp > 0
-                    && n.pet.as_ref().is_none_or(|p| p.owner != owner)
-                    && n.targetable
-            });
+        // `mypet->IsAttackAllowed(target)` (client_packet.cpp:11228): no-combat zones, immunities, mounts, the owner and other
+        // players' pets all answer NOT_LEGAL_TARGET
+        let legal = self.attack_allowed(pet, target);
         if !legal {
             self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
             return;
@@ -1854,12 +1847,14 @@ impl Server {
                 .get(&pet)
                 .and_then(|n| match (&n.pet, &n.bot) {
                     (_, Some(_)) => Some(pet),
+                    // (a swarm pet has no `GetOwner()`)
                     (Some(p), _)
-                        if self
-                            .entity
-                            .npcs
-                            .get(&p.owner)
-                            .is_some_and(|o| o.bot.is_some()) =>
+                        if p.pet_type != pet_type::SWARM
+                            && self
+                                .entity
+                                .npcs
+                                .get(&p.owner)
+                                .is_some_and(|o| o.bot.is_some()) =>
                     {
                         Some(p.owner)
                     }
@@ -1886,6 +1881,7 @@ impl Server {
             .npcs
             .get(&pet)
             .and_then(|n| n.pet.as_ref())
+            .filter(|p| p.pet_type != pet_type::SWARM)
             .map(|p| p.owner)
         else {
             return;
@@ -3058,6 +3054,123 @@ mod tests {
         );
     }
 
+    /// PET_QATTACK asks `IsFeared()` before anything else (client_packet.cpp:11277): a feared pet stays silent for a mezzed target
+    /// (no CANNOT_WAKE); PET_ATTACK for the same target says it.
+    #[tokio::test]
+    async fn a_feared_pet_is_not_told_about_a_mezzed_target_by_qattack() {
+        for (command, says) in [(cmd::QATTACK, false), (cmd::ATTACK, true)] {
+            let (mut s, owner, _other, pet) = fixture();
+            let mob = s.add_npc(Npc::new(
+                Arc::new(crate::npc_types::NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [5.0, 0.0, 0.0, 0.0],
+                None,
+            ));
+            s.entity.npcs.get_mut(&mob).unwrap().buffs.mezzed = true;
+            s.entity.npcs.get_mut(&pet).unwrap().buffs.feared = true;
+            s.entity.clients.get_mut(&owner).unwrap().combat.target = Some(mob);
+            s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+            s.pet_attack_command(owner, pet, command, mob).await;
+            let cannot_wake = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+                *o == OP_FormattedMessage
+                    && p.len() > 12
+                    && u32::from_le_bytes(p[4..8].try_into().unwrap()) == sid::CANNOT_WAKE
+            });
+            assert_eq!(cannot_wake, says, "command {command}");
+        }
+    }
+
+    /// `Mob::AddToHateList` for a pet that is told to hold (attack.cpp:3109-3118): a pet on ghold, or on hold and focus, takes nobody
+    /// new; a pet on hold, stop or regroup takes nobody while it is not engaged; AddRampage runs first. A pet on none of them does.
+    #[tokio::test]
+    async fn a_held_pet_takes_nobody_onto_its_hate_list() {
+        // (gheld, held, focused, stop, engaged first, takes the stranger)
+        for (gheld, held, focused, stop, engaged, takes) in [
+            (false, false, false, false, false, true),
+            (true, false, false, false, true, false),
+            (false, true, true, false, true, false),
+            (false, true, false, false, true, true),
+            (false, true, false, false, false, false),
+            (false, false, false, true, false, false),
+            (false, false, false, true, true, true),
+        ] {
+            for via_hit in [false, true] {
+                let (mut s, _owner, _other, pet) = fixture();
+                let mut t = (*s.entity.npcs[&pet].npc_type).clone();
+                t.special_abilities = format!("{},1", crate::special_attacks::spec::RAMPAGE);
+                s.entity.npcs.get_mut(&pet).unwrap().npc_type = Arc::new(t);
+                let mk = |s: &mut Server| {
+                    s.add_npc(Npc::new(
+                        Arc::new(Default::default()),
+                        0,
+                        [5.0, 0.0, 0.0, 0.0],
+                        None,
+                    ))
+                };
+                let (known, stranger) = (mk(&mut s), mk(&mut s));
+                let p = s.entity.npcs.get_mut(&pet).unwrap();
+                if engaged {
+                    p.combat.hate.add(known, 5, 0);
+                }
+                let ps = p.pet.as_mut().unwrap();
+                (ps.gheld, ps.held, ps.focused, ps.stop) = (gheld, held, focused, stop);
+                if via_hit {
+                    let hit = eq_formulas::combat::DamageHitInfo {
+                        damage_done: 5,
+                        ..Default::default()
+                    };
+                    s.deliver_hit(stranger, pet, hit, Some(10)).await;
+                } else {
+                    s.npc_add_to_hate_list(pet, stranger, 10, true);
+                }
+                let n = &s.entity.npcs[&pet];
+                let case = format!(
+                    "gheld {gheld} held {held} focused {focused} stop {stop} engaged {engaged} via_hit {via_hit}"
+                );
+                assert_eq!(n.combat.hate.contains(stranger), takes, "{case}");
+                assert!(n.combat.rampage.contains(&stranger), "rampage, {case}");
+            }
+        }
+    }
+
+    /// PET_ATTACK asks `IsAttackAllowed`: a target with NPCDamageImmunity (48) is no legal target for an NPC's pet, and the zone
+    /// that does no combat allows none (aggro.cpp:721-960).
+    #[tokio::test]
+    async fn a_pet_is_not_sent_at_a_target_that_is_not_attackable() {
+        for (ability, no_combat) in [(0, false), (48, false), (0, true)] {
+            let (mut s, owner, _other, pet) = fixture();
+            let mob = s.add_npc(Npc::new(
+                Arc::new(crate::npc_types::NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [5.0, 0.0, 0.0, 0.0],
+                None,
+            ));
+            if ability != 0 {
+                s.entity.npcs.get_mut(&mob).unwrap().ai.special[ability] = 1;
+            }
+            if no_combat {
+                s.zone = Some(crate::zone::Zone::new(
+                    &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+                ));
+                s.zone.as_mut().unwrap().can_combat = false;
+            }
+            s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
+            assert_eq!(
+                s.entity.npcs[&pet].combat.hate.contains(mob),
+                ability == 0 && !no_combat,
+                "ability {ability} no_combat {no_combat}"
+            );
+        }
+    }
+
     /// PET_ATTACK at a target with BeingAggroImmunity: `AddToHateList` returns (attack.cpp:3150), so the pet says it attacks and hates nothing.
     #[tokio::test]
     async fn a_pet_does_not_hate_a_target_with_being_aggro_immunity() {
@@ -3333,6 +3446,9 @@ mod tests {
             .entity
             .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
         let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        // (a pet with no hit points is dead to `IsAttackAllowed`)
+        pet.current_hp = 100;
+        pet.max_hp = 100;
         pet.pet = Some(PetState::new(
             owner,
             b"Owner".to_vec(),

@@ -2123,12 +2123,24 @@ impl Server {
         {
             let mut first_hate = false;
             let hate_mod = self.hate_mod(source);
-            if (self
-                .entity
-                .clients
-                .get(&source)
-                .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
-                || self.entity.npcs.contains_key(&source))
+            // a held pet takes nobody onto its list, but AddRampage runs first (attack.cpp:3087, 3109-3118)
+            let holds = hate.is_some()
+                && self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .is_some_and(|n| Self::pet_holds_off(n, n.combat.hate.contains(source)));
+            if holds && let Some(n) = self.entity.npcs.get_mut(&target) {
+                let rampage = n.rampage_ability();
+                n.combat.add_rampage(source, rampage);
+            }
+            if !holds
+                && (self
+                    .entity
+                    .clients
+                    .get(&source)
+                    .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
+                    || self.entity.npcs.contains_key(&source))
                 && let Some(hate) = hate
                 && let Some(n) = self.entity.npcs.get_mut(&target)
             {
@@ -3246,6 +3258,14 @@ impl Server {
             let pet_on_top = smart
                 && melee_range_mod != 0
                 && top.is_some_and(|t| alive.get(&t).is_some_and(|o| !o.may_tank));
+            // a focused pet keeps the target it has (mob_ai.cpp:1075-1080): only one without a target takes the hate top
+            if n.combat.target.is_some()
+                && n.pet
+                    .as_ref()
+                    .is_some_and(|p| p.focused && p.pet_type != crate::pets::pet_type::SWARM)
+            {
+                continue;
+            }
             n.combat.target = if pet_on_top {
                 let mut in_reach: Option<(u16, i64)> = None;
                 for (id, _, hate) in n.combat.hate.entries() {

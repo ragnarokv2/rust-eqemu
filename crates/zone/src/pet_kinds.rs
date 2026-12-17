@@ -629,28 +629,26 @@ impl Server {
             })
             .map(|(&id, _)| id)
             .collect();
-        // AddToHateList's own refusals (no owner for a swarm pet; the attacker's BeingAggroImmunity) keep the hate off, not the target
-        let refusing: Vec<u16> = self
+        // AddToHateList(attacker, 1, 0, true, ...): the yell-for-help path of `npc_add_to_hate_list`, which has the refusals
+        // (a swarm pet has no owner; the attacker's BeingAggroImmunity keeps the hate off, not the target), AddRampage and the
+        // initial aggro bonus; then SetTarget(attacker) whatever it answered
+        let pets: Vec<u16> = self
             .entity
             .npcs
             .iter()
-            .filter(|(_, n)| n.swarm.as_ref().is_some_and(|s| s.owner == owner))
-            .filter(|(_, n)| self.hate_refused_by(&n.ai.special, None, attacker))
+            .filter(|(id, n)| {
+                **id != attacker
+                    && n.swarm.as_ref().is_some_and(|s| s.owner == owner)
+                    && !n.is_engaged()
+                    && !skips.contains(id)
+            })
             .map(|(&id, _)| id)
             .collect();
-        for (&id, n) in self.entity.npcs.iter_mut() {
-            if id == attacker
-                || n.swarm.as_ref().is_none_or(|s| s.owner != owner)
-                || n.is_engaged()
-                || skips.contains(&id)
-            {
-                continue;
+        for id in pets {
+            self.npc_add_to_hate_list(id, attacker, 1, true);
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.combat.target = Some(attacker);
             }
-            if !refusing.contains(&id) {
-                let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
-                n.combat.hate.add(attacker, 1 + initial, 0);
-            }
-            n.combat.target = Some(attacker);
         }
     }
 }
@@ -1119,6 +1117,50 @@ mod tests {
             assert_eq!(hates(&s, foe), takes, "foe, immune {immune}");
             assert_eq!(hates(&s, pet), takes, "pet, immune {immune}");
             assert!(!s.entity.npcs[&foe].combat.hate.contains(pet));
+        }
+    }
+
+    /// A swarm pet has no `GetOwner()` (attack.cpp:3081), so its hit brings no owner onto the target's hate list.
+    #[test]
+    fn a_swarm_pet_does_not_bring_its_caster_onto_a_hate_list() {
+        use crate::client::{Client, ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let owner = s.entity.add_client(c);
+        let swarm = swarm_pet(&mut s, owner, 60);
+        let mob = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.pet_owner_joins_hate(swarm, mob);
+        assert!(!s.entity.npcs[&mob].combat.hate.contains(owner));
+    }
+
+    /// The swarm pets that turn on the owner's attacker go through `AddToHateList`: AddRampage runs whether the hate is accepted
+    /// or refused (a BeingAggroImmunity attacker), and the target is set either way.
+    #[test]
+    fn swarm_pets_turning_on_an_attacker_add_rampage_before_the_refusals() {
+        use crate::client::Client;
+        crate::timer::set_for_test(0);
+        for shy in [false, true] {
+            let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+            let owner =
+                s.entity
+                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            let pet = swarm_pet(&mut s, owner, 60);
+            let t = NpcType {
+                special_abilities: format!("{},1", crate::special_attacks::spec::RAMPAGE),
+                ..Default::default()
+            };
+            s.entity.npcs.get_mut(&pet).unwrap().npc_type = Arc::new(t);
+            let mob = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+            s.entity.npcs.get_mut(&mob).unwrap().ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] =
+                i32::from(shy);
+            s.swarm_defend_owner(owner, mob);
+            let p = &s.entity.npcs[&pet];
+            assert!(p.combat.rampage.contains(&mob), "rampage, shy {shy}");
+            assert_eq!(p.combat.target, Some(mob), "target, shy {shy}");
+            assert_eq!(p.combat.hate.contains(mob), !shy, "hate, shy {shy}");
         }
     }
 }

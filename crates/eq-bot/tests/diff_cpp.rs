@@ -1007,6 +1007,44 @@ async fn wait_log_async(path: &Path, needle: &str, secs: u64) -> bool {
     false
 }
 
+/// The C++ stack's logs (`*.log` of its temporary directory and its `logs/` tree: world, zone, zone2, the file logs of
+/// the log categories that are on) next to the report, the last 8 MB of each: the artifact of the job.
+fn keep_cpp_logs(tmp: &Path, report: &Path, kind: &str) {
+    const KEEP: u64 = 8 << 20;
+    let Some(dir) = report.parent().map(|d| d.join(format!("cpp-logs-{kind}"))) else {
+        return;
+    };
+    let mut todo = vec![(tmp.to_path_buf(), false)];
+    while let Some((d, in_logs)) = todo.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if in_logs || p.file_name().is_some_and(|n| n == "logs") {
+                    todo.push((p, true));
+                }
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "log") {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&p) else {
+                continue;
+            };
+            let from = bytes.len().saturating_sub(KEEP as usize);
+            let rel = p
+                .strip_prefix(tmp)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .replace('/', "_");
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(rel), &bytes[from..]);
+        }
+    }
+}
+
 struct CppStack {
     cfg: Config,
     _procs: Vec<Guard>,
@@ -2807,6 +2845,21 @@ async fn run(
         diff_items::prepare(kind, &mut conn, &short, &spec).await;
     }
 
+    if kind == "pzone" {
+        // the C++ pet logging for the pet after a zone line: the C++ logs (console and file) of the pet categories and
+        // the client packets, kept with the report (`keep_cpp_logs`). Both stacks read log_settings of the scratch database
+        match conn
+            .query_iter(
+                "UPDATE log_settings SET log_to_console = 3, log_to_file = 3 \
+                 WHERE log_category_description LIKE '%Pet%' OR log_category_description = 'Packet_Client_Server'",
+            )
+            .await
+        {
+            Ok(r) => eprintln!("diff_cpp {kind}: {} log_settings rows turned on", r.affected_rows()),
+            Err(e) => eprintln!("diff_cpp {kind}: no log_settings to turn on: {e}"),
+        }
+    }
+
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!(
         "eqbot-cpp-{}-{kind}{want_class}",
@@ -3072,6 +3125,7 @@ async fn run(
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    keep_cpp_logs(&tmp, &path, kind);
     if matches!(kind, "spfx" | "spst") {
         diff_spells::asserts(kind, &cpp_err, &rust_err);
         let _ = std::fs::remove_dir_all(&tmp);
@@ -5093,4 +5147,24 @@ fn diff_world_zone_state_is_restored_at_boot() {
     };
     let bad = diff_world::spawns::compare_restore(&r.cpp, &r.rust);
     assert!(bad.is_empty(), "zone state differs: {bad:#?}");
+}
+
+#[test]
+fn the_cpp_logs_are_kept_next_to_the_report() {
+    let t = std::env::temp_dir().join(format!("eqbot-keep-logs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&t);
+    std::fs::create_dir_all(t.join("tmp/logs/zone")).unwrap();
+    std::fs::create_dir_all(t.join("tmp/shared")).unwrap();
+    std::fs::write(t.join("tmp/zone2.log"), "pet line").unwrap();
+    std::fs::write(t.join("tmp/logs/zone/zone_1.log"), "file log").unwrap();
+    std::fs::write(t.join("tmp/shared/x.log"), "not kept").unwrap();
+    std::fs::write(t.join("tmp/world.txt"), "not kept").unwrap();
+    keep_cpp_logs(&t.join("tmp"), &t.join("out/report-x.json"), "pzone");
+    let mut kept: Vec<String> = std::fs::read_dir(t.join("out/cpp-logs-pzone"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["logs_zone_zone_1.log", "zone2.log"]);
+    let _ = std::fs::remove_dir_all(&t);
 }

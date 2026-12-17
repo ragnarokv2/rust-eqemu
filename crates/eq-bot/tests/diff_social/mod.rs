@@ -207,6 +207,10 @@ pub const NOISE: &[&str] = &[
     // what a target change sends (a bot that targets itself or a member)
     "OP_TargetHoTT",
     "OP_TargetBuffs",
+    // an opcode of no name that a zone-in window holds once or twice: the world's answer to the client's zone change
+    // arrives before or after the client has left the first zone (a race of the two servers' speed: DIFF_ZONING.md,
+    // zinst and zrez leave it out as well)
+    "OP_0(unmapped)",
 ];
 
 /// Regeneration moves a member's mana or endurance percent when its own timer says (the stacks' timers are not in

@@ -653,6 +653,16 @@ const KNOWN: &[(&str, u32, &str)] = &[
         5234,
         "Area Taunt: the taunt is a roll, its message comes with the hit",
     ),
+    (
+        "spfx",
+        4501,
+        "Precision Discipline: a one tic buff that fades in the window in C++ (\"You lose the rapport with your weapons.\": OP_Buff, OP_BuffCreate, OP_ColoredText, OP_TargetBuffs), where the tic falls is timing (DIFF_SPELLS.md); still failing after the #castspell endurance fix",
+    ),
+    (
+        "spfx",
+        4504,
+        "Leechcurse Discipline: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
     // the stacking pairs: the spell of the row is the first of the pair
     (
         "spst",

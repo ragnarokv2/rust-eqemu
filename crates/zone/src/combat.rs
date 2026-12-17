@@ -2884,6 +2884,11 @@ impl Server {
         self.trade_npc_removed(id);
         for c in self.entity.clients.values_mut() {
             c.dragged_corpses.retain(|(_, cid)| *cid != id);
+            // Mob::~Mob -> RemoveFromTargets -> SetTarget(nullptr): the client that had it targeted gets no OP_TargetHoTT, so the
+            // HoTT it holds goes with the target and the per-tick `refresh_hott` does not send it a cleared one
+            if c.combat.target == Some(id) {
+                c.hott = None;
+            }
             c.mob.detach_entity(id);
         }
         for corpse in self.entity.corpses.values_mut() {

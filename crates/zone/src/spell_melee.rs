@@ -567,6 +567,35 @@ mod tests {
         assert_eq!(s.entity.clients[&caster].combat.target, Some(other));
     }
 
+    /// `Mob::~Mob` -> `EntityList::RemoveFromTargets` -> `SetTarget(nullptr)`: a mob that despawns while a client has it targeted sends
+    /// that client no OP_TargetHoTT, now or on the next tick. Before, the HoTT the client held stayed set and `refresh_hott` sent it
+    /// a cleared one (and updated its TargetsTarget extended target slot).
+    #[test]
+    fn a_despawning_mob_that_was_targeted_sends_no_hott() {
+        let (mut s, caster, npc) = zone_fixture();
+        let other = s.entity.add_client(crate::client::Client::new(
+            "127.0.0.1:0".parse().unwrap(),
+            0,
+            &s.rules,
+        ));
+        // `other` targets the NPC, which targets `caster`: `other` holds that as its HoTT
+        s.entity.clients.get_mut(&other).unwrap().combat.target = Some(npc);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
+        s.entity.clients.get_mut(&other).unwrap().hott = Some(caster);
+        s.entity.clients.get_mut(&other).unwrap().outbox.clear();
+        s.clear_combat_target(npc);
+        s.refresh_hott(other);
+        let c = &s.entity.clients[&other];
+        assert_eq!(c.combat.target, None);
+        assert_eq!(c.hott, None);
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_TargetHoTT),
+            "no OP_TargetHoTT"
+        );
+    }
+
     /// SE_AddFaction gives the caster the alliance bonus for the NPC's primary faction, which the faction level
     /// of that faction (and no other) then carries.
     #[test]

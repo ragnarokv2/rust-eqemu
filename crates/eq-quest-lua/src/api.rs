@@ -4585,7 +4585,10 @@ impl UserData for EntityList {
             mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
-            Ok(by_type(&l.host, id).is_some())
+            Ok(id != 0
+                && l.host.entities(EntKind::Npc).into_iter().any(|r| {
+                    l.host.npc_type_id(r.id) == id && !l.host.mob(r.id).is_some_and(|m| m.id_zeroed)
+                }))
         });
         // FilteredMessageClose(sender, skip_sender, distance, type, filter, message)
         m.add_method(

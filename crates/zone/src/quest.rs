@@ -2424,7 +2424,10 @@ impl Server {
         }
         // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
         if let Some(n) = known {
-            snap.insert(npc as u32, self.npc_info(n));
+            let mut info = self.npc_info(n);
+            // out of the NPC list already: a death event's NPC (the C++ zeroes its id first)
+            info.id_zeroed = !self.entity.npcs.contains_key(&npc);
+            snap.insert(npc as u32, info);
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts

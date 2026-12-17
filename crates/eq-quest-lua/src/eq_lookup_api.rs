@@ -213,7 +213,10 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(i.host
                 .entities(EntKind::Npc)
                 .iter()
-                .filter(|e| ids.contains(&i.host.npc_type_id(e.id)))
+                .filter(|e| {
+                    ids.contains(&i.host.npc_type_id(e.id))
+                        && !i.host.mob(e.id).is_some_and(|m| m.id_zeroed)
+                })
                 .count() as u32)
         })?,
     )?;

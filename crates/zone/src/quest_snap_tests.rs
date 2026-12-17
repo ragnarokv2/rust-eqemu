@@ -246,6 +246,39 @@ end"#,
     );
 }
 
+/// The C++ zeroes a dying NPC's id before its death events, and `IsMobSpawnedByNpcTypeID` / `CountSpawnedNPCs` skip an NPC
+/// whose id is 0: a script that spawns the next stage when the last of its type is dead (the Plane of Air stormriders) sees none.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_is_not_counted_as_spawned() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e)
+  local list = eq.get_entity_list()
+  for c in list:GetClientList().entries do
+    c:Message(15, "own " .. tostring(list:IsMobSpawnedByNpcTypeID(100)) .. " other " .. tostring(list:IsMobSpawnedByNpcTypeID(101))
+      .. " count " .. eq.count_spawned_npcs({100, 101}))
+  end
+end"#,
+        2,
+        1,
+    );
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    s.entity.corpses.insert(
+        nid,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("own false other true count 1"), "{text}");
+}
+
 /// QuestManager::Process: the zone asks the script thread only once a timer is due.
 #[tokio::test(flavor = "current_thread")]
 async fn the_timer_pass_waits_for_a_due_timer() {

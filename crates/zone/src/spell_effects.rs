@@ -21,6 +21,8 @@ use crate::Server;
 const SPELL_MANA_BURN: u16 = 2751;
 const SPELL_LIFE_BURN: u16 = 2755;
 const SE_TOTAL_HP: i32 = 69;
+const SE_MAX_HP_CHANGE: i32 = 214;
+const SE_CURRENT_HP_ONCE: i32 = 79;
 use crate::buffs::Buff;
 use crate::combat::{FormulaRandom, mob_health};
 use crate::spell_data::SpellData;
@@ -798,6 +800,17 @@ impl Server {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
         }
         self.send_spell_success_action(caster, target, action_mob, entry, imod);
+        // spells.cpp:4717: "an HP buff with a heal ... resend the HP update after the buff completed and the action packet resent"
+        // (SendHPUpdate(true) of `this`, the caster)
+        let has = |e: i32| entry.formula.effect_id.contains(&e);
+        if (has(SE_TOTAL_HP) || has(SE_MAX_HP_CHANGE)) && (has(SE_CURRENT_HP_ONCE) || has(0)) {
+            let health = self
+                .entity
+                .clients
+                .get_mut(&caster)
+                .and_then(|c| c.send_hp_update(true));
+            self.send_health_to_targeters(caster, health);
+        }
     }
 
     /// SpellOnTarget's second action (zone/spells.cpp:4647), after the effects landed.
@@ -1912,6 +1925,10 @@ impl Server {
                     .is_some_and(|s| s.formula.effect_id.contains(&HEAL_OVER_TIME));
             let message_spell = if hot_tic { spell } else { u16::MAX };
             self.heal_damage_messages(target, caster_mob, message_spell, acthealed);
+            // `if (curhp < maxhp) { SetHP; SendHPUpdate }`: a mob at full health is not touched, nothing is sent
+            if self.mob_ref(target).is_none_or(|m| m.current_hp >= max) {
+                return;
+            }
             if let Some(m) = self.entity.mob_mut(target) {
                 let hp = m
                     .current_hp
@@ -5304,6 +5321,59 @@ end"#,
             crate::vitals::STATS_HP
         );
         assert_eq!(c.vitals.last_hp, c.current_hp);
+    }
+
+    /// `Mob::HealDamage` only acts `if (curhp < maxhp)` (attack.cpp, 1d9cb5c): a heal on a client at full hit points sends nothing,
+    /// not even the own OP_HPUpdate of a change since the last one. Before, it sent the update (and the health bar) anyway.
+    #[tokio::test]
+    async fn a_heal_at_full_hit_points_sends_no_hp_update() {
+        let (mut s, caster, _npc) = zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.current_hp = 1_000_000_000;
+            c.vitals.last_hp = 0;
+            c.vitals.stats_sent = 0;
+            c.outbox.clear();
+        }
+        s.spell_hit_points(caster, caster, 300, 0, false).await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.vitals.stats_sent & crate::vitals::STATS_HP, 0);
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate),
+            "nothing is sent at full health"
+        );
+    }
+
+    /// spells.cpp:4717: a spell with a maximum hit points effect and a heal (Aegolism) ends with `SendHPUpdate(true)`: the
+    /// caster is sent its hit points again after the buff and the action packet. DIFF_SPELLS.md: two OP_HPUpdate in C++, one here.
+    #[tokio::test]
+    async fn an_hp_buff_with_a_heal_resends_the_hp_update() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let hp_updates = |s: &mut Server| {
+            std::mem::take(&mut s.entity.clients.get_mut(&caster).unwrap().outbox)
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate)
+                .count()
+        };
+        let mut aegolism = spell(900, 69, 100, 0, false);
+        aegolism.formula.effect_id[1] = 79;
+        aegolism.formula.base_value[1] = 0;
+        s.spells.insert_for_test(aegolism.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        hp_updates(&mut s);
+        s.land_spell(caster, caster, &mob, &aegolism).await;
+        assert!(hp_updates(&mut s) >= 1, "the forced update");
+        // without the heal effect nothing forces it
+        let mut stamina = spell(901, 69, 100, 0, false);
+        stamina.formula.effect_id[1] = 254;
+        s.spells.insert_for_test(stamina.clone());
+        s.entity.clients.get_mut(&caster).unwrap().vitals.last_hp =
+            s.entity.clients[&caster].combat_hp();
+        hp_updates(&mut s);
+        s.land_spell(caster, caster, &mob, &stamina).await;
+        assert_eq!(hp_updates(&mut s), 0, "no heal effect, no forced update");
     }
 
     /// A heal that lands with a cast calls `HealDamage(amount, caster)` upstream, with no spell, so a buff that heals once

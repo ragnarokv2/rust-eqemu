@@ -377,8 +377,11 @@ jobs:
         include:
           - suffix: "-1"
             args: "diff_stats_character_creation diff_stats_first_zone_in diff_stats_one_item diff_stats_regeneration diff_stats::the_"
+          # (the two vitals scenarios took 124 minutes of the 150 in one shard: the gear one is the slow one)
           - suffix: "-2"
-            args: "diff_stats_vitals_and_stats_window"
+            args: "diff_stats_vitals_and_stats_window_by_race"
+          - suffix: "-3"
+            args: "diff_stats_vitals_and_stats_window_with_gear"
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache

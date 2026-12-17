@@ -359,7 +359,10 @@ mod tests {
         use eq_db_repos::tables::character_buffs::CharacterBuffs;
         let (mut s, c, _) = zone_fixture();
         for (id, detrimental) in [(992u16, false), (993, true), (994, false)] {
-            s.spells.insert_for_test(spell(id, 1, 10, 100, detrimental));
+            let mut sp = spell(id, 1, 10, 100, detrimental);
+            // mob.cpp:5607 reads goodEffect
+            sp.formula.good_effect = i8::from(!detrimental);
+            s.spells.insert_for_test(sp);
         }
         let add = |s: &mut Server, spell_id: u16, counters: u32| {
             let sp = s.spells.get(spell_id).cloned().unwrap();

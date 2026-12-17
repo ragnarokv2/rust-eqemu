@@ -508,7 +508,12 @@ const KNOWN: &[(&str, u32, &str)] = &[
     (
         "spfx",
         192,
-        "Mind Wipe: C++ hits two mobs, Rust one (an area spell on a target, goodEffect 1)",
+        "Mind Wipe: the memory blur roll (spell_effects.cpp:1547) takes the Dummy out of combat and tells the caster \"Your mind fogs\" or not (random)",
+    ),
+    (
+        "spfx",
+        29,
+        "Ice: whether the Dummy is still fighting carries over from the Feign Death roll two spells before (random)",
     ),
     (
         "spfx",
@@ -536,26 +541,6 @@ const KNOWN: &[(&str, u32, &str)] = &[
         "Test1: the member's OP_XTargetResponse has the NPC's name in C++ and none in Rust",
     ),
     // DIFF_SPELLS.md, "Timing": a buff or DoT tic, a fade, or a regen tic falls in or out of the window
-    (
-        "spfx",
-        4513,
-        "Hundred Fists Discipline: a one tic buff that fades in the window in C++ (timing)",
-    ),
-    (
-        "spfx",
-        4501,
-        "Precision Discipline: a one tic buff that fades in the window in C++ (timing)",
-    ),
-    (
-        "spfx",
-        4498,
-        "Aggressive Discipline: a one tic buff that fades in the window in C++ (timing)",
-    ),
-    (
-        "spfx",
-        4512,
-        "Innerflame Discipline: a one tic buff that fades in the window in C++ (timing)",
-    ),
     (
         "spfx",
         73,

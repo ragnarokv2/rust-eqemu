@@ -281,7 +281,7 @@ impl SpellData {
                 r.deities16,
             ],
         });
-        Self {
+        let mut s = Self {
             extra,
             id,
             name: r.name.clone(),
@@ -359,7 +359,7 @@ impl SpellData {
             damage_shield_type: 0,
             formula: Spell {
                 valid: true,
-                detrimental: r.goodEffect == 0,
+                detrimental: false,
                 good_effect: r.goodEffect as i8,
                 formula: [
                     r.formula1 as u32,
@@ -445,7 +445,11 @@ impl SpellData {
                 endurance_cost: r.EndurCost,
                 endurance_upkeep: r.EndurUpkeep,
             },
-        }
+        };
+        // IsDetrimentalSpell is !IsBeneficialSpell, not goodEffect 0 (spdat.cpp:351-431): Mind Wipe, Calm, a
+        // targeted Cancel Magic are detrimental with goodEffect 1, a group spell with goodEffect 0 is beneficial
+        s.formula.detrimental = !s.is_beneficial();
+        s
     }
 }
 
@@ -590,5 +594,27 @@ mod short_buff_tests {
             // Lua ShortBuffBox / eq.get_spell_stat answer the int8 itself
             assert_eq!(d.extra.ints.short_buff_box, v, "{v}");
         }
+    }
+
+    /// `IsDetrimentalSpell` is `!IsBeneficialSpell` (spdat.cpp:351-431): Mind Wipe (192: goodEffect 1, a targeted area,
+    /// a magic resist, SAI_Memory_Blur) is detrimental, so its area hits the target and not the caster's group; a group
+    /// spell with goodEffect 0 is beneficial.
+    #[test]
+    fn detrimental_follows_is_detrimental_spell_not_good_effect() {
+        let row = |good, tt, resist, sai| SpellsNew {
+            goodEffect: good,
+            targettype: tt,
+            resisttype: resist,
+            SpellAffectIndex: sai,
+            ..Default::default()
+        };
+        assert!(
+            SpellData::from_row(row(1, 8, 1, 27), 192)
+                .formula
+                .detrimental
+        );
+        assert!(!SpellData::from_row(row(1, 8, 1, 0), 1).formula.detrimental);
+        assert!(!SpellData::from_row(row(0, 41, 0, 0), 2).formula.detrimental);
+        assert!(SpellData::from_row(row(0, 5, 0, 0), 3).formula.detrimental);
     }
 }

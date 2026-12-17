@@ -2148,6 +2148,10 @@ impl Server {
             // the command still reports the cast, as upstream does after SpellFinished returns false
         } else if instant {
             Box::pin(self.spell_finished(id, target_id, &entry)).await;
+            // SpellFinished(spell_id, t) takes the spell's endurance cost too (spells.cpp:2772-2777; CastingSlot::Item,
+            // no mana): a discipline's cast here drains the GM like a real one
+            const ITEM_SLOT: i32 = 22;
+            Box::pin(self.script_spell_costs(id, &entry, ITEM_SLOT, 0, false)).await;
         } else {
             Box::pin(self.cast_spell_from_item_slot(
                 id,

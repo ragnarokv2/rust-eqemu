@@ -1569,7 +1569,8 @@ impl Server {
             .flatten()
             .filter(|b| b.row.counters == 0)
             .filter_map(|b| self.spells.get(b.row.spell_id))
-            .filter(|sp| !sp.formula.detrimental && sp.formula.buff_duration_formula != 50)
+            // mob.cpp:5607 asks goodEffect itself, not IsDetrimentalSpell
+            .filter(|sp| sp.formula.good_effect != 0 && sp.formula.buff_duration_formula != 50)
             .count()
     }
 }

@@ -879,6 +879,34 @@ mod tests {
         assert!(!told.join("|").contains("cannot cast detrimental"));
     }
 
+    /// `#castspell` is `SpellFinished(spell_id, t)`, which takes the spell's endurance cost (spells.cpp:2772-2777): a
+    /// discipline with a cost drains the GM, never below 0 (found by the `spfx` scenario: Unflinching Will's 1785 left
+    /// too little for the next discipline's upkeep upstream).
+    #[tokio::test(flavor = "current_thread")]
+    async fn castspell_takes_the_endurance_cost() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.good_effect = 1;
+        sp.formula.detrimental = false;
+        sp.formula.endurance_cost = 300;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        // the pool a recalculation keeps (the test data has no base endurance)
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.aa.bonuses.endurance = 1000;
+        (c.max_end, c.endurance) = (1000, 500);
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        assert_eq!(s.entity.clients[&id].endurance, 200);
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        assert_eq!(s.entity.clients[&id].endurance, 0);
+    }
+
     /// The checks on the target run on the target `DetermineSpellTargets` settles on: a self spell is checked against the
     /// caster, not against the NPC the GM happens to have targeted (spells.cpp:2447-2462, 753-768).
     #[tokio::test(flavor = "current_thread")]

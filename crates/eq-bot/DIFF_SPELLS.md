@@ -69,6 +69,13 @@ that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`
    `spells.rs` `spell_finished_body`; test `a_beneficial_spell_on_an_enemy_does_not_take_hold`.
 9. **A Drakkin illusion put the spell's heritage into the illusion packet**; upstream sends the illusion with the heritage the mob has and then `OP_SetFace` (`SetFaceAppearance`, `spell_effects.cpp:10532-10548`). `spell_illusion.rs`; test `a_drakkin_illusion_sets_the_heritage_with_a_face_packet`.
 10. **A stun and its end were not announced** (`PlayerState::Stunned`, `OP_PlayerStateAdd` / `Remove`, `Mob::Stun` / `UnStun`, `spells.cpp:5788-5796`). `bash_stun.rs` `sync_stun_state`; test `a_stun_is_announced_as_a_player_state_and_so_is_its_end`.
+11. **A spell's detrimental flag was `goodEffect == 0`**; upstream asks `IsDetrimentalSpell`, which is `!IsBeneficialSpell` (`spdat.cpp:351-431`): a targeted spell with a magic resist and
+    SAI_Calm, SAI_Memory_Blur or SAI_Dispell_Sight (Mind Wipe, Pacify, Placate) or a targeted Cancel Magic is detrimental with `goodEffect` 1, a group spell with `goodEffect` 0 is beneficial.
+    Mind Wipe's area went to the caster's group member (a beneficial area spares the attackable) where upstream hits the Dummy and the caster. The two places that read `goodEffect`
+    itself keep it (the DoT critical, `effects.cpp:268`; `CountDispellableBuffs`, `mob.cpp:5607`). `spell_data.rs`; test `detrimental_follows_is_detrimental_spell_not_good_effect`.
+12. **`#castspell` took no endurance**; upstream `SpellFinished` takes the spell's endurance cost (`spells.cpp:2772-2777`). Unflinching Will (1785) emptied the bot upstream, and the
+    disciplines after it (Hundred Fists, Aggressive, Innerflame) faded at the next upkeep (`Client::DoEnduranceUpkeep`, `client_process.cpp:2023`): "Your hands slow down." in the window.
+    They were listed as timing. `gmcmd_cmds.rs` `cmd_castspell`; test `castspell_takes_the_endurance_cost`.
 
 ## Results of the last full pass
 
@@ -89,7 +96,6 @@ Real or probably real:
 - **Whirl till you hurl (64)**: C++ announces one player state of the Dummy (stunned), Rust two (stunned and aggressive); not traced.
 - **Serpent Sight (65), Doppelganger (300)**: `OP_PlayerStateAdd` C++ 1, Rust 0 (the illusion spells; the state upstream adds is not traced).
 - **Phantasmal Shift (156, SE_IllusionCopy on oneself)**: Rust sends 7 `OP_WearChange` that the C++ run does not (C++ sends `OP_Illusion`, `OP_ChangeSize`, `OP_DeleteSpawn`). `SpellEffect::IllusionCopy` (`spell_effects.cpp:1497`) calls `SendWearChange` for each slot; why the C++ run shows none is not traced.
-- **Mind Wipe (192, an area spell on a target, `goodEffect` 1 in the data)**: C++ hits two mobs (4 actions), Rust one (2); not traced (fix 3 is for a detrimental spell).
 - **Blessing of Tarew Marr (244)**: the `OP_BuffCreate` entry's hit counter is 1 in Rust, 0 in C++.
 - **Aegolism, Focus of Spirit, Wunshi's Focusing** (an HP buff with a heal): two `OP_HPUpdate` in C++ (the heal, then the maximum changing), one in Rust.
 - **Champion's Aura (351)**: the order of the cast actions on the aura's targets differs (the aura packet's name was the other difference, fixed); not traced.
@@ -100,9 +106,9 @@ Real or probably real:
 - **Bind Affinity, Shrink and Swiftness on the Dummy** now agree (fix 8); the real cast path (`finish_client_spell`) still does not send the cast action and SPELL_NO_HOLD for a beneficial spell on an enemy (found in review; only `SpellFinished` has it).
 
 Timing (a buff or DoT tic, a fade, or a regen tic falling in or out of the 2.5 s window; the masks above take the common ones out):
-the disciplines Hundred Fists, Precision, Aggressive, Innerflame and Rapid Kick (a one tic buff that fades in the window in C++: "You lose the rapport with your weapons."),
+Rapid Kick (a discipline that fades in the window in C++: "You lose the rapport with your weapons."; perhaps the endurance of fix 12, not checked again),
 Gravity Flux, Ensnaring Roots, Vampiric Embrace, Divine Arbitration, Pure Spirit, Rampage, Bestial Empathy, Mana Burn and SPA 400 (the count of damage or health packets of a tic),
-Complete Heal (the amount depends on the hit points the bot has at that moment), Assassin's Taint, Puratus, Mana Flare, Surge of Bonebriars and Wave Shield (an `OP_Buff` of a fade or a refresh that is in one window or the next).
+Complete Heal (the amount depends on the hit points the bot has at that moment), Mind Wipe (the memory blur roll, `spell_effects.cpp:1547`, takes the Dummy out of combat and fogs the caster's mind or not), Ice (whether the Dummy still fights carries over from the Feign Death roll two spells before), Assassin's Taint, Puratus, Mana Flare, Surge of Bonebriars and Wave Shield (an `OP_Buff` of a fade or a refresh that is in one window or the next).
 A second run of the same spell can pass; they are listed because they do not pass every time, not because they are understood.
 
 ### What is known not to be covered

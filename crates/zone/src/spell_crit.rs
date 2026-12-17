@@ -565,7 +565,8 @@ impl Server {
         if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
             chance = i64::from(spell.override_crit_chance);
         }
-        let critical = spell.formula.detrimental && chance > 0 && self.roll_percent(chance);
+        // effects.cpp:268 asks goodEffect itself, not IsDetrimentalSpell
+        let critical = spell.formula.good_effect == 0 && chance > 0 && self.roll_percent(chance);
         // the crit ratio of the extra amounts (the plain tick counts them once)
         let ratio = if critical {
             200 + self.crit_bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
@@ -806,6 +807,7 @@ mod tests {
         let mut n = SpellData::from_row(SpellsNew::default(), id);
         n.formula.effect_id = [254; 12];
         n.formula.detrimental = detrimental;
+        n.formula.good_effect = i8::from(!detrimental);
         n.formula.buff_duration = duration;
         n.formula.target_type = 5;
         n.formula.classes = [10; 16];

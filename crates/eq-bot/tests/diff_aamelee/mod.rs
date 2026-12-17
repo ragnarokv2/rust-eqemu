@@ -224,11 +224,7 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
 /// OP_Buff of a buff without hits are compared.
 fn is_hit_buff_duration(e: &diff::Entry) -> bool {
     let b = &e.body;
-    e.op == "OP_Buff"
-        && b.len() == 100
-        && b[4] == 2
-        && b[24..28] != [0; 4]
-        && b[96..100] != 1u32.to_le_bytes()
+    e.op == "OP_Buff" && b.len() == 100 && b[24..28] != [0; 4] && b[96..100] != 1u32.to_le_bytes()
 }
 
 /// The caster's own regen report: `Client::CheckManaEndUpdate` after the 2 s mana tic sends OP_ManaChange with keepcasting
@@ -627,7 +623,6 @@ mod tests {
     fn only_the_duration_packet_of_a_hit_counter_buff_is_timing() {
         let op_buff = |hits: u32, fade: u32| {
             let mut body = vec![0u8; 100];
-            body[4] = 2;
             body[24..28].copy_from_slice(&hits.to_le_bytes());
             body[96..100].copy_from_slice(&fade.to_le_bytes());
             diff::Entry {

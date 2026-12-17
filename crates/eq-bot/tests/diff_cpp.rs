@@ -2671,6 +2671,14 @@ async fn run(
             }
         }
     }
+    if matches!(kind, "spfx" | "spst") {
+        // the bot is a wizard: its innate spell crit (`Spells:WizCritLevel` and up, effects.cpp:60-86) is a roll on each
+        // stack and multiplies the damage of a nuke (and adds crit lines) on the stack that rolled it. A level above any
+        // bot's turns it off, so the damage numbers are compared
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Spells:WizCritLevel', '255')")
+            .await
+            .unwrap();
+    }
     if kind == "skillup" {
         // Sense Heading trains on every use with these rules; the skill-up roll itself (`Client::CheckIncreaseSkill`,
         // `zone->random`) is seeded on both stacks: ten times the stock chance so that a run of 30 uses has several

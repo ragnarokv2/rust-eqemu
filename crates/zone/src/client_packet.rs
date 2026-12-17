@@ -245,6 +245,10 @@ impl Server {
             OP_SendTributes => heap(|| self.send_tributes(id)).await,
             OP_RequestGuildTributes => heap(|| self.send_guild_tributes(id)).await,
             OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
+            // the connecting table holds these three too (`// temporary hack` for the guild list)
+            OP_GetGuildsList => self.handle_get_guilds_list(id),
+            OP_XTargetRequest => self.handle_xtarget_request(id, d),
+            OP_XTargetAutoAddHaters => self.handle_xtarget_auto_add(id, d),
             // Handle_Connect_OP_WearChange: "not sure what these are supposed to mean to us"
             OP_SpawnAppearance | OP_WearChange => {}
             OP_WorldObjectsSent => {
@@ -261,7 +265,7 @@ impl Server {
                     c.queue(OP_0x0347, vec![]);
                 }
             }
-            // AA table/points, tributes, TGB, blocked buffs, XTarget, guild list: not ported
+            // the rest of the connecting table is not ported
             _ => return false,
         }
         true
@@ -3484,6 +3488,29 @@ mod disciplines_tests {
                 .iter()
                 .any(|(o, _)| *o == OP_DisciplineUpdate),
             "an empty list sent an update"
+        );
+    }
+
+    /// `ConnectingOpcodes` has `OP_GetGuildsList` (the "temporary hack" of a client that asks for the guilds before it is ready), and
+    /// a connecting client's other opcodes still go unhandled: `OP_PetCommands` is a connected one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_connecting_client_is_answered_the_guild_list_and_not_a_pet_command() {
+        use eq_rof2::ops::{OP_GetGuildsList, OP_GuildsList, OP_PetCommands};
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connecting;
+        let id = s.entity.add_client(c);
+        s.handle_packet(id, OP_PetCommands, &[0; 12]).await;
+        assert!(
+            s.entity.clients[&id].outbox.is_empty(),
+            "a pet command was answered"
+        );
+        s.handle_packet(id, OP_GetGuildsList, &[]).await;
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == OP_GuildsList)
         );
     }
 }

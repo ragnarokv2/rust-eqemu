@@ -942,6 +942,55 @@ mod tests {
         assert_eq!(s.entity.clients[&id].endurance, 500);
     }
 
+    /// A refused `SpellFinished` (no target, spells.cpp:2447) takes nothing; a landed buff whose nested recourse is
+    /// the one that did not take hold still returns true (the answer is this target's own).
+    #[tokio::test(flavor = "current_thread")]
+    async fn spell_finished_false_is_this_targets_own_answer() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        for (sid, value, recourse) in [(10, 10000, 0), (11, 100, 0), (12, 20000, 11)] {
+            let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), sid);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.effect_id[0] = 180;
+            sp.formula.formula[0] = 100;
+            sp.formula.base_value[0] = value;
+            sp.formula.target_type = 6;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.buff_duration_formula = 11;
+            sp.formula.buff_duration = 3;
+            sp.extra.ints.is_discipline = -1;
+            sp.extra.ints.recourse_link = recourse;
+            s.spells.insert_for_test(sp);
+        }
+        s.spells.records = 13;
+        let spell = |s: &Server, n| s.spells.get(n).unwrap().clone();
+        s.spell_finished(id, id, &spell(&s, 10)).await;
+        assert!(!s.spell_finished_false);
+        // a weaker discipline: refused
+        s.spell_finished(id, id, &spell(&s, 11)).await;
+        assert!(s.spell_finished_false);
+        // a single target spell with no such target: refused before anything lands
+        let mut one = (*spell(&s, 10)).clone();
+        one.formula.target_type = 5;
+        s.spell_finished(id, 0x7fff, &std::sync::Arc::new(one))
+            .await;
+        assert!(s.spell_finished_false);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .buffs
+            .slots
+            .fill(None);
+        // 12 lands; its recourse 11 is then refused by 12's own, stronger buff: still true for 12
+        s.spell_finished(id, id, &spell(&s, 12)).await;
+        assert!(!s.spell_finished_false);
+    }
+
     /// The checks on the target run on the target `DetermineSpellTargets` settles on: a self spell is checked against the
     /// caster, not against the NPC the GM happens to have targeted (spells.cpp:2447-2462, 753-768).
     #[tokio::test(flavor = "current_thread")]

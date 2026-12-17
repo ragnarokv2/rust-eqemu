@@ -767,7 +767,6 @@ impl Server {
         // SpellOnTarget: "could not apply its effects ... most likely a buff that can't stack": an AA cast says so
         // (SPELL_NO_HOLD) and nothing more of the landing happens: no recourse, no success action
         if !applied {
-            self.spell_on_target_refused = true;
             if self
                 .entity
                 .clients

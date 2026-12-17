@@ -3379,6 +3379,9 @@ mod knight_tests {
         c.max_mana = 100;
         c.mana = 100;
         c.outbox.clear();
+        // the fizzle roll of a player who is no GM passes only above the chance: a roll of 100 always does
+        s.zone.as_mut().unwrap().spawns.random =
+            Box::new(crate::random::Scripted::new(&[100.0; 64]));
         s.handle_cast_spell(client, &gem_cast(0, 717, npc)).await;
         let c = &s.entity.clients[&client];
         let has = |op, first: Option<u32>| {

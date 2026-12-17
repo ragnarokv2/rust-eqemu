@@ -1137,7 +1137,14 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
             sa.1 as f64 / (sa.0 + sa.1).max(1) as f64,
             sb.1 as f64 / (sb.0 + sb.1).max(1) as f64,
         );
-        if (fa > 0.2 && fb < fa / 2.0) || (fb > 0.2 && fa < fb / 2.0) {
+        // (and with the numbers to say so: 3 of 14 against 6 of 14 is not a finding, the test is the one of the other lines)
+        let (_, p_silent) = two_prop(
+            sa.1 as u64,
+            (sa.0 + sa.1) as u64,
+            sb.1 as u64,
+            (sb.0 + sb.1) as u64,
+        );
+        if ((fa > 0.2 && fb < fa / 2.0) || (fb > 0.2 && fa < fb / 2.0)) && p_silent < ALPHA {
             let note = |v: &Vec<Rec>| {
                 v.iter()
                     .find(|r| r.ok.is_none())

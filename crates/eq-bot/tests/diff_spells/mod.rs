@@ -641,6 +641,53 @@ const KNOWN: &[(&str, u32, &str)] = &[
         25886,
         "Surge of Bonebriars: an OP_Buff of a fade or a refresh that is in one window or the next (timing)",
     ),
+    // the first tick of a buff: its OP_Buff falls in the cast window on one stack and in the next (stats) window on the other
+    // (traced upstream-side: the phase of the first tick; both directions are seen, Concordia Discors in both windows at once)
+    (
+        "spfx",
+        4504,
+        "Leechcurse Discipline: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        6201,
+        "Unflinching Will Discipline: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        15927,
+        "Concordia Discors: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        16490,
+        "Brell's Personal Blessing: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        21470,
+        "AB-Test-TAB 50: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        27426,
+        "Improved Sustained Destruction: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        41529,
+        "Companion's Obedience: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        15931,
+        "Axiom Omission: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+    ),
+    (
+        "spfx",
+        5234,
+        "Area Taunt: the taunt is a roll, its message comes with the hit",
+    ),
     // the stacking pairs: the spell of the row is the first of the pair
     (
         "spst",

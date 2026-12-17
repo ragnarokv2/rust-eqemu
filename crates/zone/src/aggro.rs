@@ -17,6 +17,8 @@ pub const THREATENINGLY_AGGRO_CHANCE: i32 = 32;
 const PROXIMITY_AGGRO: usize = 45;
 const NPC_AGGRO_IMMUNITY: usize = 50;
 const AGGRO_IMMUNITY: usize = 24;
+/// `SpecialAbility::BeingAggroImmunity`: what has it is never hated
+pub(crate) const BEING_AGGRO_IMMUNITY: usize = 25;
 const TUNNEL_VISION: usize = 29;
 const CLIENT_AGGRO_IMMUNITY: usize = 49;
 /// `BodyType::Undead`

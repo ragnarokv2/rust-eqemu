@@ -161,8 +161,16 @@ impl Server {
                 let weak = self.slot_weapon_damage(id, target, Some(SLOT_SECONDARY as i16)) <= 0
                     && self.slot_weapon_damage(id, target, Some(SLOT_SHOULDERS)) <= 0;
                 let dmg = if weak { DMG_INVULNERABLE } else { dmg };
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, 0, -1, reuse))
-                    .await;
+                Box::pin(self.do_bot_special_attack_damage(
+                    id,
+                    target,
+                    sk::BASH,
+                    dmg,
+                    0,
+                    -1,
+                    reuse,
+                ))
+                .await;
             }
             Some(sk::FRENZY) => {
                 let mut rounds = 1;
@@ -180,7 +188,7 @@ impl Server {
                 }
                 for _ in 0..rounds {
                     if let Some(t) = cur_target.filter(|&t| t != id && self.attack_allowed(id, t)) {
-                        Box::pin(self.do_special_attack_damage(
+                        Box::pin(self.do_bot_special_attack_damage(
                             id,
                             t,
                             sk::FRENZY,
@@ -203,8 +211,16 @@ impl Server {
                 } else {
                     dmg
                 };
-                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, 0, -1, reuse))
-                    .await;
+                Box::pin(self.do_bot_special_attack_damage(
+                    id,
+                    target,
+                    sk::KICK,
+                    dmg,
+                    0,
+                    -1,
+                    reuse,
+                ))
+                .await;
             }
             Some(s @ (sk::FLYING_KICK | sk::DRAGON_PUNCH | sk::EAGLE_STRIKE | sk::ROUND_KICK)) => {
                 reuse = Box::pin(self.monk_special_attack(id, target, s)).await - 1;

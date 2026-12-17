@@ -1215,42 +1215,52 @@ impl Server {
                 }
                 continue;
             }
-            // SE_SkillAttack: the caster's skill attack on the target, the base value as weapon damage
-            // (the chance-to-hit bonus of the limit value and the focus are not carried)
+            // SE_SkillAttack: the caster's skill attack on the target, the base value as weapon damage and the limit value the chance
+            // to hit bonus. Throwing and archery are the caster's ranged damage (the spell's own damage is done here); any other skill is
+            // `DoMeleeSkillAttackDmg` (spell_effects.cpp:2444), which tries no skill proc
             if effect == 193 {
                 if self.entity.mob_ref(caster).is_some() {
-                    // the dummy skill 67 (Begging) of Feral Swipe and its kin is Offense
-                    let skill = if s.skill == 67 {
-                        33
-                    } else {
-                        s.skill.max(0) as usize
-                    };
+                    let skill = s.skill.max(0) as usize;
                     let base = i64::from(s.base_value[i]);
-                    // Spells:AllowFocusOnSkillDamageSpells: the caster's skill damage modifier (SE 185 and kin)
-                    // raises a weapon damage over 0 (DoMeleeSkillAttackDmg's `focus`)
-                    let base = if base > 0 && self.rules.b("Spells:AllowFocusOnSkillDamageSpells") {
-                        let focus = self.spell_mob(caster).map_or(0, |m| {
+                    // Spells:AllowFocusOnSkillDamageSpells: the caster's skill damage modifier (SE 185 and kin) raises a weapon damage
+                    // over 0 (DoMeleeSkillAttackDmg's `focus`)
+                    let focus = if self.rules.b("Spells:AllowFocusOnSkillDamageSpells") {
+                        self.spell_mob(caster).map_or(0, |m| {
                             i64::from(self.rules.f().melee_damage_mod_se(&m, skill))
-                        });
-                        base + base * focus / 100
+                        })
                     } else {
-                        base
+                        0
                     };
-                    let base = if base > 0 {
-                        base
+                    if matches!(
+                        skill,
+                        crate::special_attacks::sk::THROWING | crate::special_attacks::sk::ARCHERY
+                    ) {
+                        let base = if base > 0 {
+                            base + base * focus / 100
+                        } else {
+                            eq_formulas::combat::DMG_INVULNERABLE
+                        };
+                        let min = self
+                            .entity
+                            .npcs
+                            .get(&caster)
+                            .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
+                        Box::pin(
+                            self.do_special_attack_damage(caster, target, skill, base, min, -1, 0),
+                        )
+                        .await;
                     } else {
-                        eq_formulas::combat::DMG_INVULNERABLE
-                    };
-                    let min = self
-                        .entity
-                        .npcs
-                        .get(&caster)
-                        .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
-                    // DoMeleeSkillAttackDmg tries no skill proc: a reuse of 0 gives them no chance
-                    Box::pin(
-                        self.do_special_attack_damage(caster, target, skill, base, min, -1, 0),
-                    )
-                    .await;
+                        Box::pin(self.do_melee_skill_attack_dmg(
+                            caster,
+                            target,
+                            base,
+                            skill,
+                            entry.limit_value[i],
+                            focus,
+                            false,
+                        ))
+                        .await;
+                    }
                 }
                 continue;
             }
@@ -1892,6 +1902,15 @@ impl Server {
                     .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
             });
         if caster == 0 || caster == target || !credited {
+            return;
+        }
+        // AddToHateList: an attacker with BeingAggroImmunity (a pet that does not tank) gets no hate, whatever it did to the target
+        if self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] != 0)
+        {
             return;
         }
         let hate_mod = self.hate_mod(caster);
@@ -4948,6 +4967,38 @@ end"#,
         s.spells.insert_for_test(blur.clone());
         s.land_spell(caster, npc, &mob, &blur).await;
         assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
+    }
+
+    /// `Mob::AddToHateList` returns for an attacker with BeingAggroImmunity (attack.cpp:3150), a spell's hate included: a client's pet that has
+    /// it casts a detrimental spell and is not hated for it.
+    #[tokio::test]
+    async fn a_pet_with_being_aggro_immunity_is_not_hated_for_its_spell() {
+        for immune in [false, true] {
+            let (mut s, owner, npc) = zone_fixture();
+            let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+            t.special_abilities = "25,1".into();
+            let mut pet = crate::npc::Npc::new(
+                std::sync::Arc::new(if immune { t } else { Default::default() }),
+                0,
+                [0.0; 4],
+                None,
+            );
+            pet.pet = Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                crate::pets::pet_type::NORMAL,
+                0,
+                0,
+            ));
+            pet.ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] = i32::from(immune);
+            let pet = s.add_npc(pet);
+            s.spell_hate(pet, npc, 100, 0);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(pet),
+                !immune,
+                "immune {immune}"
+            );
+        }
     }
 
     /// SE_SkillAttack: the caster attacks with the spell's skill and hates the target for the damage.

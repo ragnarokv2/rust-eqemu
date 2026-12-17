@@ -1188,6 +1188,48 @@ impl Server {
         hate_override: i64,
         reuse: i32,
     ) {
+        Box::pin(self.special_attack_damage_by(
+            source,
+            target,
+            s,
+            (base_damage, min_damage, hate_override, reuse),
+            false,
+        ))
+        .await;
+    }
+
+    /// `Bot::DoSpecialAttackDamage`: the special attack of a bot's own class attacks. It is `Mob::DoSpecialAttackDamage` with a bot's worn
+    /// shield and off hand focus in a bash's hate (the Mob one has them for a client only, whoever calls it: a script, a spell).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn do_bot_special_attack_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        s: usize,
+        base_damage: i64,
+        min_damage: i64,
+        hate_override: i64,
+        reuse: i32,
+    ) {
+        Box::pin(self.special_attack_damage_by(
+            source,
+            target,
+            s,
+            (base_damage, min_damage, hate_override, reuse),
+            true,
+        ))
+        .await;
+    }
+
+    /// `DoSpecialAttackDamage` of the `Mob` (`bot` false) or of the `Bot` (true); `(base damage, min damage, hate override, reuse)`.
+    async fn special_attack_damage_by(
+        &mut self,
+        source: u16,
+        target: u16,
+        s: usize,
+        (base_damage, min_damage, hate_override, reuse): (i64, i64, i64, i32),
+        bot: bool,
+    ) {
         if !self.attack_allowed(source, target) {
             return;
         }
@@ -1211,12 +1253,12 @@ impl Server {
             hate = hate_override;
         }
         if s == sk::BASH
-            && let Some(ac) = self.bash_shield_ac(source, true)
+            && let Some(ac) = self.bash_shield_ac(source, bot)
         {
             hate += ac;
         }
         if s == sk::BASH {
-            hate = self.furious_bash_hate(source, hate, true);
+            hate = self.furious_bash_hate(source, hate, true, bot);
         }
         let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
@@ -1273,7 +1315,7 @@ impl Server {
 
     /// A client's bash: the off hand item's furious bash focus (`GetSpellFuriousBash`: SE_SpellHateMod with
     /// the 999 effect limit) raises the hate by its percent; `tell`: "Your %1 glows red." (GLOWS_RED)
-    fn furious_bash_hate(&mut self, source: u16, hate: i64, tell: bool) -> i64 {
+    fn furious_bash_hate(&mut self, source: u16, hate: i64, tell: bool, bots: bool) -> i64 {
         let Some((focus, name)) = self
             .entity
             .clients
@@ -1284,12 +1326,12 @@ impl Server {
                     .get(invslot::slotSecondary)
                     .map(|i| (i.item.Focus.Effect, crate::pod::cstr(&i.item.Name)))
             })
-            // a bot's worn off hand item (its focus is told to no one)
+            // a bot's worn off hand item (its focus is told to no one), where a bot bashes
             .or_else(|| {
                 self.entity
                     .npcs
                     .get(&source)
-                    .filter(|n| n.bot.is_some())
+                    .filter(|n| bots && n.bot.is_some())
                     .and_then(|n| n.equipment.get(14).and_then(|e| e.as_ref()))
                     .map(|i| (i.Focus.Effect, crate::pod::cstr(&i.Name)))
             })
@@ -1369,7 +1411,7 @@ impl Server {
                 hate += ac;
             }
             if skill == sk::BASH {
-                hate = self.furious_bash_hate(source, hate, false);
+                hate = self.furious_bash_hate(source, hate, false, false);
             }
             hit.base_damage = weapon_damage;
             hit.min_damage = self
@@ -4613,10 +4655,10 @@ mod tests {
         );
     }
 
-    /// A bot's shield counts in the bash hate of `DoSpecialAttackDamage` (a bot's own) but not in that of the melee skill attack, which is a
-    /// client's.
-    #[test]
-    fn a_bots_shield_is_bash_hate_only_where_a_bot_bashes() {
+    /// The hate a bot's bash puts on a target through `route` (0: the melee skill attack, a client's, as a script or a spell calls it; 1: the
+    /// `Mob` special attack, as a script calls it; 2: the bot's own special attack), with a shield of armor class 50 and a furious bash focus
+    /// worn in the off hand (`shield`), or with an empty one.
+    async fn bot_bash_hate(route: u8, shield: bool) -> i64 {
         let mut s = server_with_zone(&[]);
         let row = eq_db_repos::tables::bot_data::BotData {
             bot_id: 7,
@@ -4628,29 +4670,65 @@ mod tests {
             ..Default::default()
         };
         let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
-        let shield = test_item(8800, |d| {
-            d.ItemType = ITEM_SHIELD;
-            d.AC = 50;
-            d.Classes = 0xffff;
-            d.Races = 0xffff;
-        });
-        s.entity
-            .npcs
-            .get_mut(&bot)
-            .unwrap()
-            .bot
-            .as_mut()
-            .unwrap()
-            .worn
-            .push(crate::bot::WornItem {
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        let mut focus = crate::spell_effects::tests::spell(4000, 130, 100, 0, false);
+        focus.formula.effect_id[1] = 137;
+        focus.formula.base_value[1] = 999;
+        s.spells.insert_for_test(focus);
+        if shield {
+            let item = test_item(8800, |d| {
+                d.ItemType = ITEM_SHIELD;
+                d.AC = 50;
+                d.Focus.Effect = 4000;
+                d.Classes = 0xffff;
+                d.Races = 0xffff;
+            });
+            let bn = s.entity.npcs.get_mut(&bot).unwrap();
+            bn.equipment[14] = Some(item.clone());
+            bn.bot.as_mut().unwrap().worn.push(crate::bot::WornItem {
                 slot: 14,
-                item: shield,
+                item,
                 color: 0,
                 inst: None,
                 charges: 1,
             });
-        assert_eq!(s.bash_shield_ac(bot, true), Some(50));
-        assert_eq!(s.bash_shield_ac(bot, false), None);
+        }
+        {
+            let b = s.entity.npcs.get_mut(&bot).unwrap();
+            (b.max_hp, b.current_hp) = (5000, 5000);
+            b.combat.target = Some(n);
+        }
+        match route {
+            0 => {
+                s.do_melee_skill_attack_dmg(bot, n, 10, sk::BASH, 0, 0, false)
+                    .await;
+            }
+            1 => {
+                s.do_special_attack_damage(bot, n, sk::BASH, 10, 1, -1, 0)
+                    .await;
+            }
+            _ => {
+                s.do_bot_special_attack_damage(bot, n, sk::BASH, 10, 1, -1, 0)
+                    .await;
+            }
+        }
+        s.entity.npcs[&n].combat.hate.hate_of(bot)
+    }
+
+    /// `Mob::DoMeleeSkillAttackDmg` and `Mob::DoSpecialAttackDamage` add a shield's armor class and its furious bash focus to a bash's hate for
+    /// a client only (special_attacks.cpp:250, 2567); a bot has them only in its own `Bot::DoSpecialAttackDamage`. A bot with a shield bashes
+    /// for the hate of one without through the first two and for more through its own.
+    #[tokio::test]
+    async fn a_bots_shield_adds_bash_hate_only_to_the_bots_own_special_attack() {
+        for route in [0, 1] {
+            assert_eq!(
+                bot_bash_hate(route, true).await,
+                bot_bash_hate(route, false).await,
+                "route {route}"
+            );
+        }
+        let (with, without) = (bot_bash_hate(2, true).await, bot_bash_hate(2, false).await);
+        assert!(with >= without + 50, "{with} {without}");
     }
 
     #[tokio::test]
@@ -5782,6 +5860,37 @@ mod tests {
             hits.iter()
                 .any(|h| h.source == c && i64::from(h.damage as i32) == DMG_RIPOSTED)
         );
+    }
+
+    /// SE_SkillAttack is `DoMeleeSkillAttackDmg` with `can_riposte` false (spell_effects.cpp:2444): its hit is a ranged-hand one, which an enraged
+    /// NPC does not riposte; the same kick as a special attack (the primary hand) is riposted.
+    #[tokio::test]
+    async fn a_skill_attack_spell_is_not_riposted() {
+        let kick_spell = {
+            let mut k = crate::spell_effects::tests::spell(5200, 193, 30, 0, true);
+            k.formula.skill = sk::KICK as i32;
+            k
+        };
+        for as_spell in [false, true] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            s.entity.npcs.get_mut(&n).unwrap().combat.enraged = true;
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            s.entity.clients.get_mut(&c).unwrap().combat.target = Some(n);
+            if as_spell {
+                s.spells.insert_for_test(kick_spell.clone());
+                let mob = s.spell_mob(c).unwrap();
+                s.land_spell(c, n, &mob, &kick_spell).await;
+            } else {
+                s.do_special_attack_damage(c, n, sk::KICK, 30, 1, -1, 0)
+                    .await;
+            }
+            let riposted = damage_packets(&mut s, c)
+                .iter()
+                .any(|h| h.source == c && i64::from(h.damage as i32) == DMG_RIPOSTED);
+            assert_eq!(riposted, !as_spell, "as a spell {as_spell}");
+        }
     }
 
     #[tokio::test]

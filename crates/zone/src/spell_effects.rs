@@ -607,6 +607,12 @@ impl Server {
         if s.detrimental {
             self.break_invisible_spells(target);
         }
+        let target_owner = self
+            .entity
+            .npcs
+            .get(&target)
+            .and_then(|n| n.pet.as_ref())
+            .and_then(|p| self.spell_mob(p.owner));
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
         // a Harm Touch under the Unholy Aura discipline resists as disease
@@ -630,7 +636,8 @@ impl Server {
                 entry.id,
                 s,
                 Some(m),
-                None,
+                // GetOwner() of the target: a pet resists with its owner's resists (Spells:July242002PetResists)
+                target_owner.as_ref(),
                 // SpellOnTarget: IsRoot false on the first landing (the root's break checks pass true); the caster's
                 // charisma counts for a charm, mez or fear
                 ResistOptions {

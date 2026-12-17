@@ -3835,8 +3835,9 @@ mod tests {
         let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
         pet.pet = Some(st);
         pet.current_hp = 9;
-        pet.mana = 4;
         let pet = s.add_npc(pet);
+        // (a spawning NPC is given its full pool, NPC::NPC's RestoreMana: this one is set afterwards)
+        s.entity.npcs.get_mut(&pet).unwrap().mana = 4;
         assert_eq!(s.pet_of(bot), Some(pet));
         // the bot's owner, a client, has no pet of its own
         assert!(s.pet_of(owner).is_none());

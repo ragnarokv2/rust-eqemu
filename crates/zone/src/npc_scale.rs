@@ -500,6 +500,47 @@ mod tests {
         assert!(s.npc_scale.loaded);
     }
 
+    /// `NPC::NPC` ends its scaling with `RestoreMana()` (npc.cpp:443-445): a caster whose type leaves the intelligence at 0 is made a pool
+    /// of `((INT / 2) + 1) * level` by `ScaleNPC` (`ModifyNPCStat("int")` -> `CalcMaxMana`) and spawns with all of it. Before, it kept the
+    /// mana of the pool it had before the scale (level 5: 5 of 255).
+    #[tokio::test]
+    async fn a_scaled_caster_spawns_with_its_full_mana_pool() {
+        let (mut s, _a, _b) = gm();
+        let row = Row {
+            r#type: 0,
+            level: 5,
+            zone_id_list: "0".into(),
+            instance_version_list: "0".into(),
+            hp: 100,
+            intelligence: 100,
+            ..Row::default()
+        };
+        let zone = s.zone.as_ref().unwrap();
+        let key = (0, 5, zone.zone_id, zone.instance_version);
+        s.npc_scale.data.insert(key, row.clone());
+        s.npc_scale.data.insert((0, 5, 0, 0), row);
+        let mut npc = Npc::new(
+            Arc::new(NpcType {
+                npc_id: 7,
+                name: "a_mage".into(),
+                level: 5,
+                class_: 12,
+                max_hp: 100,
+                current_hp: 100,
+                ..NpcType::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        );
+        // the spawn path gives the NPC its mana before the scale (npc_add_spells): ((0 / 2) + 1) * 5
+        s.npc_init_mana(&mut npc);
+        assert_eq!((npc.mob.mana, npc.mob.max_mana), (5, 5));
+        let n = s.add_npc(npc);
+        let m = &s.entity.npcs[&n].mob;
+        assert_eq!((m.mana, m.max_mana), (255, 255));
+    }
+
     #[tokio::test]
     async fn spawning_scales_the_stats_a_type_leaves_at_zero() {
         let (mut s, a, _b) = gm();

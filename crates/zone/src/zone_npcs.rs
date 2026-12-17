@@ -1055,8 +1055,14 @@ impl Server {
             }
         }
         npc.name = name;
-        // NPC::NPC: npc_scale_manager->ScaleNPC(this)
+        // NPC::NPC: npc_scale_manager->ScaleNPC(this), then RestoreMana(). ModifyNPCStat of the intelligence, the wisdom and the
+        // mana runs CalcMaxMana, so the pool of the scaled stat is full
         self.scale_npc(&mut npc, false, false);
+        // (Bot::CalcMaxMana and Merc::CalcMaxMana are their own)
+        if npc.bot.is_none() && npc.merc.is_none() {
+            npc.mob.max_mana = Self::npc_calc_max_mana(&npc);
+            npc.mob.mana = npc.mob.max_mana;
+        }
         self.store_modified_stats(id, &mut npc);
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients

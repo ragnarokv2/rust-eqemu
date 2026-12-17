@@ -243,7 +243,7 @@ impl Server {
     }
 
     /// (owner is a client or a bot, owner is an NPC that is no bot) of a pet: the swarm owner, else the owner of a pet that is not charmed
-    fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool, bool) {
+    pub(crate) fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool, bool) {
         let owner = match (&n.swarm, &n.pet) {
             (Some(s), _) => s.owner,
             (None, Some(p)) if p.pet_type != crate::pets::pet_type::CHARMED => p.owner,

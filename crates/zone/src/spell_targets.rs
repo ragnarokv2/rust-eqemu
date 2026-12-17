@@ -649,6 +649,7 @@ impl Server {
                 );
                 if action == CastAction::AeTarget
                     && self.pc_npc_ok(aim, spell)
+                    && !self.no_players_pets_skip(spell, aim)
                     && !v.iter().any(|(_, m)| *m == aim)
                 {
                     v.push((0.0, aim));
@@ -794,6 +795,7 @@ impl Server {
             .chain(self.entity.npcs.keys())
             .copied()
             .filter(|&m| !(Some(m) == center && skip_center))
+            .filter(|&m| !self.no_players_pets_skip(spell, m))
             .filter(|&m| self.pc_npc_ok(m, spell))
             .filter(|&m| self.npc_ae_faction_ok(caster, m, spell))
             .filter_map(|m| {
@@ -896,6 +898,17 @@ impl Server {
         } else {
             con <= AMIABLY
         }
+    }
+
+    /// `EntityList::AESpell` (effects.cpp:1142): ST_TargetAENoPlayersPets leaves out `IsPetOwnerOfClientBot` mobs, the pets of
+    /// players and bots (not a charmed pet), the centre of the area too
+    fn no_players_pets_skip(&self, spell: &SpellData, m: u16) -> bool {
+        spell.formula.target_type == st::TARGET_AE_NO_PLAYERS_PETS
+            && self
+                .entity
+                .npcs
+                .get(&m)
+                .is_some_and(|n| self.pet_owner_kind(n).0)
     }
 
     /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
@@ -1119,6 +1132,67 @@ mod tests {
         let mut heal = spell(st::AE_TARGET, false);
         heal.formula.detrimental = false;
         assert!(!s.spell_target_list(me, target, &heal).contains(&me));
+    }
+
+    /// `EntityList::AESpell` of ST_TargetAENoPlayersPets (50) leaves out `IsPetOwnerOfClientBot` mobs (upstream effects.cpp:1142):
+    /// the pets of players and bots, also a bot's swarm pet and a pet that is the centre of the area; a charmed pet is not
+    /// one (`NPC::PetOnSpawn` flags only a pet that is not charmed, and a charm comes after the spawn). Before, they were hit.
+    #[test]
+    fn a_no_players_pets_area_spell_leaves_the_pets_of_players_and_bots_out() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let friend = client(&mut s, "Friend", [5.0, 0.0, 0.0, 0.0]);
+        let enemy = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let pet = npc(&mut s, [12.0, 0.0, 0.0, 0.0]);
+        let charmed = npc(&mut s, [14.0, 0.0, 0.0, 0.0]);
+        let swarm = npc(&mut s, [16.0, 0.0, 0.0, 0.0]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 2,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        let owned = |owner, kind| {
+            Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                kind,
+                0,
+                0,
+            ))
+        };
+        s.entity.npcs.get_mut(&pet).unwrap().pet = owned(friend, crate::pets::pet_type::NORMAL);
+        s.entity.npcs.get_mut(&charmed).unwrap().pet =
+            owned(friend, crate::pets::pet_type::CHARMED);
+        s.entity.npcs.get_mut(&swarm).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: bot,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        let sp = spell(st::TARGET_AE_NO_PLAYERS_PETS, true);
+        let mut hit: Vec<u16> = s
+            .ae_candidates(me, &sp, [0.0; 4], None, None, false, true)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect();
+        hit.sort_unstable();
+        let mut want = vec![me, friend, enemy, charmed, bot];
+        want.sort_unstable();
+        assert_eq!(
+            hit, want,
+            "the pet and the bot's swarm pet are left out, the bot is hit"
+        );
+        // the pet as the centre target of an NPC's spell is left out too (a client caster could not hit it anyway)
+        let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
+        assert!(!s.spell_target_list(foe, pet, &sp).contains(&pet));
     }
 
     /// A ring spell lands around the ground location of the caster's `OP_CastSpell`, not its target; the

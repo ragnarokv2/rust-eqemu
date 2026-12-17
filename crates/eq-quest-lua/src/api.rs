@@ -957,11 +957,13 @@ pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     }
 }
 
-/// `EntityList::npc_list`: the NPCs without the bots (`Bot::IsNPC()` is false; a bot is in `bot_list` and `mob_list`)
-fn npc_list(h: &Rc<dyn QuestHost>) -> Vec<EntRef> {
+/// `EntityList::npc_list`: the NPCs without the bots (`Bot::IsNPC()` is false; a bot is in `bot_list` and `mob_list`), and
+/// without a dying NPC that left a corpse, in its death events (the death code takes it out of `npc_list` and zeroes its id; it
+/// stays in `mob_list`)
+pub(crate) fn npc_list(h: &Rc<dyn QuestHost>) -> Vec<EntRef> {
     h.entities(EntKind::Npc)
         .into_iter()
-        .filter(|r| h.mob(r.id).is_none_or(|i| i.bot_id == 0))
+        .filter(|r| h.mob(r.id).is_none_or(|i| i.bot_id == 0 && !i.id_zeroed))
         .collect()
 }
 
@@ -4478,9 +4480,46 @@ pub(crate) fn clean_name(name: &str) -> String {
 /// `Lua_EntityList`
 pub(crate) struct EntityList {
     pub(crate) host: Rc<dyn QuestHost>,
+    /// the running script's state (the NPCs this event has spawned); None for a list made outside an event
+    pub(crate) inner: Option<Weak<Inner>>,
 }
 
 impl EntityList {
+    /// An NPC this event has spawned (made once the event returns): found by its entity id
+    fn reserved_id(&self, id: u32) -> bool {
+        id != 0
+            && self
+                .inner
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|i| i.st.borrow().reserved.iter().any(|&(r, _)| r == id))
+    }
+
+    /// The first NPC of this type this event has spawned
+    fn reserved_of_type(&self, npc_type: u32) -> Option<EntRef> {
+        if npc_type == 0 {
+            return None;
+        }
+        self.inner.as_ref().and_then(Weak::upgrade).and_then(|i| {
+            i.st.borrow()
+                .reserved
+                .iter()
+                .find(|&&(_, t)| t == npc_type)
+                .map(|&(id, _)| EntRef::npc(id))
+        })
+    }
+
+    /// How many NPCs of these types this event has spawned
+    fn reserved_of_types(&self, types: &[u32]) -> usize {
+        self.inner.as_ref().and_then(Weak::upgrade).map_or(0, |i| {
+            i.st.borrow()
+                .reserved
+                .iter()
+                .filter(|(_, t)| types.contains(t))
+                .count()
+        })
+    }
+
     pub(crate) fn list(&self, lua: &Lua, refs: Vec<EntRef>) -> mlua::Result<mlua::Table> {
         let t = lua.create_table()?;
         let entries = lua.create_table()?;
@@ -4527,7 +4566,11 @@ impl UserData for EntityList {
         m.add_method("GetNPCByID", |lua, l, id: u32| {
             let r = npc_list(&l.host)
                 .into_iter()
-                .find(|r| id != 0 && r.id == id);
+                .find(|r| id != 0 && r.id == id)
+                .or_else(|| {
+                    // an NPC this event has spawned: made once it returns
+                    (id != 0 && l.reserved_id(id)).then(|| EntRef::npc(id))
+                });
             mk(lua, &l.host, r.unwrap_or(null()))
         });
         // GetMob(id | name) and GetMobID(id): EntityList::GetMob, a mob (mob_list: NPCs and
@@ -4567,28 +4610,40 @@ impl UserData for EntityList {
                 }
             }
         };
+        // GetMob(id | name) and GetMobID(id) are both EntityList::GetMob: an NPC this event has spawned is found by its id
+        let find_mob = move |l: &EntityList, key: Value| -> EntRef {
+            let id = match &key {
+                Value::Integer(n) => *n as u32,
+                Value::Number(n) => *n as u32,
+                _ => 0,
+            } & 0xFFFF;
+            get_mob(&l.host, key)
+                .or_else(|| l.reserved_id(id).then(|| EntRef::npc(id)))
+                .unwrap_or(null())
+        };
         m.add_method("GetMob", move |lua, l, key: Value| {
-            mk(lua, &l.host, get_mob(&l.host, key).unwrap_or(null()))
+            mk(lua, &l.host, find_mob(l, key))
         });
         m.add_method("GetMobID", move |lua, l, id: u32| {
-            mk(
-                lua,
-                &l.host,
-                get_mob(&l.host, Value::Integer(i64::from(id))).unwrap_or(null()),
-            )
+            mk(lua, &l.host, find_mob(l, Value::Integer(i64::from(id))))
         });
         m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
-            mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
+            let r = by_type(&l.host, id).or_else(|| l.reserved_of_type(id));
+            mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
-            let r = by_type(&l.host, id).filter(|r| npc_list(&l.host).contains(r));
+            let r = npc_list(&l.host)
+                .into_iter()
+                .find(|r| id != 0 && l.host.npc_type_id(r.id) == id)
+                .or_else(|| l.reserved_of_type(id));
             mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
             Ok(id != 0
-                && l.host.entities(EntKind::Npc).into_iter().any(|r| {
-                    l.host.npc_type_id(r.id) == id && !l.host.mob(r.id).is_some_and(|m| m.id_zeroed)
-                }))
+                && (l.reserved_of_types(&[id]) != 0
+                    || npc_list(&l.host)
+                        .into_iter()
+                        .any(|r| l.host.npc_type_id(r.id) == id)))
         });
         // FilteredMessageClose(sender, skip_sender, distance, type, filter, message)
         m.add_method(
@@ -4968,6 +5023,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 }
                 let npc_type = n(0) as u32;
                 let grid = n(1) as i32;
+                // shortcut: a type that has no npc_types row is only found out when the NPC is made (after the event; the id is freed then),
+                // where the C++ answers nil at once; a synchronous check needs the database, upgrade if a script spawns unknown types
                 let slot = inn.host.spawn_slot(npc_type, unique);
                 if let Some(crate::host::SpawnSlot::Existing(id)) = slot {
                     return mk(lua, &inn.host, EntRef::npc(id));
@@ -4976,6 +5033,9 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                     Some(crate::host::SpawnSlot::Reserved(id)) => Some(id),
                     _ => None,
                 };
+                if let Some(id) = id {
+                    inn.st.borrow_mut().reserved.push((id, npc_type));
+                }
                 inn.host.act(HostAction::Spawn {
                     npc_type,
                     pos: [n(3) as f32, n(4) as f32, n(5) as f32, n(6) as f32],
@@ -5528,6 +5588,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_entity_list", |lua, inn, _a: ()| {
         lua.create_userdata(EntityList {
             host: inn.host.clone(),
+            inner: Some(inn.me.clone()),
         })
     });
     // say_link(text[, silent[, link_name]]) = Saylink::Create(text, silent, link_name), and
@@ -5919,10 +5980,14 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("is_npc_spawned", |_l, inn, a: mlua::Table| {
         let ids: Vec<u32> = a.sequence_values::<u32>().filter_map(Result::ok).collect();
         Ok(inn
-            .host
-            .entities(EntKind::Npc)
-            .into_iter()
-            .any(|r| ids.contains(&inn.host.npc_type_id(r.id))))
+            .st
+            .borrow()
+            .reserved
+            .iter()
+            .any(|(_, t)| ids.contains(t))
+            || npc_list(&inn.host)
+                .into_iter()
+                .any(|r| ids.contains(&inn.host.npc_type_id(r.id))))
     });
     def!("get_zone_short_name", |_l, inn, _a: ()| Ok(inn
         .host

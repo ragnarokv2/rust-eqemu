@@ -6122,6 +6122,52 @@ end"#,
     assert!(!rows.iter().any(|r| r.0 == "a"), "{rows:?}");
 }
 
+/// `QuestManager::spawn2` makes the NPC at once in the C++: the entity list finds it by the id the script holds
+/// (a death script that spawns a marker NPC and takes it back by `GetNPCByID(spawned:GetID())` to set its entity variables).
+#[test]
+fn an_npc_spawned_in_the_event_is_found_by_its_id_in_that_event() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local list = eq.get_entity_list()
+  if e.message == "later" then
+    -- the next event: what the first one spawned is the zone's to list now, not reserved any more
+    e.self:Say(tostring(list:IsMobSpawnedByNpcTypeID(8)) .. " " .. eq.count_spawned_npcs({8}) .. " " .. tostring(list:GetNPCByNPCTypeID(8).valid))
+    return
+  end
+  local a = eq.spawn2(8, 0, 0, 1, 2, 3, 4)
+  local n = list:GetNPCByID(a:GetID())
+  local m = list:GetMobID(a:GetID())
+  local g = list:GetMob(a:GetID())
+  e.self:Say(tostring(n.valid) .. " " .. n:GetID() .. " " .. tostring(m.valid) .. " " .. tostring(list:GetNPCByID(5555).valid)
+    .. " " .. tostring(g.valid))
+  e.self:Say(tostring(list:IsMobSpawnedByNpcTypeID(8)) .. " " .. eq.count_spawned_npcs({8}) .. " " .. tostring(eq.is_npc_spawned({8})))
+  e.self:Say(tostring(list:GetNPCByNPCTypeID(8).valid) .. " " .. tostring(list:GetMobByNpcTypeID(8):GetID()))
+  n:Say("found")
+end"#,
+    );
+    host.next_spawn.set(900);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    q.event_npc(
+        Event::Say,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "later",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec![
+            "say 7 true 900 true false true None",
+            "say 7 true 1 true None",
+            "say 7 true 900 None",
+            "say 900 found None",
+            "say 7 false 0 false None"
+        ]
+    );
+}
+
 #[test]
 fn spawn2_hands_back_the_reserved_npc_and_walks_the_grid() {
     let (q, host, _d) = setup(

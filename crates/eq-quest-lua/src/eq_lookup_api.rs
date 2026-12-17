@@ -210,14 +210,16 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             if ids.is_empty() {
                 return Ok(0);
             }
-            Ok(i.host
-                .entities(EntKind::Npc)
+            Ok((crate::api::npc_list(&i.host)
                 .iter()
-                .filter(|e| {
-                    ids.contains(&i.host.npc_type_id(e.id))
-                        && !i.host.mob(e.id).is_some_and(|m| m.id_zeroed)
-                })
-                .count() as u32)
+                .filter(|e| ids.contains(&i.host.npc_type_id(e.id)))
+                .count()
+                + i.st
+                    .borrow()
+                    .reserved
+                    .iter()
+                    .filter(|(_, t)| ids.contains(t))
+                    .count()) as u32)
         })?,
     )?;
     // get_instance_ids(zone_name) of the initiator / get_instance_ids_by_char_id(zone_name, char_id): the

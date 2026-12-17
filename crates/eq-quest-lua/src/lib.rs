@@ -693,6 +693,9 @@ pub(crate) struct State {
     /// `_item_quest_status`
     item: HashMap<u32, bool>,
     pub running: Vec<Running>,
+    /// the entity ids `spawn2` / `unique_spawn` reserved in the event being run: the NPC is made after the event returns, but
+    /// the C++ makes it at once, so the entity lists find it meanwhile: (entity id, npc type)
+    pub reserved: Vec<(u32, u32)>,
     pub timers: Vec<QTimer>,
     /// QuestManager::PTimerList: (owner, name, remaining ms)
     pub paused: Vec<(TimerOwner, String, u64)>,
@@ -1733,13 +1736,22 @@ impl Inner {
     ) -> i32 {
         let t = self.host.timing_on().then(std::time::Instant::now);
         let lua = self.lua();
-        self.st.borrow_mut().running.push(running);
+        {
+            self.st.borrow_mut().running.push(running);
+        }
         let result = (|| -> mlua::Result<Value> {
             let args = lua.create_table()?;
             fill(&lua, &args)?;
             func.call::<Value>(args)
         })();
-        self.st.borrow_mut().running.pop();
+        {
+            // the NPCs the event spawned are made once it returns: from then on the zone's lists hold them
+            let mut st = self.st.borrow_mut();
+            st.running.pop();
+            if st.running.is_empty() {
+                st.reserved.clear();
+            }
+        }
         if let Some(t) = t {
             self.host
                 .quest_timing(script, event.lua_name(), t.elapsed(), result.is_err());

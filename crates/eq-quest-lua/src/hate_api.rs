@@ -161,6 +161,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 crate::entity_list_api::close_mobs(&*e.host, e.r.id, d, ignore.unwrap_or(false));
             crate::api::EntityList {
                 host: e.host.clone(),
+                inner: None,
             }
             .list(lua, v)
         },

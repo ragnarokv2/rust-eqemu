@@ -2397,13 +2397,14 @@ impl Server {
         self.quest_event_npc_with(event, npc, None, init, data, extra_data, extra)
     }
 
-    /// `quest_event_npc` for an NPC that is not in the NPC list (anymore): `known` is its state.
+    /// `quest_event_npc` for an NPC that is not in the NPC list (anymore): `known` is its state and whether a corpse was made
+    /// for it (see `dying_info`).
     #[allow(clippy::too_many_arguments)]
     pub fn quest_event_npc_with(
         &mut self,
         event: Event,
         npc: u16,
-        known: Option<&Npc>,
+        known: Option<(&Npc, bool)>,
         init: Option<EntRef>,
         data: &str,
         extra_data: u32,
@@ -2423,20 +2424,18 @@ impl Server {
             self.snap_add(&mut snap, e.id);
         }
         // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
-        if let Some(n) = known {
-            let mut info = self.npc_info(n);
-            // out of the NPC list already: a death event's NPC (the C++ zeroes its id first)
-            info.id_zeroed = !self.entity.npcs.contains_key(&npc);
-            snap.insert(npc as u32, info);
+        if let Some((n, corpse)) = known {
+            snap.insert(npc as u32, self.dying_info(n, corpse));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
-        let is_bot = known
+        let known_npc = known.map(|k| k.0);
+        let is_bot = known_npc
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
         // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
         let is_merc = !is_bot
-            && known
+            && known_npc
                 .or_else(|| self.entity.npcs.get(&npc))
                 .is_some_and(|n| n.merc.is_some());
         let r = if is_merc {
@@ -2746,6 +2745,18 @@ impl Server {
         r.ret
     }
 
+    /// A dying NPC as the death events see it (the C++ death code, attack.cpp): its hate list is wiped (`WipeHateList()` runs in both
+    /// branches, so it is not engaged either), and when a corpse was made it is out of `npc_list` with its id zeroed
+    /// (`RemoveNPC` + `SetID(0)`, the corpse branch only; a pet, a swarm pet, a merchant or an NPC killed by an NPC keeps both).
+    fn dying_info(&self, n: &Npc, corpse: bool) -> EntInfo {
+        let mut info = self.npc_info(n);
+        info.id_zeroed = corpse;
+        info.hate_list.clear();
+        info.hate_entries.clear();
+        info.engaged = false;
+        info
+    }
+
     /// `parse->ZoneHasQuestSub(event)` and `parse->EventZone(event, zone, data, extra_data, args)`: the
     /// zone script's result (0 when there is no script). The entities the args name are put in the
     /// snapshot.
@@ -2767,7 +2778,7 @@ impl Server {
         data: &str,
         extra_data: u32,
         args: eq_quest_lua::ZoneArgs,
-        known: Option<&Npc>,
+        known: Option<(&Npc, bool)>,
     ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
@@ -2779,8 +2790,8 @@ impl Server {
         for r in [args.other, args.corpse, args.killed].into_iter().flatten() {
             self.snap_add(&mut snap, r.id);
         }
-        if let Some(n) = known {
-            snap.insert(u32::from(n.id), self.npc_info(n));
+        if let Some((n, corpse)) = known {
+            snap.insert(u32::from(n.id), self.dying_info(n, corpse));
         }
         let data = data.to_string();
         let r = self.quest_call(|reply| Req::Zone {
@@ -3340,7 +3351,7 @@ impl Server {
     /// EVENT_KILLED_MERIT of NPC::Death (`Client::GetRaidOrGroupOrSelf(true)` of the client that
     /// got the experience): the NPC's script is told about each member, data "killed". `n` is the
     /// NPC, already out of the NPC list.
-    pub fn quest_npc_killed_merit(&mut self, n: &Npc, winner: u16) {
+    pub fn quest_npc_killed_merit(&mut self, n: &Npc, winner: u16, corpse: bool) {
         if self.quests.is_none() {
             return;
         }
@@ -3348,7 +3359,7 @@ impl Server {
             self.quest_event_npc_with(
                 Event::KilledMerit,
                 n.id,
-                Some(n),
+                Some((n, corpse)),
                 Some(EntRef::client(u32::from(m))),
                 "killed",
                 0,
@@ -3418,7 +3429,15 @@ impl Server {
             EntRef::npc(n.id as u32),
         ];
         let init = self.killer_ref(killer);
-        self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        self.quest_event_npc_with(
+            Event::DeathComplete,
+            n.id,
+            Some((n, corpse.is_some())),
+            init,
+            &data,
+            0,
+            &extra,
+        );
         // EVENT_DEATH_ZONE for the zone controller NPC
         self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
         // EVENT_DEATH_ZONE: the same data for the zone script
@@ -3432,7 +3451,7 @@ impl Server {
                 killed: Some(EntRef::npc(u32::from(n.id))),
                 ..Default::default()
             },
-            Some(n),
+            Some((n, corpse.is_some())),
         );
         // timers a script set on the dying NPC end with it (its id goes back to the pool)
         self.quest_mob_removed(n.id);

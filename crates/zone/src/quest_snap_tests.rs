@@ -25,6 +25,16 @@ fn populated(script: &str) -> (Server, u16, u16) {
 /// A zone with `npcs` NPCs (entity ids from 1000; the first, type 100 "Bench_Tester", has the
 /// script, the others are type 101) and `clients` clients "Bench0".. (the first one's id is returned).
 fn populated_with(script: &str, npcs: u16, clients: u16) -> (Server, u16, u16) {
+    populated_with_zone(script, "", npcs, clients)
+}
+
+/// [`populated_with`] and a zone script (`zone.lua`) when `zone_script` is not empty.
+fn populated_with_zone(
+    script: &str,
+    zone_script: &str,
+    npcs: u16,
+    clients: u16,
+) -> (Server, u16, u16) {
     let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
     let mut first = 0;
     for i in 0..clients {
@@ -70,6 +80,9 @@ fn populated_with(script: &str, npcs: u16, clients: u16) -> (Server, u16, u16) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("testzone")).unwrap();
     std::fs::write(dir.join("testzone").join("Bench_Tester.lua"), script).unwrap();
+    if !zone_script.is_empty() {
+        std::fs::write(dir.join("testzone").join("zone.lua"), zone_script).unwrap();
+    }
     s.quests = Some(Quests::start(
         vec![dir],
         vec![],
@@ -189,17 +202,17 @@ end"#,
     // the same from a spawn event (it used to be sent with the spawned NPC alone)
     assert!(s.snap_begin().is_empty());
     s.quest_event_npc(Event::Spawn, nid, None, "", 0, &[]);
-    // a mob that left the zone's lists is still the event's own NPC, as it was sent
+    // a mob that left the zone's lists is still the event's own NPC, as it was sent, but not in `npc_list` (a dying NPC)
     let ty = s.entity.npcs.get(&nid).unwrap().npc_type.clone();
     let mut gone = Npc::new(ty, 0, [0.0; 4], None);
     gone.id = 1999;
     gone.current_hp = 5;
-    s.quest_event_npc_with(Event::Say, 1999, Some(&gone), init, "1999", 0, &[]);
+    s.quest_event_npc_with(Event::Say, 1999, Some((&gone, true)), init, "1999", 0, &[]);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("spawn saw 5"), "{text}");
     assert!(
-        text.contains("Bench_Tester sees Bench_Tester hp 5 of 6 npcs and 3 clients"),
+        text.contains("Bench_Tester sees Bench_Tester hp 5 of 5 npcs and 3 clients"),
         "{text}"
     );
 }
@@ -240,7 +253,7 @@ end"#,
     let text = said(&mut s, cid);
     assert!(
         text.contains(
-            "died: Bench_Tester npc true hp 100 / Bench_Tester npc true hp 100 with 3 npcs left"
+            "died: Bench_Tester npc true hp 100 / Bench_Tester npc true hp 100 with 2 npcs left"
         ),
         "{text}"
     );
@@ -277,6 +290,81 @@ end"#,
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own false other true count 1"), "{text}");
+}
+
+/// Only the corpse branch of the C++ death code removes the NPC from the NPC list and zeroes its id: a pet, a swarm pet, a
+/// merchant or an NPC killed by an NPC (no corpse) is still spawned in its death events. Its hate list is wiped either way.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_without_a_corpse_is_still_spawned_and_unengaged() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e)
+  local list = eq.get_entity_list()
+  for c in list:GetClientList().entries do
+    c:Message(15, "own " .. tostring(list:IsMobSpawnedByNpcTypeID(100)) .. " count " .. eq.count_spawned_npcs({100, 101})
+      .. " engaged " .. tostring(e.self:IsEngaged()))
+  end
+end"#,
+        2,
+        1,
+    );
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, None);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("own true count 2 engaged false"), "{text}");
+}
+
+/// `WipeHateList()` runs before every death event but EVENT_DEATH (the hate list is intact there): in KILLED_MERIT,
+/// DEATH_COMPLETE and the zone's DEATH_ZONE the dying NPC has no hate entries and is not engaged, corpse or not.
+#[tokio::test(flavor = "current_thread")]
+async fn the_hate_list_is_wiped_in_the_death_events() {
+    for corpse in [true, false] {
+        let say = r#"
+local function report(tag, e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, tag .. " hate " .. #e.self:GetHateList().entries .. " engaged " .. tostring(e.self:IsEngaged()))
+  end
+end
+function event_killed_merit(e) report("MERIT", e) end
+function event_death_complete(e) report("COMPLETE", e) end"#;
+        let zone = r#"
+function event_death_zone(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "ZONE hate " .. #e.killed:GetHateList().entries .. " engaged " .. tostring(e.killed:IsEngaged()))
+  end
+end"#;
+        let (mut s, cid, nid) = populated_with_zone(say, zone, 2, 1);
+        let mut dying = s.entity.npcs.remove(&nid).unwrap();
+        dying.combat.add_hate(cid, 100, 50, false);
+        assert!(!dying.combat.hate.is_empty());
+        let (cor, hit) = (
+            corpse.then_some(nid),
+            eq_formulas::combat::DamageHitInfo::default(),
+        );
+        if corpse {
+            s.entity.corpses.insert(
+                nid,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn: crate::pod::zeroed(),
+                    decay: crate::timer::Timer::new(600_000),
+                    loot: crate::corpse::CorpseLoot::empty(10, 0),
+                    player: None,
+                },
+            );
+        }
+        s.quest_npc_killed_merit(&dying, cid, corpse);
+        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor);
+        s.quest_flush().await;
+        let text = said(&mut s, cid);
+        for tag in ["MERIT", "COMPLETE", "ZONE"] {
+            assert!(
+                text.contains(&format!("{tag} hate 0 engaged false")),
+                "{tag} (corpse {corpse}): {text}"
+            );
+        }
+    }
 }
 
 /// QuestManager::Process: the zone asks the script thread only once a timer is due.

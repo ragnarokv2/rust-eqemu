@@ -266,7 +266,12 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
     ] {
         m.add_method(name, move |lua, l, a: RandomArgs| {
             let mut all = if npcs {
-                l.host.entities(EntKind::Npc)
+                // GetRandomNPC walks `npc_list`; GetRandomMob `mob_list`, which still holds a dying NPC
+                if clients {
+                    l.host.entities(EntKind::Npc)
+                } else {
+                    crate::api::npc_list(&l.host)
+                }
             } else {
                 Vec::new()
             };
@@ -321,9 +326,7 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             let Some(want) = ids(&t) else {
                 return l.list(lua, vec![]);
             };
-            let v = l
-                .host
-                .entities(EntKind::Npc)
+            let v = crate::api::npc_list(&l.host)
                 .into_iter()
                 .filter(|r| want.contains(&l.host.npc_type_id(r.id)) == in_list)
                 .collect();

@@ -149,7 +149,12 @@ impl UserData for Ent {
                 String::new()
             })
         });
-        m.add_method("GetID", |_, e, ()| Ok(if e.live() { e.r.id } else { 0 }));
+        // a dying NPC that left a corpse has had its id zeroed in its death events (`SetID(0)`)
+        m.add_method("GetID", |_, e, ()| {
+            let zeroed =
+                e.r.kind == EntKind::Npc && e.host.mob(e.r.id).is_some_and(|m| m.id_zeroed);
+            Ok(if e.live() && !zeroed { e.r.id } else { 0 })
+        });
         m.add_method("GetHP", |_, e, ()| {
             Ok(if e.live() { e.host.mob_hp(e.r.id) } else { 0 })
         });

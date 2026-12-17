@@ -561,6 +561,7 @@ impl Server {
             return;
         }
         b.process.last_hp_percent = pct;
+        let owner = b.owner;
         let packet = crate::combat::mob_health(id, hp, max);
         for c in self.entity.clients.values_mut() {
             if c.combat.target == Some(id) {
@@ -568,6 +569,10 @@ impl Server {
             }
         }
         self.send_hp_packets_from(id);
+        // mob.cpp:1588 "Pet": `Bot::GetOwner` is the bot's client, which gets the health, and its group and raid the percents
+        if let Some(owner) = owner {
+            self.send_bot_pet_packets(id, owner);
+        }
     }
 }
 
@@ -840,6 +845,50 @@ mod tests {
         crate::timer::set_for_test(6001);
         s.bot_process(id).await;
         assert_eq!(s.entity.npcs[&id].mob.current_hp, 50 + 1 + 2 + 3);
+    }
+
+    /// mob.cpp:1588-1600 ("Pet": `GetOwner()` is a client): a bot's own hit point update reaches its owner, once, when the
+    /// percent changes. Before, only the targeters and the bot's group got it.
+    #[tokio::test]
+    async fn a_bots_hp_update_reaches_its_owner() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 8,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.bot.as_deref_mut().unwrap().owner = Some(owner);
+        }
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.cl(owner).unwrap().outbox.clear();
+        s.bot_send_hp_update(id);
+        assert_eq!(health(&mut s), 1, "the owner is told");
+        s.bot_send_hp_update(id);
+        assert_eq!(health(&mut s), 0, "the percent has not changed");
+        s.entity.npcs.get_mut(&id).unwrap().mob.current_hp = 40;
+        s.bot_send_hp_update(id);
+        assert_eq!(health(&mut s), 1);
     }
 
     /// bot.cpp:1713: a bot's pet's health reaches the owner of the bot, and its group, when the percent changes, once.

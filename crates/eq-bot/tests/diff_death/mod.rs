@@ -652,6 +652,19 @@ pub fn asserts(
             !(r.starts_with("character_corpses[") && r.contains("].eye_color_1:"))
         })
         .filter(|r| {
+            // the second character (the cleric, the bystander) regenerates while the scenario runs: its saved vitals
+            // are the tics so far
+            !(r.starts_with("character_data[1].")
+                && ["cur_hp:", "mana:", "endurance:"]
+                    .iter()
+                    .any(|c| r["character_data[1].".len()..].starts_with(c)))
+        })
+        .filter(|r| {
+            // a resurrection's experience is saved by the Rust zone at once and not by the C++ one (`SetEXP` does not
+            // save: exp.cpp:996); the window of the accept compares it on the wire
+            !(kind == "drez" && r.starts_with("character_data[0].exp:"))
+        })
+        .filter(|r| {
             r.starts_with("character_data[0].exp:")
                 || !super::KNOWN_DB_DIFFS
                     .iter()

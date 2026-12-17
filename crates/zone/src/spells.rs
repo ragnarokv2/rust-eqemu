@@ -1796,6 +1796,22 @@ impl Server {
         true
     }
 
+    /// `MessageCloseString(this, true, Range:SpellMessages, Chat::Spells, OTHER_REGAIN_CAST, GetCleanName())`: "<name> regains
+    /// concentration and continues casting." to the clients near, whatever the caster.
+    pub(crate) fn tell_others_regain_cast(&mut self, id: u16) {
+        const OTHER_REGAIN_CAST: u32 = 1033;
+        const CHAT_SPELLS: u32 = 264;
+        let name = self.clean_name(id);
+        if let Some(from) = self.combat_body(id) {
+            let range = self.rules.i("Range:SpellMessages") as f32;
+            for c in self.entity.clients.values_mut() {
+                if c.id != id && crate::combat::dist_squared((&*c).into(), from) <= range * range {
+                    c.message_string_args(CHAT_SPELLS, OTHER_REGAIN_CAST, &[&name]);
+                }
+            }
+        }
+    }
+
     async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast, casted: bool) -> bool {
         // ChannelChanceItems (SE 344) for an item click, ChannelChanceSpells (SE 235) otherwise
         let channel_bonus =
@@ -1878,22 +1894,11 @@ impl Server {
         let regain_conc = regain.is_some();
         if regain_conc {
             const REGAIN_AND_CONTINUE: u32 = 270;
-            const OTHER_REGAIN_CAST: u32 = 1033;
             const CHAT_SPELLS: u32 = 264;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.message_string(CHAT_SPELLS, REGAIN_AND_CONTINUE);
             }
-            let name = self.clean_name(id);
-            if let Some(from) = self.combat_body(id) {
-                let range = self.rules.i("Range:SpellMessages") as f32;
-                for c in self.entity.clients.values_mut() {
-                    if c.id != id
-                        && crate::combat::dist_squared((&*c).into(), from) <= range * range
-                    {
-                        c.message_string_args(CHAT_SPELLS, OTHER_REGAIN_CAST, &[&name]);
-                    }
-                }
-            }
+            self.tell_others_regain_cast(id);
         }
         // (the cast time's focus spoke when the cast began)
         let Some(mob) = crate::spell_mods::with_focus_messages(

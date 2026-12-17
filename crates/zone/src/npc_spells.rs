@@ -1436,7 +1436,12 @@ impl Server {
             .zone
             .as_mut()
             .map_or(0.0, |z| z.spawns.random.real(0.0, 100.0));
-        roll > f64::from(chance)
+        let fails = roll > f64::from(chance);
+        if !fails {
+            // "<name> regains concentration and continues casting." to the clients near (spells.cpp:1563)
+            self.tell_others_regain_cast(id);
+        }
+        fails
     }
 
     pub(crate) async fn npc_finish_cast(&mut self, id: u16) {
@@ -2787,5 +2792,46 @@ mod tests {
                 .is_some_and(|a| a.target.is_none()),
             "the same spell: the cast in the air was dropped"
         );
+    }
+    /// `Mob::CastedSpellFinished` (spells.cpp:1563): an NPC that regains its concentration tells the clients near ("a rodent
+    /// regains concentration and continues casting."), as a client does. Before, only a client caster said it.
+    #[tokio::test]
+    async fn the_others_are_told_that_an_npc_regains_its_concentration() {
+        let (mut s, client, pet, _foe) = pet_fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().name = b"a_rodent010".to_vec();
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.tell_others_regain_cast(pet);
+        let told = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(op, b)| {
+                *op == eq_rof2::ops::OP_FormattedMessage && b.windows(8).any(|w| w == b"a rodent")
+            })
+            .count();
+        assert_eq!(told, 1);
+    }
+
+    /// `Mob::AddBuff` (spells.cpp:3728): the buff keeps the clean name of its caster, an NPC's too ("a rodent" for a_rodent010; an
+    /// aura's none). Before, only a client caster's name was kept and a buff cast by an NPC had an empty one (saved so, and told
+    /// to the client in the buff window).
+    #[tokio::test]
+    async fn a_buff_keeps_the_name_of_an_npc_caster() {
+        let (mut s, client, pet, _foe) = pet_fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().name = b"a_rodent010".to_vec();
+        let mut spell = heal_spell(902);
+        spell.formula.buff_duration_formula = 1;
+        spell.formula.buff_duration = 10;
+        spell.formula.effect_id[0] = 1; // SE_ArmorClass
+        s.spells.insert_for_test(spell.clone());
+        let m = s.spell_mob(pet).unwrap();
+        s.land_spell(pet, client, &m, &spell).await;
+        let names: Vec<String> = s.entity.clients[&client]
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.caster_name.clone())
+            .collect();
+        assert_eq!(names, vec!["a rodent".to_string()]);
     }
 }

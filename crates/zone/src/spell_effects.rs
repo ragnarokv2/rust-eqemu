@@ -908,11 +908,19 @@ impl Server {
             } else {
                 [0.0; 4]
             };
-            let name = self
-                .entity
-                .clients
-                .get(&caster)
-                .map_or_else(String::new, |c| eq_db_repos::latin1_decode(&c.name));
+            // AddBuff (spells.cpp:3728): `caster->GetCleanName()` unless the caster is an aura (an NPC's too)
+            let name = match self.entity.clients.get(&caster) {
+                Some(c) => eq_db_repos::latin1_decode(&c.name),
+                None if self
+                    .entity
+                    .npcs
+                    .get(&caster)
+                    .is_some_and(|n| n.aura.is_none()) =>
+                {
+                    eq_db_repos::latin1_decode(&self.clean_name(caster))
+                }
+                None => String::new(),
+            };
             let mut buff = Buff {
                 row: CharacterBuffs {
                     spell_id: entry.id,

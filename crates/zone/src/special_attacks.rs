@@ -5591,6 +5591,68 @@ mod tests {
         }
     }
 
+    /// `Client::ThrowingAttack` lets a bard throw in the middle of a cast (`IsCasting() && GetClass() != Bard`), while a bard's arrow
+    /// and another class's throw are stopped by the cast (special_attacks.cpp:975-985, 1599-1605).
+    #[tokio::test]
+    async fn only_a_bard_throws_while_casting() {
+        // (class, throws a thrown item, shoots)
+        for (bard, thrown, shoots) in [
+            (true, true, true),
+            (false, true, false),
+            (true, false, false),
+        ] {
+            let mut s = server_with_zone(&[]);
+            s.rules.set("Combat:ProjectileDmgOnImpact", "false");
+            let c = add_client(
+                &mut s,
+                if bard { class::BARD } else { class::RANGER },
+                50,
+                NEAR,
+            );
+            if thrown {
+                give_skill(&mut s, c, sk::THROWING, 100, 200);
+                give_item(&mut s, c, invslot::slotRange, 20, |d| {
+                    d.ItemType = ITEM_SMALL_THROWING;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                });
+            } else {
+                give_skill(&mut s, c, sk::ARCHERY, 100, 200);
+                give_item(&mut s, c, invslot::slotRange, 1, |d| {
+                    d.ItemType = ITEM_BOW;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                });
+                give_item(&mut s, c, invslot::slotAmmo, 20, |d| {
+                    d.ItemType = ITEM_ARROW;
+                    d.Range = 100;
+                    d.Damage = 8;
+                });
+            }
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+            target(&mut s, c, n);
+            s.entity.clients.get_mut(&c).unwrap().casting.active = Some(crate::spells::Cast::npc(
+                std::sync::Arc::new(crate::spell_effects::tests::spell(5301, 193, 1, 0, true)),
+                n,
+                3000,
+                0,
+                0,
+            ));
+            if thrown {
+                s.throwing_volley(c, n).await;
+            } else {
+                s.ranged_volley(c, n).await;
+            }
+            assert_eq!(
+                !damage_packets(&mut s, c).is_empty(),
+                shoots,
+                "bard {bard} thrown {thrown}"
+            );
+        }
+    }
+
     /// A fork's ranged skill: its client's shots read, train and cap on that skill (id 78 here), the
     /// stock archer next to it still trains Archery, and a skill id past the profile is refused.
     struct Gun(u16);

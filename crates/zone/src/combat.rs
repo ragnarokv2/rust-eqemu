@@ -2134,7 +2134,17 @@ impl Server {
                     .npcs
                     .get(&target)
                     .is_some_and(|n| Self::pet_holds_off(n, n.combat.hate.contains(source)));
-            if holds && let Some(n) = self.entity.npcs.get_mut(&target) {
+            // (an attacker the target refuses by an immunity: `hate` is None; AddRampage ran before that return too)
+            let live = self
+                .entity
+                .clients
+                .get(&source)
+                .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
+                || self.entity.npcs.contains_key(&source);
+            if (holds || (hate.is_none() && live))
+                && source != target
+                && let Some(n) = self.entity.npcs.get_mut(&target)
+            {
                 let rampage = n.rampage_ability();
                 n.combat.add_rampage(source, rampage);
             }
@@ -3188,9 +3198,18 @@ impl Server {
                 n.combat.target = closest.map(|(h, _)| h);
                 continue;
             }
+            // a focused pet keeps the target it has and never asks ImprovedTaunt (mob_ai.cpp:1075-1086): only one without a
+            // target takes the hate top
+            let focused = n
+                .pet
+                .as_ref()
+                .is_some_and(|p| p.focused && p.pet_type != crate::pets::pet_type::SWARM);
+            if focused && n.combat.target.is_some() {
+                continue;
+            }
             // Mob::ImprovedTaunt() (before the hate top is taken): lock on the caster of the taunt buff; a caster
             // that is gone fades the buff
-            if let Some(caster) = crate::npc::improved_taunt_caster(n) {
+            if !focused && let Some(caster) = crate::npc::improved_taunt_caster(n) {
                 if let Some(t) =
                     caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains_key(t))
                 {
@@ -3262,14 +3281,6 @@ impl Server {
             let pet_on_top = smart
                 && melee_range_mod != 0
                 && top.is_some_and(|t| alive.get(&t).is_some_and(|o| !o.may_tank));
-            // a focused pet keeps the target it has (mob_ai.cpp:1075-1080): only one without a target takes the hate top
-            if n.combat.target.is_some()
-                && n.pet
-                    .as_ref()
-                    .is_some_and(|p| p.focused && p.pet_type != crate::pets::pet_type::SWARM)
-            {
-                continue;
-            }
             n.combat.target = if pet_on_top {
                 let mut in_reach: Option<(u16, i64)> = None;
                 for (id, _, hate) in n.combat.hate.entries() {

@@ -3054,6 +3054,64 @@ mod tests {
         );
     }
 
+    /// `AddToHateList` runs AddRampage before its immunity returns: a hit that the target refuses the hate of (`hate` None) still
+    /// puts the attacker on its rampage list (attack.cpp:3087).
+    #[tokio::test]
+    async fn a_hit_the_target_refuses_the_hate_of_still_adds_rampage() {
+        let (mut s, _owner, _other, pet) = fixture();
+        let t = crate::npc_types::NpcType {
+            max_hp: 100,
+            current_hp: 100,
+            special_abilities: format!("{},1", crate::special_attacks::spec::RAMPAGE),
+            ..Default::default()
+        };
+        let target = s.add_npc(Npc::new(Arc::new(t), 0, [5.0, 0.0, 0.0, 0.0], None));
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 5,
+            ..Default::default()
+        };
+        s.deliver_hit(pet, target, hit, None).await;
+        let n = &s.entity.npcs[&target];
+        assert!(n.combat.rampage.contains(&pet));
+        assert!(!n.combat.hate.contains(pet));
+    }
+
+    /// A focused pet keeps the target it has when another mob climbs its hate list; an unfocused one takes the top
+    /// (mob_ai.cpp:1075-1086).
+    #[tokio::test]
+    async fn a_focused_pet_keeps_its_target() {
+        for focused in [false, true] {
+            let (mut s, _client, pet) = crate::spell_effects::tests::zone_fixture();
+            s.zone.as_mut().unwrap().can_combat = true;
+            let mk = |s: &mut Server| {
+                s.add_npc(Npc::new(
+                    Arc::new(crate::npc_types::NpcType {
+                        max_hp: 100,
+                        current_hp: 100,
+                        ..Default::default()
+                    }),
+                    0,
+                    [3.0, 0.0, 0.0, 0.0],
+                    None,
+                ))
+            };
+            let (first, second) = (mk(&mut s), mk(&mut s));
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            let mut st = PetState::new(0, b"Owner".to_vec(), pet_type::NORMAL, 0, 0);
+            st.focused = focused;
+            n.pet = Some(st);
+            n.combat.hate.add(first, 10, 0);
+            n.combat.hate.add(second, 5000, 0);
+            n.combat.target = Some(first);
+            s.scan_npc_aggro();
+            assert_eq!(
+                s.entity.npcs[&pet].combat.target,
+                Some(if focused { first } else { second }),
+                "focused {focused}"
+            );
+        }
+    }
+
     /// PET_QATTACK asks `IsFeared()` before anything else (client_packet.cpp:11277): a feared pet stays silent for a mezzed target
     /// (no CANNOT_WAKE); PET_ATTACK for the same target says it.
     #[tokio::test]

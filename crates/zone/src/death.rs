@@ -531,6 +531,8 @@ impl Server {
             }
             n.set_hp_recorded(new_hp);
             if n.current_hp <= 0 {
+                // shortcut: Bot::Damage still runs SetAppearance(eaDead) and SendHPUpdate() on the dead bot (bot.cpp:5019-5025);
+                // `npc_death` removes the bot, so its id no longer resolves here. Upgrade when the update must reach the owner
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;
                 return;
             }
@@ -2192,6 +2194,106 @@ mod tests {
         // a hit of its own: forced, the percent the same or not
         s.apply_spell_damage(0, bot, 1, 777, false).await;
         assert_eq!(health(&mut s), 1, "a hit, the same percent");
+    }
+
+    fn bot_with_owner(s: &mut Server, owner: u16, hp: i64) -> u16 {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let row = BotData {
+            bot_id: 11,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.mob.max_hp = 10_000;
+        n.mob.current_hp = hp;
+        n.bot.as_deref_mut().unwrap().owner = Some(owner);
+        bot
+    }
+
+    fn owner_health(s: &mut Server, owner: u16) -> usize {
+        let c = s.cl(owner).unwrap();
+        let n = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+            .count();
+        c.outbox.clear();
+        n
+    }
+
+    /// `Mob::HealDamage` ends in `SendHPUpdate()` for a bot too (it compares the bot's own last percent): its owner is told
+    /// when a heal changed the percent, and not by one that did not.
+    #[tokio::test]
+    async fn a_healed_bot_tells_its_owner_when_the_percent_changed() {
+        let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+        let bot = bot_with_owner(&mut s, owner, 4950);
+        s.bot_send_hp_update(bot);
+        owner_health(&mut s, owner);
+        s.spell_hit_points(0, bot, 900, 777, false).await;
+        assert_eq!(
+            owner_health(&mut s, owner),
+            1,
+            "a heal that changed the percent"
+        );
+        s.spell_hit_points(0, bot, 1, 777, false).await;
+        assert_eq!(owner_health(&mut s, owner), 0, "a heal of the same percent");
+    }
+
+    /// `Merc::GetOwner()` is the owning client: the pet block of `SendHPUpdate` sends it the merc's health (mob.cpp:1603).
+    #[tokio::test]
+    async fn a_mercs_owner_is_told_its_health() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.merc = Some(Box::new(crate::merc::MercState {
+                owner,
+                ..Default::default()
+            }));
+            n.max_hp = 1000;
+            n.current_hp = 500;
+        }
+        owner_health(&mut s, owner);
+        s.merc_send_hp_update(npc);
+        assert_eq!(
+            owner_health(&mut s, owner),
+            1,
+            "the owner, not targeting it"
+        );
+        s.merc_send_hp_update(npc);
+        assert_eq!(owner_health(&mut s, owner), 0, "the percent is the same");
+    }
+
+    /// A merc has one `last_hp_percent` in the C++: damage sends `SendHPUpdate(true)`, and the timer's unforced call afterwards
+    /// (merc.cpp:908-910) says nothing as the percent is the same. Before, the merc's own copy was not set by the damage.
+    #[tokio::test]
+    async fn a_mercs_timer_update_after_damage_sends_nothing() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.merc = Some(Box::new(crate::merc::MercState {
+                owner,
+                ..Default::default()
+            }));
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+        }
+        s.merc_send_hp_update(npc);
+        owner_health(&mut s, owner);
+        s.apply_spell_damage(0, npc, 100, 777, false).await;
+        assert_eq!(owner_health(&mut s, owner), 1, "the damage tells the owner");
+        s.merc_send_hp_update(npc);
+        assert_eq!(
+            owner_health(&mut s, owner),
+            0,
+            "the timer at the same percent"
+        );
     }
 
     /// SE_Duration_HP_Pct of a buff (spell_effects.cpp:4189): `Damage(this, amt, 0, SkillEvocation, false)` is not a tic, so

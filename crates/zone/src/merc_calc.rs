@@ -461,13 +461,9 @@ impl Server {
             return;
         }
         m.ai.last_hp_percent = pct;
-        let packet = crate::combat::mob_health(id, hp, max);
-        for c in self.entity.clients.values_mut() {
-            if c.combat.target == Some(id) {
-                c.queue(eq_rof2::ops::OP_MobHealth, packet.clone());
-            }
-        }
-        self.send_hp_packets_from(id);
+        // the whole of SendHPUpdate(true): the targeters and extended targets, the group health AA, the group, the owner and
+        // the owner's group and raid
+        self.npc_hp_update(id, true);
     }
 
     /// `Merc::DoEnduranceUpkeep` (merc.cpp:717): the endurance each buff with an upkeep costs every second,

@@ -826,6 +826,7 @@ impl Server {
         let mut bot_owner = None;
         let mut owner = None;
         let mut grouped = false;
+        let mut merc_owner = None;
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             let ratio = crate::npc::int_hp_ratio(hp, max);
             // `current_hp_percent == last_hp_percent && !force_update_all` (mob.cpp:1553): nothing to say
@@ -834,6 +835,11 @@ impl Server {
             }
             n.last_hp_percent = ratio;
             grouped = n.merc.is_some();
+            merc_owner = n.merc.as_deref().map(|m| m.owner);
+            // one `last_hp_percent` in the C++: the merc's own copy follows (a later unforced call says nothing)
+            if let Some(m) = n.merc.as_deref_mut() {
+                m.ai.last_hp_percent = pct;
+            }
             if let Some(b) = n.bot.as_deref_mut() {
                 b.process.last_hp_percent = pct;
                 is_bot = true;
@@ -843,8 +849,12 @@ impl Server {
         }
         self.queue_mob_health(id, &mob_health(id, hp, max));
         if grouped {
-            // a merc's group
+            // a merc's group, and its owner (`Merc::GetOwner()` is the client, merc.cpp:4120): the pet block sends the health
+            // and the owner's group and raid the percents
             self.send_hp_packets_from(id);
+            if let Some(owner) = merc_owner.filter(|o| self.entity.clients.contains_key(o)) {
+                self.send_bot_pet_packets(id, owner);
+            }
         }
         if is_bot {
             self.send_hp_packets_from(id);
@@ -2021,7 +2031,15 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 c.send_hp_update(false);
             }
-            if self.entity.npcs.contains_key(&target) {
+            if self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.bot.is_some())
+            {
+                // a bot's SendHPUpdate() compares its own last percent
+                self.bot_send_hp_update(target);
+            } else if self.entity.npcs.contains_key(&target) {
                 // Mob::HealDamage's SendHPUpdate() of an NPC: when its percent changed, to everyone the update reaches
                 self.npc_hp_update(target, false);
             } else {

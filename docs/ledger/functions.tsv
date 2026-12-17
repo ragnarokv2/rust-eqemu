@@ -7145,7 +7145,7 @@ zone/merc.cpp Merc::GetMercSpellsForSpellEffect	present	crates/zone/src/merc_cas
 zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMercenaryOwner	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetNeedsCured	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetOwner	present	crates/zone/src/pets.rs	-	
+zone/merc.cpp Merc::GetOwner	present	crates/zone/src/death.rs	-	
 zone/merc.cpp Merc::GetOwnerOrSelf	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetRandomName	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::GetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	

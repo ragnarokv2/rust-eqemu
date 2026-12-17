@@ -1155,6 +1155,27 @@ impl Server {
         self.weapon_damage_against(id, &d, view.as_ref(), gm)
     }
 
+    /// The hate a bash adds for the shield in the secondary slot: the shield's own armor class (`item->GetItem()->AC`), not the armor class of the
+    /// augments in it. A bot's shield counts only where `bots` says so (`DoSpecialAttackDamage` has a bot's own; the melee skill attack is a
+    /// client's).
+    fn bash_shield_ac(&self, source: u16, bots: bool) -> Option<i64> {
+        if let Some(c) = self.entity.clients.get(&source) {
+            return c
+                .items
+                .inv
+                .get(invslot::slotSecondary)
+                .filter(|i| i.item.ItemType == ITEM_SHIELD)
+                .map(|i| i64::from(i.item.AC));
+        }
+        if !bots {
+            return None;
+        }
+        // Bot::DoSpecialAttackDamage: the shield a bot wears
+        self.bot_item_view(source, 14)
+            .filter(|i| i.item_type == ITEM_SHIELD)
+            .map(|i| i64::from(i.ac))
+    }
+
     /// `Mob::DoSpecialAttackDamage`
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn do_special_attack_damage(
@@ -1190,16 +1211,9 @@ impl Server {
             hate = hate_override;
         }
         if s == sk::BASH
-            && let Some(i) = self
-                .entity
-                .clients
-                .get(&source)
-                .and_then(|c| item_view(c, invslot::slotSecondary))
-                // Bot::DoSpecialAttackDamage: the shield a bot wears
-                .or_else(|| self.bot_item_view(source, 14))
-            && i.item_type == ITEM_SHIELD
+            && let Some(ac) = self.bash_shield_ac(source, true)
         {
-            hate += i64::from(i.ac);
+            hate += ac;
         }
         if s == sk::BASH {
             hate = self.furious_bash_hate(source, hate, true);
@@ -1350,11 +1364,9 @@ impl Server {
                 weapon_damage += weapon_damage * focus / 100;
             }
             if skill == sk::BASH
-                && let Some(c) = self.entity.clients.get(&source)
-                && let Some(i) = item_view(c, invslot::slotSecondary)
-                && i.item_type == ITEM_SHIELD
+                && let Some(ac) = self.bash_shield_ac(source, false)
             {
-                hate += i64::from(i.ac);
+                hate += ac;
             }
             if skill == sk::BASH {
                 hate = self.furious_bash_hate(source, hate, false);
@@ -4543,6 +4555,102 @@ mod tests {
                 .iter()
                 .any(|(_, b)| b.len() > 8 && b[4..8] == 9075u32.to_le_bytes())
         );
+    }
+
+    /// `Mob::DoSpecialAttackDamage`: a bash adds the shield's own armor class to its hate (`item->GetItem()->AC`); the armor class of the
+    /// augments in the shield is not part of it.
+    #[tokio::test]
+    async fn the_armor_class_of_a_shields_augments_is_not_bash_hate() {
+        let mut hate = vec![];
+        for augmented in [false, true] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            give_skill(&mut s, c, sk::BASH, 100, 200);
+            give_item(&mut s, c, invslot::slotSecondary, 1, |d| {
+                d.ItemType = ITEM_SHIELD;
+                d.AC = 50;
+            });
+            if augmented {
+                let aug = ItemInstance::new(
+                    test_item(7777, |d| {
+                        d.AC = 30;
+                        d.Classes = 0xffff;
+                        d.Races = 0xffff;
+                    }),
+                    0,
+                    &mut Serials::default(),
+                );
+                let shield = s
+                    .entity
+                    .clients
+                    .get_mut(&c)
+                    .unwrap()
+                    .items
+                    .inv
+                    .get_mut(invslot::slotSecondary)
+                    .unwrap();
+                shield.put_augment(0, aug);
+                assert_eq!(
+                    item_view(&s.entity.clients[&c], invslot::slotSecondary).map(|v| v.ac),
+                    Some(80),
+                    "the view of the shield counts the augment"
+                );
+            }
+            target(&mut s, c, n);
+            s.op_combat_ability(c, u32::from(n), 100, sk::BASH).await;
+            hate.push(s.entity.npcs[&n].combat.hate.hate_of(c));
+        }
+        assert!(
+            hate[0] > 50,
+            "the shield's armor class is in the hate: {hate:?}"
+        );
+        // (the hit's own damage is in the hate too and is a point more with the augment worn: the augment's 30 would show)
+        assert_eq!(
+            hate[1] - hate[0],
+            1,
+            "the augment's armor class is not: {hate:?}"
+        );
+    }
+
+    /// A bot's shield counts in the bash hate of `DoSpecialAttackDamage` (a bot's own) but not in that of the melee skill attack, which is a
+    /// client's.
+    #[test]
+    fn a_bots_shield_is_bash_hate_only_where_a_bot_bashes() {
+        let mut s = server_with_zone(&[]);
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let shield = test_item(8800, |d| {
+            d.ItemType = ITEM_SHIELD;
+            d.AC = 50;
+            d.Classes = 0xffff;
+            d.Races = 0xffff;
+        });
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_mut()
+            .unwrap()
+            .worn
+            .push(crate::bot::WornItem {
+                slot: 14,
+                item: shield,
+                color: 0,
+                inst: None,
+                charges: 1,
+            });
+        assert_eq!(s.bash_shield_ac(bot, true), Some(50));
+        assert_eq!(s.bash_shield_ac(bot, false), None);
     }
 
     #[tokio::test]

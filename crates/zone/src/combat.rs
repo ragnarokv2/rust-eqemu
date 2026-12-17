@@ -1298,6 +1298,18 @@ impl Server {
             let other = now.and_then(|t| self.mob_entref(t));
             self.quest_event_player_with(crate::quest::Event::TargetChange, id, "", None, other);
         }
+        // Mob::SetTarget: `GetTarget()->SendHPUpdate(true)`: a client that is targeted (the client itself too) gets its own hit
+        // points, and whoever targets it the health bar
+        if now != before
+            && let Some(t) = now.filter(|t| self.entity.clients.contains_key(t))
+        {
+            let health = self
+                .entity
+                .clients
+                .get_mut(&t)
+                .and_then(|c| c.send_hp_update(true));
+            self.send_health_to_targeters(t, health);
+        }
     }
 
     pub(crate) fn handle_auto_attack(&mut self, id: u16, body: &[u8]) {

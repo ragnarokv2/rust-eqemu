@@ -293,6 +293,30 @@ mod tests {
         );
     }
 
+    /// `Mob::SetTarget` sends `GetTarget()->SendHPUpdate(true)`: a client that is targeted, itself too, gets an OP_HPUpdate of its own
+    /// hit points; the same target again changes nothing.
+    #[test]
+    fn targeting_a_client_sends_that_client_its_hit_points() {
+        use eq_rof2::ops::{OP_HPUpdate, OP_TargetMouse};
+        let (mut s, a, b, _) = world();
+        s.cl(a).unwrap().spawned = true;
+        s.cl(b).unwrap().spawned = true;
+        let count = |s: &mut Server, id: u16| {
+            std::mem::take(&mut s.cl(id).unwrap().outbox)
+                .iter()
+                .filter(|(o, _)| *o == OP_HPUpdate)
+                .count()
+        };
+        count(&mut s, a);
+        count(&mut s, b);
+        s.handle_melee_target(a, OP_TargetMouse, &u32::from(b).to_le_bytes());
+        assert_eq!(count(&mut s, b), 1, "the target is told its hit points");
+        s.handle_melee_target(a, OP_TargetMouse, &u32::from(b).to_le_bytes());
+        assert_eq!(count(&mut s, b), 0, "the same target: no change, no update");
+        s.handle_melee_target(a, OP_TargetMouse, &u32::from(a).to_le_bytes());
+        assert_eq!(count(&mut s, a), 1, "targeting oneself too");
+    }
+
     /// Lava, drowning and falling take the reported damage; the quest event gets the numbers.
     #[tokio::test]
     async fn the_reported_damage_is_taken() {

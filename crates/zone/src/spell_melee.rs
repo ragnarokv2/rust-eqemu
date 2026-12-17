@@ -335,7 +335,11 @@ impl Server {
             }
             if c.combat.target == Some(who) {
                 c.combat.target = None;
-                self.client_target_changed(cid);
+                // Mob::SetTarget(nullptr): the raid's assist target follows, and no OP_TargetHoTT goes to the client itself
+                // (only a target change it asked for does, or its target's own change: EntityList::UpdateHoTT); the HoTT
+                // the client holds is forgotten so the per-tick refresh_hott does not send it a cleared one either
+                c.hott = None;
+                self.raid_target_changed(cid);
             }
         }
     }
@@ -547,8 +551,18 @@ mod tests {
         ));
         s.entity.clients.get_mut(&other).unwrap().combat.target = Some(caster);
         s.entity.clients.get_mut(&caster).unwrap().combat.target = Some(other);
+        s.entity.clients.get_mut(&other).unwrap().hott = Some(other);
+        s.entity.clients.get_mut(&other).unwrap().outbox.clear();
         s.remove_from_targets(caster, 0, false);
+        s.refresh_hott(other);
         assert_eq!(s.entity.clients[&other].combat.target, None);
+        // the server clearing a target does not send the client a HoTT (the mouse and /target commands do)
+        assert!(
+            !s.entity.clients[&other]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_TargetHoTT)
+        );
         // the one who hid keeps looking at the other
         assert_eq!(s.entity.clients[&caster].combat.target, Some(other));
     }

@@ -678,13 +678,13 @@ mod tests {
             crate::client::ClientState::Connected;
         s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
         let mut ids = vec![];
-        for at in [[2.0, 2.0, 0.0, 0.0], [3001.0, 3000.0, 0.0, 0.0]] {
+        for at in [[2.0, 2.0, 0.0, 0.0], [51.0, 50.0, 0.0, 0.0]] {
             let mut by = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
             by.client_state = crate::client::ClientState::Connected;
             by.position = at;
             ids.push(s.entity.add_client(by));
         }
-        let corpse = corpse_of(&mut s, 7, [3000.0, 3000.0, 0.0, 0.0]);
+        let corpse = corpse_of(&mut s, 7, [50.0, 50.0, 0.0, 0.0]);
         let mut rez = spell(913, SE_REVIVE, 90, 0, false);
         rez.formula.target_type = 15;
         rez.range = 100.0;

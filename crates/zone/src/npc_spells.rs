@@ -1480,6 +1480,13 @@ impl Server {
             self.npc_cast_finished(id, false);
             return;
         };
+        // SpellFinished (spells.cpp:2489-2552): out of sight, out of range or too close, and nothing lands
+        // checked at the aim DetermineSpellTargets picks: self, group and caster-centred AE types aim at the caster
+        let aim = self.spell_aim(id, target, &spell).unwrap_or(target);
+        if target != 0 && self.aim_range_check(id, aim, &spell, &mob).is_err() {
+            self.npc_cast_finished(id, false);
+            return;
+        }
         if crate::beacons::is_ae_duration_spell(&spell) {
             // IsAEDurationSpell: the waves come from a beacon (at the caster for a point blank spell)
             let at = (spell.formula.target_type != crate::spell_targets::st::AE_CASTER)

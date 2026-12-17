@@ -612,6 +612,13 @@ impl Server {
         if entry.formula.detrimental && caster != target {
             self.pvp_guard_assist(caster, target);
         }
+        // spells.cpp:2489-2552, after the guards are called: out of sight, out of range or too close ends SpellFinished
+        // before the cost (a cast checked these at its start and again here)
+        if let Err(m) = self.aim_range_check(caster, center, entry, &mob) {
+            self.tell_cast_refused(caster, m);
+            self.spell_finished_false = true;
+            return;
+        }
         // EVENT_CAST (EventMob on the caster): "spell, caster, caster level, target"
         let data = format!("{} {} {} {}", entry.id, caster, mob.level, target);
         let event = crate::quest::Event::Cast;
@@ -1537,7 +1544,6 @@ impl Server {
         mob: &Mob,
         item: bool,
     ) -> Result<u16, u32> {
-        use crate::spell_targets::{CastAction, cast_action};
         // DetermineSpellTargets: ST_GroupNoPets aimed at a pet (/tgb on a pet) says NO_CAST_ON_PET
         let aim = self.spell_aim_slot(caster, requested, spell, item).ok_or(
             if spell.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
@@ -1558,70 +1564,73 @@ impl Server {
         if let Some(m) = self.aim_refusal(caster, aim, spell) {
             return Err(m);
         }
-        // a revive spell aimed at a player corpse in range
-        if self.rez_target(aim, spell) {
-            let (Some(c), Some(p)) = (
-                self.entity.clients.get(&caster),
-                self.entity.corpses.get(&aim),
-            ) else {
-                return Err(0);
-            };
-            let range = self.rules.f().act_spell_range(mob, spell.range);
-            let d = (0..3)
-                .map(|k| (c.position[k] - p.position[k]).powi(2))
-                .sum::<f32>();
-            return if d <= range * range {
-                Ok(aim)
-            } else {
-                Err(TARGET_OUT_OF_RANGE)
-            };
+        self.aim_range_check(caster, aim, spell, mob)
+    }
+
+    /// What `Mob::SpellFinished` does with an aimed spell before it takes anything (spells.cpp:2489-2552): CANT_SEE_TARGET for a
+    /// detrimental spell out of sight, TARGET_OUT_OF_RANGE / TARGET_TOO_CLOSE for a target outside the spell's range band (a
+    /// revive spell: the corpse within range), and for a group spell aimed at another's group the AE range.
+    pub(crate) fn aim_range_check(
+        &self,
+        caster: u16,
+        aim: u16,
+        spell: &SpellData,
+        mob: &Mob,
+    ) -> Result<u16, u32> {
+        use crate::spell_targets::{CastAction, cast_action};
+        let rez = self.rez_target(aim, spell);
+        let action = cast_action(spell.formula.target_type, spell.range);
+        // an AE duration spell is aimed on a beacon (spells.cpp:2467): no sight check, no size modifier
+        let beacon = crate::beacons::is_ae_duration_spell(spell);
+        if aim == caster {
+            return Ok(aim);
         }
-        match cast_action(spell.formula.target_type, spell.range) {
+        let single = matches!(action, CastAction::Single | CastAction::AeTarget);
+        let group = matches!(action, CastAction::Group);
+        if !(rez || beacon || single || group) {
+            return Ok(aim);
+        }
+        let (a, b) = self
+            .combat_body(caster)
+            .zip(self.combat_body_or_corpse(aim))
+            .ok_or(0u32)?;
+        let mut range = if rez || (single && !beacon) {
             // targeted: in sight for a detrimental spell, then within the range band
-            CastAction::Single | CastAction::AeTarget if aim != caster => {
-                let (a, b) = self
-                    .combat_body(caster)
-                    .zip(self.combat_body(aim))
-                    .ok_or(0u32)?;
-                if !spell.npc_no_los
-                    && spell.formula.detrimental
-                    && !crate::spell_hate::is_harmony_spell(spell)
-                    && spell.formula.target_type != crate::spell_targets::st::TARGET_OPTIONAL
-                    && !self.melee_los(a, b)
-                {
-                    return Err(CANT_SEE_TARGET);
-                }
-                let range = self.rules.f().act_spell_range(
-                    mob,
-                    spell.range + crate::special_attacks::range_size_mod(a.size, b.size),
-                );
-                let d = distance(a, b);
-                if d > range * range {
-                    Err(TARGET_OUT_OF_RANGE)
-                } else if d < spell.min_range * spell.min_range {
-                    Err(TARGET_TOO_CLOSE)
-                } else {
-                    Ok(aim)
-                }
+            if !rez
+                && !spell.npc_no_los
+                && spell.formula.detrimental
+                && !crate::spell_hate::is_harmony_spell(spell)
+                && spell.formula.target_type != crate::spell_targets::st::TARGET_OPTIONAL
+                && !self.melee_los(a, b)
+            {
+                return Err(CANT_SEE_TARGET);
             }
+            spell.range + crate::special_attacks::range_size_mod(a.size, b.size)
+        } else if beacon {
+            spell.range
+        } else {
             // a group spell aimed at another's group (/tgb): that target must be within the spell's AE range
             // (spells.cpp:2508)
-            CastAction::Group if aim != caster => {
-                let (a, b) = self
-                    .combat_body(caster)
-                    .zip(self.combat_body(aim))
-                    .ok_or(0u32)?;
-                let range = self.rules.f().act_spell_range(mob, spell.aoe_range);
-                let d = distance(a, b);
-                if d > range * range {
-                    Err(TARGET_OUT_OF_RANGE)
-                } else if d < spell.min_range * spell.min_range {
-                    Err(TARGET_TOO_CLOSE)
-                } else {
-                    Ok(aim)
-                }
-            }
-            _ => Ok(aim),
+            spell.aoe_range
+        };
+        range = self.rules.f().act_spell_range(mob, range);
+        // spells.cpp:2513: Project Illusion reaches only 100
+        if self.is_illusion_spell(spell.id)
+            && self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.combat.project_illusion)
+        {
+            range = 100.0;
+        }
+        let d = distance(a, b);
+        if d > range * range {
+            Err(TARGET_OUT_OF_RANGE)
+        } else if d < spell.min_range * spell.min_range {
+            Err(TARGET_TOO_CLOSE)
+        } else {
+            Ok(aim)
         }
     }
 
@@ -4325,6 +4334,112 @@ mod knight_tests {
 #[cfg(test)]
 mod cast_check_tests {
     use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// `Mob::SpellFinished` refuses a target out of range (TARGET_OUT_OF_RANGE) or too close (TARGET_TOO_CLOSE) before it takes
+    /// anything, whoever calls it (`#castspell`, a script): `spell_finished_false` says it gave up, and the caster is told. Before,
+    /// such a call landed the spell at any distance.
+    #[tokio::test]
+    async fn spell_finished_refuses_a_target_out_of_range_or_too_close() {
+        use std::sync::Arc;
+        let (mut s, caster, npc) = zone_fixture();
+        let mut nuke = spell(511, 0, -10, 0, true);
+        nuke.formula.target_type = 5;
+        nuke.range = 30.0;
+        nuke.min_range = 25.0;
+        nuke.formula.mana = 50;
+        let nuke = Arc::new(nuke);
+        s.spells.insert_for_test((*nuke).clone());
+        // the strings the caster is told: (id, chat type) of each OP_SimpleMessage
+        let said = |s: &mut crate::Server| {
+            std::mem::take(&mut s.entity.clients.get_mut(&caster).unwrap().outbox)
+                .into_iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+                .map(|(_, b)| {
+                    (
+                        u32::from_le_bytes(b[0..4].try_into().unwrap()),
+                        u32::from_le_bytes(b[4..8].try_into().unwrap()),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let at = |s: &mut crate::Server, x: f32| {
+            s.entity.npcs.get_mut(&npc).unwrap().position = [x, 0.0, 0.0, 0.0];
+            s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        };
+        let red = crate::inventory::chat_color::RED;
+        s.entity.clients.get_mut(&caster).unwrap().mana = 500;
+        // far: out of range, told in red, nothing taken
+        at(&mut s, 80.0);
+        s.spell_finished_false = false;
+        let hp = s.entity.npcs[&npc].current_hp;
+        s.spell_finished(caster, npc, &nuke).await;
+        assert!(s.spell_finished_false, "out of range gives up");
+        assert_eq!(said(&mut s), vec![(100, red)], "TARGET_OUT_OF_RANGE");
+        assert_eq!(s.entity.npcs[&npc].current_hp, hp, "nothing landed");
+        assert_eq!(s.entity.clients[&caster].mana, 500, "no mana taken");
+        // too close
+        at(&mut s, 10.0);
+        s.spell_finished_false = false;
+        s.spell_finished(caster, npc, &nuke).await;
+        assert!(s.spell_finished_false, "too close gives up");
+        assert_eq!(said(&mut s), vec![(4602, red)], "TARGET_TOO_CLOSE");
+        assert_eq!(s.entity.clients[&caster].mana, 500, "no mana taken");
+        // in the band, behind a wall at x = 5 (a v1 map: two triangles across y and z): CANT_SEE_TARGET
+        at(&mut s, 28.0);
+        let mut b = 0x0100_0000u32.to_le_bytes().to_vec();
+        b.extend(2u32.to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        for tri in [
+            [
+                [5.0f32, -50.0, -50.0],
+                [5.0, 50.0, -50.0],
+                [5.0, 50.0, 50.0],
+            ],
+            [[5.0, -50.0, -50.0], [5.0, 50.0, 50.0], [5.0, -50.0, 50.0]],
+        ] {
+            for v in tri.iter().flatten() {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend([0u8; 16]);
+        }
+        if s.zone.is_none() {
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+        }
+        s.zone.as_mut().unwrap().spawns.map = Some(eq_map::map::Map::from_bytes(&b).unwrap());
+        s.spell_finished_false = false;
+        s.spell_finished(caster, npc, &nuke).await;
+        assert!(s.spell_finished_false, "out of sight gives up");
+        assert_eq!(said(&mut s), vec![(super::CANT_SEE_TARGET, red)]);
+        assert_eq!(s.entity.clients[&caster].mana, 500, "no mana taken");
+        s.zone.as_mut().unwrap().spawns.map = None;
+        // in the band and in sight: it lands
+        s.spell_finished_false = false;
+        s.spell_finished(caster, npc, &nuke).await;
+        assert!(!s.spell_finished_false, "in range goes on");
+        assert!(said(&mut s).is_empty());
+    }
+
+    /// An AE duration spell is aimed on a beacon (spells.cpp:2467): the range is the bare one (no size modifier) and
+    /// the sight of the target is not asked for.
+    #[test]
+    fn an_ae_duration_spell_is_checked_without_the_size_modifier_or_sight() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut rain = spell(512, 0, -10, 0, true);
+        rain.formula.target_type = crate::spell_targets::st::AE_TARGET;
+        rain.range = 30.0;
+        rain.aoe_range = 20.0;
+        rain.extra.ints.ae_duration = 12_000;
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().position = [40.0, 0.0, 0.0, 0.0];
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        assert_eq!(s.aim_range_check(caster, npc, &rain, &mob), Err(100));
+        // the same spell without the duration: 30 + 20 (the size modifier) reaches 40
+        rain.extra.ints.ae_duration = 0;
+        assert_eq!(s.aim_range_check(caster, npc, &rain, &mob), Ok(npc));
+    }
 
     /// SpellFinished's target checks: the range is the spell's plus GetRangeDistTargetSizeMod (20 for two small
     /// mobs), beyond it TARGET_OUT_OF_RANGE (100), inside min_range TARGET_TOO_CLOSE (4602). Before, a target

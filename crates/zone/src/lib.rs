@@ -520,6 +520,9 @@ pub struct Server {
     /// `SpellOnTarget`'s `isproc` while a proc (or a landing projectile) is being applied: the hate it adds is capped by
     /// `Aggro:MaxScalingProcAggro`
     pub cast_is_proc: bool,
+    /// `Mob::SpellFinished` returned false for a single target beneficial buff that did not take hold (spells.cpp:2590): its
+    /// callers take no mana, endurance or recast for it
+    pub(crate) spell_finished_false: bool,
     /// the `resist_adjust` of the script's `Mob:SpellFinished` in progress
     pub(crate) script_resist_adjust: Option<i32>,
     /// `level_override` of the buff proc being cast (`Mob::ExecWeaponProc`): the caster level of the buff's caster, -1 for none
@@ -698,6 +701,7 @@ impl Server {
             fade_casts: Vec::new(),
             spell_projectiles: HashMap::new(),
             cast_is_proc: false,
+            spell_finished_false: false,
             script_resist_adjust: None,
             proc_level_override: -1,
             cfg,

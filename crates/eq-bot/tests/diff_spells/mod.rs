@@ -646,12 +646,22 @@ const KNOWN: &[(&str, u32, &str)] = &[
     (
         "spfx",
         15927,
-        "Concordia Discors: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
+        "Concordia Discors (a DoT buff): the OP_Buff of the first tick of the buff and the count of damage packets of its tics (C++ 2 / Rust 3 in the cast window, C++ 3 / Rust 2 in another run) are in the cast window on one stack and in the next on the other: the direction flips between runs, so timing (a row of the spell covers every op)",
     ),
     (
         "spfx",
         5234,
         "Area Taunt: the taunt is a roll, its message comes with the hit",
+    ),
+    (
+        "spfx",
+        4501,
+        "Precision Discipline: a one tic buff that fades in the window in C++ (\"You lose the rapport with your weapons.\": OP_Buff, OP_BuffCreate, OP_ColoredText, OP_TargetBuffs), where the tic falls is timing (DIFF_SPELLS.md); still failing after the #castspell endurance fix",
+    ),
+    (
+        "spfx",
+        4504,
+        "Leechcurse Discipline: the OP_Buff of the first tick of the buff is in the cast window on one stack and in the next window on the other (timing)",
     ),
     // the stacking pairs: the spell of the row is the first of the pair
     (

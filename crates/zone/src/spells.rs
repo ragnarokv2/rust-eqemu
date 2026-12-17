@@ -602,9 +602,11 @@ impl Server {
         };
         if let Some(m) = refusal {
             self.tell_cast_refused(caster, m);
+            self.spell_finished_false = true;
             return;
         }
         let Some(center) = aimed else {
+            self.spell_finished_false = true;
             return;
         };
         if entry.formula.detrimental && caster != target {
@@ -663,6 +665,7 @@ impl Server {
             }
             // SpellFinished gives up only for a beneficial buff (spells.cpp:2590); any other goes on to its tail
             if entry.formula.buff_duration != 0 {
+                self.spell_finished_false = true;
                 return;
             }
         }
@@ -678,9 +681,40 @@ impl Server {
             // a script's `SpellFinished` lands with the adjust it gave (0 by default)
             _ => Some(script_resist.unwrap_or_else(|| i32::from(entry.formula.resist_difficulty))),
         };
+        let targets_len = targets.len();
+        let first = targets.first().copied();
         for t in targets {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
                 .await;
+        }
+        // spells.cpp:2590: a single target beneficial buff that `SpellOnTarget` refused (it did not stack, a restriction,
+        // an immunity) ends `SpellFinished` with false, before the tail, the nimbus and the mana and endurance it takes;
+        // a blocked buff returns true there (4067). Read from the target's buffs, as the cast path does, so a nested
+        // landing (a recourse, a trigger) cannot change the answer. Set last: a nested call left its own.
+        let single_buff = !is_proc
+            && targets_len <= 1
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && entry.is_beneficial()
+            && self.is_buff_spell(entry.id);
+        // (no target left: spells.cpp:2580 returns false too)
+        let refused = single_buff
+            && match first {
+                None => true,
+                Some(t) => {
+                    !self.is_blocked_buff(t, entry.id)
+                        && !self.entity.mob_ref(t).is_some_and(|m| {
+                            m.buffs
+                                .slots
+                                .iter()
+                                .flatten()
+                                .any(|b| b.row.spell_id == entry.id)
+                        })
+                }
+            };
+        self.spell_finished_false = refused;
+        if self.spell_finished_false {
+            return;
         }
         crate::client_packet::heap(|| self.spell_finished_tail(caster, entry)).await;
         // SpellFinished ends with the nimbus of the spell (spells.cpp:2745), whoever called it (a cast does the same in

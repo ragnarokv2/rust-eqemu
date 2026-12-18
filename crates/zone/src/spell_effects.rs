@@ -1973,6 +1973,13 @@ impl Server {
         (100 + m).max(1)
     }
 
+    /// The hate a damage over time buff adds on every tic (spell_effects.cpp:3944-3960, :3994-3999): not for a feigned client.
+    fn tick_hate(&mut self, caster: u16, target: u16, hate: i64) {
+        if !self.is_feigned(caster) {
+            self.spell_hate(caster, target, hate, 0);
+        }
+    }
+
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
         // a client in the zone, or a client's pet (its kills are credited to the owner)
         let credited = self
@@ -2030,7 +2037,17 @@ impl Server {
     ) {
         if amount < 0 {
             let damage = amount.saturating_neg();
-            self.spell_hate(caster, target, damage, damage);
+            // Mob::Damage: `AddToHateList(attacker, 0, damage, ..., iBuffTic)` adds the damage credit and no hate (the hate of a spell
+            // is `CheckAggroAmount`'s, added where it lands, and a tic's is added before the damage); a tic does not put the caster
+            // on the list (`AddEntToHateList(.., !iBuffTic)`)
+            let listed = self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.combat.hate.contains(caster));
+            if !tick || listed {
+                self.spell_hate(caster, target, 0, damage);
+            }
             self.apply_spell_damage(caster, target, damage, spell, tick)
                 .await;
             if !tick {
@@ -2671,6 +2688,10 @@ impl Server {
                                 || self.entity.npcs.get(&id).is_some_and(|n| n.invulnerable)
                                 || self.entity.clients.get(&id).is_some_and(|c| c.gminvul);
                         if (self.rules.b("Spells:PreNerfBardAEDoT") || !moving) && !protected {
+                            // DoBuffTic: the tic's hate is the amount, but for a feigned client
+                            if amount < 0 {
+                                self.tick_hate(buff.caster, id, -amount);
+                            }
                             Box::pin(self.spell_hit_points(
                                 buff.caster,
                                 id,
@@ -2685,6 +2706,15 @@ impl Server {
                     // a positive SE_CurrentHP in a buff is a regeneration: the regen bonus heals it, not the tick
                     if effect == se::CURRENT_HP && amount > 0 {
                         continue;
+                    }
+                    // DoBuffTic SE_CurrentHP: a detrimental buff's caster has the amount (before its focuses) as hate on the target,
+                    // but a feigned client; the damage that follows adds none
+                    if effect == se::CURRENT_HP
+                        && amount < 0
+                        && caster.is_some()
+                        && entry.formula.detrimental
+                    {
+                        self.tick_hate(buff.caster, id, -amount);
                     }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {

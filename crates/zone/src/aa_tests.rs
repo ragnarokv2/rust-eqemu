@@ -1166,6 +1166,63 @@ async fn a_spell_trigger_after_the_kill_says_nothing_at_the_corpse() {
     assert!(!ids.contains(&263), "{ids:?}");
 }
 
+/// `Mob::Damage` adds the damage credit and no hate (`AddToHateList(attacker, 0, damage)`, attack.cpp:4074-4082): the hate of a
+/// nuke is `CheckAggroAmount`'s alone (plus the initial aggro bonus of a first hit). Before, the damage was added as hate too.
+#[tokio::test]
+async fn a_nuke_adds_its_aggro_amount_once() {
+    let (mut s, id, npc) = instant_aa_run(5, 6, None, false, true).await;
+    let n = s.entity.npcs.get_mut(&npc).unwrap();
+    (n.current_hp, n.max_hp) = (100_000, 100_000);
+    let mut nuke = crate::spell_effects::tests::spell(4300, 0, -500, 0, true);
+    nuke.formula.target_type = 5;
+    nuke.formula.classes = [255; 16];
+    nuke.range = 1000.0;
+    let nuke = std::sync::Arc::new(nuke);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    let aggro = s.check_aggro_amount(id, &nuke, npc, false);
+    let bonus = crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]);
+    assert!(aggro > 0);
+    s.spell_finished(id, npc, &nuke).await;
+    let hate = s.entity.npcs[&npc].combat.hate.hate_of(id);
+    assert_eq!(hate, aggro + bonus, "the aggro amount once");
+    assert!(s.entity.npcs[&npc].current_hp < 100_000, "it landed");
+}
+
+/// A damage over time tic adds the amount of the tic as hate, but for a feigned client (spell_effects.cpp:3944-3960); the damage
+/// itself adds none, and does not put the caster on the list.
+#[tokio::test]
+async fn a_dot_tic_adds_its_amount_as_hate_unless_the_caster_feigns() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    for feigned in [false, true] {
+        let (mut s, id, npc) = instant_aa_run(5, 6, None, false, true).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.current_hp, n.max_hp) = (100_000, 100_000);
+        n.combat.hate.add(id, 1, 0);
+        let mut dot = crate::spell_effects::tests::spell(4310, 0, -40, 20, true);
+        dot.formula.target_type = 5;
+        s.spells.insert_for_test(dot);
+        let b = s.buffs_mut(npc).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 4310,
+                caster_level: 30,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: id,
+        });
+        b.tick.trigger();
+        s.entity.clients.get_mut(&id).unwrap().combat.feigned = feigned;
+        s.process_spell_ticks().await;
+        let hp = s.entity.npcs[&npc].current_hp;
+        assert!(hp < 100_000, "the tic hit");
+        let hate = s.entity.npcs[&npc].combat.hate.hate_of(id);
+        assert_eq!(hate, if feigned { 1 } else { 41 }, "feigned {feigned}");
+    }
+}
+
 /// EVENT_CAST_BEGIN reports the id `CastSpell` was given (spells.cpp:247), and a script's cast of a client passes that id on as a click
 /// does: a self spell given 0 reports 0 there, the caster in EVENT_CAST; with `Spells:UseSpellImpliedTargeting` the pass rewrites the
 /// id both events see (:173-192). A bard's instant click calls `SpellFinished` directly: no EVENT_CAST_BEGIN and no OP_BeginCast (:7305).

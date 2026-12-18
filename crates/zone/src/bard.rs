@@ -792,11 +792,27 @@ mod tests {
         buff.formula.buff_duration = 3;
         buff.formula.valid = true;
         buff.formula.good_effect = 1;
+        buff.formula.detrimental = false;
         buff.formula.endurance_cost = 7;
         buff.short_buff = true;
         buff.range = 100.0;
-        // a restriction the singer does not meet: the buff is refused
-        buff.limit_value = [i32::MAX; 12];
+        // a stronger buff of the same effect is up: the song does not stack with it and is refused
+        let mut strong = buff.clone();
+        strong.id = 959;
+        strong.formula.base_value[0] = 50;
+        strong.formula.endurance_cost = 0;
+        strong.short_buff = false;
+        s.spells.insert_for_test(strong.clone());
+        let row = crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 959,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        assert!(s.add_spell_buff(id, &strong, row).is_some());
         s.entity.clients.get_mut(&id).unwrap().max_end = 100;
         s.entity.clients.get_mut(&id).unwrap().endurance = 50;
         s.spells.insert_for_test(buff.clone());

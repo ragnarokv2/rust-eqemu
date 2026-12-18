@@ -731,13 +731,7 @@ impl Server {
         else if !s.detrimental
             && entry.is_beneficial()
             && !s.effect_id.contains(&82)
-            && !(self.entity.npcs.contains_key(&target)
-                && self.entity.npcs.contains_key(&caster)
-                && !self.entity.npcs.get(&caster).is_some_and(|n| {
-                    n.pet
-                        .as_ref()
-                        .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
-                }))
+            && !self.npc_on_npc_spell(caster, target)
         {
             // Client::UpdateRestTimer: a client helping another (or another's pet) takes on
             // the longer rest timer
@@ -2055,16 +2049,17 @@ impl Server {
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
-        // a client in the zone, or a client's pet (its kills are credited to the owner)
+        // a client in the zone, a bot, or a client's pet (its kills are credited to the owner)
         let credited = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.in_zone() && !c.combat.dead)
             || self.entity.npcs.get(&caster).is_some_and(|n| {
-                n.pet
-                    .as_ref()
-                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                n.bot.is_some()
+                    || n.pet
+                        .as_ref()
+                        .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
             });
         if !credited {
             return;
@@ -2074,7 +2069,7 @@ impl Server {
 
     /// `Mob::AddToHateList(caster, hate, damage)` of a spell's effect on an NPC target, for any caster (`spell_hate` asks first
     /// whether the caster is one the zone credits)
-    fn spell_hate_of(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+    pub(crate) fn spell_hate_of(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
         if caster == 0 || caster == target || self.entity.mob_ref(caster).is_none() {
             return;
         }
@@ -4716,6 +4711,124 @@ pub(crate) mod tests {
             "the merc and its owner"
         );
         assert_eq!(hate.hate_of(owner), 0);
+    }
+
+    /// `SpellOnTarget` adds the hate of a detrimental spell unless the caster `IsNPC()` and is not a client's pet (spells.cpp:4553):
+    /// a bot is no NPC there, so its nukes draw hate; a merc and a plain NPC are skipped.
+    #[tokio::test]
+    async fn a_bots_detrimental_spell_draws_hate_but_a_plain_npcs_at_an_npc_and_a_mercs_do_not() {
+        let (mut s, _client, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        s.rules.set("Aggro:SpellAggroMod", "100");
+        let mut nuke = spell(4403, 0, -50, 0, true);
+        nuke.formula.detrimental = true;
+        let nuke = Arc::new(nuke);
+        s.spells.insert_for_test((*nuke).clone());
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&other).unwrap().current_hp = 100;
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        s.spell_aggro(other, npc, &nuke);
+        assert!(
+            !s.entity.npcs[&npc].combat.hate.contains(other),
+            "a plain NPC"
+        );
+        s.spell_aggro(bot, npc, &nuke);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(bot), "a bot");
+        // a client's pet is no plain NPC, a client's swarm pet is (it has no `GetOwner()`, `IsPet()` is false): the first draws the hate,
+        // the second does not
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        let client = s.entity.clients.keys().next().copied().unwrap();
+        for (kind, drawn) in [
+            (crate::pets::pet_type::NORMAL, true),
+            (crate::pets::pet_type::SWARM, false),
+        ] {
+            s.entity.npcs.get_mut(&other).unwrap().pet =
+                Some(crate::pets::PetState::new(client, vec![], kind, 0, 0));
+            s.spell_aggro(other, npc, &nuke);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(other),
+                drawn,
+                "a pet of kind {kind}"
+            );
+            s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        }
+        s.entity.npcs.get_mut(&other).unwrap().pet = None;
+        // a plain NPC at a bot: the bot is no NPC, it takes the hate
+        s.spell_aggro(other, bot, &nuke);
+        assert!(s.entity.npcs[&bot].combat.hate.contains(other), "at a bot");
+        let (mut s, _owner, merc, npc) = crate::merc_process::tests::world(1, vec![]);
+        s.spells.insert_for_test((*nuke).clone());
+        s.spell_aggro(merc, npc, &nuke);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(merc), "a merc");
+    }
+
+    /// The heal aggro of `SpellOnTarget` (spells.cpp:4567-4583) has the gate of the hate of a detrimental spell (:4553): it is not
+    /// drawn by an NPC healing an NPC, but a bot is no NPC there, on either side. A bot healing a bot and a plain NPC healing a bot
+    /// draw the aggro of those fighting the target; a plain NPC healing a plain NPC does not.
+    #[tokio::test]
+    async fn a_heal_draws_aggro_unless_a_plain_npc_heals_a_plain_npc() {
+        let (mut s, _client, enemy) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        s.rules.set("Aggro:SpellAggroMod", "100");
+        let mut heal = spell(4411, 0, 300, 0, true);
+        heal.formula.detrimental = false;
+        heal.formula.good_effect = 1;
+        let heal = Arc::new(heal);
+        s.spells.insert_for_test((*heal).clone());
+        let row = |id: u32| eq_db_repos::tables::bot_data::BotData {
+            bot_id: id,
+            owner_id: 1,
+            name: format!("Botty{id}"),
+            race: 1,
+            class_: 1,
+            level: 60,
+            hp: 500,
+            ..Default::default()
+        };
+        let healer = s.add_bot(crate::bot::spawn::bot_from_data(&row(7), None));
+        let patient = s.add_bot(crate::bot::spawn::bot_from_data(&row(8), None));
+        let plain = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let plain_patient = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let other_enemy = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        for id in [plain, plain_patient, patient] {
+            s.entity.npcs.get_mut(&id).unwrap().current_hp = 100;
+        }
+        // `enemy` fights the bot patient, `other_enemy` the plain one
+        for (foe, target) in [(enemy, patient), (other_enemy, plain_patient)] {
+            s.entity
+                .npcs
+                .get_mut(&foe)
+                .unwrap()
+                .combat
+                .hate
+                .add(target, 100, 0);
+        }
+        // (the heal aggro of a landing is rolled against the witnesses, half of the time)
+        for (caster, target) in [(healer, patient), (plain, patient), (plain, plain_patient)] {
+            let mob = s.spell_mob(caster).unwrap();
+            for _ in 0..40 {
+                s.land_spell(caster, target, &mob, &heal).await;
+                s.entity.npcs.get_mut(&target).unwrap().current_hp = 100;
+            }
+        }
+        // the plain NPC drew the aggro of the one who fights the bot, not of the one who fights the plain NPC
+        let hates = |foe: u16, who: u16| s.entity.npcs[&foe].combat.hate.contains(who);
+        assert!(hates(enemy, healer), "a bot healing a bot");
+        assert!(hates(enemy, plain), "a plain NPC healing a bot");
+        assert!(
+            !hates(other_enemy, plain),
+            "a plain NPC healing a plain NPC"
+        );
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

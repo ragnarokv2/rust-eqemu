@@ -317,8 +317,34 @@ impl Server {
                 continue;
             }
             let hate = if disabled && hate > 4 { hate / 4 } else { hate };
-            self.spell_hate(caster, npc, hate, 0);
+            self.spell_hate_by(caster, npc, hate);
         }
+    }
+
+    /// `AddToHateList(caster, hate)` for a spell that passed the NPC-on-NPC gate: a client is credited as `spell_hate` has it; an NPC
+    /// (a bot, a pet, a plain NPC aimed at a bot) is added as it is, `spelltar->IsAIControlled()` being all the C++ asks.
+    fn spell_hate_by(&mut self, caster: u16, target: u16, hate: i64) {
+        if self.entity.npcs.contains_key(&caster) {
+            self.spell_hate_of(caster, target, hate, 0);
+        } else {
+            self.spell_hate(caster, target, hate, 0);
+        }
+    }
+
+    /// The whole of `SpellOnTarget`'s `spelltar->IsNPC() && IsNPC() && !(IsPet() && GetOwner()->IsClient())` (spells.cpp:4553): an NPC
+    /// casting at an NPC, unless the caster is a client's pet. A bot is no NPC there (bot.h:326), a merc is. The hate of a detrimental
+    /// spell and the heal aggro of a beneficial one (:4567-4583) both run only when this is false.
+    pub(crate) fn npc_on_npc_spell(&self, caster: u16, target: u16) -> bool {
+        let plain_npc = |n: &crate::npc::Npc| n.bot.is_none();
+        self.entity.npcs.get(&target).is_some_and(plain_npc)
+            && self.entity.npcs.get(&caster).is_some_and(|n| {
+                plain_npc(n)
+                    // (`IsPet()` is false for a swarm pet: it has only a swarm owner, aa.cpp:159)
+                    && !n.pet.as_ref().is_some_and(|p| {
+                        p.pet_type != crate::pets::pet_type::SWARM
+                            && self.entity.clients.contains_key(&p.owner)
+                    })
+            })
     }
 
     /// `SpellOnTarget`'s hate for a detrimental spell on an NPC: a positive amount adds hate (with the
@@ -327,19 +353,14 @@ impl Server {
         if is_harmony_spell(spell) {
             return;
         }
-        // an NPC does not aggro an NPC unless it is a client's pet
-        let pet_of_client = self.entity.npcs.get(&caster).is_some_and(|n| {
-            n.pet
-                .as_ref()
-                .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
-        });
-        if self.entity.npcs.contains_key(&caster) && !pet_of_client {
+        // an NPC does not aggro an NPC unless it is a client's pet (spells.cpp:4553)
+        if self.npc_on_npc_spell(caster, target) {
             return;
         }
         // SpellOnTarget's CheckAggroAmount(spell_id, spelltar, isproc)
         let aggro = self.check_aggro_amount(caster, spell, target, self.cast_is_proc);
         if aggro > 0 {
-            self.spell_hate(caster, target, aggro, 0);
+            self.spell_hate_by(caster, target, aggro);
         } else if let Some(n) = self.entity.npcs.get_mut(&target) {
             let new = n.combat.hate.hate_of(caster) + aggro;
             n.combat.hate.set_amounts(caster, new.max(1), 0);

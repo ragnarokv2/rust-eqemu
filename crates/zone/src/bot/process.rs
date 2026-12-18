@@ -695,6 +695,8 @@ mod tests {
         let mut dot = spell(106, 0, -1, 5, true);
         s.spells.insert_for_test(dot.clone());
         s.land_spell(npc, id, &mob, &dot).await;
+        // (the NPC's spell put it on the bot's hate list, which keeps the bot from resting: this test is about the buff)
+        s.entity.npcs.get_mut(&id).unwrap().combat.hate.clear();
         crate::timer::set_for_test(20_000);
         s.bot_tic(id);
         assert_eq!(

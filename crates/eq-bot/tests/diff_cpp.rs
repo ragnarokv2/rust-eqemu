@@ -2846,18 +2846,26 @@ async fn run(
     }
 
     if kind == "pzone" {
-        // the C++ pet logging for the pet after a zone line: the C++ logs (console and file) of the pet categories and
-        // the client packets, kept with the report (`keep_cpp_logs`). Both stacks read log_settings of the scratch database
-        match conn
-            .query_iter(
-                "UPDATE log_settings SET log_to_console = 3, log_to_file = 3 \
-                 WHERE log_category_description LIKE '%Pet%' OR log_category_description = 'Packet_Client_Server'",
-            )
-            .await
-        {
-            Ok(r) => eprintln!("diff_cpp {kind}: {} log_settings rows turned on", r.affected_rows()),
-            Err(e) => eprintln!("diff_cpp {kind}: no log_settings to turn on: {e}"),
+        // C++ has no pet log category: what reaches the zone from the client (OP_PetCommands among it) is logged by
+        // `Packet_Client_Server`. The PEQ dump has no `logsys_categories` (the log system creates it and adds every
+        // category at its first start), so the table is made here with the one row that is on (console and file, level 3),
+        // and the log system adds the rest. Both stacks read the table; the logs are kept with the report (`keep_cpp_logs`)
+        let id = eq_log::Category::PacketClientServer as u16;
+        let name = eq_log::CATEGORY_NAMES[usize::from(id)];
+        for q in [
+            "CREATE TABLE IF NOT EXISTS `logsys_categories` (`log_category_id` int(11) NOT NULL, `log_category_description` \
+             varchar(150) DEFAULT NULL, `log_to_console` smallint(11) DEFAULT 0, `log_to_file` smallint(11) DEFAULT 0, \
+             `log_to_gmsay` smallint(11) DEFAULT 0, `log_to_discord` smallint(11) DEFAULT 0, `discord_webhook_id` \
+             int(11) DEFAULT 0, PRIMARY KEY (`log_category_id`)) ENGINE=InnoDB DEFAULT CHARSET=latin1"
+                .to_string(),
+            format!(
+                "REPLACE INTO `logsys_categories` (log_category_id, log_category_description, log_to_console, log_to_file) \
+                 VALUES ({id}, '{name}', 3, 3)"
+            ),
+        ] {
+            conn.query_drop(q).await.unwrap();
         }
+        eprintln!("diff_cpp {kind}: log category {id} {name:?} turned on");
     }
 
     // ---- C++ stack

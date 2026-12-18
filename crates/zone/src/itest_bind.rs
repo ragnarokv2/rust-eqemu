@@ -291,6 +291,14 @@ pub(crate) async fn a_death_deletes_the_saved_gems() {
         .await
         .unwrap();
         let (mut s, _rx) = server(0, db.clone(), vec![]);
+        // `IsValidSpell`: a gem whose spell is not in the data is left alone (and so is its saved row)
+        for sp in [200, 300] {
+            s.spells
+                .insert_for_test(crate::spell_data::SpellData::from_row(
+                    eq_db_repos::tables::spells_new::SpellsNew::default(),
+                    sp,
+                ));
+        }
         let mut cl = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         cl.character_id = 7;
         cl.pp.mem_spells = [u32::MAX; 12];

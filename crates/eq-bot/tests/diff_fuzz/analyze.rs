@@ -1,0 +1,950 @@
+//! What a fuzz run found: the windows of every episode on both stacks, compared two ways, then clustered.
+//!
+//! (a) deterministic: when a window has the same outcome tokens on both stacks (the same opcodes, the same message
+//!     ids, the same kinds of swing), its packets are compared with `diff::compare` and the masks of the harness;
+//! (b) random outcomes: over every episode of the run, the rate of each token (a message, an opcode, a kind of
+//!     swing) per cell (the action and its spell or skill) and the mean of the damage are tested between the stacks
+//!     (two-proportion z, Welch z), and a difference is real only with |z| above `Z_MIN` and enough samples.
+//!
+//! No database, no bot: a function of what the windows hold, so it is tested with made-up windows.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use eq_bot::diff::{self, Entry, Mask};
+
+use super::episode::{Action, Episode};
+
+/// |z| a rate or a mean must exceed (p about 6e-5 for one test)
+pub const Z_MIN: f64 = 4.0;
+/// samples (windows, swings, hits) each side needs for a rate
+pub const MIN_N: u64 = 8;
+/// samples each side needs for a mean
+pub const MIN_MEAN_N: u64 = 30;
+/// the smallest difference of two rates, or of two means relative to the larger, worth a report
+pub const MIN_RATE_GAP: f64 = 0.10;
+pub const MIN_MEAN_GAP: f64 = 0.05;
+
+/// Ops whose number per window is a roll or a timer: the deterministic compare does not count them.
+const COUNT_FREE: &[&str] = &[
+    "OP_Damage",
+    "OP_Animation",
+    "OP_HPUpdate",
+    "OP_MobHealth",
+    "OP_ExpUpdate",
+    "OP_Buff",
+    "OP_ManaChange",
+    "OP_SimpleMessage",
+    "OP_FormattedMessage",
+    "OP_SpecialMesg",
+    "OP_DeleteSpawn",
+    "OP_Death",
+    "OP_SpawnAppearance",
+];
+
+/// One action of an episode as one stack showed it to the bot.
+#[derive(Clone, Debug, Default)]
+pub struct WinRec {
+    pub kind: &'static str,
+    pub cell: String,
+    /// outcome tokens: "op:OP_Action", "msg:173", "swing:hit", "spelldmg:292"
+    pub tokens: BTreeSet<String>,
+    /// my swings: (outcome, damage)
+    pub swings: Vec<(&'static str, i32)>,
+    /// the damage of my spells that landed
+    pub spell_dmg: Vec<i32>,
+    pub entries: Vec<Entry>,
+    /// the entity ids of the actors of the window on this stack: (what it is, its spawn id)
+    pub ids: Vec<(u8, u16)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EpRes {
+    pub err: Option<String>,
+    pub wins: Vec<WinRec>,
+    /// rows the character left in the database, one string each
+    pub rows: Vec<String>,
+    /// the character died: the actions after it were not done
+    pub died: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Pair {
+    pub ep: Episode,
+    pub cpp: EpRes,
+    pub rust: EpRes,
+}
+
+impl Pair {
+    /// both stacks ran it without a harness error (a character that died has the windows up to its death)
+    pub fn ok(&self) -> bool {
+        let done = |r: &EpRes| r.err.is_none() && (r.died || r.wins.len() == self.ep.actions.len());
+        done(&self.cpp) && done(&self.rust)
+    }
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4)
+        .map_or(0, |x| u32::from_le_bytes(x.try_into().unwrap()))
+}
+fn u16_at(b: &[u8], at: usize) -> u16 {
+    b.get(at..at + 2)
+        .map_or(0, |x| u16::from_le_bytes(x.try_into().unwrap()))
+}
+
+/// the text of a message with its numbers taken out: "You have slain a_gnoll_pup3!" -> "you have slain a_gnoll_pup#"
+fn normalized(b: &[u8]) -> String {
+    let s: String = String::from_utf8_lossy(b)
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || " _.,!'-".contains(*c))
+        .map(|c| {
+            if c.is_ascii_digit() {
+                '#'
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    let mut out = String::new();
+    for c in s.trim().chars() {
+        if !(c == '#' && out.ends_with('#')) {
+            out.push(c);
+        }
+    }
+    out.chars().take(48).collect()
+}
+
+/// The ids of an opcode's body that say who it is about: (op, byte offsets of a u16 spawn id). Everyone near sees the packets
+/// of the other characters playing at the same time; only the ones about this episode's actors are its window.
+const ACTORS: &[(&str, &[usize])] = &[
+    ("OP_Damage", &[0, 2]),
+    ("OP_Action", &[0, 2]),
+    ("OP_BeginCast", &[4]),
+    ("OP_InterruptCast", &[0]),
+    ("OP_DeleteSpawn", &[0]),
+    ("OP_Death", &[0]),
+    ("OP_WearChange", &[0]),
+    ("OP_SpellEffect", &[0]),
+    ("OP_SpawnAppearance", &[0]),
+    ("OP_ChangeSize", &[0]),
+    ("OP_Illusion", &[0]),
+];
+
+/// Is this packet about the episode (its character, its NPC, its pet), or about no one in particular?
+/// `names` are the lower-case names of the character and the NPC: a message that names another fuzz character or NPC is not.
+pub fn about_us(e: &Entry, ids: &[u16], names: &[String]) -> bool {
+    // a wire opcode the capture could not name: nothing to say about it
+    // (the doors of a zone are the door scenarios' business, and their order is not fixed)
+    if e.op.starts_with("OP_0(") || e.op.starts_with("wire:") || e.op == "OP_SpawnDoor" {
+        return false;
+    }
+    if let Some((_, at)) = ACTORS.iter().find(|(op, _)| *op == e.op) {
+        return at.iter().any(|o| ids.contains(&u16_at(&e.body, *o)));
+    }
+    if matches!(
+        e.op.as_str(),
+        "OP_FormattedMessage" | "OP_SpecialMesg" | "OP_ChannelMessage"
+    ) {
+        let text = String::from_utf8_lossy(&e.body).to_lowercase();
+        let other = text.contains("fzmob") || text.contains("fz");
+        return !other || names.iter().any(|n| text.contains(n.as_str()));
+    }
+    true
+}
+
+/// The record of one window: the packets the zone sent the bot (noise filtered by the caller) and who the bot is.
+pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
+    let mut w = WinRec {
+        kind: action.kind(),
+        cell: action.cell(),
+        ..WinRec::default()
+    };
+    for e in &entries {
+        w.tokens.insert(format!("op:{}", e.op));
+        match e.op.as_str() {
+            "OP_SimpleMessage" => {
+                w.tokens.insert(format!("msg:{}", u32_at(&e.body, 0)));
+            }
+            "OP_FormattedMessage" => {
+                w.tokens.insert(format!("fmsg:{}", u32_at(&e.body, 4)));
+            }
+            "OP_SpecialMesg" => {
+                w.tokens.insert(format!(
+                    "smesg:{}",
+                    normalized(e.body.get(8..).unwrap_or(&[]))
+                ));
+            }
+            // CombatDamage_Struct: target u16, source u16, type u8, spell u32 at 5, damage i32 at 9
+            "OP_Damage" if e.body.len() >= 13 => {
+                let (src, spell) = (u16_at(&e.body, 2), u32_at(&e.body, 5));
+                let dmg = i32::from_le_bytes(e.body[9..13].try_into().unwrap());
+                if src != me {
+                    // the NPC's swings at us (and everybody else's): only the kinds
+                    if spell == 0 {
+                        w.tokens.insert(format!("theirs:{}", outcome(dmg)));
+                    }
+                } else if spell == 0 {
+                    w.swings.push((outcome(dmg), dmg));
+                    w.tokens.insert(format!("swing:{}", outcome(dmg)));
+                } else {
+                    w.tokens.insert(format!("spelldmg:{spell}"));
+                    if dmg > 0 {
+                        w.spell_dmg.push(dmg);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    w.entries = entries;
+    w
+}
+
+fn outcome(dmg: i32) -> &'static str {
+    match dmg {
+        d if d > 0 => "hit",
+        0 => "miss",
+        -1 => "block",
+        -2 => "parry",
+        -3 => "riposte",
+        -4 => "dodge",
+        _ => "invulnerable",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// (b) the statistics
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tally {
+    pub k: u64,
+    pub n: u64,
+    pub sum: f64,
+    pub sumsq: f64,
+}
+
+pub type Tallies = BTreeMap<(String, String), Tally>;
+
+fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
+    let mut t = Tallies::new();
+    for p in pairs {
+        let res = if rust { &p.rust } else { &p.cpp };
+        for w in &res.wins {
+            let kind_cell = format!("{}:*", w.kind);
+            let cells: Vec<&str> = if w.cell == kind_cell {
+                vec![&w.cell]
+            } else {
+                vec![&w.cell, &kind_cell]
+            };
+            for c in cells {
+                let mut add = |metric: String, k: u64, n: u64, x: f64| {
+                    let e = t.entry((c.to_string(), metric)).or_default();
+                    e.k += k;
+                    e.n += n;
+                    e.sum += x;
+                    e.sumsq += x * x;
+                };
+                add("windows".into(), 1, 1, 0.0);
+                for tok in &w.tokens {
+                    add(format!("window has {tok}"), 1, 0, 0.0);
+                }
+                for (o, d) in &w.swings {
+                    add("swings".into(), 1, 1, 0.0);
+                    add(format!("swing is {o}"), 1, 0, 0.0);
+                    if *d > 0 {
+                        add("damage of a hit".into(), 1, 1, f64::from(*d));
+                    }
+                }
+                if !w.swings.is_empty() {
+                    let n = w.swings.len() as f64;
+                    add("swings per window".into(), 1, 1, n);
+                }
+                for d in &w.spell_dmg {
+                    add("damage of a spell".into(), 1, 1, f64::from(*d));
+                }
+            }
+        }
+    }
+    t
+}
+
+/// Signed z of a pooled two-proportion test.
+pub fn z_prop(k1: u64, n1: u64, k2: u64, n2: u64) -> f64 {
+    if n1 == 0 || n2 == 0 {
+        return 0.0;
+    }
+    let (a, b) = (n1 as f64, n2 as f64);
+    let p = (k1 + k2) as f64 / (a + b);
+    let se = (p * (1.0 - p) * (1.0 / a + 1.0 / b)).sqrt();
+    if se == 0.0 {
+        return 0.0;
+    }
+    (k1 as f64 / a - k2 as f64 / b) / se
+}
+
+/// Signed z of Welch's test on two means.
+pub fn z_mean(a: &Tally, b: &Tally) -> f64 {
+    if a.n < 2 || b.n < 2 {
+        return 0.0;
+    }
+    let var = |t: &Tally| {
+        let (n, m) = (t.n as f64, t.sum / t.n as f64);
+        ((t.sumsq - n * m * m) / (n - 1.0)).max(0.0)
+    };
+    let se = (var(a) / a.n as f64 + var(b) / b.n as f64).sqrt();
+    if se == 0.0 {
+        // no spread on either side: a different constant is a difference
+        let (ma, mb) = (a.sum / a.n as f64, b.sum / b.n as f64);
+        return if (ma - mb).abs() > 1e-9 {
+            1e9_f64.copysign(ma - mb)
+        } else {
+            0.0
+        };
+    }
+    (a.sum / a.n as f64 - b.sum / b.n as f64) / se
+}
+
+#[derive(Clone, Debug)]
+pub struct Stat {
+    pub cell: String,
+    pub metric: String,
+    /// (k, n) or (n, mean) per side
+    pub cpp: (u64, u64, f64),
+    pub rust: (u64, u64, f64),
+    pub z: f64,
+    pub mean: bool,
+}
+
+impl Stat {
+    pub fn line(&self) -> String {
+        if self.mean {
+            format!(
+                "{} / {}: C++ mean {:.1} (n {}) | Rust mean {:.1} (n {}) | z {:.1}",
+                self.cell, self.metric, self.cpp.2, self.cpp.1, self.rust.2, self.rust.1, self.z
+            )
+        } else {
+            format!(
+                "{} / {}: C++ {}/{} = {:.1} % | Rust {}/{} = {:.1} % | z {:.1}",
+                self.cell,
+                self.metric,
+                self.cpp.0,
+                self.cpp.1,
+                100.0 * self.cpp.2,
+                self.rust.0,
+                self.rust.1,
+                100.0 * self.rust.2,
+                self.z
+            )
+        }
+    }
+}
+
+/// The cells and metrics whose rate or mean differs between the stacks beyond doubt.
+pub fn stats(pairs: &[Pair]) -> Vec<Stat> {
+    let ok: Vec<&Pair> = pairs.iter().filter(|p| p.ok()).collect();
+    let (a, b) = (tally_side(&ok, false), tally_side(&ok, true));
+    let keys: BTreeSet<&(String, String)> = a.keys().chain(b.keys()).collect();
+    let none = Tally::default();
+    let mut out = vec![];
+    for key in keys {
+        let (cell, metric) = key;
+        if metric == "windows" || metric == "swings" {
+            continue;
+        }
+        let (x, y) = (a.get(key).unwrap_or(&none), b.get(key).unwrap_or(&none));
+        let denom = |t: &Tallies| -> u64 {
+            let d = if metric.starts_with("swing is ") {
+                "swings"
+            } else {
+                "windows"
+            };
+            t.get(&(cell.clone(), d.to_string())).map_or(0, |t| t.n)
+        };
+        if x.n > 0 || y.n > 0 {
+            // a mean
+            let least = if metric.starts_with("swings per") {
+                MIN_N
+            } else {
+                MIN_MEAN_N
+            };
+            if x.n < least || y.n < least {
+                continue;
+            }
+            let (ma, mb) = (x.sum / x.n as f64, y.sum / y.n as f64);
+            let z = z_mean(x, y);
+            if z.abs() > Z_MIN && (ma - mb).abs() / ma.abs().max(mb.abs()).max(1e-9) >= MIN_MEAN_GAP
+            {
+                out.push(Stat {
+                    cell: cell.clone(),
+                    metric: metric.clone(),
+                    cpp: (x.k, x.n, ma),
+                    rust: (y.k, y.n, mb),
+                    z,
+                    mean: true,
+                });
+            }
+            continue;
+        }
+        let (n1, n2) = (denom(&a), denom(&b));
+        if n1 < MIN_N || n2 < MIN_N {
+            continue;
+        }
+        let z = z_prop(x.k, n1, y.k, n2);
+        let (p1, p2) = (x.k as f64 / n1 as f64, y.k as f64 / n2 as f64);
+        if z.abs() > Z_MIN && (p1 - p2).abs() >= MIN_RATE_GAP {
+            out.push(Stat {
+                cell: cell.clone(),
+                metric: metric.clone(),
+                cpp: (x.k, n1, p1),
+                rust: (y.k, n2, p2),
+                z,
+                mean: false,
+            });
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// (a) the deterministic compare
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct Det {
+    /// "melee OP_Damage @12"
+    pub sig: String,
+    pub cpp: String,
+    pub rust: String,
+}
+
+fn hex(b: &[u8], from: usize) -> String {
+    b.iter()
+        .skip(from.saturating_sub(8))
+        .take(40)
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+/// The two stacks give the same actor another spawn id (it depends on who zoned in first): where the n-th packet of an op
+/// holds one actor's id on both sides at the same place, both become the same marker. Only a pair that is that actor on
+/// both sides is forgiven; a field that happens to hold an id on one side only still differs.
+pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for ea in a.iter_mut() {
+        let n = seen.entry(ea.op.clone()).or_default();
+        let k = *n;
+        *n += 1;
+        let Some(eb) = b
+            .iter_mut()
+            .filter(|e| e.op == ea.op && e.link == ea.link && e.sent == ea.sent)
+            .nth(k)
+        else {
+            continue;
+        };
+        if ea.body.len() != eb.body.len() {
+            continue;
+        }
+        for o in 0..ea.body.len().saturating_sub(1) {
+            let (x, y) = (u16_at(&ea.body, o), u16_at(&eb.body, o));
+            for (label, ida) in ia {
+                if x == *ida && ib.iter().any(|(l, idb)| l == label && *idb == y) {
+                    for body in [&mut ea.body, &mut eb.body] {
+                        body[o] = 0xF0 + *label;
+                        body[o + 1] = 0xFE;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The differences of one pair that hold whatever the dice said.
+pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
+    let mut out = vec![];
+    if !p.ok() {
+        return out;
+    }
+    for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        if a.tokens != b.tokens {
+            // another branch of the dice: the rates of (b) judge that
+            continue;
+        }
+        // the dice (who hit, for how much, how many swings) are the rates' to judge, not a packet's
+        let keep = |e: &Entry| e.op != "OP_Damage";
+        let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
+        let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
+        unify(&mut ea, &mut eb, &a.ids, &b.ids);
+        let rep = diff::compare(&ea, &eb, masks, unordered);
+        for (key, od) in &rep.ops {
+            let op = key.rsplit(' ').next().unwrap_or(key);
+            if let Some((n, off, ..)) = od.unexplained.first() {
+                let at = |t: &[Entry]| {
+                    t.iter()
+                        .filter(|e| {
+                            format!("zone < {}", e.op) == *key
+                                || format!("{} < {}", e.link, e.op) == *key
+                        })
+                        .nth(*n)
+                        .map(|e| hex(&e.body, off.unwrap_or(0)))
+                        .unwrap_or_default()
+                };
+                out.push(Det {
+                    sig: format!(
+                        "{} {op} @{}",
+                        a.kind,
+                        off.map_or("len".to_string(), |o| o.to_string())
+                    ),
+                    cpp: at(&ea),
+                    rust: at(&eb),
+                });
+            } else if od.count_a != od.count_b && !COUNT_FREE.contains(&op) {
+                out.push(Det {
+                    sig: format!("{} {op} count", a.kind),
+                    cpp: format!("{} packets", od.count_a),
+                    rust: format!("{} packets", od.count_b),
+                });
+            }
+        }
+    }
+    // the rows the character left (a character that died on one stack only has none to compare)
+    if p.cpp.died != p.rust.died {
+        return out;
+    }
+    let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
+        (p.cpp.rows.iter().collect(), p.rust.rows.iter().collect());
+    for r in ca.symmetric_difference(&cb) {
+        let table = r.split(':').next().unwrap_or("?");
+        out.push(Det {
+            sig: format!("rows {table}"),
+            cpp: if ca.contains(r) {
+                (*r).clone()
+            } else {
+                "(none)".into()
+            },
+            rust: if cb.contains(r) {
+                (*r).clone()
+            } else {
+                "(none)".into()
+            },
+        });
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// clusters, known differences
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct Cluster {
+    /// the name a known-differences line matches: "det melee OP_Damage @12" or "stat cast window has msg:173"
+    pub sig: String,
+    pub deterministic: bool,
+    pub count: u64,
+    /// the smallest seed that shows it
+    pub seed: u64,
+    /// what the C++ and the Rust servers did there
+    pub cpp: String,
+    pub rust: String,
+    pub detail: Vec<String>,
+}
+
+fn kind_of_cell(cell: &str) -> &str {
+    cell.split(':').next().unwrap_or(cell)
+}
+
+/// All clusters, most windows first.
+pub fn clusters(pairs: &[Pair], masks: &[Mask], unordered: &[&str]) -> Vec<Cluster> {
+    let mut by: BTreeMap<String, Cluster> = BTreeMap::new();
+    for p in pairs {
+        for d in det_diffs(p, masks, unordered) {
+            let sig = format!("det {}", d.sig);
+            let c = by.entry(sig.clone()).or_insert_with(|| Cluster {
+                sig,
+                deterministic: true,
+                count: 0,
+                seed: u64::MAX,
+                cpp: String::new(),
+                rust: String::new(),
+                detail: vec![],
+            });
+            c.count += 1;
+            if p.ep.seed < c.seed {
+                c.seed = p.ep.seed;
+                c.cpp = d.cpp;
+                c.rust = d.rust;
+            }
+        }
+    }
+    let ok: Vec<&Pair> = pairs.iter().filter(|p| p.ok()).collect();
+    for s in stats(pairs) {
+        let sig = format!("stat {} {}", kind_of_cell(&s.cell), s.metric);
+        let c = by.entry(sig.clone()).or_insert_with(|| Cluster {
+            sig,
+            deterministic: false,
+            count: 0,
+            seed: u64::MAX,
+            cpp: String::new(),
+            rust: String::new(),
+            detail: vec![],
+        });
+        c.count = c.count.max(s.cpp.1.min(s.rust.1));
+        c.detail.push(s.line());
+        // the smallest seed with a window of the cell where the token shows on one side only
+        let tok = s.metric.strip_prefix("window has ").map(str::to_string);
+        for p in &ok {
+            let in_cell = |w: &WinRec| w.cell == s.cell || format!("{}:*", w.kind) == s.cell;
+            for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+                let differs = match &tok {
+                    Some(t) => in_cell(a) && a.tokens.contains(t) != b.tokens.contains(t),
+                    None => in_cell(a),
+                };
+                if differs && p.ep.seed < c.seed {
+                    c.seed = p.ep.seed;
+                    let ops = |w: &WinRec| w.tokens.iter().cloned().collect::<Vec<_>>().join(" ");
+                    c.cpp = ops(a);
+                    c.rust = ops(b);
+                }
+            }
+        }
+    }
+    let mut v: Vec<Cluster> = by.into_values().collect();
+    v.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then(b.deterministic.cmp(&a.deterministic))
+            .then(a.sig.cmp(&b.sig))
+    });
+    v
+}
+
+/// `*` matches any run of characters
+pub fn glob(pat: &str, s: &str) -> bool {
+    let parts: Vec<&str> = pat.split('*').collect();
+    if parts.len() == 1 {
+        return pat == s;
+    }
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if !s.starts_with(first) || s.len() < first.len() + last.len() || !s.ends_with(last) {
+        return false;
+    }
+    let mut at = first.len();
+    let end = s.len() - last.len();
+    for m in &parts[1..parts.len() - 1] {
+        match s[at..end].find(m) {
+            Some(i) => at += i + m.len(),
+            None => return false,
+        }
+    }
+    true
+}
+
+/// `known.tsv`: a pattern, a tab, the reason; `#` lines and blank ones are comments.
+pub fn parse_known(text: &str) -> Result<Vec<(String, String)>, String> {
+    let mut v = vec![];
+    for (i, l) in text.lines().enumerate() {
+        let l = l.trim_end();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        match l.split_once('\t') {
+            Some((p, why)) if !p.trim().is_empty() && !why.trim().is_empty() => {
+                v.push((p.trim().to_string(), why.trim().to_string()))
+            }
+            _ => {
+                return Err(format!(
+                    "known.tsv line {}: a pattern, a tab and a reason",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(v)
+}
+
+pub fn split_known(
+    cs: Vec<Cluster>,
+    known: &[(String, String)],
+) -> (Vec<Cluster>, Vec<(Cluster, &str)>) {
+    let (mut new, mut old) = (vec![], vec![]);
+    for c in cs {
+        match known.iter().find(|(p, _)| glob(p, &c.sig)) {
+            Some((_, why)) => old.push((c, why.as_str())),
+            None => new.push(c),
+        }
+    }
+    (new, old)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::episode::{Action, Episode};
+    use super::*;
+
+    fn ep(seed: u64, actions: Vec<Action>) -> Episode {
+        Episode {
+            seed,
+            class: 1,
+            level: 10,
+            gear: vec![],
+            npc: 5,
+            actions,
+        }
+    }
+    fn win(a: &Action, toks: &[&str], swings: &[(&'static str, i32)]) -> WinRec {
+        WinRec {
+            kind: a.kind(),
+            cell: a.cell(),
+            tokens: toks.iter().map(|s| s.to_string()).collect(),
+            swings: swings.to_vec(),
+            ..WinRec::default()
+        }
+    }
+    fn entry(op: &str, body: &[u8]) -> Entry {
+        Entry {
+            link: "zone",
+            sent: false,
+            op: op.into(),
+            body: body.to_vec(),
+        }
+    }
+
+    #[test]
+    fn z_tests() {
+        // the same rate: nothing; 30 % against 10 % over 200: far past 4
+        assert!(z_prop(60, 200, 60, 200).abs() < 1e-9);
+        assert!(z_prop(60, 200, 20, 200) > 4.0);
+        let m = |n: u64, mean: f64, sd: f64| Tally {
+            k: n,
+            n,
+            sum: n as f64 * mean,
+            sumsq: n as f64 * (sd * sd * (n as f64 - 1.0) / n as f64 + mean * mean),
+        };
+        assert!(z_mean(&m(100, 50.0, 10.0), &m(100, 50.0, 10.0)).abs() < 1e-9);
+        assert!(z_mean(&m(100, 60.0, 10.0), &m(100, 50.0, 10.0)) > 4.0);
+        assert!(z_mean(&m(100, 51.0, 10.0), &m(100, 50.0, 10.0)).abs() < 4.0);
+    }
+
+    #[test]
+    fn a_rate_that_differs_is_found_and_one_that_does_not_is_not() {
+        let a = Action::Cast(7);
+        let mut pairs = vec![];
+        for i in 0..60u64 {
+            // C++ resists a third of the time (message 3), the Rust side never; both fizzle (173) one in ten
+            let fizz = i % 10 == 0;
+            let c: &[&str] = if i % 3 == 0 {
+                &["op:OP_Action", "msg:3"]
+            } else if fizz {
+                &["msg:173"]
+            } else {
+                &["op:OP_Action"]
+            };
+            let r: &[&str] = if fizz {
+                &["msg:173"]
+            } else {
+                &["op:OP_Action"]
+            };
+            let mk = |t: &[&str]| EpRes {
+                wins: vec![win(&a, t, &[])],
+                ..EpRes::default()
+            };
+            pairs.push(Pair {
+                ep: ep(100 + i, vec![a.clone()]),
+                cpp: mk(c),
+                rust: mk(r),
+            });
+        }
+        let found = stats(&pairs);
+        assert!(
+            found
+                .iter()
+                .any(|s| s.cell == "cast:7" && s.metric == "window has msg:3"),
+            "{found:?}"
+        );
+        assert!(
+            !found.iter().any(|s| s.metric.contains("msg:173")),
+            "{found:?}"
+        );
+        let cl = clusters(&pairs, &[], &[]);
+        let c = cl
+            .iter()
+            .find(|c| c.sig == "stat cast window has msg:3")
+            .expect("a cluster");
+        assert_eq!(c.seed, 100, "the smallest seed that shows it");
+        assert!(!c.deterministic && c.count >= 40);
+    }
+
+    #[test]
+    fn too_few_samples_and_means() {
+        let a = Action::Melee(8);
+        let mk = |d: i32| EpRes {
+            wins: vec![win(&a, &["swing:hit"], &[("hit", d)])],
+            ..EpRes::default()
+        };
+        // 5 windows: below the minimum, whatever the difference
+        let few: Vec<Pair> = (0..5)
+            .map(|i| Pair {
+                ep: ep(i, vec![a.clone()]),
+                cpp: mk(10),
+                rust: mk(50),
+            })
+            .collect();
+        assert!(stats(&few).is_empty());
+        // 40 hits: C++ 100..139, Rust 130..169: the mean of a hit differs
+        let many: Vec<Pair> = (0..40)
+            .map(|i| Pair {
+                ep: ep(i, vec![a.clone()]),
+                cpp: mk(100 + i as i32),
+                rust: mk(130 + i as i32),
+            })
+            .collect();
+        let s = stats(&many);
+        assert!(
+            s.iter().any(|s| s.metric == "damage of a hit" && s.mean),
+            "{s:?}"
+        );
+    }
+
+    #[test]
+    fn the_same_branch_is_compared_byte_for_byte() {
+        let a = Action::Buff(9);
+        let mut cw = win(&a, &["op:OP_Buff"], &[]);
+        let mut rw = cw.clone();
+        cw.entries = vec![entry("OP_Buff", &[1, 2, 3, 4])];
+        rw.entries = vec![entry("OP_Buff", &[1, 2, 9, 4])];
+        let p = Pair {
+            ep: ep(7, vec![a.clone()]),
+            cpp: EpRes {
+                wins: vec![cw],
+                rows: vec!["character_buffs:9".into()],
+                ..EpRes::default()
+            },
+            rust: EpRes {
+                wins: vec![rw],
+                ..EpRes::default()
+            },
+        };
+        let d = det_diffs(&p, &[], &[]);
+        let sigs: Vec<&str> = d.iter().map(|d| d.sig.as_str()).collect();
+        assert!(sigs.contains(&"buff OP_Buff @2"), "{sigs:?}");
+        assert!(sigs.contains(&"rows character_buffs"), "{sigs:?}");
+        // another branch of the dice is not compared by bytes
+        let mut p2 = p.clone();
+        p2.rust.wins[0].tokens.insert("msg:3".into());
+        assert!(
+            det_diffs(&p2, &[], &[])
+                .iter()
+                .all(|d| !d.sig.starts_with("buff OP_Buff"))
+        );
+        // an episode that failed on a stack is not compared at all
+        let mut p3 = p;
+        p3.rust.err = Some("timeout".into());
+        assert!(det_diffs(&p3, &[], &[]).is_empty() && stats(&[p3]).is_empty());
+    }
+
+    #[test]
+    fn another_spawn_id_for_the_same_actor_is_forgiven_and_other_differences_are_not() {
+        // me is 5 on C++ and 9 on Rust: a body that holds it at the same place is the same; a byte elsewhere is not
+        let a = Action::Buff(9);
+        let mk = |me: u16, tail: u8| {
+            let mut b = vec![1, 0, 0, 0];
+            b.extend(me.to_le_bytes());
+            b.push(tail);
+            let mut w = win(&a, &["op:OP_Action"], &[]);
+            w.entries = vec![entry("OP_Action", &b)];
+            w.ids = vec![(0, me)];
+            w
+        };
+        let pair = |t: u8| Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: EpRes {
+                wins: vec![mk(5, 7)],
+                ..EpRes::default()
+            },
+            rust: EpRes {
+                wins: vec![mk(9, t)],
+                ..EpRes::default()
+            },
+        };
+        assert!(det_diffs(&pair(7), &[], &[]).is_empty());
+        let d = det_diffs(&pair(8), &[], &[]);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!(d[0].sig, "buff OP_Action @6");
+    }
+
+    #[test]
+    fn packets_about_other_actors_are_not_ours() {
+        let mut dmg = vec![0u8; 13];
+        dmg[0..2].copy_from_slice(&7u16.to_le_bytes());
+        dmg[2..4].copy_from_slice(&8u16.to_le_bytes());
+        assert!(!about_us(&entry("OP_Damage", &dmg), &[5, 6], &[]));
+        assert!(about_us(&entry("OP_Damage", &dmg), &[5, 8], &[]));
+        assert!(about_us(&entry("OP_ManaChange", &[1, 2]), &[5], &[]));
+        let msg = |t: &str| {
+            entry(
+                "OP_FormattedMessage",
+                format!("\0\0\0\0x\0{t}\0").as_bytes(),
+            )
+        };
+        assert!(!about_us(
+            &msg("Fzbad begins to cast a spell."),
+            &[],
+            &["fzbab".into()]
+        ));
+        assert!(about_us(
+            &msg("Fzbab begins to cast a spell."),
+            &[],
+            &["fzbab".into()]
+        ));
+        assert!(about_us(&msg("You feel strong."), &[], &["fzbab".into()]));
+    }
+
+    #[test]
+    fn records_swings_messages_and_damage() {
+        let mut dmg = vec![0u8; 13];
+        dmg[2..4].copy_from_slice(&5u16.to_le_bytes());
+        dmg[9..13].copy_from_slice(&(-4i32).to_le_bytes());
+        let mut spell = dmg.clone();
+        spell[5..9].copy_from_slice(&292u32.to_le_bytes());
+        spell[9..13].copy_from_slice(&80i32.to_le_bytes());
+        let msg = 173u32.to_le_bytes().to_vec();
+        let w = record(
+            &Action::Melee(8),
+            5,
+            vec![
+                entry("OP_Damage", &dmg),
+                entry("OP_Damage", &spell),
+                entry("OP_SimpleMessage", &msg),
+            ],
+        );
+        assert_eq!(w.swings, vec![("dodge", -4)]);
+        assert_eq!(w.spell_dmg, vec![80]);
+        for t in ["swing:dodge", "spelldmg:292", "msg:173", "op:OP_Damage"] {
+            assert!(w.tokens.contains(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn known_differences() {
+        assert!(glob("det cast OP_X @*", "det cast OP_X @12"));
+        assert!(glob("*window has msg:3", "stat cast window has msg:3"));
+        assert!(glob("stat * window has *", "stat cast window has msg:3"));
+        assert!(!glob("det cast OP_X @1", "det cast OP_X @12"));
+        assert!(!glob("a*b", "ab_"));
+        assert!(parse_known("# c\n\nx\ty\n").is_ok());
+        assert!(parse_known("x\n").is_err() && parse_known("x\t \n").is_err());
+        let cl = |sig: &str| Cluster {
+            sig: sig.into(),
+            deterministic: true,
+            count: 1,
+            seed: 1,
+            cpp: String::new(),
+            rust: String::new(),
+            detail: vec![],
+        };
+        let known = vec![("det sit *".to_string(), "why".to_string())];
+        let (new, old) = split_known(vec![cl("det sit OP_A @1"), cl("det cast OP_A @1")], &known);
+        assert_eq!((new.len(), old.len()), (1, 1));
+        assert_eq!(old[0].1, "why");
+    }
+}

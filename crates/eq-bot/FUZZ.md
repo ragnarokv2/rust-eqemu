@@ -1,0 +1,53 @@
+# The differential fuzzer
+
+Finds behaviour differences between the upstream C++ servers (1d9cb5c) and the Rust servers by itself. Code:
+`crates/eq-bot/tests/diff_fuzz/` (a module of the `diff_cpp` test binary, kind `fuzz`); CI: `.github/workflows/fuzz.yml`
+(nightly, or by hand with a time budget and a base seed). It builds on `diff_cpp.rs` (stacks, bots, masks) and `diff.rs`.
+
+## What it does
+
+1. **Generator** (`episode.rs`): `generate(seed, &Catalog) -> Episode`, a pure function. An episode is a class, a level
+   (1 to 60), gear (items the class can use at the level, from `items`), an NPC type within 3 levels (from `npc_types`) and a
+   weighted list of actions: melee for N seconds, a spell of the class at the level (usable target types only: not the ones
+   that move the character), a self buff, a class skill attack (`OP_CombatAbility`), a pet spell and pet commands, sit /
+   stand / meditate, and a zone-in (camp, then enter the world again). `Episode::to_text` / `parse` is the replay format.
+2. **Runner** (`mod.rs`): a batch (24 episodes) is one `diff_cpp` scenario run: both stacks boot once, each episode is
+   a character of its own (own account, name, NPC copy standing still at its own spot), eight at a time, the same list on
+   the C++ and the Rust stack. Every action is a window: the zone packets the bot got while it happened.
+3. **Comparison** (`analyze.rs`):
+   - *deterministic*: a window whose outcome tokens (opcodes, message ids, kinds of swing) are the same on both stacks is
+     compared packet by packet with `diff::compare` and the masks of `diff_cpp` (`masks()`) and `diff_melee` (damage folded);
+     the rows the character leaves (book, gems, buffs) are compared too;
+   - *random outcomes*: per cell (the action and its spell or skill, and the action kind as a whole) the rate of each token,
+     the swing outcomes and the mean of the damage are tested between the stacks over the whole run: two-proportion z or
+     Welch z, `|z| > 4`, at least 8 samples (30 for a mean) per side, a gap of 10 % (5 % for a mean).
+4. **Triage**: clusters by signature `det <action> <op> @<offset>` / `det <action> <op> count` / `det rows <table>` /
+   `stat <action> <metric>`; ranked by count; the smallest seed kept. Deterministic clusters are shrunk by re-running
+   the episode with actions dropped (halves, then one at a time, three rounds) while the signature persists.
+5. **Known differences**: `tests/diff_fuzz/known.tsv`, a pattern (`*` allowed), a TAB, the reason. They are listed in the
+   report with their counts, not as findings.
+6. **Report**: `report.md`, `report.json` and `episodes.txt` (every episode as replayable text) in `EQBOT_FUZZ_OUT`,
+   rewritten after every batch.
+
+## Running it
+
+Needs what `diff_cpp` needs (`EQEMU_SERVER_DIR`, `EQBOT_CPP_BIN`, `EQBOT_CPP_SRC`, see `DIFF.md`):
+
+```
+EQBOT_FUZZ=1 EQBOT_FUZZ_MINUTES=90 EQBOT_FUZZ_SEED=1 EQBOT_FUZZ_OUT=target/fuzz \
+  cargo test -p eq-bot --test diff_cpp diff_fuzz_run -- --nocapture --test-threads 1
+```
+
+`EQBOT_FUZZ_BATCH` (24 episodes per batch), `EQBOT_FUZZ_PAR` (8 bots at a time per stack), `EQBOT_FUZZ_SHRINK` (5
+clusters shrunk), `EQBOT_FUZZ_DEBUG=1` (every window's tokens in the log). Replay: `EQBOT_FUZZ_REPLAY=<episodes.txt or
+a file with one episode>`. The test fails only when no batch could run; differences are the report's, not a failure.
+
+## Limits (phase 1)
+
+- Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
+- The NPC has no spells (the scenarios' rule: the Rust copy has no `npc_spells`), does not move and does not aggro; it hits
+  back when hit. A character that dies stops there (`died` is a token like any other).
+- Skills are set to `5 * level + 5` (at most 250). Item procs and focus effects are whatever the picked items have.
+- Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that
+  took the same branch are judged. A rate needs a few hundred samples of a cell; the first batches of a night mostly
+  fill the kind-level cells (`cast:*`, `melee`).

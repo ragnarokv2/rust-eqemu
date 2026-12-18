@@ -55,7 +55,7 @@ OP_ClientError	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcode
 OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x345d; upstream's handler reads nothing
 OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_ClientUpdate	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/scenarios/gm_events_warp.rs	connected connecting; RoF2 0x7dfc; upstream's handler tests app->size!=sizeof(PlayerPositionUpdateClient_Struct)
-OP_CombatAbility	present	crates/zone/src/client_packet.rs	tests/diff_melee/mod.rs tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3eba; upstream's handler tests app->size!=sizeof(CombatAbility_Struct)
+OP_CombatAbility	present	crates/zone/src/client_packet.rs	tests/diff_fuzz/mod.rs tests/diff_melee/mod.rs tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3eba; upstream's handler tests app->size!=sizeof(CombatAbility_Struct)
 OP_ConfirmDelete	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x43a3; upstream's handler reads nothing
 OP_Consent	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_death/corpse.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1fd1; upstream's handler tests app->size<64
 OP_ConsentDeny	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7a45; upstream's handler tests app->size<64

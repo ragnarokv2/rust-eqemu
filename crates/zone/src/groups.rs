@@ -864,6 +864,10 @@ impl Server {
     }
 
     pub async fn handle_group_disband(&mut self, id: u16, d: &[u8]) {
+        // client_packet.cpp:7197: "Invalid size for GroupGeneric_Struct"
+        if d.len() != std::mem::size_of::<GroupGeneric_Struct>() {
+            return;
+        }
         let client_name = self.name_of(id);
         let Some(mut gid) = self
             .groups
@@ -907,21 +911,93 @@ impl Server {
         };
         let is_leader = group.is_leader(&client_name);
         let member_count = group.count();
-        let target_id = self.cl(id).and_then(|c| c.combat.target);
-        let target_name = target_id.map(|tid| self.name_of(tid));
-
-        if member_count < 3
-            || (is_leader
-                && (target_name.is_none() || target_name.as_deref() == Some(&client_name)))
-        {
-            self.disband_group(gid, true).await;
-        } else {
-            let member_to_remove = match (is_leader, target_name) {
-                (true, Some(tn)) => tn,
-                _ => client_name,
-            };
-            self.remove_group_member(gid, &member_to_remove).await;
+        // GetTarget(): a target that is gone is no target
+        let target_id = self
+            .cl(id)
+            .and_then(|c| c.combat.target)
+            .filter(|t| self.group_mob_name(*t).is_some());
+        // `memberToDisband = GetTarget()`, else `entity_list.GetMob(gd->name2)`; a mob that is not in our group (a corpse
+        // has no group at all) is us
+        let name2 = pod::read::<GroupGeneric_Struct>(d)
+            .map(|g| String::from_utf8_lossy(&cstr(&g.name2)).to_string())
+            .unwrap_or_default();
+        let member_to_disband = match target_id {
+            Some(t) => self.group_mob_name(t),
+            None => self.group_mob_by_name(&name2),
         }
+        .map(|n| {
+            if group.has_member(&n) {
+                n
+            } else {
+                client_name.clone()
+            }
+        });
+
+        if member_count < 3 || (is_leader && target_id.is_none()) {
+            self.disband_group(gid, true).await;
+        } else if is_leader
+            && (target_id == Some(id) || member_to_disband.as_deref() == Some(&client_name))
+        {
+            // LeaveGroup: the leader going takes the group with it (Group::DelMember disbands for its leader)
+            self.client_leave_group(id).await;
+        } else if let Some(member) = member_to_disband {
+            if is_leader {
+                // the group leader can kick other members out of the group: a client (`memberToDisband->IsClient()`);
+                // a bot stays, and a merc is only suspended (mercs are not ported)
+                if self.entity.by_name(member.as_bytes()).is_some() {
+                    self.remove_group_member(gid, &member).await;
+                }
+            } else {
+                // other members can only remove themselves
+                self.remove_group_member(gid, &client_name).await;
+            }
+        } else {
+            log!(
+                Error,
+                "Failed to remove player from group. Unable to find player named [{name2}] in player group"
+            );
+        }
+        // a player that looks for players is listed alone from here
+        self.update_lfp(id).await;
+    }
+
+    /// The name a group knows the mob `id` by (a client's name, an NPC's clean name: a bot or a merc), when it exists.
+    /// A corpse exists and has no group (`Corpse::GetGroup()` is null): the empty name, which no group holds.
+    fn group_mob_name(&self, id: u16) -> Option<String> {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return Some(String::from_utf8_lossy(&c.name).to_string());
+        }
+        if let Some(n) = self.entity.npcs.get(&id) {
+            return Some(
+                String::from_utf8_lossy(&crate::chat::clean_mob_name(&n.name)).to_string(),
+            );
+        }
+        self.entity.corpses.contains_key(&id).then(String::new)
+    }
+
+    /// `entity_list.GetMob(name)` (strcasecmp over the clients, the NPCs and the corpses): the name a group knows the
+    /// mob of that name by
+    fn group_mob_by_name(&self, name: &str) -> Option<String> {
+        let raw = name.as_bytes();
+        if let Some(id) = self.entity.by_name(raw) {
+            return self.group_mob_name(id);
+        }
+        if raw.is_empty() {
+            return None;
+        }
+        if let Some(n) = self
+            .entity
+            .npcs
+            .values()
+            .find(|n| n.name.eq_ignore_ascii_case(raw))
+        {
+            return self.group_mob_name(n.id);
+        }
+        self.entity
+            .corpses
+            .values()
+            .any(|c| cstr(&c.spawn.spawn.name).eq_ignore_ascii_case(raw))
+            .then(String::new)
     }
 
     pub async fn handle_group_update(&mut self, id: u16, d: &[u8]) {
@@ -1974,6 +2050,89 @@ mod invite_tests {
         assert_eq!(queued(&s, b, OP_GroupUpdate), 2, "the join of Ccc");
         assert_eq!(queued(&s, a, OP_SetGroupTarget), 2);
         assert_eq!(queued(&s, c, OP_SetGroupTarget), 1);
+    }
+
+    /// Handle_OP_GroupDisband (client_packet.cpp:7195-7371): the target (or `name2`) that is not in our group is us.
+    /// A group of three, A (leader), B, C, and what A's Disband does with each target; and what B's does.
+    #[tokio::test]
+    async fn disband_falls_back_to_the_player_when_the_target_is_not_in_the_group() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        enum T {
+            None,
+            Npc,
+            Corpse,
+            Own,
+            Member(&'static str),
+        }
+        // (who presses it, its target, who is left in the group, None when the group is gone)
+        type Case<'a> = (&'a [u8], T, Option<&'a [&'a str]>);
+        let cases: [Case; 9] = [
+            // the leader with a target that is no member: it is the leader that leaves, and the group goes with it
+            (b"Aaa", T::Npc, None),
+            (b"Aaa", T::Own, None),
+            // a corpse has no group: it is the player too
+            (b"Aaa", T::Corpse, None),
+            (b"Aaa", T::None, None),
+            (b"Aaa", T::Member("Bbb"), Some(&["Aaa", "Ccc"])),
+            // a member can only remove itself
+            (b"Bbb", T::None, Some(&["Aaa", "Ccc"])),
+            (b"Bbb", T::Npc, Some(&["Aaa", "Ccc"])),
+            (b"Bbb", T::Corpse, Some(&["Aaa", "Ccc"])),
+            (b"Bbb", T::Member("Ccc"), Some(&["Aaa", "Ccc"])),
+        ];
+        for (n, (who, target, left)) in cases.into_iter().enumerate() {
+            let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+            let ids = [
+                add(&mut s, b"Aaa"),
+                add(&mut s, b"Bbb"),
+                add(&mut s, b"Ccc"),
+            ];
+            let mut g = Group::new(9, "Aaa".into());
+            for (i, name) in ["Aaa", "Bbb", "Ccc"].into_iter().enumerate() {
+                g.add_member(name.into(), i as u32 + 1, false);
+            }
+            s.groups.groups.insert(9, g);
+            let npc = s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    name: "a_rodent".into(),
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            ));
+            let corpse = 4000;
+            s.entity.corpses.insert(
+                corpse,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn: pod::zeroed(),
+                    decay: crate::timer::Timer::new(60_000),
+                    loot: crate::corpse::CorpseLoot::empty(10, 0),
+                    player: None,
+                },
+            );
+            let me = ids[usize::from(who != b"Aaa")];
+            let target = match target {
+                T::None => None,
+                T::Npc => Some(npc),
+                T::Corpse => Some(corpse),
+                T::Own => Some(me),
+                T::Member(m) => {
+                    Some(ids[["Aaa", "Bbb", "Ccc"].iter().position(|x| *x == m).unwrap()])
+                }
+            };
+            s.entity.clients.get_mut(&me).unwrap().combat.target = target;
+            s.handle_group_disband(me, &packet(b"", who)).await;
+            let now: Option<Vec<String>> = s
+                .groups
+                .get_group(9)
+                .map(|g| g.members.iter().map(|m| m.name.clone()).collect());
+            let want = left.map(|l| l.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+            assert_eq!(now, want, "case {n}");
+        }
     }
 
     /// Group::DelMember / DisbandGroup -> Client::LeaveGroupXTargets -> RemoveAutoXTargets (client.cpp:7725): the

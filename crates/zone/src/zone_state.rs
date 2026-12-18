@@ -508,11 +508,12 @@ impl Server {
         };
         // the C++ builds the NPC (and its LevelScale roll) for a corpse row too, and checks the decay time after it (LoadNPCState)
         let (tmp, level_roll) = self.npc_roll_level(tmp);
+        let mut n = Npc::new(tmp, 0, [s.x, s.y, s.z, s.heading], level_roll);
+        // LoadNPCState loads the loot (re-rolling it when the row has none) before it looks at the decay time (:336-346)
+        self.load_loot_state(&mut n, &s.loot_data).await;
         if ms <= 0 {
             return; // the C++ depops the NPC
         }
-        let mut n = Npc::new(tmp, 0, [s.x, s.y, s.z, s.heading], level_roll);
-        self.load_loot_state(&mut n, &s.loot_data).await;
         let id = self.entity.get_free_id();
         n.id = id;
         let mut spawn = n.create_spawn_packet(&self.rules);

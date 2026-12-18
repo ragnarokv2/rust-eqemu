@@ -287,6 +287,8 @@ impl Server {
         }
         let (t, level_roll) = self.npc_roll_level(Arc::new(t));
         let mut npc = Npc::new(t, 0, pos, level_roll);
+        // Aura::Aura builds an NPC, whose AI_Start gives it the `npc_spells_id` list of its type (mob_ai.cpp:494-495)
+        self.npc_add_spells(&mut npc).await;
         if trap {
             // TryMoveAlong(5.0, 0.0, false): five units in front of the caster
             let a = f32::from(pos[3] as i16 & 0x1ff) * std::f32::consts::TAU / 512.0;

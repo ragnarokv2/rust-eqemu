@@ -303,3 +303,46 @@ async fn a_created_npc_rolls_its_level_and_gets_its_spell_list() {
     }
     assert_scaled(&s, &base, &made);
 }
+
+/// A swarm pet is an NPC made by the constructor too (aa.cpp:138, client.cpp:7247): its type with a max level rolls a level and
+/// has the stats of it, and `AI_Start` gives it the spell list of its type (mob_ai.cpp:494-497).
+#[tokio::test]
+async fn a_swarm_pet_rolls_its_level_and_scales() {
+    let mut s = fixture();
+    let mut t = (*scaling_type(820)).clone();
+    t.npc_spells_id = 4747;
+    s.spells
+        .insert_for_test(crate::spell_effects::tests::spell(900, 0, -30, 0, true));
+    crate::npc_spells::TEST_SPELL_LISTS.with(|m| {
+        m.borrow_mut().insert(
+            4747,
+            (
+                eq_db_repos::tables::npc_spells::NpcSpells {
+                    id: 4747,
+                    ..Default::default()
+                },
+                vec![eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries {
+                    npc_spells_id: 4747,
+                    spellid: 900,
+                    r#type: 1,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    manacost: -1,
+                    recast_delay: -1,
+                    priority: 1,
+                    ..Default::default()
+                }],
+            ),
+        );
+    });
+    let mut made = vec![];
+    for _ in 0..12 {
+        let npc = s.make_swarm_npc(&t, [0.0; 4], 0, 10, true).await;
+        assert!(
+            npc.spell_ai.as_ref().is_some_and(|a| a.spells.len() == 1),
+            "its spell list"
+        );
+        made.push((npc.level, npc.max_hp));
+    }
+    assert_scaled(&s, &t, &made);
+}

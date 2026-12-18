@@ -1637,7 +1637,6 @@ functions	zone/position.cpp IsOrigin	present	crates/eq-map/src/position.rs	pub f
 functions	zone/position.cpp IsPositionEqual	present	crates/eq-map/src/position.rs	pub fn is_position_equal(a: &Vec3, b: &Vec3) -> bool {
 functions	zone/position.cpp IsPositionWithinSimpleCylinder	present	crates/eq-map/src/position.rs	pub fn is_position_within_simple_cylinder(
 functions	zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	pub fn is_within_square(center: &Vec4, area: u32, position: &Vec4) -> bool {
-functions	zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	pub(crate) async fn make_aura(&mut self, owner: u16, spell_id: u16) {
 functions	zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	`ProcessOnAllGroupMembers`' validity of one mob
 functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura: only a client's window hears of it
 functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)

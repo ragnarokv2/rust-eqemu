@@ -174,7 +174,7 @@ impl Server {
         while summon > 0 {
             let [dx, dy] = SWARM_PET_LOCATIONS[(summon - 1) as usize];
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
-            let mut npc = self.make_swarm_npc(&t, pos, caster, secs, true);
+            let mut npc = self.make_swarm_npc(&t, pos, caster, secs, true).await;
             let rampage = npc.rampage_ability();
             if self.hate_refused_by(&npc.ai.special, None, target) {
                 npc.combat.add_rampage(target, rampage);
@@ -278,7 +278,9 @@ impl Server {
         t.merchanttype = 0;
         t.d_melee_texture1 = 0;
         t.d_melee_texture2 = 0;
-        let mut npc = self.make_swarm_npc(&t, pos, owner, duration.max(0) as u32, true);
+        let mut npc = self
+            .make_swarm_npc(&t, pos, owner, duration.max(0) as u32, true)
+            .await;
         // give the pets somebody to "love"
         if target != 0 && self.entity.npcs.contains_key(&target) {
             let rampage = npc.rampage_ability();

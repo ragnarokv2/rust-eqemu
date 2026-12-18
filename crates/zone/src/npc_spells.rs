@@ -1285,6 +1285,9 @@ impl Server {
                 (n.spell_ai.is_some() || n.ai.bare_autocast.is_some() || n.mob.casting.is_casting())
                     && n.current_hp > 0
                     && !n.p_depop
+                    // `Aura::Process` replaces `NPC::Process` and never reaches `AI_Process` (aura.cpp:738-791): an aura casts only
+                    // through its own timer
+                    && n.aura.is_none()
             })
             .map(|(&id, _)| id)
             .collect();
@@ -1975,6 +1978,56 @@ mod tests {
             (6000..=60000).contains(&wait),
             "waits the idle recast: {wait}"
         );
+    }
+
+    /// `Aura::Process` replaces `NPC::Process` and never reaches `AI_Process` (aura.cpp:738-791): an aura whose type has a spell list
+    /// (`AI_Start` loads it all the same) does not run the NPC AI's casting; the same NPC without the aura does look for a spell.
+    #[tokio::test]
+    async fn an_aura_with_a_spell_list_does_not_run_the_npc_casting_ai() {
+        for as_aura in [false, true] {
+            let (mut s, client, nid) = fixture();
+            give_spell(&mut s, nid, BUFF, 1, -1);
+            crate::timer::set_for_test(crate::timer::current_time().wrapping_add(2000));
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.combat.hate.clear();
+            n.combat.target = None;
+            if as_aura {
+                n.aura = Some(Box::new(crate::aura::AuraState {
+                    owner: client,
+                    aura_id: 1,
+                    spell_id: 900,
+                    distance: 100.0,
+                    remove_timer: Timer::new(60_000),
+                    process_timer: Timer::new(1000),
+                    cast_timer: Timer::new(0),
+                    movement_timer: Timer::new(1000),
+                    kind: 0,
+                    spawn_type: 0,
+                    movement: 0,
+                    trap: false,
+                    icon: -1,
+                    name: b"Test Aura".to_vec(),
+                    seq: crate::aura::next_seq(),
+                    released: false,
+                    casted_on: Default::default(),
+                    spawned_for: Default::default(),
+                }));
+            }
+            let ai = n.spell_ai.as_mut().unwrap();
+            ai.vars.idle_no_sp_recast_min = 6000;
+            ai.vars.idle_no_sp_recast_max = 60000;
+            ai.autocast.start(1);
+            crate::timer::set_for_test(crate::timer::current_time().wrapping_add(50));
+            s.process_npc_spells().await;
+            let wait = s.entity.npcs[&nid]
+                .spell_ai
+                .as_ref()
+                .unwrap()
+                .autocast
+                .remaining();
+            // the NPC AI looked and restarted its timer at the idle recast; an aura's timer was left alone (still due)
+            assert_eq!(wait > 1000, !as_aura, "as_aura {as_aura}: {wait}");
+        }
     }
 
     /// The gate and the lifetap tests read `GetHPRatio()`, a float: 20.5% is not "20% or less" and 95.5% is not "95% or less"

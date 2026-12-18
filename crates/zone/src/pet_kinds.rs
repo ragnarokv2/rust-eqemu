@@ -787,7 +787,7 @@ impl Server {
 
     /// The NPC of one swarm pet of type `t` at `pos`: sent to its place, a swarm link of `secs` seconds and,
     /// for a client's owner, the `SWARM` pet state.
-    pub(crate) fn make_swarm_npc(
+    pub(crate) async fn make_swarm_npc(
         &mut self,
         t: &NpcType,
         pos: [f32; 4],
@@ -796,7 +796,9 @@ impl Server {
         followme: bool,
     ) -> Npc {
         let owner_name = self.entity.clients.get(&owner).map(|c| c.name.clone());
-        let mut npc = Npc::new(Arc::new(t.clone()), 0, pos, None);
+        // NPC::NPC: a swarm pet's type with a max level rolls a level too
+        let (scaled, level_roll) = self.npc_roll_level(Arc::new(t.clone()));
+        let mut npc = Npc::new(scaled, 0, pos, level_roll);
         if let Some(zone) = self.zone.as_ref() {
             let sp = &zone.spawns;
             movement::send_to(
@@ -835,6 +837,8 @@ impl Server {
                 }
             }
         }
+        // NPC::NPC: AI_Start gives the swarm pet the `npc_spells_id` list of its type (mob_ai.cpp:494-497)
+        self.npc_add_spells(&mut npc).await;
         npc
     }
 
@@ -896,7 +900,7 @@ impl Server {
         while summon_count > 0 {
             let [dx, dy] = SWARM_PET_LOCATIONS[(summon_count - 1) as usize];
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
-            let mut npc = self.make_swarm_npc(&t, pos, owner, secs, followme);
+            let mut npc = self.make_swarm_npc(&t, pos, owner, secs, followme).await;
             // give the pets somebody to "love"
             if let Some(t) = targ.filter(|&t| t != owner) {
                 let rampage = npc.rampage_ability();

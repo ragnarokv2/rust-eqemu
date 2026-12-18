@@ -113,6 +113,14 @@ fn normalized(b: &[u8]) -> String {
     out.chars().take(48).collect()
 }
 
+/// Episodes whose rows were left out of the compare because a roll took the stacks different ways (a death, a level-up...).
+pub fn rows_skipped(pairs: &[Pair]) -> usize {
+    pairs
+        .iter()
+        .filter(|p| p.ok() && dice(&p.cpp) != dice(&p.rust))
+        .count()
+}
+
 /// The ids of an opcode's body that say who it is about: (op, byte offsets of a u16 spawn id). Everyone near sees the packets
 /// of the other characters playing at the same time; only the ones about this episode's actors are its window.
 const ACTORS: &[(&str, &[usize])] = &[
@@ -170,15 +178,22 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             "OP_SpecialMesg" => {
                 w.tokens.insert(format!(
                     "smesg:{}",
-                    normalized(e.body.get(8..).unwrap_or(&[]))
+                    normalized(e.body.get(11..).unwrap_or(&[]))
                 ));
             }
-            // CombatDamage_Struct: target u16, source u16, type u8, spell u32 at 5 (0xFFFF: none, a melee swing), damage i32 at 9
+            // CombatDamage_Struct: target u16, source u16, type u8, spell u32 at 5 (0xFFFF: none, a melee swing; 0: a damage shield), damage i32 at 9
             "OP_Damage" if e.body.len() >= 13 => {
                 let (src, spell) = (u16_at(&e.body, 2), u32_at(&e.body, 5));
-                let melee = spell == 0 || spell == 0xFFFF;
+                let (melee, shield) = (spell == 0xFFFF, spell == 0);
                 let dmg = i32::from_le_bytes(e.body[9..13].try_into().unwrap());
-                if src != me {
+                if shield {
+                    // a damage shield (spell id 0, not a swing): its own kind
+                    w.tokens.insert(format!(
+                        "ds:{}:{}",
+                        if src == me { "mine" } else { "theirs" },
+                        outcome(dmg)
+                    ));
+                } else if src != me {
                     // the NPC's swings at us (and everybody else's): only the kinds
                     if melee {
                         w.tokens.insert(format!("theirs:{}", outcome(dmg)));
@@ -471,7 +486,8 @@ fn hex(b: &[u8], from: usize) -> String {
 pub fn fold_numbers(e: &mut Entry) {
     let from = match e.op.as_str() {
         "OP_FormattedMessage" => 12,
-        "OP_SpecialMesg" => 8,
+        // 3 header bytes, msg_type u32, target_spawn_id u32, then the sayer, the unknown bytes and the text (rof2.cpp:3796-3824)
+        "OP_SpecialMesg" => 11,
         _ => return,
     };
     if e.body.len() <= from {
@@ -1037,6 +1053,52 @@ mod tests {
         // another message, or other text, is still one
         assert_eq!(det_diffs(&pair("27", "27", 2), &[], &[]).len(), 1);
         assert_eq!(det_diffs(&pair("27", "x", 1), &[], &[]).len(), 1);
+    }
+
+    #[test]
+    fn damage_shields_are_not_swings_and_special_messages_fold_from_byte_11() {
+        let mut ds = vec![0u8; 13];
+        ds[2..4].copy_from_slice(&5u16.to_le_bytes());
+        ds[9..13].copy_from_slice(&7i32.to_le_bytes());
+        let w = record(&Action::Melee(8), 5, vec![entry("OP_Damage", &ds)]);
+        assert!(
+            w.swings.is_empty() && w.tokens.contains("ds:mine:hit"),
+            "{:?}",
+            w.tokens
+        );
+        let sm = |t: &str| {
+            let mut b = vec![0u8; 11];
+            b.extend(t.bytes());
+            let mut e = entry("OP_SpecialMesg", &b);
+            fold_numbers(&mut e);
+            e.body
+        };
+        assert_eq!(sm("hit for 27 points"), sm("hit for 130 points"));
+        // a number in the header (the message type) is not text
+        let mut e = entry(
+            "OP_SpecialMesg",
+            &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, b'1', b'2'],
+        );
+        fold_numbers(&mut e);
+        assert_eq!(&e.body[..11], &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        let p = |dead: bool| EpRes {
+            died: dead,
+            wins: vec![win(&Action::Sit, &[], &[])],
+            ..EpRes::default()
+        };
+        let pairs = vec![
+            Pair {
+                ep: ep(1, vec![Action::Sit]),
+                cpp: p(true),
+                rust: p(false),
+            },
+            Pair {
+                ep: ep(2, vec![Action::Sit]),
+                cpp: p(false),
+                rust: p(false),
+            },
+        ];
+        assert_eq!(rows_skipped(&pairs), 1);
     }
 
     #[test]

@@ -126,7 +126,8 @@ jobs:
           # numbers only, and a budget that leaves the shrink rounds and the report room inside the job's 240 minutes
           case "$EQBOT_FUZZ_MINUTES" in ''|*[!0-9]*) echo "minutes must be a number"; exit 1;; esac
           case "$EQBOT_FUZZ_SEED_INPUT" in *[!0-9]*) echo "seed must be a number"; exit 1;; esac
-          [ "$EQBOT_FUZZ_MINUTES" -le 180 ] || { echo "minutes is at most 180"; exit 1; }
+          # (a cache miss costs the database load, the C++ build and the Rust build before the first batch: about 2 hours)
+          [ "$EQBOT_FUZZ_MINUTES" -le 100 ] || { echo "minutes is at most 100"; exit 1; }
           # one range of seeds per day unless asked for another
           export EQBOT_FUZZ_SEED="${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))}"
           echo "base seed $EQBOT_FUZZ_SEED"

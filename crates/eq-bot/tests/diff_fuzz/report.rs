@@ -116,9 +116,10 @@ pub fn write(
     );
     let _ = writeln!(
         md,
-        "{} new clusters, {} known differences hit.\n",
+        "{} new clusters, {} known differences hit; {} episodes had their rows left out of the compare because a roll (death, level-up, kill, fizzle, interrupt) took the stacks different ways.\n",
         new.len(),
-        old.len()
+        old.len(),
+        analyze::rows_skipped(pairs)
     );
     let top = |md: &mut String, c: &Cluster| {
         let (e, shrunk) =
@@ -194,7 +195,7 @@ pub fn write(
     };
     let json = serde_json::json!({
         "base_seed": run.base_seed, "batches": run.batches, "harness_errors": run.harness_errors,
-        "episodes": pairs.len(), "compared": ok, "windows": windows,
+        "episodes": pairs.len(), "compared": ok, "windows": windows, "rows_skipped_for_dice": analyze::rows_skipped(pairs),
         "clusters": new.iter().map(cl).collect::<Vec<_>>(),
         "known": old.iter().map(|(c, why)| serde_json::json!({"signature": c.sig, "count": c.count, "reason": why})).collect::<Vec<_>>(),
         "errors": errors,

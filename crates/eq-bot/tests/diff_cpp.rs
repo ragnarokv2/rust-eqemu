@@ -2934,6 +2934,9 @@ async fn run(
         );
     }
     drop(cpp);
+    if diff_fuzz::owns(kind) {
+        diff_fuzz::assert_cpp_map_loaded(&tmp, &short);
+    }
     // EQBOT_RNG_TRACE=<file>: the Rust zone's draws go there; the C++ zone's `RNG` lines follow in <file>.cpp
     if let Ok(t) = std::env::var("EQBOT_RNG_TRACE") {
         let _ = std::fs::copy(tmp.join("zone.log"), format!("{t}.cpp"));

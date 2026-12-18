@@ -46,10 +46,15 @@ a file with one episode>`. The test fails only when no batch could run; differen
 
 - Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
 - The NPC has no spells, does not move and does not aggro (it hits back when hit) unless the run is live: `EQBOT_FUZZ_LIVE=1`
-  with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes aggro (`npc_aggro`, 160 units
-  apart), move and cast with their own spells and abilities, and both zones load the map (the C++ zone dies without one when a
-  NPC flees or is blinded). `fuzz.yml` fetches the map of the zone at a pinned commit of EQEmu/maps; shard 1 stays still, the
-  other shards and the pushed smoke run are live. A character that dies stops there (`died` is a token like any other).
+  with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes move and cast with their own
+  spells, speed and abilities, and aggro: they get faction 265 (Heretics) as primary, which every character is seeded to
+  scowl at (`aggro.cpp:491-527`; faction 0 is indifferent), and an aggro radius of 25 units, so only their own character,
+  which stands 10 units from them, is reached (the NPCs stand 50 apart, the first row 40 from the start point). Both zones
+  load the map (`copy_maps` asserts that the Rust loader takes it, `assert_cpp_map_loaded` that the C++ log says so; the C++
+  zone dies without one when an NPC flees or is blinded). `fuzz.yml` fetches the map of the zone at a pinned commit of
+  EQEmu/maps; shard 1 stays still, the other shards and the pushed smoke run are live; the merge keeps the two apart.
+  What a live NPC does of its own accord is dice: its casts are `npccast:<spell>` tokens, and the episode's rows are not
+  compared when the stacks differ in whether it cast or swung. `episodes.txt` and the report say which mode ran. A character that dies stops there (`died` is a token like any other).
 - Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
   (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.

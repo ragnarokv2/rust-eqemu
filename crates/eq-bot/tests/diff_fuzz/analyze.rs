@@ -121,6 +121,18 @@ pub fn rows_skipped(pairs: &[Pair]) -> usize {
         .count()
 }
 
+/// Casts of the NPC (OP_BeginCast: spell u32, caster u16 at 4): when and what it casts is its AI's timers and rolls, so each is
+/// `npccast:<spell>` and counts as a dice outcome of the episode.
+pub fn add_npc_casts(w: &mut WinRec, npc: u16) {
+    let casts: Vec<String> = w
+        .entries
+        .iter()
+        .filter(|e| e.op == "OP_BeginCast" && u16_at(&e.body, 4) == npc)
+        .map(|e| format!("npccast:{}", u32_at(&e.body, 0)))
+        .collect();
+    w.tokens.extend(casts);
+}
+
 /// The ids of an opcode's body that say who it is about: (op, byte offsets of a u16 spawn id). Everyone near sees the packets
 /// of the other characters playing at the same time; only the ones about this episode's actors are its window.
 const ACTORS: &[(&str, &[usize])] = &[
@@ -260,6 +272,14 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
             if w.tokens.contains(tok) {
                 d.insert(name);
             }
+        }
+        // what the NPC does of its own accord: its casts (an NPC debuff lands in the buffs, even while the character camps) and
+        // its swings, which a live NPC starts when it aggros
+        if w.tokens.iter().any(|t| t.starts_with("npccast:")) {
+            d.insert("the NPC cast");
+        }
+        if w.tokens.iter().any(|t| t.starts_with("theirs:")) {
+            d.insert("the NPC swung");
         }
     }
     d
@@ -1176,6 +1196,36 @@ mod tests {
             "{:?}",
             stats_of(&c, &r)
         );
+    }
+
+    #[test]
+    fn what_the_npc_casts_and_swings_is_dice() {
+        let a = Action::Sit;
+        // OP_BeginCast: spell u32, caster u16 at 4
+        let mut cast = 2160u32.to_le_bytes().to_vec();
+        cast.extend(9u16.to_le_bytes());
+        cast.extend([0u8; 4]);
+        let mut w = win(&a, &["op:OP_BeginCast"], &[]);
+        w.entries = vec![entry("OP_BeginCast", &cast)];
+        add_npc_casts(&mut w, 9);
+        assert!(w.tokens.contains("npccast:2160"));
+        let mut other = win(&a, &[], &[]);
+        other.entries = vec![entry("OP_BeginCast", &cast)];
+        add_npc_casts(&mut other, 10);
+        assert!(
+            other.tokens.is_empty(),
+            "somebody else's cast is not the NPC's"
+        );
+        let r = EpRes {
+            wins: vec![w],
+            ..EpRes::default()
+        };
+        assert!(dice(&r).contains("the NPC cast"));
+        let swing = EpRes {
+            wins: vec![win(&a, &["theirs:hit"], &[])],
+            ..EpRes::default()
+        };
+        assert!(dice(&swing).contains("the NPC swung"));
     }
 
     #[test]

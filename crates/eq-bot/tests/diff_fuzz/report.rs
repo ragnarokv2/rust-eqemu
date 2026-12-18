@@ -12,6 +12,8 @@ use super::episode::{Action, Episode};
 #[derive(Default)]
 pub struct Run {
     pub base_seed: u64,
+    /// the NPCs aggro, move and cast, on the zone's map (`EQBOT_FUZZ_LIVE`)
+    pub live: bool,
     pub batches: usize,
     /// batches that did not run to the end (a stack that would not start)
     pub harness_errors: usize,
@@ -106,8 +108,13 @@ pub fn write(
     let _ = writeln!(md, "# Differential fuzz report\n");
     let _ = writeln!(
         md,
-        "base seed {}, {} batches ({} did not run), {} episodes, {} compared on both stacks, {} windows.\n",
+        "base seed {}{}, {} batches ({} did not run), {} episodes, {} compared on both stacks, {} windows.\n",
         run.base_seed,
+        if run.live {
+            ", live (EQBOT_FUZZ_LIVE=1: the NPCs aggro, move and cast, on the zone's map; a replay needs EQBOT_FUZZ_MAPS too)"
+        } else {
+            ", still NPCs"
+        },
         run.batches,
         run.harness_errors,
         pairs.len(),
@@ -194,7 +201,7 @@ pub fn write(
         })
     };
     let json = serde_json::json!({
-        "base_seed": run.base_seed, "batches": run.batches, "harness_errors": run.harness_errors,
+        "base_seed": run.base_seed, "live": run.live, "batches": run.batches, "harness_errors": run.harness_errors,
         "episodes": pairs.len(), "compared": ok, "windows": windows, "rows_skipped_for_dice": analyze::rows_skipped(pairs),
         "clusters": new.iter().map(cl).collect::<Vec<_>>(),
         "known": old.iter().map(|(c, why)| serde_json::json!({"signature": c.sig, "count": c.count, "reason": why})).collect::<Vec<_>>(),
@@ -202,8 +209,7 @@ pub fn write(
         "cpp_zone_crashes": crashed,
     });
     let (ta, tb) = analyze::tallies(pairs);
-    let tj =
-        serde_json::json!({"cpp": analyze::tallies_json(&ta), "rust": analyze::tallies_json(&tb)});
+    let tj = serde_json::json!({"live": run.live, "cpp": analyze::tallies_json(&ta), "rust": analyze::tallies_json(&tb)});
     std::fs::write(
         dir.join("tallies.json"),
         serde_json::to_string(&tj).unwrap(),
@@ -217,5 +223,7 @@ pub fn write(
         .map(|p| p.ep.to_text())
         .collect::<Vec<_>>()
         .join("\n");
-    std::fs::write(dir.join("episodes.txt"), eps)
+    // (a replay of a live run needs `EQBOT_FUZZ_LIVE=1` and the maps as well: the first line says so)
+    let head = if run.live { "# live\n" } else { "# still\n" };
+    std::fs::write(dir.join("episodes.txt"), format!("{head}{eps}"))
 }

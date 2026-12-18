@@ -163,7 +163,7 @@ fn is_pure_nuke(s: &SpellData) -> bool {
         && s.formula.buff_duration == 0
         && is_damage(s)
 }
-fn target_required(s: &SpellData) -> bool {
+pub(crate) fn target_required(s: &SpellData) -> bool {
     valid(s)
         && !matches!(
             t(s),

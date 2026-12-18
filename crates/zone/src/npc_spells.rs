@@ -1176,14 +1176,13 @@ impl Server {
         // serves the refusals here and an NPC's cast: DetermineSpellTargets changes its own copy. A client's cast takes the id
         // the script gave, as a click does)
         let requested = target;
-        let Some(target) = self.spell_aim(caster, requested, &entry) else {
-            return;
-        };
         let ms = if cast_time < 0 {
             entry.formula.cast_time
         } else {
             cast_time as u32
         };
+        // (a client's cast goes the item click's way before any aim: its implied targeting pass comes first, spells.cpp:173-192,
+        // and its refusals then enable the spell bar)
         if self.entity.clients.contains_key(&caster) {
             // (the fades and the mana tap block are the item path's, after its checks: not twice)
             if !self
@@ -1200,6 +1199,9 @@ impl Server {
                 .await;
             return;
         }
+        let Some(target) = self.spell_aim(caster, requested, &entry) else {
+            return;
+        };
         // `CastSpell` returns first for a caster that is casting (spells.cpp:163-171); then come the checks of
         // DoCastingChecksOnCaster (state, requirement, zone) and on the target (:196-204), then the fades and the mana tap block
         // (:207-228)

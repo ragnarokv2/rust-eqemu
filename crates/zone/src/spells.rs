@@ -416,15 +416,13 @@ impl Server {
     }
 
     /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
-    async fn after_cast_foci(
-        &mut self,
-        id: u16,
-        entry: &SpellData,
-        mob: &Mob,
-        targets: &[u16],
-        target: Option<u16>,
-    ) {
-        if let Some(t) = target {
+    async fn after_cast_foci(&mut self, id: u16, entry: &SpellData, mob: &Mob, targets: &[u16]) {
+        // CastedSpellFinished reads the caster's own target (`Mob::target`, spells.cpp:1753-1757), not the one the cast was aimed
+        // at: a cast that was given none (a script's self cast with 0) still has one when the caster does
+        let aim = self
+            .mob_target(id)
+            .filter(|&t| self.entity.mob_ref(t).is_some());
+        if let Some(t) = aim {
             self.try_sympathetic_proc(id, t, entry).await;
         }
         // Mob::TryTwincast
@@ -440,13 +438,16 @@ impl Server {
         }
         // Mob::TryTriggerOnCastProc: each spell lands on the caster's target
         // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
-        if let Some(t) = target {
-            for proc in self.trigger_on_cast_spells(id, entry) {
-                if let Some(ps) = self.spells.get(proc).cloned()
-                    && let Some(pm) = self.spell_mob_for(id, &ps)
-                {
-                    self.land_spell(id, t, &pm, &ps).await;
-                }
+        // (`TryTriggerOnCastProc`: `SpellFinished` at the caster's target; with none, a spell that needs no target lands on the
+        // caster)
+        for proc in self.trigger_on_cast_spells(id, entry) {
+            let Some(ps) = self.spells.get(proc).cloned() else {
+                continue;
+            };
+            if let Some(t) = aim {
+                self.spell_finished(id, t, &ps).await;
+            } else if !crate::quest_spell_preds::target_required(&ps) {
+                self.spell_finished(id, id, &ps).await;
             }
         }
     }
@@ -939,18 +940,6 @@ impl Server {
             event_target: Some(event_target),
             no_cast_event: bard_path && cast_time == 0,
         };
-        // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
-        if item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
-            let name = self
-                .entity
-                .clients
-                .get(&caster)
-                .and_then(|c| c.items.inv.get(item_slot))
-                .map(|i| crate::item_data::ItemDataExt::name(&*i.item));
-            if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&caster)) {
-                c.message_string_args(333, 422, &[name.as_bytes()]);
-            }
-        }
         if !bard_instant {
             let begin = BeginCast_Struct {
                 caster_id: caster,
@@ -964,6 +953,19 @@ impl Server {
                 OP_BeginCast,
                 pod::bytes(&begin),
             );
+        }
+        // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
+        // only a timed cast says it: an instant one finishes before the message (spells.cpp:452, :473-478)
+        if run_time != 0 && item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
+            let name = self
+                .entity
+                .clients
+                .get(&caster)
+                .and_then(|c| c.items.inv.get(item_slot))
+                .map(|i| crate::item_data::ItemDataExt::name(&*i.item));
+            if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&caster)) {
+                c.message_string_args(333, 422, &[name.as_bytes()]);
+            }
         }
         if run_time == 0 {
             self.finish_client_spell(caster, cast).await;
@@ -2310,8 +2312,7 @@ impl Server {
         }
         // SpellFinished: the caster shows the spell's nimbus unless it already wears it
         self.send_spell_nimbus(id, entry.id);
-        crate::client_packet::heap(|| self.after_cast_foci(id, entry, &mob, &targets, cast.target))
-            .await;
+        crate::client_packet::heap(|| self.after_cast_foci(id, entry, &mob, &targets)).await;
         // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
         // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with

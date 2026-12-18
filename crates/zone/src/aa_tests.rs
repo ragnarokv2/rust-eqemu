@@ -739,6 +739,94 @@ async fn the_cast_event_names_the_id_the_cast_was_given_and_a_bards_instant_clic
     assert_eq!(var(&s), Some(npc.to_string()), "a script's CastSpell");
 }
 
+/// `TryTriggerOnCastProc` and `TrySympatheticProc` go by the caster's own target (`Mob::target`, spells.cpp:1753): a script's self
+/// cast given 0 still fires a trigger-on-cast spell at the caster's target; with none, a spell that needs no target lands on the
+/// caster (spell_effects.cpp:6378-6386) and one that needs a target lands nowhere.
+#[tokio::test]
+async fn a_trigger_on_cast_lands_on_the_casters_target_not_on_the_id_the_cast_was_given() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    for with_target in [false, true] {
+        let (mut s, id, _npc) = instant_aa_run(5, 6, None, false, true).await;
+        let mut focus = crate::spell_effects::tests::spell(600, 339, 100, 10, false);
+        focus.limit_value[0] = 700;
+        focus.formula.classes[7] = 255;
+        s.spells.insert_for_test(focus);
+        // 700 needs no target, 701 does
+        for (sid, target_type) in [(700u16, 6), (701, 5)] {
+            let mut t =
+                crate::spell_effects::tests::spell(sid, i32::from(sid - 699), 10, 15, false);
+            t.formula.target_type = target_type;
+            t.formula.good_effect = 1;
+            t.formula.classes = [1; 16];
+            s.spells.insert_for_test(t);
+        }
+        let b = s.buffs_mut(id).unwrap();
+        b.slots.resize_with(6, || None);
+        b.slots[0] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 600,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        // (two foci: the second fires 701)
+        let mut focus2 = crate::spell_effects::tests::spell(601, 339, 100, 10, false);
+        focus2.limit_value[0] = 701;
+        focus2.formula.classes[7] = 255;
+        s.spells.insert_for_test(focus2);
+        s.buffs_mut(id).unwrap().slots[1] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 601,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        s.entity.clients.get_mut(&id).unwrap().combat.target = with_target.then_some(id);
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        s.quest_cast_spell(id, 0, 4100, 0).await;
+        let has = |s: &mut crate::Server, who: u16, spell: u16| {
+            s.buffs_mut(who)
+                .is_some_and(|b| b.slots.iter().flatten().any(|b| b.row.spell_id == spell))
+        };
+        assert!(
+            has(&mut s, id, 700),
+            "the spell that needs no target lands on the caster, target {with_target}"
+        );
+        assert_eq!(
+            has(&mut s, id, 701),
+            with_target,
+            "the one that needs a target lands on the caster's target only when it has one"
+        );
+    }
+}
+
+/// A client's script cast takes the item click's way before any aim (`CastSpell`: the implied targeting pass, then the checks on the
+/// target, spells.cpp:173-192): the aim of the spell (a pet spell of a caster with no pet) is refused only when the cast finishes
+/// (`DetermineSpellTargets`), after the begin was sent.
+#[tokio::test]
+async fn a_scripts_cast_is_refused_at_its_finish_and_not_before_its_begin() {
+    let (mut s, id, npc) = instant_aa_run(5, 6, None, false, true).await;
+    let mut pet = crate::spell_effects::tests::spell(4200, 1, 10, 15, false);
+    pet.formula.target_type = crate::spell_targets::st::PET;
+    pet.formula.good_effect = 1;
+    s.spells.insert_for_test(pet);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.quest_cast_spell(id, npc, 4200, 0).await;
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == OP_BeginCast),
+        "the cast began"
+    );
+}
+
 /// EVENT_CAST_BEGIN reports the id `CastSpell` was given (spells.cpp:247), and a script's cast of a client passes that id on as a click
 /// does: a self spell given 0 reports 0 there, the caster in EVENT_CAST; with `Spells:UseSpellImpliedTargeting` the pass rewrites the
 /// id both events see (:173-192). A bard's instant click calls `SpellFinished` directly: no EVENT_CAST_BEGIN and no OP_BeginCast (:7305).

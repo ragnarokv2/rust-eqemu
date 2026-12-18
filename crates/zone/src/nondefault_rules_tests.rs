@@ -1270,3 +1270,40 @@ fn the_server_side_attack_line_is_get_atk() {
         .collect();
     assert!(text.contains("Server Side Attack: 100"), "{text}");
 }
+
+// Mob::DoCastSpell (spells.cpp:446-478): an instant cast finishes before the message, a timed one says it after OP_BeginCast.
+#[tokio::test]
+async fn the_item_cast_message_is_for_a_timed_cast_after_its_begin() {
+    for (cast_time, message) in [(0u32, false), (3000, true)] {
+        let (mut s, id) = setup();
+        s.rules.set("Spells:UseItemCastMessage", "true");
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1;
+        for (i, b) in b"Glowstick".iter().enumerate() {
+            d.Name[i] = *b as i8;
+        }
+        let inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(23, inst);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.cast_spell_from_item_slot(id, id, &Arc::new(self_spell(6)), 23, cast_time)
+            .await;
+        let out = &s.entity.clients[&id].outbox;
+        let at = |op| out.iter().position(|(o, _)| *o == op);
+        let msg = out
+            .iter()
+            .position(|(o, b)| *o == OP_FormattedMessage && has(b, b"Glowstick"));
+        assert_eq!(msg.is_some(), message, "cast time {cast_time}");
+        if message {
+            assert!(
+                at(eq_rof2::ops::OP_BeginCast).unwrap() < msg.unwrap(),
+                "after the begin"
+            );
+        }
+    }
+}

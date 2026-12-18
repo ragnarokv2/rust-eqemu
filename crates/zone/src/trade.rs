@@ -1777,15 +1777,21 @@ end"#,
         s.cl(cid).unwrap().class_ = 1;
         let class = 1;
         let max = s.rules.i("Character:MaxLevel").clamp(1, 255) as u8;
-        // skill 0 capped at a lower level (the level is clamped to the last entry), skill 1 not
+        // skill 0 capped at `Character:MaxLevel` (`CanHaveSkill` reads that level), skill 1 not
         std::sync::Arc::make_mut(&mut s.combat_data)
             .caps
-            .insert((class, 1.min(max), 0), 5);
+            .insert((class, max, 0), 5);
         {
             let c = s.cl(cid).unwrap();
             c.pp.skills[0] = 3;
             c.pp.skills[1] = 3;
+            // skill 2 is capped for a rogue only: the character is a warrior and a rogue
+            c.pp.skills[2] = 3;
+            c.class_mask = (1 << 1) | (1 << 9);
         }
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((9, max, 2), 5);
         s.quest_event_npc(
             crate::quest::Event::Say,
             nid,
@@ -1796,7 +1802,7 @@ end"#,
         );
         s.quest_flush().await;
         let t = texts(&mut s, cid);
-        assert!(t.contains("skills truefalsefalse"), "{t}");
+        assert!(t.contains("skills truefalsetrue"), "{t}");
     }
 
     #[tokio::test]

@@ -819,12 +819,13 @@ impl QuestHost for ThreadHost {
         crate::npc::race_gender_default_height(race, gender)
     }
     fn client_can_have_skill(&self, client: u32, skill: u32) -> bool {
-        // SkillCaps::GetSkillCap(class, skill, Character:MaxLevel) > 0 (the berserker piercing
+        // SkillCaps::GetSkillCap(class, skill, Character:MaxLevel) > 0 for any class of the character (the berserker piercing
         // swap is for clients older than RoF2 only)
         self.ask(move |s| {
             s.entity.clients.get(&(client as u16)).is_some_and(|c| {
                 let level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
-                crate::tradeskills::max_skill(&s.combat_data.caps, c.class_, skill as usize, level)
+                s.combat_data
+                    .client_cap(c.class_, c.class_mask, level, skill as usize)
                     > 0
             })
         })

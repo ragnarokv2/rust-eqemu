@@ -147,7 +147,7 @@ impl Server {
     }
 
     /// `Mob::ProjectileAnimation` with its `skillInUse`: a skill (not 0) shows the item type of the skill
-    /// (`GetItemTypeBySkill`) in place of the item's own.
+    /// (`GetItemTypeBySkill`) in place of the arrow's 27 and of the item's own.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn projectile_animation_skill(
         &mut self,
@@ -573,7 +573,8 @@ mod tests {
         s.items.source = Box::new(src);
         s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
         s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
-        for skill in [0usize, 78] {
+        // (an arrow is item type 27; a skill replaces that too)
+        for (skill, item_type) in [(0usize, 27u8), (78, 45)] {
             s.projectile_animation_skill(client, npc, 0, true, 0.0, 0.0, 0.0, 0.0, None, skill)
                 .await;
             let (_, b) = std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
@@ -582,6 +583,7 @@ mod tests {
                 .unwrap();
             let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
             assert_eq!({ p.skill }, 7, "skill {skill}");
+            assert_eq!({ p.item_type }, item_type, "skill {skill}");
         }
     }
 

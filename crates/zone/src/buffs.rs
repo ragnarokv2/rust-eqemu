@@ -1472,11 +1472,36 @@ mod slot_tests {
             b.stats.more.screech = 1;
             s.cl(c).unwrap().outbox.clear();
             assert_eq!(s.add_spell_buff(c, &bad, row(31101, 10)), None);
-            assert_eq!(
-                !s.cl(c).unwrap().outbox.is_empty(),
-                told,
-                "same line first {same_line_first}"
-            );
+            // (string id, colour) of the formatted messages: SCREECH_BUFF_BLOCK (12448) on channel 289
+            let sent: Vec<(u32, u32)> = s
+                .cl(c)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+                .map(|(_, d)| {
+                    (
+                        u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                        u32::from_le_bytes(d[8..12].try_into().unwrap()),
+                    )
+                })
+                .collect();
+            let want: &[(u32, u32)] = if told { &[(12448, 289)] } else { &[] };
+            assert_eq!(sent, want, "same line first {same_line_first}");
+
+            // the buff-stack question of the AI asks CheckStackConflict the same way: the client is told there too
+            if !same_line_first {
+                s.cl(c).unwrap().outbox.clear();
+                assert!(!s.can_buff_stack(c, &bad, 10, true));
+                let n = s
+                    .cl(c)
+                    .unwrap()
+                    .outbox
+                    .iter()
+                    .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+                    .count();
+                assert_eq!(n, 1, "CanBuffStack tells the client too");
+            }
         }
     }
 

@@ -596,28 +596,21 @@ impl Server {
             return false;
         };
         let mut rng = crate::combat::FormulaRandom(random.as_mut());
-        let ok = self.can_buff_stack_with(target, spell, caster_level, fail_if_overwrite, &mut rng);
+        let (slot, screech) =
+            self.can_buff_stack_told(target, spell, caster_level, fail_if_overwrite, &mut rng);
         if let Some(z) = self.zone.as_mut() {
             z.spawns.random = random;
         }
-        ok
-    }
-
-    /// [`Self::can_buff_stack`] with the random source given (a script's read-only question)
-    pub(crate) fn can_buff_stack_with(
-        &self,
-        target: u16,
-        spell: &SpellData,
-        caster_level: u8,
-        fail_if_overwrite: bool,
-        rng: &mut impl eq_formulas::rng::EqRandom,
-    ) -> bool {
-        // callers test CanBuffStack(..) >= 0
-        self.can_buff_stack_slot(target, spell, caster_level, fail_if_overwrite, rng) >= 0
+        // CheckStackConflict tells the client it is the target of (SCREECH_BUFF_BLOCK) when its Screech check refuses
+        if screech && let Some(c) = self.entity.clients.get_mut(&target) {
+            c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+        }
+        slot >= 0
     }
 
     /// `Mob::CanBuffStack`: the slot the buff would take (the first free one, or the first it overwrites),
-    /// -1 when it does not stack (or the mob has it already), -2 when it stacks but there is no room.
+    /// -1 when it does not stack (or the mob has it already), -2 when it stacks but there is no room. Silent: a
+    /// script's read-only question.
     pub(crate) fn can_buff_stack_slot(
         &self,
         target: u16,
@@ -626,8 +619,23 @@ impl Server {
         fail_if_overwrite: bool,
         rng: &mut impl eq_formulas::rng::EqRandom,
     ) -> i32 {
+        // shortcut: a script's Mob::CanBuffStack is silent where C++ tells a client of a Screech refusal; give it the message
+        // when the script question gets a place to send it
+        self.can_buff_stack_told(target, spell, caster_level, fail_if_overwrite, rng)
+            .0
+    }
+
+    /// [`Self::can_buff_stack_slot`] and whether the Screech check refused the buff (a client is then told).
+    fn can_buff_stack_told(
+        &self,
+        target: u16,
+        spell: &SpellData,
+        caster_level: u8,
+        fail_if_overwrite: bool,
+        rng: &mut impl eq_formulas::rng::EqRandom,
+    ) -> (i32, bool) {
         let Some(mob) = self.spell_mob(target) else {
-            return -1;
+            return (-1, false);
         };
         let always_stack = crate::buffs::always_stack_spells(&self.rules);
         let Some(buffs) = self
@@ -637,7 +645,7 @@ impl Server {
             .map(|c| &c.buffs)
             .or_else(|| self.entity.npcs.get(&target).map(|n| &n.buffs))
         else {
-            return -1;
+            return (-1, false);
         };
         // GetMaxTotalSlots (an NPC's slots are made lazily: the ones past the list are free)
         let total = if mob.is_npc {
@@ -674,7 +682,7 @@ impl Server {
             };
             // do not recast a buff the mob has on
             if old.row.spell_id == spell.id {
-                return -1;
+                return (-1, false);
             }
             match crate::buffs::compare_res(
                 self.rules.f(),
@@ -686,13 +694,14 @@ impl Server {
                 self.res_block_rule(old.row.spell_id),
                 rng,
             ) {
-                crate::buffs::Stack::Reject | crate::buffs::Stack::RejectScreech => return -1,
-                crate::buffs::Stack::Replace if fail_if_overwrite => return -1,
+                crate::buffs::Stack::Reject => return (-1, false),
+                crate::buffs::Stack::RejectScreech => return (-1, true),
+                crate::buffs::Stack::Replace if fail_if_overwrite => return (-1, false),
                 crate::buffs::Stack::Replace if first_free == -2 => first_free = i as i32,
                 _ => {}
             }
         }
-        first_free
+        (first_free, false)
     }
 
     /// NPC::AICastSpell: try the NPC's spells of `types` on `tar` (or a hate list pick). True when one was

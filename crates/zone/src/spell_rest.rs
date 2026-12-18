@@ -1550,6 +1550,68 @@ mod tests {
         }
     }
 
+    /// `SpellOnTarget` resists a detrimental spell on its own caster too (spells.cpp:4451 has no gate on the target): a caster with
+    /// a resist-spell bonus of 100 resists its own nuke. Before, a spell on its caster skipped `ResistSpell`.
+    #[tokio::test]
+    async fn a_caster_can_resist_its_own_detrimental_spell() {
+        for (chance, hp) in [(0, 15), (100, 20)] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let mob = s.spell_mob(caster).unwrap();
+            let mut nuke = spell(31201, 0, -5, 0, true);
+            nuke.formula.resist_type = 2;
+            s.spells.insert_for_test(nuke.clone());
+            s.entity
+                .clients
+                .get_mut(&caster)
+                .unwrap()
+                .mob
+                .buffs
+                .stats
+                .resist_spell_chance = chance;
+            s.land_spell(caster, caster, &mob, &nuke).await;
+            assert_eq!(
+                s.entity.clients[&caster].current_hp, hp,
+                "resist chance {chance}"
+            );
+        }
+    }
+
+    /// A Harm Touch of a client under the Unholy Aura discipline resists as disease, but `ResistSpell` makes the switch after
+    /// the rolls that a resist type NONE skips (spells.cpp:5363-5366): a target with a resist-spell bonus does not resist a
+    /// Harm Touch with no resist type. Before, the type was switched first and the bonus roll ran.
+    #[tokio::test]
+    async fn the_unholy_aura_switches_a_harm_touch_to_disease_after_the_gated_rolls() {
+        for aura in [false, true] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mob = s.spell_mob(caster).unwrap();
+            let mut ht = spell(crate::spells::SPELL_HARM_TOUCH, 0, -30, 0, true);
+            ht.formula.resist_type = 0;
+            s.spells.insert_for_test(ht.clone());
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .mob
+                .buffs
+                .stats
+                .resist_spell_chance = 100;
+            if aura {
+                let b = s.buffs_mut(caster).unwrap();
+                b.slots.resize_with(4, || None);
+                b.slots[0] = Some(crate::buffs::Buff {
+                    row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                        spell_id: 4520,
+                        ticsremaining: 50,
+                        ..Default::default()
+                    },
+                    caster,
+                });
+            }
+            s.land_spell(caster, npc, &mob, &ht).await;
+            assert_eq!(s.entity.npcs[&npc].current_hp, 70, "aura {aura}");
+        }
+    }
+
     /// The buff stacking blockers: a buff of a B stacker keeps an A stacker line out until its last tic.
     #[tokio::test]
     async fn stacker_buffs_block_the_line_below() {

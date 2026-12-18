@@ -670,31 +670,32 @@ impl Server {
         let range_immune =
             defender.special_ability(eq_formulas::mob::special::CASTING_FROM_RANGE_IMMUNITY) != 0;
         let in_combat_range = range_immune && self.in_combat_range_of(caster, target);
-        let ranged_caster;
-        let caster_mob = if range_immune {
-            let mut x = m.clone();
-            x.in_combat_range = in_combat_range;
-            ranged_caster = x;
-            &ranged_caster
-        } else {
-            m
-        };
-        let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
-        // a Harm Touch under the Unholy Aura discipline resists as disease
-        let resist_type = if crate::spell_crit::is_harm_touch(entry.id)
+        // ResistSpell switches a Harm Touch of a caster under the Unholy Aura discipline to disease after its first rolls
+        // (spells.cpp:5363-5366): the caster mob says it has the aura, the formula makes the switch
+        let unholy_aura = crate::spell_crit::is_harm_touch(entry.id)
             && self.entity.mob_ref(caster).is_some_and(|m| {
                 m.buffs
                     .slots
                     .iter()
                     .flatten()
                     .any(|b| b.row.spell_id == DISC_UNHOLY_AURA)
-            }) {
-            5
+            });
+        let ranged_caster;
+        let caster_mob = if range_immune || unholy_aura {
+            let mut x = m.clone();
+            if range_immune {
+                x.in_combat_range = in_combat_range;
+            }
+            x.unholy_aura = unholy_aura;
+            ranged_caster = x;
+            &ranged_caster
         } else {
-            s.resist_type
+            m
         };
-        // (ResistSpell runs for a resist type NONE too: a fear spell is resisted by the target's fear resistance first)
-        let resist = if s.detrimental && caster != target {
+        let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+        let resist_type = s.resist_type;
+        // (ResistSpell runs for a resist type NONE too, and for a spell on its own caster: SpellOnTarget has no gate on either)
+        let resist = if s.detrimental {
             self.rules.f().resist_spell(
                 &defender,
                 r,

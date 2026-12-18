@@ -217,6 +217,12 @@ impl Client {
         self.check_mana_end_update();
     }
 
+    /// What `Mob::SpellFinished` takes for a spell's endurance cost (spells.cpp:2772-2776): never more than there is, and a
+    /// negative cost gives endurance back, up to the maximum.
+    pub fn pay_spell_endurance(&mut self, cost: i64) {
+        self.set_endurance(self.endurance - cost.min(self.endurance));
+    }
+
     /// Client::CheckManaEndUpdate: OP_ManaUpdate, OP_EnduranceUpdate (SoD and later) and OP_ManaChange
     /// when the mana or endurance changed since the last report.
     pub fn check_mana_end_update(&mut self) {

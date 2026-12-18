@@ -591,7 +591,7 @@ impl Server {
         let end_cost = if is_proc {
             0
         } else {
-            i64::from(entry.formula.endurance_cost.max(0)) * if mgb { 2 } else { 1 }
+            i64::from(entry.formula.endurance_cost) * if mgb { 2 } else { 1 }
         };
         if mgb {
             self.entity.clients.get_mut(&caster).unwrap().combat.mgb = false;
@@ -600,11 +600,10 @@ impl Server {
         if cost > 0 && !paid_in_hp {
             c.mana -= cost;
         }
-        if end_cost > 0 {
-            let end = c.endurance;
-            c.set_endurance(end - end_cost.min(end));
+        if end_cost != 0 {
+            c.pay_spell_endurance(end_cost);
         }
-        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
+        if (cost > 0 && !paid_in_hp) || end_cost != 0 {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(caster)).await;
         }
     }
@@ -2319,12 +2318,10 @@ impl Server {
             c.set_mana_raw(c.mana - i64::from(cost));
         }
         // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
-        // than there is
-        let end_cost =
-            i64::from(entry.formula.endurance_cost.max(0)) * if mgb_cost { 2 } else { 1 };
-        if end_cost > 0 {
-            let end = c.endurance;
-            c.set_endurance(end - end_cost.min(end));
+        // than there is; a negative cost gives endurance back
+        let end_cost = i64::from(entry.formula.endurance_cost) * if mgb_cost { 2 } else { 1 };
+        if end_cost != 0 {
+            c.pay_spell_endurance(end_cost);
         }
         // CastedSpellFinished: the rapid recast timer, `delaytimer` with a 10 ms `spellend_timer` (spells.cpp:1847).
         // The spell's own recovery_time is not read here: upstream never enforces it as a lockout.
@@ -2343,7 +2340,7 @@ impl Server {
             let secs = (entry.formula.recast_time / 1000).wrapping_sub(adjust / 1000);
             self.set_linked_spell_reuse_timer(id, linked, secs);
         }
-        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
+        if (cost > 0 && !paid_in_hp) || end_cost != 0 {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
         }
         if ae_duration {
@@ -4282,6 +4279,41 @@ mod knight_tests {
             );
             assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100, "it landed");
             assert_eq!(c.endurance, left, "endurance {have}");
+        }
+    }
+
+    /// `Mob::SpellFinished` takes `endurance_cost` as it is (spells.cpp:2772-2776): a negative one gives endurance back, up to
+    /// the maximum, in a gem cast and in a scripted one (`CastSpell` from a quest). Before, it was taken as 0.
+    #[tokio::test]
+    async fn a_negative_endurance_cost_gives_endurance_back() {
+        for (have, left) in [(100, 130), (190, 200)] {
+            let (mut s, client, npc) = world(1);
+            let mut d = spell(5226, -100, 5, true);
+            d.formula.endurance_cost = -30;
+            s.spells.insert_for_test(d.clone());
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.position = [1.0, 6.0, 0.0, 0.0];
+                c.pp.mem_spells[0] = 5226;
+                c.max_end = 200;
+                c.endurance = have;
+            }
+            let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+            p.slot = 0;
+            p.spell_id = 5226;
+            p.target_id = u32::from(npc);
+            p.inventoryslot = 0xFFFF;
+            s.handle_cast_spell(client, &eq_rof2::pod::to_vec(&p)).await;
+            crate::timer::set_for_test(crate::timer::current_time() + 10_000);
+            s.process_client_spells().await;
+            assert_eq!(s.entity.clients[&client].endurance, left, "a gem, {have}");
+            s.entity.clients.get_mut(&client).unwrap().endurance = have;
+            s.script_spell_costs(client, &Arc::new(d), 0, 0, false)
+                .await;
+            assert_eq!(
+                s.entity.clients[&client].endurance, left,
+                "a scripted cast, {have}"
+            );
         }
     }
 

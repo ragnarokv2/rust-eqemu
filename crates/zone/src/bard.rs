@@ -12,8 +12,6 @@
 
 use std::sync::Arc;
 
-use eq_formulas::{Formulas, Vanilla};
-
 use crate::Server;
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
@@ -60,9 +58,10 @@ pub struct Song {
     pub timer: Timer,
 }
 
-/// IsBardSong: a spell a bard has (class 8 level below 255) that is not a discipline
+/// IsBardSong: a spell a bard has (class 8 level below 255) whose own `is_discipline` column is 0 (not `IsDiscipline`,
+/// which is any mana-free spell with an endurance cost, common/spdat.cpp:862)
 pub fn is_bard_song(s: &SpellData) -> bool {
-    s.formula.classes[usize::from(BARD) - 1] < 255 && !Vanilla.is_discipline(s.id, &s.formula)
+    s.formula.classes[usize::from(BARD) - 1] < 255 && s.extra.ints.is_discipline == 0
 }
 
 /// IsPulsingBardSong
@@ -287,6 +286,14 @@ impl Server {
                 for t in targets {
                     Box::pin(self.land_spell(id, t, &mob, &spell)).await;
                 }
+                // SpellFinished's endurance cost, paid at every pulse
+                let cost = i64::from(spell.formula.endurance_cost);
+                if cost != 0
+                    && let Some(c) = self.entity.clients.get_mut(&id)
+                {
+                    c.pay_spell_endurance(cost);
+                    crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
+                }
             }
             self.song_skill_increase(id, &spell);
         }
@@ -446,6 +453,44 @@ mod tests {
         s.end_song(id, false);
         s.start_song(id, &Arc::new(plain), 2, id);
         assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    /// `IsBardSong` reads the spell's own `is_discipline` column, not `IsDiscipline` (a spell with no mana and an endurance
+    /// cost): a bard song that costs endurance still pulses, and pays the cost at every pulse (`ApplyBardPulse` calls
+    /// `SpellFinished`, spells.cpp:2923). A negative cost gives endurance back.
+    #[tokio::test]
+    async fn a_song_with_an_endurance_cost_pulses_and_pays_it_each_time() {
+        let (mut s, id) = bard_fixture();
+        let mut sp = heal_song(804, 10);
+        sp.formula.endurance_cost = 7;
+        assert!(is_bard_song(&sp) && is_pulsing_song(&sp));
+        sp.extra.ints.is_discipline = 1;
+        assert!(!is_bard_song(&sp), "a discipline column of 1 is no song");
+        sp.extra.ints.is_discipline = 0;
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.max_end = 100;
+            c.endurance = 50;
+        }
+        s.start_song(id, &Arc::new(sp.clone()), 0, id);
+        assert!(s.entity.clients[&id].casting.song.is_some(), "it pulses");
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].endurance, 43);
+        assert_eq!(s.entity.clients[&id].combat_hp(), 60);
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].endurance, 36);
+        // a negative cost gives it back, up to the maximum
+        sp.id = 805;
+        sp.formula.endurance_cost = -40;
+        s.start_song(id, &Arc::new(sp), 1, id);
+        crate::timer::set_for_test(28_003);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].endurance, 76);
+        crate::timer::set_for_test(34_004);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].endurance, 100);
     }
 
     /// Mob::ApplyBardPulse: under divine aura the song keeps pulsing but does not land; feared, the song

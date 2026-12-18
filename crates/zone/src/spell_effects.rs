@@ -445,8 +445,12 @@ impl Server {
         entry: &SpellData,
         resist_adjust: Option<i32>,
     ) {
-        self.land_spell_full(caster, target, m, entry, resist_adjust, 0)
-            .await;
+        // (the future of `land_spell_full` is some 140 KiB: built in `heap`'s frame, not in this poll frame, which is on the stack
+        // of every spell)
+        crate::client_packet::heap(|| {
+            self.land_spell_full(caster, target, m, entry, resist_adjust, 0)
+        })
+        .await;
     }
 
     /// `SpellOnTarget` with its `reflect_effectiveness`: not 0 for a spell the target of a first landing

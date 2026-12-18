@@ -22,6 +22,15 @@ const LAST_TINTABLE_TEXTURE: usize = 6;
 impl Server {
     fn target_look(&self, caster: u16) -> Option<(u16, u8, u8, u16, u8)> {
         let t = self.target_of(caster)?;
+        // shortcut: the corpse's race is its spawn's, not `use_model` of an NPC's type; the texture is `mount_color`, which is 0xFF
+        // for a player corpse and a multitexture or Hero's Forge NPC, and `apply_illusion_to_corpse` does not write it back.
+        // a corpse is a mob too (`GetTarget()` of a caster that targets one): its spawn has the race, gender and texture
+        // (equip_chest2, the union with mount_color) it was made with
+        if let Some(c) = self.entity.corpses.get(&t) {
+            let sp = &c.spawn.spawn;
+            let race = sp.race as u16;
+            return Some((race, sp.gender, sp.mount_color, race, 0));
+        }
         let (race, gender, texture) = if let Some(n) = self.entity.npcs.get(&t) {
             (n.race, n.gender, n.texture)
         } else {
@@ -267,6 +276,8 @@ impl Server {
                     .get(&t)
                     .map(|n| n.size)
                     .or_else(|| self.entity.clients.get(&t).map(|c| c.size))
+                    // a corpse has the size it was made with (`GetSize()` of the targeted mob)
+                    .or_else(|| self.entity.corpses.get(&t).map(|c| c.spawn.spawn.size))
             })
             .unwrap_or(0.0);
         self.send_appearance(caster, AT_SIZE, size as u32, true);
@@ -436,6 +447,78 @@ mod tests {
         assert_eq!(n.race, 12, "the type's race");
         assert_eq!(n.texture, 0);
         assert_eq!(n.size, crate::npc::race_gender_default_height(12, 0));
+    }
+
+    /// A gender illusion copies the look of the caster's target, whichever mob that is: a corpse too (`GetTarget()` is any
+    /// mob). Before, a corpse target counted as none.
+    #[test]
+    fn a_gender_illusion_copies_a_targeted_corpse() {
+        let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        spawn.spawn.race = 130;
+        spawn.spawn.gender = 1;
+        s.entity.corpses.insert(
+            4000,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn,
+                decay: crate::timer::Timer::new(60_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: None,
+            },
+        );
+        s.entity.clients.get_mut(&c).unwrap().combat.target = Some(4000);
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        // Illusion: Male (1732) takes the corpse's race with the male gender
+        s.apply_spell_effect_illusion(super::SPELL_ILLUSION_MALE, c, c, -1, (-1, 0, 0));
+        let (_, b) = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Illusion)
+            .expect("an illusion packet")
+            .clone();
+        let p: eq_rof2::structs::emu::Illusion_Struct = eq_rof2::pod::read(&b).unwrap();
+        assert_eq!(({ p.race }, p.gender), (130, 0));
+    }
+
+    /// SE_IllusionCopy takes the look and the size of the caster's target, a corpse too (spell_effects.cpp:1510-1519). Before,
+    /// a corpse sent the size 0.
+    #[test]
+    fn an_illusion_copy_of_a_targeted_corpse_takes_its_look_and_size() {
+        let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        spawn.spawn.race = 130;
+        spawn.spawn.gender = 1;
+        spawn.spawn.size = 7.0;
+        s.entity.corpses.insert(
+            4000,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn,
+                decay: crate::timer::Timer::new(60_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: None,
+            },
+        );
+        s.entity.clients.get_mut(&c).unwrap().combat.target = Some(4000);
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.illusion_copy(c, c);
+        let out = &s.entity.clients[&c].outbox;
+        let (_, b) = out
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Illusion)
+            .expect("an illusion packet");
+        let p: eq_rof2::structs::emu::Illusion_Struct = eq_rof2::pod::read(b).unwrap();
+        assert_eq!(({ p.race }, p.gender), (130, 1));
+        // the size: OP_SpawnAppearance of the size type with 7
+        let sized = out
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpawnAppearance)
+            .any(|(_, b)| {
+                u16::from_le_bytes([b[2], b[3]]) == super::AT_SIZE
+                    && u32::from_le_bytes([b[4], b[5], b[6], b[7]]) == 7
+            });
+        assert!(sized, "the corpse's size is sent");
     }
 
     /// A gender illusion with no target to copy sends no illusion packet, but `ApplySpellEffectIllusion` goes on to send every

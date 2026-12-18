@@ -17,6 +17,7 @@ use crate::chat::CHAN_GROUP;
 /// `FilterGroupChat` (eq_constants.h): the client's filter of group chat, 0 hides it
 pub(crate) const FILTER_GROUP_CHAT: usize = 3;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::raids::RAID_GROUPLESS;
 use crate::servertalk::*;
 use crate::worldserver::chat;
 use crate::{Server, log};
@@ -869,6 +870,11 @@ impl Server {
             return;
         }
         let client_name = self.name_of(id);
+        // client_packet.cpp:7207: a raid-grouped client's Disband is the raid's, whatever its group
+        if let Some(rid) = self.raid_id_of(&client_name) {
+            self.raid_group_disband(id, rid, &client_name, d).await;
+            return;
+        }
         let Some(mut gid) = self
             .groups
             .get_group_by_client_name(&client_name)
@@ -958,6 +964,67 @@ impl Server {
         }
         // a player that looks for players is listed alone from here
         self.update_lfp(id).await;
+    }
+
+    /// `Handle_OP_GroupDisband`'s raid branch (client_packet.cpp:7207-7253): the member to disband is the player, or, for a raid
+    /// group leader, its target (else the mob `name2` names, else the player); only a client or a bot can be disbanded; it
+    /// leaves its raid group for none (`raid_disband_member`: a group leader hands the group over to the first
+    /// other member, the raid is told, the group's members get their group update, the player its group disband), the raid
+    /// itself stays whole. Nothing else happens, in or out of the raid.
+    async fn raid_group_disband(&mut self, id: u16, rid: u32, client_name: &str, d: &[u8]) {
+        let is_group_leader = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(client_name))
+            .is_some_and(|m| m.is_group_leader);
+        let target = self
+            .cl(id)
+            .and_then(|c| c.combat.target)
+            .filter(|t| self.group_mob_name(*t).is_some());
+        let name2 = pod::read::<GroupGeneric_Struct>(d)
+            .map(|g| String::from_utf8_lossy(&cstr(&g.name2)).to_string())
+            .unwrap_or_default();
+        let named = |s: &Self| {
+            // `entity_list.GetMob(gd->name2)`: a client, an NPC, else a corpse (none of the three is no mob)
+            let raw = name2.as_bytes();
+            s.entity.by_name(raw).or_else(|| {
+                s.entity
+                    .npcs
+                    .values()
+                    .find(|n| !raw.is_empty() && n.name.eq_ignore_ascii_case(raw))
+                    .map(|n| n.id)
+            })
+        };
+        let member = if !is_group_leader { Some(id) } else { target }.or_else(|| named(self));
+        let member = match member {
+            Some(m) => m,
+            // only a corpse of that name is left: not a client or a bot
+            None if self.group_mob_by_name(&name2).is_some() => return,
+            None => id,
+        };
+        // `IsOfClientBot()`
+        if !self.entity.clients.contains_key(&member)
+            && !self
+                .entity
+                .npcs
+                .get(&member)
+                .is_some_and(|n| n.bot.is_some())
+        {
+            return;
+        }
+        let Some(member_name) = self.group_mob_name(member) else {
+            return;
+        };
+        let in_group = self
+            .raids
+            .raids
+            .get(&rid)
+            .map_or(RAID_GROUPLESS, |r| r.group_of(&member_name))
+            < crate::raids::MAX_RAID_GROUPS;
+        if in_group {
+            self.raid_disband_member(rid, &member_name).await;
+        }
     }
 
     /// The name a group knows the mob `id` by (a client's name, an NPC's clean name: a bot or a merc), when it exists.
@@ -2132,6 +2199,185 @@ mod invite_tests {
             let want = left.map(|l| l.iter().map(|x| x.to_string()).collect::<Vec<_>>());
             assert_eq!(now, want, "case {n}");
         }
+    }
+
+    /// Handle_OP_GroupDisband in a raid (client_packet.cpp:7207-7253): the player leaves its raid group for none, the raid stays
+    /// whole; a raid group leader hands the group over and disbands its target (a client or a bot, else nobody) or, with no
+    /// target, the mob `name2` names (itself, as the client sends it).
+    #[tokio::test]
+    async fn a_raid_members_disband_moves_it_out_of_its_raid_group() {
+        use crate::raids::{MAX_RAID_GROUPS, Raid, RaidMember};
+        enum T {
+            None,
+            Own,
+            Other(&'static str),
+            Name(&'static str),
+            Npc,
+        }
+        // (who presses it, its target, group of each of Aaa Bbb Ccc Ddd Eee after, the group leaders after)
+        let g = RAID_GROUPLESS;
+        #[allow(clippy::type_complexity)]
+        let cases: [(&[u8], T, [u32; 5], [&str; 2]); 8] = [
+            // a member: it alone leaves; a group leader's group keeps its leader
+            (b"Bbb", T::None, [0, g, 0, 1, 1], ["Aaa", "Ddd"]),
+            (b"Bbb", T::Other("Ccc"), [0, g, 0, 1, 1], ["Aaa", "Ddd"]),
+            // the raid leader who leads no group is a member as any other
+            (b"Eee", T::None, [0, 0, 0, 1, g], ["Aaa", "Ddd"]),
+            // a raid group leader (and the raid's): with no target or itself it is the one that leaves, the first other member
+            // of its group takes the group over
+            (b"Aaa", T::None, [g, 0, 0, 1, 1], ["Bbb", "Ddd"]),
+            (b"Aaa", T::Own, [g, 0, 0, 1, 1], ["Bbb", "Ddd"]),
+            // a group leader disbands the member it targets, and no NPC
+            (b"Ddd", T::Other("Eee"), [0, 0, 0, 1, g], ["Aaa", "Ddd"]),
+            (b"Aaa", T::Npc, [0, 0, 0, 1, 1], ["Aaa", "Ddd"]),
+            // no target: the mob the packet's name2 names
+            (b"Ddd", T::Name("Eee"), [0, 0, 0, 1, g], ["Aaa", "Ddd"]),
+        ];
+        for (n, (who, target, groups, leaders)) in cases.into_iter().enumerate() {
+            let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+            let names = ["Aaa", "Bbb", "Ccc", "Ddd", "Eee"];
+            let ids: Vec<u16> = names.iter().map(|n| add(&mut s, n.as_bytes())).collect();
+            let mut r = Raid::new(3, "Aaa");
+            for (i, name) in names.iter().enumerate() {
+                r.members.push(RaidMember {
+                    name: (*name).into(),
+                    group: u32::from(i >= 3),
+                    is_group_leader: matches!(*name, "Aaa" | "Ddd"),
+                    is_raid_leader: *name == "Aaa",
+                    ..Default::default()
+                });
+            }
+            s.raids.raids.insert(3, r);
+            let npc = s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(crate::npc_types::NpcType::default()),
+                0,
+                [0.0; 4],
+                None,
+            ));
+            let pos = |name: &[u8]| names.iter().position(|x| x.as_bytes() == name).unwrap();
+            let me = ids[pos(who)];
+            let name2: &[u8] = match &target {
+                T::Name(m) => m.as_bytes(),
+                _ => who,
+            };
+            let target = match target {
+                T::None => None,
+                T::Own => Some(me),
+                T::Other(m) => Some(ids[pos(m.as_bytes())]),
+                T::Name(_) => None,
+                T::Npc => Some(npc),
+            };
+            s.entity.clients.get_mut(&me).unwrap().combat.target = target;
+            s.handle_group_disband(me, &packet(b"", name2)).await;
+            let r = &s.raids.raids[&3];
+            let got: Vec<u32> = names.iter().map(|n| r.member(n).unwrap().group).collect();
+            assert_eq!(got, groups, "case {n}: the raid groups");
+            let leading: Vec<&str> = r
+                .members
+                .iter()
+                .filter(|m| m.is_group_leader && m.group < MAX_RAID_GROUPS)
+                .map(|m| m.name.as_str())
+                .collect();
+            assert_eq!(leading, leaders, "case {n}: the group leaders");
+            assert_eq!(r.members.len(), 5, "case {n}: the raid stays whole");
+            assert!(s.raids.raids[&3].member("Aaa").unwrap().is_raid_leader);
+        }
+    }
+
+    /// `Handle_OP_GroupDisband` in a raid (client_packet.cpp:7230-7249) sends, in order: `SetGroupLeader(name, false)`,
+    /// `SetGroupLeader(new)` (a world `RaidGroupLeader` each), `MoveMember` (`SendRaidMoveAll`, a world `RaidChangeGroup` for
+    /// the moved name only), `GroupUpdate(group)` (a world `UpdateGroup`) and last the member's own group disband. The
+    /// new leader gets its group update and no rebuild of its raid window; nobody gets the HP of `RaidCommandMoveGroup`.
+    #[tokio::test]
+    async fn a_raid_disband_sends_the_packets_of_the_disband_and_no_move_group_extras() {
+        use crate::raids::{
+            OP_RAID_CHANGE_GROUP, OP_RAID_GROUP_LEADER, OP_UPDATE_GROUP, Raid, RaidMember,
+        };
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let names = ["Aaa", "Bbb", "Ccc"];
+        let ids: Vec<u16> = names.iter().map(|n| add(&mut s, n.as_bytes())).collect();
+        let mut r = Raid::new(3, "Aaa");
+        for name in names {
+            r.members.push(RaidMember {
+                name: name.into(),
+                group: 2,
+                is_group_leader: name == "Aaa",
+                is_raid_leader: name == "Aaa",
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(3, r);
+        for id in &ids {
+            s.entity.clients.get_mut(id).unwrap().outbox.clear();
+        }
+        while rx.try_recv().is_ok() {}
+        s.handle_group_disband(ids[0], &packet(b"", b"Aaa")).await;
+        let ops = |id: u16| -> Vec<EmuOp> {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .map(|(o, _)| *o)
+                .collect()
+        };
+        // the new leader: the raid-wide remove, add and make-leader of `SendRaidMoveAll`, then its group update and its
+        // leadership abilities (raids.cpp:1449-1453); no rebuild of its raid window
+        let bbb = ops(ids[1]);
+        assert_eq!(
+            bbb,
+            [
+                OP_RaidUpdate,
+                OP_RaidUpdate,
+                OP_RaidUpdate,
+                OP_GroupUpdate,
+                OP_RaidUpdate
+            ],
+            "{bbb:?}"
+        );
+        let abilities = &s.entity.clients[&ids[1]].outbox[4].1;
+        assert_eq!(
+            u32::from_le_bytes(abilities[..4].try_into().unwrap()),
+            crate::raids::RAID_SET_LEADER_ABILITIES
+        );
+        // the moved client: its group disband is the last of its packets, after the raid's
+        let aaa = ops(ids[0]);
+        assert_eq!(aaa.last(), Some(&OP_GroupUpdate), "{aaa:?}");
+        assert_eq!(aaa.iter().filter(|o| **o == OP_GroupUpdate).count(), 1);
+        assert!(aaa.contains(&OP_RaidUpdate));
+        assert!(!aaa.contains(&OP_MobHealth), "no HP packets: {aaa:?}");
+        // the world: two group leader changes, the move of the one name, the group update
+        let world: Vec<(u16, String, u32)> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| (u16::from_le_bytes([f[9], f[10]]), f[11..].to_vec()))
+            .filter(|(op, _)| {
+                [OP_RAID_GROUP_LEADER, OP_RAID_CHANGE_GROUP, OP_UPDATE_GROUP].contains(op)
+            })
+            .map(|(op, d)| {
+                let r = pod::read::<crate::raids::ServerRaidGeneralAction_Struct>(&d).unwrap();
+                (
+                    op,
+                    String::from_utf8_lossy(&cstr(&r.playername)).to_string(),
+                    r.gid,
+                )
+            })
+            .collect();
+        let ops: Vec<u16> = world.iter().map(|(o, ..)| *o).collect();
+        assert_eq!(
+            ops,
+            [
+                OP_RAID_GROUP_LEADER,
+                OP_RAID_GROUP_LEADER,
+                OP_RAID_CHANGE_GROUP,
+                OP_UPDATE_GROUP
+            ],
+            "{world:?}"
+        );
+        // the group is told as it is (2); the leader and move packets leave their group id 0 (raids.cpp:331-338, 353-360)
+        let gids: Vec<u32> = world.iter().map(|w| w.2).collect();
+        assert_eq!(gids, [0, 0, 0, 2], "{world:?}");
+        assert_eq!(world[0].1, "Aaa");
+        assert_eq!(world[1].1, "Bbb");
+        assert_eq!(world[2].1, "Aaa");
     }
 
     /// Group::DelMember / DisbandGroup -> Client::LeaveGroupXTargets -> RemoveAutoXTargets (client.cpp:7725): the

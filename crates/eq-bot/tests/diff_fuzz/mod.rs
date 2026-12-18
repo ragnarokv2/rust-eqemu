@@ -91,6 +91,8 @@ static START: Mutex<Option<(u32, f32, f32, f32)>> = Mutex::new(None);
 static RESULTS: Mutex<[Vec<EpRes>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 /// what the catalog knows of a spell: (target type, cast ms, recovery ms)
 static SPELLS: Mutex<BTreeMap<u32, (u32, u32, u32)>> = Mutex::new(BTreeMap::new());
+/// the spell an item's click effect casts (items.clickeffect), for the items of the catalog that have one
+static CLICKS: Mutex<BTreeMap<u32, u32>> = Mutex::new(BTreeMap::new());
 /// every pair of the run
 static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
 
@@ -192,11 +194,66 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
                 let n = per.entry(s).or_default();
                 if *n < 40 {
                     *n += 1;
-                    cc.gear.push(ItemRow { slot: s, id, req });
+                    cc.gear.push(ItemRow {
+                        slot: s,
+                        id,
+                        req,
+                        fx: 0,
+                    });
+                }
+            }
+        }
+        // the items that do something: a proc, a click, a focus, a worn effect (20 more a slot)
+        let q = format!(
+            "SELECT id, reqlevel, slots, (proceffect > 0) + 2 * (clickeffect > 0) + 4 * (focuseffect > 0) + 8 * (worneffect > 0), \
+             IF(clickeffect > 0, clickeffect, 0) FROM items WHERE itemclass = 0 AND (classes & {m}) = {m} AND (slots & {mask}) <> 0 \
+             AND races = 65535 AND reqlevel <= 60 AND bagslots = 0 AND ((slots & 8192) = 0 OR (damage > 0 AND delay > 0)) \
+             AND (proceffect > 0 OR clickeffect > 0 OR focuseffect > 0 OR worneffect > 0) \
+             AND (clickeffect <= 0 OR clicklevel2 <= reqlevel) ORDER BY MOD(id, 29), id LIMIT 3000"
+        );
+        let rows: Vec<(u32, u32, u32, u8, u32)> =
+            c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        let mut per: BTreeMap<u8, usize> = BTreeMap::new();
+        for (id, req, slots, fx, click) in rows {
+            if click > 0 {
+                lock(&CLICKS).insert(id, click);
+            }
+            for &s in GEAR_SLOTS.iter().filter(|s| slots & (1 << **s) != 0) {
+                let n = per.entry(s).or_default();
+                if *n < 20 && !cc.gear.iter().any(|g| g.id == id && g.slot == s) {
+                    *n += 1;
+                    cc.gear.push(ItemRow {
+                        slot: s,
+                        id,
+                        req,
+                        fx,
+                    });
                 }
             }
         }
         cat.classes.push(cc);
+    }
+    // the click spells: their timing for the wait, and none that takes the character out of the zone (or needs a map)
+    let spells: Vec<u32> = lock(&CLICKS).values().copied().collect();
+    if !spells.is_empty() {
+        let q = format!(
+            "SELECT id, targettype, cast_time, recovery_time, NOT ({}) FROM spells_new WHERE id IN ({})",
+            any(if live() { STILL_EXCLUDED } else { MOVERS }),
+            join(&spells)
+        );
+        let rows: Vec<(u32, u32, u32, u32, i64)> =
+            c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        let safe: Vec<u32> = rows.iter().filter(|r| r.4 != 0).map(|r| r.0).collect();
+        for r in &rows {
+            lock(&SPELLS).entry(r.0).or_insert((r.1, r.2, r.3));
+        }
+        lock(&CLICKS).retain(|_, s| safe.contains(s));
+        let kept: Vec<u32> = lock(&CLICKS).keys().copied().collect();
+        for g in cat.classes.iter_mut().flat_map(|c| c.gear.iter_mut()) {
+            if !kept.contains(&g.id) {
+                g.fx &= !episode::FX_CLICK;
+            }
+        }
     }
     let q = "SELECT id, level FROM npc_types WHERE level BETWEEN 1 AND 65 AND bodytype NOT IN (11, 24, 60, 63, 66, 67) \
              AND hp BETWEEN 10 AND 5000000 AND raid_target = 0 AND untargetable = 0 AND isbot = 0 AND name NOT LIKE '#%' \
@@ -680,6 +737,7 @@ async fn episode(
             &spec.name,
             &acct,
             &mates,
+            &ep.gear,
         )
         .await;
         // (a zone-in gives the character another id)
@@ -759,6 +817,7 @@ async fn do_action(
     name: &str,
     acct: &str,
     mates: &[Mate],
+    gear: &[(u8, u32)],
 ) -> Result<(), String> {
     let alive = |b: &Bot| b.with_model(|m| m.spawns.contains_key(&(npc as u16)));
     let spell_wait = |s: u32| {
@@ -836,6 +895,20 @@ async fn do_action(
         Action::Med(secs) => {
             act(bot, Act::Sit(true)).await;
             tokio::time::sleep(Duration::from_secs(u64::from(*secs))).await;
+        }
+        Action::Click(slot) => {
+            // the worn item's click effect: at the NPC, or at itself when the spell can only target the caster
+            let item = gear.iter().find(|g| g.0 == *slot).map_or(0, |g| g.1);
+            let spell = lock(&CLICKS).get(&item).copied().unwrap_or(0);
+            let (target_type, cast, rec) = lock(&SPELLS)
+                .get(&spell)
+                .copied()
+                .unwrap_or((5, 3000, 1000));
+            let on = if target_type == 6 { me } else { npc };
+            act(bot, Act::Target(on as u16)).await;
+            act(bot, Act::Wait(300)).await;
+            act(bot, Act::Click(on, i16::from(*slot))).await;
+            act(bot, Act::Wait(u64::from(cast + rec + 1500))).await;
         }
         Action::Group => {
             for mt in mates {

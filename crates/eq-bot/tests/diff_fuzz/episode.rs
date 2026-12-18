@@ -48,7 +48,13 @@ pub struct ItemRow {
     pub slot: u8,
     pub id: u32,
     pub req: u32,
+    /// what it does besides being worn, as bits: 1 a proc, 2 a click (`FX_CLICK`), 4 a focus, 8 a worn effect (items.proceffect,
+    /// clickeffect, focuseffect, worneffect above 0)
+    pub fx: u8,
 }
+
+/// bit 2 of `ItemRow::fx` (the others: 1 a proc, 4 a focus, 8 a worn effect, which need no action: wearing the item is enough)
+pub const FX_CLICK: u8 = 2;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClassCat {
@@ -84,6 +90,8 @@ pub enum Action {
     Stand,
     /// sit and wait this many seconds
     Med(u32),
+    /// click the item worn in this slot (OP_ItemVerifyRequest): its click effect is cast
+    Click(u8),
     /// camp and enter the world again (the zone-in)
     Zone,
     /// invite every mate; each accepts
@@ -106,6 +114,7 @@ impl Action {
             Action::Stand => "stand",
             Action::Med(_) => "med",
             Action::Zone => "zone",
+            Action::Click(_) => "click",
             Action::Group => "group",
             Action::Disband => "disband",
         }
@@ -114,6 +123,7 @@ impl Action {
     pub fn arg(&self) -> Option<u32> {
         match self {
             Action::Melee(n) | Action::Med(n) => Some(*n),
+            Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
             | Action::Buff(n)
             | Action::Skill(n)
@@ -138,6 +148,7 @@ impl Action {
             | Action::PetCmd(a) => {
                 format!("{}:{a}", self.kind())
             }
+            Action::Click(s) => format!("click:{s}"),
             _ => self.kind().to_string(),
         }
     }
@@ -253,6 +264,9 @@ impl Episode {
                         "skill" => Action::Skill(n()?),
                         "pet" => Action::Pet(n()?),
                         "petcmd" => Action::PetCmd(n()?),
+                        "click" => {
+                            Action::Click(n()?.try_into().map_err(|_| "a slot".to_string())?)
+                        }
                         "sit" => Action::Sit,
                         "stand" => Action::Stand,
                         "med" => Action::Med(n()?),
@@ -452,6 +466,20 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             actions.insert(at + r.below(actions.len() - at + 1), Action::Disband);
         }
     }
+    // a click of a worn item that has a click effect (drawn last, like the group: the draws before it do not move)
+    let clickable: Vec<u8> = gear
+        .iter()
+        .filter(|(s, id)| {
+            cc.gear
+                .iter()
+                .any(|g| g.id == *id && g.slot == *s && g.fx & FX_CLICK != 0)
+        })
+        .map(|g| g.0)
+        .collect();
+    if !clickable.is_empty() && r.chance(50) {
+        let s = clickable[r.below(clickable.len())];
+        actions.insert(r.below(actions.len() + 1), Action::Click(s));
+    }
     Some(Episode {
         seed,
         class: cc.class,
@@ -485,6 +513,7 @@ pub fn test_catalog() -> Catalog {
         skills: vec![(10, 1), (30, 5)],
         gear: (0..20)
             .map(|i| ItemRow {
+                fx: if i % 4 == 0 { FX_CLICK } else { 0 },
                 slot: [2, 13, 14, 17][i % 4],
                 id: 1000 + i as u32,
                 req: i as u32,
@@ -522,11 +551,19 @@ mod tests {
                 assert!(cc.gear.iter().any(|g| g.id == *id && g.req <= a.level));
             }
             kinds.extend(a.actions.iter().map(Action::kind));
+            // a click names a worn item that has a click effect
+            for act in &a.actions {
+                if let Action::Click(slot) = act {
+                    let id = a.gear.iter().find(|g| g.0 == *slot).unwrap().1;
+                    assert!(cc.gear.iter().any(|g| g.id == id && g.fx & FX_CLICK != 0));
+                }
+            }
             // a group has someone to invite, and only a group has a Group action
             assert_eq!(!a.mates.is_empty(), a.actions.contains(&Action::Group));
             grouped += usize::from(!a.mates.is_empty());
         }
         assert!(kinds.len() >= 8, "{kinds:?}");
+        assert!(kinds.contains("click"), "{kinds:?}");
         assert!(
             (30..=120).contains(&grouped),
             "{grouped} of 300 have a group"

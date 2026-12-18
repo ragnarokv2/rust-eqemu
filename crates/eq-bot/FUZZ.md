@@ -51,6 +51,11 @@ a file with one episode>`. The test fails only when no batch could run; differen
   member (`Handle_OP_GroupDisband`). What a mate sees in a window (a group buff or heal reaching it, its share of the
   experience, the group packets) is kept as `mate_tokens` of the window and judged as rates (`window has mate:<token>`), never
   by bytes and never part of what decides whether the leader's window is compared by bytes. The mates do nothing else.
+- Gear with effects: the catalog adds, up to 20 a slot, worn items with a proc, a click, a focus or a worn effect to the
+  plain ones (a third of the candidates), so those effects are in play whenever the episode wears them. `act click <slot>`
+  clicks a worn item that has a click effect (OP_ItemVerifyRequest at the NPC, or at the character when the spell can only
+  target the caster); the catalog keeps only click effects the character can use (`clicklevel2 <= reqlevel`) and none that
+  moves it. Augments are not done yet.
 - Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
 - The NPC has no spells, does not move and does not aggro (it hits back when hit) unless the run is live: `EQBOT_FUZZ_LIVE=1`
   with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes move and cast with their own

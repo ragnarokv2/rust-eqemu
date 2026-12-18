@@ -1187,6 +1187,7 @@ impl Server {
             if ids.is_empty() {
                 return;
             }
+            let item = self.items.source.get_item(data_id);
             while left > 0 {
                 let mut pool = ids.clone();
                 while !pool.is_empty() && left > 0 {
@@ -1194,8 +1195,9 @@ impl Server {
                         .roll_int(0, pool.len() as i32 - 1)
                         .clamp(0, pool.len() as i32 - 1) as usize;
                     let npc = pool.remove(k);
-                    if let Some(n) = self.entity.npcs.get_mut(&npc) {
-                        n.loot_items.push(crate::loot::LootItem::new(data_id));
+                    // the NPC adds the item (entity.cpp:5454), which looks it up: an unknown item adds nothing
+                    if let (Some(n), Some(item)) = (self.entity.npcs.get_mut(&npc), &item) {
+                        crate::loot::npc_add_item(n, item, 1, true, [0; 6]);
                     }
                     left -= 1;
                 }
@@ -1668,6 +1670,10 @@ mod tests {
     async fn collect_scatters_the_item_over_the_npcs() {
         let (mut s, _rx, _, _) = world();
         let n = giver(&mut s, 1, 0, 0);
+        // the add looks the item up
+        let mut src = DbItems::default();
+        src.insert(item(321, 0, 0));
+        s.items.source = Box::new(src);
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 4, 321))
             .await;
         let loot = s.entity.npcs[&n]

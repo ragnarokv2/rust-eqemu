@@ -509,6 +509,8 @@ impl Server {
                     || n.pet.is_some()
                     || n.aura.is_some()
                     || !n.combat.hate.is_empty()
+                    // `if (IsCasting()) return;` comes first (mob_ai.cpp:973): the scan timer is not asked
+                    || n.mob.casting.is_casting()
                 {
                     return None;
                 }
@@ -680,7 +682,12 @@ impl Server {
                 continue;
             }
             if excluded {
-                if n.npc_type.race != me.npc_type.race || n.pet.is_some() {
+                // `n->GetBaseRace() != skipped->GetBaseRace() || n->IsCharmedPet()`: only a charmed pet is left out
+                let charmed = n
+                    .pet
+                    .as_ref()
+                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED);
+                if n.npc_type.race != me.npc_type.race || charmed {
                     continue;
                 }
             } else if self.primary_faction_of(id) != my_faction {

@@ -396,7 +396,7 @@ impl Server {
                 damage_done: 32000,
                 ..Default::default()
             };
-            self.client_melee_death(trigger, 0, &hit, None).await;
+            self.client_melee_death(trigger, 0, &hit, None, None).await;
         }
     }
 
@@ -429,7 +429,8 @@ impl Server {
         let mut npc = Npc::new(t, 0, at, None);
         self.npc_add_loot_table(&mut npc).await;
         let id = self.add_npc(npc);
-        self.npc_add_to_hate_list(id, trigger, 1, false);
+        // AddToHateList(trigger, 1): iYellForHelp defaults to true (trap.cpp:177, 202)
+        self.npc_add_to_hate_list(id, trigger, 1, true);
     }
 
     /// `EntityList::SendAlarm`: every NPC in reach that is not a pet and not fighting joins the fight, or, for a
@@ -470,7 +471,8 @@ impl Server {
             hit.push(*id);
         }
         for id in hit {
-            self.npc_add_to_hate_list(id, trigger, 1, false);
+            // AddToHateList(currenttarget, 1): iYellForHelp defaults to true (entity.cpp:3846, 3850)
+            self.npc_add_to_hate_list(id, trigger, 1, true);
         }
     }
 
@@ -817,6 +819,37 @@ mod tests {
         s.trap_process().await;
         assert!(s.entity.npcs[&near].combat.hate.contains(a));
         assert!(!s.entity.npcs[&far].combat.hate.contains(a));
+        // AddToHateList's iYellForHelp defaults to true: primary aggro, not assist aggro (entity.cpp:3846-3850)
+        assert!(s.entity.npcs[&near].ai.primary_aggro);
+        assert!(!s.entity.npcs[&near].ai.assist_aggro);
+    }
+
+    /// A spawn trap's NPC joins the fight with `AddToHateList(trigger, 1)` and its default iYellForHelp (trap.cpp:177, :202).
+    #[tokio::test]
+    async fn a_spawn_trap_npc_hates_whoever_tripped_it_and_yells_for_help() {
+        let (mut s, a) = fixture();
+        s.zone.as_mut().unwrap().spawns.npctable.insert(
+            700,
+            Arc::new(crate::npc_types::NpcType {
+                npc_id: 700,
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+        );
+        s.traps.traps.push(trap(TRAP_TYPE_BANDIT_SPAWN, 700, 1));
+        crate::timer::set_for_test(1100);
+        s.trap_process().await;
+        let spawned: Vec<_> = s
+            .entity
+            .npcs
+            .values()
+            .filter(|n| n.npc_type.npc_id == 700)
+            .collect();
+        assert_eq!(spawned.len(), 1);
+        assert!(spawned[0].combat.hate.contains(a));
+        assert!(spawned[0].ai.primary_aggro, "it yelled for help");
     }
 
     /// Sense Traps finds a trap in reach and turns the player toward it; Disarm Traps needs it detected, then

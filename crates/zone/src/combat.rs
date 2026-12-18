@@ -1039,6 +1039,7 @@ pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
         .max(1) as u32
 }
 
+#[cfg(test)]
 pub(crate) fn resolve(
     f: &eq_formulas::DynFormulas,
     a: &mut Mob,
@@ -1787,6 +1788,15 @@ impl Server {
     }
 
     pub(crate) async fn npc_melee_tick(&mut self, id: u16) {
+        // Mob::AI_Process: `if (IsCasting()) return;` (mob_ai.cpp:973): no swing, class attack or shot in the middle of a cast
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.bot.is_none() && n.mob.casting.is_casting())
+        {
+            return;
+        }
         // AI_Process: a pet whose target is mezzed lets it be (CANNOT_WAKE to a player owner) and drops its hate
         if let Some((owner, target)) = self
             .entity
@@ -1876,19 +1886,24 @@ impl Server {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
+        let bow_and_arrow = n.has_bow && n.has_arrow;
         if !reach {
             // out of melee reach: a summoner pulls its target in (DisableMelee or not), else a ranged attacker
             // shoots
             if self.hate_summon(id) {
                 return;
             }
-            if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 {
+            if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 || bow_and_arrow {
                 Box::pin(self.npc_ranged_attack(id, target)).await;
             }
             return;
         }
-        // Mob::IsMeleeDisabled: the special ability or Lua SetDisableMelee (AI_Process)
-        if m.special[DISABLE_MELEE] != 0 || n.combat.melee_disabled {
+        // `GetAppearance() != eaDead && !IsMeleeDisabled()`: the special ability or Lua SetDisableMelee, and an NPC a script lay
+        // down (AI_Process, mob_ai.cpp:1158)
+        if m.special[DISABLE_MELEE] != 0
+            || n.combat.melee_disabled
+            || n.appearance == crate::npc::EA_DEAD
+        {
             return;
         }
         // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
@@ -2072,6 +2087,11 @@ impl Server {
             std::mem::swap(&mut source, &mut target);
             hand = SLOT_PRIMARY;
         }
+        // NPC::Attack: a player's pet does half to a client, after DoAttack and the hate (attack.cpp:2383-2389), and the hit that
+        // tries the procs is the halved one (:2413), so a pet's miss at a client counts
+        for (source, target, swing) in pending.iter_mut() {
+            swing.0.damage_done = self.pet_swing_pvp_damage(*source, *target, swing.0.damage_done);
+        }
         let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
         for (i, (source, target, (hit, hate))) in pending.into_iter().enumerate().rev() {
             let damage = hit.damage_done;
@@ -2189,11 +2209,18 @@ impl Server {
                 self.merc_owner_joins_hate(source, target);
             }
             if first_hate {
-                // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat
-                let other = Some(crate::quest::EntRef::client(u32::from(source)));
-                for ev in [crate::quest::Event::Aggro, crate::quest::Event::Combat] {
-                    self.quest_event_npc(ev, target, other, "1", 0, &[]);
+                // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat; only a client draws
+                // EVENT_AGGRO (`IsNPC() && other->IsClient()`, attack.cpp:3294-3300)
+                let by_client = self.entity.clients.contains_key(&source);
+                let other = Some(if by_client {
+                    crate::quest::EntRef::client(u32::from(source))
+                } else {
+                    crate::quest::EntRef::npc(u32::from(source))
+                });
+                if by_client {
+                    self.quest_event_npc(crate::quest::Event::Aggro, target, other, "1", 0, &[]);
                 }
+                self.quest_event_npc(crate::quest::Event::Combat, target, other, "1", 0, &[]);
             }
             self.pvp_guard_assist(source, target);
             if self.combat_body(target).is_some()
@@ -2608,6 +2635,29 @@ impl Server {
                     Some(None) => return None,
                     None => s,
                 };
+                // `GetWeaponDamage(Mob*, const ItemData*)` against a mob that is immune except to magic (attack.cpp:1126-1160): an
+                // NPC with the MagicalAttack ability, an NPC from Combat:NPCAttackMagicLevel up, a magic weapon, and a monk or
+                // beastlord of 30 and up with its fists hurt it; the rest of them do nothing
+                let held = |h: i32| {
+                    usize::try_from(h)
+                        .ok()
+                        .and_then(|h| n.equipment.get(h))
+                        .and_then(|w| w.as_ref())
+                };
+                let weapon = if hand == SLOT_PRIMARY {
+                    held(SLOT_PRIMARY).or_else(|| held(SLOT_SECONDARY))
+                } else {
+                    held(SLOT_SECONDARY)
+                };
+                let magical = n.ai.special[crate::special_attacks::spec::MAGICAL_ATTACK] != 0
+                    || i32::from(n.level) >= self.rules.i("Combat:NPCAttackMagicLevel")
+                    // a magic item counts when it is a weapon with damage (1H or 2H) or a piece of armor (attack.cpp:1136-1146)
+                    || weapon.is_some_and(|w| {
+                        w.Magic != 0
+                            && ((w.Damage != 0 && matches!(w.ItemType, 0 | 1 | 2 | 3 | 4 | 35 | 45))
+                                || w.ItemType == 10)
+                    })
+                    || (weapon.is_none() && matches!(n.class_, 7 | 15) && n.level >= 30);
                 (
                     npc_mob(n, &self.combat_data, &self.rules),
                     d,
@@ -2617,7 +2667,7 @@ impl Server {
                     min,
                     base + min,
                     s,
-                    true,
+                    magical,
                 )
             } else {
                 return None;
@@ -4210,6 +4260,11 @@ mod tests {
         s.npc_melee_tick(npc).await;
         assert!(!s.entity.npcs[&npc].combat.timers.primary.enabled());
         s.entity.npcs.get_mut(&npc).unwrap().combat.melee_disabled = false;
+        // an NPC a script laid down does not swing either
+        s.entity.npcs.get_mut(&npc).unwrap().appearance = crate::npc::EA_DEAD;
+        s.npc_melee_tick(npc).await;
+        assert!(!s.entity.npcs[&npc].combat.timers.primary.enabled());
+        s.entity.npcs.get_mut(&npc).unwrap().appearance = crate::npc::EA_STANDING;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
     }
@@ -4790,6 +4845,130 @@ mod tests {
         // facing: it counters and hears nothing; in front but not facing: no counter and the message
         assert!(outcomes.contains(&(true, false)), "{outcomes:?}");
         assert!(outcomes.contains(&(false, true)), "{outcomes:?}");
+    }
+
+    /// `Mob::AI_Process` ends at `if (IsCasting()) return;` (mob_ai.cpp:973): an NPC in the middle of a cast does not swing and does
+    /// not walk after its target; the same NPC with no cast does both.
+    #[tokio::test]
+    async fn an_npc_in_the_middle_of_a_cast_neither_swings_nor_pursues() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        for casting in [false, true] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            s.zone = Some(z);
+            crate::timer::set_for_test(1000);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.class_ = 1;
+            c.level = 1;
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.0, 60.0, 3.0, 0.0];
+            c.current_hp = 50;
+            let id = s.entity.add_client(c);
+            let t = NpcType {
+                class_: 1,
+                level: 1,
+                max_hp: 1000,
+                current_hp: 1000,
+                runspeed: 1.25,
+                ..Default::default()
+            };
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 6.0, 3.0, 0.0], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(id, 10, 0);
+            n.combat.target = Some(id);
+            if casting {
+                n.mob.casting.active = Some(crate::spells::Cast::npc(
+                    Arc::new(crate::spell_effects::tests::spell(5303, 193, 1, 0, true)),
+                    id,
+                    30_000,
+                    0,
+                    0,
+                ));
+            }
+            for step in 0..4u32 {
+                crate::timer::set_for_test(1000 + step * 1500);
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                n.ai_think_timer.trigger();
+                n.ai_movement_timer.trigger();
+                s.npc_process_all().await;
+            }
+            // (a walk toward the target is queued as movement commands)
+            let pursued = !s.entity.npcs[&npc].mv.commands.is_empty();
+            assert_eq!(pursued, !casting, "pursuit, casting {casting}");
+            // next to the target: the swings
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.position = [1.0, 59.0, 3.0, 0.0];
+            n.combat.timers.primary.disable();
+            s.npc_melee_tick(npc).await;
+            assert_eq!(
+                s.entity.npcs[&npc].combat.timers.primary.enabled(),
+                !casting,
+                "the swings, casting {casting}"
+            );
+        }
+    }
+
+    /// `GetWeaponDamage(Mob*, const ItemData*)` against a mob that is melee immune except to magic (attack.cpp:1126-1160): an NPC
+    /// below `Combat:NPCAttackMagicLevel` does nothing to it, unless it has MagicalAttack or wields a magic weapon.
+    #[tokio::test]
+    async fn a_low_level_npc_does_nothing_to_a_mob_that_is_immune_except_to_magic() {
+        // (level, MagicalAttack, a magic item as (slot, item type, damage), hurts): a magic weapon with damage, or a piece of armor,
+        // counts; a magic item with no damage, or a magic shield in the off hand, does not (attack.cpp:1136-1146)
+        for (level, ability, weapon, hurts) in [
+            (5, false, None, false),
+            (5, true, None, true),
+            (5, false, Some((SLOT_PRIMARY, 0, 5)), true),
+            (5, false, Some((SLOT_PRIMARY, 0, 0)), false),
+            (5, false, Some((SLOT_SECONDARY, 8, 0)), false),
+            (5, false, Some((SLOT_PRIMARY, 10, 0)), true),
+            (10, false, None, true),
+        ] {
+            let (mut s, _client, victim) = crate::spell_effects::tests::zone_fixture();
+            s.zone.as_mut().unwrap().can_combat = true;
+            let v = s.entity.npcs.get_mut(&victim).unwrap();
+            v.ai.special[23] = 1;
+            let mut vt = (*v.npc_type).clone();
+            vt.special_abilities = "23,1".into();
+            v.npc_type = std::sync::Arc::new(vt);
+            let mut t = crate::npc_types::NpcType {
+                level,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            };
+            t.combat.min_damage = 5;
+            t.combat.max_damage = 10;
+            let mut n = Npc::new(std::sync::Arc::new(t), 0, [1.0, 0.0, 0.0, 0.0], None);
+            n.ai.special[crate::special_attacks::spec::MAGICAL_ATTACK] = i32::from(ability);
+            if let Some((slot, item_type, damage)) = weapon {
+                let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                item.ItemType = item_type;
+                item.Magic = 1;
+                item.Damage = damage;
+                item.Delay = 30;
+                n.equipment[slot as usize] = Some(std::sync::Arc::new(item));
+            }
+            let attacker = s.add_npc(n);
+            // (a swing can miss: the best of many)
+            let damage = (0..60)
+                .filter_map(|_| s.single_swing(attacker, victim, SLOT_PRIMARY, false))
+                .map(|(h, _)| h.damage_done)
+                .max()
+                .unwrap_or(0);
+            assert_eq!(
+                damage > 0,
+                hurts,
+                "level {level} MagicalAttack {ability} magic item {weapon:?}: {damage}"
+            );
+        }
     }
 
     /// `Mob::Attack` for a bot (attack.cpp:1564-1700, bot.cpp:5800 `Bot::SetAttackTimer`): a bot swings with the

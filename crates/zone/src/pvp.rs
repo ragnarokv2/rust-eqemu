@@ -177,14 +177,8 @@ impl Server {
         }
     }
 
-    /// `Client::Damage` PvP cut and `NPC::Attack` pet cut: the damage to use, None = unchanged.
-    pub(crate) fn pvp_damage(
-        &self,
-        source: u16,
-        target: u16,
-        hit: &DamageHitInfo,
-        is_spell: bool,
-    ) -> Option<i64> {
+    /// `Client::Damage`'s PvP cut of a player's hit on a player: the damage to use, None = unchanged.
+    pub(crate) fn pvp_damage(&self, source: u16, target: u16, hit: &DamageHitInfo) -> Option<i64> {
         let d = hit.damage_done;
         if d <= 0 || source == target || !self.entity.clients.contains_key(&target) {
             return None;
@@ -198,13 +192,36 @@ impl Server {
             // d * pct / 100 without the product, which a huge hit overflows
             return Some((d / 100 * pct + d % 100 * pct / 100).max(1));
         }
-        let pet_of_player = self
+        // (a pet's halving is `NPC::Attack`'s alone: `pet_swing_pvp_damage`)
+        None
+    }
+
+    /// `NPC::Attack` (attack.cpp:2383-2389): "pets do half damage to clients in pvp". The swing of a pet of a client or a bot at a
+    /// client has `damage_done /= 2`, at least 1, whatever it is once `DoAttack` is done: a miss, a block, a parry or a riposte
+    /// (0 to -4) become 1 damage too (an upstream quirk, kept), only the invulnerable hit stays. The pet's special attacks do
+    /// not go through `NPC::Attack`.
+    pub(crate) fn pet_swing_pvp_damage(&self, source: u16, target: u16, damage: i64) -> i64 {
+        if damage == eq_formulas::combat::DMG_INVULNERABLE
+            || !self.entity.clients.contains_key(&target)
+        {
+            return damage;
+        }
+        let owner = self
             .entity
             .npcs
             .get(&source)
             .and_then(|n| n.pet.as_ref())
-            .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
-        (pet_of_player && !is_spell).then(|| (d / 2).max(1))
+            .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
+            .map(|p| p.owner);
+        let owner_is_client_or_bot = owner.is_some_and(|o| {
+            self.entity.clients.contains_key(&o)
+                || self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some())
+        });
+        if owner_is_client_or_bot {
+            (damage / 2).max(1)
+        } else {
+            damage
+        }
     }
 
     /// The player-vs-player part of a spell's reach: both ends belong to different players (a pet
@@ -582,6 +599,132 @@ mod tests {
                 .as_ref()
                 .is_some_and(|p| p.killed_by == crate::player_corpse::killed_by::DUEL)
         }));
+    }
+
+    fn pet_of(s: &mut Server, owner: u16) -> u16 {
+        let mut n = crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        n.current_hp = 100;
+        n.max_hp = 100;
+        n.pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        s.add_npc(n)
+    }
+
+    /// `NPC::Attack`: the swing of a player's pet at a client is halved once `DoAttack` is done, at least 1: a miss, a block, a parry
+    /// or a riposte (0 to -4) become 1 damage too, an upstream quirk (attack.cpp:2383-2389); the invulnerable hit, a target that is no
+    /// client and a pet of an NPC are left alone. A pet's other damage (`pvp_damage`) is not touched.
+    #[test]
+    fn a_pets_swing_at_a_client_is_halved_whatever_it_was() {
+        use eq_formulas::combat::DMG_INVULNERABLE;
+        let (mut s, [a, b, _]) = world();
+        let pet = pet_of(&mut s, a);
+        for (before, after) in [
+            (9, 4),
+            (1, 1),
+            (0, 1),
+            (-1, 1),
+            (-3, 1),
+            (-4, 1),
+            (DMG_INVULNERABLE, DMG_INVULNERABLE),
+        ] {
+            assert_eq!(s.pet_swing_pvp_damage(pet, b, before), after, "{before}");
+        }
+        assert_eq!(
+            s.pvp_damage(pet, b, &hit(30, 0)),
+            None,
+            "a pet's kick is not halved"
+        );
+        // an NPC target, a plain NPC and the pet of an NPC
+        let npc_target = pet_of(&mut s, b);
+        assert_eq!(s.pet_swing_pvp_damage(pet, npc_target, 9), 9);
+        let npc_pet = pet_of(&mut s, npc_target);
+        assert_eq!(s.pet_swing_pvp_damage(npc_pet, b, 9), 9);
+    }
+
+    /// A client killed by a player's pet leaves a corpse that an NPC killed (`killed_by` = Killed_NPC, attack.cpp:1927-1957); one
+    /// killed by the player itself leaves a PVP corpse.
+    #[tokio::test]
+    async fn a_client_killed_by_a_players_pet_is_an_npc_kill() {
+        for (by_pet, want) in [
+            (true, crate::player_corpse::killed_by::NPC),
+            (false, crate::player_corpse::killed_by::PVP),
+        ] {
+            let (mut s, [a, b, _]) = world();
+            let pet = pet_of(&mut s, a);
+            let killer = if by_pet { pet } else { a };
+            s.apply_melee_damage(killer, b, &hit(500, 0)).await;
+            assert!(
+                s.entity
+                    .corpses
+                    .values()
+                    .any(|c| c.player.as_ref().is_some_and(|p| p.killed_by == want)),
+                "by pet {by_pet}"
+            );
+        }
+    }
+
+    /// A client killed by a bot, or by a bot's pet, loses no experience, as one killed by a client or a player's pet
+    /// (attack.cpp:2008-2013); one killed by any other NPC does.
+    #[tokio::test]
+    async fn a_client_killed_by_a_bot_or_its_pet_loses_no_experience() {
+        use crate::bot::spawn::bot_from_data;
+        for (killer, loses) in ["npc", "bot", "bot_pet", "client_pet"]
+            .into_iter()
+            .zip([true, false, false, false])
+        {
+            let (mut s, [a, b, _]) = world();
+            s.cl(b).unwrap().level = 20;
+            s.cl(b).unwrap().pp.exp = 5_000_000;
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 7,
+                owner_id: 42,
+                name: "Botty".into(),
+                race: 1,
+                class_: 1,
+                level: 20,
+                hp: 500,
+                ..Default::default()
+            };
+            let bot = s.add_bot(bot_from_data(&row, None));
+            let id = match killer {
+                "npc" => pet_of(&mut s, 0),
+                "bot" => bot,
+                "bot_pet" => {
+                    let p = pet_of(&mut s, bot);
+                    let st = s.entity.npcs.get_mut(&p).unwrap().pet.as_mut().unwrap();
+                    (st.owner_npc, st.owner_bot) = (true, true);
+                    p
+                }
+                _ => pet_of(&mut s, a),
+            };
+            if killer == "npc" {
+                s.entity.npcs.get_mut(&id).unwrap().pet = None;
+            }
+            s.apply_melee_damage(id, b, &hit(500, 0)).await;
+            // the experience lost is what a resurrection gives back
+            let rez = s
+                .entity
+                .corpses
+                .values()
+                .find_map(|c| c.player.as_ref().map(|p| p.rezzed_exp))
+                .expect("a corpse");
+            assert_eq!(rez > 0, loses, "{killer}: {rez}");
+        }
     }
 
     /// Leaving the zone in the middle of a duel hands the win to the opponent.

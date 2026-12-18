@@ -777,37 +777,45 @@ impl Server {
             return;
         }
         let p = n.position;
-        let names: std::collections::HashMap<u8, String> = self
+        // the doors that open: the trigger door is looked up only for a door that has one (`GetDoorsByDoorID`)
+        let opens: Vec<_> = self
             .entity
             .doors
-            .values()
-            .map(|d| (d.door_id, strip_numbers(&d.row.name)))
+            .iter()
+            .filter(|(_, d)| {
+                let r = &d.row;
+                if r.keyitem != 0 || r.lockpick != 0 || d.open {
+                    return false;
+                }
+                if r.name == "TOGGLE" || r.name == "PNDRESSER101" {
+                    return false;
+                }
+                if r.triggerdoor > 0
+                    && let Some(t) = self
+                        .entity
+                        .doors
+                        .values()
+                        .find(|x| x.door_id == r.triggerdoor as u8)
+                    && strip_numbers(&t.row.name) != strip_numbers(&r.name)
+                {
+                    return false;
+                }
+                if r.door_param > 0 {
+                    return false;
+                }
+                let (dx, dy, dz) = (p[0] - r.pos_x, p[1] - r.pos_y, p[2] - r.pos_z);
+                dx * dx + dy * dy + dz * dz <= 400.0 && dz.abs() <= 10.0
+            })
+            .map(|(k, _)| *k)
             .collect();
         let mut moves = vec![];
-        for d in self.entity.doors.values_mut() {
-            let r = &d.row;
-            if r.keyitem != 0 || r.lockpick != 0 || d.open {
+        for k in opens {
+            let Some(d) = self.entity.doors.get_mut(&k) else {
                 continue;
-            }
-            if r.name == "TOGGLE" || r.name == "PNDRESSER101" {
-                continue;
-            }
-            if r.triggerdoor > 0
-                && let Some(t) = names.get(&(r.triggerdoor as u8))
-                && *t != strip_numbers(&r.name)
-            {
-                continue;
-            }
-            if r.door_param > 0 {
-                continue;
-            }
-            let (dx, dy, dz) = (p[0] - r.pos_x, p[1] - r.pos_y, p[2] - r.pos_z);
-            if dx * dx + dy * dy + dz * dz > 400.0 || dz.abs() > 10.0 {
-                continue;
-            }
+            };
             // Doors::ForceOpen
             moves.push(d.move_packet(d.open_action()));
-            if r.disable_timer != 1 {
+            if d.row.disable_timer != 1 {
                 d.close_timer.start(0);
             }
             d.open = true;
@@ -2315,6 +2323,58 @@ mod tests {
             .block_on(s.handle_click_object_action(id, &[]));
         assert_eq!(s.entity.objects[&oid].user, None);
         assert_eq!(sent(&mut s, id, OP_ClearObject).len(), 1);
+    }
+
+    /// `Mob::AI_Process` scans for doors whenever the mob is moving (mob_ai.cpp:983-987), not only on its waypoint path: an NPC in
+    /// pursuit of a client and a pet at its owner's heel open the doors they come to.
+    #[tokio::test]
+    async fn an_npc_in_pursuit_opens_the_door_it_comes_to() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        for (pet, follow) in [(false, false), (true, false), (false, true)] {
+            let (mut s, id) = zone_server();
+            s.add_door(Door::new(row(|r| {
+                r.pos_x = 5.0;
+                r.pos_y = 5.0;
+            })));
+            let mut n = Npc::new(
+                std::sync::Arc::new(NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    level: 10,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            );
+            n.moving = true;
+            if follow {
+                // `eq.follow`: it walks after a mob
+                n.follow_id = id;
+                n.follow_distance = 0;
+            } else if pet {
+                n.pet = Some(crate::pets::PetState::new(
+                    id,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                ));
+            } else {
+                n.combat.hate.add(id, 100, 0);
+                n.combat.target = Some(id);
+            }
+            let npc = s.add_npc(n);
+            crate::timer::set_for_test(crate::timer::current_time() + 10_000);
+            s.npc_process_all().await;
+            assert!(
+                s.entity.doors.values().any(|d| d.open),
+                "pet {pet} follow {follow}: {} {}",
+                s.entity.npcs[&npc].moving,
+                s.entity.doors.len()
+            );
+        }
     }
 
     #[test]

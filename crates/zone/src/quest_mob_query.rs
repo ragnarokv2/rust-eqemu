@@ -517,7 +517,7 @@ mod event_tests {
             skill: 8,
             ..Default::default()
         };
-        let id = s.client_melee_death(cid, nid, &hit(5), None).await;
+        let id = s.client_melee_death(cid, nid, &hit(5), None, None).await;
         s.quest_flush().await;
         assert_eq!(id, cid);
         assert_eq!(var(&s, cid, "death"), Some(format!("{nid}:5:8:true")));
@@ -525,7 +525,7 @@ mod event_tests {
         assert!(!s.entity.clients[&cid].combat.dead);
         assert_eq!(s.entity.clients[&cid].combat_hp(), 0);
         // a death by 7 goes through
-        let id = s.client_melee_death(cid, nid, &hit(7), None).await;
+        let id = s.client_melee_death(cid, nid, &hit(7), None, None).await;
         s.quest_flush().await;
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(var(&s, id, "complete"), Some(format!("{nid}:7")));

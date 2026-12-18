@@ -707,8 +707,8 @@ impl Server {
             return;
         }
         let Some(inst) = inst.filter(|i| !i.is_class_bag()) else {
-            // no weapon: only buff procs (hand to hand)
-            Box::pin(self.try_spell_proc(id, on, hand, None)).await;
+            // no weapon: only buff procs (hand to hand), with `TrySpellProc`'s default hand, the primary (attack.cpp:5014-5022)
+            Box::pin(self.try_spell_proc(id, on, SLOT_PRIMARY, None)).await;
             Box::pin(self.try_skill_proc(id, on, SKILL_HAND_TO_HAND, 0, true, hand)).await;
             return;
         };
@@ -1408,6 +1408,35 @@ mod tests {
         assert_eq!(s.entity.clients[&client].combat_hp(), 460);
     }
 
+    /// `Mob::TryCombatProcs` with nothing in the hand (or a bag) tries the spell procs as the primary hand, whatever hand it is: a
+    /// pet, which procs from the primary hand only, still procs on its empty off hand round (attack.cpp:5014-5022).
+    #[tokio::test]
+    async fn an_empty_off_hand_tries_the_spell_procs_as_the_primary_hand() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(
+            client,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        proc_buff(&mut s, pet, 810, ADD_MELEE_PROC, 800, 0);
+        s.try_combat_procs(pet, npc, SLOT_SECONDARY, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 975);
+    }
+
     /// Rage of Rallos Zek (spell 21773: SE_ProcChance +10000): a weapon with a modest proc rate procs on every swing
     /// while the buff is up, and not on every swing without it.
     #[tokio::test]
@@ -1705,6 +1734,42 @@ mod tests {
         // the NPC being hit: its defensive proc strikes the client
         s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 435);
+    }
+
+    /// `NPC::Attack` halves a player's pet's swing at a client before it asks whether the swing hit (attack.cpp:2383-2424): the
+    /// pet's miss becomes 1 damage, and a hit that did damage tries the procs.
+    #[tokio::test]
+    async fn a_pets_miss_at_a_client_still_does_one_damage_and_tries_the_procs() {
+        let (mut s, client, npc) = world();
+        // the pet rolls low to hit and the client high to avoid
+        let mut rolls = vec![0.0, 1e9];
+        rolls.resize(60, 99.0);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&rolls));
+        s.spells.insert_for_test(nuke(800, 25));
+        // the pet of another client
+        let mut o = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        o.client_state = ClientState::Connected;
+        o.conn_state = ConnState::ClientConnectFinished;
+        o.pp.pvp = 1;
+        let owner = s.entity.add_client(o);
+        s.entity.clients.get_mut(&client).unwrap().pp.pvp = 1;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.innate_procs = InnateProcs {
+            melee: Some((800, 100)),
+            ranged: None,
+            defensive: None,
+        };
+        n.pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let t = Arc::make_mut(&mut n.npc_type);
+        (t.combat.min_damage, t.combat.max_damage) = (20, 40);
+        s.melee_swing(npc, client, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500 - 1 - 25);
     }
 
     /// SE_SkillProcSuccess: a buff names the proc spell, its chance and the skill; the proc lands on the

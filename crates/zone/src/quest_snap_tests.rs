@@ -876,7 +876,7 @@ async fn a_script_that_spares_the_npc_keeps_the_killing_spell_line_back() {
             damage_done: 100,
             ..Default::default()
         };
-        s.npc_death(nid, cid, &hit, Some(777)).await;
+        s.npc_death(nid, cid, &hit, Some(777), None).await;
         let heard = s.entity.clients[&cid].outbox.iter().any(|(op, p)| {
             *op == eq_rof2::ops::OP_FormattedMessage
                 && p.len() > 8
@@ -887,6 +887,47 @@ async fn a_script_that_spares_the_npc_keeps_the_killing_spell_line_back() {
             s.entity.npcs.contains_key(&nid),
             !told,
             "kept alive: {script:?}"
+        );
+    }
+}
+
+/// The swing that draws an NPC into combat sends EVENT_COMBAT whoever it came from, and EVENT_AGGRO only when it came from a
+/// client (`IsNPC() && other->IsClient()`, attack.cpp:3294-3300); `e.other` is the attacker, an NPC for an NPC attacker.
+#[tokio::test(flavor = "current_thread")]
+async fn only_a_client_draws_event_aggro() {
+    use eq_formulas::combat::DamageHitInfo;
+    for (by_client, text) in [
+        (true, "aggro Bench0 combat Bench0"),
+        (false, "combat a_bench_rat"),
+    ] {
+        let (mut s, cid, nid) = populated_with(
+            r#"function event_aggro(e) e.self:Say("aggro " .. e.other:GetName()) end
+function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
+            2,
+            1,
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        let source = if by_client { cid } else { nid + 1 };
+        let hit = DamageHitInfo {
+            damage_done: 5,
+            ..Default::default()
+        };
+        s.deliver_hit(source, nid, hit, Some(10)).await;
+        s.quest_flush().await;
+        let said = said(&mut s, cid);
+        let said = said
+            .split('|')
+            .filter_map(|m| {
+                let at = m.find("aggro ").or_else(|| m.find("combat "))?;
+                Some(m[at..].trim_end_matches('\0').to_string())
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            said.contains(text) && said.contains("combat") && (by_client == said.contains("aggro")),
+            "{said}"
         );
     }
 }

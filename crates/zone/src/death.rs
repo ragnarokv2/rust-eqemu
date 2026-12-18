@@ -35,22 +35,42 @@ impl Corpse {
     }
 }
 
+/// `Client::Death`'s `killed_by` (attack.cpp:1927-1957): a duel's opponent, else a killer that is itself a client (PVP), else the
+/// default of an NPC (a pet included, though its kill costs no experience either).
+pub(crate) fn killed_by_of(dueled: bool, killer_is_client: bool) -> u8 {
+    if dueled {
+        crate::player_corpse::killed_by::DUEL
+    } else if killer_is_client {
+        crate::player_corpse::killed_by::PVP
+    } else {
+        crate::player_corpse::killed_by::NPC
+    }
+}
+
 pub(crate) fn death_packet(
     target: u16,
     source: u16,
     bind: u32,
     hit: &DamageHitInfo,
     spell: Option<u16>,
+    tick: Option<bool>,
 ) -> Vec<u8> {
-    // Mob::Death: `IsValidSpell(spell)` is false for 0 and SPELL_UNKNOWN: the skill's damage type, no spell
+    // Mob::Death: `IsValidSpell(spell)` is false for 0 and SPELL_UNKNOWN: the skill's damage type, no spell. A buff tic's kill
+    // has no spell id on the wire, and the skill's damage type unless it is a Tiger Claw or a damage discipline (`tick` = Some(plain))
+    // (attack.cpp:1879-1890, 2580-2590)
     let spell = spell.filter(|&s| s != 0 && s != 0xFFFF);
+    let (spell_id, attack_skill) = match (spell, tick) {
+        (Some(s), None) => (u32::from(s), 0xe7),
+        (Some(_), Some(false)) => (u32::MAX, 0xe7),
+        _ => (u32::MAX, u32::from(damage_type(hit.skill))),
+    };
     [
         u32::from(target),
         u32::from(source),
         u32::from(target),
         bind,
-        spell.map_or(u32::MAX, u32::from),
-        spell.map_or(u32::from(damage_type(hit.skill)), |_| 0xe7),
+        spell_id,
+        attack_skill,
         hit.damage_done as u32,
         0,
     ]
@@ -316,9 +336,9 @@ impl Server {
             c.combat.hate.add(source, 0, hit.damage_done);
         }
         // Client::Damage: a player's hit on another player is cut to 67% (80% for archery and
-        // throwing); NPC::Attack: a player's pet does half to a player
+        // throwing)
         let pvp_hit;
-        let hit = match self.pvp_damage(source, target, hit, spell.is_some()) {
+        let hit = match self.pvp_damage(source, target, hit) {
             Some(d) => {
                 pvp_hit = DamageHitInfo {
                     damage_done: d,
@@ -433,6 +453,17 @@ impl Server {
             Some(_) if dot => crate::spell_mods::DamageKind::Dot,
             Some(_) => crate::spell_mods::DamageKind::Spell,
         };
+        // the OP_Death of a kill under this call: a buff tic names no spell (plain: the skill's damage type, but for a Tiger Claw
+        // and a damage discipline)
+        let death_tick = dot.then(|| {
+            let discipline_damage = spell.is_some_and(|(id, _)| {
+                self.spells.get(id).is_some_and(|sp| {
+                    self.rules.f().is_damage_spell(id, &sp.formula)
+                        && self.rules.f().is_discipline(id, &sp.formula)
+                })
+            });
+            hit.skill != 52 && !discipline_damage
+        });
         // Mob::CommonDamage's `if (damage > 0)` is on the damage before the runes take their share: a hit that a rune eats whole
         // still heals a lifetap, wakes a mez, breaks invisibility, stuns on a bash and sends the pets in (attack.cpp:4086-4497)
         let dealt = hit.damage_done;
@@ -554,7 +585,7 @@ impl Server {
             if n.current_hp <= 0 {
                 // shortcut: Bot::Damage still runs SetAppearance(eaDead) and SendHPUpdate() on the dead bot (bot.cpp:5019-5025);
                 // `npc_death` removes the bot, so its id no longer resolves here. Upgrade when the update must reach the owner
-                Box::pin(self.npc_death(target, source, hit, death_spell)).await;
+                Box::pin(self.npc_death(target, source, hit, death_spell, death_tick)).await;
                 return;
             }
             let packet = mob_health(target, n.current_hp, n.max_hp);
@@ -597,8 +628,14 @@ impl Server {
                     {
                         Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
                     }
-                    let target =
-                        Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
+                    let target = Box::pin(self.client_melee_death(
+                        target,
+                        source,
+                        hit,
+                        death_spell,
+                        death_tick,
+                    ))
+                    .await;
                     if self
                         .entity
                         .npcs
@@ -760,6 +797,7 @@ impl Server {
         source: u16,
         hit: &DamageHitInfo,
         spell: Option<u16>,
+        tick: Option<bool>,
     ) {
         if !self.entity.npcs.contains_key(&target) {
             return;
@@ -790,7 +828,7 @@ impl Server {
             .is_some_and(|p| !p.owner_npc)
         {
             self.killing_spell_message(source, target, hit.damage_done, spell);
-            self.pet_death(target, source, hit, spell);
+            self.pet_death(target, source, hit, spell, tick);
             return;
         }
         // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
@@ -905,7 +943,7 @@ impl Server {
             None,
             false,
             OP_Death,
-            &death_packet(target, source, 0, hit, spell),
+            &death_packet(target, source, 0, hit, spell, tick),
         );
 
         if let Some(z) = self.zone.as_mut()
@@ -1241,6 +1279,7 @@ impl Server {
         source: u16,
         hit: &DamageHitInfo,
         spell: Option<u16>,
+        tick: Option<bool>,
     ) -> u16 {
         // EVENT_DEATH: a script returning non-zero keeps the player alive at 0 hp (Client::Death)
         let death_data = format!(
@@ -1328,20 +1367,28 @@ impl Server {
             None,
             false,
             OP_Death,
-            &death_packet(target, source, bind.zone_id, hit, spell),
+            &death_packet(target, source, bind.zone_id, hit, spell, tick),
         );
         // who killed the player (a pet counts as its owner)
         let owner = self.ultimate_owner(source);
-        let by_client = self.entity.clients.contains_key(&owner);
+        // `killer_mob->IsOfClientBot() || killer_mob->GetOwner()->IsOfClientBot()` (attack.cpp:2008-2013)
+        let is_client_or_bot = |id: u16| {
+            self.entity.clients.contains_key(&id)
+                || self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+        };
+        let by_client = is_client_or_bot(owner)
+            || is_client_or_bot(source)
+            || self
+                .entity
+                .npcs
+                .get(&source)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| is_client_or_bot(p.owner));
         // a duel ends with the death; the opponent's win makes it a duel corpse
         let dueled = self.duel_death(target, source);
-        let killed_by = if dueled {
-            crate::player_corpse::killed_by::DUEL
-        } else if by_client {
-            crate::player_corpse::killed_by::PVP
-        } else {
-            crate::player_corpse::killed_by::NPC
-        };
+        // `killer_mob->IsClient()` (attack.cpp:1955): a player's pet is an NPC to the corpse's killed_by, though its kill costs no
+        // experience either (`by_client`, attack.cpp:2006-2013)
+        let killed_by = killed_by_of(dueled, self.entity.clients.contains_key(&source));
         self.interrupt_active_spell(target);
         if self
             .hooks
@@ -2066,7 +2113,7 @@ mod tests {
             damage_done: 17,
             ..Default::default()
         };
-        let packet = death_packet(32, 55, 2, &hit, None);
+        let packet = death_packet(32, 55, 2, &hit, None, None);
         let (fields, remainder) = packet.as_chunks::<4>();
         assert!(remainder.is_empty());
         let fields: Vec<_> = fields.iter().copied().map(u32::from_le_bytes).collect();
@@ -3315,7 +3362,7 @@ mod tests {
         let (mut s, _) = server(0, dead_db(), vec![]);
         let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
         let hit = DamageHitInfo::default();
-        s.npc_death(npc, npc, &hit, None).await;
+        s.npc_death(npc, npc, &hit, None, None).await;
         assert!(!s.entity.npcs.contains_key(&npc), "the NPC is gone");
         assert!(!s.entity.corpses.contains_key(&npc), "and left no corpse");
     }
@@ -3328,13 +3375,33 @@ mod tests {
             skill: 28,
             ..Default::default()
         };
-        let p = death_packet(3, 3, 0, &hit, Some(0xFFFF));
+        let p = death_packet(3, 3, 0, &hit, Some(0xFFFF), None);
         let word = |i: usize| u32::from_le_bytes(p[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!((word(0), word(1), word(2)), (3, 3, 3));
         assert_eq!(word(4), u32::MAX, "spell_id");
         assert_eq!(word(5), 4, "attack_skill is the hand to hand damage type");
         assert_eq!(word(6), 0, "damage");
-        assert_eq!(death_packet(3, 3, 0, &hit, None), p);
+        assert_eq!(death_packet(3, 3, 0, &hit, None, None), p);
+    }
+
+    /// The OP_Death of a buff tic's kill (attack.cpp:1879-1890): no spell id on the wire; the spell damage type for a Tiger Claw or a
+    /// damage discipline (`tick` = Some(false)) and the skill's damage type for the rest; a spell that is no tic names itself.
+    #[test]
+    fn the_death_packet_of_a_buff_tic_names_no_spell() {
+        let hit = DamageHitInfo {
+            skill: 28,
+            ..Default::default()
+        };
+        let word = |p: &[u8], i: usize| u32::from_le_bytes(p[i * 4..i * 4 + 4].try_into().unwrap());
+        let direct = death_packet(3, 3, 0, &hit, Some(5), None);
+        assert_eq!((word(&direct, 4), word(&direct, 5)), (5, 0xe7));
+        let tiger_claw = death_packet(3, 3, 0, &hit, Some(5), Some(false));
+        assert_eq!(
+            (word(&tiger_claw, 4), word(&tiger_claw, 5)),
+            (u32::MAX, 0xe7)
+        );
+        let plain = death_packet(3, 3, 0, &hit, Some(5), Some(true));
+        assert_eq!((word(&plain, 4), word(&plain, 5)), (u32::MAX, 4));
     }
 
     #[test]

@@ -920,7 +920,7 @@ mod tests {
             .unwrap();
         s.entity.npcs.get_mut(&bot).unwrap().current_hp = 0;
         let hit = eq_formulas::combat::DamageHitInfo::default();
-        s.npc_death(bot, npc, &hit, None).await;
+        s.npc_death(bot, npc, &hit, None, None).await;
         assert!(!s.entity.npcs.contains_key(&bot));
         assert!(s.entity.corpses.is_empty());
         let c = &s.entity.clients[&owner];

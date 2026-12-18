@@ -538,19 +538,22 @@ impl Server {
     }
 
     fn npc_hp_ratio(&self, id: u16) -> i32 {
-        if let Some(n) = self.entity.npcs.get(&id) {
-            if n.max_hp > 0 {
-                return (n.current_hp.max(0) * 100 / n.max_hp) as i32;
-            }
-            return 100;
+        self.npc_hp_ratio_f(id) as i32
+    }
+
+    /// `Mob::GetHPRatio`: a float, `(float) current_hp / max_hp * 100`, 0 without a maximum. `GetIntHPRatio` truncates it.
+    fn npc_hp_ratio_f(&self, id: u16) -> f32 {
+        let (hp, max) = if let Some(n) = self.entity.npcs.get(&id) {
+            (n.current_hp, n.max_hp)
+        } else if let Some(c) = self.entity.clients.get(&id) {
+            (c.combat_hp(), c.max_hp)
+        } else {
+            return 100.0;
+        };
+        if max == 0 {
+            return 0.0;
         }
-        self.entity.clients.get(&id).map_or(100, |c| {
-            if c.max_hp > 0 {
-                (c.combat_hp().max(0) * 100 / c.max_hp) as i32
-            } else {
-                100
-            }
-        })
+        hp as f32 / max as f32 * 100.0
     }
 
     fn random_percent(&mut self) -> i32 {
@@ -701,6 +704,8 @@ impl Server {
             return false;
         }
         let hp_ratio = self.npc_hp_ratio(id);
+        // the escape and lifetap tests read the float (`GetHPRatio() <= ...`, mob_ai.cpp:210, :305)
+        let hp_ratio_f = self.npc_hp_ratio_f(id);
         let (mana, max_mana) = self
             .entity
             .npcs
@@ -751,8 +756,10 @@ impl Server {
                 m => m,
             };
             let mana_cost = i64::from(mana_cost);
-            let hate_list_target = matches!(f.target_type, 14 | 44);
-            let ae_self = matches!(f.target_type, 4 | 40 | 25);
+            // `ST_HateList || ST_AETargetHateList` ignore the distance; `ST_AECaster || ST_AEBard || ST_AEClientV1` use the AE range
+            // (mob_ai.cpp:117-126)
+            let hate_list_target = matches!(f.target_type, 32 | 33);
+            let ae_self = matches!(f.target_type, 4 | 40 | 2);
             // an escape spell ignores the distance (`dist2 = 0`)
             let dist2 = if types & ESCAPE != 0 { 0.0 } else { dist2 };
             let in_range = (hate_list_target
@@ -802,6 +809,7 @@ impl Server {
                 }
                 BUFF => (target_ok
                     && g(self, tar).buff < now
+                    && !self.is_immune_to_spell(id, tar, &entry)
                     && self.can_buff_stack(tar, &entry, level, true)
                     && !(clients_pet && tar != id))
                     .then_some(tar),
@@ -813,7 +821,7 @@ impl Server {
                     let near_bind = !self.rules.b("NPC:NPCGateNearBind")
                         && ((my_pos[0] - spawn[0]).powi(2) + (my_pos[1] - spawn[1]).powi(2)).sqrt()
                             < self.rules.i("NPC:NPCGateDistanceBind") as f32;
-                    ((s.min_hp != 0 || hp_ratio <= self.rules.i("NPC:NPCGatePercent"))
+                    ((s.min_hp != 0 || hp_ratio_f <= self.rules.i("NPC:NPCGatePercent") as f32)
                         && !near_bind)
                         .then_some(tar)
                 }
@@ -852,7 +860,7 @@ impl Server {
                     && self.pet_of(id).is_none()
                     && (innates || self.roll(25)))
                 .then_some(tar),
-                LIFETAP => (hp_ratio <= 95
+                LIFETAP => (hp_ratio_f <= 95.0
                     && (innates || self.roll(50))
                     && self.can_buff_stack(tar, &entry, level, true))
                 .then_some(tar),
@@ -1364,7 +1372,11 @@ impl Server {
             }
             return;
         }
-        // a cast a script started on an NPC with no spell list has no recast to keep
+        // a cast a script started has no recast to keep, and its slot is not the AI's: `AI_Event_SpellCastFinished` does nothing for it
+        // (spells.cpp:2862, `if (slot == 1)`)
+        if cast.ai_index == usize::MAX {
+            return;
+        }
         let Some(ai) = n.spell_ai.as_mut() else {
             return;
         };
@@ -1673,6 +1685,36 @@ mod tests {
         }));
     }
 
+    /// `NPC::AICastSpell` ignores the distance for a hate list spell (ST_HateList 33, ST_AETargetHateList 32) and uses the AE range for
+    /// ST_AECaster, ST_AEBard and ST_AEClientV1 (mob_ai.cpp:117-126): such a spell with a range of 0 is cast at a target in reach; a
+    /// spell of a pet or beam type is not exempt from its range (they were taken for the hate list ones).
+    #[tokio::test]
+    async fn a_hate_list_or_ae_spell_with_no_range_is_cast_at_a_target_in_reach() {
+        // (target type, aoe range, casts)
+        for (target_type, aoe_range, casts) in [
+            (33, 0.0, true),
+            (32, 0.0, true),
+            (2, 100.0, true),
+            (4, 100.0, true),
+            (14, 100.0, false),
+            (44, 100.0, false),
+        ] {
+            let (mut s, _client, nid) = fixture();
+            give_spell(&mut s, nid, NUKE, 0, -1);
+            let mut sp = nuke(900);
+            sp.formula.target_type = target_type;
+            sp.range = 0.0;
+            sp.aoe_range = aoe_range;
+            s.spells.insert_for_test(sp);
+            s.process_npc_spells().await;
+            assert_eq!(
+                s.entity.npcs[&nid].casting.is_casting(),
+                casts,
+                "target type {target_type}"
+            );
+        }
+    }
+
     /// AI_AddNPCSpells: the list's own proc replaces the parent's whenever it is 0 or more, valid or not; only a
     /// negative one leaves the parent's.
     #[test]
@@ -1781,6 +1823,77 @@ mod tests {
             (6000..=60000).contains(&wait),
             "waits the idle recast: {wait}"
         );
+    }
+
+    /// The gate and the lifetap tests read `GetHPRatio()`, a float: 20.5% is not "20% or less" and 95.5% is not "95% or less"
+    /// (mob_ai.cpp:210, :305), where the truncated ratio let the NPC cast.
+    #[tokio::test]
+    async fn the_escape_and_lifetap_spells_read_the_float_hp_ratio() {
+        for (kind, priority, hp, casts) in [
+            (ESCAPE, 1, 205, false),
+            (ESCAPE, 1, 200, true),
+            (LIFETAP, 0, 955, false),
+            (LIFETAP, 0, 950, true),
+        ] {
+            let (mut s, _client, nid) = fixture();
+            s.rules.set("NPC:NPCGateNearBind", "true");
+            give_spell(&mut s, nid, kind, priority, -1);
+            s.entity.npcs.get_mut(&nid).unwrap().current_hp = hp;
+            s.process_npc_spells().await;
+            assert_eq!(
+                s.entity.npcs[&nid].casting.is_casting(),
+                casts,
+                "kind {kind} hp {hp}"
+            );
+        }
+    }
+
+    /// `NPC::AICastSpell` asks `tar->IsImmuneToSpell` before it buffs (mob_ai.cpp:176-181): a Lua mod's answer (a beneficial spell of
+    /// an NPC is never immune by itself) keeps the NPC from casting the buff.
+    #[tokio::test]
+    async fn an_npc_does_not_cast_a_buff_its_target_is_immune_to() {
+        for (immune, casts) in [(false, true), (true, false)] {
+            let (mut s, _client, nid) = fixture();
+            if immune {
+                let dir = crate::quest::tests::mods_dir(
+                    "immune",
+                    "function IsImmuneToSpell(e) return { ignore_default = true, return_value = true } end",
+                );
+                crate::quest::tests::start_with_mods(&mut s, &dir);
+            }
+            give_spell(&mut s, nid, BUFF, 1, -1);
+            let mut buff = nuke(901);
+            buff.formula.detrimental = false;
+            buff.formula.target_type = 6; // ST_Self
+            buff.formula.buff_duration = 50;
+            buff.formula.buff_duration_formula = 1;
+            s.spells.insert_for_test(buff);
+            s.buffs_mut(nid).unwrap().slots.resize_with(25, || None);
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.combat.hate.clear();
+            n.combat.target = None;
+            let ai = n.spell_ai.as_mut().unwrap();
+            ai.spells[0].spell_id = 901;
+            ai.vars.idle_beneficial_chance = 100;
+            // the first look sets the 400 ms a new mob may not be buffed; the second one is past them
+            s.process_npc_spells().await;
+            crate::timer::set_for_test(20_000);
+            let ai = s
+                .entity
+                .npcs
+                .get_mut(&nid)
+                .unwrap()
+                .spell_ai
+                .as_mut()
+                .unwrap();
+            ai.autocast.trigger();
+            s.process_npc_spells().await;
+            assert_eq!(
+                s.entity.npcs[&nid].casting.is_casting(),
+                casts,
+                "immune {immune}"
+            );
+        }
     }
 
     /// NPC::AIDoSpellCast: an AI spell with manacost -2 is cast with time 0, instant and without mana. Before, it
@@ -2249,6 +2362,41 @@ mod tests {
             "no (0, 4) draw: {:?}",
             log.lock().unwrap()
         );
+    }
+
+    /// A script's cast on an NPC with a spell list leaves the autocast timer alone: only the AI's own slot restarts it
+    /// (`AI_Event_SpellCastFinished(.., slot)`, mob_ai.cpp:1842).
+    #[tokio::test]
+    async fn a_script_cast_does_not_restart_the_autocast_timer() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .spell_ai
+            .as_mut()
+            .unwrap()
+            .autocast
+            .start(50_000);
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "it finished");
+        let wait = s.entity.npcs[&nid]
+            .spell_ai
+            .as_ref()
+            .unwrap()
+            .autocast
+            .remaining();
+        assert!(wait > 40_000, "the timer runs on: {wait}");
     }
 
     #[tokio::test]

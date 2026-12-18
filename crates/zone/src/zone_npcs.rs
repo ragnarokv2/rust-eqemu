@@ -1458,6 +1458,13 @@ impl Server {
                 if n.merc.is_some() && !n.p_depop {
                     continue;
                 }
+                // Mob::AI_Process: `if (IsCasting()) return;` (mob_ai.cpp:973): an NPC in the middle of a cast neither pursues, nor
+                // follows, nor walks its path (a bot's own AI has its casting gate)
+                if !n.p_depop && n.bot.is_none() && n.mob.casting.is_casting() {
+                    // the think timer is asked (and restarted) before the casting return (mob_ai.cpp:969-974)
+                    n.ai_think_timer.check();
+                    continue;
+                }
                 // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code
                 if let Some(plan) = bot_plans.get(&id).copied() {
                     if bot_casting.contains(&id) {
@@ -1491,12 +1498,19 @@ impl Server {
                     if !n.ai_think_timer.check() {
                         continue;
                     }
+                    // `moving && CanOpenDoors()`: a mob in pursuit opens the doors in its way (mob_ai.cpp:983-987)
+                    if n.moving && n.ai_scan_door_timer.check() {
+                        n.wp.scan_doors = true;
+                    }
                     if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target) {
                         continue;
                     }
                 }
                 if n.pet.is_some() {
                     // Mob::AI_Process's pet branch: do as we're told
+                    if n.moving && n.ai_scan_door_timer.check() {
+                        n.wp.scan_doors = true;
+                    }
                     if n.p_depop {
                         outcomes.push((id, None));
                     } else {
@@ -1507,6 +1521,9 @@ impl Server {
                 }
                 if n.follow_id != 0 && n.pet.is_none() && !n.p_depop {
                     // Mob::AI_Process: "Entity has been assigned another entity to follow"
+                    if n.moving && n.ai_scan_door_timer.check() {
+                        n.wp.scan_doors = true;
+                    }
                     let Some(goal) = follow_positions.get(&n.follow_id).copied() else {
                         n.follow_id = 0;
                         n.follow_distance = 100;

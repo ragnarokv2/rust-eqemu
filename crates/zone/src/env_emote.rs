@@ -173,7 +173,7 @@ impl Server {
                 skill: SKILL_HAND_TO_HAND,
                 ..Default::default()
             };
-            self.client_melee_death(id, 0, &hit, None).await;
+            self.client_melee_death(id, 0, &hit, None, None).await;
             return;
         }
         let Some(c) = self.cl(id) else { return };

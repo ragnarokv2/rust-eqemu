@@ -12,9 +12,7 @@ use eq_rof2::{pod, structs::emu::Animation_Struct};
 
 use crate::Server;
 use crate::client::Client;
-use crate::combat::{
-    Body, FormulaRandom, behind, client_mob, dist_squared, is_facing, npc_mob, resolve,
-};
+use crate::combat::{Body, FormulaRandom, behind, client_mob, dist_squared, is_facing, npc_mob};
 use crate::inventory_profile::{INV_WHERE_PERSONAL, InventoryProfile, invslot};
 use crate::item_instance::ItemInstance;
 use crate::rules::Rules;
@@ -674,8 +672,21 @@ impl Server {
         if self.entity.npcs.get(&target).is_some_and(|n| n.is_horse) {
             return false;
         }
+        // can't damage own pet (aggro.cpp:763-770): `GetOwner()` of any kind, an NPC's pet included; it falls back to the swarm
+        // owner (mob.cpp:4526-4538)
+        let owner_of = |id: u16| {
+            self.entity.npcs.get(&id).and_then(|n| {
+                n.pet
+                    .as_ref()
+                    .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
+                    .map(|p| p.owner)
+                    .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+            })
+        };
+        if owner_of(target) == Some(source) || owner_of(source) == Some(target) {
+            return false;
+        }
         let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
-        // can't damage own pet
         if target_owner == source || our_owner == target {
             return false;
         }
@@ -2944,10 +2955,21 @@ impl Server {
         }
         let delay = n.npc_type.combat.attack_delay as i32;
         let Some(m) = self.fighter(id) else { return };
-        if m.special[spec::RANGED_ATTACK] == 0 {
+        // `!HasBowAndArrowEquipped() && !GetSpecialAbility(RangedAttack)` (special_attacks.cpp:1403)
+        let bow_and_arrow = self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.has_bow && n.has_arrow);
+        if m.special[spec::RANGED_ATTACK] == 0 && !bow_and_arrow {
             return;
         }
-        let p = m.special_param[spec::RANGED_ATTACK];
+        let mut p = m.special_param[spec::RANGED_ATTACK];
+        if m.special[spec::RANGED_ATTACK] == 0 {
+            // the attacks, the range and the minimum range are read only `if (GetSpecialAbility(RangedAttack))`
+            // (special_attacks.cpp:1409-1423); the accuracy and damage parameters are not gated (:1483, :1490)
+            (p[0], p[1], p[4]) = (0, 0, 0);
+        }
         let (a, b) = (self.combat_body(id), self.combat_body(target));
         let (Some(a), Some(b)) = (a, b) else { return };
         if !self.melee_los(a, b) {
@@ -3007,13 +3029,11 @@ impl Server {
         }
     }
 
-    /// `NPC::GetRangedSkill`: npc_types.ranged_type (Archery by default)
-    fn npc_ranged_skill(&self, id: u16) -> usize {
-        self.entity
-            .npcs
-            .get(&id)
-            .and_then(|n| n.npc_type.ranged_type)
-            .map_or(sk::ARCHERY, usize::from)
+    /// The skill of an NPC's ranged shot: `NPC::DoRangedAttackDmg` starts from `GetRangedSkill()` (npc_types.ranged_type) and then
+    /// takes its `skill` argument over it, which `NPC::RangedAttack` and the projectile that lands leave at Archery
+    /// (special_attacks.cpp:1447-1461, npc.h:178), so the shot is an archery one whatever the ranged type says.
+    fn npc_ranged_skill(&self, _id: u16) -> usize {
+        sk::ARCHERY
     }
 
     /// `NPC::DoRangedAttackDmg` (the damage part): one shot of the ranged attack ability at `target`.
@@ -3044,7 +3064,8 @@ impl Server {
             hand: SLOT_RANGE,
             ..Default::default()
         };
-        let (hit, _) = resolve(
+        // the ability's accuracy parameter (RangedAttack param 2) is the chance modifier of the hit (`GetTotalToHit(skill, chance_mod)`)
+        let (hit, _) = crate::combat::resolve_chance(
             self.rules.f(),
             &mut am,
             &d,
@@ -3052,6 +3073,9 @@ impl Server {
             hit,
             false,
             &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            &mut Vec::new(),
+            p[2],
+            None,
         );
         let mut hit = hit;
         let mut hate = 0;
@@ -3148,6 +3172,13 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
+        // `if (IsCharmed()) return false;` comes first (mob.cpp:4824)
+        if n.pet
+            .as_ref()
+            .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        {
+            return false;
+        }
         if n.combat.target.is_none() {
             return false;
         }
@@ -3188,10 +3219,12 @@ impl Server {
         };
         let from = self.combat_body(id);
         if let Some(from) = from {
+            // the level 1 line ends in a space, the level 2 one does not (mob.cpp:4851, :4895)
             let msg = format!(
-                "{} says 'You will not evade me, {}!' ",
+                "{} says 'You will not evade me, {}!'{}",
                 String::from_utf8_lossy(&name),
-                String::from_utf8_lossy(&tname)
+                String::from_utf8_lossy(&tname),
+                if level == 1 { " " } else { "" }
             );
             for c in self.entity.clients.values_mut() {
                 if dist_squared((&*c).into(), from) <= 500.0 * 500.0 {
@@ -3213,14 +3246,37 @@ impl Server {
             if self.entity.clients.contains_key(&top) {
                 self.move_pc_mode(top, 0, 0, np, crate::client::ZoneMode::SummonPC);
             } else {
+                // `set_new_guard_spot = !(IsNPC() && target_is_client_pet)`: a client's pet keeps its guard spot (a swarm pet is
+                // no `IsPet()`, mob.cpp:4888-4892)
+                let client_pet = self
+                    .entity
+                    .npcs
+                    .get(&top)
+                    .and_then(|t| t.pet.as_ref())
+                    .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
+                    .is_some_and(|p| {
+                        self.entity.clients.contains_key(&p.owner)
+                            || self
+                                .entity
+                                .npcs
+                                .get(&p.owner)
+                                .is_some_and(|o| o.bot.is_some())
+                    });
                 self.gm_move_mob(top, np);
+                if !client_pet && let Some(t) = self.entity.npcs.get_mut(&top) {
+                    t.save_guard_spot(np);
+                }
             }
             return true;
         } else {
+            // `GMMove(x, y, z)`: heading 0.01, and the guard spot is saved
             let to = self
                 .combat_body(top)
-                .map_or(pos, |b| [b.pos[0], b.pos[1], b.pos[2], pos[3]]);
+                .map_or(pos, |b| [b.pos[0], b.pos[1], b.pos[2], 0.01]);
             self.gm_move_mob(id, to);
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.save_guard_spot(to);
+            }
         }
         false
     }
@@ -3784,6 +3840,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // the hate list ageing, the tether and the leash come after `if (IsCasting()) return;` (mob_ai.cpp:973)
+        if n.bot.is_none() && n.mob.casting.is_casting() {
+            return;
+        }
         if n.combat.hate.is_empty() {
             return;
         }
@@ -3850,17 +3910,29 @@ impl Server {
         };
         if tether != 0 {
             if dist2 > range(tether_param[0]) {
+                // `GMMove(spawn point)` saves the guard spot too
                 self.gm_move_mob(id, spawn);
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.save_guard_spot(spawn);
+                }
             }
         } else if leash != 0 && dist2 > range(leash_param[0]) {
-            // GMMove to the spawn point, RestoreHealth, BuffFadeAll, WipeHateList
+            // GMMove to the spawn point, RestoreHealth (SetMaxHP, SendHPUpdate), BuffFadeAll, WipeHateList: the health comes back
+            // before the buffs go, so a max HP penalty that fades leaves the NPC at the reduced health
             self.gm_move_mob(id, spawn);
+            let health = self.entity.npcs.get_mut(&id).map(|n| {
+                n.save_guard_spot(spawn);
+                n.current_hp = n.max_hp;
+                crate::combat::mob_health(id, n.current_hp, n.max_hp)
+            });
+            if let Some(h) = health {
+                self.queue_mob_health(id, &h);
+            }
             let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
             for slot in 0..slots {
                 self.fade_spell_buff(id, slot);
             }
             if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.current_hp = n.max_hp;
                 n.combat.hate.clear();
                 n.combat.rampage.clear();
                 n.combat.target = None;
@@ -5388,6 +5460,42 @@ mod tests {
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
     }
 
+    /// `IsAttackAllowed`: "can't damage own pet" is `GetOwner()` of any kind, an NPC's pet included (aggro.cpp:763-770).
+    #[tokio::test]
+    async fn an_npc_cannot_attack_its_own_pet_nor_the_pet_its_owner() {
+        let mut s = server_with_zone(&[]);
+        let owner = add_npc(&mut s, 50, 100_000, "", NEAR);
+        let mut pet = Npc::new(Arc::new(NpcType::default()), 0, [1.0, 1.0, 3.0, 0.0], None);
+        pet.max_hp = 100;
+        pet.current_hp = 100;
+        pet.pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        assert!(!s.attack_allowed(owner, pet));
+        assert!(!s.attack_allowed(pet, owner));
+        let stranger = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 2.0));
+        assert!(s.attack_allowed(stranger, pet), "a stranger's NPC may");
+        // a swarm pet has only the swarm owner (`GetOwner` falls back to it)
+        let mut swarm = Npc::new(Arc::new(NpcType::default()), 0, [1.0, 1.0, 3.0, 0.0], None);
+        swarm.max_hp = 100;
+        swarm.current_hp = 100;
+        swarm.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        let swarm = s.add_npc(swarm);
+        assert!(!s.attack_allowed(owner, swarm));
+        assert!(!s.attack_allowed(swarm, owner));
+        assert!(s.attack_allowed(stranger, swarm));
+    }
+
     /// `Mob::Taunt` returns at once for a taunter under Divine Aura and for a charmed NPC (special_attacks.cpp:2240).
     #[tokio::test]
     async fn a_divine_aura_taunter_and_a_charmed_npc_taunt_nothing() {
@@ -6027,8 +6135,145 @@ mod tests {
         assert!(damage_packets(&mut s, c).is_empty());
     }
 
+    /// With a bow and an arrow and no RangedAttack ability, the ability's attacks, range and minimum range are not read, whatever the
+    /// parameters hold (a quest can set them at level 0): one shot (special_attacks.cpp:1409-1423). The AI shoots such an NPC when
+    /// its target is out of melee reach, and a zone suspend's resumed NPC takes no loot (loot.cpp:296-299).
+    #[tokio::test]
+    async fn a_bow_and_arrow_npc_without_the_ability_shoots_once_from_the_ai() {
+        for (ability, bow_and_arrow, shots) in
+            [(false, true, 1), (true, true, 3), (false, false, 0)]
+        {
+            let mut s = server_with_zone(&[]);
+            s.rules.set("Combat:ProjectileDmgOnImpact", "false");
+            let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 100.0, 3.0, 0.0]);
+            let n = add_npc(
+                &mut s,
+                50,
+                100_000,
+                // the parameters are there with the ability off (a quest set them at level 0)
+                if ability { "11,1,3,300" } else { "11,0,3,300" },
+                NEAR,
+            );
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.has_bow = bow_and_arrow;
+            npc.has_arrow = bow_and_arrow;
+            hate(&mut s, n, c, 100);
+            s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+            // the AI step of an engaged NPC whose target is out of reach
+            s.npc_melee_tick(n).await;
+            let fired = damage_packets(&mut s, c)
+                .into_iter()
+                .filter(|h| h.source == n && h.r#type == 7)
+                .count();
+            assert_eq!(
+                fired, shots,
+                "ability {ability} bow and arrow {bow_and_arrow}"
+            );
+        }
+        // a resumed NPC takes no loot
+        let mut s = server_with_zone(&[]);
+        let n = add_npc(&mut s, 50, 100_000, "", NEAR);
+        s.entity.npcs.get_mut(&n).unwrap().resumed_from_suspend = true;
+        let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        item.ID = 9005;
+        item.ItemType = 5;
+        crate::loot::add_loot_drop(
+            s.entity.npcs.get_mut(&n).unwrap(),
+            &std::sync::Arc::new(item),
+            &Default::default(),
+        );
+        assert!(!s.entity.npcs[&n].has_bow);
+    }
+
+    /// The RangedAttack accuracy parameter (param 2) is the chance modifier of the shot's to-hit; 10000 or more never misses
+    /// (`GetTotalToHit` answers -1, attack.cpp:172-173).
+    #[tokio::test]
+    async fn the_ranged_attack_accuracy_parameter_is_the_chance_modifier_of_the_shot() {
+        for (ability, always_hits) in [("11,1,1,0,10000", true), ("11,1,1,0,0", false)] {
+            let mut hits = 0;
+            // the to-hit roll comes first and the avoidance roll after it: the shooter rolls low, the client high
+            for first in [0.0, 1e9] {
+                let script: Vec<f64> = (0..40)
+                    .map(|i| if i % 2 == 0 { first } else { 1e9 - first })
+                    .collect();
+                let mut s = server_with_zone(&script);
+                let c = add_client(&mut s, class::WARRIOR, 60, [0.0, 100.0, 3.0, 0.0]);
+                let n = add_npc(&mut s, 1, 100_000, ability, NEAR);
+                s.entity.clients.get_mut(&c).unwrap().current_hp = 100_000;
+                s.npc_ranged_attack(n, c).await;
+                hits += damage_packets(&mut s, c)
+                    .iter()
+                    .filter(|h| h.source == n && h.damage as i32 > 0)
+                    .count();
+            }
+            if always_hits {
+                assert_eq!(hits, 2, "never misses");
+            } else {
+                assert!(hits < 2, "a level 1 shooter misses a level 60 client");
+            }
+        }
+    }
+
+    /// The saved loot of a restored NPC loads with the resumed-from-suspend flag off, or the loot guards drop every saved item
+    /// (zone_save_state.cpp:335-337).
+    #[tokio::test]
+    async fn a_restored_npc_keeps_its_saved_loot() {
+        let mut s = server_with_zone(&[]);
+        let n = add_npc(&mut s, 50, 100, "", NEAR);
+        let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        item.ID = 9100;
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(item);
+        s.items.source = Box::new(src);
+        s.zone.as_mut().unwrap().spawns.loot.drop_entries.push(
+            eq_db_repos::tables::lootdrop_entries::LootdropEntries {
+                lootdrop_id: 7,
+                item_id: 9100,
+                ..Default::default()
+            },
+        );
+        let mut npc = s.entity.npcs.remove(&n).unwrap();
+        npc.resumed_from_suspend = true;
+        let data = r#"{"copper":0,"silver":0,"gold":0,"platinum":0,"entries":[{"item_id":9100,"lootdrop_id":7,"charges":1}]}"#;
+        s.load_loot_state(&mut npc, data).await;
+        assert_eq!(npc.loot_items.len(), 1, "the saved item is kept");
+        assert!(npc.resumed_from_suspend, "and the flag is as it was");
+    }
+
+    /// An NPC with a bow and an arrow among its loot shoots without the RangedAttack ability, one shot at a time (mob_ai.cpp:1331,
+    /// special_attacks.cpp:1403, loot.cpp:348-355); a bow alone does not.
+    #[tokio::test]
+    async fn an_npc_with_a_bow_and_an_arrow_in_its_loot_shoots() {
+        for (bow, arrow, shoots) in [(true, true, 1), (true, false, 0), (false, true, 0)] {
+            let mut s = server_with_zone(&[]);
+            s.rules.set("Combat:ProjectileDmgOnImpact", "false");
+            let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 100.0, 3.0, 0.0]);
+            let n = add_npc(&mut s, 50, 100_000, "", NEAR);
+            hate(&mut s, n, c, 100);
+            s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+            for (wanted, item_type) in [(bow, 5u8), (arrow, 27)] {
+                if wanted {
+                    let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                    item.ID = 9000 + u32::from(item_type);
+                    item.ItemType = item_type;
+                    crate::loot::add_loot_drop(
+                        s.entity.npcs.get_mut(&n).unwrap(),
+                        &std::sync::Arc::new(item),
+                        &Default::default(),
+                    );
+                }
+            }
+            s.npc_ranged_attack(n, c).await;
+            let shots = damage_packets(&mut s, c)
+                .into_iter()
+                .filter(|h| h.source == n && h.r#type == 7)
+                .count();
+            assert_eq!(shots, shoots, "bow {bow} arrow {arrow}");
+        }
+    }
+
     /// NPC::DoRangedAttackDmg launches each shot (`ProjectileAnimation` with the ammo "IT10") showing the item type
-    /// of its ranged skill (`GetItemTypeBySkill`), and the hit is of that skill (npc_types.ranged_type).
+    /// of its skill (`GetItemTypeBySkill`): Archery, whatever npc_types.ranged_type says (the argument takes the skill over).
     #[tokio::test]
     async fn an_npc_ranged_shot_flies_with_its_ranged_skill() {
         assert_eq!(crate::combat::item_type_by_skill(sk::ARCHERY), 27);
@@ -6054,11 +6299,11 @@ mod tests {
             .map(|(_, b)| eq_rof2::pod::read(b).unwrap())
             .collect();
         assert_eq!(arrows.len(), 1);
-        assert_eq!({ arrows[0].item_type }, 19);
+        assert_eq!({ arrows[0].item_type }, 27);
         assert_eq!(crate::pod::cstr(&arrows[0].model_name), b"IT10");
         let shots = damage_packets(&mut s, c)
             .into_iter()
-            .filter(|h| h.source == n && h.r#type == sk::THROWING as u8)
+            .filter(|h| h.source == n && h.r#type == sk::ARCHERY as u8)
             .count();
         assert_eq!(shots, 1);
     }
@@ -6262,21 +6507,64 @@ mod tests {
             let npc = s.entity.npcs.get_mut(&n).unwrap();
             npc.spawn_point = [0.0, 0.0, 3.0, 0.0];
             npc.position = [200.0, 0.0, 3.0, 0.0];
+            npc.guard_point = [5.0, 5.0, 3.0, 0.0];
             npc.current_hp = 10;
             npc.combat.target = Some(c);
             hate(&mut s, n, c, 10);
         }
+        // whoever targets it is told its health comes back (`RestoreHealth` sends the update)
+        s.entity.clients.get_mut(&c).unwrap().combat.target = Some(leashed);
+        clear(&mut s, c);
         s.npc_engaged_upkeep(leashed);
+        assert!(has_op(&s, c, OP_MobHealth));
         let l = &s.entity.npcs[&leashed];
         assert_eq!(&l.position[..2], &[0.0, 0.0]);
+        assert_eq!(l.guard_point[..2], [0.0, 0.0], "the guard spot too");
         assert_eq!(l.current_hp, 100);
         assert!(l.combat.hate.is_empty());
         assert_eq!(l.combat.target, None);
         s.npc_engaged_upkeep(tethered);
         let t = &s.entity.npcs[&tethered];
         assert_eq!(&t.position[..2], &[0.0, 0.0]);
+        assert_eq!(t.guard_point[..2], [0.0, 0.0], "the guard spot too");
         assert_eq!(t.current_hp, 10);
         assert!(t.combat.hate.contains(c));
+    }
+
+    /// The leash and the tether come after `if (IsCasting()) return;` (mob_ai.cpp:973): a casting NPC past its leash does not reset
+    /// in the middle of the cast; and the think timer is asked (and restarted) before that return, so the NPC does not act on the
+    /// very next pass after its cast.
+    #[tokio::test]
+    async fn a_casting_npc_past_its_leash_waits_and_its_think_timer_runs() {
+        let mut s = server_with_zone(&[]);
+        s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 10_000;
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100, "32,1,50", npc_at(2.0, 0.0));
+        let npc = s.entity.npcs.get_mut(&n).unwrap();
+        npc.spawn_point = [0.0, 0.0, 3.0, 0.0];
+        npc.position = [200.0, 0.0, 3.0, 0.0];
+        npc.current_hp = 10;
+        npc.combat.target = Some(c);
+        npc.mob.casting.active = Some(crate::spells::Cast::npc(
+            Arc::new(crate::spell_effects::tests::spell(5303, 193, 1, 0, true)),
+            c,
+            30_000,
+            0,
+            0,
+        ));
+        hate(&mut s, n, c, 10);
+        s.npc_engaged_upkeep(n);
+        let l = &s.entity.npcs[&n];
+        assert_eq!(l.position[0], 200.0, "not leashed mid-cast");
+        assert!(l.combat.hate.contains(c));
+        // the think timer: due, asked by the pass, and running again after it
+        crate::timer::set_for_test(crate::timer::current_time() + 10_000);
+        assert!(s.entity.npcs[&n].ai_think_timer.enabled());
+        s.npc_process_all().await;
+        assert!(
+            !s.entity.npcs.get_mut(&n).unwrap().ai_think_timer.check(),
+            "the casting return came after the think timer was asked"
+        );
     }
 
     #[tokio::test]
@@ -6309,6 +6597,128 @@ mod tests {
         s.entity.npcs.get_mut(&h).unwrap().combat.target = Some(c);
         assert!(!s.hate_summon(h));
         assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
+    }
+
+    /// `EntityList::FleeAllyCount` leaves out a charmed pet only (`IsCharmedPet`, aggro.cpp:650-653): the pet of a player is an ally
+    /// of the same race.
+    #[tokio::test]
+    async fn only_a_charmed_pet_is_no_flee_ally() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+        let skipped = add_npc(&mut s, 50, 100, "", NEAR);
+        let _plain = add_npc(&mut s, 50, 100, "", NEAR);
+        assert_eq!(s.flee_ally_count(skipped), 1);
+        for (pet_type, counted) in [
+            (crate::pets::pet_type::NORMAL, 2),
+            (crate::pets::pet_type::CHARMED, 1),
+        ] {
+            let mut s2 = server_with_zone(&[]);
+            let _ = add_client(&mut s2, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+            let skipped = add_npc(&mut s2, 50, 100, "", NEAR);
+            let _plain = add_npc(&mut s2, 50, 100, "", NEAR);
+            let pet = add_npc(&mut s2, 50, 100, "", NEAR);
+            s2.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+                c,
+                b"Owner".to_vec(),
+                pet_type,
+                0,
+                0,
+            ));
+            assert_eq!(s2.flee_ally_count(skipped), counted, "pet type {pet_type}");
+        }
+    }
+
+    /// `Mob::HateSummon`: a charmed NPC does not summon (mob.cpp:4824); the level 1 line ends in a space and the level 2 line does
+    /// not; the NPC that walks to its target (level 2) saves the place as its guard spot, and so does the NPC target a level 1
+    /// summon pulls, unless it is a client's pet (mob.cpp:4888-4899).
+    #[tokio::test]
+    async fn hate_summon_is_off_for_a_charmed_npc_and_keeps_its_lines_and_guard_spots() {
+        let line = |s: &Server, c: u16| {
+            let out = &s.entity.clients[&c].outbox;
+            let (_, p) = out.iter().find(|(op, _)| *op == OP_SpecialMesg).unwrap();
+            let at = p
+                .windows(10)
+                .position(|w| w == b"You will n")
+                .expect("the line");
+            let end = p[at..].iter().position(|&b| b == 0).unwrap();
+            String::from_utf8_lossy(&p[at..at + end]).into_owned()
+        };
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+        let hurt = |s: &mut Server, abilities: &str| {
+            let n = add_npc(s, 50, 100, abilities, NEAR);
+            s.entity.npcs.get_mut(&n).unwrap().current_hp = 50;
+            hate(s, n, c, 10);
+            s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+            n
+        };
+        // charmed
+        let n = hurt(&mut s, "1,2");
+        s.entity.npcs.get_mut(&n).unwrap().pet = Some(crate::pets::PetState::new(
+            c,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::CHARMED,
+            0,
+            0,
+        ));
+        assert!(!s.hate_summon(n));
+        assert_eq!(&s.entity.npcs[&n].position[..2], &[0.0, 0.0], "it stays");
+        assert!(!has_op(&s, c, OP_SpecialMesg));
+        // level 2: the line, and the guard spot where it went
+        let n = hurt(&mut s, "1,2");
+        assert!(!s.hate_summon(n));
+        assert!(line(&s, c).ends_with("!'"), "{:?}", line(&s, c));
+        assert_eq!(s.entity.npcs[&n].guard_point[..3], [0.0, 300.0, 3.0]);
+        clear(&mut s, c);
+        // level 1: the line
+        let m = hurt(&mut s, "1,1");
+        assert!(s.hate_summon(m));
+        assert!(line(&s, c).ends_with("!' "), "{:?}", line(&s, c));
+        // level 1 on an NPC: its guard spot moves with it, but not a client's pet's
+        for (pet, swarm, moved) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, true),
+        ] {
+            let target = add_npc(&mut s, 50, 100, "", [100.0, 100.0, 3.0, 0.0]);
+            if swarm {
+                // a swarm pet is no `IsPet()`: its guard spot moves with it
+                s.entity.npcs.get_mut(&target).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                    owner: c,
+                    owner_bonus: Default::default(),
+                    duration: crate::timer::Timer::new(60_000),
+                    target: 0,
+                });
+                s.entity.npcs.get_mut(&target).unwrap().pet = Some(crate::pets::PetState::new(
+                    c,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::SWARM,
+                    0,
+                    0,
+                ));
+            }
+            if pet {
+                s.entity.npcs.get_mut(&target).unwrap().pet = Some(crate::pets::PetState::new(
+                    c,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                ));
+            }
+            let m = add_npc(&mut s, 50, 100, "1,1", NEAR);
+            s.entity.npcs.get_mut(&m).unwrap().current_hp = 50;
+            hate(&mut s, m, target, 10);
+            s.entity.npcs.get_mut(&m).unwrap().combat.target = Some(target);
+            assert!(s.hate_summon(m));
+            let t = &s.entity.npcs[&target];
+            assert!(t.position[..2] != [100.0, 100.0], "it was pulled");
+            assert_eq!(
+                t.guard_point[..2] == t.position[..2],
+                moved,
+                "pet {pet} swarm {swarm}"
+            );
+        }
     }
 
     /// `Combat:SummonImmunitySeconds` (hook): a pulled client cannot be pulled again until the window ends;

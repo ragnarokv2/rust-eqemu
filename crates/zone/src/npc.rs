@@ -357,6 +357,10 @@ pub struct Npc {
     /// `m_resumed_from_zone_suspend` and its 10 s shut off timer (zone_state.rs)
     pub resumed_from_suspend: bool,
     pub resumed_shutoff: crate::timer::Timer,
+    /// `has_bowequipped` / `has_arrowequipped`: a bow and an arrow among its loot (`AddLootDrop`), which lets an NPC shoot with no
+    /// RangedAttack ability (mob_ai.cpp:1331)
+    pub has_bow: bool,
+    pub has_arrow: bool,
 }
 
 /// What `Mob::ImprovedTaunt()` reads: the caster of the buff holding the effect, when the NPC is not
@@ -690,6 +694,8 @@ impl Npc {
             ldon: crate::ldon::LdonChest::default(),
             resumed_from_suspend: false,
             resumed_shutoff: crate::timer::Timer::new(10000),
+            has_bow: false,
+            has_arrow: false,
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);

@@ -647,7 +647,7 @@ impl Server {
                 skill: 28,
                 ..Default::default()
             };
-            Box::pin(self.npc_death(i, i, &hit, None)).await;
+            Box::pin(self.npc_death(i, i, &hit, None, None)).await;
             return;
         }
         let hp = match t {

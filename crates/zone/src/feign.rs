@@ -183,13 +183,27 @@ impl Server {
         self.clear_zone_feign_aggro(id);
     }
 
-    /// The feign memory part of `AI_Process`: an NPC checks every 500 ms whether a player it remembers got up
-    /// (it hates them again) or left (it forgets them), one per check.
+    /// The feign memory part of `AI_Process`: an idle NPC checks every 500 ms whether a player it remembers got up
+    /// (it hates them again) or left (it forgets them), one per check; one that is fighting does not look.
     pub(crate) fn npc_feign_memory_tick(&mut self, nid: u16) {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
-        if n.combat.feign_memory.is_empty() || !n.combat.feign_remember.check() {
+        // only the idle branch of `AI_Process` looks (mob_ai.cpp:1356-1385), and only where combat is on
+        if n.combat.feign_memory.is_empty() || n.is_engaged() {
+            return;
+        }
+        // after `if (IsCasting()) return;` (mob_ai.cpp:973)
+        if n.mob.casting.is_casting() {
+            return;
+        }
+        if !self.zone.as_ref().is_some_and(|z| z.can_combat) {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
+            return;
+        };
+        if !n.combat.feign_remember.check() {
             return;
         }
         let memory: Vec<u16> = n.combat.feign_memory.iter().copied().collect();
@@ -414,6 +428,8 @@ mod tests {
     #[test]
     fn a_remembered_player_who_gets_up_carries_the_initial_aggro_bonus() {
         let (mut s, client, npc) = world(50);
+        // (an idle NPC: the memory is looked at only then)
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
         s.entity
             .npcs
             .get_mut(&npc)
@@ -426,6 +442,61 @@ mod tests {
         let bonus = i64::from(s.rules.i("Aggro:InitialAggroBonus"));
         assert!(bonus > 0);
         assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(client), 1 + bonus);
+    }
+
+    /// The feign memory is looked at only in the idle branch of `AI_Process` (mob_ai.cpp:1356-1385): an NPC that is fighting somebody
+    /// does not hate the player who got up, and keeps the memory for when it is idle.
+    #[test]
+    fn a_fighting_npc_does_not_look_at_its_feign_memory() {
+        let (mut s, client, npc) = world(50);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.add_feign_memory(client);
+        n.combat.hate.clear();
+        n.combat.hate.add(4000, 100, 0);
+        s.entity.clients.get_mut(&client).unwrap().combat.feigned = false;
+        crate::timer::set_for_test(10_600);
+        s.npc_feign_memory_tick(npc);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(client));
+        assert!(s.entity.npcs[&npc].combat.feign_memory.contains(&client));
+        // idle again: it looks
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        crate::timer::set_for_test(11_200);
+        s.npc_feign_memory_tick(npc);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(client));
+    }
+
+    /// The memory is looked at only where combat is on (`zone->CanDoCombat()`, mob_ai.cpp:1363), and not in the middle of a cast
+    /// (`IsCasting()` returns before, :973).
+    #[test]
+    fn an_npc_looks_at_its_feign_memory_only_where_combat_is_on_and_when_not_casting() {
+        for (can_combat, casting, looks) in [
+            (true, false, true),
+            (false, false, false),
+            (true, true, false),
+        ] {
+            let (mut s, client, npc) = world(50);
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.add_feign_memory(client);
+            n.combat.hate.clear();
+            if casting {
+                n.mob.casting.active = Some(crate::spells::Cast::npc(
+                    Arc::new(crate::spell_effects::tests::spell(5303, 193, 1, 0, true)),
+                    client,
+                    30_000,
+                    0,
+                    0,
+                ));
+            }
+            s.entity.clients.get_mut(&client).unwrap().combat.feigned = false;
+            crate::timer::set_for_test(11_200);
+            s.npc_feign_memory_tick(npc);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(client),
+                looks,
+                "combat {can_combat} casting {casting}"
+            );
+        }
     }
 
     /// Two minutes of feigning: "Your enemies have forgotten you!", the memory goes.

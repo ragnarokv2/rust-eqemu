@@ -383,6 +383,7 @@ impl Server {
             by,
             &eq_formulas::combat::DamageHitInfo::default(),
             None,
+            None,
         )
         .await;
     }

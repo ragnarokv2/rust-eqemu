@@ -3,8 +3,8 @@
 //! getters). The rolls draw from `zone->random` in the C++ order so a scripted generator can
 //! replay them. Global loot (zone/global_loot_manager.cpp, `ZoneDatabase::LoadGlobalLoot`,
 //! `NPC::CheckGlobalLootTables`) is here too, with `npc_add_item` for quest AddItem/RemoveItem (quest_api.rs) and
-//! the face stab flag of a primary weapon; the loot events are quest.rs. Not ported (see PORTING_STATUS.md):
-//! NPC light and bow/arrow flags, the NPC's own inventory profile.
+//! the face stab flag of a primary weapon (and the bow and arrow flags); the loot events are quest.rs. Not ported (see
+//! PORTING_STATUS.md): NPC light, the NPC's own inventory profile.
 
 use crate::npc_types::NpcType;
 use std::sync::Arc;
@@ -345,6 +345,10 @@ pub fn add_loot_table_ex(
     if n.npc_type.npc_id == 0 {
         return;
     }
+    // an NPC that resumes from a zone suspend keeps what it was saved with (loot.cpp:38-41)
+    if n.resumed_from_suspend {
+        return;
+    }
     if !is_global {
         n.loot_coin = Coin::default();
     }
@@ -517,6 +521,16 @@ pub fn add_loot_drop_table(
 
 /// NPC::AddLootDrop (wear_change = false: the spawn packet shows what the NPC wears).
 pub fn add_loot_drop(n: &mut Npc, item: &Arc<ItemData>, e: &LootdropEntries) {
+    // an NPC that resumes from a zone suspend keeps what it was saved with (loot.cpp:296-299)
+    if n.resumed_from_suspend {
+        return;
+    }
+    // "unsure if required to equip, YOLO for now" (loot.cpp:348-355): a bow and an arrow in the loot are enough to shoot
+    match item.ItemType {
+        5 => n.has_bow = true,
+        27 => n.has_arrow = true,
+        _ => {}
+    }
     let mut li = LootItem::new(item.ID);
     li.charges = e.item_charges;
     li.trivial_min_level = e.trivial_min_level;

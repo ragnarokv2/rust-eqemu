@@ -1387,7 +1387,7 @@ impl Server {
                 }
                 eq_quest_lua::MobOp::Kill => {
                     let hit = eq_formulas::combat::DamageHitInfo::default();
-                    self.npc_death(id as u16, id as u16, &hit, None).await;
+                    self.npc_death(id as u16, id as u16, &hit, None, None).await;
                 }
                 eq_quest_lua::MobOp::Damage {
                     from,

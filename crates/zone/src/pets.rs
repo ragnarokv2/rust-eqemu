@@ -2160,6 +2160,7 @@ impl Server {
         source: u16,
         hit: &eq_formulas::combat::DamageHitInfo,
         spell: Option<u16>,
+        tick: Option<bool>,
     ) {
         let Some(n) = self.take_npc(target) else {
             return;
@@ -2169,7 +2170,7 @@ impl Server {
             None,
             false,
             OP_Death,
-            &crate::death::death_packet(target, source, 0, hit, spell),
+            &crate::death::death_packet(target, source, 0, hit, spell, tick),
         );
         self.release_entity_id(target, 1);
         if let Some(o) = owner {
@@ -3052,6 +3053,66 @@ mod tests {
             !s.entity.npcs[&pet].combat.hate.is_empty(),
             "attacks once neither"
         );
+    }
+
+    /// A focused pet does not ask ImprovedTaunt: it neither locks onto the caster of the taunt buff nor fades the buff when that
+    /// caster is gone, while an unfocused one does both (mob_ai.cpp:1075-1086).
+    #[tokio::test]
+    async fn a_focused_pet_ignores_an_improved_taunt() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        for (focused, caster_here) in [(false, true), (true, true), (false, false), (true, false)] {
+            let (mut s, _client, pet) = crate::spell_effects::tests::zone_fixture();
+            s.zone.as_mut().unwrap().can_combat = true;
+            let mk = |s: &mut Server| {
+                s.add_npc(Npc::new(
+                    Arc::new(crate::npc_types::NpcType {
+                        max_hp: 100,
+                        current_hp: 100,
+                        ..Default::default()
+                    }),
+                    0,
+                    [3.0, 0.0, 0.0, 0.0],
+                    None,
+                ))
+            };
+            let (first, taunter) = (mk(&mut s), mk(&mut s));
+            {
+                let n = s.entity.npcs.get_mut(&pet).unwrap();
+                let mut st = PetState::new(0, b"Owner".to_vec(), pet_type::NORMAL, 0, 0);
+                st.focused = focused;
+                n.pet = Some(st);
+                n.combat.hate.add(first, 10, 0);
+                n.combat.target = Some(first);
+                // Improved Taunt: up to level 255, buff slot 0, cast by the taunter (or by nobody that is here)
+                n.buffs.stats.more.improved_taunt = [255, 0, 0];
+                n.buffs.slots.resize_with(4, || None);
+                n.buffs.slots[0] = Some(Buff {
+                    row: CharacterBuffs {
+                        spell_id: 900,
+                        caster_level: 30,
+                        ticsremaining: 50,
+                        ..Default::default()
+                    },
+                    caster: if caster_here { taunter } else { 4000 },
+                });
+            }
+            s.scan_npc_aggro();
+            let n = &s.entity.npcs[&pet];
+            if caster_here {
+                assert_eq!(
+                    n.combat.target,
+                    Some(if focused { first } else { taunter }),
+                    "target, focused {focused}"
+                );
+            } else {
+                assert_eq!(
+                    n.buffs.slots[0].is_some(),
+                    focused,
+                    "the buff of a caster that is gone, focused {focused}"
+                );
+            }
+        }
     }
 
     /// `AddToHateList` runs AddRampage before its immunity returns: a hit that the target refuses the hate of (`hate` None) still
@@ -4059,7 +4120,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .target_lock = pet;
-        s.pet_death(pet, foe, &Default::default(), None);
+        s.pet_death(pet, foe, &Default::default(), None, None);
         assert!(!s.entity.npcs.contains_key(&pet));
         assert!(!s.entity.npcs[&foe].combat.hate.contains(pet));
         assert_eq!(s.entity.npcs[&foe].combat.target, None);

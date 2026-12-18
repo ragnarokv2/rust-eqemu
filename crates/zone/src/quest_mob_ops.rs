@@ -82,17 +82,15 @@ impl Server {
     }
 
     /// `NPC::AddSpellToNPCList`: an invalid spell is ignored, the entry goes to the end of the list
-    /// (upstream does not sort it), and a list that was empty starts its cast timer at a random
-    /// 0 to 300 ms.
+    /// (upstream does not sort it), and a list that was empty starts its cast timer at `RandomTimer(0, 300)`: with a
+    /// minimum of 0 that draws nothing and is 14000 ms (mob.cpp:4979-4986).
     fn quest_add_ai_spell(&mut self, id: u16, spell: crate::npc_spells::AiSpell) {
         use crate::npc_spells::{AiVars, NpcAi};
         if self.spells.get(spell.spell_id).is_none() {
             return;
         }
-        let start = self
-            .zone
-            .as_mut()
-            .map_or(1, |z| z.spawns.random.as_mut().int(0, 300).max(1)) as u32;
+        // `RandomTimer(0, 300)`: no draw, the 14 s default
+        let start = 14_000;
         let rule = |name: &str| self.rules.i(name).max(0) as u32;
         let vars = AiVars {
             fail_recast: rule("Spells:AI_SpellCastFinishedFailRecast"),
@@ -1703,6 +1701,16 @@ mod tests {
             "an invalid spell is ignored"
         );
         s.quest_mob_op(id, add(900, 1));
+        assert_eq!(
+            s.entity.npcs[&id]
+                .spell_ai
+                .as_ref()
+                .unwrap()
+                .autocast
+                .remaining(),
+            14_000,
+            "RandomTimer(0, 300) is the 14 s default"
+        );
         s.quest_mob_op(id, add(901, 9));
         s.quest_mob_op(id, add(900, 5));
         let list = |s: &Server| -> Vec<(u16, i16)> {

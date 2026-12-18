@@ -372,8 +372,16 @@ impl Server {
         }
     }
 
-    /// LoadLootStateData: the saved loot replaces what the NPC has.
-    async fn load_loot_state(&mut self, n: &mut Npc, data: &str) {
+    /// LoadLootStateData: the saved loot replaces what the NPC has. The
+    /// resumed-from-suspend flag is off while it loads, or the loot guards
+    /// would drop every saved item (zone_save_state.cpp:335-337).
+    pub(crate) async fn load_loot_state(&mut self, n: &mut Npc, data: &str) {
+        let was = std::mem::replace(&mut n.resumed_from_suspend, false);
+        self.load_loot_state_inner(n, data).await;
+        n.resumed_from_suspend = was;
+    }
+
+    async fn load_loot_state_inner(&mut self, n: &mut Npc, data: &str) {
         if data.is_empty() {
             // should never happen: roll the NPC's own tables
             log!(

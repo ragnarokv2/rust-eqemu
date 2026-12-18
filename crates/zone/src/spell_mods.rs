@@ -2620,6 +2620,33 @@ mod tests {
         assert_eq!(s.entity.clients[&client].combat_hp(), 500 - 2);
     }
 
+    /// The OP_Death of a kill by a buff tic names no spell (attack.cpp:1879-1890, 2580-2590); a direct spell's kill names it. This
+    /// pins the packet of a tic kill through `apply_damage`; that a nested damage call (a spell on death, a trigger, a script) cannot
+    /// change it is by construction (the tic state is a parameter of the death calls, not state of the server), not by this test.
+    #[tokio::test]
+    async fn the_death_packet_of_a_killing_tic_names_no_spell() {
+        for (tic, wire_spell) in [(true, u32::MAX), (false, 777)] {
+            let (mut s, client, npc) = world();
+            s.spells.insert_for_test(sp(777));
+            s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+            s.apply_spell_damage(client, npc, 5000, 777, tic).await;
+            assert!(!s.entity.npcs.contains_key(&npc), "the NPC died");
+            let death = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .find(|(op, _)| *op == eq_rof2::ops::OP_Death)
+                .map(|(_, p)| p.clone())
+                .expect("OP_Death");
+            let word = |i: usize| u32::from_le_bytes(death[i * 4..i * 4 + 4].try_into().unwrap());
+            assert_eq!(word(4), wire_spell, "spell_id of a tic: {tic}");
+            if tic {
+                assert_ne!(word(5), 0xe7, "a plain tic gives its skill's damage type");
+            } else {
+                assert_eq!(word(5), 0xe7);
+            }
+        }
+    }
+
     /// A lifetap heals the caster by the damage before the rune (attack.cpp:4092-4098): a target whose spell rune absorbs it all
     /// still gives the caster the heal.
     #[tokio::test]

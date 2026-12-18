@@ -285,7 +285,8 @@ impl Server {
             t.max_hp = 1;
             t.current_hp = 1;
         }
-        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(Arc::new(t));
+        let mut npc = Npc::new(t, 0, pos, level_roll);
         if trap {
             // TryMoveAlong(5.0, 0.0, false): five units in front of the caster
             let a = f32::from(pos[3] as i16 & 0x1ff) * std::f32::consts::TAU / 512.0;

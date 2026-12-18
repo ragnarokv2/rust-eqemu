@@ -129,11 +129,13 @@ impl NpcType {
 
 impl Server {
     /// `lua_create_npc` after the parse: the NPC is made and added to the zone
-    pub(crate) fn quest_create_npc(&mut self, spec: &NpcSpec, pos: [f32; 4]) -> Option<u16> {
+    pub(crate) async fn quest_create_npc(&mut self, spec: &NpcSpec, pos: [f32; 4]) -> Option<u16> {
         let t = NpcType::from_spec(spec);
         let (t, level_roll) = self.npc_roll_level(Arc::new(t));
         let mut npc = Npc::new(t, 0, pos, level_roll);
         npc.guard_point = npc.position;
+        // the constructor's AI_Start gives the NPC the `npc_spells_id` list of its type (npc.cpp:332, mob_ai.cpp:494-495)
+        self.npc_add_spells(&mut npc).await;
         Some(self.add_npc(npc))
     }
 }
@@ -143,8 +145,8 @@ mod tests {
     use super::*;
 
     /// The table's fields reach the NPC; what the table left out is 0 (the C++ quirk puts the defaults into size)
-    #[test]
-    fn a_created_npc_has_the_tables_fields() {
+    #[tokio::test]
+    async fn a_created_npc_has_the_tables_fields() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         let spec = NpcSpec {
             numbers: vec![
@@ -162,7 +164,10 @@ mod tests {
             ],
             strings: vec![("name", "Bob".into()), ("special_abilities", "1,1".into())],
         };
-        let id = s.quest_create_npc(&spec, [1.0, 2.0, 3.0, 4.0]).unwrap();
+        let id = s
+            .quest_create_npc(&spec, [1.0, 2.0, 3.0, 4.0])
+            .await
+            .unwrap();
         let n = &s.entity.npcs[&id];
         assert_eq!(
             (n.npc_type.name.as_str(), n.npc_type.level, n.npc_type.race),

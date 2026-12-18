@@ -435,7 +435,7 @@ impl Server {
         let (t, level_roll) = self.npc_roll_level(t);
         let mut npc = Npc::new(t, 0, at, level_roll);
         self.npc_add_loot_table(&mut npc).await;
-        // the constructor's AI_Start gives the NPC its own spell list (mob_ai.cpp:503-504)
+        // the constructor's AI_Start gives the NPC its own spell list (mob_ai.cpp:494-495)
         self.npc_add_spells(&mut npc).await;
         let id = self.add_npc(npc);
         // AddToHateList(trigger, 1): iYellForHelp defaults to true (trap.cpp:177, 202)

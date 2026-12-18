@@ -486,11 +486,8 @@ impl Server {
     }
 
     /// A saved NPC corpse: made the way a death makes it, from the NPC type and the saved loot.
-    async fn restore_state_corpse(&mut self, s: &ZoneStateSpawns) {
+    pub(crate) async fn restore_state_corpse(&mut self, s: &ZoneStateSpawns) {
         let ms = i64::from(s.decay_in_seconds) * 1000;
-        if ms <= 0 {
-            return; // the C++ depops the NPC
-        }
         let disable_last = self.rules.b("NPC:DisableLastNames");
         let Some(z) = self.zone.as_mut() else { return };
         let mut table = std::mem::take(&mut z.spawns.npctable);
@@ -509,7 +506,12 @@ impl Server {
             );
             return;
         };
-        let mut n = Npc::new(tmp, 0, [s.x, s.y, s.z, s.heading], None);
+        // the C++ builds the NPC (and its LevelScale roll) for a corpse row too, and checks the decay time after it (LoadNPCState)
+        let (tmp, level_roll) = self.npc_roll_level(tmp);
+        if ms <= 0 {
+            return; // the C++ depops the NPC
+        }
+        let mut n = Npc::new(tmp, 0, [s.x, s.y, s.z, s.heading], level_roll);
         self.load_loot_state(&mut n, &s.loot_data).await;
         let id = self.entity.get_free_id();
         n.id = id;

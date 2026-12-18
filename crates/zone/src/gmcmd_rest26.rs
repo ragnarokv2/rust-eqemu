@@ -62,7 +62,8 @@ impl Server {
             return;
         };
         let pos = self.gm_position(Tgt::Client(id));
-        let npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(Arc::clone(&t));
+        let npc = Npc::new(t, 0, pos, level_roll);
         for l in self.npc_stats_lines(&npc, 0) {
             self.gm_msg(id, &l);
         }
@@ -2038,7 +2039,8 @@ impl Server {
             z.spawns.npctable = table;
         }
         let t = t?;
-        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(t);
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, level_roll);
         let mob = crate::loot::GlobalLootMob {
             level: npc.level,
             raid: t.raid_target,

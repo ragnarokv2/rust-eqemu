@@ -83,7 +83,7 @@ async fn a_script_spawned_npc_rolls_its_level_and_scales() {
     assert_scaled(&s, &t, &spawns);
 }
 
-/// A spawn trap's NPC is made by the constructor too: LevelScale, and its own spell list (`AI_Start`, mob_ai.cpp:503-504), whose
+/// A spawn trap's NPC is made by the constructor too: LevelScale, and its own spell list (`AI_Start`, mob_ai.cpp:494-495), whose
 /// first step is the mana pool of a caster.
 #[tokio::test]
 async fn a_trap_spawned_npc_rolls_its_level_and_gets_its_spell_setup() {
@@ -201,4 +201,105 @@ async fn a_spawn_point_npc_has_the_stats_of_its_rolled_level() {
     let spawns = spawned(&s, 803);
     assert_eq!(spawns.len(), 12);
     assert_scaled(&s, &t, &spawns);
+}
+
+/// A random source that counts its draws (it gives the low end of every range).
+struct Counting(Arc<std::sync::atomic::AtomicUsize>);
+
+impl crate::random::ZoneRandom for Counting {
+    fn int(&mut self, low: i32, high: i32) -> i32 {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        low.min(high)
+    }
+    fn real(&mut self, low: f64, high: f64) -> f64 {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        low.min(high)
+    }
+}
+
+/// A saved corpse row builds its NPC like any other (`LoadZoneState`, zone_save_state.cpp:629): the constructor rolls the level
+/// of a type with a max level, and the decay time is checked after it (`LoadNPCState`, :337-346): a row with none left rolled
+/// too and then goes. The corpse of a row with time left has the stats of the level it rolled.
+#[tokio::test]
+async fn a_restored_corpse_row_rolls_its_level_before_the_decay_check() {
+    let mut s = fixture();
+    let t = scaling_type(810);
+    let draws = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    {
+        let z = s.zone.as_mut().unwrap();
+        z.spawns.npctable.insert(810, t.clone());
+        z.spawns.random = Box::new(Counting(draws.clone()));
+    }
+    let row = |decay: i32| eq_db_repos::tables::zone_state_spawns::ZoneStateSpawns {
+        npc_id: 810,
+        is_corpse: 1,
+        decay_in_seconds: decay,
+        ..Default::default()
+    };
+    // no time left: no corpse, and the level was rolled all the same
+    s.restore_state_corpse(&row(0)).await;
+    assert!(s.entity.corpses.is_empty(), "no corpse");
+    assert_eq!(
+        draws.load(std::sync::atomic::Ordering::Relaxed),
+        1,
+        "one roll"
+    );
+    // time left: a corpse of an NPC of the rolled level (this source rolls the lowest, 10)
+    s.restore_state_corpse(&row(100)).await;
+    assert_eq!(s.entity.corpses.len(), 1);
+    assert_eq!(draws.load(std::sync::atomic::Ordering::Relaxed), 2);
+}
+
+/// `lua_create_npc` builds the NPC with the constructor: LevelScale, and `AI_Start`'s spell list of its `npc_spells_id`
+/// (npc.cpp:332, mob_ai.cpp:494-495).
+#[tokio::test]
+async fn a_created_npc_rolls_its_level_and_gets_its_spell_list() {
+    let mut s = fixture();
+    s.spells
+        .insert_for_test(crate::spell_effects::tests::spell(900, 0, -30, 0, true));
+    crate::npc_spells::TEST_SPELL_LISTS.with(|m| {
+        m.borrow_mut().insert(
+            4343,
+            (
+                eq_db_repos::tables::npc_spells::NpcSpells {
+                    id: 4343,
+                    ..Default::default()
+                },
+                vec![eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries {
+                    npc_spells_id: 4343,
+                    spellid: 900,
+                    r#type: 1,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    manacost: -1,
+                    recast_delay: -1,
+                    priority: 1,
+                    ..Default::default()
+                }],
+            ),
+        );
+    });
+    let spec = eq_quest_lua::NpcSpec {
+        numbers: vec![
+            ("level", 10.0),
+            ("maxlevel", 30.0),
+            ("scalerate", 100.0),
+            ("max_hp", 1000.0),
+            ("current_hp", 1000.0),
+            ("npc_spells_id", 4343.0),
+        ],
+        strings: vec![("name", "Bob".into())],
+    };
+    let base = NpcType::from_spec(&spec);
+    let mut made = vec![];
+    for _ in 0..12 {
+        let id = s.quest_create_npc(&spec, [0.0; 4]).await.unwrap();
+        let n = &s.entity.npcs[&id];
+        assert!(
+            n.spell_ai.as_ref().is_some_and(|a| a.spells.len() == 1),
+            "its spell list"
+        );
+        made.push((n.level, n.max_hp));
+    }
+    assert_scaled(&s, &base, &made);
 }

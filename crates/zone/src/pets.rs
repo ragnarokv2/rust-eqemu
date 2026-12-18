@@ -1282,7 +1282,9 @@ impl Server {
         // Pet::Pet: next to the owner (+2, +2), a pet of the record's control type
         let opos = self.combat_body(owner)?.pos;
         let pos = [opos[0] + 2.0, opos[1] + 2.0, opos[2], opos[3]];
-        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        // NPC::NPC: the pet's type may roll a level too
+        let (t, level_roll) = self.npc_roll_level(Arc::new(t));
+        let mut npc = Npc::new(t, 0, pos, level_roll);
         npc.pet = Some(PetState {
             owner_npc: !self.entity.clients.contains_key(&owner),
             owner_bot,

@@ -2102,7 +2102,7 @@ impl Server {
                 }
             }
             HostAction::CreateNpc { spec, pos } => {
-                self.quest_create_npc(&spec, pos);
+                self.quest_create_npc(&spec, pos).await;
             }
             HostAction::CreateDoor {
                 entity_id,

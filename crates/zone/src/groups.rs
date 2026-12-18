@@ -732,7 +732,7 @@ impl Server {
             let room = r.group_count(g) < crate::groups::MAX_GROUP_MEMBERS;
             if self.raid_of_client(id) == Some(rid) {
                 if room {
-                    self.raid_move_member(rid, &invitee_name, g).await;
+                    self.raid_follow_move(rid, &invitee_name, g).await;
                 }
                 return;
             }

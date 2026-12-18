@@ -307,6 +307,15 @@ pub(crate) fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
     }
 }
 
+/// The columns of a `raid_members` row that change alone
+#[derive(Clone, Copy)]
+enum RaidCol {
+    Group,
+    GroupLeader,
+    RaidLeader,
+    Looter,
+}
+
 impl Server {
     fn zone_ident(&self) -> (u32, u16) {
         self.zone
@@ -798,52 +807,46 @@ impl Server {
 
     /// Raid::RemoveMember (+ SendRaidDisband to the member)
     pub async fn raid_remove_member(&mut self, rid: u32, name: &str) {
-        let Some(old_group) = self
+        let Some(me) = self
             .raids
             .raids
             .get(&rid)
-            .and_then(|r| r.member(name))
-            .map(|m| m.group)
+            .and_then(|r| r.member(name).cloned())
         else {
             return;
         };
-        // client_packet.cpp: the leaver's assist and mark roles and its raid slots go first
+        let old_group = me.group;
+        // client_packet.cpp:12862-12877: a leaving leader hands over first, the group (`SetGroupLeader(leaver, false)`, then
+        // the first other member of the group) and then the raid (`SetNewRaidLeader`), before its roles and slots go
+        if me.is_group_leader && old_group < MAX_RAID_GROUPS {
+            if let Some(next) = self.raid_group_successor(rid, old_group, &me.name) {
+                self.raid_set_group_leader(rid, name, false).await;
+                self.raid_set_group_leader(rid, &next, true).await;
+            }
+        }
+        if me.is_raid_leader {
+            // Raid::SetNewRaidLeader: next group leader, else anybody (a bot never leads: `m.is_bot` is skipped)
+            let pick = self.raids.raids.get(&rid).and_then(|r| {
+                let mut others = r
+                    .members
+                    .iter()
+                    .filter(|m| !m.name.eq_ignore_ascii_case(name) && m.bot_id == 0);
+                let first = others.clone().find(|m| m.is_group_leader);
+                first.or_else(|| others.next()).map(|m| m.name.clone())
+            });
+            if let Some(n) = pick {
+                self.raid_set_leader(rid, &n).await;
+            }
+        }
         self.raid_remove_delegates(rid, name).await;
         self.send_remove_all_raid_xtargets_of(name);
         self.send_raid_remove_all(rid, name);
         let mid = self.entity.by_name(name.as_bytes());
         if let Some(mid) = mid {
             self.raid_queue_to(mid, OP_RaidUpdate, general(RAID_DISBAND, name, name, 0));
-            self.send_group_disband_to(mid);
         }
-        // a leaving leader hands over: first group leader duty, then the raid
-        let mut new_group_leader = None;
-        let mut new_leader = None;
         if let Some(r) = self.raids.raids.get_mut(&rid) {
-            let was = r.member(name).cloned();
             r.members.retain(|m| !m.name.eq_ignore_ascii_case(name));
-            if let Some(was) = was {
-                if was.is_group_leader && old_group < MAX_RAID_GROUPS {
-                    if let Some(n) = r.members.iter_mut().find(|m| m.group == old_group) {
-                        n.is_group_leader = true;
-                        new_group_leader = Some(n.name.clone());
-                    }
-                }
-                if was.is_raid_leader {
-                    // Raid::SetNewRaidLeader: next group leader, else anybody (a bot never leads: `m.is_bot` is
-                    // skipped)
-                    let pick = r
-                        .members
-                        .iter()
-                        .position(|m| m.is_group_leader && m.bot_id == 0)
-                        .or_else(|| r.members.iter().position(|m| m.bot_id == 0));
-                    if let Some(p) = pick {
-                        r.members[p].is_raid_leader = true;
-                        r.leader = r.members[p].name.clone();
-                        new_leader = Some(r.leader.clone());
-                    }
-                }
-            }
         }
         self.raid_db_delete_where(format!("name = '{}'", escape(name)))
             .await;
@@ -853,25 +856,22 @@ impl Server {
         if let Some(mid) = mid {
             self.remove_auto_xtargets(mid);
         }
-        if let Some(n) = new_group_leader {
-            // `SetGroupLeader(leaver, false)`, then `SetGroupLeader(new)` (client_packet.cpp:12869-12870)
-            self.raid_world_send(OP_RAID_GROUP_LEADER, rid, 0, name);
-            self.raid_db_set_flags(rid, &n).await;
-            self.raid_world_send(OP_RAID_GROUP_LEADER, rid, 0, &n);
-        }
-        if let Some(n) = new_leader {
-            self.raid_db_set_flags(rid, &n).await;
-            self.raid_send_make_leader_all(rid, &n);
-            self.raid_world_send(OP_RAID_LEADER, rid, 0, &n);
-        }
         self.raid_world_send(OP_RAID_REMOVE, rid, 0, name);
+        // then the leaver's own group disband, or the world's when it is in another zone (12880-12889)
+        match mid {
+            Some(mid) => self.send_group_disband_to(mid),
+            None => self.raid_world_send(OP_RAID_GROUP_DISBAND, rid, 0, name),
+        }
         self.raid_group_update(rid, old_group, true);
         if self.raids.raids.get(&rid).is_some_and(|r| r.count() == 0) {
             self.raid_disband(rid).await;
         }
     }
 
-    async fn raid_db_set_flags(&self, rid: u32, name: &str) {
+    /// One column of the member's `raid_members` row, written alone as the C++ does (`UPDATE raid_members SET isgroupleader = ..
+    /// WHERE name = ..`, raids.cpp:318-360, 379-392): another zone's write of the note or a role to the same row stays, and the
+    /// row keeps its place.
+    async fn raid_db_update(&self, rid: u32, name: &str, col: RaidCol) {
         let Some(m) = self
             .raids
             .raids
@@ -880,7 +880,19 @@ impl Server {
         else {
             return;
         };
-        self.raid_db_save_member(rid, &m).await;
+        let (column, value) = match col {
+            RaidCol::Group => ("groupid", m.group),
+            RaidCol::GroupLeader => ("isgroupleader", u32::from(m.is_group_leader)),
+            RaidCol::RaidLeader => ("israidleader", u32::from(m.is_raid_leader)),
+            RaidCol::Looter => ("islooter", u32::from(m.is_looter)),
+        };
+        self.db
+            .raw(&format!(
+                "UPDATE `{}` SET `{column}` = {value} WHERE name = '{}'",
+                self.db.t("raid_members"),
+                escape(name)
+            ))
+            .await;
     }
 
     fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
@@ -929,14 +941,6 @@ impl Server {
         self.raid_world_send(OP_RAID_DISBAND, rid, 0, " ");
     }
 
-    /// The member `name` when `RaidCommandMoveGroup` may move it to `new_group`: not to the group it is in, nor to a full one
-    fn raid_move_check(&self, rid: u32, name: &str, new_group: u32) -> Option<RaidMember> {
-        let r = self.raids.raids.get(&rid)?;
-        let me = r.member(name)?;
-        let full = new_group < MAX_RAID_GROUPS && r.group_count(new_group) >= 6;
-        (me.group != new_group && !full).then(|| me.clone())
-    }
-
     /// `Raid::SetGroupLeader(who, flag)`: the flag, its row, and the world's `RaidGroupLeader` (group id 0)
     async fn raid_set_group_leader(&mut self, rid: u32, who: &str, flag: bool) {
         if let Some(m) = self
@@ -947,7 +951,7 @@ impl Server {
         {
             m.is_group_leader = flag;
         }
-        self.raid_db_set_flags(rid, who).await;
+        self.raid_db_update(rid, who, RaidCol::GroupLeader).await;
         self.raid_world_send(OP_RAID_GROUP_LEADER, rid, 0, who);
     }
 
@@ -995,16 +999,39 @@ impl Server {
     /// updates of the new group and of the old one, and the HP of the moved client.
     /// shortcut: the leaders' ranks (`UpdateGroupAAs`) are brought up to date by the zone's leadership sync, not here.
     pub(crate) async fn raid_move_member(&mut self, rid: u32, name: &str, new_group: u32) {
-        let Some(me) = self.raid_move_check(rid, name, new_group) else {
+        let Some(me) = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(name).cloned())
+        else {
             return;
         };
         let old_group = me.group;
         let to_group = new_group < MAX_RAID_GROUPS;
         let mid = self.entity.by_name(name.as_bytes());
+        // only a move to a group is refused: to the group it is in nothing happens at all (`break`), to a full one the move
+        // is skipped and the HP of the client are sent all the same (12911-12912, 13052-13055)
+        if to_group {
+            if old_group == new_group {
+                return;
+            }
+            if self
+                .raids
+                .raids
+                .get(&rid)
+                .is_some_and(|r| r.group_count(new_group) >= 6)
+            {
+                if let Some(mid) = mid {
+                    self.send_raid_hp_to(rid, mid);
+                }
+                return;
+            }
+        }
         if me.is_group_leader {
             self.raid_set_group_leader(rid, name, false).await;
             if !to_group || old_group < MAX_RAID_GROUPS {
-                if let Some(next) = self.raid_group_successor(rid, old_group, name) {
+                if let Some(next) = self.raid_group_successor(rid, old_group, &me.name) {
                     self.raid_set_group_leader(rid, &next, true).await;
                     if let Some(i) = self.entity.by_name(next.as_bytes()) {
                         self.send_group_successor_rebuild(rid, i, &next, to_group);
@@ -1037,6 +1064,16 @@ impl Server {
         }
     }
 
+    /// `Client::GroupFollow` of a client that is in the inviter's raid already (client.cpp:5077-5081): only `MoveMember`, the
+    /// client's own group disband and the new group's update; no group leader changes, no HP.
+    pub(crate) async fn raid_follow_move(&mut self, rid: u32, name: &str, new_group: u32) {
+        self.raid_move_member_core(rid, name, new_group).await;
+        if let Some(id) = self.entity.by_name(name.as_bytes()) {
+            self.send_group_disband_to(id);
+        }
+        self.raid_group_update(rid, new_group, true);
+    }
+
     /// `Raid::MoveMember` with `SendRaidMoveAll` (raids.cpp:318-340, 1297-1315): the row, the mover's raid window made
     /// again (create, bulk, lock), everybody's remove and add of it, the make-leader to everybody, and the world's
     /// `RaidChangeGroup` for the moved name.
@@ -1050,7 +1087,7 @@ impl Server {
             return;
         };
         m.group = new_group;
-        self.raid_db_set_flags(rid, name).await;
+        self.raid_db_update(rid, name, RaidCol::Group).await;
         // SendRaidMoveAll
         let mid = self.entity.by_name(name.as_bytes());
         self.send_raid_remove_all(rid, name);
@@ -1105,8 +1142,8 @@ impl Server {
             m.is_raid_leader = m.name.eq_ignore_ascii_case(name);
         }
         r.leader = name.to_string();
-        self.raid_db_set_flags(rid, &old).await;
-        self.raid_db_set_flags(rid, name).await;
+        self.raid_db_update(rid, &old, RaidCol::RaidLeader).await;
+        self.raid_db_update(rid, name, RaidCol::RaidLeader).await;
         self.raid_send_make_leader_all(rid, name);
         self.raid_world_send(OP_RAID_LEADER, rid, 0, name);
     }
@@ -1281,7 +1318,8 @@ impl Server {
                 }
                 // Raid::AddRaidLooter / Raid::RemoveRaidLooter: the row, then ServerOP_DetailsChange so the
                 // raid's other zones read it again
-                self.raid_db_set_flags(rid, &leader_name).await;
+                self.raid_db_update(rid, &leader_name, RaidCol::Looter)
+                    .await;
                 self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
             }
             CMD_MAKE_LEADER => {
@@ -1591,10 +1629,8 @@ impl Server {
         msg: &[u8],
     ) {
         let name = self.name_of(id);
+        // client.cpp:1372-1378: `if (raid) raid->RaidSay(..)`, nothing for a client that is in no raid
         let Some(r) = self.raids.by_member(&name) else {
-            if let Some(c) = self.cl(id) {
-                c.message(chat::DEFAULT_TEXT, "You are not in a raid.");
-            }
             return;
         };
         let gid = if group_only {
@@ -2653,5 +2689,123 @@ mod tests {
             ],
             "{got:?}"
         );
+    }
+
+    /// `RaidCommandMoveGroup` to no group has no same-group check (client_packet.cpp:12911-12912 is in the move to a group):
+    /// a member in no group is moved all the same.
+    #[tokio::test]
+    async fn moving_an_ungrouped_member_to_no_group_is_not_refused() {
+        let (mut s, ids, mut rx) = move_fixture();
+        s.raids
+            .raids
+            .get_mut(&9)
+            .unwrap()
+            .member_mut("Raider1")
+            .unwrap()
+            .group = RAID_GROUPLESS;
+        s.raid_move_member(9, "Raider1", RAID_GROUPLESS).await;
+        assert!(!seen(&mut s, ids[1]).is_empty());
+        assert_eq!(
+            world_ops(&mut rx),
+            [(OP_RAID_CHANGE_GROUP, "Raider1".to_string(), 0)]
+        );
+    }
+
+    /// A move to a group that is full changes nothing and tells nobody of a move (the HP of the client are sent all the same,
+    /// 13052-13055)
+    #[tokio::test]
+    async fn moving_to_a_full_group_changes_nothing() {
+        let (mut s, ids, mut rx) = move_fixture();
+        let r = s.raids.raids.get_mut(&9).unwrap();
+        for i in 0..6 {
+            r.members.push(RaidMember {
+                name: format!("Full{i}"),
+                group: 5,
+                ..Default::default()
+            });
+        }
+        s.raid_move_member(9, "Raider1", 5).await;
+        assert_eq!(s.raids.raids[&9].group_of("Raider1"), 0);
+        assert!(world_ops(&mut rx).is_empty());
+        assert!(seen(&mut s, ids[1]).iter().all(|p| p.0 != OP_RaidJoin));
+    }
+
+    /// A group leader that is not in this zone leaves the raid (client_packet.cpp:12862-12889): the world hears its flag off
+    /// and the first other member of its group as leader, then its removal, then a RaidGroupDisband for it (no client
+    /// here to send the disband to), then the update of the group.
+    #[tokio::test]
+    async fn a_group_leader_in_another_zone_leaving_tells_the_world_in_order() {
+        let (mut s, _ids, mut rx) = move_fixture();
+        s.raids.raids.get_mut(&9).unwrap().members.insert(
+            0,
+            RaidMember {
+                name: "Far0".into(),
+                group: 0,
+                is_group_leader: true,
+                ..Default::default()
+            },
+        );
+        s.raids
+            .raids
+            .get_mut(&9)
+            .unwrap()
+            .member_mut("Raider0")
+            .unwrap()
+            .is_group_leader = false;
+        s.raid_remove_member(9, "Far0").await;
+        assert_eq!(
+            world_ops(&mut rx),
+            [
+                (OP_RAID_GROUP_LEADER, "Far0".to_string(), 0),
+                (OP_RAID_GROUP_LEADER, "Raider0".to_string(), 0),
+                (OP_RAID_REMOVE, "Far0".to_string(), 0),
+                (OP_RAID_GROUP_DISBAND, "Far0".to_string(), 0),
+                (OP_UPDATE_GROUP, String::new(), 0),
+            ]
+        );
+        assert!(s.raids.raids[&9].member("Raider0").unwrap().is_group_leader);
+    }
+
+    /// `Client::GroupFollow` of a client that is in the raid already (client.cpp:5077-5081): `MoveMember`, the client's group
+    /// disband, the new group's update; a group leader keeps its flag (no handover), and the world hears no leader change.
+    #[tokio::test]
+    async fn following_into_a_group_of_the_same_raid_is_only_the_move() {
+        use eq_rof2::ops::{OP_GroupUpdate, OP_RaidUpdate};
+        let (mut s, ids, mut rx) = move_fixture();
+        s.raid_follow_move(9, "Raider0", 3).await;
+        let ops: Vec<EmuOp> = seen(&mut s, ids[0]).iter().map(|p| p.0).collect();
+        assert_eq!(
+            ops,
+            [
+                OP_RaidUpdate,
+                OP_RaidJoin,
+                OP_RaidUpdate,
+                OP_RaidUpdate,
+                OP_RaidUpdate,
+                OP_RaidUpdate,
+                OP_GroupUpdate,
+                OP_GroupUpdate,
+                OP_RaidUpdate,
+            ]
+        );
+        assert_eq!(
+            world_ops(&mut rx),
+            [
+                (OP_RAID_CHANGE_GROUP, "Raider0".to_string(), 0),
+                (OP_UPDATE_GROUP, String::new(), 3)
+            ]
+        );
+        assert!(s.raids.raids[&9].member("Raider0").unwrap().is_group_leader);
+        assert!(!s.raids.raids[&9].member("Raider1").unwrap().is_group_leader);
+    }
+
+    /// `Client::ChannelMessageReceived` for `ChatChannel_Raid` (client.cpp:1372-1378): `/rs` from a client in no raid is
+    /// ignored without a word; the client was told "You are not in a raid." before, which the C++ does not say.
+    #[test]
+    fn raid_say_from_a_client_in_no_raid_is_silent() {
+        let (mut s, ids) = fixture(1);
+        drain(&mut s, ids[0]);
+        s.send_raid_chat(ids[0], false, 0, 100, b"hello");
+        assert!(drain(&mut s, ids[0]).is_empty());
     }
 }

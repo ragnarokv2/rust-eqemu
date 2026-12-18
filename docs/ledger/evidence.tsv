@@ -811,7 +811,7 @@ functions	zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.r
 functions	zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
 functions	zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
 functions	zone/raids.cpp Raid::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
-functions	zone/raids.cpp Raid::SetGroupLeader	present	crates/zone/src/raids.rs	self.raid_world_send(OP_RAID_GROUP_LEADER, rid, 0, &n);
+functions	zone/raids.cpp Raid::SetGroupLeader	present	crates/zone/src/raids.rs	self.raid_world_send(OP_RAID_GROUP_LEADER, rid, 0, who);
 functions	zone/raids.cpp Raid::SetGroupMentor	present	crates/zone/src/leadership.rs	"UPDATE {} SET mentoree = '{}', mentor_percent = {percent} WHERE gid = {gid} AND rid = {rid} LIMIT 1",
 functions	zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	async fn raid_db_save_details(&self, r: &Raid) {
 functions	zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	async fn raid_set_leader(&mut self, rid: u32, name: &str) {

@@ -116,7 +116,9 @@ impl Buffs {
         buffs.slots.resize_with(DISC_SLOT + 1, || None);
         for row in rows {
             let slot = usize::from(row.slot_id);
-            if slot < buffs.slots.len() && spells.is_valid(u32::from(row.spell_id)) {
+            // LoadBuffs reads the long slots only (`slot_id >= max_buff_slots` is skipped, zonedb.cpp:3050): songs and
+            // disciplines are not kept across a zone
+            if slot < LONG_SLOTS && spells.is_valid(u32::from(row.spell_id)) {
                 buffs.slots[slot] = Some(Buff { row, caster: 0 });
             }
         }
@@ -174,8 +176,10 @@ impl Buffs {
         }
         self.dirty = false;
         Some(
+            // SaveBuffs writes `GetMaxBuffSlots()` (LONG_BUFFS) slots (zonedb.cpp:2931): not the songs or the discipline
             self.slots
                 .iter()
+                .take(LONG_SLOTS)
                 .flatten()
                 .map(|buff| {
                     let mut row = buff.row.clone();
@@ -1499,6 +1503,44 @@ mod slot_tests {
         assert!(!s.cl(c).unwrap().outbox.is_empty(), "SPELL_NO_HOLD is sent");
     }
 
+    /// SaveBuffs and LoadBuffs cover the long slots only (`GetMaxBuffSlots()` is LONG_BUFFS, zonedb.cpp:2931 and 3050): a
+    /// song or a discipline is not kept across a camp or a zone. Before, a live one was written and read back (found by the
+    /// diff fuzz: a bard song and Focused Will left rows in slots 44 and 62 that C++ does not have).
+    #[test]
+    fn songs_and_disciplines_are_neither_saved_nor_loaded() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, _, _) = zone_fixture();
+        s.spells.insert_for_test(spell(31020, 1, 1, 100, false));
+        let row = |slot: usize| CharacterBuffs {
+            slot_id: slot as _,
+            spell_id: 31020,
+            ticsremaining: 9,
+            ..Default::default()
+        };
+        let slots = [3, LONG_SLOTS - 1, LONG_SLOTS, LONG_SLOTS + 2, DISC_SLOT];
+        // loaded: the long slots only
+        let mut b = Buffs::from_rows(slots.iter().map(|&i| row(i)).collect(), &s.spells);
+        let got: Vec<usize> = (0..b.slots.len())
+            .filter(|&i| b.slots[i].is_some())
+            .collect();
+        assert_eq!(got, vec![3, LONG_SLOTS - 1]);
+        // saved: the long slots only (the song and discipline slots hold live buffs)
+        for i in slots {
+            b.slots[i] = Some(Buff {
+                row: row(i),
+                caster: 0,
+            });
+        }
+        b.mark_dirty();
+        let saved: Vec<u8> = b
+            .take_save_rows(7)
+            .unwrap()
+            .iter()
+            .map(|r| r.slot_id)
+            .collect();
+        assert_eq!(saved, vec![3, LONG_SLOTS as u8 - 1]);
+    }
+
     /// The C++ buff load ends by looking at the first long-slot buff with a charm or an illusion only (zonedb.cpp:3095):
     /// a charm and an illusion that is not persistent are dropped, a persistent illusion stays, and the loop stops there.
     /// Before, every buff row was kept.
@@ -1538,8 +1580,5 @@ mod slot_tests {
         // a persistent illusion stays and ends the pass too
         let v = load(&s, &[(34400, 1), (31913, 0)], &[0, 1]);
         assert_eq!((v[0], v[1]), (Some(34400), Some(31913)));
-        // only the long slots are looked at
-        let v = load(&s, &[(31913, 0)], &[LONG_SLOTS + 1]);
-        assert_eq!(v[LONG_SLOTS + 1], Some(31913));
     }
 }

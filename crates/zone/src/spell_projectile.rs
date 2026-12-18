@@ -106,8 +106,19 @@ impl Server {
         arc: f32,
         id_file: Option<&str>,
     ) {
+        // `skillInUse` defaults to `SkillArchery` (mob.h:340): the picture flies as the item type of an archery shot (27), not
+        // as the type of the item that gives it
         self.projectile_animation_skill(
-            from, to, item_id, is_arrow, speed, angle, tilt, arc, id_file, 0,
+            from,
+            to,
+            item_id,
+            is_arrow,
+            speed,
+            angle,
+            tilt,
+            arc,
+            id_file,
+            eq_formulas::mob::skill::ARCHERY,
         )
         .await;
     }
@@ -156,10 +167,11 @@ impl Server {
         let Some(item) = self.get_item(wanted) else {
             return;
         };
-        let item_type = if is_arrow {
-            27
-        } else if skill != 0 {
+        // (`if (IsArrow) item_type = 27; if (!item_type && !skillInUse) item_type = item->ItemType; else if (skillInUse) ...`)
+        let item_type = if skill != 0 {
             crate::combat::item_type_by_skill(skill)
+        } else if is_arrow {
+            27
         } else {
             item.ItemType
         };
@@ -453,6 +465,30 @@ mod tests {
         let (hit, arc) = flight(300.0, 4.0);
         assert!((20.0..50.0).contains(&arc));
         assert_eq!(hit, 1200.0 + 10.0 * (ARC_PI * (300.0 * 1.30 / 2.0)) / 4.0);
+    }
+
+    /// A spell's projectile (`ProjectileAnimation` without `skillInUse`, which defaults to Archery) is the item type of an archery
+    /// shot, 27, whatever the item that gives the picture is (spell_effects.cpp:9700-9719, special_attacks.cpp:1811-1818). Before, a
+    /// picture item of another type (a fire ball item, type 45) sent its own.
+    #[tokio::test]
+    async fn a_spell_projectile_has_the_item_type_of_an_archery_shot() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1005;
+        d.ItemType = 45;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        s.projectile_animation(npc, client, 1005, false, 0.0, 0.0, None)
+            .await;
+        let (_, b) = std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
+            .into_iter()
+            .rfind(|(op, _)| *op == OP_SomeItemPacketMaybe)
+            .unwrap();
+        let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
+        assert_eq!(({ p.item_type }, { p.skill }), (27, 7));
     }
 
     /// Lua `Mob:ProjectileAnimation(to, item, arrow, speed, angle, tilt)`: the angle and tilt of the call go out

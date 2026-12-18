@@ -739,6 +739,91 @@ async fn the_cast_event_names_the_id_the_cast_was_given_and_a_bards_instant_clic
     assert_eq!(var(&s), Some(npc.to_string()), "a script's CastSpell");
 }
 
+/// EVENT_CAST_BEGIN reports the id `CastSpell` was given (spells.cpp:247), and a script's cast of a client passes that id on as a click
+/// does: a self spell given 0 reports 0 there, the caster in EVENT_CAST; with `Spells:UseSpellImpliedTargeting` the pass rewrites the
+/// id both events see (:173-192). A bard's instant click calls `SpellFinished` directly: no EVENT_CAST_BEGIN and no OP_BeginCast (:7305).
+#[tokio::test]
+async fn the_begin_event_sees_the_given_id_and_a_bards_instant_click_has_no_begin() {
+    let script = "function event_cast_begin(e) e.self:SetEntityVariable('begin', e.target_id) end
+                  function event_cast(e) e.self:SetEntityVariable('cast', e.target_id) end\n";
+    let (mut s, id, npc) = instant_aa_run(5, 6, Some(script), false, true).await;
+    let var = |s: &crate::Server, k: &str| s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned();
+    let clear = |s: &mut crate::Server| {
+        for k in ["begin", "cast"] {
+            s.quest_prox.npc_vars.remove(&(id, k.to_string()));
+        }
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    };
+    let began = |s: &crate::Server| {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == OP_BeginCast)
+    };
+    // a script's CastSpell of a self spell given 0
+    clear(&mut s);
+    s.quest_do(eq_quest_lua::HostAction::CastSpell {
+        caster: u32::from(id),
+        target: 0,
+        spell: 4100,
+        cast_time: 0,
+    })
+    .await;
+    s.quest_flush().await;
+    assert_eq!(
+        var(&s, "begin"),
+        Some("0".to_string()),
+        "the id the script gave"
+    );
+    assert_eq!(var(&s, "cast"), Some(id.to_string()), "the caster's own");
+    // with implied targeting: a beneficial buff at an NPC that fights the caster goes to the caster, and both events say so
+    let mut buff = crate::spell_effects::tests::spell(4101, 1, 10, 15, false);
+    buff.formula.target_type = 5;
+    buff.formula.good_effect = 1;
+    buff.formula.classes = [1; 16];
+    s.spells.insert_for_test(buff);
+    s.rules.set("Spells:UseSpellImpliedTargeting", "true");
+    s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(id);
+    clear(&mut s);
+    s.quest_do(eq_quest_lua::HostAction::CastSpell {
+        caster: u32::from(id),
+        target: u32::from(npc),
+        spell: 4101,
+        cast_time: 0,
+    })
+    .await;
+    s.quest_flush().await;
+    assert_eq!(
+        var(&s, "begin"),
+        Some(id.to_string()),
+        "the begin event, implied"
+    );
+    assert_eq!(
+        var(&s, "cast"),
+        Some(id.to_string()),
+        "the cast event, implied"
+    );
+    s.rules.set("Spells:UseSpellImpliedTargeting", "false");
+    // a click: begin and the cast; a bard's instant click: neither, and no OP_BeginCast
+    let entry = s.spells.get(4100).unwrap().clone();
+    clear(&mut s);
+    s.cast_item_slot(id, 0, &entry, -1, 0, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, "begin"), Some("0".to_string()), "a click");
+    assert!(began(&s), "a click begins");
+    clear(&mut s);
+    s.cast_item_slot(id, 0, &entry, -1, 0, true).await;
+    s.quest_flush().await;
+    assert_eq!(
+        var(&s, "begin"),
+        None,
+        "a bard's instant click: no begin event"
+    );
+    assert_eq!(var(&s, "cast"), None, "and no cast event");
+    assert!(!began(&s), "and no OP_BeginCast");
+}
+
 /// `Mob::SpellOnTarget` ends a spell that is no damage spell (lifetap, bind affinity, AE nuke) with "1 damage message":
 /// an OP_Damage of 0 for the spell (type 0xe7) to the clients near the target, the caster's own included. A damage spell
 /// sends none (its hits are real). Before, no spell sent it.

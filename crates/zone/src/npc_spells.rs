@@ -1173,7 +1173,8 @@ impl Server {
         }
         // (the target id a script gave goes to EVENT_CAST_BEGIN as it is, spells.cpp:247; `DoCastSpell` then makes it the caster's
         // for a spell that needs no target when it is 0 (:362-374), and EVENT_CAST and the landing go by that one. The aim only
-        // serves the checks: DetermineSpellTargets changes its own copy)
+        // serves the refusals here and an NPC's cast: DetermineSpellTargets changes its own copy. A client's cast takes the id
+        // the script gave, as a click does)
         let requested = target;
         let Some(target) = self.spell_aim(caster, requested, &entry) else {
             return;
@@ -1195,15 +1196,7 @@ impl Server {
                 self.stop_cast_spell(caster, entry.id);
                 return;
             }
-            // EVENT_CAST reports the id the script gave, the caster's own for a spell needing no target when it was 0
-            self.pending_cast_event_target = Some(
-                if requested == 0 && crate::spells::targetless_cast_type(&entry) {
-                    caster
-                } else {
-                    requested
-                },
-            );
-            self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
+            self.cast_spell_from_item_slot(caster, requested, &entry, -1, ms)
                 .await;
             return;
         }
@@ -1657,16 +1650,25 @@ impl Server {
         } else {
             let targets = self.spell_target_list(id, target, &spell);
             self.note_distance_mods(id, target, &spell, &targets);
-            let landed = targets.clone();
-            for t in targets {
-                self.land_spell_with(id, t, &mob, &spell, Some(adjust))
-                    .await;
-            }
-            // SpellFinished returns false for a single target beneficial buff that did not take hold (spells.cpp:2590): no
-            // mana, no event, the cast is over (CastedSpellFinished: StopCasting)
-            if self.single_buff_refused(id, &spell, &landed) {
-                self.npc_cast_finished(id, false);
-                return;
+            if spell.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
+                // SpellFinished: a target optional spell is sent as a projectile that lands when it arrives; with no bolt left
+                // the cast is over (spells.cpp:2582-2587)
+                if !self.try_spell_projectile(id, aim, &spell, 1.5).await {
+                    self.npc_cast_finished(id, false);
+                    return;
+                }
+            } else {
+                let landed = targets.clone();
+                for t in targets {
+                    self.land_spell_with(id, t, &mob, &spell, Some(adjust))
+                        .await;
+                }
+                // SpellFinished returns false for a single target beneficial buff that did not take hold (spells.cpp:2590): no
+                // mana, no event, the cast is over (CastedSpellFinished: StopCasting)
+                if self.single_buff_refused(id, &spell, &landed) {
+                    self.npc_cast_finished(id, false);
+                    return;
+                }
             }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)

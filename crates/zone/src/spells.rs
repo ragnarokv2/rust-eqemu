@@ -837,8 +837,6 @@ impl Server {
         bard_path: bool,
     ) {
         let mut target = target;
-        // the id a script's CastSpell was given (see `quest_cast_spell`), for EVENT_CAST
-        let given_event_target = self.pending_cast_event_target.take();
         // CastSpell zeroes a cast of the same spell first (:153); a bard's instant click does not call it
         if !(bard_path && cast_time == 0) {
             self.zero_casting_if_same(caster, entry.id);
@@ -868,12 +866,11 @@ impl Server {
         }
         // EVENT_CAST reports the id CastSpell was given, the caster's own for a spell needing no target when it was 0
         // (`DoCastSpell`, spells.cpp:362-374)
-        let event_target =
-            given_event_target.unwrap_or(if target == 0 && targetless_cast_type(entry) {
-                caster
-            } else {
-                target
-            });
+        let event_target = if target == 0 && targetless_cast_type(entry) {
+            caster
+        } else {
+            target
+        };
         // DoBardCastingFromItemClick asks the item first, then DoCastingChecksOnCaster (spells.cpp:7302)
         let bard_instant = bard_path && cast_time == 0;
         if bard_instant && !self.item_click_allowed(caster, item_slot) {
@@ -908,7 +905,8 @@ impl Server {
             self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
-        if self.cast_begin_cancels(caster, target, entry.id) {
+        // (a bard's instant click calls SpellFinished directly: no EVENT_CAST_BEGIN, no OP_BeginCast, spells.cpp:7305-7308)
+        if !bard_instant && self.cast_begin_cancels(caster, target, entry.id) {
             return;
         }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
@@ -953,18 +951,20 @@ impl Server {
                 c.message_string_args(333, 422, &[name.as_bytes()]);
             }
         }
-        let begin = BeginCast_Struct {
-            caster_id: caster,
-            spell_id: entry.id,
-            cast_time,
-        };
-        self.entity.queue_close_clients(
-            caster,
-            false,
-            self.rules.i("Range:BeginCast") as f32,
-            OP_BeginCast,
-            pod::bytes(&begin),
-        );
+        if !bard_instant {
+            let begin = BeginCast_Struct {
+                caster_id: caster,
+                spell_id: entry.id,
+                cast_time,
+            };
+            self.entity.queue_close_clients(
+                caster,
+                false,
+                self.rules.i("Range:BeginCast") as f32,
+                OP_BeginCast,
+                pod::bytes(&begin),
+            );
+        }
         if run_time == 0 {
             self.finish_client_spell(caster, cast).await;
         } else if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -2197,14 +2197,31 @@ impl Server {
                 i32::from(entry.formula.resist_difficulty)
             }),
         };
-        for &target in &targets {
-            crate::client_packet::heap(|| self.land_spell_with(id, target, &mob, entry, resist))
+        // SpellFinished: a target optional spell (the mage bolts) is sent as a projectile that lands when it arrives; with no
+        // bolt left the cast is over (spells.cpp:2582-2587)
+        let bolt = entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL;
+        if bolt {
+            if !crate::client_packet::heap(|| self.try_spell_projectile(id, center, entry, 1.5))
+                .await
+            {
+                if casted {
+                    self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
+                }
+                return false;
+            }
+        } else {
+            for &target in &targets {
+                crate::client_packet::heap(|| {
+                    self.land_spell_with(id, target, &mob, entry, resist)
+                })
                 .await;
+            }
         }
         // SpellFinished: a single target beneficial buff that does not take hold (invulnerable, immune, stacking,
         // restrictions) ends the cast with no mana, timer or charge taken (spells.cpp:2590)
-        if crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
-            == crate::spell_targets::CastAction::Single
+        if !bolt
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
             && self.is_buff_spell(entry.id)
             && entry.is_beneficial()
             && let [target] = targets[..]

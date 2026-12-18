@@ -634,6 +634,96 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A cast that runs its time (`CastedSpellFinished`) hands a target optional spell to `TrySpellProjectile` too (spells.cpp:2582-2587):
+    /// the bolt flies and lands when it arrives; with no bolt left the cast is over, with no EVENT_CAST. Before, only a script's
+    /// instant `SpellFinished` did, and a client's or an NPC's finished cast landed the spell at once.
+    #[tokio::test]
+    async fn a_finished_cast_of_a_bolt_flies_it_and_ends_when_none_is_left() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut bolt = spell(905, 0, -30, 0, true);
+        bolt.formula.target_type = crate::spell_targets::st::TARGET_OPTIONAL;
+        bolt.formula.cast_time = 500;
+        let entry = std::sync::Arc::new(bolt);
+        s.spells.insert_for_test((*entry).clone());
+        let dir = std::env::temp_dir().join(format!("zz_bolt_cast_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        let script = "function event_cast(e) e.self:SetEntityVariable('cast', '1') end\n";
+        std::fs::write(dir.join("global/player.lua"), script).unwrap();
+        std::fs::write(dir.join("global/global_npc.lua"), script).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        let cast_var = |s: &crate::Server, id: u16| {
+            s.quest_prox
+                .npc_vars
+                .contains_key(&(id, "cast".to_string()))
+        };
+        // the client: a cast of the bolt (instant here) flies it
+        s.cast_item_slot(client, npc, &entry, -1, 0, false).await;
+        s.quest_flush().await;
+        assert_eq!(
+            s.spell_projectiles[&client].len(),
+            1,
+            "the bolt is in the air"
+        );
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "nothing landed yet");
+        assert!(cast_var(&s, client), "EVENT_CAST once it flew");
+        // all the client's slots full: the cast is over
+        s.quest_prox.npc_vars.remove(&(client, "cast".to_string()));
+        for _ in 0..9 {
+            assert!(s.try_spell_projectile(client, npc, &entry, 1.5).await);
+        }
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        s.cast_item_slot(client, npc, &entry, -1, 0, false).await;
+        s.quest_flush().await;
+        assert_eq!(s.spell_projectiles[&client].len(), 10, "no eleventh bolt");
+        assert!(!cast_var(&s, client), "no EVENT_CAST");
+        // an NPC's timed cast: the same
+        s.entity.clients.get_mut(&client).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        for want_flight in [true, false] {
+            if !want_flight {
+                for _ in 0..9 {
+                    assert!(s.try_spell_projectile(npc, client, &entry, 1.5).await);
+                }
+            }
+            s.quest_prox.npc_vars.remove(&(npc, "cast".to_string()));
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(npc),
+                target: u32::from(client),
+                spell: 905,
+                cast_time: 500,
+            })
+            .await;
+            crate::timer::set_for_test(crate::timer::current_time().wrapping_add(2000));
+            s.process_npc_spells().await;
+            s.quest_flush().await;
+            assert_eq!(
+                s.spell_projectiles.get(&npc).map_or(0, Vec::len),
+                if want_flight { 1 } else { 10 },
+                "the NPC's bolts (flight {want_flight})"
+            );
+            assert_eq!(
+                cast_var(&s, npc),
+                want_flight,
+                "EVENT_CAST (flight {want_flight})"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A proc (`SpellFinished(.., isproc = true)`: `ExecWeaponProc`, the defensive procs) of a target optional spell lands
     /// at once with `SpellOnTarget`; only an ordinary cast of it sends a projectile.
     #[tokio::test]

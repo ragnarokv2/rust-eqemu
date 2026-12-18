@@ -1030,9 +1030,13 @@ mod tests {
                 song_ends == 0,
                 "class {class}, {cast_time} ms"
             );
-            // the bard's click was cast (OP_BeginCast), the other class's was not
+            // the bard's click was cast (OP_BeginCast), the other class's was not; a bard's instant click calls SpellFinished
+            // directly (spells.cpp:7305-7308) and begins nothing
             let begun = out(&mut s, id, OP_BeginCast).len();
-            assert_eq!(begun, usize::from(class == crate::bard::BARD));
+            assert_eq!(
+                begun,
+                usize::from(class == crate::bard::BARD && cast_time != 0)
+            );
         }
     }
 

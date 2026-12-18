@@ -293,12 +293,13 @@ impl Server {
                     self.spell_target_list(id, target, &spell)
                 };
                 self.note_distance_mods(id, target, &spell, &targets);
+                let mut landed = Vec::with_capacity(targets.len());
                 for &t in &targets {
-                    Box::pin(self.land_spell(id, t, &mob, &spell)).await;
+                    landed.push(Box::pin(self.land_spell(id, t, &mob, &spell)).await);
                 }
                 // SpellFinished gives up on a single target buff that did not take hold (spells.cpp:2590): the song ends
                 // abruptly, before it takes its endurance or skill
-                if self.single_buff_refused(id, &spell, &targets) {
+                if self.single_buff_refused(&spell, &landed) {
                     self.end_song(id, true);
                     continue;
                 }
@@ -835,6 +836,50 @@ mod tests {
             "the song ended"
         );
         assert_eq!(s.entity.clients[&id].endurance, 50, "nothing paid");
+    }
+
+    /// `SpellFinished` takes `SpellOnTarget`'s answer, not the buff list's: a pulse whose landing is refused ends the song while
+    /// the buff the pulse before it put up is still there (spells.cpp:2590).
+    #[tokio::test]
+    async fn a_refused_relanding_ends_the_song_while_the_last_pulses_buff_is_up() {
+        let (mut s, id) = bard_fixture();
+        let mut buff = song(961, 41);
+        buff.formula.effect_id = [254; 12];
+        buff.formula.effect_id[0] = se::CHA;
+        buff.formula.formula[0] = 100;
+        buff.formula.base_value[0] = 5;
+        buff.formula.target_type = 6;
+        buff.formula.buff_duration_formula = 5;
+        buff.formula.buff_duration = 3;
+        buff.formula.valid = true;
+        buff.formula.good_effect = 1;
+        buff.formula.detrimental = false;
+        buff.short_buff = true;
+        buff.range = 100.0;
+        s.spells.insert_for_test(buff.clone());
+        s.start_song(id, &Arc::new(buff), 0, id);
+        let held = |s: &Server| {
+            s.entity
+                .mob_ref(id)
+                .unwrap()
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 961)
+        };
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert!(held(&s) && s.entity.clients[&id].casting.song.is_some());
+        // the singer is invulnerable now (a GM's): the next landing is refused, the last one's buff is still up
+        s.entity.clients.get_mut(&id).unwrap().gminvul = true;
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        assert!(held(&s), "the old buff is still up");
+        assert!(
+            s.entity.clients[&id].casting.song.is_none(),
+            "the song ended"
+        );
     }
 
     #[tokio::test]

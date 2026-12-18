@@ -1686,6 +1686,12 @@ impl Server {
                 self.add_beacon(pos, id, &spell, adjust);
             }
         } else {
+            // (a grouped bot's single target spell goes through `DoFinishedSpellSingleTarget` (spells.cpp:2570-2575): it gives up before
+            // anything lands for its failed "GroupBuffing" check, and otherwise leaves past the refusal of a buff that did not take hold)
+            let bot_spread = self.bot_single_spread_applies(id, target)
+                && crate::spell_targets::cast_action(spell.formula.target_type, spell.range)
+                    == crate::spell_targets::CastAction::Single;
+            let spread_failed = bot_spread && self.bot_single_spread_failed(id, target, &spell);
             let targets = self.spell_target_list(id, target, &spell);
             self.note_distance_mods(id, target, &spell, &targets);
             if spell.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
@@ -1696,14 +1702,20 @@ impl Server {
                     return;
                 }
             } else {
-                let landed = targets.clone();
+                let mut landed = Vec::with_capacity(targets.len());
                 for t in targets {
-                    self.land_spell_with(id, t, &mob, &spell, Some(adjust))
-                        .await;
+                    landed.push(
+                        self.land_spell_with(id, t, &mob, &spell, Some(adjust))
+                            .await,
+                    );
                 }
                 // SpellFinished returns false for a single target beneficial buff that did not take hold (spells.cpp:2590): no
                 // mana, no event, the cast is over (CastedSpellFinished: StopCasting)
-                if self.single_buff_refused(id, &spell, &landed) {
+                if if bot_spread {
+                    spread_failed
+                } else {
+                    self.single_buff_refused(&spell, &landed)
+                } {
                     self.npc_cast_finished(id, false);
                     return;
                 }

@@ -115,6 +115,68 @@ impl Server {
         out
     }
 
+    /// Whether `Bot::DoFinishedSpellSingleTarget` replaces the landing of a single target spell of `bot` at `aim` (bot.cpp:6190-6196):
+    /// not a bard, grouped (or in a raid group), a target that is a client or a bot, and `Bots:GroupBuffing` or `Bots:RaidBuffing`.
+    /// `SpellFinished` then leaves its switch with `StopLogic`, past the refusal of a buff that did not take hold (spells.cpp:2570-2575).
+    pub(crate) fn bot_single_spread_applies(&self, bot: u16, aim: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&bot).filter(|n| n.bot.is_some()) else {
+            return false;
+        };
+        let me = self.mob_latin1_name(bot);
+        let grouped = me.as_ref().is_some_and(|me| {
+            self.groups.get_group_by_client_name(me).is_some()
+                || self
+                    .raids
+                    .by_member(me)
+                    .is_some_and(|r| r.group_of(me) != crate::raids::RAID_GROUPLESS)
+        });
+        let of_client_bot = self.entity.clients.contains_key(&aim)
+            || self.entity.npcs.get(&aim).is_some_and(|n| n.bot.is_some());
+        n.class_ != 8
+            && grouped
+            && of_client_bot
+            && (self.rules.b("Bots:GroupBuffing") || self.rules.b("Bots:RaidBuffing"))
+    }
+
+    /// The "GroupBuffing failure" of `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6227-6230): a spell of the bot's list (or any entry for an
+    /// item click) whose first effect is a hit point loss that would take the target below 100 more than its base. It is the one thing
+    /// that makes the function (and so `SpellFinished`) answer false; an empty list of buff targets does not.
+    pub(crate) fn bot_single_spread_failed(
+        &self,
+        bot: u16,
+        aim: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> bool {
+        let Some(n) = self.entity.npcs.get(&bot) else {
+            return false;
+        };
+        let Some(b) = n.bot.as_deref() else {
+            return false;
+        };
+        let item_click = n
+            .mob
+            .casting
+            .active
+            .as_ref()
+            .is_some_and(|c| c.slot == super::cast::ITEM_SLOT);
+        self.bot_single_spread_applies(bot, aim)
+            && b.spell_ai.lists.as_ref().is_some_and(|l| {
+                l.spells
+                    .iter()
+                    .any(|e| spread_entry_matches(e.spellid, e.r#type, n.class_, item_click, spell))
+            })
+            && self.bot_spread_hp_check_fails(aim, spell)
+    }
+
+    fn bot_spread_hp_check_fails(&self, aim: u16, spell: &crate::spell_data::SpellData) -> bool {
+        let (e0, v0) = (spell.formula.effect_id[0], spell.formula.base_value[0]);
+        e0 == 0
+            && v0 < 0
+            && self
+                .mob_hp(aim)
+                .is_some_and(|(hp, _)| hp < i64::from(-v0 + 100))
+    }
+
     /// `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6188) as the list `SpellOnTarget` runs over; None when the bot's
     /// own landing is not replaced (not a bot, a bard, not in a group or a raid group, a target that is neither client
     /// nor bot, or `Bots:GroupBuffing` and `Bots:RaidBuffing` both off). Each spell of the bot's list that is this
@@ -128,24 +190,9 @@ impl Server {
         aim: u16,
         spell: &crate::spell_data::SpellData,
     ) -> Option<Vec<u16>> {
-        use crate::bot::spells::types as t;
         let n = self.entity.npcs.get(&bot)?;
         let b = n.bot.as_deref()?;
-        let me = self.mob_latin1_name(bot);
-        let grouped = me.as_ref().is_some_and(|me| {
-            self.groups.get_group_by_client_name(me).is_some()
-                || self
-                    .raids
-                    .by_member(me)
-                    .is_some_and(|r| r.group_of(me) != crate::raids::RAID_GROUPLESS)
-        });
-        let of_client_bot = self.entity.clients.contains_key(&aim)
-            || self.entity.npcs.get(&aim).is_some_and(|n| n.bot.is_some());
-        if n.class_ == 8
-            || !grouped
-            || !of_client_bot
-            || !(self.rules.b("Bots:GroupBuffing") || self.rules.b("Bots:RaidBuffing"))
-        {
+        if !self.bot_single_spread_applies(bot, aim) {
             return None;
         }
         let item_click = n
@@ -164,20 +211,10 @@ impl Server {
             .map(|l| l.spells.iter().map(|e| (e.spellid, e.r#type)).collect())
             .unwrap_or_default();
         for (id, ty) in entries {
-            let ty = ty as u16;
-            let ok = matches!(ty, t::REGULAR_HEAL | t::ESCAPE | t::PET)
-                || (ty == t::BUFF && spell.formula.target_type == 6)
-                || (ty == t::IN_COMBAT_BUFF && class == 10);
-            if !((id == spell.id || item_click) && (ok || item_click)) {
+            if !spread_entry_matches(id, ty, class, item_click, spell) {
                 continue;
             }
-            let (e0, v0) = (spell.formula.effect_id[0], spell.formula.base_value[0]);
-            if e0 == 0
-                && v0 < 0
-                && self
-                    .mob_hp(aim)
-                    .is_some_and(|(hp, _)| hp < i64::from(-v0 + 100))
-            {
+            if self.bot_spread_hp_check_fails(aim, spell) {
                 return Some(vec![]);
             }
             out.push(aim);
@@ -338,6 +375,23 @@ impl Server {
     }
 }
 
+/// Whether an entry of the bot's spell list is a landing of `spell` in `DoFinishedSpellSingleTarget` (bot.cpp:6200-6224): the spell, of a
+/// type that buffs the group (a heal, escape or pet; a buff of a self spell; a shaman's in-combat buff), or any entry for an item click.
+fn spread_entry_matches(
+    id: u16,
+    ty: u32,
+    class: u8,
+    item_click: bool,
+    spell: &crate::spell_data::SpellData,
+) -> bool {
+    use crate::bot::spells::types as t;
+    let ty = ty as u16;
+    let ok = matches!(ty, t::REGULAR_HEAL | t::ESCAPE | t::PET)
+        || (ty == t::BUFF && spell.formula.target_type == 6)
+        || (ty == t::IN_COMBAT_BUFF && class == 10);
+    (id == spell.id || item_click) && (ok || item_click)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::bot::spells::casting::tests::world;
@@ -418,6 +472,73 @@ mod tests {
         assert_eq!(s.entity.npcs[&bot].mob.mana, 80);
         s.rules.set("Bots:GroupBuffing", "false");
         assert_eq!(s.bot_single_spell_targets(bot, owner, &sp), None);
+    }
+
+    /// bot.cpp:6188-6280, spells.cpp:2570-2575: a grouped bot's single target spell leaves `SpellFinished`'s switch past the refusal of
+    /// a buff that did not take hold (`stopLogic`), so the cast goes on to take its mana and charge; an ungrouped bot's, or any other
+    /// caster's, ends at it.
+    #[tokio::test]
+    async fn a_grouped_bots_buff_that_does_not_land_is_not_refused() {
+        use crate::bot::spells::list::{BotSpell, BotSpellLists};
+        use crate::bot::spells::types as t;
+        for grouped in [true, false] {
+            let (mut s, bot, _npc, owner) = world().await;
+            s.rules.set("Bots:GroupBuffing", "true");
+            let mut buff = crate::spell_effects::tests::spell(604, 4, 5, 100, false);
+            buff.formula.detrimental = false;
+            buff.formula.good_effect = 1;
+            buff.formula.target_type = 5;
+            buff.formula.classes = [255; 16];
+            buff.formula.classes[0] = 1;
+            let mut strong = buff.clone();
+            strong.id = 605;
+            strong.formula.base_value[0] = 50;
+            s.spells.insert_for_test(buff.clone());
+            s.spells.insert_for_test(strong.clone());
+            // the owner has a stronger buff of the same effect: the buff does not stack
+            let row = crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 605,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            };
+            assert!(s.add_spell_buff(owner, &strong, row).is_some());
+            // the spell is one of the bot's own (a heal, escape or pet type), which lands once on the target
+            s.spells.records = s.spells.records.max(700);
+            let b = s
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap();
+            b.spell_ai.lists = Some(BotSpellLists {
+                spells: vec![BotSpell {
+                    spellid: 604,
+                    r#type: u32::from(t::REGULAR_HEAL),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            if grouped {
+                let (me, you) = (
+                    s.mob_latin1_name(bot).unwrap(),
+                    s.mob_latin1_name(owner).unwrap(),
+                );
+                let mut g = crate::groups::Group::new(9, you.clone());
+                g.add_member(you, 1, false);
+                g.add_member(me, 2, false);
+                s.groups.groups.insert(9, g);
+            }
+            s.entity.npcs.get_mut(&bot).unwrap().mob.mana = 100;
+            s.spell_finished(bot, owner, &std::sync::Arc::new(buff))
+                .await;
+            assert_eq!(s.spell_finished_false, !grouped, "grouped: {grouped}");
+        }
     }
 
     /// bot.cpp:5879: a grouped bot's health goes to the clients of its group after a spell lands on it.

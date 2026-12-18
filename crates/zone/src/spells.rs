@@ -770,16 +770,27 @@ impl Server {
             // a script's `SpellFinished` lands with the adjust it gave (0 by default)
             _ => Some(script_resist.unwrap_or_else(|| i32::from(entry.formula.resist_difficulty))),
         };
-        let landed = targets.clone();
+        // a grouped bot's single target spell goes through `DoFinishedSpellSingleTarget` (spells.cpp:2570-2575): it gives up before
+        // anything lands for its failed "GroupBuffing" check, and otherwise leaves past the refusal of a buff that did not take hold
+        let bot_spread = self.bot_single_spread_applies(caster, center)
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single;
+        let spread_failed = bot_spread && self.bot_single_spread_failed(caster, center, entry);
+        let mut landed = Vec::with_capacity(targets.len());
         for t in targets {
-            crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
-                .await;
+            landed.push(
+                crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
+                    .await,
+            );
         }
         // spells.cpp:2590: a single target beneficial buff that `SpellOnTarget` refused (it did not stack, a restriction,
-        // an immunity) ends `SpellFinished` with false, before the tail, the nimbus and the mana and endurance it takes;
-        // a blocked buff returns true there (4067). Read from the target's buffs, as the cast path does, so a nested
-        // landing (a recourse, a trigger) cannot change the answer. Set last: a nested call left its own.
-        let refused = !is_proc && self.single_buff_refused(caster, entry, &landed);
+        // an immunity) ends `SpellFinished` with false, before the tail, the nimbus and the mana and endurance it takes.
+        // Set last: a nested call left its own.
+        let refused = if bot_spread {
+            spread_failed
+        } else {
+            !is_proc && self.single_buff_refused(entry, &landed)
+        };
         self.spell_finished_false = refused;
         if self.spell_finished_false {
             return;
@@ -2256,6 +2267,7 @@ impl Server {
         // SpellFinished: a target optional spell (the mage bolts) is sent as a projectile that lands when it arrives; with no
         // bolt left the cast is over (spells.cpp:2582-2587)
         let bolt = entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL;
+        let mut landed = Vec::with_capacity(targets.len());
         if bolt {
             if !crate::client_packet::heap(|| self.try_spell_projectile(id, center, entry, 1.5))
                 .await
@@ -2267,31 +2279,17 @@ impl Server {
             }
         } else {
             for &target in &targets {
-                crate::client_packet::heap(|| {
-                    self.land_spell_with(id, target, &mob, entry, resist)
-                })
-                .await;
+                landed.push(
+                    crate::client_packet::heap(|| {
+                        self.land_spell_with(id, target, &mob, entry, resist)
+                    })
+                    .await,
+                );
             }
         }
-        // SpellFinished: a single target beneficial buff that does not take hold (invulnerable, immune, stacking,
+        // SpellFinished: a single target beneficial buff that `SpellOnTarget` does not land (invulnerable, immune, stacking,
         // restrictions) ends the cast with no mana, timer or charge taken (spells.cpp:2590)
-        if !bolt
-            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
-                == crate::spell_targets::CastAction::Single
-            && self.is_buff_spell(entry.id)
-            && entry.is_beneficial()
-            && let [target] = targets[..]
-            && !self
-                .entity
-                .mob_ref(self.buff_holder(id, target, entry))
-                .is_some_and(|m| {
-                    m.buffs
-                        .slots
-                        .iter()
-                        .flatten()
-                        .any(|b| b.row.spell_id == entry.id)
-                })
-        {
+        if !bolt && self.single_buff_refused(entry, &landed) {
             if casted {
                 self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
             }
@@ -2475,16 +2473,11 @@ impl Server {
         self.caster_requirement_stops(id, entry)
     }
 
-    /// `SpellFinished` returns false for a single target beneficial buff that did not take hold (spells.cpp:2580-2590): a
-    /// refused, stacked or immune landing. Read from the target's buffs, as the cast path does, so a nested landing (a
-    /// recourse, a trigger) cannot change the answer. `landed` are the targets the spell was landed on.
-    pub(crate) fn single_buff_refused(
-        &mut self,
-        caster: u16,
-        entry: &SpellData,
-        landed: &[u16],
-    ) -> bool {
-        if landed.len() > 1
+    /// `SpellFinished` returns false for a single target beneficial buff that `SpellOnTarget` did not land (spells.cpp:2580-2594): a
+    /// refused, stacked, resisted or immune landing. `results` are what `SpellOnTarget` answered for each target the spell was landed
+    /// on (a blocked buff answers true there, spells.cpp:4067).
+    pub(crate) fn single_buff_refused(&self, entry: &SpellData, results: &[bool]) -> bool {
+        if results.len() > 1
             || crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
                 != crate::spell_targets::CastAction::Single
             || !entry.is_beneficial()
@@ -2492,23 +2485,8 @@ impl Server {
         {
             return false;
         }
-        match landed.first() {
-            // (no target left: spells.cpp:2580 returns false too)
-            None => true,
-            Some(&t) => {
-                // (a Bind Sight buff is the caster's)
-                let holder = self.buff_holder(caster, t, entry);
-                // a blocked buff returns true there (4067)
-                !self.is_blocked_buff(t, entry.id)
-                    && !self.entity.mob_ref(holder).is_some_and(|m| {
-                        m.buffs
-                            .slots
-                            .iter()
-                            .flatten()
-                            .any(|b| b.row.spell_id == entry.id)
-                    })
-            }
-        }
+        // (the target list dropped it: a bot's failed GroupBuffing check, `Bot::DoFinishedSpellSingleTarget` returning false)
+        results.first().is_none_or(|landed| !landed)
     }
 
     /// `DoCastingChecksOnTarget(check_on_casting)` (spells.cpp:767-782): the target id names no mob nor corpse and the spell's

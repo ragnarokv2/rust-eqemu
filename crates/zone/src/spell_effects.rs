@@ -351,8 +351,8 @@ impl Server {
         target: u16,
         m: &Mob,
         entry: &SpellData,
-    ) {
-        Box::pin(self.land_spell_with(caster, target, m, entry, None)).await;
+    ) -> bool {
+        Box::pin(self.land_spell_with(caster, target, m, entry, None)).await
     }
 
     /// SpellOnTarget's "prevent double invising": not for the pulse of the caster's own bard song; the target hears
@@ -449,7 +449,8 @@ impl Server {
         owner_of(b) == Some(a) || owner_of(a) == Some(b)
     }
 
-    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
+    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries: its result, false for a spell that did not land
+    /// (an immunity, a refusal, a resist, a buff that did not stack), true for one that did and for a blocked buff.
     pub(crate) async fn land_spell_with(
         &mut self,
         caster: u16,
@@ -457,13 +458,13 @@ impl Server {
         m: &Mob,
         entry: &SpellData,
         resist_adjust: Option<i32>,
-    ) {
+    ) -> bool {
         // (the future of `land_spell_full` is some 140 KiB: built in `heap`'s frame, not in this poll frame, which is on the stack
         // of every spell)
         crate::client_packet::heap(|| {
             self.land_spell_full(caster, target, m, entry, resist_adjust, 0)
         })
-        .await;
+        .await
     }
 
     /// `SpellOnTarget` with its `reflect_effectiveness`: not 0 for a spell the target of a first landing
@@ -476,9 +477,9 @@ impl Server {
         entry: &SpellData,
         resist_adjust: Option<i32>,
         reflect_effectiveness: i32,
-    ) {
+    ) -> bool {
         if self.bot_spell_on_target_refused(caster, target, entry) {
-            return;
+            return false;
         }
         if self.entity.corpses.contains_key(&target) {
             // SpellOnTarget (spells.cpp:3916-3923): a detrimental spell the caster may not cast at a corpse (`IsAttackAllowed` is false
@@ -496,7 +497,7 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&caster) {
                     c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
                 }
-                return;
+                return false;
             }
             // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make the offer
             // (`Corpse::CastRezz`) and the success action follows (4673), as for any target
@@ -504,7 +505,7 @@ impl Server {
             self.send_spell_action(caster, target, m, entry, imod);
             Box::pin(self.corpse_land(caster, target, entry)).await;
             self.send_spell_success_action(caster, target, m, entry, imod);
-            return;
+            return true;
         }
         // SpellOnTarget (spells.cpp:3915-3924, before the cast action and the pcnpc check): a detrimental spell on a target the
         // caster may not attack (`IsAttackAllowed`: the PVP flags or a duel, the NPC damage immunities, "can't damage own pet",
@@ -526,12 +527,12 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&caster) {
                     c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
                 }
-                return;
+                return false;
             }
         }
         // SpellOnTarget: pcnpc_only_flag
         if self.pcnpc_refusal(target, entry).is_some() {
-            return;
+            return false;
         }
         let imod = self.instrument_mod(caster, entry);
         self.send_spell_action(caster, target, m, entry, imod);
@@ -543,13 +544,18 @@ impl Server {
                 .mob_ref(target)
                 .is_some_and(|t| matches!(t.bodytype, 3 | 8 | 12))
         {
-            return;
+            return false;
         }
         // SpellOnTarget: DoCastingChecksOnTarget again, "to account for AE checks" (spells.cpp:4038)
-        if self.cast_restriction_stops(caster, target, entry)
-            || self.target_combat_state_stops(caster, target, entry)
-        {
-            return;
+        // (all of `DoCastingChecksOnTarget(false)`, spells.cpp:786-890: the cast restriction, the combat state, the level restriction,
+        // shield, life tap and sacrifice on oneself, Harmony and charm restrictions)
+        if self.landing_restriction_fails(caster, target, entry) {
+            return false;
+        }
+        // a blocked buff of the target (or of its owner, for a pet) does not land, and says nothing: SpellOnTarget answers true for it
+        // right after the casting checks (spells.cpp:4041-4083), before the invulnerable, untargetable and double invisibility ones
+        if self.is_blocked_buff(target, entry.id) {
+            return true;
         }
         // "invuln mobs can't be affected by any spells, good or bad, except if caster is casting a spell with 'cast_not_standing' on
         // self" (spells.cpp:4086-4113): a GM's or script's invulnerability, and a Divine Aura on anyone but the caster's own
@@ -580,14 +586,14 @@ impl Server {
                     c.message(0, &text);
                 }
             }
-            return;
+            return false;
         }
         // "cannot hurt untargetable mobs"
         if self.untargetable(target) {
-            return;
+            return false;
         }
         let Some(mut defender) = self.spell_mob(target) else {
-            return;
+            return false;
         };
         // SE_Fc_ResistIncoming: the target's focus against the spell
         defender.focus[eq_formulas::spells::focus::FC_RESIST_INCOMING] = i64::from(
@@ -597,20 +603,16 @@ impl Server {
         if !self.rules.b("Spells:AllowDoubleInvis")
             && self.double_invis_refused(caster, target, entry)
         {
-            return;
-        }
-        // a blocked buff of the target (or of its owner, for a pet) does not land
-        if self.is_blocked_buff(target, entry.id) {
-            return;
+            return false;
         }
         let s = &entry.formula;
         // Mob::IsImmuneToSpell: mesmerize, slow, fear, snare, lifetap and sacrifice immunities
         if caster != 0 && self.is_immune_to_spell(caster, target, entry) {
-            return;
+            return false;
         }
         // SE_Charm: the target restrictions and the charm immunities
         if Self::is_charm_spell(entry) && !self.charm_allowed(caster, target, entry) {
-            return;
+            return false;
         }
         // SE_BlockNextSpellFocus: a buff of the caster swallows its next matching spell
         if self.has_buff_effect(caster, 335)
@@ -619,7 +621,7 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(289, 271); // SpellFailure, SPELL_WOULDNT_HOLD
             }
-            return;
+            return false;
         }
         // a beneficial spell between players whose PVP flags forbid it: after the cast action (spells.cpp:4257)
         if caster != target
@@ -631,7 +633,7 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
             }
-            return;
+            return false;
         }
         if caster != target
             && !gm_caster
@@ -645,11 +647,11 @@ impl Server {
             {
                 c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
             }
-            return;
+            return false;
         }
         // Harmony of a client needs a target within its level (SpellOnTarget)
         if self.harmony_blocks(caster, target, entry) {
-            return;
+            return false;
         }
         // SE_Reflect: the target sends the spell back at the caster, who then resists and takes it as
         // the reflector's spell (its focus effects are not applied)
@@ -665,7 +667,7 @@ impl Server {
                 effectiveness,
             ))
             .await;
-            return;
+            return false;
         }
         // IsResistableSpell: any detrimental spell cast on you drops invisibility, whatever it does
         if s.detrimental {
@@ -805,11 +807,11 @@ impl Server {
             }
             self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_SPELLS);
             self.check_numhits_type(caster, crate::spell_mods::NUMHIT_OUTGOING_SPELLS);
-            return;
+            return false;
         }
         // SpellOnTarget: the target must be high enough level for a buff
         if !self.check_spell_level_restriction(target, caster, entry) {
-            return;
+            return false;
         }
         // Mob::SpellEffect: a click of an item with a click level (`Click.Level`) casts at that level. The action
         // packet keeps the caster's own level: SpellOnTarget's `caster_level` is GetCasterLevel (spells.cpp:3952)
@@ -852,7 +854,7 @@ impl Server {
             {
                 c.message_string(289, 263);
             }
-            return;
+            return false;
         }
         self.bot_spell_effect_group_hp(target);
         // SpellOnTarget, after CastSpellOnLand: the caster casts the spell's recourse on itself (no mana, resist
@@ -882,6 +884,7 @@ impl Server {
                 self.npc_hp_update(caster, true);
             }
         }
+        true
     }
 
     /// `Mob::SendHPUpdate` of an NPC, a bot, a merc or a pet (mob.cpp:1522-1600; `force` is `force_update_all`): `last_hp_percent` is set; whoever targets it
@@ -1045,6 +1048,17 @@ impl Server {
         reflect_effectiveness: i32,
         on_target: bool,
     ) -> bool {
+        // Mob::SpellEffect: a buff that disallows sitting does not take hold on a client that sits or rides (spell_effects.cpp:58)
+        if entry.disallow_sit
+            && self.is_buff_spell(entry.id)
+            && self
+                .entity
+                .clients
+                .get(&target)
+                .is_some_and(|c| c.combat.sitting || c.horse_id != 0)
+        {
+            return false;
+        }
         let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
@@ -4829,6 +4843,102 @@ pub(crate) mod tests {
             !hates(other_enemy, plain),
             "a plain NPC healing a plain NPC"
         );
+    }
+
+    /// `SpellOnTarget` answers true for a blocked buff right after the casting checks (spells.cpp:4041-4083), before the invulnerable,
+    /// untargetable and double invisibility checks: a blocked buff on an invulnerable target is no refusal and says nothing; the same
+    /// buff not blocked is refused with the invulnerable message.
+    #[tokio::test]
+    async fn a_blocked_buff_answers_true_before_the_invulnerable_check() {
+        for blocked in [true, false] {
+            let (mut s, caster, _npc) = zone_fixture();
+            s.rules.set("Spells:EnableBlockedBuffs", "true");
+            let mut buff = spell(962, 4, 5, 100, false);
+            buff.formula.detrimental = false;
+            buff.formula.good_effect = 1;
+            buff.formula.target_type = 6;
+            s.spells.insert_for_test(buff.clone());
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.gminvul = true;
+            if blocked {
+                c.blocked_buffs.insert(962);
+            }
+            c.outbox.clear();
+            let mob = s.spell_mob(caster).unwrap();
+            let landed = s.land_spell(caster, caster, &mob, &buff).await;
+            let told = s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(12).any(|w| w == b"invulnerable"));
+            assert_eq!((landed, told), (blocked, !blocked), "blocked: {blocked}");
+        }
+    }
+
+    /// All of `DoCastingChecksOnTarget(false)` comes before the blocked buff in `SpellOnTarget` (spells.cpp:4038-4041), the level
+    /// restriction among them: a high level buff a low level player has blocked is refused with SPELL_TOO_POWERFUL (false), where the
+    /// one a high level player has blocked answers true, silently.
+    #[tokio::test]
+    async fn a_blocked_buff_is_still_refused_by_the_level_restriction() {
+        for (level, landed) in [(10, false), (60, true)] {
+            let (mut s, caster, _npc) = zone_fixture();
+            s.rules.set("Spells:EnableBlockedBuffs", "true");
+            s.rules.set("Spells:BuffLevelRestrictions", "true");
+            let mut buff = spell(964, 0, 5, 5, false);
+            buff.formula.detrimental = false;
+            buff.formula.good_effect = 1;
+            buff.formula.target_type = 5;
+            buff.formula.classes = [255; 16];
+            buff.formula.classes[0] = 60;
+            s.spells.insert_for_test(buff.clone());
+            let mut other = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            other.client_state = crate::client::ClientState::Connected;
+            other.conn_state = crate::client::ConnState::ClientConnectFinished;
+            other.level = level;
+            other.blocked_buffs.insert(964);
+            let other = s.entity.add_client(other);
+            s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+            let mob = s.spell_mob(caster).unwrap();
+            assert_eq!(
+                s.land_spell(caster, other, &mob, &buff).await,
+                landed,
+                "target level {level}"
+            );
+            // (string id, channel) of the simple messages the caster got: SPELL_TOO_POWERFUL (197) on channel 289
+            let told: Vec<(u32, u32)> = s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+                .map(|(_, d)| {
+                    (
+                        u32::from_le_bytes(d[0..4].try_into().unwrap()),
+                        u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                    )
+                })
+                .collect();
+            let want: &[(u32, u32)] = if landed { &[] } else { &[(197, 289)] };
+            assert_eq!(told, want, "target level {level}");
+        }
+    }
+
+    /// `Mob::SpellEffect` does not apply a buff that disallows sitting to a client that sits or rides (spell_effects.cpp:58): the
+    /// landing is refused (false), so a cast of it ends with no mana taken.
+    #[tokio::test]
+    async fn a_no_sit_buff_does_not_take_hold_on_a_sitting_or_riding_client() {
+        for (sitting, horse, lands) in [(false, 0, true), (true, 0, false), (false, 7, false)] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let mut buff = spell(963, 4, 5, 100, false);
+            buff.formula.detrimental = false;
+            buff.formula.good_effect = 1;
+            buff.disallow_sit = true;
+            buff.formula.target_type = 6;
+            s.spells.insert_for_test(buff.clone());
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.combat.sitting = sitting;
+            c.horse_id = horse;
+            let mob = s.spell_mob(caster).unwrap();
+            let landed = s.land_spell(caster, caster, &mob, &buff).await;
+            assert_eq!(landed, lands, "sitting {sitting}, horse {horse}");
+        }
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

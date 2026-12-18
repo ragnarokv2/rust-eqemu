@@ -457,4 +457,99 @@ mod tests {
         assert!(said(&mut s, "I can use this item in"));
         assert!(s.entity.npcs[&bot].mob.casting.active.is_none());
     }
+
+    /// spells.cpp:2570-2575, bot.cpp:6188-6280: a grouped bot's click of a single target spell leaves `SpellFinished` past the
+    /// refusal of a buff that did not take hold. With no buff targets (the target is outside the bot's group) nothing lands and the cast
+    /// is over all the same: the mana and the item's charge are taken. Only the "GroupBuffing" hit point check gives it up: no mana,
+    /// no charge.
+    #[tokio::test]
+    async fn a_grouped_bots_click_with_no_buff_targets_takes_its_mana_and_charge() {
+        use crate::bot::spells::list::{BotSpell, BotSpellLists};
+        for hp_fails in [false, true] {
+            let (mut s, bot, _npc, owner) = world().await;
+            s.rules.set("Bots:Enabled", "true");
+            s.rules.set("Bots:GroupBuffing", "true");
+            s.zone.as_mut().unwrap().can_combat = true;
+            crate::timer::set_for_test(20_000);
+            // a heal (a loss of hit points for the failing case: the check reads a first effect of hit points under zero)
+            let mut sp = spell(1234, 0, if hp_fails { -100 } else { 100 }, 0, false);
+            sp.name = "Orb Spell".into();
+            sp.formula.target_type = 5;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.buff_duration = 5;
+            sp.formula.buff_duration_formula = 5;
+            sp.formula.classes = [255; 16];
+            sp.formula.classes[0] = 1;
+            s.spells.insert_for_test(sp);
+            s.spells.records = 2000;
+            // the bot has a list with one entry only when the check is to fail (an item click lands once per entry)
+            {
+                let b = s
+                    .entity
+                    .npcs
+                    .get_mut(&bot)
+                    .unwrap()
+                    .bot
+                    .as_deref_mut()
+                    .unwrap();
+                b.worn.clear();
+                b.worn.push(WornItem {
+                    slot: 0,
+                    item: Arc::new(clicky(1234, 0, 0, 5)),
+                    color: 0,
+                    inst: None,
+                    charges: 5,
+                });
+                b.spell_ai.lists = hp_fails.then(|| BotSpellLists {
+                    spells: vec![BotSpell {
+                        spellid: 1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            }
+            // the bot is in a raid group and its target, the owner, is outside the raid: `GetBuffTargets` gives nobody
+            let me = s.mob_latin1_name(bot).unwrap();
+            let mut raid = crate::raids::Raid::new(5, "Warbot");
+            raid.members.push(crate::raids::RaidMember {
+                name: me.clone(),
+                group: 0,
+                ..Default::default()
+            });
+            s.raids.raids.insert(5, raid);
+            assert!(s.bot_single_spread_applies(bot, owner));
+            assert!(s.bot_buff_targets(bot, Some(owner)).is_empty());
+            {
+                let c = s.entity.clients.get_mut(&owner).unwrap();
+                c.max_hp = 1000;
+                c.set_combat_hp(50);
+                c.combat.target = Some(owner);
+            }
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            (n.mob.mana, n.mob.max_mana) = (100, 100);
+            s.bot_try_item_click(bot, 0);
+            let active = s
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .mob
+                .casting
+                .active
+                .as_mut();
+            let active = active.expect("casting");
+            // (the click costs the spell's mana as an AI cast does)
+            active.ai_index = 0;
+            active.mana = 10;
+            s.npc_finish_cast(bot).await;
+            let charges = s.entity.npcs[&bot].bot.as_deref().unwrap().worn[0].charges;
+            let mana = s.entity.npcs[&bot].mob.mana;
+            assert_eq!(
+                (charges, mana),
+                if hp_fails { (5, 100) } else { (4, 90) },
+                "hp check fails: {hp_fails}"
+            );
+        }
+    }
 }

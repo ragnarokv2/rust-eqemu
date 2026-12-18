@@ -641,13 +641,40 @@ impl Server {
         true
     }
 
-    /// Mob::DoCastingChecksOnTarget
+    /// Mob::DoCastingChecksOnTarget(true), as a cast begins
     pub(crate) fn target_restriction_fails(
         &mut self,
         caster: u16,
         target: u16,
         entry: &crate::spell_data::SpellData,
     ) -> bool {
+        self.casting_checks_on_target(caster, target, entry, false)
+    }
+
+    /// Mob::DoCastingChecksOnTarget(false), at `SpellOnTarget` (spells.cpp:4038): the same checks with Harmony's for every target type
+    pub(crate) fn landing_restriction_fails(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        self.casting_checks_on_target(caster, target, entry, true)
+    }
+
+    /// Mob::DoCastingChecksOnTarget (spells.cpp:786-890), in its order: the cast restriction, the combat state, the level restriction,
+    /// the PC or NPC only flag, shield, life tap and sacrifice on oneself, Harmony, charm.
+    fn casting_checks_on_target(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+        landing: bool,
+    ) -> bool {
+        if self.cast_restriction_stops(caster, target, entry)
+            || self.target_combat_state_stops(caster, target, entry)
+        {
+            return true;
+        }
         // DoCastingChecksOnTarget: the target must be high enough level for a buff
         if !self.check_spell_level_restriction(target, caster, entry) {
             return true;
@@ -690,17 +717,14 @@ impl Server {
             }
         }
         // a client's Harmony spell stops at the cast when the target is too high a level or immune to pacify
-        if !ae && self.harmony_blocks(caster, target, entry) {
+        if (landing || !ae) && self.harmony_blocks(caster, target, entry) {
             return true;
         }
         // Various charm related target restrictions
         if Self::is_charm_spell(entry) && !self.pass_charm_target_restriction(caster, target) {
             return true;
         }
-        if self.cast_restriction_stops(caster, target, entry) {
-            return true;
-        }
-        self.target_combat_state_stops(caster, target, entry)
+        false
     }
 
     /// `PassCastRestriction` of the target for the spell's `cast_restriction`; the caster is told when it fails.

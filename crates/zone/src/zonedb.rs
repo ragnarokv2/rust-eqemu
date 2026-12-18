@@ -571,6 +571,31 @@ impl Db {
             }
         }
         pp.mem_spells = gems;
+        // Handle_Connect_OP_ZoneEntry: `if (m_pp.mem_spells[z] >= SPDAT_RECORDS) UnmemSpell(z, false)`: LoadCharacterMemmedSpells
+        // leaves UINT32_MAX in every gem whose row is not an IsValidSpell, so the saved row of such a gem goes (the C++ also
+        // deletes the rows of the empty gems: nothing there). Not with partial spell data (a block that failed to load, which the
+        // C++ cannot reach: its one SELECT is all or nothing): the valid spells of the missing block would lose their gems.
+        if !spells.is_empty() && spells.failed_reads == 0 {
+            let stale: Vec<u16> = mem
+                .iter()
+                .filter(|e| {
+                    (e.slot_id as usize) < SPELL_GEM_COUNT && !spells.is_valid(e.spell_id as u32)
+                })
+                .map(|e| e.slot_id)
+                .collect();
+            if !stale.is_empty()
+                && let Ok(mut c) = self.conn().await
+            {
+                for slot in stale {
+                    ok(
+                        self.repo::<CharacterMemmedSpells>()
+                            .delete_where(&mut c, &format!("id = {cid} AND slot_id = {slot}"))
+                            .await,
+                        "DeleteCharacterMemorizedSpell",
+                    );
+                }
+            }
+        }
         // LoadCharacterLanguages returns early (keeping what was there) when there are no rows
         if !langs.is_empty() {
             pp.languages = [0; MAX_PP_LANGUAGE];

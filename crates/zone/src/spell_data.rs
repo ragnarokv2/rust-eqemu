@@ -568,6 +568,11 @@ impl Spells {
         Arc::make_mut(&mut self.entries).insert(spell.id, Arc::new(spell));
     }
 
+    /// The table holds no spell at all
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn is_valid(&self, id: u32) -> bool {
         u16::try_from(id)
             .ok()

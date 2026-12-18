@@ -672,6 +672,48 @@ async fn failed_character_loads_are_independent_and_never_saved() {
     .await;
 }
 
+/// Handle_Connect_OP_ZoneEntry: `UnmemSpell(z, false)` for each gem whose spell did not load. A saved gem row with a spell the data
+/// does not have is deleted; a valid one stays; a row past the gems is not looked at; with no spell data, or with a block of it
+/// missing (`failed_reads`), nothing is deleted.
+#[tokio::test]
+async fn zone_in_deletes_the_gem_rows_of_unknown_spells() {
+    with_scratch(&[("character_memmed_spells", "")], |db| async move {
+        use mysql_async::prelude::Queryable;
+        const CID: u32 = 1_999_998;
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}character_memmed_spells (id, slot_id, spell_id) VALUES ({CID}, 0, 200), ({CID}, 1, 9999), ({CID}, 12, 9999)"
+        ))
+        .await
+        .unwrap();
+        let q = format!(
+            "SELECT slot_id, spell_id FROM {PREFIX}character_memmed_spells WHERE id = {CID} ORDER BY slot_id"
+        );
+        let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
+        // no spell data: nothing is known to be invalid
+        db.load_character_tables(CID, &Default::default(), &mut pp)
+            .await;
+        assert_eq!(c.query::<(u16, u16), _>(q.clone()).await.unwrap(), [(0, 200), (1, 9999), (12, 9999)]);
+        let mut spells = crate::spell_data::Spells::default();
+        spells.insert_for_test(crate::spell_data::SpellData::from_row(
+            eq_db_repos::tables::spells_new::SpellsNew::default(),
+            200,
+        ));
+        // partial spell data (a block that failed to load): the valid spells of the missing block would lose their gems
+        spells.failed_reads = 1;
+        db.load_character_tables(CID, &spells, &mut pp).await;
+        assert_eq!(
+            c.query::<(u16, u16), _>(q.clone()).await.unwrap(),
+            [(0, 200), (1, 9999), (12, 9999)]
+        );
+        spells.failed_reads = 0;
+        db.load_character_tables(CID, &spells, &mut pp).await;
+        assert_eq!({ pp.mem_spells }[..2], [200, u32::MAX]);
+        assert_eq!(c.query::<(u16, u16), _>(q.clone()).await.unwrap(), [(0, 200), (12, 9999)]);
+    })
+    .await;
+}
+
 /// Zone::Init applies the zone's timezone before LoadSpawnConditions: an event with no next time
 /// gets "now + period" in zone time (here 10 EQ hours ahead) and that is what is saved.
 #[tokio::test]

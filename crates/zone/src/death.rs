@@ -1255,7 +1255,8 @@ impl Server {
         };
         let gems = c.pp.mem_spells;
         for (slot, &spell) in gems.iter().enumerate() {
-            if spell == u32::MAX || spell == 0 {
+            // `if (IsValidSpell(m_pp.mem_spells[spell_gem]))`
+            if !self.spells.is_valid(spell) {
                 continue;
             }
             self.db_delete_memmed(id, slot).await;

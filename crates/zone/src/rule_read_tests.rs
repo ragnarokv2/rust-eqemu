@@ -206,12 +206,21 @@ fn exp_gain_messages_follow_show_exp_values() {
 async fn unmem_spell_all_empties_the_gems() {
     use crate::client::{Client, ClientState, ConnState};
     let mut s = fixture();
+    for sp in [200, 300, 400] {
+        s.spells
+            .insert_for_test(crate::spell_data::SpellData::from_row(
+                eq_db_repos::tables::spells_new::SpellsNew::default(),
+                sp,
+            ));
+    }
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
     c.client_state = ClientState::Connected;
     c.conn_state = ConnState::ClientConnectFinished;
     c.pp.mem_spells = [u32::MAX; 12];
     c.pp.mem_spells[0] = 200;
     c.pp.mem_spells[5] = 300;
+    // `IsValidSpell`: a spell that is not in the data (a stale id) is left alone
+    c.pp.mem_spells[7] = 9999;
     let id = s.entity.add_client(c);
     let n = |s: &Server| {
         s.entity.clients[&id]
@@ -221,8 +230,10 @@ async fn unmem_spell_all_empties_the_gems() {
             .count()
     };
     s.unmem_spell_all(id, false).await;
+    let mut want = [u32::MAX; 12];
+    want[7] = 9999;
     let gems = s.entity.clients[&id].pp.mem_spells;
-    assert_eq!(gems, [u32::MAX; 12]);
+    assert_eq!(gems, want);
     assert_eq!(n(&s), 0);
     s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[3] = 400;
     s.unmem_spell_all(id, true).await;

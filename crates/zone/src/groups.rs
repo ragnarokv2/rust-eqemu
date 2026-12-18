@@ -876,12 +876,16 @@ impl Server {
         else {
             return;
         };
+        // GetTarget(): a target that is gone is no target
+        let target_id = self
+            .cl(id)
+            .and_then(|c| c.combat.target)
+            .filter(|t| self.group_mob_name(*t).is_some());
         // client_packet.cpp:7257: more control over how the bots of a group are zoned or camped
         if self.rules.b("Bots:Enabled") && self.bot_group_has_bot(gid) {
             let group = self.groups.get_group(gid).cloned();
             if let Some(group) = group.filter(|g| g.is_leader(&client_name)) {
-                let target = self.cl(id).and_then(|c| c.combat.target);
-                if target.is_none_or(|t| t == id) || group.count() < 3 {
+                if target_id.is_none_or(|t| t == id) || group.count() < 3 {
                     self.bot_process_group_disband(id, "").await;
                 } else {
                     // Name1 is the target being disbanded
@@ -911,11 +915,6 @@ impl Server {
         };
         let is_leader = group.is_leader(&client_name);
         let member_count = group.count();
-        // GetTarget(): a target that is gone is no target
-        let target_id = self
-            .cl(id)
-            .and_then(|c| c.combat.target)
-            .filter(|t| self.group_mob_name(*t).is_some());
         // `memberToDisband = GetTarget()`, else `entity_list.GetMob(gd->name2)`; a mob that is not in our group (a corpse
         // has no group at all) is us
         let name2 = pod::read::<GroupGeneric_Struct>(d)
@@ -926,7 +925,7 @@ impl Server {
             None => self.group_mob_by_name(&name2),
         }
         .map(|n| {
-            if group.has_member(&n) {
+            if !n.is_empty() && group.has_member(&n) {
                 n
             } else {
                 client_name.clone()

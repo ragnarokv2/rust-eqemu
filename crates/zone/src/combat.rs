@@ -2970,6 +2970,14 @@ impl Server {
     pub(crate) fn clear_combat_target(&mut self, id: u16) {
         // FinishTrade and reset for the other side of a give window
         self.trade_npc_removed(id);
+        // the clients that have it targeted: `Mob::RemoveFromHateList` -> `SetTarget(nullptr)` (their hate lists are empty)
+        let lost: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.combat.target == Some(id))
+            .map(|(&cid, _)| cid)
+            .collect();
         for c in self.entity.clients.values_mut() {
             c.dragged_corpses.retain(|(_, cid)| *cid != id);
             // Mob::~Mob -> RemoveFromTargets -> SetTarget(nullptr): the client that had it targeted gets no OP_TargetHoTT, so the
@@ -3014,6 +3022,24 @@ impl Server {
         }
         for npc in charmed {
             self.buff_fade_charm(npc);
+        }
+        // Mob::SetTarget(nullptr) for each of them: the raid's assist target and extended targets, then EVENT_TARGET_CHANGE (the
+        // script gets nobody)
+        for cid in lost {
+            self.raid_target_changed(cid);
+            if self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("target_change"))
+            {
+                self.quest_event_player_with(
+                    crate::quest::Event::TargetChange,
+                    cid,
+                    "",
+                    None,
+                    None,
+                );
+            }
         }
     }
 

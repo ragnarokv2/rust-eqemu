@@ -7361,7 +7361,7 @@ zone/mob.cpp Mob::QuestJournalledSay	present	crates/zone/src/quest_api.rs	-
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/buffs.rs	-	
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	

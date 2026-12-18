@@ -3296,6 +3296,40 @@ mod tests {
         assert!(!s.entity.free_ids.contains(&npc));
     }
 
+    /// `NPC::Death` -> `RemoveFromTargets` -> `Mob::RemoveFromHateList` -> `SetTarget(nullptr)` for each client that had the
+    /// NPC targeted (a client's hate list is empty): the corpse takes the NPC's id, and nobody may keep it as a target.
+    #[tokio::test]
+    async fn a_client_that_had_a_dying_npc_targeted_has_no_target_after_it() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let mut killer = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        killer.name = b"Killer".to_vec();
+        let killer = s.entity.add_client(killer);
+        let mut watcher = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        watcher.name = b"Watcher".to_vec();
+        let watcher = s.entity.add_client(watcher);
+        let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(killer, 1, 1);
+        for c in [killer, watcher] {
+            s.entity.clients.get_mut(&c).unwrap().combat.target = Some(npc);
+        }
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(killer, npc, &hit).await;
+        assert!(s.entity.corpses.contains_key(&npc));
+        for c in [killer, watcher] {
+            assert_eq!(s.entity.clients[&c].combat.target, None, "client {c}");
+        }
+    }
+
     /// A one hit kill: the killer is on the NPC's hate list for the length of one call, and upstream counts it in at
     /// once (`HateList::AddEntToHateList` -> `IncrementAggroCount`: OP_RestState 1) and out when the NPC object goes
     /// (`~NPC` -> `DecrementAggroCount`: OP_RestState 0 and the rest timer), then `Mob::~Mob` sends OP_DeleteSpawn for

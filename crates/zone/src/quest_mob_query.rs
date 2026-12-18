@@ -464,6 +464,67 @@ mod event_tests {
         assert_eq!(var(&s, nid, "slew").as_deref(), Some("true"));
     }
 
+    /// `NPC::Death` -> `RemoveFromTargets` -> `Mob::RemoveFromHateList` -> `SetTarget(nullptr)`: a client that had the dying NPC
+    /// targeted loses the target and its script gets EVENT_TARGET_CHANGE with nobody (`e.other.valid` false).
+    #[tokio::test]
+    async fn a_target_that_dies_is_a_target_change_with_nobody() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let cid = s.entity.add_client(c);
+        let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        n.max_hp = 1000;
+        n.current_hp = 1000;
+        let nid = s.add_npc(n);
+        let dir = std::env::temp_dir().join(format!("zz_events_dies_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_target_change(e) e.self:SetEntityVariable('target', tostring(e.other.valid)) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.handle_melee_target(
+            cid,
+            eq_rof2::ops::OP_TargetMouse,
+            &u32::from(nid).to_le_bytes(),
+        );
+        s.quest_flush().await;
+        let var =
+            |s: &crate::Server, k: &str| s.quest_prox.npc_vars.get(&(cid, k.to_string())).cloned();
+        assert_eq!(var(&s, "target").as_deref(), Some("true"));
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(cid, nid, &kill, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(s.entity.clients[&cid].combat.target, None);
+        assert_eq!(var(&s, "target").as_deref(), Some("false"));
+    }
+
     /// A player's death raises EVENT_DEATH (the killer, damage and skill; a non-zero answer keeps the
     /// player alive at 0 hp) and EVENT_DEATH_COMPLETE (Client::Death). Before, neither was raised.
     #[tokio::test]

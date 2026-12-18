@@ -1147,9 +1147,9 @@ impl Server {
     }
 
     /// `Mob::CastSpell(spell_id, target_id, slot, cast_time)` from a script (the Lua default slot is
-    /// `CastingSlot::Item`: no gem, mana or components). A client's cast runs the item-click path; an
-    /// NPC's starts with OP_BeginCast and lands through `npc_finish_cast` after the cast time (-1 =
-    /// the spell's own), or at once for 0. Already casting, an unknown spell or no valid target: no cast.
+    /// `CastingSlot::Item`: no gem, mana or components). A client's cast runs the item-click path (whose refusals enable the
+    /// spell bar again); an NPC's starts with OP_BeginCast and lands through `npc_finish_cast` after the cast time (-1 = the
+    /// spell's own), or at once for 0. Already casting, an unknown spell or a target id that names nothing: no cast.
     pub(crate) async fn quest_cast_spell(
         &mut self,
         caster: u16,
@@ -1178,9 +1178,9 @@ impl Server {
             return;
         }
         // (the target id a script gave goes to EVENT_CAST_BEGIN as it is, spells.cpp:247; `DoCastSpell` then makes it the caster's
-        // for a spell that needs no target when it is 0 (:362-374), and EVENT_CAST and the landing go by that one. The aim only
-        // serves the refusals here and an NPC's cast: DetermineSpellTargets changes its own copy. A client's cast takes the id
-        // the script gave, as a click does)
+        // for a spell that needs no target when it is 0 (:362-374), and EVENT_CAST and the landing go by that one. A client's cast
+        // takes the id the script gave, as a click does, and is refused at its finish by `DetermineSpellTargets`; the aim below is
+        // an NPC's, which refuses before it begins where C++ refuses after the begin (not ported))
         let requested = target;
         let ms = if cast_time < 0 {
             entry.formula.cast_time

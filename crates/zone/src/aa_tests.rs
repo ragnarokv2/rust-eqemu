@@ -825,6 +825,103 @@ async fn a_scripts_cast_is_refused_at_its_finish_and_not_before_its_begin() {
             .any(|(op, _)| *op == OP_BeginCast),
         "the cast began"
     );
+    // refused at its finish: nothing landed on anyone and the caster is not left casting
+    for who in [id, npc] {
+        assert!(
+            s.buffs_mut(who).is_none_or(|b| !b
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 4200)),
+            "nothing landed on {who}"
+        );
+    }
+    assert!(!s.entity.clients[&id].casting.is_casting());
+}
+
+/// The foci go by the caster's target whoever it is (`Mob::target`): a third mob gets the trigger-on-cast spell (a corpse target is
+/// refused by `SpellFinished` and says nothing, so there is nothing to see of it here).
+#[tokio::test]
+async fn a_trigger_on_cast_goes_to_a_third_mob() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let (mut s, id, third) = instant_aa_run(5, 6, None, false, true).await;
+    let mut focus = crate::spell_effects::tests::spell(600, 339, 100, 10, false);
+    focus.limit_value[0] = 701;
+    focus.formula.classes[7] = 255;
+    s.spells.insert_for_test(focus);
+    let mut t = crate::spell_effects::tests::spell(701, 0, -50, 0, true);
+    t.formula.target_type = 5;
+    t.formula.classes = [1; 16];
+    t.range = 1000.0;
+    s.spells.insert_for_test(t);
+    let b = s.buffs_mut(id).unwrap();
+    b.slots.resize_with(6, || None);
+    b.slots[0] = Some(Buff {
+        row: CharacterBuffs {
+            spell_id: 600,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        },
+        caster: 0,
+    });
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(third);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    let n = s.entity.npcs.get_mut(&third).unwrap();
+    (n.current_hp, n.max_hp) = (1000, 1000);
+    s.quest_cast_spell(id, 0, 4100, 0).await;
+    assert!(
+        s.entity.npcs[&third].current_hp < 1000,
+        "the proc hit the third mob"
+    );
+}
+
+/// `TryTwincast` casts the spell once more with `SpellFinished(spell_id, Mob::target, ...)` (mob.cpp:5932-5941): at the caster's
+/// target, not at the one the cast was aimed at, and once, not once per target hit.
+#[tokio::test]
+async fn a_twincast_goes_to_the_casters_target() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let (mut s, id, aimed) = instant_aa_run(5, 6, None, false, true).await;
+    let other = s.add_npc(crate::npc::Npc::new(
+        std::sync::Arc::new(crate::npc_types::NpcType {
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        }),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let mut focus = crate::spell_effects::tests::spell(600, 399, 100, 10, false);
+    focus.formula.classes = [255; 16];
+    s.spells.insert_for_test(focus);
+    let mut nuke = crate::spell_effects::tests::spell(4300, 0, -50, 0, true);
+    nuke.formula.target_type = 5;
+    nuke.formula.classes = [255; 16];
+    nuke.range = 1000.0;
+    s.spells.insert_for_test(nuke);
+    let b = s.buffs_mut(id).unwrap();
+    b.slots.resize_with(6, || None);
+    b.slots[0] = Some(Buff {
+        row: CharacterBuffs {
+            spell_id: 600,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        },
+        caster: 0,
+    });
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(other);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    let n = s.entity.npcs.get_mut(&aimed).unwrap();
+    (n.current_hp, n.max_hp) = (1000, 1000);
+    s.quest_cast_spell(id, aimed, 4300, 0).await;
+    let hp = |s: &crate::Server, n: u16| s.entity.npcs[&n].current_hp;
+    assert!(hp(&s, aimed) < 1000, "the cast hit its target");
+    assert!(hp(&s, other) < 1000, "the twincast hit the caster's target");
+    assert!(hp(&s, aimed) > 900, "and the aimed one only once");
 }
 
 /// EVENT_CAST_BEGIN reports the id `CastSpell` was given (spells.cpp:247), and a script's cast of a client passes that id on as a click

@@ -416,12 +416,13 @@ impl Server {
     }
 
     /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
-    async fn after_cast_foci(&mut self, id: u16, entry: &SpellData, mob: &Mob, targets: &[u16]) {
+    async fn after_cast_foci(&mut self, id: u16, entry: &SpellData) {
         // CastedSpellFinished reads the caster's own target (`Mob::target`, spells.cpp:1753-1757), not the one the cast was aimed
         // at: a cast that was given none (a script's self cast with 0) still has one when the caster does
+        // (a corpse is a target too: the cast is then refused by `SpellFinished`, not skipped)
         let aim = self
             .mob_target(id)
-            .filter(|&t| self.entity.mob_ref(t).is_some());
+            .filter(|t| self.entity.mob_ref(*t).is_some() || self.entity.corpses.contains_key(t));
         if let Some(t) = aim {
             self.try_sympathetic_proc(id, t, entry).await;
         }
@@ -432,8 +433,9 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.message(264, &format!("You twincast {}!", entry.name));
             }
-            for &target in targets {
-                self.land_spell(id, target, mob, entry).await;
+            // `SpellFinished(spell_id, target, Item, 0, -1, resist_difficulty)` with `Mob::target` (mob.cpp:5932-5941)
+            if let Some(e) = self.spells.get(entry.id).cloned() {
+                self.spell_finished(id, aim.unwrap_or(0), &e).await;
             }
         }
         // Mob::TryTriggerOnCastProc: each spell lands on the caster's target
@@ -838,6 +840,10 @@ impl Server {
         bard_path: bool,
     ) {
         let mut target = target;
+        // CastSpell's refusals call `StopCastSpell(spell_id, send_spellbar_enable)` (spells.cpp:159-171, :198-204): the spell bar is
+        // enabled again unless an item click is instant (a bard's instant click does not call CastSpell: nothing is sent)
+        let enable_on_refusal =
+            !(item_slot != -1 && cast_time == 0) && !(bard_path && cast_time == 0);
         // CastSpell zeroes a cast of the same spell first (:153); a bard's instant click does not call it
         if !(bard_path && cast_time == 0) {
             self.zero_casting_if_same(caster, entry.id);
@@ -846,6 +852,9 @@ impl Server {
             return;
         };
         if c.casting.is_casting() {
+            if enable_on_refusal {
+                self.send_spell_bar_enable(caster, i32::from(entry.id));
+            }
             return;
         }
         // CastSpell's Spells:UseSpellImpliedTargeting pass-through (spells.cpp:173-192): every click goes through CastSpell
@@ -878,15 +887,15 @@ impl Server {
             self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
-        if self.invis_requires_group_fails(caster, target, entry) {
-            return;
-        }
-        // DoCastingChecksOnCaster for the item slot
-        if self.caster_requirement_fails(caster, entry) {
-            return;
-        }
-        // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
-        if self.target_restriction_fails(caster, target, entry) {
+        if self.invis_requires_group_fails(caster, target, entry)
+            // DoCastingChecksOnCaster for the item slot
+            || self.caster_requirement_fails(caster, entry)
+            // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
+            || self.target_restriction_fails(caster, target, entry)
+        {
+            if enable_on_refusal {
+                self.send_spell_bar_enable(caster, i32::from(entry.id));
+            }
             return;
         }
         // then the fades and the mana tap block (spells.cpp:207-228), the item's restriction after them (:238-246) and
@@ -2312,7 +2321,7 @@ impl Server {
         }
         // SpellFinished: the caster shows the spell's nimbus unless it already wears it
         self.send_spell_nimbus(id, entry.id);
-        crate::client_packet::heap(|| self.after_cast_foci(id, entry, &mob, &targets)).await;
+        crate::client_packet::heap(|| self.after_cast_foci(id, entry)).await;
         // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
         // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with

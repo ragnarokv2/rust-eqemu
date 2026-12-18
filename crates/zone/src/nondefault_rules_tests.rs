@@ -1307,3 +1307,32 @@ async fn the_item_cast_message_is_for_a_timed_cast_after_its_begin() {
         }
     }
 }
+
+// Mob::CastSpell (spells.cpp:159-171): a refusal (here: already casting) enables the spell bar again, unless the cast is an instant
+// item click; a bard's instant click does not call CastSpell and says nothing.
+#[tokio::test]
+async fn a_refused_cast_enables_the_spell_bar_except_for_an_instant_item_click() {
+    for (item_slot, cast_time, bard, enabled) in [
+        (-1i16, 0u32, false, true),
+        (-1, 3000, false, true),
+        (23, 3000, false, true),
+        (23, 0, false, false),
+        (23, 0, true, false),
+    ] {
+        let (mut s, id) = setup();
+        let busy = Arc::new(self_spell(7));
+        s.entity.clients.get_mut(&id).unwrap().casting.active =
+            Some(crate::spells::Cast::npc(busy, id, 5000, usize::MAX, 0));
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.cast_item_slot(id, id, &Arc::new(self_spell(6)), item_slot, cast_time, bard)
+            .await;
+        let bar = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange);
+        assert_eq!(
+            bar, enabled,
+            "item slot {item_slot} cast time {cast_time} bard {bard}"
+        );
+    }
+}

@@ -503,7 +503,7 @@ impl Server {
         self.send_spell_action(caster, target, m, entry, imod);
         // SpellOnTarget "check for AE_Undead": an undead area spell touches undead, summoned undead and vampires only
         // (zone/spells.cpp:4297; after the cast action, without a word)
-        if entry.formula.target_type == crate::spell_targets::st::UNDEAD_AE
+        if self.spell_data_target_type(entry) == crate::spell_targets::st::UNDEAD_AE
             && !self
                 .entity
                 .mob_ref(target)

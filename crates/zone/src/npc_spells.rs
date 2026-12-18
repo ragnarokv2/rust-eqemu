@@ -1074,6 +1074,37 @@ impl Server {
         cast_ms
     }
 
+    /// `Mob::StopCastSpell(spell_id, true)` of a refused script cast, for whoever casts.
+    pub(crate) fn stop_cast_spell(&mut self, id: u16, spell_id: u16) {
+        if self.entity.clients.contains_key(&id) {
+            self.send_spell_bar_enable(id, i32::from(spell_id));
+        } else {
+            self.npc_stop_cast_spell(id);
+        }
+    }
+
+    /// `Mob::StopCastSpell` of a refused cast: an NPC's AI is told the cast failed (`AI_Event_SpellCastFinished(false, 1)`,
+    /// spells.cpp:1390), which restarts its autocast timer at the failed cast recast; a client's spell bar is enabled again
+    /// (`send_spell_bar_enable`, by the caller). A bot is no NPC here.
+    pub(crate) fn npc_stop_cast_spell(&mut self, id: u16) {
+        let fail = self.rules.i("Spells:AI_SpellCastFinishedFailRecast").max(0) as u32;
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.bot.is_some() {
+            return;
+        }
+        if let Some(m) = n.merc.as_deref_mut() {
+            m.ai.autocast.start_change(fail, false);
+        } else if let Some(ai) = n.spell_ai.as_mut() {
+            ai.autocast.start(ai.vars.fail_recast.max(1));
+        } else {
+            n.ai.bare_autocast
+                .get_or_insert_with(|| Timer::new(1000))
+                .start(fail.max(1));
+        }
+    }
+
     /// `Mob::CastSpell(spell_id, target_id, slot, cast_time)` from a script (the Lua default slot is
     /// `CastingSlot::Item`: no gem, mana or components). A client's cast runs the item-click path; an
     /// NPC's starts with OP_BeginCast and lands through `npc_finish_cast` after the cast time (-1 =
@@ -1089,10 +1120,21 @@ impl Server {
             .ok()
             .and_then(|s| self.spells.get(s).cloned())
         else {
+            // `!IsValidSpell`: StopCastSpell with the id given (spells.cpp:169)
+            if self.entity.clients.contains_key(&caster) {
+                self.send_spell_bar_enable(caster, spell as i32);
+            } else {
+                self.npc_stop_cast_spell(caster);
+            }
             return;
         };
         // CastSpell zeroes a cast of the same spell before anything else (spells.cpp:153)
         self.zero_casting_if_same(caster, entry.id);
+        // CastSpell refuses for a target id that names nothing (DoCastingChecksOnTarget, :199); the other refusals of the aim
+        // come later, from DetermineSpellTargets in SpellFinished, whose `StopCasting` leaves the AI alone
+        if self.cast_target_unresolved(target, &entry) {
+            self.stop_cast_spell(caster, entry.id);
+        }
         let Some(target) = self.spell_aim(caster, target, &entry) else {
             return;
         };
@@ -1110,6 +1152,7 @@ impl Server {
                 .is_some_and(|c| c.casting.is_casting())
                 && self.caster_state_stops(caster, &entry)
             {
+                self.stop_cast_spell(caster, entry.id);
                 return;
             }
             self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
@@ -1123,12 +1166,17 @@ impl Server {
             return;
         };
         if n.mob.casting.is_casting() || n.current_hp <= 0 || n.p_depop {
+            // (a dead or leaving caster is no AI to tell)
+            if n.mob.casting.is_casting() {
+                self.npc_stop_cast_spell(caster);
+            }
             return;
         }
         if self.caster_state_stops(caster, &entry)
             || self.caster_requirement_fails(caster, &entry)
             || self.target_restriction_fails(caster, target, &entry)
         {
+            self.npc_stop_cast_spell(caster);
             return;
         }
         if self.cast_start_fades_and_mana_tap_blocks(caster, &entry) {
@@ -1136,6 +1184,9 @@ impl Server {
             self.send_npc_interrupt_line(caster);
             return;
         }
+        // EVENT_CAST_BEGIN (spells.cpp:248): an NPC's script cannot cancel the cast
+        let level = self.spell_mob(caster).map_or(0, |m| m.level);
+        self.cast_begin_cancels(caster, target, entry.id, level);
         let Some(n) = self.entity.npcs.get_mut(&caster) else {
             return;
         };
@@ -2457,6 +2508,101 @@ mod tests {
             .await;
             assert_eq!(s.entity.npcs[&nid].casting.is_casting(), casts, "{state}");
         }
+    }
+
+    /// A refused script cast ends in `StopCastSpell` (spells.cpp:1390): an NPC's AI restarts its autocast timer at the failed
+    /// cast recast (`AI_Event_SpellCastFinished(false, 1)`), a client's spell bar is enabled again.
+    #[tokio::test]
+    async fn a_refused_script_cast_restarts_the_autocast_timer_and_frees_the_spell_bar() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let fail = s.rules.i("Spells:AI_SpellCastFinishedFailRecast") as u32;
+        assert!(fail > 0 && fail < 50_000, "{fail}");
+        let cast = |caster: u16, target: u16, spell: u32| eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(caster),
+            target: u32::from(target),
+            spell,
+            cast_time: -1,
+        };
+        for state in ["mez", "casting"] {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.mob.casting.active = None;
+            n.buffs.mezzed = state == "mez";
+            if state == "casting" {
+                n.mob.casting.active = Some(crate::spells::Cast::npc(
+                    Arc::new(nuke(903)),
+                    client,
+                    30_000,
+                    usize::MAX,
+                    0,
+                ));
+            }
+            n.spell_ai.as_mut().unwrap().autocast.start(50_000);
+            s.quest_do(cast(nid, client, 900)).await;
+            let wait = s.entity.npcs[&nid]
+                .spell_ai
+                .as_ref()
+                .unwrap()
+                .autocast
+                .remaining();
+            assert!(
+                wait <= fail,
+                "{state}: the timer waits the failed recast: {wait}"
+            );
+        }
+        // a client's refused cast gives its spell bar back
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.buffs.mezzed = true;
+        c.outbox.clear();
+        s.quest_do(cast(client, nid, 900)).await;
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange),
+            "the spell bar is enabled again"
+        );
+    }
+
+    /// `CastSpell` refuses for a target id that names nothing (spells.cpp:199: `StopCastSpell`, which restarts the autocast); a
+    /// refusal of the aim that comes later, from `DetermineSpellTargets` (a pet spell of an NPC with no pet), ends in
+    /// `StopCasting` with the AI left alone (mob_ai.cpp:1842 asks for slot 1).
+    #[tokio::test]
+    async fn only_a_target_that_names_nothing_restarts_the_autocast_of_a_script_cast() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let mut pet_spell = nuke(905);
+        pet_spell.formula.target_type = 14; // ST_Pet
+        pet_spell.formula.detrimental = false;
+        s.spells.insert_for_test(pet_spell);
+        let fail = s.rules.i("Spells:AI_SpellCastFinishedFailRecast") as u32;
+        let wait = |s: &Server| {
+            s.entity.npcs[&nid]
+                .spell_ai
+                .as_ref()
+                .unwrap()
+                .autocast
+                .remaining()
+        };
+        let cast = |spell: u32, target: u16| eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(target),
+            spell,
+            cast_time: -1,
+        };
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .spell_ai
+            .as_mut()
+            .unwrap()
+            .autocast
+            .start(50_000);
+        s.quest_do(cast(905, client)).await;
+        assert!(wait(&s) > 40_000, "a pet spell with no pet: {}", wait(&s));
+        s.quest_do(cast(900, 9999)).await;
+        assert!(wait(&s) <= fail, "a target id of nothing: {}", wait(&s));
     }
 
     /// `CastSpell` returns first for a caster that is casting (spells.cpp:163-171), before any check or fade: a casting NPC's second

@@ -834,6 +834,31 @@ async fn an_innate_proc_is_cast_at_its_target_whatever_its_target_type() {
     }
 }
 
+// An innate proc is cast as a single target spell by `DetermineSpellTargets` with its local variable only: `SpellOnTarget` still reads
+// the data row's target type, so an undead area spell (ST_UndeadAE) touches no one who is not undead (spells.cpp:4297).
+#[tokio::test]
+async fn an_innate_proc_still_has_the_target_type_of_its_data_row_on_landing() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, c, npc) = zone_fixture();
+    s.rules.set("Spells:NPCInnateProcOverride", "true");
+    let mut bolt = spell(902, 0, -10, 0, true);
+    bolt.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
+    bolt.formula.base_value[0] = -10;
+    bolt.formula.target_type = crate::spell_targets::st::UNDEAD_AE;
+    s.spells.insert_for_test(bolt);
+    s.entity.npcs.get_mut(&npc).unwrap().innate_procs.melee = Some((902, 100));
+    let hp = s.entity.clients[&c].current_hp;
+    s.exec_weapon_proc(npc, 902, c).await;
+    assert_eq!(
+        s.entity.clients[&c].current_hp, hp,
+        "a living player is no undead"
+    );
+    assert!(
+        s.cast_proc_original_target.is_none(),
+        "forgotten after the cast"
+    );
+}
+
 // Mob::TryProjectileAttack / ProjectileAttack: with Combat:ProjectileDmgOnImpact a ranged shot flies and does its damage
 // when it arrives, not when it is fired.
 #[tokio::test]

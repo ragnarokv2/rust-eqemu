@@ -723,6 +723,16 @@ impl Server {
         }
         true
     }
+
+    /// `spells[spell_id].target_type` as `SpellOnTarget` reads it: the data row's, also for an NPC's innate proc, which
+    /// `DetermineSpellTargets` casts as a single target spell with its local variable only (spells.cpp:1899-1904).
+    pub(crate) fn spell_data_target_type(&self, spell: &crate::spell_data::SpellData) -> i32 {
+        match self.cast_proc_original_target {
+            Some((id, t)) if id == spell.id => t,
+            _ => spell.formula.target_type,
+        }
+    }
+
     /// `pcnpc_only_flag` (`DoCastingChecksOnTarget`, `SpellOnTarget`): 1 = the spell works on players only, 2 on
     /// NPCs only; the hate list target types skip it. The text is what a cast tells the caster.
     pub(crate) fn pcnpc_refusal(
@@ -730,7 +740,7 @@ impl Server {
         target: u16,
         entry: &crate::spell_data::SpellData,
     ) -> Option<&'static str> {
-        if matches!(entry.formula.target_type, 32 | 33) {
+        if matches!(self.spell_data_target_type(entry), 32 | 33) {
             return None;
         }
         // `IsOfClientBotMerc`: a bot or a merc counts as a player here

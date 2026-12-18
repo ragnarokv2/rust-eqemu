@@ -551,9 +551,9 @@ impl Server {
     }
 
     /// EVENT_CAST_BEGIN of `Mob::CastSpell` ("spell, caster, caster level, target"; the target mob as the
-    /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again.
-    /// Shortcut: raised for a client's gem and item casts, not for an NPC's (no script can cancel those) or a
-    /// quest's `CastSpell`; a discipline's timer is not reset on a cancel.
+    /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again; an NPC's
+    /// script gets the event and its answer is ignored (spells.cpp:262). Raised for a client's gem, item and AA casts
+    /// and an NPC's script cast. Shortcut: not for an NPC's AI casts; a discipline's timer is not reset on a cancel.
     pub(crate) fn cast_begin_cancels(
         &mut self,
         caster: u16,
@@ -561,7 +561,8 @@ impl Server {
         spell: u16,
         level: u8,
     ) -> bool {
-        if !self.entity.clients.contains_key(&caster)
+        let is_client = self.entity.clients.contains_key(&caster);
+        if !(is_client || self.entity.npcs.contains_key(&caster))
             || !self
                 .quests
                 .as_ref()
@@ -571,6 +572,10 @@ impl Server {
         }
         let data = format!("{spell} {caster} {level} {target}");
         let t = self.mob_entref(target);
+        if !is_client {
+            self.quest_event_npc(crate::quest::Event::CastBegin, caster, None, &data, 0, &[]);
+            return false;
+        }
         if self.quest_event_player_ex(crate::quest::Event::CastBegin, caster, &data, 0, None, t)
             == 0
         {
@@ -822,6 +827,56 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+    /// EVENT_CAST_BEGIN of an NPC's script cast (spells.cpp:248): the NPC's script gets it and its answer cancels nothing
+    /// (`IsClient() && return_value != 0` only).
+    #[tokio::test]
+    async fn an_npcs_script_cast_raises_the_cast_begin_event_for_its_script() {
+        let (mut s, client, nid) = crate::spell_effects::tests::zone_fixture();
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(900, 0, 0, 0, false));
+        let dir = std::env::temp_dir().join(format!("zz_npc_cast_begin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid) .. e.target_id) return 1 end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        s.quest_flush().await;
+        assert_eq!(
+            s.quest_prox
+                .npc_vars
+                .get(&(nid, "begin".to_string()))
+                .map(String::as_str),
+            Some(format!("false{nid}").as_str())
+        );
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast),
+            "the NPC's answer does not cancel: the cast began"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// `Spin`, `DoKnockback`, `Mesmerize`, `Attack` and `AreaAttack` of a script reach the engines
     #[tokio::test]
     async fn spin_knockback_mesmerize_and_the_attack_calls_of_a_script() {

@@ -92,7 +92,15 @@ impl Server {
             } => {
                 let sp = spell(self, sp)?;
                 let defender = self.spell_mob(id)?;
-                let caster = self.spell_mob(caster as u16);
+                let caster_id = caster as u16;
+                let mut caster = self.spell_mob(caster_id);
+                // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
+                if defender.special_ability(eq_formulas::mob::special::CASTING_FROM_RANGE_IMMUNITY)
+                    != 0
+                    && let Some(c) = caster.as_mut()
+                {
+                    c.in_combat_range = self.in_combat_range_of(caster_id, id);
+                }
                 let z = self.zone.as_mut()?;
                 let mut rng = FormulaRandom(z.spawns.random.as_mut());
                 let v = self.rules.f().resist_spell(
@@ -505,5 +513,47 @@ mod tests {
             None
         );
         assert_eq!(q(&mut s, c, MobQuery::HateDamageTop), None);
+    }
+
+    /// `Mob::ResistSpell` of a script: a target with CastingFromRangeImmunity resists every spell of a caster that is out of its
+    /// combat range, and does not resist by that rule from within it (mob.cpp's `caster->CombatRange(this)`). Before, the
+    /// script's caster never counted as in range.
+    #[test]
+    fn a_scripts_resist_spell_of_a_range_immune_npc_asks_the_casters_reach() {
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 0, -30, 0, true));
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type =
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                level: 20,
+                max_hp: 100,
+                current_hp: 100,
+                special_abilities: "26,1".into(),
+                ..Default::default()
+            });
+        s.entity.clients.get_mut(&c).unwrap().position = [0.0; 4];
+        let resists = |s: &mut Server, at: f32| -> Vec<f32> {
+            s.entity.npcs.get_mut(&npc).unwrap().position = [at, 0.0, 0.0, 0.0];
+            (0..40)
+                .filter_map(|_| {
+                    s.quest_mob_query_mut(
+                        npc,
+                        MobQuery::ResistSpell {
+                            resist_type: 1,
+                            spell: 990,
+                            caster: u32::from(c),
+                            use_resist_override: false,
+                            resist_override: 0,
+                            charisma_check: false,
+                        },
+                    )
+                })
+                .map(|b| f32::from_bits(b as u32))
+                .collect()
+        };
+        assert!(
+            resists(&mut s, 1000.0).iter().all(|&v| v == 0.0),
+            "out of reach"
+        );
+        assert!(resists(&mut s, 0.0).iter().any(|&v| v > 0.0), "in reach");
     }
 }

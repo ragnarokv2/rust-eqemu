@@ -520,6 +520,9 @@ pub struct Server {
     /// `SpellOnTarget`'s `isproc` while a proc (or a landing projectile) is being applied: the hate it adds is capped by
     /// `Aggro:MaxScalingProcAggro`
     pub cast_is_proc: bool,
+    /// An NPC's innate proc is cast as a single target spell (`DetermineSpellTargets` overrides only its local target type):
+    /// the spell id and the target type the data row has, which `SpellOnTarget`'s reflect, UndeadAE and pcnpc checks still read
+    pub cast_proc_original_target: Option<(u16, i32)>,
     /// `Mob::SpellFinished` returned false for a single target beneficial buff that did not take hold (spells.cpp:2590): its
     /// callers take no mana, endurance or recast for it
     pub(crate) spell_finished_false: bool,
@@ -701,6 +704,7 @@ impl Server {
             fade_casts: Vec::new(),
             spell_projectiles: HashMap::new(),
             cast_is_proc: false,
+            cast_proc_original_target: None,
             spell_finished_false: false,
             script_resist_adjust: None,
             proc_level_override: -1,

@@ -466,10 +466,13 @@ impl Server {
         // `DetermineSpellTargets`: an NPC's innate proc is a single target spell whatever its own target type says
         // (spells.cpp:1899-1904)
         let single;
+        let original = (entry.id, entry.formula.target_type);
+        let before_original = self.cast_proc_original_target;
         let entry = if is_proc
             && entry.formula.target_type != crate::spell_targets::st::TARGET
             && self.is_innate_proc_override(caster, entry.id)
         {
+            self.cast_proc_original_target = Some(original);
             let mut e = (**entry).clone();
             e.formula.target_type = crate::spell_targets::st::TARGET;
             single = Arc::new(e);
@@ -481,6 +484,7 @@ impl Server {
         crate::client_packet::heap(|| self.spell_finished_body(caster, target, entry, is_proc))
             .await;
         self.cast_is_proc = before;
+        self.cast_proc_original_target = before_original;
     }
 
     /// The mana and endurance `Mob::SpellFinished` takes after the spell lands (spells.cpp:2753-2780): `mana_used`
@@ -2376,6 +2380,24 @@ impl Server {
         self.caster_requirement_stops(id, entry)
     }
 
+    /// `DoCastingChecksOnTarget(check_on_casting)` (spells.cpp:767-782): the target id names no mob nor corpse and the spell's
+    /// target type is one that needs a target.
+    pub(crate) fn cast_target_unresolved(&self, requested: u16, entry: &SpellData) -> bool {
+        self.entity.mob_ref(requested).is_none()
+            && !self.entity.corpses.contains_key(&requested)
+            && !matches!(
+                entry.formula.target_type,
+                crate::spell_targets::st::AE_CLIENT_V1
+                    | crate::spell_targets::st::AE_CASTER
+                    | crate::spell_targets::st::RING
+                    | crate::spell_targets::st::BEAM
+                    | crate::spell_targets::st::GROUP
+                    | crate::spell_targets::st::AE_BARD
+                    | crate::spell_targets::st::GROUP_TELEPORT
+                    | crate::spell_targets::st::SELF
+            )
+    }
+
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
     /// casting, or any AA the `aa_instant_cast` hook names): DoCastingChecksOnCaster, then
     /// SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank) at once:
@@ -2451,20 +2473,7 @@ impl Server {
         let slot = 0xFF;
         // Mob::CastSpell's DoCastingChecksOnTarget(check_on_casting): no target for a spell that needs one cancels
         // the cast without a word (no cast bar, no message, an AA's timer untouched)
-        if self.entity.mob_ref(requested).is_none()
-            && !self.entity.corpses.contains_key(&requested)
-            && !matches!(
-                f.target_type,
-                crate::spell_targets::st::AE_CLIENT_V1
-                    | crate::spell_targets::st::AE_CASTER
-                    | crate::spell_targets::st::RING
-                    | crate::spell_targets::st::BEAM
-                    | crate::spell_targets::st::GROUP
-                    | crate::spell_targets::st::AE_BARD
-                    | crate::spell_targets::st::GROUP_TELEPORT
-                    | crate::spell_targets::st::SELF
-            )
-        {
+        if self.cast_target_unresolved(requested, &entry) {
             return false;
         }
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
@@ -2482,6 +2491,10 @@ impl Server {
         // CastSpell: the fades and the mana tap block come after the checks, for an AA as for a gem
         if self.cast_start_fades_and_mana_tap_blocks(id, &entry) {
             self.send_cast_interrupt(id, entry.id, slot, TARGET_NO_MANA);
+            return false;
+        }
+        // EVENT_CAST_BEGIN (spells.cpp:248): a client's script that answers non-zero cancels the cast
+        if self.cast_begin_cancels(id, target, entry.id, mob.level) {
             return false;
         }
         let mana = f.mana.max(0) as u32;

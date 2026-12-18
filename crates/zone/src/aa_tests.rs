@@ -517,6 +517,17 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
 
 /// `instant_aa_outbox` for a spell of target type `target_type`, nothing targeted.
 async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+    let (s, id) = instant_aa_run(base, target_type, None, true).await;
+    s.entity.clients[&id].outbox.to_vec()
+}
+
+/// `instant_aa_outbox_at`'s run, with the zone and the client it left, and a player script (`global/player.lua`) when given.
+async fn instant_aa_run(
+    base: i32,
+    target_type: i32,
+    script: Option<&str>,
+    instant: bool,
+) -> (crate::Server, u16) {
     use crate::Server;
     use crate::client::{ClientState, ConnState};
     use std::sync::Arc;
@@ -565,7 +576,7 @@ async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuO
         vec![],
     ));
     // (a pet spell goes the stock way: a 0 cast time AA begins and ends at once)
-    if target_type != 14 {
+    if instant && target_type != 14 {
         s.hooks = Arc::new(Instant);
     }
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -581,8 +592,59 @@ async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuO
     c.max_mana = 100;
     c.aa.ranks.insert(50, (1, 0));
     let id = s.entity.add_client(c);
+    if let Some(script) = script {
+        let dir = std::env::temp_dir().join(format!("zz_aa_script_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(dir.join("global/player.lua"), script).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+    }
     s.activate_aa(id, 500, 0).await;
-    s.entity.clients[&id].outbox.to_vec()
+    s.quest_flush().await;
+    (s, id)
+}
+
+/// `Mob::CastSpell` raises EVENT_CAST_BEGIN for an AA too (spells.cpp:248), and a client's script that answers non-zero
+/// cancels the cast: no OP_BeginCast, the spell bar enabled again. Before, only a gem or an item cast raised it.
+#[tokio::test]
+async fn an_aa_cast_raises_the_cast_begin_event_and_a_script_cancels_it() {
+    let took = |s: &crate::Server, id: u16| {
+        s.entity.clients[&id]
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .any(|b| b.row.spell_id == 4100)
+    };
+    let (s, id) = instant_aa_run(5, 6, None, false).await;
+    assert!(took(&s, id), "no script: the AA's spell lands");
+    let script = "function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid)) return 1 end\n";
+    let (s, id) = instant_aa_run(5, 6, Some(script), false).await;
+    assert_eq!(
+        s.quest_prox
+            .npc_vars
+            .get(&(id, "begin".to_string()))
+            .map(String::as_str),
+        Some("false"),
+        "the event reached the script"
+    );
+    assert!(!took(&s, id), "the script's answer cancelled the cast");
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == OP_ManaChange),
+        "the spell bar is enabled again"
+    );
 }
 
 /// `Mob::CastedSpellFinished` ends a client's cast with `SendSpellBarEnable(spell_id)`: the OP_ManaChange names the gem

@@ -2597,7 +2597,12 @@ impl Server {
                         // the weapon's elemental damage, scaled by the target's resist
                         // (ResistSpell(ElemDmgType, 0, this))
                         if w.ElemDmgAmt != 0 {
-                            let me = npc_mob(n, &self.combat_data, &self.rules);
+                            let mut me = npc_mob(n, &self.combat_data, &self.rules);
+                            // ResistSpell's CastingFromRangeImmunity asks the attacker's `CombatRange(this)`
+                            me.in_combat_range = d.special_ability(
+                                eq_formulas::mob::special::CASTING_FROM_RANGE_IMMUNITY,
+                            ) != 0
+                                && self.in_combat_range_of(source, target);
                             let mut rng =
                                 FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
                             let eff = self.rules.f().resist_spell(

@@ -106,7 +106,7 @@ impl Server {
             return None;
         }
         let player_spell = spell.formula.classes.iter().any(|&c| c < 255);
-        let single = spell.formula.target_type == ST_TARGET;
+        let single = self.spell_data_target_type(spell) == ST_TARGET;
         let can = match self.rules.i("Spells:ReflectType") {
             REFLECT_SINGLE_TARGET_SPELLS_ONLY => single && player_spell,
             REFLECT_ALL_PLAYER_SPELLS => player_spell,

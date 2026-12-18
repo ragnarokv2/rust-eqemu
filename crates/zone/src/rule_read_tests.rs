@@ -1217,6 +1217,49 @@ fn npc_elemental_weapon_damage_adds_to_the_base_damage() {
     assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
 }
 
+/// `NPC::Attack`'s elemental damage asks `ResistSpell(ElemDmgType, 0, this)`, whose CastingFromRangeImmunity test reads the
+/// attacker's `CombatRange` to the target: a range immune target in reach resists by the roll, out of reach it resists all.
+#[test]
+fn npc_elemental_weapon_damage_meets_range_immunity_only_out_of_reach() {
+    let mut s = fixture();
+    let a = npc(&mut s, 20, "");
+    let t = npc(&mut s, 20, "");
+    let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    w.ID = 8001;
+    w.ElemDmgAmt = 100;
+    w.ElemDmgType = 1;
+    {
+        let n = s.entity.npcs.get_mut(&a).unwrap();
+        let ty = Arc::make_mut(&mut n.npc_type);
+        ty.combat.min_damage = 10;
+        ty.combat.max_damage = 10;
+        n.equipment[13] = Some(Arc::new(w));
+    }
+    let base = |s: &mut Server| {
+        s.single_swing(a, t, 13, false)
+            .map_or(-1, |(h, _)| h.base_damage)
+    };
+    s.rules.set("NPC:UseItemBonusesForNonPets", "false");
+    let plain = base(&mut s);
+    s.rules.set("NPC:UseItemBonusesForNonPets", "true");
+    s.entity.npcs.get_mut(&t).unwrap().npc_type = Arc::new(NpcType {
+        class_: 1,
+        level: 20,
+        max_hp: 100,
+        current_hp: 100,
+        special_abilities: "26,1".into(),
+        ..Default::default()
+    });
+    s.entity.npcs.get_mut(&a).unwrap().position = [0.0; 4];
+    s.entity.npcs.get_mut(&t).unwrap().position = [0.0; 4];
+    assert!(
+        (0..50).any(|_| base(&mut s) == plain + 100),
+        "in reach: the elemental damage is added"
+    );
+    s.entity.npcs.get_mut(&t).unwrap().position = [1000.0, 0.0, 0.0, 0.0];
+    assert!((0..40).all(|_| base(&mut s) == plain), "out of reach");
+}
+
 /// `handle_npc_event_say`: a say to a walking NPC stops it only when a script handles the say (here the
 /// global NPC script); without one it keeps walking.
 #[tokio::test]

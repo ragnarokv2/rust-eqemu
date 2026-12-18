@@ -5,7 +5,7 @@
 use mlua::{UserDataMethods, Value, Variadic};
 
 use crate::bindings::Ent;
-use crate::host::{EntKind, HostAction, MobOp};
+use crate::host::{EntKind, HostAction, MobOp, MobQuery};
 
 /// Which script class has the method (a call on another kind is the Lua "nil value" error).
 #[derive(Clone, Copy, PartialEq)]
@@ -618,15 +618,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if !allowed(e, Mob, "CanBuffStack")? {
                 return Ok(-1);
             }
-            let key = if fail.unwrap_or(false) {
-                "CanBuffStack:NoOverwrite"
-            } else {
-                "CanBuffStack"
+            let q = MobQuery::CanBuffStack {
+                spell,
+                level,
+                fail_if_overwrite: fail.unwrap_or(false),
             };
-            let v = e
-                .host
-                .mob_get(e.r.id, key, [f64::from(spell), f64::from(level)]);
-            Ok(v.map_or(-1, |v| v as i32))
+            Ok(e.host.mob_query(e.r.id, q) as i32)
         },
     );
     // SetExtraHaste(haste[, need_to_save]): saved by default

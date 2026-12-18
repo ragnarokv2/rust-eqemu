@@ -63,6 +63,19 @@ const HEAL_OVER_TIME: i32 = 100;
 const SLOW_IMMUNITY: usize = 12;
 
 impl Server {
+    /// `IsHarmTouchSpell(spell_id) && caster->IsClient() && caster->FindBuff(DISC_UNHOLY_AURA)` of ResistSpell
+    /// (the formula tests the client part): whether the caster mob carries the aura
+    pub(crate) fn has_unholy_aura(&self, caster: u16, spell_id: u16) -> bool {
+        crate::spell_crit::is_harm_touch(spell_id)
+            && self.entity.mob_ref(caster).is_some_and(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .any(|b| b.row.spell_id == DISC_UNHOLY_AURA)
+            })
+    }
+
     pub(crate) fn recalculate_buffs(&mut self, id: u16) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -672,14 +685,7 @@ impl Server {
         let in_combat_range = range_immune && self.in_combat_range_of(caster, target);
         // ResistSpell switches a Harm Touch of a caster under the Unholy Aura discipline to disease after its first rolls
         // (spells.cpp:5363-5366): the caster mob says it has the aura, the formula makes the switch
-        let unholy_aura = crate::spell_crit::is_harm_touch(entry.id)
-            && self.entity.mob_ref(caster).is_some_and(|m| {
-                m.buffs
-                    .slots
-                    .iter()
-                    .flatten()
-                    .any(|b| b.row.spell_id == DISC_UNHOLY_AURA)
-            });
+        let unholy_aura = self.has_unholy_aura(caster, entry.id);
         let ranged_caster;
         let caster_mob = if range_immune || unholy_aura {
             let mut x = m.clone();
@@ -762,8 +768,8 @@ impl Server {
         if entry.feedbackable && caster != target {
             Box::pin(self.damage_shield(target, caster, true, false)).await;
         }
-        // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not
-        if s.detrimental && caster != target {
+        // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not (and on its own caster)
+        if s.detrimental {
             self.break_sneak_when_cast_on(target, caster, resist <= 0.0);
             self.break_feign_death_when_cast_on(target, resist <= 0.0);
         }

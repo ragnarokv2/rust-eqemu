@@ -1534,6 +1534,13 @@ pub enum MobQuery {
         spell: u32,
         heal: i64,
     },
+    /// Lua `CanBuffStack(spell, caster_level, fail_if_overwrite)`: the slot (-1 none, -2 no room); a client that its
+    /// Screech check refuses is told, so it is the zone's to answer
+    CanBuffStack {
+        spell: u32,
+        level: u8,
+        fail_if_overwrite: bool,
+    },
     /// the mob is the target
     IsImmuneToSpell {
         spell: u32,

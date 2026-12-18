@@ -76,6 +76,24 @@ impl Server {
                 let sp = spell(self, sp)?;
                 self.check_heal_aggro_amount(id, &sp, 0, heal)
             }
+            // Mob::CanBuffStack: the slot the buff would take (-1 when it does not stack, -2 with no room), the client of a
+            // Screech refusal told; random effect values are compared at the low end of their range
+            MobQuery::CanBuffStack {
+                spell: sp,
+                level,
+                fail_if_overwrite,
+            } => {
+                let Some(sp) = spell(self, sp) else {
+                    return Some(-1);
+                };
+                let mut rng = FormulaRandom(&mut crate::npc_spells::Lowest);
+                let (slot, screech) =
+                    self.can_buff_stack_told(id, &sp, level, fail_if_overwrite, &mut rng);
+                if screech {
+                    self.screech_buff_block(id, &sp);
+                }
+                i64::from(slot)
+            }
             // the mob is the target, `caster` casts
             MobQuery::IsImmuneToSpell { spell: sp, caster } => {
                 let sp = spell(self, sp)?;
@@ -94,6 +112,10 @@ impl Server {
                 let defender = self.spell_mob(id)?;
                 let caster_id = caster as u16;
                 let mut caster = self.spell_mob(caster_id);
+                // a Harm Touch of a caster under the Unholy Aura discipline resists as disease after the first rolls
+                if let Some(c) = caster.as_mut() {
+                    c.unholy_aura = self.has_unholy_aura(caster_id, sp.id);
+                }
                 // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
                 if defender.special_ability(eq_formulas::mob::special::CASTING_FROM_RANGE_IMMUNITY)
                     != 0
@@ -555,5 +577,104 @@ mod tests {
             "out of reach"
         );
         assert!(resists(&mut s, 0.0).iter().any(|&v| v > 0.0), "in reach");
+    }
+
+    /// Lua `CanBuffStack` is `Mob::CanBuffStack`, which runs CheckStackConflict: a client its Screech check refuses is told
+    /// (SCREECH_BUFF_BLOCK, string 12448 on channel 289). Before, the script question was silent.
+    #[test]
+    fn a_script_can_buff_stack_tells_a_client_of_a_screech_refusal() {
+        let (mut s, c, _npc) = zone_fixture();
+        let mut keeper = spell(31300, 123, 1, 100, false);
+        keeper.formula.detrimental = false;
+        keeper.formula.effect_id[1] = 4;
+        let mut bad = spell(31301, 123, -1, 100, false);
+        bad.formula.detrimental = false;
+        s.spells.insert_for_test(keeper);
+        s.spells.insert_for_test(bad);
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(crate::buffs::DISC_SLOT + 1, || None);
+        b.slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 31300,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: c,
+        });
+        b.stats.more.screech = 1;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        let q = MobQuery::CanBuffStack {
+            spell: 31301,
+            level: 10,
+            fail_if_overwrite: false,
+        };
+        assert_eq!(s.quest_mob_query_mut(c, q), Some(-1));
+        let told: Vec<(u32, u32)> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+            .map(|(_, d)| {
+                (
+                    u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                    u32::from_le_bytes(d[8..12].try_into().unwrap()),
+                )
+            })
+            .collect();
+        assert_eq!(told, vec![(12448, 289)]);
+        // an unknown spell is -1, nobody told
+        let q = MobQuery::CanBuffStack {
+            spell: 31999,
+            level: 10,
+            fail_if_overwrite: false,
+        };
+        assert_eq!(s.quest_mob_query_mut(c, q), Some(-1));
+    }
+
+    /// Lua `ResistSpell` of a Harm Touch with a caster under the Unholy Aura discipline resists as disease, as the spell's
+    /// own landing does: a resist type NONE spell is never resisted, but the switch makes it a disease one. Before, the script
+    /// call never told the formula about the aura.
+    #[test]
+    fn a_script_resist_spell_of_a_harm_touch_knows_the_unholy_aura() {
+        for aura in [false, true] {
+            let (mut s, c, npc) = zone_fixture();
+            let mut ht = spell(crate::spells::SPELL_HARM_TOUCH, 0, -30, 0, true);
+            ht.formula.resist_type = 0;
+            s.spells.insert_for_test(ht);
+            if aura {
+                let b = s.buffs_mut(c).unwrap();
+                b.slots.resize_with(4, || None);
+                b.slots[0] = Some(crate::buffs::Buff {
+                    row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                        spell_id: 4520,
+                        ticsremaining: 50,
+                        ..Default::default()
+                    },
+                    caster: c,
+                });
+            }
+            let resists: Vec<f32> = (0..40)
+                .filter_map(|_| {
+                    s.quest_mob_query_mut(
+                        npc,
+                        MobQuery::ResistSpell {
+                            resist_type: 0,
+                            spell: u32::from(crate::spells::SPELL_HARM_TOUCH),
+                            caster: u32::from(c),
+                            use_resist_override: true,
+                            resist_override: 1000,
+                            charisma_check: false,
+                        },
+                    )
+                })
+                .map(|b| f32::from_bits(b as u32))
+                .collect();
+            assert_eq!(resists.len(), 40);
+            assert_eq!(
+                resists.iter().any(|&v| v < 100.0),
+                aura,
+                "aura {aura}: {resists:?}"
+            );
+        }
     }
 }

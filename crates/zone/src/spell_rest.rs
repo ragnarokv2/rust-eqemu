@@ -1576,6 +1576,25 @@ mod tests {
         }
     }
 
+    /// BreakSneakWhenCastOn and BreakFeignDeathWhenCastOn run for any client the resistable spell is cast on, its caster
+    /// too (spells.cpp:4522-4537): a hidden caster that nukes itself stops hiding. Before, the caster was left out.
+    #[tokio::test]
+    async fn a_hostile_spell_on_its_own_caster_breaks_the_hide() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let nuke = spell(31202, 0, -5, 0, true);
+        s.spells.insert_for_test(nuke.clone());
+        s.entity.clients.get_mut(&caster).unwrap().combat.hidden = true;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, caster, &mob, &nuke).await;
+        // the client is told to stop sneaking and hiding
+        let told = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_CancelSneakHide);
+        assert!(told);
+    }
+
     /// A Harm Touch of a client under the Unholy Aura discipline resists as disease, but `ResistSpell` makes the switch after
     /// the rolls that a resist type NONE skips (spells.cpp:5363-5366): a target with a resist-spell bonus does not resist a
     /// Harm Touch with no resist type. Before, the type was switched first and the bonus roll ran.

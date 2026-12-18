@@ -601,11 +601,17 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.spawns.random = random;
         }
-        // CheckStackConflict tells the client it is the target of (SCREECH_BUFF_BLOCK) when its Screech check refuses
-        if screech && let Some(c) = self.entity.clients.get_mut(&target) {
-            c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+        if screech {
+            self.screech_buff_block(target, spell);
         }
         slot >= 0
+    }
+
+    /// CheckStackConflict tells a client it is the target of (SCREECH_BUFF_BLOCK) when its Screech check refuses a buff
+    pub(crate) fn screech_buff_block(&mut self, target: u16, spell: &SpellData) {
+        if let Some(c) = self.entity.clients.get_mut(&target) {
+            c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+        }
     }
 
     /// `Mob::CanBuffStack`: the slot the buff would take (the first free one, or the first it overwrites),
@@ -619,14 +625,13 @@ impl Server {
         fail_if_overwrite: bool,
         rng: &mut impl eq_formulas::rng::EqRandom,
     ) -> i32 {
-        // shortcut: a script's Mob::CanBuffStack is silent where C++ tells a client of a Screech refusal; give it the message
-        // when the script question gets a place to send it
+        // (a script's question goes through `quest_mob_query_mut`, which tells the client of a Screech refusal)
         self.can_buff_stack_told(target, spell, caster_level, fail_if_overwrite, rng)
             .0
     }
 
     /// [`Self::can_buff_stack_slot`] and whether the Screech check refused the buff (a client is then told).
-    fn can_buff_stack_told(
+    pub(crate) fn can_buff_stack_told(
         &self,
         target: u16,
         spell: &SpellData,

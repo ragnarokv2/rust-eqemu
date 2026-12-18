@@ -2112,8 +2112,9 @@ impl Server {
             .filter_map(|(slot, b)| {
                 b.as_ref()
                     .filter(|b| {
-                        b.row.persistent == 0
-                            && !keeps_illusion(b.row.spell_id)
+                        // (the buff's `persistent` flag, which `SetIllusion` sets under any IllusionPersistence, is not read here:
+                        // only `HasPersistDeathIllusion` keeps an illusion)
+                        !keeps_illusion(b.row.spell_id)
                             // IsPersistDeathSpell
                             && !self
                                 .spells

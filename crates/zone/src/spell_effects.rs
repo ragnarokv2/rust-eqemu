@@ -2923,6 +2923,45 @@ pub(crate) mod tests {
         assert!(slot_of(&s, 4302).is_none(), "the plain buff fades");
     }
 
+    /// `Mob::BuffFadeNonPersistDeath` keeps a beneficial illusion only with `IllusionPersistence` above 1 (or the rule): the buff's own
+    /// `persistant_buff` flag, which `SetIllusion` sets under any persistence, is not read (spells.cpp:4827-4840). Before, an
+    /// illusion with persistence 1 survived death.
+    #[tokio::test]
+    async fn an_illusion_survives_death_only_with_persistence_above_one() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        for (persistence, stays) in [(1, false), (2, true)] {
+            let (mut s, client, _npc) = zone_fixture();
+            let mut ill = spell(4303, 58, 0, 10, false);
+            ill.formula.good_effect = 1;
+            s.spells.insert_for_test(ill);
+            s.entity
+                .clients
+                .get_mut(&client)
+                .unwrap()
+                .aa
+                .bonuses
+                .illusion_persistence = persistence;
+            let b = s.buffs_mut(client).unwrap();
+            b.slots.resize_with(6, || None);
+            b.slots[0] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: 4303,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    persistent: 1,
+                    ..Default::default()
+                },
+                caster: client,
+            });
+            s.fade_non_persist_buffs(client);
+            let has = s
+                .buffs_mut(client)
+                .is_some_and(|b| b.slots.iter().flatten().any(|b| b.row.spell_id == 4303));
+            assert_eq!(has, stays, "persistence {persistence}");
+        }
+    }
+
     /// `Client::GetSTR` for a script: the stat with the spell bonuses (CalcSTR), not only base and items.
     #[tokio::test]
     async fn a_scripts_strength_counts_a_strength_buff() {

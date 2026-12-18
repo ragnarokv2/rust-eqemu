@@ -2823,8 +2823,11 @@ async fn run(
             ))
             .await
             .unwrap();
-            // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight
-            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1' WHERE id = 99990001")
+            // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight.
+            // It has 1000 hit points and the damage AAs of one class run on it one after the other: the AA at which it dies
+            // (Death, DeleteSpawn, MobRename, XTargetResponse, RestState, and every later AA on a respawned Dummy) was a
+            // different one on each stack (class 5: Rust at 486, C++ at 1450); like the spell kinds it has hit points no AA run empties
+            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1', hp = 100000000 WHERE id = 99990001")
                 .await
                 .unwrap();
         }

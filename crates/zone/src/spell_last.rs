@@ -57,7 +57,7 @@ impl Server {
             let had = n.combat.hate.contains(who) || n.combat.feign_memory.contains(&who);
             n.combat.hate.remove(who);
             n.combat.rampage.retain(|&r| r != who);
-            n.combat.remove_feign_memory(who);
+            n.remove_feign_memory(who);
             if n.combat.target == Some(who) {
                 n.combat.target = n.combat.hate.target();
             }

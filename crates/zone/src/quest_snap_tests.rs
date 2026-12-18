@@ -931,3 +931,31 @@ function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
         );
     }
 }
+
+/// `AI_Event_Engaged` sends EVENT_COMBAT with the attacker as `other`, an NPC attacker as well (mob_ai.cpp:1781).
+#[tokio::test(flavor = "current_thread")]
+async fn the_engaged_event_names_an_npc_attacker() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_aggro(e) e.self:Say("aggro") end
+function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
+        2,
+        1,
+    );
+    let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+    z.can_combat = true;
+    s.zone = Some(z);
+    s.entity
+        .npcs
+        .get_mut(&nid)
+        .unwrap()
+        .combat
+        .hate
+        .add(nid + 1, 10, 0);
+    s.ai_event_engaged(nid);
+    s.quest_flush().await;
+    let said = said(&mut s, cid);
+    assert!(
+        said.contains("combat a_bench_rat") && !said.contains("aggro"),
+        "{said}"
+    );
+}

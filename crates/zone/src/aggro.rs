@@ -501,7 +501,7 @@ impl Server {
             .npcs
             .iter_mut()
             .filter_map(|(&id, n)| {
-                // the idle branch: not engaged (and not casting, not ported)
+                // the idle branch of `AI_Process`: not engaged, not casting
                 if !n.npc_aggro
                     || n.bot.is_some()
                     || !n.spawned
@@ -673,7 +673,8 @@ impl Server {
             .any(|t| crate::strings::to_unsigned_int(t) as i32 == my_faction);
         let mut count = 0;
         for (&id, n) in &self.entity.npcs {
-            if id == skipped {
+            // `npc_list` holds neither bots nor mercs (bot.cpp:7550, entity.cpp:768)
+            if id == skipped || n.bot.is_some() || n.merc.is_some() {
                 continue;
             }
             let range = n.aggro_range().max(n.assist_range());
@@ -981,5 +982,66 @@ mod tests {
             }
         }
         assert!(finds > 20, "the scan finds victims here: {finds}");
+    }
+
+    /// The NPC-to-NPC scan is part of the idle branch of `AI_Process`, after `if (IsCasting()) return;` (mob_ai.cpp:973, :1391): a
+    /// scanner in the middle of a cast hates nobody and its scan timer is not asked, so it is still due when the cast ends.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_casting_npc_does_not_scan_for_npcs_and_keeps_its_timer_due() {
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        for casting in [false, true] {
+            let (mut s, _rx) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            s.zone = Some(z);
+            crate::timer::set_for_test(10_000);
+            let mk = |faction: i32| {
+                let mut t = NpcType {
+                    class_: 1,
+                    level: 20,
+                    max_hp: 1000,
+                    current_hp: 1000,
+                    aggroradius: 70,
+                    ..Default::default()
+                };
+                t.combat.faction = faction;
+                crate::npc::Npc::new(Arc::new(t), 0, [10.0, 10.0, 3.0, 0.0], None)
+            };
+            let scanner = s.add_npc(mk(1));
+            let victim = s.add_npc(mk(-4));
+            for id in [scanner, victim] {
+                let n = s.entity.npcs.get_mut(&id).unwrap();
+                n.spawned = true;
+            }
+            let n = s.entity.npcs.get_mut(&scanner).unwrap();
+            n.npc_aggro = true;
+            let mut t = Timer::new(5000);
+            t.trigger();
+            n.ai.scan_area = Some(t);
+            if casting {
+                n.mob.casting.active = Some(crate::spells::Cast::npc(
+                    Arc::new(crate::spell_effects::tests::spell(5303, 193, 1, 0, true)),
+                    victim,
+                    30_000,
+                    0,
+                    0,
+                ));
+            }
+            s.npc_to_npc_aggro_scan();
+            let n = s.entity.npcs.get_mut(&scanner).unwrap();
+            let hated = n.combat.hate.contains(victim);
+            let due = n.ai.scan_area.as_mut().unwrap().check();
+            if casting {
+                assert!(!hated, "a casting NPC scans nothing");
+                assert!(due, "and its timer was not asked");
+            } else {
+                assert!(hated, "the idle NPC hates the NPC it dislikes");
+            }
+        }
     }
 }

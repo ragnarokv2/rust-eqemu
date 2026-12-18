@@ -6616,6 +6616,26 @@ mod tests {
             let _ = add_client(&mut s2, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
             let skipped = add_npc(&mut s2, 50, 100, "", NEAR);
             let _plain = add_npc(&mut s2, 50, 100, "", NEAR);
+            // a bot is no entry of the NPC list
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 7,
+                owner_id: 1,
+                name: "Botty".into(),
+                race: 1,
+                class_: 1,
+                level: 50,
+                ..Default::default()
+            };
+            let mut bot = crate::bot::spawn::bot_from_data(&row, None);
+            bot.position = NEAR;
+            // in reach and of the skipped NPC's race, so that only being a bot keeps it out of the count
+            let skipped_race = s2.entity.npcs[&skipped].npc_type.race;
+            let t = std::sync::Arc::make_mut(&mut bot.npc_type);
+            (t.race, t.aggroradius) = (skipped_race, 70);
+            s2.add_bot(bot);
+            // and a merc that would count the same way
+            let merc = add_npc(&mut s2, 50, 100, "", NEAR);
+            s2.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::default());
             let pet = add_npc(&mut s2, 50, 100, "", NEAR);
             s2.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
                 c,

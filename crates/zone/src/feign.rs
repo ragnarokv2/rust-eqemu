@@ -159,7 +159,7 @@ impl Server {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for nid in ids {
             if let Some(n) = self.entity.npcs.get_mut(&nid) {
-                n.combat.remove_feign_memory(id);
+                n.remove_feign_memory(id);
             }
             self.client_remove_xtarget(id, nid);
         }
@@ -463,6 +463,48 @@ mod tests {
         crate::timer::set_for_test(11_200);
         s.npc_feign_memory_tick(npc);
         assert!(s.entity.npcs[&npc].combat.hate.contains(client));
+    }
+
+    /// `Mob::RemoveFromFeignMemory`: the last one removed gives the last-fighting delays back to the rules; one that leaves others in
+    /// the list does not (aggro.cpp:1617-1635).
+    #[test]
+    fn the_last_remembered_player_removed_resets_the_last_fighting_delay() {
+        let (mut s, _client, npc) = world(50);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.add_feign_memory(7);
+        n.combat.add_feign_memory(8);
+        n.last_fighting_delay_zero = true;
+        n.remove_feign_memory(7);
+        assert!(n.last_fighting_delay_zero);
+        n.remove_feign_memory(8);
+        assert!(!n.last_fighting_delay_zero);
+    }
+
+    /// The delays are given back by `RemoveFromFeignMemory` and `ClearFeignMemory` (aggro.cpp:1617-1652), not by the AI's own erasures
+    /// from the list when a remembered player stands up or leaves (mob_ai.cpp:1371-1377): the zone forgetting a player resets them,
+    /// the idle tick that hates the player again does not.
+    #[test]
+    fn only_the_removal_calls_reset_the_last_fighting_delay_and_not_the_ai_tick() {
+        // the real caller: `EntityList::ClearZoneFeignAggro`
+        let (mut s, client, npc) = world(50);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.add_feign_memory(client);
+        n.last_fighting_delay_zero = true;
+        s.clear_zone_feign_aggro(client);
+        assert!(s.entity.npcs[&npc].combat.feign_memory.is_empty());
+        assert!(!s.entity.npcs[&npc].last_fighting_delay_zero);
+        // the idle tick: the player stood up, the NPC hates them again and the delays stay as they were
+        let (mut s, client, npc) = world(50);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.add_feign_memory(client);
+        n.combat.hate.clear();
+        n.last_fighting_delay_zero = true;
+        s.entity.clients.get_mut(&client).unwrap().combat.feigned = false;
+        crate::timer::set_for_test(11_200);
+        s.npc_feign_memory_tick(npc);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(client));
+        assert!(s.entity.npcs[&npc].combat.feign_memory.is_empty());
+        assert!(s.entity.npcs[&npc].last_fighting_delay_zero);
     }
 
     /// The memory is looked at only where combat is on (`zone->CanDoCombat()`, mob_ai.cpp:1363), and not in the middle of a cast

@@ -673,12 +673,14 @@ impl Server {
             n.combat_record.start_named(crate::unix_now(), clean);
             let sent = std::mem::replace(&mut n.ai.quest_sent, true);
             if !sent && let Some(a) = attacker {
-                let other = self
-                    .entity
-                    .clients
-                    .contains_key(&a)
-                    .then(|| crate::quest::EntRef::client(u32::from(a)));
-                if other.is_some() {
+                // the attacker is the event's `other`, an NPC as well (mob_ai.cpp:1781); only a client draws EVENT_AGGRO
+                let by_client = self.entity.clients.contains_key(&a);
+                let other = Some(if by_client {
+                    crate::quest::EntRef::client(u32::from(a))
+                } else {
+                    crate::quest::EntRef::npc(u32::from(a))
+                });
+                if by_client {
                     self.quest_event_npc(crate::quest::Event::Aggro, id, other, "1", 0, &[]);
                 }
                 self.quest_event_npc(crate::quest::Event::Combat, id, other, "1", 0, &[]);

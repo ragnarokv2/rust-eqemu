@@ -1017,6 +1017,15 @@ impl Npc {
         }
     }
 
+    /// `Mob::RemoveFromFeignMemory`: when the list empties the last-fighting delays go back to the rules (aggro.cpp:1617-1635); the
+    /// AI's own erasures from the list (mob_ai.cpp:845, :1371) do not
+    pub fn remove_feign_memory(&mut self, id: u16) {
+        self.combat.remove_feign_memory(id);
+        if self.combat.feign_memory.is_empty() {
+            self.last_fighting_delay_zero = false;
+        }
+    }
+
     /// NPC::SaveGuardSpot(position): a heading of 0 is stored as 0.0001 (0 means "no guard spot")
     pub fn save_guard_spot(&mut self, mut p: [f32; 4]) {
         if p[3] == 0.0 {

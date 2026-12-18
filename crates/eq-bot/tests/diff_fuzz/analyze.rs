@@ -231,7 +231,7 @@ fn outcome(dmg: i32) -> &'static str {
 // (b) the statistics
 // ---------------------------------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Tally {
     pub k: u64,
     pub n: u64,
@@ -396,8 +396,38 @@ impl Stat {
 
 /// The cells and metrics whose rate or mean differs between the stacks beyond doubt.
 pub fn stats(pairs: &[Pair]) -> Vec<Stat> {
+    let (a, b) = tallies(pairs);
+    stats_of(&a, &b)
+}
+
+/// The tallies of the episodes both stacks ran: (C++, Rust). The shards of a night add theirs and test the sums.
+pub fn tallies(pairs: &[Pair]) -> (Tallies, Tallies) {
     let ok: Vec<&Pair> = pairs.iter().filter(|p| p.ok()).collect();
-    let (a, b) = (tally_side(&ok, false), tally_side(&ok, true));
+    (tally_side(&ok, false), tally_side(&ok, true))
+}
+
+/// Tallies as JSON: a map of "cell TAB metric" to the tally.
+pub fn tallies_json(t: &Tallies) -> BTreeMap<String, Tally> {
+    t.iter()
+        .map(|((c, m), v)| (format!("{c}\t{m}"), *v))
+        .collect()
+}
+
+/// `tallies_json` back, added to `into`.
+pub fn add_tallies(into: &mut Tallies, json: &BTreeMap<String, Tally>) {
+    for (k, v) in json {
+        let Some((c, m)) = k.split_once('\t') else {
+            continue;
+        };
+        let e = into.entry((c.to_string(), m.to_string())).or_default();
+        e.k += v.k;
+        e.n += v.n;
+        e.sum += v.sum;
+        e.sumsq += v.sumsq;
+    }
+}
+
+pub fn stats_of(a: &Tallies, b: &Tallies) -> Vec<Stat> {
     let keys: BTreeSet<&(String, String)> = a.keys().chain(b.keys()).collect();
     let none = Tally::default();
     let mut out = vec![];
@@ -440,7 +470,7 @@ pub fn stats(pairs: &[Pair]) -> Vec<Stat> {
             }
             continue;
         }
-        let (n1, n2) = (denom(&a), denom(&b));
+        let (n1, n2) = (denom(a), denom(b));
         if n1 < MIN_N || n2 < MIN_N {
             continue;
         }
@@ -1099,6 +1129,44 @@ mod tests {
             },
         ];
         assert_eq!(rows_skipped(&pairs), 1);
+    }
+
+    #[test]
+    fn tallies_add_up_across_shards() {
+        let a = Action::Cast(7);
+        let mk = |has: bool| EpRes {
+            wins: vec![win(&a, if has { &["msg:3"] } else { &[] }, &[])],
+            ..EpRes::default()
+        };
+        let shard = |lo: u64| -> Vec<Pair> {
+            (lo..lo + 16)
+                .map(|i| Pair {
+                    ep: ep(i, vec![a.clone()]),
+                    cpp: mk(i % 2 == 0),
+                    rust: mk(false),
+                })
+                .collect()
+        };
+        // sixteen samples a shard: z 3.3 alone, 4.7 in two
+        assert!(stats(&shard(0)).is_empty());
+        let (mut c, mut r) = (Tallies::new(), Tallies::new());
+        for lo in [0, 100] {
+            let (x, y) = tallies(&shard(lo));
+            for (src, into) in [(x, &mut c), (y, &mut r)] {
+                let j = tallies_json(&src);
+                add_tallies(
+                    into,
+                    &serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap(),
+                );
+            }
+        }
+        assert!(
+            stats_of(&c, &r)
+                .iter()
+                .any(|s| s.metric == "window has msg:3"),
+            "{:?}",
+            stats_of(&c, &r)
+        );
     }
 
     #[test]

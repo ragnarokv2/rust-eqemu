@@ -201,6 +201,13 @@ pub fn write(
         "errors": errors,
         "cpp_zone_crashes": crashed,
     });
+    let (ta, tb) = analyze::tallies(pairs);
+    let tj =
+        serde_json::json!({"cpp": analyze::tallies_json(&ta), "rust": analyze::tallies_json(&tb)});
+    std::fs::write(
+        dir.join("tallies.json"),
+        serde_json::to_string(&tj).unwrap(),
+    )?;
     std::fs::write(
         dir.join("report.json"),
         serde_json::to_string_pretty(&json).unwrap(),

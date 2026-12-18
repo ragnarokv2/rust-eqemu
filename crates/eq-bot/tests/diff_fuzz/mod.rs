@@ -233,12 +233,43 @@ pub async fn prepare(
     Ok(())
 }
 
+/// The experience a character of the level has just reached (`Client::GetEXPForLevel`, exp.cpp:1001-1050, with the race and
+/// class penalties off as in the stock rules): a level set without it makes the C++ zone work the level out from the next
+/// kill's experience.
+fn exp_for_level(level: u32) -> u64 {
+    let m = match level {
+        0..=30 => 1.0,
+        31..=35 => 1.1,
+        36..=40 => 1.2,
+        41..=45 => 1.3,
+        46..=51 => 1.4,
+        52 => 1.5,
+        53 => 1.6,
+        54 => 1.7,
+        55 => 1.9,
+        56 => 2.1,
+        57 => 2.3,
+        58 => 2.5,
+        59 => 2.7,
+        60 => 3.0,
+        _ => 3.1,
+    };
+    let b = f64::from(level.saturating_sub(1));
+    // (the C++ multiplies in f32 and truncates: a value a little under is still inside the level)
+    (b * b * b * m * 1000.0) as u64
+}
+
 /// The rows an episode's character is given before it enters the world.
 fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<String> {
     let me = format!("SELECT id FROM {p}character_data WHERE name = '{name}'");
     let mut v = vec![format!(
-        "UPDATE {p}character_data SET level = {}, mana = 9999, cur_hp = 99999, zone_id = {}, zone_instance = 0, x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
-        ep.level, at.0, at.1, at.2, at.3
+        "UPDATE {p}character_data SET level = {}, exp = {}, mana = 9999, cur_hp = 99999, zone_id = {}, zone_instance = 0, x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
+        ep.level,
+        exp_for_level(ep.level),
+        at.0,
+        at.1,
+        at.2,
+        at.3
     )];
     // skills at what a character of the level has (the specializations and the skills the zone does not know are left)
     let skill = (ep.level * 5 + 5).min(250);
@@ -524,7 +555,7 @@ async fn do_action(
     let alive = |b: &Bot| b.with_model(|m| m.spawns.contains_key(&(npc as u16)));
     let spell_wait = |s: u32| {
         let (_, cast, rec) = lock(&SPELLS).get(&s).copied().unwrap_or((5, 3000, 1000));
-        u64::from((cast + rec + 2500).min(14_000))
+        u64::from((cast + rec + 1500).min(10_000))
     };
     match a {
         Action::Melee(secs) => {
@@ -579,11 +610,11 @@ async fn do_action(
                 .flat_map(|n| n.to_le_bytes())
                 .collect();
             bot.send_raw(eq_rof2::ops::OP_CombatAbility, body);
-            tokio::time::sleep(Duration::from_millis(1800)).await;
+            tokio::time::sleep(Duration::from_millis(1200)).await;
         }
         Action::PetCmd(c) => {
             bot.pet_command(*c, if *c == 2 { npc } else { 0 });
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            tokio::time::sleep(Duration::from_millis(1000)).await;
         }
         Action::Sit => {
             act(bot, Act::Sit(true)).await;
@@ -724,6 +755,48 @@ fn current(run: &report::Run) {
     ) {
         eprintln!("diff_fuzz: the report: {e}");
     }
+}
+
+/// The shards of a night added up: every `tallies.json` under `EQBOT_FUZZ_MERGE` is summed and the rates and means are tested
+/// on the sums (a cell that is too thin in one shard may have enough in three). Writes `merged.md` into that folder.
+#[test]
+fn diff_fuzz_merge() {
+    let Ok(dir) = std::env::var("EQBOT_FUZZ_MERGE") else {
+        return;
+    };
+    let (mut a, mut b) = (analyze::Tallies::new(), analyze::Tallies::new());
+    let (mut todo, mut shards) = (vec![std::path::PathBuf::from(&dir)], 0);
+    while let Some(d) = todo.pop() {
+        for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = f.path();
+            if p.is_dir() {
+                todo.push(p);
+            } else if p.file_name().is_some_and(|n| n == "tallies.json") {
+                let j: serde_json::Value =
+                    serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+                for (side, into) in [("cpp", &mut a), ("rust", &mut b)] {
+                    let t: BTreeMap<String, analyze::Tally> =
+                        serde_json::from_value(j[side].clone()).unwrap();
+                    analyze::add_tallies(into, &t);
+                }
+                shards += 1;
+            }
+        }
+    }
+    let n = |t: &analyze::Tallies| {
+        t.get(&("episode:*".to_string(), "windows".to_string()))
+            .map_or(0, |t| t.n)
+    };
+    let mut md = format!(
+        "# Fuzz rates of {shards} shards\n\n{} episodes on the C++ stack, {} on the Rust stack.\n\n",
+        n(&a),
+        n(&b)
+    );
+    for s in analyze::stats_of(&a, &b) {
+        md.push_str(&format!("- {}\n", s.line()));
+    }
+    std::fs::write(std::path::Path::new(&dir).join("merged.md"), &md).unwrap();
+    eprintln!("{md}");
 }
 
 #[test]
@@ -867,4 +940,15 @@ fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Du
         }
     }
     run.minimal = best.into_iter().collect();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn experience_of_a_level() {
+        assert_eq!(super::exp_for_level(1), 0);
+        assert_eq!(super::exp_for_level(2), 1000);
+        assert_eq!(super::exp_for_level(31), 29_700_000);
+        assert_eq!(super::exp_for_level(60), 59 * 59 * 59 * 3000);
+    }
 }

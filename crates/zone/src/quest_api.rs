@@ -2646,7 +2646,8 @@ impl Server {
             log!(Quests, "eq.spawn2: NPC type {npc_type} was not found");
             return None;
         };
-        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(Arc::clone(&t));
+        let mut npc = Npc::new(t, 0, pos, level_roll);
         npc.guard_point = npc.position;
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;

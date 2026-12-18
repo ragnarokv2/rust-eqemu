@@ -754,7 +754,8 @@ impl Server {
                 continue;
             };
             let loc = [s.x, s.y, s.z, s.heading];
-            let mut n = Npc::new(tmp, 0, loc, None);
+            let (tmp, level_roll) = self.npc_roll_level(tmp);
+            let mut n = Npc::new(tmp, 0, loc, level_roll);
             n.guard_point = n.position;
             n.resumed_from_suspend = true;
             self.npc_add_spells(&mut n).await;

@@ -118,9 +118,9 @@ impl Server {
             Some(t) => std::sync::Arc::new(t),
             None => tmp,
         };
+        // NPC::LevelScale: the stats of the rolled level
+        let (tmp, level_roll) = self.npc_roll_level(tmp);
         let sp = &mut self.zone.as_mut()?.spawns;
-        let level_roll = (tmp.maxlevel > tmp.level)
-            .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
         let mut npc = Npc::new(tmp, spawn2_id, loc, level_roll);
         movement::send_to(
             sp.map.as_ref(),

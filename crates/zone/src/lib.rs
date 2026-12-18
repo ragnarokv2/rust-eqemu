@@ -343,6 +343,8 @@ mod rule_read_tests;
 pub mod scheduler;
 pub mod shared_tasks;
 pub mod sidecar_api;
+#[cfg(test)]
+mod spawn_parity_tests;
 pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod task_timers;

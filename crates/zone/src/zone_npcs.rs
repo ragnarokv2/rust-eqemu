@@ -23,7 +23,7 @@ use eq_rof2::ops::*;
 use crate::db::ok;
 use crate::movement::{self, Ctx, Outcome, Update};
 use crate::npc::{APPEARANCE_ANIMATION, Npc, appearance_value, make_name_unique};
-use crate::npc_types::NpcTable;
+use crate::npc_types::{NpcTable, NpcType};
 use crate::pod;
 use crate::random::{StdRandom, ZoneRandom};
 use crate::spawn2::{CondAction, CondEffect, Spawn2, SpawnConditionManager, condition_action};
@@ -136,6 +136,27 @@ pub fn load_geometry(
         Box::new(PathfinderNull)
     };
     (map, water, pathing)
+}
+
+impl Server {
+    /// `NPC::NPC`'s `if (maxlevel > level) LevelScale()` (npc.cpp:208-211): a type whose `maxlevel` is above its level
+    /// rolls a level between the two and has the stats of that level (`NpcType::level_scaled`). The type to build the NPC
+    /// from and the roll it is given.
+    pub(crate) fn npc_roll_level(&mut self, t: Arc<NpcType>) -> (Arc<NpcType>, Option<u8>) {
+        if t.maxlevel <= t.level {
+            return (t, None);
+        }
+        let new_scaling = self.rules.b("NPC:NewLevelScaling");
+        let Some(z) = self.zone.as_mut() else {
+            return (t, None);
+        };
+        let roll = z
+            .spawns
+            .random
+            .int(i32::from(t.level), i32::from(t.maxlevel)) as u8;
+        let scaled = Arc::new(t.level_scaled(roll, new_scaling, z.zone_id));
+        (scaled, Some(roll))
+    }
 }
 
 impl Server {
@@ -748,17 +769,10 @@ impl Server {
             Some(t) => std::sync::Arc::new(t),
             None => tmp,
         };
-        let new_scaling = self.rules.b("NPC:NewLevelScaling");
+        // NPC::LevelScale: the stats of the rolled level
+        let (tmp, level_roll) = self.npc_roll_level(tmp);
         let Some(z) = self.zone.as_mut() else {
             return true;
-        };
-        let sp = &mut z.spawns;
-        let level_roll = (tmp.maxlevel > tmp.level)
-            .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
-        // NPC::LevelScale: the stats of the rolled level
-        let tmp = match level_roll {
-            Some(r) => std::sync::Arc::new(tmp.level_scaled(r, new_scaling, z.zone_id)),
-            None => tmp,
         };
         let sp = &mut z.spawns;
         let mut npc = Npc::new(tmp, id, loc, level_roll);

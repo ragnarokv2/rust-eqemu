@@ -114,6 +114,13 @@ pub struct AiGates {
     pub cure: u32,
 }
 
+// The lists a test gives `load_npc_spell_list` in place of the database's (by `npc_spells` id; per thread, the tests' own).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_SPELL_LISTS: std::cell::RefCell<std::collections::HashMap<u32, (NpcSpells, Vec<NpcSpellsEntries>)>> =
+        Default::default();
+}
+
 /// DBnpcspells_Struct (one list)
 struct DbList {
     header: NpcSpells,
@@ -143,6 +150,10 @@ impl Server {
     async fn load_npc_spell_list(&self, id: u32) -> Option<DbList> {
         if id == 0 {
             return None;
+        }
+        #[cfg(test)]
+        if let Some((header, entries)) = TEST_SPELL_LISTS.with(|m| m.borrow().get(&id).cloned()) {
+            return Some(DbList { header, entries });
         }
         let mut c = self.db.conn().await.ok()?;
         let header = self

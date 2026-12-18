@@ -131,7 +131,8 @@ impl Server {
     /// `lua_create_npc` after the parse: the NPC is made and added to the zone
     pub(crate) fn quest_create_npc(&mut self, spec: &NpcSpec, pos: [f32; 4]) -> Option<u16> {
         let t = NpcType::from_spec(spec);
-        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(Arc::new(t));
+        let mut npc = Npc::new(t, 0, pos, level_roll);
         npc.guard_point = npc.position;
         Some(self.add_npc(npc))
     }

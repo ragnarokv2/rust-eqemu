@@ -818,7 +818,8 @@ impl Server {
             return;
         };
         let pos = self.gm_position(Tgt::Client(id));
-        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let (t, level_roll) = self.npc_roll_level(Arc::clone(&t));
+        let mut npc = Npc::new(t, 0, pos, level_roll);
         // the faction argument (SetNPCFactionID) is not ported
         let faction = 0;
         npc.guard_point = npc.position;

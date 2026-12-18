@@ -402,7 +402,13 @@ impl Server {
 
     /// The spawn effects: `LoadNPCTypesData(type)`, a random offset around the trap, loot, and the trigger put on
     /// its hate list
-    async fn trap_spawn_npc(&mut self, pos: [f32; 3], npc_type: u32, spread: i32, trigger: u16) {
+    pub(crate) async fn trap_spawn_npc(
+        &mut self,
+        pos: [f32; 3],
+        npc_type: u32,
+        spread: i32,
+        trigger: u16,
+    ) {
         let disable_last = self.rules.b("NPC:DisableLastNames");
         let Some(z) = self.zone.as_mut() else { return };
         let mut table = std::mem::take(&mut z.spawns.npctable);
@@ -426,8 +432,11 @@ impl Server {
             pos[2] + off[2] as f32,
             off[3] as f32,
         ];
-        let mut npc = Npc::new(t, 0, at, None);
+        let (t, level_roll) = self.npc_roll_level(t);
+        let mut npc = Npc::new(t, 0, at, level_roll);
         self.npc_add_loot_table(&mut npc).await;
+        // the constructor's AI_Start gives the NPC its own spell list (mob_ai.cpp:503-504)
+        self.npc_add_spells(&mut npc).await;
         let id = self.add_npc(npc);
         // AddToHateList(trigger, 1): iYellForHelp defaults to true (trap.cpp:177, 202)
         self.npc_add_to_hate_list(id, trigger, 1, true);

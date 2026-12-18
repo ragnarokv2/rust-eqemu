@@ -1916,7 +1916,7 @@ impl Server {
         // RoF2 is newer than SoD: EntityList::SendFindableNPCList
         self.send_findable_npc_list(id);
         // the buffs are reapplied: a persistent illusion is applied again (Client::CompleteConnect). The buff's caster is the
-        // client of its `caster_name` (LoadBuffs, zonedb.cpp:3054), which an illusion of its own wearer needs to stay persistent.
+        // client of its `caster_name` (LoadBuffs, zonedb.cpp:2984-2995), which an illusion of its own wearer needs to stay persistent.
         // shortcut: the illusion comes before every nimbus; the C++ does each buff's nimbus then its effects, in slot order.
         // Only a client whose own buff is also a nimbus one would show the order, so port it with the nimbus loop if it matters.
         if !self.cl(id).is_some_and(|c| c.illusion_block) {

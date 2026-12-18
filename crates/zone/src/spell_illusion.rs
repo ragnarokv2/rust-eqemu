@@ -85,7 +85,11 @@ impl Server {
 
     /// `Mob::ApplyIllusionToCorpse(spell_id, corpse)`: the first SE_Illusion of the spell the mob died under
     /// goes to its new corpse (`ApplySpellEffectIllusion` without a caster: a gender illusion, which copies
-    /// the caster's target, does nothing). The corpse's spawn takes the look, so who zones in sees it too.
+    /// the caster's target, sends no look). The corpse's spawn takes the look, so who zones in sees it too.
+    // shortcut: the C++ goes on to the size appearance packet (a racial illusion) and to the wear change of every tintable
+    // slot (spell_effects.cpp:10428, 10559-10561), also for a gender illusion, which is why this returns early for base -1.
+    // Port them with the corpse's own `GetEquipmentMaterial` and `GetHerosForgeModel`: `corpse_slot_wear_change` would blank
+    // the worn items of an NPC corpse, whose loot holds no equip slots.
     pub(crate) fn apply_illusion_to_corpse(&mut self, spell_id: u16, corpse: u16) {
         let Some(s) = self.spells.get(spell_id) else {
             return;
@@ -154,7 +158,7 @@ impl Server {
     ) {
         if base == -1 {
             // gender illusions: they copy the caster's target; with none nothing is sent, and the wear changes and the
-            // persistence below still follow (spell_effects.cpp:10560-10570)
+            // persistence below still follow (spell_effects.cpp:10559-10580)
             if let Some((race, gender, texture, base_race, _)) = self.target_look(caster) {
                 let a = if spell_id == SPELL_ILLUSION_MALE || spell_id == SPELL_ILLUSION_FEMALE {
                     Appearance {
@@ -435,7 +439,7 @@ mod tests {
     }
 
     /// A gender illusion with no target to copy sends no illusion packet, but `ApplySpellEffectIllusion` goes on to send every
-    /// tintable slot's wear change (spell_effects.cpp:10560-10562). Before, it returned at once.
+    /// tintable slot's wear change (spell_effects.cpp:10559-10561). Before, it returned at once.
     #[test]
     fn a_gender_illusion_with_no_target_still_sends_the_wear_changes() {
         use crate::client::{Client, ClientState, ConnState};
@@ -449,7 +453,11 @@ mod tests {
         let out = &s.entity.clients[&watcher].outbox;
         let count = |op| out.iter().filter(|(o, _)| *o == op).count();
         assert_eq!(count(eq_rof2::ops::OP_Illusion), 0);
-        assert!(count(eq_rof2::ops::OP_WearChange) > 0);
+        // every tintable slot (the loop to LastTintableTexture, spell_effects.cpp:10559)
+        assert_eq!(
+            count(eq_rof2::ops::OP_WearChange),
+            super::LAST_TINTABLE_TEXTURE + 1
+        );
     }
 
     /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's

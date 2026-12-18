@@ -116,7 +116,7 @@ impl Buffs {
         buffs.slots.resize_with(DISC_SLOT + 1, || None);
         for row in rows {
             let slot = usize::from(row.slot_id);
-            // LoadBuffs reads the long slots only (`slot_id >= max_buff_slots` is skipped, zonedb.cpp:3050): songs and
+            // LoadBuffs reads the long slots only (`slot_id >= max_buff_slots` is skipped, zonedb.cpp:2958 and 2977): songs and
             // disciplines are not kept across a zone
             if slot < LONG_SLOTS && spells.is_valid(u32::from(row.spell_id)) {
                 buffs.slots[slot] = Some(Buff { row, caster: 0 });
@@ -126,7 +126,7 @@ impl Buffs {
         buffs
     }
 
-    /// The end of the C++ buff load (zonedb.cpp:3095-3113): of the long slots, only the first buff with a charm or
+    /// The end of the C++ buff load (zonedb.cpp:3020): of the long slots, only the first buff with a charm or
     /// an illusion is looked at. A charm is dropped and so is an illusion that is not persistent; the loop ends there either way.
     fn drop_charm_or_illusion(&mut self, spells: &Spells) {
         use crate::spell_illusion::SE_ILLUSION;
@@ -176,7 +176,7 @@ impl Buffs {
         }
         self.dirty = false;
         Some(
-            // SaveBuffs writes `GetMaxBuffSlots()` (LONG_BUFFS) slots (zonedb.cpp:2931): not the songs or the discipline
+            // SaveBuffs writes `GetMaxBuffSlots()` (LONG_BUFFS) slots (zonedb.cpp:2906, 2914 and 2924): not the songs or the discipline
             self.slots
                 .iter()
                 .take(LONG_SLOTS)
@@ -1528,7 +1528,7 @@ mod slot_tests {
         assert!(!s.cl(c).unwrap().outbox.is_empty(), "SPELL_NO_HOLD is sent");
     }
 
-    /// SaveBuffs and LoadBuffs cover the long slots only (`GetMaxBuffSlots()` is LONG_BUFFS, zonedb.cpp:2931 and 3050): a
+    /// SaveBuffs and LoadBuffs cover the long slots only (`GetMaxBuffSlots()` is LONG_BUFFS, zonedb.cpp:2906, 2914, 2924, 2958 and 2977): a
     /// song or a discipline is not kept across a camp or a zone. Before, a live one was written and read back (found by the
     /// diff fuzz: a bard song and Focused Will left rows in slots 44 and 62 that C++ does not have).
     #[test]
@@ -1566,7 +1566,7 @@ mod slot_tests {
         assert_eq!(saved, vec![3, LONG_SLOTS as u8 - 1]);
     }
 
-    /// The C++ buff load ends by looking at the first long-slot buff with a charm or an illusion only (zonedb.cpp:3095):
+    /// The C++ buff load ends by looking at the first long-slot buff with a charm or an illusion only (zonedb.cpp:3020):
     /// a charm and an illusion that is not persistent are dropped, a persistent illusion stays, and the loop stops there.
     /// Before, every buff row was kept.
     #[test]

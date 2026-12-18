@@ -3,7 +3,7 @@ name: Fuzz
 # played by bots on the upstream C++ servers and on the Rust servers; what differs is clustered, ranked and written up
 # (report.md, report.json, episodes.txt in the artifact). Finding a difference never fails the run; a harness that could
 # not run anything does.
-# `push` runs it only on a branch named claude/diff-fuzz-* and only when this file changed, for a short smoke run.
+# `push` runs it only on a branch named diff-fuzz/* and only when this file changed, for a short smoke run.
 on:
   schedule:
     - cron: "23 1 * * *"
@@ -16,8 +16,10 @@ on:
         description: "base seed (empty: one per day)"
         default: ""
   push:
-    branches: ["claude/diff-fuzz-**"]
+    branches: ["diff-fuzz/**"]
     paths: [".github/workflows/fuzz.yml"]
+permissions:
+  contents: read
 # its own group, and never cancelled: a push to main must not stop a night's run
 concurrency:
   group: fuzz
@@ -87,8 +89,8 @@ jobs:
         with:
           path: .acceptance/cpp-build/bin
           key: cppbin-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-      - name: C++ build tools
-        if: steps.cppbin.outputs.cache-hit != 'true'
+      # the programs need these libraries to run, cached or built here: always installed
+      - name: C++ build tools and runtime libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
@@ -121,6 +123,10 @@ jobs:
           EQBOT_FUZZ_SEED_INPUT: ${{ github.event.inputs.seed }}
         run: |
           mkdir -p .acceptance/fuzz
+          # numbers only, and a budget that leaves the shrink rounds and the report room inside the job's 240 minutes
+          case "$EQBOT_FUZZ_MINUTES" in ''|*[!0-9]*) echo "minutes must be a number"; exit 1;; esac
+          case "$EQBOT_FUZZ_SEED_INPUT" in *[!0-9]*) echo "seed must be a number"; exit 1;; esac
+          [ "$EQBOT_FUZZ_MINUTES" -le 180 ] || { echo "minutes is at most 180"; exit 1; }
           # one range of seeds per day unless asked for another
           export EQBOT_FUZZ_SEED="${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))}"
           echo "base seed $EQBOT_FUZZ_SEED"

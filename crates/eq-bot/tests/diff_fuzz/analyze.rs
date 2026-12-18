@@ -465,6 +465,31 @@ fn hex(b: &[u8], from: usize) -> String {
         .collect()
 }
 
+/// Rolled numbers go out as text in the arguments of a message (the damage of a hit, a partial resist): digit runs of
+/// OP_FormattedMessage's arguments and OP_SpecialMesg's text become one `#` before the bytes are compared. The string id and
+/// the type, ahead of them, stay.
+pub fn fold_numbers(e: &mut Entry) {
+    let from = match e.op.as_str() {
+        "OP_FormattedMessage" => 12,
+        "OP_SpecialMesg" => 8,
+        _ => return,
+    };
+    if e.body.len() <= from {
+        return;
+    }
+    let mut out = e.body[..from].to_vec();
+    for &b in &e.body[from..] {
+        if b.is_ascii_digit() {
+            if out.last() != Some(&b'#') {
+                out.push(b'#');
+            }
+        } else {
+            out.push(b);
+        }
+    }
+    e.body = out;
+}
+
 /// The two stacks give the same actor another spawn id (it depends on who zoned in first): where the n-th packet of an op
 /// holds one actor's id on both sides at the same place, both become the same marker. Only a pair that is that actor on
 /// both sides is forgiven; a field that happens to hold an id on one side only still differs.
@@ -514,6 +539,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
         let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
         unify(&mut ea, &mut eb, &a.ids, &b.ids);
+        ea.iter_mut().chain(eb.iter_mut()).for_each(fold_numbers);
         let rep = diff::compare(&ea, &eb, masks, unordered);
         for (key, od) in &rep.ops {
             let op = key.rsplit(' ').next().unwrap_or(key);
@@ -980,6 +1006,37 @@ mod tests {
             "{:?}",
             cl.iter().map(|c| &c.sig).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn rolled_numbers_in_message_arguments_are_not_a_difference() {
+        let a = Action::Cast(7);
+        let body = |n: &str, id: u8| {
+            let mut b = vec![0u8; 4];
+            b.extend([id, 0, 0, 0]);
+            b.extend([4, 0, 0, 0]);
+            b.extend(format!("mob\0{n}\0").bytes());
+            b
+        };
+        let pair = |x: &str, y: &str, idy: u8| {
+            let mk = |n: &str, id: u8| {
+                let mut w = win(&a, &["fmsg:1"], &[]);
+                w.entries = vec![entry("OP_FormattedMessage", &body(n, id))];
+                EpRes {
+                    wins: vec![w],
+                    ..EpRes::default()
+                }
+            };
+            Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: mk(x, 1),
+                rust: mk(y, idy),
+            }
+        };
+        assert!(det_diffs(&pair("27", "130", 1), &[], &[]).is_empty());
+        // another message, or other text, is still one
+        assert_eq!(det_diffs(&pair("27", "27", 2), &[], &[]).len(), 1);
+        assert_eq!(det_diffs(&pair("27", "x", 1), &[], &[]).len(), 1);
     }
 
     #[test]

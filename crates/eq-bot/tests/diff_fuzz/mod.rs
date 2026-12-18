@@ -416,6 +416,29 @@ async fn run_episode(
     res
 }
 
+/// Wait until a packet of one of these ops came on `cap` after `from` (up to `max`); false when none did.
+async fn wait_for(cap: &Capture, from: usize, ops: &[&str], max: Duration) -> bool {
+    let end = Instant::now() + max;
+    loop {
+        let seen = {
+            let c = cap
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            eq_bot::diff::trace(&c[from.min(c.len())..])
+                .iter()
+                .any(|e| e.link == "zone" && !e.sent && ops.contains(&e.op.as_str()))
+        };
+        if seen {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            return true;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// Another character of an episode that stands by and joins its group.
 struct Mate {
     bot: Bot,
@@ -718,15 +741,31 @@ async fn do_action(
         }
         Action::Group => {
             for mt in mates {
+                // the invite reaches the mate, then the leader hears of the join (a stack that never answers costs 5 s)
+                let (m0, l0) = (mark(&mt.cap), mark(cap));
                 bot.group_invite(&mt.name);
-                tokio::time::sleep(Duration::from_millis(700)).await;
+                wait_for(&mt.cap, m0, &["OP_GroupInvite"], Duration::from_secs(5)).await;
                 mt.bot.group_accept(name);
-                tokio::time::sleep(Duration::from_millis(700)).await;
+                wait_for(
+                    cap,
+                    l0,
+                    &["OP_GroupFollow", "OP_GroupUpdateB"],
+                    Duration::from_secs(5),
+                )
+                .await;
             }
         }
         Action::Disband => {
+            let l0 = mark(cap);
             bot.group_disband();
-            tokio::time::sleep(Duration::from_millis(1000)).await;
+            wait_for(
+                cap,
+                l0,
+                &["OP_GroupDisbandYou", "OP_GroupUpdateB", "OP_GroupUpdate"],
+                Duration::from_secs(3),
+            )
+            .await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
         }
         Action::Zone => {
             // the world side of a zone change: the server's camp timer ends the session, the same character enters again

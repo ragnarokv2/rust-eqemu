@@ -293,15 +293,17 @@ impl Episode {
     pub fn smaller(&self) -> Vec<Episode> {
         let n = self.actions.len();
         let mut out = vec![];
-        if !self.mates.is_empty() {
+        // without the mates (and so without the group), keeping at least one action
+        let solo: Vec<Action> = self
+            .actions
+            .iter()
+            .filter(|a| !matches!(a, Action::Group | Action::Disband))
+            .cloned()
+            .collect();
+        if !self.mates.is_empty() && !solo.is_empty() {
             out.push(Episode {
                 mates: vec![],
-                actions: self
-                    .actions
-                    .iter()
-                    .filter(|a| !matches!(a, Action::Group | Action::Disband))
-                    .cloned()
-                    .collect(),
+                actions: solo,
                 ..self.clone()
             });
         }
@@ -557,5 +559,37 @@ mod tests {
         );
         assert!(Episode::parse("seed 1").is_err());
         assert!(Episode::parse("class 1\nnpc 2\nact dance").is_err());
+    }
+
+    const GOLDEN: &str = "episode\nseed 1\nclass 1\nlevel 42\nnpc 5042\ngear 13=1013 14=1018 17=1015\nact sit\nact cast 101\nact cast 101\nact stand\nact cast 101\nact skill 30\nact med 12\nact cast 101\n";
+
+    #[test]
+    fn dropping_the_mates_keeps_an_action_and_a_seed_without_a_group_is_pinned() {
+        let cat = test_catalog();
+        let lone = Episode {
+            mates: vec![2],
+            actions: vec![Action::Group, Action::Disband],
+            ..generate(1, &cat).unwrap()
+        };
+        assert!(
+            lone.smaller()
+                .iter()
+                .all(|c| !c.actions.is_empty() && !c.mates.is_empty())
+        );
+        let with = Episode {
+            actions: vec![Action::Group, Action::Melee(6)],
+            ..lone
+        };
+        assert!(
+            with.smaller()
+                .iter()
+                .any(|c| c.mates.is_empty() && c.actions == vec![Action::Melee(6)])
+        );
+        // the episodes of the seeds without a group do not move when the generator grows
+        let e = (1..200)
+            .filter_map(|s| generate(s, &cat))
+            .find(|e| e.mates.is_empty())
+            .unwrap();
+        assert_eq!(e.to_text(), GOLDEN, "{}", e.to_text());
     }
 }

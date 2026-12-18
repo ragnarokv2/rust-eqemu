@@ -52,6 +52,8 @@ pub struct WinRec {
     pub swings: Vec<(&'static str, i32)>,
     /// the damage of my spells that landed
     pub spell_dmg: Vec<i32>,
+    /// what the mates of a group saw (their own tokens): judged as rates only, never part of the byte compare's branch
+    pub mate_tokens: BTreeSet<String>,
     pub entries: Vec<Entry>,
     /// the entity ids of the actors of the window on this stack: (what it is, its spawn id)
     pub ids: Vec<(u8, u16)>,
@@ -121,10 +123,9 @@ pub fn rows_skipped(pairs: &[Pair]) -> usize {
         .count()
 }
 
-/// What a mate (another character of the group) saw in the window: its tokens go into the leader's, prefixed.
+/// What a mate (another character of the group) saw in the window: its tokens go into the leader's `mate_tokens`.
 pub fn add_mate_tokens(w: &mut WinRec, mate: WinRec) {
-    w.tokens
-        .extend(mate.tokens.into_iter().map(|t| format!("mate:{t}")));
+    w.mate_tokens.extend(mate.tokens);
 }
 
 /// The ids of an opcode's body that say who it is about: (op, byte offsets of a u16 spawn id). Everyone near sees the packets
@@ -308,6 +309,9 @@ fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
                 add("windows".into(), 1, 1, 0.0);
                 for tok in &w.tokens {
                     add(format!("window has {tok}"), 1, 0, 0.0);
+                }
+                for tok in &w.mate_tokens {
+                    add(format!("window has mate:{tok}"), 1, 0, 0.0);
                 }
                 for (o, d) in &w.swings {
                     add("swings".into(), 1, 1, 0.0);
@@ -1182,6 +1186,39 @@ mod tests {
                 .any(|s| s.metric == "window has msg:3"),
             "{:?}",
             stats_of(&c, &r)
+        );
+    }
+
+    #[test]
+    fn a_mate_that_saw_something_else_does_not_switch_off_the_byte_compare() {
+        let a = Action::Buff(9);
+        let mk = |tail: u8, mate: &[&str]| {
+            let mut w = win(&a, &["op:OP_Buff"], &[]);
+            w.entries = vec![entry("OP_Buff", &[1, 2, 3, tail])];
+            w.mate_tokens = mate.iter().map(|s| s.to_string()).collect();
+            EpRes {
+                wins: vec![w],
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: mk(4, &["op:OP_Buff"]),
+            rust: mk(5, &[]),
+        };
+        assert_eq!(det_diffs(&p, &[], &[])[0].sig, "buff OP_Buff @3");
+        // and the mates' tokens are rates: the cell has them as `window has mate:...`
+        let pairs: Vec<Pair> = (0..40)
+            .map(|i| Pair {
+                ep: ep(i, vec![a.clone()]),
+                cpp: mk(4, &["op:OP_Buff"]),
+                rust: mk(4, &[]),
+            })
+            .collect();
+        assert!(
+            stats(&pairs)
+                .iter()
+                .any(|s| s.metric == "window has mate:op:OP_Buff")
         );
     }
 

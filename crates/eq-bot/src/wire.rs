@@ -1029,9 +1029,12 @@ pub fn dz_lockout_timers(d: &[u8]) -> Option<Vec<(String, String, u32)>> {
     Some(v)
 }
 
+/// OP_GroupDisband of a member leaving: name2 is the member being removed (`Handle_OP_GroupDisband` looks it up when there is no
+/// target), here the one who sends it.
 pub fn group_disband(name: &str) -> Vec<u8> {
     let mut gd: eq_rof2::structs::rof2::GroupGeneric_Struct = eq_rof2::pod::zeroed();
     str_to_i8_slice(&mut gd.name1, name);
+    str_to_i8_slice(&mut gd.name2, name);
     eq_rof2::pod::bytes(&gd).to_vec()
 }
 

@@ -1040,6 +1040,24 @@ fn keep_cpp_logs(tmp: &Path, report: &Path, kind: &str) {
                 .unwrap_or(&p)
                 .to_string_lossy()
                 .replace('/', "_");
+            // the lines about a pet, and the end of the second zone's log, go to the job log too: the artifact of a job
+            // is not readable from everywhere
+            if kind == "pzone" {
+                let text = String::from_utf8_lossy(&bytes[from..]);
+                for l in text
+                    .lines()
+                    .filter(|l| l.to_ascii_lowercase().contains("pet"))
+                    .take(400)
+                {
+                    eprintln!("CPPLOG {kind} {rel} {l}");
+                }
+                if rel.contains("zone2") {
+                    let lines: Vec<&str> = text.lines().collect();
+                    for l in &lines[lines.len().saturating_sub(120)..] {
+                        eprintln!("CPPLOG-TAIL {kind} {rel} {l}");
+                    }
+                }
+            }
             let _ = std::fs::create_dir_all(&dir);
             let _ = std::fs::write(dir.join(rel), &bytes[from..]);
         }

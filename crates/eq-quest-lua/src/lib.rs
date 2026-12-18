@@ -731,13 +731,6 @@ pub(crate) struct Inner {
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
 pub struct QuestEngine(Rc<Inner>);
 
-fn null_ref() -> EntRef {
-    EntRef {
-        id: 0,
-        kind: EntKind::Null,
-    }
-}
-
 fn first_existing(candidates: &[String]) -> Option<PathBuf> {
     candidates
         .iter()
@@ -1947,13 +1940,13 @@ impl Inner {
             }
             Event::DamageGiven | Event::DamageTaken => {
                 set_damage_args(t, a.data)?;
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
             Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay => {
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
             Event::Combat | Event::HateList => {
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
                 t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
             }
             Event::Payload => set_payload_args(t, a.data)?,
@@ -1964,10 +1957,10 @@ impl Inner {
             | Event::Exit
             | Event::CharmStart
             | Event::CharmEnd => {
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
             Event::WaypointArrive | Event::WaypointDepart => {
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
                 t.set("wp", a.data.trim().parse::<i32>().unwrap_or(-1))?;
             }
             Event::Signal => t.set("signal", a.data.trim().parse::<i32>().unwrap_or(0))?,
@@ -1985,7 +1978,7 @@ impl Inner {
                 }
             }
             Event::PopupResponse => {
-                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
                 t.set("popup_id", a.data.trim().parse::<i64>().unwrap_or(0))?;
             }
             Event::SpellBlocked => self.set_spell_blocked_args(lua, t, a.data)?,
@@ -2005,6 +1998,10 @@ impl Inner {
                 t.set("caster_id", n(1))?;
                 t.set("caster_level", n(2))?;
                 t.set("target_id", n(3))?;
+                // handle_npc_cast: the spell target Mob rides as the one extra pointer
+                if let [target] = a.extra_pointers {
+                    t.set("target", self.ent(lua, *target)?)?;
+                }
             }
             _ => {}
         }
@@ -2217,7 +2214,7 @@ impl Inner {
                     .map(|s| s.parse().unwrap_or(0))
                     .collect();
                 let n = |i: usize| f.get(i).copied().unwrap_or(0);
-                let other = self.player_extra.borrow().1.unwrap_or(null_ref());
+                let other = self.player_extra.borrow().1.unwrap_or(EntRef::null());
                 t.set("other", self.ent(lua, other)?)?;
                 t.set("killer_id", n(0) as u32)?;
                 t.set("damage", n(1) as i32)?;
@@ -2246,7 +2243,7 @@ impl Inner {
                 )?;
             }
             Event::TargetChange => {
-                let other = self.player_extra.borrow().1.unwrap_or(null_ref());
+                let other = self.player_extra.borrow().1.unwrap_or(EntRef::null());
                 t.set("other", self.ent(lua, other)?)?;
             }
             // handle_player_drop_item (the data is the slot) and handle_player_destroy_item
@@ -2786,7 +2783,7 @@ impl Inner {
         };
         self.run((script, event), func, running, |lua, t| {
             t.set("self", lua.create_userdata(spell())?)?;
-            t.set("target", self.ent(lua, target.unwrap_or(null_ref()))?)?;
+            t.set("target", self.ent(lua, target.unwrap_or(EntRef::null()))?)?;
             t.set("spell_id", spell_id)?;
             // Seperator + Strings::ToUnsignedInt / ToInt: a missing or bad field is 0
             let f: Vec<i64> = data
@@ -2909,7 +2906,7 @@ impl Inner {
                 Event::Timer | Event::TimerStop => t.set("timer", data)?,
                 // handle_item_proc: the target and the spell (the extra data)
                 Event::WeaponProc => {
-                    t.set("target", self.ent(lua, mob.unwrap_or(null_ref()))?)?;
+                    t.set("target", self.ent(lua, mob.unwrap_or(EntRef::null()))?)?;
                     t.set(
                         "spell",
                         lua.create_userdata(bindings::Spell {
@@ -2938,7 +2935,7 @@ impl Inner {
                     }
                 }
                 // handle_item_loot: the corpse
-                Event::Loot => t.set("corpse", self.ent(lua, mob.unwrap_or(null_ref()))?)?,
+                Event::Loot => t.set("corpse", self.ent(lua, mob.unwrap_or(EntRef::null()))?)?,
                 _ => {}
             }
             Ok(())

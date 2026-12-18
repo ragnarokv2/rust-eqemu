@@ -6374,7 +6374,7 @@ zone/lua_parser_events.cpp handle_item_timer	present	crates/eq-quest-lua/src/lib
 zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_item_timer_stop	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_npc_area	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
+zone/lua_parser_events.cpp handle_npc_cast	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_despawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	

@@ -77,6 +77,26 @@ pub(crate) struct Cast {
     pub(crate) aa_rank: i32,
     /// the persistent timer a finished cast starts (casting_spell_timer, duration in seconds)
     pub(crate) recast: Option<(u32, u32)>,
+    /// the target id EVENT_CAST reports: the one the cast was given, the caster's own for a spell that needs no target when it
+    /// was 0 (`casting_spell_targetid`, spells.cpp:362-374, :409); `target` is what the cast lands on
+    pub(crate) event_target: Option<u16>,
+}
+
+/// The target types a cast needs no target for, and `DoCastSpell` gives the caster as the target id when it is 0 (group spells,
+/// AEClientV1, Self, AECaster, Ring and Beam: spells.cpp:362-374, spdat.cpp:828-832).
+pub(crate) fn targetless_cast_type(entry: &SpellData) -> bool {
+    use crate::spell_targets::st;
+    matches!(
+        entry.formula.target_type,
+        st::AE_CLIENT_V1
+            | st::AE_CASTER
+            | st::RING
+            | st::BEAM
+            | st::GROUP
+            | st::AE_BARD
+            | st::GROUP_TELEPORT
+            | st::SELF
+    )
 }
 
 impl Cast {
@@ -106,6 +126,7 @@ impl Cast {
             item_slot: -1,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         }
     }
 }
@@ -192,6 +213,7 @@ impl Cast {
             item_slot: -1,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         }
     }
 }
@@ -461,8 +483,10 @@ impl Server {
         entry: &Arc<SpellData>,
         is_proc: bool,
     ) {
-        // `SpellFinished` begins with the Cazic Touch redirect to a tanking pet's owner, whoever casts it (spells.cpp:2407-2422)
-        let target = self.cazic_touch_target(target, entry.id);
+        // `SpellFinished` begins with the Cazic Touch redirect to a tanking pet's owner, whoever casts it (spells.cpp:2407-2422);
+        // EVENT_CAST keeps the target the cast was given
+        let event_ref = self.mob_entref(target);
+        let (event_target, target) = (target, self.cazic_touch_target(target, entry.id));
         // `DetermineSpellTargets`: an NPC's innate proc is a single target spell whatever its own target type says
         // (spells.cpp:1899-1904)
         let single;
@@ -481,8 +505,10 @@ impl Server {
             entry
         };
         let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
-        crate::client_packet::heap(|| self.spell_finished_body(caster, target, entry, is_proc))
-            .await;
+        crate::client_packet::heap(|| {
+            self.spell_finished_body(caster, target, (event_target, event_ref), entry, is_proc)
+        })
+        .await;
         self.cast_is_proc = before;
         self.cast_proc_original_target = before_original;
     }
@@ -594,6 +620,7 @@ impl Server {
         &mut self,
         caster: u16,
         target: u16,
+        (event_target, event_ref): (u16, Option<eq_quest_lua::EntRef>),
         entry: &Arc<SpellData>,
         is_proc: bool,
     ) {
@@ -639,29 +666,19 @@ impl Server {
             self.spell_finished_false = true;
             return;
         }
-        // EVENT_CAST (EventMob on the caster): "spell, caster, caster level, target"
-        let data = format!("{} {} {} {}", entry.id, caster, mob.level, target);
-        let event = crate::quest::Event::Cast;
-        if self.entity.clients.contains_key(&caster) {
-            let t = self
-                .entity
-                .clients
-                .contains_key(&target)
-                .then(|| eq_quest_lua::EntRef::client(u32::from(target)))
-                .or_else(|| {
-                    self.entity
-                        .npcs
-                        .contains_key(&target)
-                        .then(|| eq_quest_lua::EntRef::npc(u32::from(target)))
-                });
-            self.quest_event_player_ex(event, caster, &data, 0, None, t);
-        } else if self.entity.npcs.contains_key(&caster) {
-            self.quest_event_npc(event, caster, None, &data, 0, &[]);
-        }
+        // EVENT_CAST (EventMob on the caster) comes after the spell landed (spells.cpp:1744, :1781)
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
         if !is_proc && entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
-            crate::client_packet::heap(|| self.try_spell_projectile(caster, center, entry, 1.5))
-                .await;
+            // `if (!TrySpellProjectile(..)) return false` (spells.cpp:2585-2587): no bolt left, no event, the cast is over
+            let flying = crate::client_packet::heap(|| {
+                self.try_spell_projectile(caster, center, entry, 1.5)
+            })
+            .await;
+            if flying {
+                self.cast_event(caster, entry.id, event_target, event_ref);
+            } else {
+                self.spell_finished_false = true;
+            }
             return;
         }
         let mut targets = self.spell_target_list(caster, center, entry);
@@ -757,6 +774,7 @@ impl Server {
         {
             c.combat.project_illusion = false;
         }
+        self.cast_event(caster, entry.id, event_target, event_ref);
     }
 
     /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast` (a RoF2 client): the item in `item_slot` refuses its click
@@ -874,7 +892,6 @@ impl Server {
                 }
             }
         }
-        let level = self.entity.clients.get(&caster).map_or(0, |c| c.level);
         // DoBardCastingFromItemClick asks the item first, then DoCastingChecksOnCaster (spells.cpp:7302)
         let bard_instant = bard_path && cast_time == 0;
         if bard_instant && !self.item_click_allowed(caster, item_slot) {
@@ -909,7 +926,7 @@ impl Server {
             self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
-        if self.cast_begin_cancels(caster, target, entry.id, level) {
+        if self.cast_begin_cancels(caster, target, entry.id) {
             return;
         }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
@@ -939,6 +956,7 @@ impl Server {
             item_slot,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         };
         // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
         if item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
@@ -1186,6 +1204,7 @@ impl Server {
                 item_slot: -1,
                 aa_rank: 0,
                 recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
+                event_target: None,
             };
             if may
                 && crate::client_packet::heap(|| self.finish_client_spell_inner(id, &cast, false))
@@ -1349,7 +1368,7 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, TARGET_NO_MANA);
             return;
         }
-        if self.cast_begin_cancels(id, requested, spell_id, mob.level) {
+        if self.cast_begin_cancels(id, requested, spell_id) {
             return;
         }
         let no_fizzle = self.bonus_max(id, 265) as u8;
@@ -1438,6 +1457,7 @@ impl Server {
             item_slot: -1,
             aa_rank: 0,
             recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
+            event_target: None,
         };
         if duration == 0 {
             crate::client_packet::heap(|| self.finish_client_spell(id, cast)).await;
@@ -2385,17 +2405,7 @@ impl Server {
     pub(crate) fn cast_target_unresolved(&self, requested: u16, entry: &SpellData) -> bool {
         self.entity.mob_ref(requested).is_none()
             && !self.entity.corpses.contains_key(&requested)
-            && !matches!(
-                entry.formula.target_type,
-                crate::spell_targets::st::AE_CLIENT_V1
-                    | crate::spell_targets::st::AE_CASTER
-                    | crate::spell_targets::st::RING
-                    | crate::spell_targets::st::BEAM
-                    | crate::spell_targets::st::GROUP
-                    | crate::spell_targets::st::AE_BARD
-                    | crate::spell_targets::st::GROUP_TELEPORT
-                    | crate::spell_targets::st::SELF
-            )
+            && !targetless_cast_type(entry)
     }
 
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
@@ -2430,6 +2440,7 @@ impl Server {
             item_slot: -1,
             aa_rank: rank,
             recast: Some(timer),
+            event_target: None,
         };
         // (an instant AA of a bard goes to SpellFinished directly: casting_spell_aa_id is not set, no SPELL_NO_HOLD)
         if !self.finish_client_spell_inner(id, &cast, false).await {
@@ -2494,7 +2505,7 @@ impl Server {
             return false;
         }
         // EVENT_CAST_BEGIN (spells.cpp:248): a client's script that answers non-zero cancels the cast
-        if self.cast_begin_cancels(id, target, entry.id, mob.level) {
+        if self.cast_begin_cancels(id, target, entry.id) {
             return false;
         }
         let mana = f.mana.max(0) as u32;
@@ -2535,6 +2546,7 @@ impl Server {
             item_slot: -1,
             aa_rank: rank,
             recast: Some(timer),
+            event_target: None,
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;
@@ -3504,6 +3516,7 @@ mod knight_tests {
             item_slot: 23,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         };
         assert!(!s.finish_client_spell_inner(client, &cast, true).await);
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
@@ -4301,6 +4314,7 @@ mod knight_tests {
             item_slot: -1,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         });
         crate::timer::set_for_test(12_000);
         s.process_client_spells().await;
@@ -4374,6 +4388,7 @@ mod knight_tests {
             item_slot,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         };
         // the reagent is missing: the rule on interrupts (a GM would finish the cast), off summons anyway
         s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
@@ -4432,6 +4447,7 @@ mod knight_tests {
             item_slot,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         }
     }
 
@@ -4597,6 +4613,7 @@ mod knight_tests {
             item_slot: -1,
             aa_rank: 0,
             recast: None,
+            event_target: None,
         };
         s.entity.clients.get_mut(&client).unwrap().outbox.clear();
         assert!(s.finish_client_spell_inner(client, &c, true).await);

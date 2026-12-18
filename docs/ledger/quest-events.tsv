@@ -33,7 +33,7 @@ EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_i
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/scenarios/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/scenarios/gm_events_env_inspect.rs	event_environmental_damage
 EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/gm_events_say_buff.rs	event_proximity_say
-EVENT_CAST	present	crates/zone/src/spells.rs	tests/scenarios/quest_events_g7b.rs	event_cast
+EVENT_CAST	present	crates/zone/src/npc_spells.rs	tests/scenarios/quest_events_g7b.rs	event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs	tests/scenarios/gm_events_cast_begin.rs	event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_script.rs	event_scale_calc
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_script.rs	event_item_enter_zone

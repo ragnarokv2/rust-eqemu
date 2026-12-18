@@ -23,6 +23,13 @@ pub struct EntRef {
 }
 
 impl EntRef {
+    /// A null Mob (C++'s `nullptr`): a script sees an invalid mob whose `GetID()` is 0
+    pub fn null() -> Self {
+        Self {
+            id: 0,
+            kind: EntKind::Null,
+        }
+    }
     pub fn npc(id: u32) -> Self {
         Self {
             id,

@@ -634,6 +634,26 @@ async fn an_npcs_cazic_touch_at_a_pet_lands_on_its_owner() {
             0,
         ));
         let pet = s.add_npc(pet);
+        // EVENT_CAST names the target the cast was given: the redirect is SpellFinished's own copy (spells.cpp:1468, :2407)
+        let dir =
+            std::env::temp_dir().join(format!("zz_cazic_event_{}_{timed}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast(e) e.self:SetEntityVariable('cast', tostring(e.target_id) .. ':' .. e.target:GetID()) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
         if timed {
             s.quest_do(eq_quest_lua::HostAction::CastSpell {
                 caster: u32::from(npc),
@@ -657,6 +677,16 @@ async fn an_npcs_cazic_touch_at_a_pet_lands_on_its_owner() {
             s.entity.npcs[&pet].current_hp, 100,
             "the pet did not (timed {timed})"
         );
+        s.quest_flush().await;
+        assert_eq!(
+            s.quest_prox
+                .npc_vars
+                .get(&(npc, "cast".to_string()))
+                .map(String::as_str),
+            Some(format!("{pet}:{pet}").as_str()),
+            "EVENT_CAST names the pet (timed {timed})"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

@@ -220,13 +220,9 @@ impl Server {
                     .or_else(|| self.entity.npcs.get(&t).and_then(|n| n.combat.target))
             }
             GROUP_CLIENT_AND_PET => (requested != 0).then_some(requested),
-            _ => {
-                if requested == 0 && !f.detrimental {
-                    Some(caster)
-                } else {
-                    (requested != 0).then_some(requested)
-                }
-            }
+            // ST_Target and the other single target types: without a target the cast is refused (SPELL_NEED_TAR), a
+            // beneficial one too (spells.cpp:2012-2040; a client names itself when it targets nothing)
+            _ => (requested != 0).then_some(requested),
         }
     }
 

@@ -1085,6 +1085,30 @@ impl Server {
         cast_ms
     }
 
+    /// EVENT_CAST of `CastedSpellFinished` (spells.cpp:1781), after the spell landed: "spell, caster, caster level, target id" for
+    /// the caster's script (a client's, a bot's, a merc's or an NPC's), with the spell target Mob as the one extra (`args =
+    /// { spell_target }`, taken when the cast began; null when the id names no mob).
+    pub(crate) fn cast_event(
+        &mut self,
+        caster: u16,
+        spell: u16,
+        target: u16,
+        t: Option<eq_quest_lua::EntRef>,
+    ) {
+        // GetCasterLevel(spell_id) (spells.cpp:1786): the level and the casting level bonuses, at least 1
+        let level = self
+            .spell_mob(caster)
+            .map_or(1, |m| m.caster_level().clamp(1, 255));
+        let data = format!("{spell} {caster} {level} {target}");
+        // the one extra is a null Mob when the id names none, for a client's script too (lua_parser_events.cpp:956-961)
+        let t = t.unwrap_or_else(eq_quest_lua::EntRef::null);
+        if self.entity.clients.contains_key(&caster) {
+            self.quest_event_player_ex(crate::quest::Event::Cast, caster, &data, 0, None, Some(t));
+        } else if self.entity.npcs.contains_key(&caster) {
+            self.quest_event_npc(crate::quest::Event::Cast, caster, None, &data, 0, &[t]);
+        }
+    }
+
     /// `Mob::StopCastSpell(spell_id, true)` of a refused script cast, for whoever casts.
     pub(crate) fn stop_cast_spell(&mut self, id: u16, spell_id: u16) {
         if self.entity.clients.contains_key(&id) {
@@ -1146,7 +1170,11 @@ impl Server {
         if self.cast_target_unresolved(target, &entry) {
             self.stop_cast_spell(caster, entry.id);
         }
-        let Some(target) = self.spell_aim(caster, target, &entry) else {
+        // (the target id a script gave goes to EVENT_CAST_BEGIN as it is, spells.cpp:247; `DoCastSpell` then makes it the caster's
+        // for a spell that needs no target when it is 0 (:362-374), and EVENT_CAST and the landing go by that one. The aim only
+        // serves the checks: DetermineSpellTargets changes its own copy)
+        let requested = target;
+        let Some(target) = self.spell_aim(caster, requested, &entry) else {
             return;
         };
         let ms = if cast_time < 0 {
@@ -1196,14 +1224,19 @@ impl Server {
             return;
         }
         // EVENT_CAST_BEGIN (spells.cpp:248): an NPC's script cannot cancel the cast
-        let level = self.spell_mob(caster).map_or(0, |m| m.level);
-        self.cast_begin_cancels(caster, target, entry.id, level);
+        self.cast_begin_cancels(caster, requested, entry.id);
+        let cast_target = if requested == 0 && crate::spells::targetless_cast_type(&entry) {
+            caster
+        } else {
+            requested
+        };
         let Some(n) = self.entity.npcs.get_mut(&caster) else {
             return;
         };
         if ms > 0 {
             let mut cast = crate::spells::Cast::npc(entry.clone(), target, ms, usize::MAX, 0);
             cast.origin = n.position;
+            cast.event_target = Some(cast_target);
             n.mob.casting.active = Some(cast);
         }
         // Mob::DoCastSpell tells those near "even instant cast spells" (spells.cpp:446) and then, with no cast time,
@@ -1221,7 +1254,7 @@ impl Server {
             eq_rof2::pod::bytes(&begin),
         );
         if ms == 0 {
-            self.spell_finished(caster, target, &entry).await;
+            self.spell_finished(caster, cast_target, &entry).await;
         }
     }
 
@@ -1543,7 +1576,7 @@ impl Server {
     }
 
     pub(crate) async fn npc_finish_cast(&mut self, id: u16) {
-        let Some((spell, target, adjust, item_slot, origin, attacks)) = self
+        let Some((spell, target, adjust, item_slot, origin, attacks, event_target)) = self
             .entity
             .npcs
             .get(&id)
@@ -1556,6 +1589,7 @@ impl Server {
                     c.inv_slot(),
                     c.origin,
                     c.attacks,
+                    c.event_target,
                 )
             })
         else {
@@ -1573,6 +1607,9 @@ impl Server {
             -1
         };
         // (a corpse is a mob upstream: a bot's or a merc's resurrection lands on one; no other spell does)
+        // EVENT_CAST's target is the Mob the cast began with: SpellFinished redirects only its own copy (spells.cpp:1468, :2407)
+        let event_id = event_target.unwrap_or(target);
+        let event_ref = self.mob_entref(event_id);
         // SpellFinished begins with the Cazic Touch redirect to a tanking pet's owner (spells.cpp:2407-2422), before the range checks
         let target = self.cazic_touch_target(target, spell.id);
         let target_here = self.spell_mob(target).is_some() || self.rez_target(target, &spell);
@@ -1582,7 +1619,8 @@ impl Server {
         };
         // SpellFinished (spells.cpp:2489-2552): out of sight, out of range or too close, and nothing lands
         // checked at the aim DetermineSpellTargets picks: self, group and caster-centred AE types aim at the caster
-        let aim = self.spell_aim(id, target, &spell).unwrap_or(target);
+        let aimed = self.spell_aim(id, target, &spell);
+        let aim = aimed.unwrap_or(target);
         if target != 0 && self.aim_range_check(id, aim, &spell, &mob).is_err() {
             self.npc_cast_finished(id, false);
             return;
@@ -1646,6 +1684,10 @@ impl Server {
             .is_some_and(|n| n.merc.is_some() || n.bot.is_some())
         {
             self.try_sympathetic_proc(id, target, &spell).await;
+        }
+        // EVENT_CAST, after SpellFinished answered true (spells.cpp:1744, :1781)
+        if aimed.is_some() {
+            self.cast_event(id, spell.id, event_id, event_ref);
         }
         self.npc_cast_finished(id, true);
     }
@@ -2614,6 +2656,37 @@ mod tests {
         assert!(wait(&s) > 40_000, "a pet spell with no pet: {}", wait(&s));
         s.quest_do(cast(900, 9999)).await;
         assert!(wait(&s) <= fail, "a target id of nothing: {}", wait(&s));
+    }
+
+    /// `DetermineSpellTargets` refuses a single target spell (ST_Target) with no target, a beneficial one too: SPELL_NEED_TAR
+    /// (spells.cpp:2012-2040). Before, a beneficial one with a target id of 0 was aimed at the caster.
+    #[tokio::test]
+    async fn a_beneficial_single_target_spell_with_no_target_is_refused() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let mut buff = nuke(907);
+        buff.formula.detrimental = false;
+        s.spells.insert_for_test(buff);
+        let entry = s.spells.get(907).unwrap().clone();
+        assert_eq!(s.spell_aim(nid, 0, &entry), None, "no target");
+        assert_eq!(s.spell_aim(nid, client, &entry), Some(client));
+        // a script's cast of it takes no mana and restarts the autocast (the target id names nothing)
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: 0,
+            spell: 907,
+            cast_time: -1,
+        })
+        .await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "no cast");
+        assert!(
+            !s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast),
+            "no cast began"
+        );
     }
 
     /// `CastSpell` returns first for a caster that is casting (spells.cpp:163-171), before any check or fade: a casting NPC's second

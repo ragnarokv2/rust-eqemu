@@ -1134,7 +1134,7 @@ impl Server {
                     Some(init),
                     &data,
                     0,
-                    &[],
+                    &[eq_quest_lua::EntRef::npc(u32::from(target))],
                 );
             }
         }

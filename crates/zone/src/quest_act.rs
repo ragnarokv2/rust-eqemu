@@ -554,13 +554,7 @@ impl Server {
     /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again; an NPC's
     /// script gets the event and its answer is ignored (spells.cpp:262). Raised for a client's gem, item and AA casts
     /// and an NPC's script cast. Shortcut: not for an NPC's AI casts; a discipline's timer is not reset on a cancel.
-    pub(crate) fn cast_begin_cancels(
-        &mut self,
-        caster: u16,
-        target: u16,
-        spell: u16,
-        level: u8,
-    ) -> bool {
+    pub(crate) fn cast_begin_cancels(&mut self, caster: u16, target: u16, spell: u16) -> bool {
         let is_client = self.entity.clients.contains_key(&caster);
         if !(is_client || self.entity.npcs.contains_key(&caster))
             || !self
@@ -570,12 +564,20 @@ impl Server {
         {
             return false;
         }
+        // GetCasterLevel(spell_id): the level and the casting level bonuses, at least 1
+        let level = self
+            .spell_mob(caster)
+            .map_or(1, |m| m.caster_level().clamp(1, 255));
         let data = format!("{spell} {caster} {level} {target}");
-        let t = self.mob_entref(target);
+        // one extra, null when the id names no mob (`args = { spell_target }`, spells.cpp:247; a script sees an invalid Mob)
+        let t = self
+            .mob_entref(target)
+            .unwrap_or_else(eq_quest_lua::EntRef::null);
         if !is_client {
-            self.quest_event_npc(crate::quest::Event::CastBegin, caster, None, &data, 0, &[]);
+            self.quest_event_npc(crate::quest::Event::CastBegin, caster, None, &data, 0, &[t]);
             return false;
         }
+        let t = Some(t);
         if self.quest_event_player_ex(crate::quest::Event::CastBegin, caster, &data, 0, None, t)
             == 0
         {
@@ -819,7 +821,7 @@ mod tests {
         s.check_increase_skill(cid, 1, None, 0);
         s.quest_flush().await;
         assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("1:")));
-        assert!(s.cast_begin_cancels(cid, nid, 5, 10));
+        assert!(s.cast_begin_cancels(cid, nid, 5));
         s.quest_flush().await;
         assert_eq!(
             var(&s, cid, "begin").as_deref(),
@@ -827,19 +829,26 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
-    /// EVENT_CAST_BEGIN of an NPC's script cast (spells.cpp:248): the NPC's script gets it and its answer cancels nothing
-    /// (`IsClient() && return_value != 0` only).
+    /// EVENT_CAST_BEGIN, EVENT_CAST and EVENT_CAST_ON of an NPC's script cast reach the NPC's script with the spell target as
+    /// `e.target` (spells.cpp:247, :1781, :4025; `handle_npc_cast`); the begin event's answer cancels nothing for an NPC
+    /// (`IsClient() && return_value != 0` only). The begin event sees the id the script gave, the cast event the caster for a
+    /// spell that needs no target (`DoCastSpell`, :362-374), and it comes after the spell landed (cast-on first).
     #[tokio::test]
-    async fn an_npcs_script_cast_raises_the_cast_begin_event_for_its_script() {
+    async fn an_npcs_cast_events_reach_its_script_with_the_target() {
         let (mut s, client, nid) = crate::spell_effects::tests::zone_fixture();
-        s.spells
-            .insert_for_test(crate::spell_effects::tests::spell(900, 0, 0, 0, false));
+        let mut aoe = crate::spell_effects::tests::spell(900, 0, 0, 0, false);
+        aoe.formula.target_type = crate::spell_targets::st::AE_CLIENT_V1;
+        s.spells.insert_for_test(aoe);
         let dir = std::env::temp_dir().join(format!("zz_npc_cast_begin_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("global")).unwrap();
         std::fs::write(
             dir.join("global/global_npc.lua"),
-            "function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid) .. e.target_id) return 1 end\n",
+            "local function note(e, k) e.self:SetEntityVariable('order', e.self:GetEntityVariable('order') .. k) end
+             function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid) .. e.target_id .. ':' .. e.target:GetID()) note(e, 'b,') return 1 end
+             function event_cast(e) e.self:SetEntityVariable('cast', e.target:GetID()) note(e, 'c,') end
+             function event_cast_on(e) e.self:SetEntityVariable('on', e.target:GetID()) note(e, 'o,') end
+",
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -852,21 +861,53 @@ mod tests {
             (2, 0, "North Qeynos".into()),
             None,
         ));
-        s.quest_do(eq_quest_lua::HostAction::CastSpell {
-            caster: u32::from(nid),
-            target: u32::from(client),
-            spell: 900,
-            cast_time: -1,
-        })
-        .await;
-        s.quest_flush().await;
-        assert_eq!(
+        let var =
+            |s: &crate::Server, k: &str| s.quest_prox.npc_vars.get(&(nid, k.to_string())).cloned();
+        let reset = |s: &mut crate::Server| {
+            for k in ["begin", "cast", "on"] {
+                s.quest_prox.npc_vars.remove(&(nid, k.to_string()));
+            }
             s.quest_prox
                 .npc_vars
-                .get(&(nid, "begin".to_string()))
-                .map(String::as_str),
-            Some(format!("false{nid}").as_str())
-        );
+                .insert((nid, "order".to_string()), String::new());
+        };
+        let cast = |target: u16, cast_time: i32| eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(target),
+            spell: 900,
+            cast_time,
+        };
+        // spell 900 is an area spell around the caster (ST_AEClientV1): the begin and cast events carry the target id the script
+        // gave, the cast-on event the NPC it landed on; the order is begin, cast-on, cast
+        reset(&mut s);
+        s.quest_do(cast(client, -1)).await;
+        s.quest_flush().await;
+        assert_eq!(var(&s, "begin"), Some(format!("false{client}:{client}")));
+        assert_eq!(var(&s, "cast"), Some(client.to_string()), "EVENT_CAST");
+        assert_eq!(var(&s, "on"), Some(nid.to_string()), "EVENT_CAST_ON");
+        assert_eq!(var(&s, "order").as_deref(), Some("b,o,c,"));
+        // a target id that names no mob is a null Mob for the script: its id is 0
+        reset(&mut s);
+        s.quest_do(cast(9999, -1)).await;
+        s.quest_flush().await;
+        assert_eq!(var(&s, "begin"), Some("false9999:0".to_string()));
+        assert_eq!(var(&s, "cast"), Some("0".to_string()));
+        // no target at all: the begin event sees 0, the cast event the caster (the spell needs no target)
+        reset(&mut s);
+        s.quest_do(cast(0, -1)).await;
+        s.quest_flush().await;
+        assert_eq!(var(&s, "begin"), Some("false0:0".to_string()));
+        assert_eq!(var(&s, "cast"), Some(nid.to_string()));
+        // a timed cast raises EVENT_CAST when it finishes, with the target id it was given
+        reset(&mut s);
+        s.quest_do(cast(client, 500)).await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(2000));
+        s.process_npc_spells().await;
+        s.quest_flush().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "it finished");
+        assert_eq!(var(&s, "cast"), Some(client.to_string()), "a timed cast");
+        assert_eq!(var(&s, "order").as_deref(), Some("b,o,c,"));
         assert!(
             s.entity.clients[&client]
                 .outbox

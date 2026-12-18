@@ -266,7 +266,9 @@ impl Server {
     /// `BuffFadeBySlot`'s SE_Illusion / SE_IllusionCopy: the base race, gender and size come back.
     pub(crate) fn illusion_faded(&mut self, id: u16) {
         // SendIllusionPacket(AppearanceStruct{gender_id = GetBaseGender(), race_id = GetBaseRace(), size = GetDefaultRaceSize(..),
-        // texture = 0}) (spell_effects.cpp:4342-4351): a race that is not 0, so the features stay what the illusion left
+        // texture = 0}) (spell_effects.cpp:4342-4351): a race that is not 0, so the profile is not restored and C++ keeps the features
+        // the illusion left; here they are the profile's or the type's (`illusion_cur`), which differs only after a Drakkin face
+        // change (the shortcut of `set_face_appearance`)
         let Some(cur) = self.illusion_cur(id) else {
             return;
         };
@@ -400,6 +402,30 @@ mod tests {
                 .persistent;
             assert_eq!(flag, persistent, "worn {worn}");
         }
+    }
+
+    /// An NPC's faded illusion goes back to the race of its type, not to its model (`GetBaseRace()`; `use_model` is only what
+    /// `Race::Doug` becomes), with texture 0 and the base height.
+    #[test]
+    fn a_faded_illusion_of_an_npc_returns_to_the_type_race() {
+        let (mut s, _c, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.race = 12;
+            t.gender = 0;
+            n.npc_type = std::sync::Arc::new(t);
+            // under an illusion of another race, with a model of its own
+            n.use_model = 77;
+            n.race = 99;
+            n.texture = 5;
+            n.size = 9.0;
+        }
+        s.illusion_faded(npc);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.race, 12, "the type's race");
+        assert_eq!(n.texture, 0);
+        assert_eq!(n.size, crate::npc::race_gender_default_height(12, 0));
     }
 
     /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's

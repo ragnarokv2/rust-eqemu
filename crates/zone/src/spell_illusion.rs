@@ -261,7 +261,25 @@ impl Server {
 
     /// `BuffFadeBySlot`'s SE_Illusion / SE_IllusionCopy: the base race, gender and size come back.
     pub(crate) fn illusion_faded(&mut self, id: u16) {
-        self.send_illusion(id, &Appearance::default());
+        // SendIllusionPacket(AppearanceStruct{gender_id = GetBaseGender(), race_id = GetBaseRace(), size = GetDefaultRaceSize(..),
+        // texture = 0}) (spell_effects.cpp:4342-4351): a race that is not 0, so the features stay what the illusion left
+        let Some(cur) = self.illusion_cur(id) else {
+            return;
+        };
+        let size = crate::npc::race_gender_default_height(
+            i32::from(cur.raw_race),
+            i32::from(cur.base_gender),
+        );
+        self.send_illusion(
+            id,
+            &Appearance {
+                gender_id: cur.base_gender,
+                race_id: cur.raw_race,
+                size,
+                texture: 0,
+                ..Default::default()
+            },
+        );
         self.wear_changes(id);
     }
 }
@@ -302,6 +320,42 @@ mod tests {
     use crate::client::{Client, ClientState};
     use crate::death::Corpse;
     use crate::player_corpse::PlayerCorpseData;
+
+    /// `BuffFadeBySlot` of an illusion sends `AppearanceStruct{gender_id = GetBaseGender(), race_id = GetBaseRace(), size =
+    /// GetDefaultRaceSize(..), texture = 0}` (spell_effects.cpp:4342-4351): the base race and gender, the default size and texture
+    /// 0 (not 255). Before, it sent the default appearance (texture 255, size 0, which took the illusion race's height).
+    #[test]
+    fn a_faded_illusion_sends_the_base_look_with_texture_zero() {
+        let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.pp.race = 1;
+            cl.pp.gender = 0;
+            // under an illusion: another race, size and gender
+            cl.race = 128;
+            cl.gender = 1;
+            cl.size = 9.0;
+            cl.outbox.clear();
+        }
+        s.illusion_faded(c);
+        let ill = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_Illusion)
+            .expect("an illusion packet")
+            .1
+            .clone();
+        assert_eq!(u16::from_le_bytes([ill[68], ill[69]]), 1, "the base race");
+        assert_eq!(ill[72], 0, "the base gender");
+        assert_eq!(ill[73], 0, "texture 0");
+        let size = f32::from_le_bytes([ill[88], ill[89], ill[90], ill[91]]);
+        assert_eq!(
+            size,
+            crate::npc::race_gender_default_height(1, 0),
+            "the default size"
+        );
+        assert_eq!(s.entity.clients[&c].race, 1);
+    }
 
     /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's
     /// (spell_effects.cpp:10532-10548; found by the `spst` scenario with Illusion: Drakkin of Draton`ra).

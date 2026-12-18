@@ -70,6 +70,8 @@ pub(crate) struct Cur {
     pub(crate) tattoo: u32,
     pub(crate) base_race: u16,
     pub(crate) base_gender: u8,
+    /// `GetBaseRace()`: the race of the type or the profile (`base_race` above is what `Race::Doug` becomes: the model first)
+    pub(crate) raw_race: u16,
 }
 
 impl Server {
@@ -95,6 +97,7 @@ impl Server {
                     t.race
                 },
                 base_gender: t.gender,
+                raw_race: t.race,
             });
         }
         let c = self.entity.clients.get(&id)?;
@@ -114,6 +117,7 @@ impl Server {
             tattoo: p.drakkin_tattoo,
             base_race: p.race as u16,
             base_gender: p.gender as u8,
+            raw_race: p.race as u16,
         })
     }
 

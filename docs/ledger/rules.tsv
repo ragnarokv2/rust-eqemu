@@ -517,7 +517,7 @@ Combat:TauntOverAggro	present	crates/zone/src/special_attacks.rs	-	int
 Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
-Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
+Combat:EXPFromDmgShield	present	crates/zone/src/spell_effects.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/bot/ai.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/ai.rs	-	int

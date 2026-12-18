@@ -243,15 +243,8 @@ impl Server {
         amount: i64,
         spell: u16,
     ) {
-        // Mob::CommonDamage: the damage of a damage shield is no credit for a player (hate, and so experience)
-        // unless Combat:EXPFromDmgShield, and not while the player feigns; any other shield owner is credited
-        let credit = match self.entity.clients.get(&source) {
-            Some(c) => self.rules.b("Combat:EXPFromDmgShield") && !c.combat.feigned,
-            None => true,
-        };
-        if credit {
-            self.spell_hate(source, target, amount, amount);
-        }
+        // DamageShield goes through `Damage` with the Abjuration skill (attack.cpp:3374, :3403): the damage credit and no hate
+        self.damage_credit(source, target, amount, spell, false, true);
         Box::pin(self.apply_damage(
             source,
             target,
@@ -2040,7 +2033,7 @@ impl Server {
     /// the hit goes on as an invulnerable one (-5, the client prints its line); Cazic Touch and the spells that may
     /// be cast while not standing pass.
     #[inline(never)]
-    fn invulnerable_hit(
+    pub(crate) fn invulnerable_hit(
         &self,
         target: u16,
         hit: &DamageHitInfo,

@@ -1214,12 +1214,120 @@ async fn a_dot_tic_adds_its_amount_as_hate_unless_the_caster_feigns() {
             caster: id,
         });
         b.tick.trigger();
+        // a hate modifier of 50 %: the tic's hate is the amount scaled by it, and the damage adds none
+        s.buffs_mut(id).unwrap().stats.hatemod = -50;
         s.entity.clients.get_mut(&id).unwrap().combat.feigned = feigned;
         s.process_spell_ticks().await;
         let hp = s.entity.npcs[&npc].current_hp;
         assert!(hp < 100_000, "the tic hit");
         let hate = s.entity.npcs[&npc].combat.hate.hate_of(id);
-        assert_eq!(hate, if feigned { 1 } else { 41 }, "feigned {feigned}");
+        assert_eq!(hate, if feigned { 1 } else { 21 }, "feigned {feigned}");
+    }
+}
+
+/// The hate of a damage over time tic is the amount before the caster's damage focus (spell_effects.cpp:3944-3960): a 50 %
+/// SE 124 buff makes the tic 60 and its hate stays 40 (41 with the 1 the caster had); the damage adds none.
+#[tokio::test]
+async fn a_dot_tic_takes_its_hate_before_the_damage_focus() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    for (focus, damage) in [(false, 40), (true, 60)] {
+        let (mut s, id, npc) = instant_aa_run(5, 6, None, false, true).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.current_hp, n.max_hp) = (100_000, 100_000);
+        n.combat.hate.add(id, 1, 0);
+        let mut dot = crate::spell_effects::tests::spell(4310, 0, -40, 20, true);
+        dot.formula.target_type = 5;
+        s.spells.insert_for_test(dot);
+        // the focus: SE 124 at 50 %, for detrimental spells (SE 138)
+        let mut f = crate::spell_effects::tests::spell(4311, 124, 50, 0, false);
+        f.formula.effect_id[1] = 138;
+        f.formula.base_value[1] = 0;
+        f.formula.classes = [1; 16];
+        s.spells.insert_for_test(f);
+        let b = s.buffs_mut(npc).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 4310,
+                caster_level: 30,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: id,
+        });
+        b.tick.trigger();
+        if focus {
+            let b = s.buffs_mut(id).unwrap();
+            b.slots.resize_with(4, || None);
+            b.slots[0] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: 4311,
+                    caster_level: 30,
+                    ticsremaining: 100,
+                    ..Default::default()
+                },
+                caster: id,
+            });
+        }
+        s.process_spell_ticks().await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            100_000 - damage,
+            "focus {focus}"
+        );
+        assert_eq!(
+            s.entity.npcs[&npc].combat.hate.hate_of(id),
+            41,
+            "focus {focus}: the hate is the amount before the focus"
+        );
+    }
+}
+
+/// The hate of a spell goes through `AddToHateList` as a swing's does: TunnelVision scales the hate of anyone but the mob's target
+/// (attack.cpp:3154-3166), and a pet on hold that is not engaged takes nobody onto its list (:3109-3118). Before, a spell's hate
+/// had neither.
+#[tokio::test]
+async fn a_spells_hate_follows_tunnel_vision_and_a_held_pet() {
+    for case in ["plain", "tunnel vision", "held pet"] {
+        let (mut s, id, npc) = instant_aa_run(5, 6, None, false, true).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.current_hp, n.max_hp) = (100_000, 100_000);
+        match case {
+            "tunnel vision" => {
+                // 50% of the hate for anyone but its target
+                n.ai.special[29] = 1;
+                n.ai.special_param[29][0] = 50;
+                n.combat.target = Some(4000);
+            }
+            "held pet" => {
+                let mut pet = crate::pets::PetState::new(
+                    4001,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                );
+                pet.held = true;
+                n.pet = Some(pet);
+            }
+            _ => {}
+        }
+        let mut nuke = crate::spell_effects::tests::spell(4300, 0, -500, 0, true);
+        nuke.formula.target_type = 5;
+        nuke.formula.classes = [255; 16];
+        nuke.range = 1000.0;
+        let nuke = std::sync::Arc::new(nuke);
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        let aggro = s.check_aggro_amount(id, &nuke, npc, false);
+        let bonus = crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]);
+        s.spell_finished(id, npc, &nuke).await;
+        let hate = &s.entity.npcs[&npc].combat.hate;
+        match case {
+            "plain" => assert_eq!(hate.hate_of(id), aggro + bonus),
+            "tunnel vision" => assert_eq!(hate.hate_of(id), (aggro + bonus) / 2, "half"),
+            _ => assert!(!hate.contains(id), "a held pet hates nobody new"),
+        }
     }
 }
 

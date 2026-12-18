@@ -1977,10 +1977,72 @@ impl Server {
         (100 + m).max(1)
     }
 
-    /// The hate a damage over time buff adds on every tic (spell_effects.cpp:3944-3960, :3994-3999): not for a feigned client.
+    /// The hate a damage over time buff adds on every tic (spell_effects.cpp:3944-3960, :3994-3999): not for a feigned client; an
+    /// NPC caster hates an NPC target too ("Allow NPC's to generate hate if casted on other NPC's", :3951-3952), whoever it works for.
     fn tick_hate(&mut self, caster: u16, target: u16, hate: i64) {
-        if !self.is_feigned(caster) {
-            self.spell_hate(caster, target, hate, 0);
+        if self.entity.clients.contains_key(&caster) {
+            if !self.is_feigned(caster) {
+                self.spell_hate(caster, target, hate, 0);
+            }
+        } else if !self.entity.clients.contains_key(&target) {
+            self.spell_hate_of(caster, target, hate, 0);
+        }
+    }
+
+    /// `Mob::CommonDamage`'s `AddToHateList(attacker, 0, damage, true, false, iBuffTic, spell_id)` (attack.cpp:4064-4077): the
+    /// damage credit and no hate; for a client not while it feigns, nor for damage of the Abjuration skill (a damage shield's, and
+    /// any spell of that skill, `FromDamageShield`) unless `Combat:EXPFromDmgShield`; any other attacker is credited. And
+    /// `AddToHateList` itself adds nothing for a spell that adds no aggro (`no_detrimental_spell_aggro`, attack.cpp:3142);
+    /// `damage < 0` makes the hate 1 (:3070-3072), and an invulnerable or divinely protected target takes the hit as one
+    /// (`DMG_INVULNERABLE`, :4043-4046): hate 1, credit none. A tic does not put the caster on the list
+    /// (`AddEntToHateList(.., !iBuffTic)`).
+    pub(crate) fn damage_credit(
+        &mut self,
+        attacker: u16,
+        target: u16,
+        damage: i64,
+        spell: u16,
+        tick: bool,
+        shield: bool,
+    ) {
+        // SkillAbjuration is skill 4
+        let (abjuration, no_aggro) = self.spells.get(spell).map_or((false, false), |sp| {
+            (sp.formula.skill == 4, sp.no_detrimental_spell_aggro)
+        });
+        let shield = shield || abjuration;
+        let attacker_is_client = self.entity.clients.contains_key(&attacker);
+        if let Some(c) = self.entity.clients.get(&attacker)
+            && (c.combat.feigned || (shield && !self.rules.b("Combat:EXPFromDmgShield")))
+        {
+            return;
+        }
+        if no_aggro {
+            return;
+        }
+        let listed = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.combat.hate.contains(attacker));
+        if tick && !listed {
+            return;
+        }
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: damage,
+            ..Default::default()
+        };
+        let (hate, damage) = if self
+            .invulnerable_hit(target, &hit, Some((spell, tick)))
+            .is_some()
+        {
+            (1, 0)
+        } else {
+            (0, damage)
+        };
+        if attacker_is_client {
+            self.spell_hate(attacker, target, hate, damage);
+        } else {
+            self.spell_hate_of(attacker, target, hate, damage);
         }
     }
 
@@ -1996,39 +2058,53 @@ impl Server {
                     .as_ref()
                     .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
             });
-        if caster == 0 || caster == target || !credited {
+        if !credited {
             return;
         }
-        // AddToHateList: an attacker with BeingAggroImmunity (a pet that does not tank) gets no hate, whatever it did to the target
-        if self
-            .entity
-            .npcs
-            .get(&caster)
-            .is_some_and(|n| n.ai.special[crate::aggro::BEING_AGGRO_IMMUNITY] != 0)
-        {
+        self.spell_hate_of(caster, target, hate, damage);
+    }
+
+    /// `Mob::AddToHateList(caster, hate, damage)` of a spell's effect on an NPC target, for any caster (`spell_hate` asks first
+    /// whether the caster is one the zone credits)
+    fn spell_hate_of(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+        if caster == 0 || caster == target || self.entity.mob_ref(caster).is_none() {
+            return;
+        }
+        // AddToHateList: the target's own AggroImmunity, the immunity to the kind of mob the caster is (a client, a bot, an NPC), the
+        // caster being its owner, and a caster with BeingAggroImmunity (a pet that does not tank) get nobody on the list
+        // (attack.cpp:3121-3150)
+        if self.hate_refused(target, caster) {
             return;
         }
         let hate_mod = self.hate_mod(caster);
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
-        // AddToHateList: AggroImmunity, and the immunity to the kind of mob the caster is (a client, or an NPC pet)
-        let caster_is_client = self.entity.clients.contains_key(&caster);
-        let sp = &n.ai.special;
-        if sp[24] != 0 || (caster_is_client && sp[49] != 0) || (!caster_is_client && sp[50] != 0) {
+        let on_list = n.combat.hate.contains(caster);
+        // a pet on hold, stop or regroup (or on ghold) takes nobody onto its list (attack.cpp:3108-3118)
+        if Self::pet_holds_off(n, on_list) {
             return;
         }
         // AddToHateList: on the list the caster's hate modifier (SE 114) scales the hate, off it the
         // initial aggro bonus is added
-        let on_list = n.combat.hate.contains(caster);
         let hate = if on_list {
             hate * hate_mod / 100
         } else {
             hate + crate::aggro::initial_aggro_bonus(&self.rules, n)
         };
+        // AddToHateList: TunnelVision scales the hate for anyone but the current target
+        let hate = crate::aggro::tunnel_vision_hate(
+            n,
+            caster,
+            hate,
+            f64::from(self.rules.r("Aggro:TunnelVisionAggroMod")),
+        );
         let hate = crate::npc::improved_taunt_hate(n, caster, hate);
         let dmg = damage.min(n.current_hp);
         n.combat.hate.add(caster, hate, dmg);
+        // a pet (or a bot's) that hit it brings its owner onto the list (attack.cpp:3181-3248), a merc's owner too (:3216-3225)
+        self.pet_owner_joins_hate(caster, target);
+        self.merc_owner_joins_hate(caster, target);
     }
 
     pub(crate) async fn spell_hit_points(
@@ -2044,14 +2120,7 @@ impl Server {
             // Mob::Damage: `AddToHateList(attacker, 0, damage, ..., iBuffTic)` adds the damage credit and no hate (the hate of a spell
             // is `CheckAggroAmount`'s, added where it lands, and a tic's is added before the damage); a tic does not put the caster
             // on the list (`AddEntToHateList(.., !iBuffTic)`)
-            let listed = self
-                .entity
-                .npcs
-                .get(&target)
-                .is_some_and(|n| n.combat.hate.contains(caster));
-            if !tick || listed {
-                self.spell_hate(caster, target, 0, damage);
-            }
+            self.damage_credit(caster, target, damage, spell, tick, false);
             self.apply_spell_damage(caster, target, damage, spell, tick)
                 .await;
             if !tick {
@@ -4453,6 +4522,192 @@ pub(crate) mod tests {
         let instant = spell(361, se::CURRENT_MANA, 5, 0, false);
         s.land_spell(caster, caster, &mob, &instant).await;
         assert_eq!(s.entity.clients[&caster].mana, 105, "an instant spell");
+    }
+
+    /// `Mob::CommonDamage`'s credit (attack.cpp:4064-4077) is the damage and no hate: a damage shield adds its damage to the
+    /// credit, not to the hate; a feigned client and a spell that adds no aggro (`no_detrimental_spell_aggro`, attack.cpp:3142) add
+    /// nothing, and the latter does not put its caster on the list.
+    #[tokio::test]
+    async fn a_spells_damage_credit_adds_no_hate_and_not_for_feign_or_a_no_aggro_spell() {
+        // the shield: the damage is the credit, the hate only the initial aggro bonus
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Combat:EXPFromDmgShield", "true");
+        s.rules.set("Aggro:InitialAggroBonus", "7");
+        s.apply_shield_damage(caster, npc, 5, 360).await;
+        let entry = s.entity.npcs[&npc]
+            .combat
+            .hate
+            .entries()
+            .find(|e| e.0 == caster)
+            .unwrap();
+        assert_eq!((entry.1, entry.2), (5, 7), "damage, hate");
+        // a spell nuke: listed, with its damage; one that adds no aggro: not listed; a feigned caster: not listed
+        for (no_aggro, feigned, listed) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mut nuke = spell(4401, 0, -5, 0, true);
+            nuke.no_detrimental_spell_aggro = no_aggro;
+            s.spells.insert_for_test(nuke);
+            s.entity.clients.get_mut(&caster).unwrap().combat.feigned = feigned;
+            s.spell_hit_points(caster, npc, -5, 4401, false).await;
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(caster),
+                listed,
+                "no aggro {no_aggro}, feigned {feigned}"
+            );
+        }
+    }
+
+    /// What `CommonDamage` makes of the credit for the rest: a spell of the Abjuration skill (4) is a damage shield's `FromDamageShield`
+    /// (no credit for a client without the rule); an NPC attacker is credited the damage; an invulnerable target gets hate 1 and no
+    /// credit (`DMG_INVULNERABLE`); and the hate that goes to the list skips a caster the target owns and is scaled by TunnelVision.
+    #[tokio::test]
+    async fn the_damage_credit_follows_skill_attacker_and_target() {
+        // a client's nuke of the Abjuration skill: listed only with the rule
+        for (rule, listed) in [("false", false), ("true", true)] {
+            let (mut s, caster, npc) = zone_fixture();
+            s.rules.set("Combat:EXPFromDmgShield", rule);
+            let mut nuke = spell(4402, 0, -5, 0, true);
+            nuke.formula.skill = 4;
+            s.spells.insert_for_test(nuke);
+            s.spell_hit_points(caster, npc, -5, 4402, false).await;
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(caster),
+                listed,
+                "rule {rule}"
+            );
+        }
+        // an NPC's damage is credited too
+        let (mut s, _caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.spells.insert_for_test(spell(4401, 0, -5, 0, true));
+        s.damage_credit(other, npc, 5, 4401, false, false);
+        let e = s.entity.npcs[&npc]
+            .combat
+            .hate
+            .entries()
+            .find(|e| e.0 == other)
+            .unwrap();
+        assert_eq!((e.1, e.2), (5, 0), "damage, hate");
+        // an invulnerable target: hate 1, no credit
+        s.entity.npcs.get_mut(&npc).unwrap().invulnerable = true;
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .remove(other);
+        s.damage_credit(other, npc, 5, 4401, false, false);
+        let e = s.entity.npcs[&npc]
+            .combat
+            .hate
+            .entries()
+            .find(|e| e.0 == other)
+            .unwrap();
+        assert_eq!((e.1, e.2), (0, 1), "no credit, hate 1");
+        // the owner is not hated by what it owns
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
+            caster,
+            vec![],
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        s.spell_hate(caster, npc, 40, 0);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
+        // TunnelVision: the hate of anyone but the target is scaled
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        s.rules.set("Aggro:TunnelVisionAggroMod", "0.5");
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.ai.special[29] = 1;
+        n.combat.target = Some(other);
+        s.spell_hate(caster, npc, 40, 0);
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 20);
+    }
+
+    /// A damage over time tic on an NPC adds its amount as hate for an NPC caster too ("Allow NPC's to generate hate if casted on
+    /// other NPC's", spell_effects.cpp:3951-3952), not for a tic on a client.
+    #[tokio::test]
+    async fn an_npcs_dot_tic_on_an_npc_adds_hate() {
+        let (mut s, _caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.tick_hate(other, npc, 40);
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(other), 40);
+    }
+
+    /// An NPC's damage to an NPC goes through `AddToHateList` as a swing's does (attack.cpp:3108-3150): a held pet takes nobody
+    /// onto its list, a swarm pet has no owner to refuse, and a bot is refused by BotAggroImmunity (56), any other NPC by
+    /// NPCAggroImmunity (50).
+    #[tokio::test]
+    async fn an_npcs_damage_follows_the_refusals_of_add_to_hate_list() {
+        let (mut s, client, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        s.spells.insert_for_test(spell(4401, 0, -5, 0, true));
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let listed = |s: &Server, who: u16| s.entity.npcs[&npc].combat.hate.contains(who);
+        let reset = |s: &mut Server| {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.remove(other);
+            n.combat.hate.remove(bot);
+            n.combat.hate.remove(client);
+        };
+        // a held pet that is not engaged hates nobody new; a pet that is not held does
+        let pet = |held: bool, kind: u8| {
+            let mut p = crate::pets::PetState::new(client, vec![], kind, 0, 0);
+            p.held = held;
+            Some(p)
+        };
+        s.entity.npcs.get_mut(&npc).unwrap().pet = pet(true, crate::pets::pet_type::NORMAL);
+        s.damage_credit(other, npc, 5, 4401, false, false);
+        assert!(!listed(&s, other), "a held pet");
+        s.entity.npcs.get_mut(&npc).unwrap().pet = pet(false, crate::pets::pet_type::NORMAL);
+        s.damage_credit(other, npc, 5, 4401, false, false);
+        assert!(listed(&s, other), "a pet that is not held");
+        // a swarm pet has no owner in C++: its owner is hated
+        reset(&mut s);
+        s.entity.npcs.get_mut(&npc).unwrap().pet = pet(false, crate::pets::pet_type::SWARM);
+        s.spell_hate(client, npc, 10, 0);
+        assert!(listed(&s, client), "a swarm pet's owner");
+        s.entity.npcs.get_mut(&npc).unwrap().pet = None;
+        // BotAggroImmunity refuses a bot and no other NPC; NPCAggroImmunity the other NPC and no bot
+        for (slot, bot_refused) in [(56, true), (50, false)] {
+            reset(&mut s);
+            s.entity.npcs.get_mut(&npc).unwrap().ai.special[slot] = 1;
+            s.damage_credit(other, npc, 5, 4401, false, false);
+            s.damage_credit(bot, npc, 5, 4401, false, false);
+            assert_eq!(listed(&s, bot), !bot_refused, "the bot, immunity {slot}");
+            assert_eq!(listed(&s, other), bot_refused, "the NPC, immunity {slot}");
+            s.entity.npcs.get_mut(&npc).unwrap().ai.special[slot] = 0;
+        }
+        // a merc's damage brings its owner onto the list at no hate (attack.cpp:3216-3225)
+        let (mut s, owner, merc, npc) = crate::merc_process::tests::world(1, vec![]);
+        s.spells.insert_for_test(spell(4401, 0, -5, 0, true));
+        s.damage_credit(merc, npc, 5, 4401, false, false);
+        let hate = &s.entity.npcs[&npc].combat.hate;
+        assert!(
+            hate.contains(merc) && hate.contains(owner),
+            "the merc and its owner"
+        );
+        assert_eq!(hate.hate_of(owner), 0);
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

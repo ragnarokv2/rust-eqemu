@@ -24,6 +24,63 @@ pub fn owns(kind: &str) -> bool {
     kind == "fuzz"
 }
 
+/// `EQBOT_FUZZ_LIVE=1` (with `EQBOT_FUZZ_MAPS=<a folder with base/<zone>.map, the EQEmu/maps layout>`): the NPCs of the episodes
+/// aggro, move and cast like the stock ones, and both zones load the zone's map. Without it they stand still, have no spells and
+/// are immune to fear and flight, because the C++ zone has no map to flee on and dies in `Map::FindCeiling`.
+pub fn live() -> bool {
+    std::env::var_os("EQBOT_FUZZ_LIVE").is_some_and(|v| !v.is_empty())
+}
+
+/// The map files of the zone (`<kind>/<zone>.*` of the maps folder) into `dst/<kind>/`, for a live run; a live run without its
+/// zone's map is a harness error.
+pub fn copy_maps(dst: &std::path::Path, zone: &str) {
+    if !live() {
+        return;
+    }
+    let src = std::path::PathBuf::from(
+        std::env::var("EQBOT_FUZZ_MAPS").expect("EQBOT_FUZZ_LIVE needs EQBOT_FUZZ_MAPS"),
+    );
+    assert!(
+        src.join("base").join(format!("{zone}.map")).exists(),
+        "EQBOT_FUZZ_MAPS has no base/{zone}.map"
+    );
+    for kind in ["base", "water", "nav"] {
+        for f in std::fs::read_dir(src.join(kind))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if f.file_name()
+                .to_string_lossy()
+                .starts_with(&format!("{zone}."))
+            {
+                std::fs::create_dir_all(dst.join(kind)).unwrap();
+                std::fs::copy(f.path(), dst.join(kind).join(f.file_name())).unwrap();
+            }
+        }
+    }
+    // the Rust zone's own loader takes the copy (it would only log "No map for" and run without one)
+    let (map, ..) = rust_zone::zone_npcs::load_geometry(dst, zone, Default::default(), 0);
+    assert!(
+        map.is_some(),
+        "the Rust zone cannot load {}/base/{zone}.map",
+        dst.display()
+    );
+}
+
+/// A live run's C++ zone loaded the map: its log says so.
+pub fn assert_cpp_map_loaded(tmp: &std::path::Path, zone: &str) {
+    if !live() {
+        return;
+    }
+    let log = std::fs::read_to_string(tmp.join("zone.log")).unwrap_or_default();
+    assert!(
+        log.contains(&format!("Loaded V2 Map File [maps/base/{zone}.map]")),
+        "the C++ zone did not load maps/base/{zone}.map (see {}/zone.log)",
+        tmp.display()
+    );
+}
+
 /// the episodes of the batch in progress
 static BATCH: Mutex<Vec<Episode>> = Mutex::new(Vec::new());
 /// the character to create per class (picked before the zone's spawns are taken away)
@@ -42,6 +99,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 const NPC_BASE: u32 = 99_980_000;
+/// the faction of the live NPCs (npc_faction row), primary faction 265 (Heretics), which every character is seeded to scowl at
+const FUZZ_FACTION: u32 = 99_980_000;
 
 /// A name without digits or a letter three times in a row (the name filter): idx 0 -> "bab"
 fn letters(n: usize) -> String {
@@ -71,6 +130,8 @@ fn npc_name(i: usize) -> String {
 /// send the C++ zone to `Map::FindCeiling` through `CalculateNewFearpoint`, and the zone of these scenarios has no map (it
 /// dereferences null and dies)
 const MOVERS: &[u32] = &[20, 23, 26, 74, 81, 83, 88, 104, 145];
+/// what a live run (with a map) still leaves out: blind and fear go through, what takes the character out of the zone does not
+const STILL_EXCLUDED: &[u32] = &[26, 74, 81, 83, 88, 104, 145];
 /// summon pet, necromancer pet, beastlord pet, familiar
 const PET_FX: &[u32] = &[33, 71, 106, 108];
 /// backstab, bash, kick, dragon punch, eagle strike, flying kick, round kick, tiger claw, frenzy
@@ -96,7 +157,7 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
              WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
              AND NOT ({}) ORDER BY id LIMIT 700",
             any(PET_FX),
-            any(MOVERS)
+            any(if live() { STILL_EXCLUDED } else { MOVERS })
         );
         let rows: Vec<(u32, u32, u32, i32, u32, u32, i64)> =
             c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
@@ -189,6 +250,24 @@ pub async fn prepare(
             .ok_or("the start point")?,
     };
     *lock(&START) = Some((spec.start_zone, x, y, z));
+    if live() {
+        // C++ loads maps/base/<map_file_name, else the short name>.map
+        let name: Option<Option<String>> = c
+            .query_first(format!(
+                "SELECT map_file_name FROM zone WHERE short_name = '{short}' AND version = 0"
+            ))
+            .await
+            .map_err(|e| e.to_string())?;
+        assert!(
+            name.flatten().is_none_or(|n| n.is_empty() || n == short),
+            "{short} has its own map_file_name: copy_maps would copy the wrong file"
+        );
+        c.query_drop(format!(
+            "REPLACE INTO npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES ({FUZZ_FACTION}, 'fuzzhater', 265, 0)"
+        ))
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     for q in [
         format!(
             "CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"
@@ -202,7 +281,23 @@ pub async fn prepare(
     }
     for (i, e) in eps.iter().enumerate() {
         let id = NPC_BASE + i as u32;
-        let (nx, ny) = (x + 50.0 * (i % 6) as f32, y + 25.0 + 50.0 * (i / 6) as f32);
+        // (a live NPC aggros what comes within 25 units: the first row is 40 from the start point, the others 50 apart)
+        let row = if live() { 40.0 } else { 25.0 };
+        let (nx, ny) = (x + 50.0 * (i % 6) as f32, y + row + 50.0 * (i / 6) as f32);
+        // it stands where it is put and hits back when hit, or (live) keeps its own spells, speed and abilities and aggros
+        let (calm, ability) = if live() {
+            // its own spells, speed, abilities and aggro flag; the faction every episode's characters scowl at (aggro.cpp:491-527
+            // wants a faction the character is hated by: faction 0 is indifferent); a radius that reaches its own character only
+            (
+                format!("npc_faction_id = {FUZZ_FACTION}, aggroradius = 25, assistradius = 0,"),
+                String::new(),
+            )
+        } else {
+            (
+                "npc_faction_id = 0, npc_spells_id = 0, npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0,".to_string(),
+                ", special_abilities = CONCAT(IF(special_abilities = '', '', CONCAT(special_abilities, '^')), '17,1^21,1')".to_string(),
+            )
+        };
         let qs = [
             "DROP TEMPORARY TABLE IF EXISTS t_n".to_string(),
             format!(
@@ -212,10 +307,8 @@ pub async fn prepare(
             // it stands where it is put, hits back when hit, and gives nothing else: no level roll, loot, faction, spells
             format!(
                 "UPDATE t_n SET id = {id}, name = '{}', lastname = '', maxlevel = level, loottable_id = 0, merchant_id = 0, \
-                 alt_currency_id = 0, adventure_template_id = 0, trap_template = 0, npc_faction_id = 0, npc_spells_id = 0, \
-                 npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0, \
-                 emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0, \
-                 special_abilities = CONCAT(IF(special_abilities = '', '', CONCAT(special_abilities, '^')), '17,1^21,1')",
+                 alt_currency_id = 0, adventure_template_id = 0, trap_template = 0, {calm} \
+                 emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0{ability}",
                 npc_name(i)
             ),
             "INSERT INTO npc_types SELECT * FROM t_n".to_string(),
@@ -284,6 +377,10 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         for t in ["character_spells", "character_memmed_spells"] {
             v.push(format!("REPLACE INTO {p}{t} (id, slot_id, spell_id) SELECT id, {gem}, {s} FROM {p}character_data WHERE name = '{name}'"));
         }
+    }
+    if live() {
+        // scowls at the NPCs' faction (265): they aggro it (aggro.cpp:491-527)
+        v.push(format!("REPLACE INTO {p}faction_values (char_id, faction_id, current_value, temp) SELECT id, 265, -1100, 0 FROM {p}character_data WHERE name = '{name}'"));
     }
     v.push(format!(
         "DELETE FROM {p}inventory WHERE character_id = ({me})"
@@ -621,6 +718,7 @@ async fn episode(
             mt_entries.retain(|e| analyze::about_us(e, &ids, &names));
             analyze::add_mate_tokens(&mut w, analyze::record(a, mid, mt_entries));
         }
+        analyze::add_npc_casts(&mut w, npc);
         w.ids = ids;
         if let Err(e) = r {
             return Err(format!("action {n} ({}): {e}", a.cell()));
@@ -903,8 +1001,12 @@ fn diff_fuzz_merge() {
     let Ok(dir) = std::env::var("EQBOT_FUZZ_MERGE") else {
         return;
     };
-    let (mut a, mut b) = (analyze::Tallies::new(), analyze::Tallies::new());
-    let (mut todo, mut shards) = (vec![std::path::PathBuf::from(&dir)], 0);
+    // [still NPCs, live NPCs]: the two kinds of shard are different populations, summed apart
+    let mut modes = [
+        (analyze::Tallies::new(), analyze::Tallies::new(), 0),
+        (analyze::Tallies::new(), analyze::Tallies::new(), 0),
+    ];
+    let mut todo = vec![std::path::PathBuf::from(&dir)];
     while let Some(d) = todo.pop() {
         for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let p = f.path();
@@ -913,7 +1015,8 @@ fn diff_fuzz_merge() {
             } else if p.file_name().is_some_and(|n| n == "tallies.json") {
                 let j: serde_json::Value =
                     serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-                for (side, into) in [("cpp", &mut a), ("rust", &mut b)] {
+                let mode = &mut modes[usize::from(j["live"].as_bool().unwrap_or(false))];
+                for (side, into) in [("cpp", &mut mode.0), ("rust", &mut mode.1)] {
                     let t: BTreeMap<String, analyze::Tally> =
                         serde_json::from_value(j[side].clone()).unwrap();
                     let bad = analyze::add_tallies(into, &t);
@@ -924,7 +1027,7 @@ fn diff_fuzz_merge() {
                         p.display()
                     );
                 }
-                shards += 1;
+                mode.2 += 1;
             }
         }
     }
@@ -932,22 +1035,30 @@ fn diff_fuzz_merge() {
         t.get(&("episode:*".to_string(), "windows".to_string()))
             .map_or(0, |t| t.n)
     };
-    let mut md = format!(
-        "# Fuzz rates of {shards} shards\n\n{} episodes on the C++ stack, {} on the Rust stack.\n\n",
-        n(&a),
-        n(&b)
-    );
-    let (mut known_hits, known) = (String::new(), known());
-    for s in analyze::stats_of(&a, &b) {
-        match known
-            .iter()
-            .find(|(p, _)| analyze::glob(p, &analyze::stat_sig(&s)))
-        {
-            Some((_, why)) => known_hits.push_str(&format!("- {} ({why})\n", s.line())),
-            None => md.push_str(&format!("- {}\n", s.line())),
+    let (mut md, known) = (String::new(), known());
+    let mut known_hits = String::new();
+    for (live, (a, b, shards)) in modes.iter().enumerate() {
+        if *shards == 0 {
+            continue;
         }
+        md.push_str(&format!(
+            "# Fuzz rates of {shards} {} shards\n\n{} episodes on the C++ stack, {} on the Rust stack.\n\n",
+            if live == 1 { "live" } else { "still" },
+            n(a),
+            n(b)
+        ));
+        for s in analyze::stats_of(a, b) {
+            match known
+                .iter()
+                .find(|(p, _)| analyze::glob(p, &analyze::stat_sig(&s)))
+            {
+                Some((_, why)) => known_hits.push_str(&format!("- {} ({why})\n", s.line())),
+                None => md.push_str(&format!("- {}\n", s.line())),
+            }
+        }
+        md.push('\n');
     }
-    md.push_str("\n## Known differences (not reported)\n\n");
+    md.push_str("## Known differences (not reported)\n\n");
     md.push_str(&known_hits);
     std::fs::write(std::path::Path::new(&dir).join("merged.md"), &md).unwrap();
     eprintln!("{md}");
@@ -994,6 +1105,7 @@ fn diff_fuzz_run() {
     );
     let mut run = report::Run {
         base_seed: base,
+        live: live(),
         ..report::Run::default()
     };
     // replay: the episodes of a file, once

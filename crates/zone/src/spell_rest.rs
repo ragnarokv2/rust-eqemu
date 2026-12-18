@@ -1595,6 +1595,20 @@ mod tests {
         assert!(told);
     }
 
+    /// A feigned caster that casts a hostile spell on itself stands up (BreakFeignDeathWhenCastOn, spells.cpp:4524 and 4536,
+    /// has no gate on the caster). Before, the caster was left out.
+    #[tokio::test]
+    async fn a_hostile_spell_on_its_own_caster_breaks_feign_death() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let nuke = spell(31203, 0, -5, 0, true);
+        s.spells.insert_for_test(nuke.clone());
+        s.set_feigned(caster, true);
+        assert!(s.is_feigned(caster));
+        s.land_spell(caster, caster, &mob, &nuke).await;
+        assert!(!s.is_feigned(caster));
+    }
+
     /// A Harm Touch of a client under the Unholy Aura discipline resists as disease, but `ResistSpell` makes the switch after
     /// the rolls that a resist type NONE skips (spells.cpp:5363-5366): a target with a resist-spell bonus does not resist a
     /// Harm Touch with no resist type. Before, the type was switched first and the bonus roll ran.

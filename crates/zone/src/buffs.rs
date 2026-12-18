@@ -208,9 +208,29 @@ impl Buffs {
 pub(crate) enum Stack {
     Coexist,
     Reject,
-    /// A reject by the Screech check of `CheckStackConflict` (spells.cpp:3170), the one that tells the mob why.
+    /// A reject by the Screech check of `CheckStackConflict` (spells.cpp:3170), which tells the mob why.
     RejectScreech,
+    /// A reject by the CompleteHealBuffBlocker check of `CheckStackConflict` (spells.cpp:3094-3096), which tells the mob why.
+    RejectCompleteHeal,
     Replace,
+}
+
+/// What `CheckStackConflict` tells the mob it refused a buff for
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    Screech,
+    CompleteHeal,
+}
+
+impl Stack {
+    /// What the mob is told, when the refusal says why
+    pub(crate) fn told(self) -> Option<Told> {
+        match self {
+            Self::RejectScreech => Some(Told::Screech),
+            Self::RejectCompleteHeal => Some(Told::CompleteHeal),
+            _ => None,
+        }
+    }
 }
 
 /// `RuleS(Spells, AlwaysStackSpells)`: the comma separated spell ids.
@@ -280,7 +300,7 @@ pub(crate) fn compare_res(
     let (existing0, incoming0) = (at0(existing), at0(incoming));
     // CompleteHealBuffBlocker: a complete heal buff blocks another
     if a.effect_id.contains(&se::COMPLETE_HEAL) && b.effect_id.contains(&se::COMPLETE_HEAL) {
-        return Stack::Reject;
+        return Stack::RejectCompleteHeal;
     }
     let distinct_dot_casters = npc
         && existing.caster != 0
@@ -604,8 +624,8 @@ impl Server {
                 &mut rng,
             ) {
                 Stack::Coexist => {}
-                v @ (Stack::Reject | Stack::RejectScreech) => {
-                    blocked = Some((old.row.spell_id, v == Stack::RejectScreech));
+                v @ (Stack::Reject | Stack::RejectScreech | Stack::RejectCompleteHeal) => {
+                    blocked = Some((old.row.spell_id, v.told()));
                     break;
                 }
                 // AddBuff: only the first buff it would overwrite is queued (`ret == 1 && !will_overwrite`); the
@@ -614,22 +634,16 @@ impl Server {
                 Stack::Replace => {}
             }
         }
-        if let Some((blocking, screech)) = blocked {
-            // CheckStackConflict's own messages to the mob: CompleteHealBuffBlocker, and Eye of Zomm (SPELL_NO_HOLD)
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                let ch = |s: &SpellData| s.formula.effect_id.contains(&se::COMPLETE_HEAL);
-                if ch(spell) && self.spells.get(blocking).is_some_and(|s| ch(s)) {
-                    c.message(
-                        0,
-                        "You must wait before you can be affected by this spell again.",
-                    );
-                } else if blocking == spell.id && spell.id == SPELL_EYE_OF_ZOMM {
-                    c.message_string(13, 263);
-                }
+        if let Some((blocking, told)) = blocked {
+            // CheckStackConflict's own message to the mob: Eye of Zomm (SPELL_NO_HOLD); the others are told by `tell_stack_block`
+            if blocking == spell.id
+                && spell.id == SPELL_EYE_OF_ZOMM
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string(13, 263);
             }
-            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it (only when that check refused the spell)
-            if screech && let Some(c) = self.entity.clients.get_mut(&id) {
-                c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            if let Some(told) = told {
+                self.tell_stack_block(id, spell, told);
             }
             // Client:UseLiveBlockedMessage: the caster (not a bard) is told what blocked the buff
             if self.rules.b("Client:UseLiveBlockedMessage") {
@@ -1097,7 +1111,7 @@ mod tests {
         // complete heal
         assert_eq!(
             decide(&spell(106, 101, 1), 10, &spell(107, 101, 1), 10),
-            Stack::Reject
+            Stack::RejectCompleteHeal
         );
         // the same spell
         assert_eq!(

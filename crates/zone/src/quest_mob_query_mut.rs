@@ -76,8 +76,8 @@ impl Server {
                 let sp = spell(self, sp)?;
                 self.check_heal_aggro_amount(id, &sp, 0, heal)
             }
-            // Mob::CanBuffStack: the slot the buff would take (-1 when it does not stack, -2 with no room), the client of a
-            // Screech refusal told; random effect values are compared at the low end of their range
+            // Mob::CanBuffStack: the slot the buff would take (-1 when it does not stack, -2 with no room), a client told when
+            // CheckStackConflict says why (it rolls on the zone's random)
             MobQuery::CanBuffStack {
                 spell: sp,
                 level,
@@ -86,13 +86,7 @@ impl Server {
                 let Some(sp) = spell(self, sp) else {
                     return Some(-1);
                 };
-                let mut rng = FormulaRandom(&mut crate::npc_spells::Lowest);
-                let (slot, screech) =
-                    self.can_buff_stack_told(id, &sp, level, fail_if_overwrite, &mut rng);
-                if screech {
-                    self.screech_buff_block(id, &sp);
-                }
-                i64::from(slot)
+                i64::from(self.can_buff_stack_slot(id, &sp, level, fail_if_overwrite))
             }
             // the mob is the target, `caster` casts
             MobQuery::IsImmuneToSpell { spell: sp, caster } => {
@@ -676,5 +670,96 @@ mod tests {
                 "aura {aura}: {resists:?}"
             );
         }
+    }
+
+    /// `Mob::CanBuffStack` asks the stacking rules without a change: the free slot, -1 for the same spell or a refusal, the
+    /// slot of the buff a stronger one would overwrite (-1 with `fail_if_overwrite`), and -2 with no room.
+    #[test]
+    fn can_buff_stack_asks_the_stacking_rules_without_a_change() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, _c, id) = zone_fixture();
+        let spell = |sid: u16, effect: i32, value: i32| {
+            let mut sp = spell(sid, effect, value, 100, false);
+            sp.formula.target_type = 5;
+            sp
+        };
+        s.entity.npcs.get_mut(&id).unwrap().current_hp = 100;
+        s.spells.insert_for_test(spell(31400, 1, 10));
+        s.spells.insert_for_test(spell(31401, 2, 10));
+        let ask = |s: &mut Server, sid: u32, fail: bool| {
+            s.quest_mob_query_mut(
+                id,
+                MobQuery::CanBuffStack {
+                    spell: sid,
+                    level: 50,
+                    fail_if_overwrite: fail,
+                },
+            )
+        };
+        let buff = |sid: u16| Buff {
+            row: CharacterBuffs {
+                spell_id: sid,
+                caster_level: 50,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        // nothing on: anything stacks; an unknown spell is -1
+        assert_eq!(ask(&mut s, 31400, false), Some(0));
+        assert_eq!(ask(&mut s, 4321, false), Some(-1));
+        s.entity.npcs.get_mut(&id).unwrap().mob.buffs.slots = vec![Some(buff(31400))];
+        // another effect stacks, into the first free slot; the same spell is never recast (-1)
+        assert_eq!(ask(&mut s, 31401, false), Some(1));
+        assert_eq!(ask(&mut s, 31400, false), Some(-1));
+        assert_eq!(ask(&mut s, 31400, true), Some(-1));
+        // a stronger spell of the same effect overwrites slot 0, which fail_if_overwrite refuses
+        s.spells.insert_for_test(spell(31402, 1, 50));
+        assert_eq!(ask(&mut s, 31402, false), Some(0));
+        assert_eq!(ask(&mut s, 31402, true), Some(-1));
+        // every slot taken by a buff the new spell stacks with: no room
+        let total = crate::buffs::NpcSlots::of(&s.rules).total;
+        let mut slots = vec![];
+        for i in 0..total {
+            let sid = 31500 + i as u16;
+            s.spells.insert_for_test(spell(sid, 100 + i as i32, 10));
+            slots.push(Some(buff(sid)));
+        }
+        s.entity.npcs.get_mut(&id).unwrap().mob.buffs.slots = slots;
+        assert_eq!(ask(&mut s, 31401, false), Some(-2));
+    }
+
+    /// CheckStackConflict says why a complete heal buff blocks another (spells.cpp:3094-3096): the client is told, as the
+    /// buff itself does. Before, only the Screech block was.
+    #[test]
+    fn a_script_can_buff_stack_tells_a_client_of_the_complete_heal_blocker() {
+        let (mut s, c, _npc) = zone_fixture();
+        let heal = |sid: u16| spell(sid, 101, 1, 100, false);
+        s.spells.insert_for_test(heal(31410));
+        s.spells.insert_for_test(heal(31411));
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(crate::buffs::DISC_SLOT + 1, || None);
+        b.slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 31410,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: c,
+        });
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        let q = MobQuery::CanBuffStack {
+            spell: 31411,
+            level: 10,
+            fail_if_overwrite: false,
+        };
+        assert_eq!(s.quest_mob_query_mut(c, q), Some(-1));
+        let told = s.entity.clients[&c].outbox.iter().any(|(op, b)| {
+            *op == eq_rof2::ops::OP_SpecialMesg
+                && String::from_utf8_lossy(b).contains("You must wait before you can be affected")
+        });
+        assert!(told);
     }
 }

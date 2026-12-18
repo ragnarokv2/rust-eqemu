@@ -587,60 +587,75 @@ impl Server {
         caster_level: u8,
         fail_if_overwrite: bool,
     ) -> bool {
-        // the zone's random source is lent out for the check (it is a field of what is read)
+        self.can_buff_stack_slot(target, spell, caster_level, fail_if_overwrite) >= 0
+    }
+
+    /// `Mob::CanBuffStack`: the slot the buff would take (the first free one, or the first it overwrites), -1 when it does
+    /// not stack (or the mob has it already), -2 when it stacks but there is no room. CheckStackConflict's refusals that
+    /// say why (the Screech block, the complete heal blocker) tell a client target.
+    pub(crate) fn can_buff_stack_slot(
+        &mut self,
+        target: u16,
+        spell: &SpellData,
+        caster_level: u8,
+        fail_if_overwrite: bool,
+    ) -> i32 {
+        // the zone's random source is lent out for the check (it is a field of what is read): a formula 123 effect rolls on it
+        // (spell_effects.cpp:3686)
         let Some(mut random) = self
             .zone
             .as_mut()
             .map(|z| std::mem::replace(&mut z.spawns.random, Box::new(Lowest)))
         else {
-            return false;
+            return -1;
         };
         let mut rng = crate::combat::FormulaRandom(random.as_mut());
-        let (slot, screech) =
+        let (slot, told) =
             self.can_buff_stack_told(target, spell, caster_level, fail_if_overwrite, &mut rng);
         if let Some(z) = self.zone.as_mut() {
             z.spawns.random = random;
         }
-        if screech {
-            self.screech_buff_block(target, spell);
+        if let Some(told) = told {
+            self.tell_stack_block(target, spell, told);
         }
-        slot >= 0
+        slot
     }
 
-    /// CheckStackConflict tells a client it is the target of (SCREECH_BUFF_BLOCK) when its Screech check refuses a buff
-    pub(crate) fn screech_buff_block(&mut self, target: u16, spell: &SpellData) {
-        if let Some(c) = self.entity.clients.get_mut(&target) {
-            c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+    /// What `CheckStackConflict` says to a client whose buff it refused: SCREECH_BUFF_BLOCK (spells.cpp:3172), or the
+    /// complete heal blocker's text (spells.cpp:3094-3096)
+    pub(crate) fn tell_stack_block(
+        &mut self,
+        target: u16,
+        spell: &SpellData,
+        told: crate::buffs::Told,
+    ) {
+        let Some(c) = self.entity.clients.get_mut(&target) else {
+            return;
+        };
+        match told {
+            crate::buffs::Told::Screech => {
+                c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            }
+            crate::buffs::Told::CompleteHeal => {
+                c.message(
+                    0,
+                    "You must wait before you can be affected by this spell again.",
+                );
+            }
         }
     }
 
-    /// `Mob::CanBuffStack`: the slot the buff would take (the first free one, or the first it overwrites),
-    /// -1 when it does not stack (or the mob has it already), -2 when it stacks but there is no room. Silent: a
-    /// script's read-only question.
-    pub(crate) fn can_buff_stack_slot(
+    /// [`Self::can_buff_stack_slot`] without the telling: the slot and what the refusal says
+    fn can_buff_stack_told(
         &self,
         target: u16,
         spell: &SpellData,
         caster_level: u8,
         fail_if_overwrite: bool,
         rng: &mut impl eq_formulas::rng::EqRandom,
-    ) -> i32 {
-        // (a script's question goes through `quest_mob_query_mut`, which tells the client of a Screech refusal)
-        self.can_buff_stack_told(target, spell, caster_level, fail_if_overwrite, rng)
-            .0
-    }
-
-    /// [`Self::can_buff_stack_slot`] and whether the Screech check refused the buff (a client is then told).
-    pub(crate) fn can_buff_stack_told(
-        &self,
-        target: u16,
-        spell: &SpellData,
-        caster_level: u8,
-        fail_if_overwrite: bool,
-        rng: &mut impl eq_formulas::rng::EqRandom,
-    ) -> (i32, bool) {
+    ) -> (i32, Option<crate::buffs::Told>) {
         let Some(mob) = self.spell_mob(target) else {
-            return (-1, false);
+            return (-1, None);
         };
         let always_stack = crate::buffs::always_stack_spells(&self.rules);
         let Some(buffs) = self
@@ -650,7 +665,7 @@ impl Server {
             .map(|c| &c.buffs)
             .or_else(|| self.entity.npcs.get(&target).map(|n| &n.buffs))
         else {
-            return (-1, false);
+            return (-1, None);
         };
         // GetMaxTotalSlots (an NPC's slots are made lazily: the ones past the list are free)
         let total = if mob.is_npc {
@@ -687,7 +702,7 @@ impl Server {
             };
             // do not recast a buff the mob has on
             if old.row.spell_id == spell.id {
-                return (-1, false);
+                return (-1, None);
             }
             match crate::buffs::compare_res(
                 self.rules.f(),
@@ -699,14 +714,15 @@ impl Server {
                 self.res_block_rule(old.row.spell_id),
                 rng,
             ) {
-                crate::buffs::Stack::Reject => return (-1, false),
-                crate::buffs::Stack::RejectScreech => return (-1, true),
-                crate::buffs::Stack::Replace if fail_if_overwrite => return (-1, false),
+                v @ (crate::buffs::Stack::Reject
+                | crate::buffs::Stack::RejectScreech
+                | crate::buffs::Stack::RejectCompleteHeal) => return (-1, v.told()),
+                crate::buffs::Stack::Replace if fail_if_overwrite => return (-1, None),
                 crate::buffs::Stack::Replace if first_free == -2 => first_free = i as i32,
                 _ => {}
             }
         }
-        (first_free, false)
+        (first_free, None)
     }
 
     /// NPC::AICastSpell: try the NPC's spells of `types` on `tar` (or a hate list pick). True when one was
@@ -1742,8 +1758,7 @@ impl Server {
     }
 }
 
-/// The low end of every range: what stands in the zone's random source while it is lent out, and
-/// the source of a script's read-only stacking question (`Mob:CanBuffStack`).
+/// The low end of every range: what stands in the zone's random source while it is lent out.
 pub(crate) struct Lowest;
 
 impl crate::random::ZoneRandom for Lowest {

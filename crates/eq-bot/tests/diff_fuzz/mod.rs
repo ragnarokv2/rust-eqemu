@@ -24,6 +24,43 @@ pub fn owns(kind: &str) -> bool {
     kind == "fuzz"
 }
 
+/// `EQBOT_FUZZ_LIVE=1` (with `EQBOT_FUZZ_MAPS=<a folder with base/<zone>.map, the EQEmu/maps layout>`): the NPCs of the episodes
+/// aggro, move and cast like the stock ones, and both zones load the zone's map. Without it they stand still, have no spells and
+/// are immune to fear and flight, because the C++ zone has no map to flee on and dies in `Map::FindCeiling`.
+pub fn live() -> bool {
+    std::env::var_os("EQBOT_FUZZ_LIVE").is_some_and(|v| !v.is_empty())
+}
+
+/// The map files of the zone (`<kind>/<zone>.*` of the maps folder) into `dst/<kind>/`, for a live run; a live run without its
+/// zone's map is a harness error.
+pub fn copy_maps(dst: &std::path::Path, zone: &str) {
+    if !live() {
+        return;
+    }
+    let src = std::path::PathBuf::from(
+        std::env::var("EQBOT_FUZZ_MAPS").expect("EQBOT_FUZZ_LIVE needs EQBOT_FUZZ_MAPS"),
+    );
+    assert!(
+        src.join("base").join(format!("{zone}.map")).exists(),
+        "EQBOT_FUZZ_MAPS has no base/{zone}.map"
+    );
+    for kind in ["base", "water", "nav"] {
+        for f in std::fs::read_dir(src.join(kind))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if f.file_name()
+                .to_string_lossy()
+                .starts_with(&format!("{zone}."))
+            {
+                std::fs::create_dir_all(dst.join(kind)).unwrap();
+                std::fs::copy(f.path(), dst.join(kind).join(f.file_name())).unwrap();
+            }
+        }
+    }
+}
+
 /// the episodes of the batch in progress
 static BATCH: Mutex<Vec<Episode>> = Mutex::new(Vec::new());
 /// the character to create per class (picked before the zone's spawns are taken away)
@@ -71,6 +108,8 @@ fn npc_name(i: usize) -> String {
 /// send the C++ zone to `Map::FindCeiling` through `CalculateNewFearpoint`, and the zone of these scenarios has no map (it
 /// dereferences null and dies)
 const MOVERS: &[u32] = &[20, 23, 26, 74, 81, 83, 88, 104, 145];
+/// what a live run (with maps) lets through: blind and fear
+const NEEDS_NO_MAP: &[u32] = &[26, 74, 81, 83, 88, 104, 145];
 /// summon pet, necromancer pet, beastlord pet, familiar
 const PET_FX: &[u32] = &[33, 71, 106, 108];
 /// backstab, bash, kick, dragon punch, eagle strike, flying kick, round kick, tiger claw, frenzy
@@ -96,7 +135,7 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
              WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
              AND NOT ({}) ORDER BY id LIMIT 700",
             any(PET_FX),
-            any(MOVERS)
+            any(if live() { NEEDS_NO_MAP } else { MOVERS })
         );
         let rows: Vec<(u32, u32, u32, i32, u32, u32, i64)> =
             c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
@@ -199,7 +238,18 @@ pub async fn prepare(
     }
     for (i, e) in eps.iter().enumerate() {
         let id = NPC_BASE + i as u32;
-        let (nx, ny) = (x + 50.0 * (i % 6) as f32, y + 25.0 + 50.0 * (i / 6) as f32);
+        // (a live NPC aggros what comes within its radius: the others stand 160 apart, out of it)
+        let gap = if live() { 160.0 } else { 50.0 };
+        let (nx, ny) = (x + gap * (i % 6) as f32, y + 25.0 + gap * (i / 6) as f32);
+        // it stands where it is put and hits back when hit, or (live) keeps its own spells, speed and abilities and aggros
+        let (calm, ability) = if live() {
+            ("npc_aggro = 1,", "")
+        } else {
+            (
+                "npc_spells_id = 0, npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0,",
+                ", special_abilities = CONCAT(IF(special_abilities = '', '', CONCAT(special_abilities, '^')), '17,1^21,1')",
+            )
+        };
         let qs = [
             "DROP TEMPORARY TABLE IF EXISTS t_n".to_string(),
             format!(
@@ -209,10 +259,8 @@ pub async fn prepare(
             // it stands where it is put, hits back when hit, and gives nothing else: no level roll, loot, faction, spells
             format!(
                 "UPDATE t_n SET id = {id}, name = '{}', lastname = '', maxlevel = level, loottable_id = 0, merchant_id = 0, \
-                 alt_currency_id = 0, adventure_template_id = 0, trap_template = 0, npc_faction_id = 0, npc_spells_id = 0, \
-                 npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0, \
-                 emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0, \
-                 special_abilities = CONCAT(IF(special_abilities = '', '', CONCAT(special_abilities, '^')), '17,1^21,1')",
+                 alt_currency_id = 0, adventure_template_id = 0, trap_template = 0, npc_faction_id = 0, {calm} \
+                 emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0{ability}",
                 npc_name(i)
             ),
             "INSERT INTO npc_types SELECT * FROM t_n".to_string(),

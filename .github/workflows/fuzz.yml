@@ -117,6 +117,22 @@ jobs:
         with:
           path: .acceptance/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      # the zone map for the live shards (EQEmu/maps, which upstream's README lists): only the fuzz zone's files, at a pinned commit
+      - uses: actions/cache@v4
+        id: maps
+        with:
+          path: .acceptance/maps
+          key: maps-e8efa8ed4f4ea4c434c03c40d2a758388a54f4d6-qcat
+      - name: Zone map
+        if: steps.maps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .acceptance/maps && cd .acceptance/maps
+          git init -q
+          git remote add origin https://github.com/EQEmu/maps.git
+          git sparse-checkout set --no-cone '/base/qcat.*' '/water/qcat.*' '/nav/qcat.*'
+          git fetch -q --depth 1 --filter=blob:none origin e8efa8ed4f4ea4c434c03c40d2a758388a54f4d6
+          git checkout -q FETCH_HEAD
+          ls -la base
       - name: Fuzz
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
@@ -129,6 +145,9 @@ jobs:
           EQBOT_FUZZ_BATCH: ${{ github.event_name == 'push' && '6' || '24' }}
           EQBOT_FUZZ_SEED_INPUT: ${{ github.event.inputs.seed }}
           EQBOT_FUZZ_SHARD: ${{ matrix.shard }}
+          # shard 1 keeps the NPCs still (the baseline); the others let them aggro, move and cast, on the real map of the zone
+          EQBOT_FUZZ_LIVE: ${{ (github.event_name == 'push' || matrix.shard != 1) && '1' || '' }}
+          EQBOT_FUZZ_MAPS: ${{ github.workspace }}/.acceptance/maps
         run: |
           mkdir -p .acceptance/fuzz
           # numbers only, and a budget that leaves the shrink rounds and the report room inside the job's 240 minutes

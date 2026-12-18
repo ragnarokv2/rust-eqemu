@@ -350,6 +350,8 @@ jobs:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_PETS: "1"
+          # the report and the kept C++ logs (cpp-logs-<kind>) go to the folder the artifact uploads
+          EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
         run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - name: GM commands, status gates and player chat scenarios (DIFF_GM.md)
         if: matrix.extra == 'zoning-pets-gm'

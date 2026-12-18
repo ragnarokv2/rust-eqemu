@@ -525,6 +525,75 @@ mod event_tests {
         assert_eq!(var(&s, "target").as_deref(), Some("false"));
     }
 
+    /// `NPC::Death` takes the dying NPC out of its attackers' targets (attack.cpp:2551, EVENT_TARGET_CHANGE of the client)
+    /// before the slay events (attack.cpp:2948): an NPC kills another and the client that had it targeted hears of the lost
+    /// target first, of the slay second.
+    #[tokio::test]
+    async fn the_target_change_of_a_dying_npc_comes_before_its_slay_event() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let cid = s.entity.add_client(c);
+        let mk = |s: &mut crate::Server| {
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+            s.add_npc(n)
+        };
+        let (victim, slayer) = (mk(&mut s), mk(&mut s));
+        let dir = std::env::temp_dir().join(format!("zz_events_order_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        // both handlers add a letter to one entity variable of the client
+        let add = "local c = eq.get_entity_list():GetClientByName('Hero'); \
+                   c:SetEntityVariable('log', c:GetEntityVariable('log') .. '";
+        std::fs::write(
+            dir.join("global/player.lua"),
+            format!("function event_target_change(e) {add}t') end\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            format!("function event_npc_slay(e) {add}s') end\n"),
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(victim);
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(slayer, victim, &kill, None, false).await;
+        s.quest_flush().await;
+        let log = s
+            .quest_prox
+            .npc_vars
+            .get(&(cid, "log".to_string()))
+            .cloned();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(log.as_deref(), Some("ts"));
+    }
+
     /// A player's death raises EVENT_DEATH (the killer, damage and skill; a non-zero answer keeps the
     /// player alive at 0 hp) and EVENT_DEATH_COMPLETE (Client::Death). Before, neither was raised.
     #[tokio::test]

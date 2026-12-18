@@ -844,6 +844,9 @@ impl Server {
         // client.cpp:5408: OP_RestState 1); the zone brings the counts in line once a cycle, which a one hit kill never
         // reaches, so the combat indicator did not come up before the death
         self.sync_aggro();
+        // `entity_list.RemoveFromTargets(this, p_depop)` (attack.cpp:2551): the clients that had it targeted lose it and are told
+        // (EVENT_TARGET_CHANGE), before the slay events
+        self.clients_lose_target(target);
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
         let slayer = self.ultimate_owner(source);
         // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)

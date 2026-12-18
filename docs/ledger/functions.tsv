@@ -2996,7 +2996,7 @@ zone/entity.cpp EntityList::RemoveDoor	present	crates/zone/src/entity.rs	-	evide
 zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromAutoXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromHateLists	present	crates/zone/src/pet_kinds.rs	-	
-zone/entity.cpp EntityList::RemoveFromTargets	present	crates/zone/src/spell_melee.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/entity.cpp EntityList::RemoveFromTargets	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::RemoveFromTargetsFadingMemories	present	crates/zone/src/spell_melee.rs	-	
 zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveGroup	present	crates/zone/src/groups.rs	-	evidence.tsv

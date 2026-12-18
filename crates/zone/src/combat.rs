@@ -2967,10 +2967,13 @@ impl Server {
         );
     }
 
-    pub(crate) fn clear_combat_target(&mut self, id: u16) {
-        // FinishTrade and reset for the other side of a give window
-        self.trade_npc_removed(id);
-        // the clients that have it targeted: `Mob::RemoveFromHateList` -> `SetTarget(nullptr)` (their hate lists are empty)
+    /// `EntityList::RemoveFromTargets` -> `Mob::RemoveFromHateList` -> `SetTarget(nullptr)` for each client that has `id` targeted
+    /// (a client's hate list is empty): the target and the HoTT it holds go with it (the client gets no OP_TargetHoTT, and the
+    /// per-tick `refresh_hott` does not send it a cleared one), the raid's assist target and extended targets are refreshed,
+    /// and its script gets EVENT_TARGET_CHANGE with nobody. `NPC::Death` does it at attack.cpp:2551, before its slay events.
+    /// shortcut: a charmed client under AI control would take the mob it hates most (`GetMobWithMostHateOnList`) as its target,
+    /// not nobody; a charmed client has no hate list here.
+    pub(crate) fn clients_lose_target(&mut self, id: u16) {
         let lost: Vec<u16> = self
             .entity
             .clients
@@ -2978,13 +2981,34 @@ impl Server {
             .filter(|(_, c)| c.combat.target == Some(id))
             .map(|(&cid, _)| cid)
             .collect();
-        for c in self.entity.clients.values_mut() {
-            c.dragged_corpses.retain(|(_, cid)| *cid != id);
-            // Mob::~Mob -> RemoveFromTargets -> SetTarget(nullptr): the client that had it targeted gets no OP_TargetHoTT, so the
-            // HoTT it holds goes with the target and the per-tick `refresh_hott` does not send it a cleared one
-            if c.combat.target == Some(id) {
+        for cid in lost {
+            if let Some(c) = self.entity.clients.get_mut(&cid) {
+                c.combat.target = None;
                 c.hott = None;
             }
+            self.raid_target_changed(cid);
+            if self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("target_change"))
+            {
+                self.quest_event_player_with(
+                    crate::quest::Event::TargetChange,
+                    cid,
+                    "",
+                    None,
+                    None,
+                );
+            }
+        }
+    }
+
+    pub(crate) fn clear_combat_target(&mut self, id: u16) {
+        // FinishTrade and reset for the other side of a give window
+        self.trade_npc_removed(id);
+        self.clients_lose_target(id);
+        for c in self.entity.clients.values_mut() {
+            c.dragged_corpses.retain(|(_, cid)| *cid != id);
             c.mob.detach_entity(id);
         }
         for corpse in self.entity.corpses.values_mut() {
@@ -3022,24 +3046,6 @@ impl Server {
         }
         for npc in charmed {
             self.buff_fade_charm(npc);
-        }
-        // Mob::SetTarget(nullptr) for each of them: the raid's assist target and extended targets, then EVENT_TARGET_CHANGE (the
-        // script gets nobody)
-        for cid in lost {
-            self.raid_target_changed(cid);
-            if self
-                .quests
-                .as_ref()
-                .is_some_and(|q| q.event_mentioned("target_change"))
-            {
-                self.quest_event_player_with(
-                    crate::quest::Event::TargetChange,
-                    cid,
-                    "",
-                    None,
-                    None,
-                );
-            }
         }
     }
 

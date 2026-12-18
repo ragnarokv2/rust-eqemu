@@ -638,7 +638,7 @@ Aggro:PetSpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:TunnelVisionAggroMod	present	crates/zone/src/aggro.rs	-	real
 Aggro:MaxScalingProcAggro	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:IntAggroThreshold	present	crates/zone/src/aggro.rs	-	int
-Aggro:AllowTickPulling	present	crates/zone/src/special_attacks.rs	-	bool
+Aggro:AllowTickPulling	present	crates/zone/src/combat.rs	-	bool
 Aggro:MinAggroLevel	present	crates/zone/src/aggro.rs	-	int
 Aggro:UseLevelAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:ClientAggroCheckMovingInterval	present	crates/zone/src/combat.rs	-	int

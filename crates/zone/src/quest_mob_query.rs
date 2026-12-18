@@ -837,4 +837,106 @@ mod event_tests {
         assert_eq!(var(&s, id, "complete"), Some(format!("{nid}:7")));
         assert!(s.entity.clients[&id].combat.dead);
     }
+
+    /// `Mob::RemoveFromHateList` (mob.cpp:4949-4963): the NPC's next target is `GetMobWithMostHateOnList`, which skips a mezzed
+    /// entry for any ordinary one, not the plain hate top; and an NPC whose list empties runs `AI_Event_NoLongerEngaged`
+    /// (EVENT_COMBAT 0) before the `SetTarget` that raises EVENT_TARGET_CHANGE.
+    #[tokio::test]
+    async fn an_npc_that_loses_its_target_takes_the_smart_hate_top_and_leaves_combat_first() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for name in ["Hero", "Zed"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.current_hp = 100;
+            c.max_hp = 100;
+            ids.push(s.entity.add_client(c));
+        }
+        let (cid, zed) = (ids[0], ids[1]);
+        // Hero hates most but is mezzed: any ordinary entry beats it
+        s.cl(cid).unwrap().buffs.mezzed = true;
+        let mk = |s: &mut crate::Server| {
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+            s.add_npc(n)
+        };
+        let victim = mk(&mut s);
+        let (crowded, lonely) = (mk(&mut s), mk(&mut s));
+        for npc in [crowded, lonely] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(victim, 1, 1);
+            n.combat.target = Some(victim);
+            n.ai.engaged = true;
+            n.ai.combat_event = true;
+            n.ai.assist_cap = 3;
+        }
+        // an NPC that targets the victim without hate (a script's SetTarget): only its target is cleared
+        let idle = mk(&mut s);
+        let n = s.entity.npcs.get_mut(&idle).unwrap();
+        n.combat.target = Some(victim);
+        n.ai.engaged = true;
+        n.ai.assist_cap = 3;
+        n.ai_walking_timer.start(777);
+        n.mv.nav[0] = 5.0;
+        let n = s.entity.npcs.get_mut(&crowded).unwrap();
+        n.combat.hate.add(cid, 300, 0);
+        n.combat.hate.add(zed, 10, 0);
+        let dir = std::env::temp_dir().join(format!("zz_events_npc_smart_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "local function log(e, s) local c = eq.get_entity_list():GetClientByName('Hero'); \
+               local k = 'log' .. e.self:GetID(); c:SetEntityVariable(k, c:GetEntityVariable(k) .. s) end\n\
+             function event_combat(e) log(e, 'c' .. tostring(e.joined)) end\n\
+             function event_target_change(e) log(e, 't' .. (e.other.valid and e.other:GetName() or 'nil')) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(cid, victim, &kill, None, false).await;
+        s.quest_flush().await;
+        let var = |s: &crate::Server, id: u16| {
+            s.quest_prox
+                .npc_vars
+                .get(&(cid, format!("log{id}")))
+                .cloned()
+        };
+        let (a, b) = (var(&s, crowded), var(&s, lonely));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(s.entity.npcs[&crowded].combat.target, Some(zed));
+        assert_eq!(a.as_deref(), Some("tZed"));
+        // EVENT_COMBAT 0 first, then the empty target
+        assert_eq!(b.as_deref(), Some("cfalsetnil"));
+        // `ResetAssistCap()` (mob.cpp:4955-4957) of the NPC whose list emptied, not of the other
+        assert_eq!(s.entity.npcs[&lonely].ai.assist_cap, 0);
+        assert_eq!(s.entity.npcs[&crowded].ai.assist_cap, 3);
+        let n = &s.entity.npcs[&idle];
+        assert_eq!(n.combat.target, None);
+        assert_eq!(n.ai_walking_timer.duration(), 777, "no leaving combat");
+        assert_eq!(n.mv.nav[0], 5.0, "its navigation goes on");
+        assert_eq!(n.ai.assist_cap, 3);
+    }
 }

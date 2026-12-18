@@ -818,8 +818,8 @@ impl Server {
         if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
             Box::pin(self.try_spell_on_kill(source, level, spell)).await;
         }
-        // a pet dies as any NPC does (NPC::Death runs for it: its events, the slay events, no corpse for `HasOwner()`, no
-        // experience for a dead pet of a client or a bot)
+        // a pet dies as any NPC does (NPC::Death runs for it: its events, the slay events, no corpse for `HasOwner()`, and
+        // experience by `kill_pays_exp`)
         // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
         if self.quest_npc_death(target, Some(source), hit) != 0 {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -873,18 +873,49 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
-        // the owner of a pet that goes: its sit / taunt buttons fall back with the pet gone (`SetPet(0)`)
+        // the owner of a pet that goes: its sit button is off (`Mob::Damage` of a client's pet, attack.cpp:4114; the
+        // `SetPet(0)` of NPC::Death, attack.cpp:2540, is the dying NPC's own pet)
         let pet_owner = n
             .pet
             .as_ref()
             .map(|p| p.owner)
             .filter(|o| self.entity.clients.contains_key(o));
-        // NPC::Death: AfterDeath (when a corpse is made), OnDeath, then the killer's KilledNPC emote
+        // a pet's damage and kills belong to its owner (GetUltimateOwner)
+        let leader = self.hate_damage_top(&n.combat.hate);
+        // NPC::Death's corpse (attack.cpp:2780): not for an NPC with an owner (a pet, a bot), a merc or a swarm pet, a
+        // merchant only with `Merchant:AllowCorpse`, and only when the mob with the top damage (`killer`) is a client,
+        // has an owner whose ultimate owner is a client, or is a swarm pet of a client; or an LDoN chest anybody
+        // opened. The kill's XP is a different question: a pet's pet leaves a corpse nobody may loot.
+        let is_bot = n.bot.is_some();
+        let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
+        let has_owner = n.pet.as_ref().is_some_and(|p| self.mob_exists(p.owner));
+        let leader_ok = leader.is_some_and(|k| {
+            self.entity.clients.contains_key(&k)
+                || (self.mob_has_owner(k)
+                    && self
+                        .entity
+                        .clients
+                        .contains_key(&self.cpp_ultimate_owner(k)))
+                || self
+                    .entity
+                    .npcs
+                    .get(&k)
+                    .and_then(|m| m.swarm.as_ref())
+                    .is_some_and(|sw| self.entity.clients.contains_key(&sw.owner))
+        });
+        let killer_mob = self.mob_exists(source).then_some(source);
+        let ldon = n.class_ == crate::ldon::CLASS_LDON_TREASURE && killer_mob.is_some();
+        let makes_corpse = !is_bot
+            && !has_owner
+            && n.merc.is_none()
+            && n.swarm.is_none()
+            && (!merchant || self.rules.b("Merchant:AllowCorpse"))
+            && (leader_ok || ldon);
+        // NPC::Death: AfterDeath (only when a corpse is made, attack.cpp:2841), OnDeath, then the killer's KilledNPC emote
         if let Some(me) = speaker {
             let emote_id = n.npc_type.emoteid;
-            let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
             let killer = self.emote_mob(source);
-            if !merchant || self.rules.b("Merchant:AllowCorpse") {
+            if makes_corpse && killer.is_some() {
                 self.do_npc_emote_as(
                     &me,
                     emote_id,
@@ -934,8 +965,6 @@ impl Server {
             self.entity
                 .queue_clients(None, false, OP_Animation, eq_rof2::pod::bytes(&a));
         }
-        // a pet's damage and kills belong to its owner (GetUltimateOwner)
-        let leader = self.hate_damage_top(&n.combat.hate);
         let credited = leader.map(|id| self.exp_credit_of(id));
         self.entity.queue_clients(
             None,
@@ -964,7 +993,6 @@ impl Server {
         }
         // Mob::Death: UpdateFindableNPCState(this, true)
         self.update_findable_npc_state(&n, true);
-        let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
         // HateList::DoFactionHits: every client on the hate list, when a client got the kill (a
         // merchant too); the merit rule moves the hits to the credited client instead
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
@@ -983,62 +1011,28 @@ impl Server {
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
+        // shortcut: a charmed NPC's `BuffFadeAll` (attack.cpp:2561) is not run before the faction, experience and corpse,
+        // upgrade when a charmed NPC's buffs matter after its death
         // NPC::Death of a bot: no experience (`!GetOwner()->IsOfClientBot()`, attack.cpp:2752), no task or adventure
         // credit (a bot has no npc type), no corpse (`!HasOwner()`, attack.cpp:2790) and no EVENT_DEATH_COMPLETE
         // of an NPC script (Bot::Death raised the bot's own)
-        let is_bot = n.bot.is_some();
-        // `!GetOwner() || !GetOwner()->IsOfClientBot()` (attack.cpp:2740): the dead pet of a client or a bot gives no experience
-        let owned_by_client_or_bot = n.pet.as_ref().is_some_and(|p| {
-            self.entity.clients.contains_key(&p.owner)
-                || self
-                    .entity
-                    .npcs
-                    .get(&p.owner)
-                    .is_some_and(|o| o.bot.is_some())
-        });
         if let Some(winner) =
             credited.filter(|&id| self.entity.clients.contains_key(&id) && !is_bot)
         {
-            if n.npc_type.merchanttype == 0 && n.class_ != 62 && !owned_by_client_or_bot {
-                Box::pin(self.award_kill_exp(winner, &n)).await;
-                // the XP path's own TrySpellOnKill: the raid's or the group's split, or the solo award (not for
-                // a gray kill, nor for the pet of a player or bot)
+            if n.npc_type.merchanttype == 0 && n.class_ != 62 {
+                if self.kill_pays_exp(winner, &n) {
+                    Box::pin(self.award_kill_exp(winner, &n)).await;
+                }
+                // the XP path's own TrySpellOnKill: after the raid's or the group's split (even one that refused a
+                // client's dead NPC), or after the solo award (not for a gray kill, nor for the pet of a player or bot)
                 let fire = self.kill_exp_spell_on_kill(winner, source, &n);
                 if fire {
                     Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
                 }
             }
             Box::pin(self.handle_task_kill(winner, &n)).await;
-            self.adventure_npc_killed(n.npc_type.npc_id);
         }
-        // NPC::Death's corpse (attack.cpp:2780): not for an NPC with an owner (a pet, a bot), a merc or a swarm pet, a
-        // merchant only with `Merchant:AllowCorpse`, and only when the mob with the top damage (`killer`) is a client,
-        // has an owner whose ultimate owner is a client, or is a swarm pet of a client; or an LDoN chest anybody
-        // opened. The kill's XP is a different question: a pet's pet leaves a corpse nobody may loot.
-        let has_owner = n.pet.as_ref().is_some_and(|p| self.mob_exists(p.owner));
-        let leader_ok = leader.is_some_and(|k| {
-            self.entity.clients.contains_key(&k)
-                || (self.mob_has_owner(k)
-                    && self
-                        .entity
-                        .clients
-                        .contains_key(&self.cpp_ultimate_owner(k)))
-                || self
-                    .entity
-                    .npcs
-                    .get(&k)
-                    .and_then(|m| m.swarm.as_ref())
-                    .is_some_and(|sw| self.entity.clients.contains_key(&sw.owner))
-        });
-        let killer_mob = self.mob_exists(source).then_some(source);
-        let ldon = n.class_ == crate::ldon::CLASS_LDON_TREASURE && killer_mob.is_some();
-        if !is_bot
-            && !has_owner
-            && n.merc.is_none()
-            && n.swarm.is_none()
-            && (!merchant || self.rules.b("Merchant:AllowCorpse"))
-            && (leader_ok || ldon)
-        {
+        if makes_corpse {
             let mut spawn = n.create_spawn_packet(&self.rules);
             spawn.spawn.NPC = 2;
             spawn.spawn.max_hp = 120;
@@ -1107,6 +1101,8 @@ impl Server {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner, true);
             }
+            // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
+            self.adventure_npc_killed(n.npc_type.npc_id);
             self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
             self.quest_flush().await;
             return;
@@ -1147,9 +1143,26 @@ impl Server {
         }
     }
 
-    /// Whether the XP path of `NPC::Death` runs the killer's `TrySpellOnKill` for a kill `winner` was paid for:
-    /// after the raid's or the group's split when the killer (or its owner) is a member, after a solo award that
-    /// is not gray and that is not a player's or bot's pet's.
+    /// Whether the kill `winner` was credited with pays experience (the XP path of `NPC::Death`). A raid's or a group's
+    /// split (`Raid::SplitExp`, `Group::SplitExp`, exp.cpp:1126 and 1190) refuses only a dead NPC owned by a client
+    /// (`GetOwner()->IsClient()`): a bot's dead pet still splits. A solo kill refuses an owner that is a client or a bot
+    /// (`GetOwner()->IsOfClientBot()`, attack.cpp:2752).
+    fn kill_pays_exp(&self, winner: u16, n: &Npc) -> bool {
+        let owner = n.pet.as_ref().map(|p| p.owner);
+        if owner.is_some_and(|o| self.entity.clients.contains_key(&o)) {
+            return false;
+        }
+        let wname = self.name_of(winner);
+        let in_split = self.raids.by_member(&wname).is_some()
+            || self.groups.get_group_by_client_name(&wname).is_some();
+        in_split
+            || !owner.is_some_and(|o| self.entity.npcs.get(&o).is_some_and(|o| o.bot.is_some()))
+    }
+
+    /// Whether the XP path of `NPC::Death` runs the killer's `TrySpellOnKill` for a kill `winner` was credited with:
+    /// after the raid's or the group's split when the killer (or its owner) is a member, whatever the dead NPC's owner
+    /// (attack.cpp:2690, 2725: the split may have refused a client's pet, the spell has no owner check); after a solo
+    /// award that is not gray and not the death of a player's or bot's pet (`kill_pays_exp`).
     fn kill_exp_spell_on_kill(&self, winner: u16, source: u16, n: &Npc) -> bool {
         let wname = self.name_of(winner);
         let killers = [source, self.ultimate_owner(source)];
@@ -1175,11 +1188,7 @@ impl Server {
                 .f()
                 .level_con(&self.rules.formula, level, n.level)
                 == con::GRAY;
-            let owned = n
-                .pet
-                .as_ref()
-                .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
-            !gray && !owned && killers[1] == winner
+            !gray && killers[1] == winner && self.kill_pays_exp(winner, n)
         }
     }
 
@@ -3925,5 +3934,171 @@ mod tests {
         n.combat.hate.add(owner, 1, 1);
         s.apply_melee_damage(owner, swarm_of_client, &hit).await;
         assert!(!s.entity.corpses.contains_key(&swarm_of_client));
+    }
+
+    /// `NPC::Death`'s XP path: a group's split (`Group::SplitExp`, exp.cpp:1126) refuses only a dead NPC owned by a
+    /// client, so a bot's dead pet still pays the group; a solo kill (`!GetOwner()->IsOfClientBot()`, attack.cpp:2752)
+    /// refuses the pet of a bot too. Before, a bot's pet paid nobody.
+    #[tokio::test]
+    async fn the_dead_pet_of_a_bot_pays_a_group_but_not_a_solo_killer() {
+        use crate::leadership_tests::fixture;
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        // (grouped, the owner: a bot, a client, or none, whether the kill pays)
+        for (grouped, owner_is_bot, pays) in [
+            (true, Some(true), true),
+            (true, Some(false), false),
+            (false, Some(true), false),
+            (false, Some(false), false),
+            (true, None, true),
+            (false, None, true),
+        ] {
+            let (mut s, [lead, bee, _], _) = fixture();
+            if !grouped {
+                s.groups.groups.clear();
+            }
+            let owner = match owner_is_bot {
+                Some(true) => Some(s.add_bot(crate::bot::spawn::bot_from_data(&row, None))),
+                Some(false) => Some(lead),
+                None => None,
+            };
+            let mut n = Npc::new(
+                Arc::new(NpcType {
+                    level: 20,
+                    combat: crate::combat_data::NpcCombatData {
+                        kill_exp_mod: 100,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            );
+            n.pet = owner.map(|owner| {
+                crate::pets::PetState::new(
+                    owner,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                )
+            });
+            assert_eq!(
+                s.kill_pays_exp(lead, &n),
+                pays,
+                "grouped {grouped}, owner is a bot {owner_is_bot:?}"
+            );
+            // a split's TrySpellOnKill has no owner check; a solo kill's refuses the pet of a client or a bot (an NPC with no owner pays and rolls)
+            assert_eq!(
+                s.kill_exp_spell_on_kill(lead, lead, &n),
+                grouped || pays,
+                "grouped {grouped}, owner is a bot {owner_is_bot:?}: the kill's spell"
+            );
+            // the group pays every member that is near
+            if grouped && pays {
+                let before = s.entity.clients[&bee].pp.exp;
+                s.award_kill_exp(lead, &n).await;
+                assert!(s.entity.clients[&bee].pp.exp > before);
+            }
+        }
+    }
+
+    /// `NPC::Death`: the AfterDeath emote and the adventure kill count belong to the corpse block (attack.cpp:2841,
+    /// 2924-2935), so a merchant without `Merchant:AllowCorpse`, or a pet, that dies has its OnDeath emote only and counts
+    /// for no adventure; an ordinary NPC has both. Before, the AfterDeath emote followed the merchant rule only (a pet
+    /// had it), and every kill a client got counted.
+    #[tokio::test]
+    async fn a_death_without_a_corpse_has_no_after_death_emote_and_no_adventure_count() {
+        use crate::npc_emotes::{EMOTE_AFTER_DEATH, EMOTE_ON_DEATH};
+        use crate::npc_types::NpcType;
+        use eq_formulas::combat::DamageHitInfo;
+        use std::sync::Arc;
+        for (class_, owned, corpse) in [(41, false, false), (1, true, false), (1, false, true)] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let row = |event, text: &str| crate::npc_emotes::NpcEmote {
+                emoteid: 7,
+                event,
+                typ: 0,
+                text: text.into(),
+            };
+            s.zone.as_mut().unwrap().spawns.npc_emotes = vec![
+                row(EMOTE_AFTER_DEATH, "after"),
+                row(EMOTE_ON_DEATH, "ondeath"),
+            ];
+            // a kill adventure of 5, none counted yet
+            let mut adv = vec![0u8; 18];
+            adv[6..10].copy_from_slice(&5u32.to_le_bytes());
+            adv[10..14].copy_from_slice(&2u32.to_le_bytes());
+            s.adv_data = Some(adv);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.name = b"Hero".to_vec();
+            c.current_hp = 100;
+            c.max_hp = 100;
+            let cid = s.entity.add_client(c);
+            let mut n = Npc::new(
+                Arc::new(NpcType {
+                    name: "a_gnoll".into(),
+                    class_,
+                    level: 10,
+                    emoteid: 7,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            );
+            n.max_hp = 100;
+            n.current_hp = 100;
+            n.combat.hate.add(cid, 1, 1);
+            if owned {
+                // an NPC's pet leaves no corpse (`HasOwner()`)
+                let owner = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+                n.pet = Some(crate::pets::PetState::new(
+                    owner,
+                    vec![],
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                ));
+            }
+            let nid = s.add_npc(n);
+            s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+            let kill = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(cid, nid, &kill, None, false).await;
+            let heard: Vec<String> = s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .map(|(_, p)| String::from_utf8_lossy(p).into_owned())
+                .collect();
+            let said = |t: &str| heard.iter().any(|h| h.contains(t));
+            assert!(said("ondeath"), "class {class_}, owned {owned}: {heard:?}");
+            assert_eq!(said("after"), corpse, "class {class_}, owned {owned}");
+            assert_eq!(s.entity.corpses.contains_key(&nid), corpse);
+            let count = u32::from_le_bytes(s.adv_data.as_ref().unwrap()[2..6].try_into().unwrap());
+            assert_eq!(count, u32::from(corpse), "class {class_}, owned {owned}");
+        }
     }
 }

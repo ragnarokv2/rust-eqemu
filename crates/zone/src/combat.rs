@@ -415,6 +415,157 @@ pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
     dx * dx + dy * dy <= limit && (a.flying || dz * dz <= 500.0 || los)
 }
 
+/// What `HateList::GetMobWithMostHateOnList` reads of an NPC on a hate list: where it stands, whether it is critically
+/// wounded (`GetHP() * 100 / GetMaxHP() < 20`), whether it holds a mob the way a client does (`SpecialAbility::AllowedToTank`,
+/// a bot or a merc: hate_list.cpp:490), and what its buffs make of it (sanctuary; divine aura, mez or fear).
+pub(crate) struct Hated {
+    body: Body,
+    wounded: bool,
+    may_tank: bool,
+    is_bot: bool,
+    sanctuary: bool,
+    passive: bool,
+}
+
+impl Hated {
+    /// `None` for an NPC that is not in the zone any more
+    pub(crate) fn of(n: &Npc) -> Option<Self> {
+        (n.spawned && !n.p_depop && n.current_hp > 0).then(|| Self {
+            body: n.into(),
+            wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
+            may_tank: n.ai.special[ALLOWED_TO_TANK] != 0 || n.bot.is_some() || n.merc.is_some(),
+            is_bot: n.bot.is_some(),
+            sanctuary: n.buffs.stats.more.sanctuary,
+            // `IsFeared()` is the fear of a spell or the flee at low HP (mob.h:1238)
+            passive: n.buffs.divine_aura || n.buffs.mezzed || n.buffs.feared || n.ai.is_feared(),
+        })
+    }
+}
+
+/// `HateList::GetMobWithMostHateOnList(center)` (hate_list.cpp:348-545) over the lookups of one pass: the clients, the
+/// NPCs on hate lists that are still there, and the rules. A client's health is the same for every NPC that hates it, so
+/// its `Mob` is made once a pass.
+pub(crate) struct HatePick<'a> {
+    clients: &'a std::collections::BTreeMap<u16, Client>,
+    alive: &'a HashMap<u16, Hated>,
+    data: &'a CombatData,
+    rules: &'a Rules,
+    smart: bool,
+    melee_range_mod: i32,
+    hitbox: f32,
+    hp_ratios: std::cell::RefCell<HashMap<u16, f32>>,
+}
+
+impl<'a> HatePick<'a> {
+    pub(crate) fn new(
+        clients: &'a std::collections::BTreeMap<u16, Client>,
+        alive: &'a HashMap<u16, Hated>,
+        data: &'a CombatData,
+        rules: &'a Rules,
+    ) -> Self {
+        Self {
+            clients,
+            alive,
+            data,
+            rules,
+            smart: rules.b("Aggro:SmartAggroList"),
+            melee_range_mod: rules.i("Aggro:MeleeRangeAggroMod"),
+            hitbox: rules.r("Combat:HitBoxMod"),
+            hp_ratios: Default::default(),
+        }
+    }
+
+    /// The mob of `n`'s hate list it takes as its target. With `Aggro:SmartAggroList` an entry's hate is raised by the
+    /// weights (sitting, the current target, melee range, critical wounds); sanctuary, then divine aura, mez or fear,
+    /// only count when nothing was taken yet; a pet (an NPC that does not hold the mob) at the top gives way to the
+    /// client type in melee range with the most hate. Without it the plain hate top.
+    /// shortcut: `is_entity_frenzy` (the frenzied entry that always takes the top) is not modelled; the hate list has none.
+    pub(crate) fn most_hate(&self, n: &Npc) -> Option<u16> {
+        let (r, a) = (self.rules, Body::from(n));
+        let owner = n.pet.as_ref().map(|p| p.owner);
+        let mut top: Option<(u16, i64)> = None;
+        let mut reach: Option<(u16, i64)> = None;
+        for (id, _, stored) in n.combat.hate.entries() {
+            let held = |t: Option<(u16, i64)>| t.map_or(-1, |t| t.1);
+            let client = self.clients.get(&id);
+            // (the mob's body, sitting, its buffs' sanctuary and passive, wounded, a client type)
+            let (body, sitting, sanctuary, passive, wounded, client_type) = if let Some(c) = client
+            {
+                if owner == Some(id) || !(c.connected() && !c.zoning && !c.combat.dead) {
+                    continue;
+                }
+                let b = &c.buffs;
+                (
+                    Body::from(c),
+                    c.combat.sitting,
+                    b.stats.more.sanctuary,
+                    b.divine_aura || b.mezzed || b.feared,
+                    None,
+                    true,
+                )
+            } else if let Some(o) = self.alive.get(&id) {
+                (
+                    o.body,
+                    false,
+                    o.sanctuary,
+                    o.passive,
+                    Some(o.wounded),
+                    o.is_bot,
+                )
+            } else {
+                continue;
+            };
+            if !self.smart {
+                if stored > held(top) {
+                    top = Some((id, stored));
+                }
+                continue;
+            }
+            if sanctuary || passive {
+                if top.is_none() {
+                    top = Some((id, i64::from(sanctuary)));
+                }
+                continue;
+            }
+            let mut bonus = 0;
+            if sitting {
+                bonus += r.i("Aggro:SittingAggroMod");
+            }
+            if n.combat.target == Some(id) {
+                bonus += r.i("Aggro:CurrentTargetAggroMod");
+            }
+            if self.melee_range_mod != 0 && in_range(a, body, self.hitbox, true) {
+                bonus += self.melee_range_mod;
+                if client_type && stored > held(reach) {
+                    reach = Some((id, stored));
+                }
+            }
+            let wounded = wounded.unwrap_or_else(|| {
+                let c = client.expect("a client");
+                *self
+                    .hp_ratios
+                    .borrow_mut()
+                    .entry(id)
+                    .or_insert_with(|| client_mob(c, self.data, r).hp_ratio)
+                    < 20.0
+            });
+            if wounded {
+                bonus += r.i("Aggro:CriticallyWoundedAggroMod");
+            }
+            let hate = stored.saturating_add(stored.saturating_mul(i64::from(bonus)) / 100);
+            if hate > held(top) {
+                top = Some((id, hate));
+            }
+        }
+        let (Some((top, _)), Some((reach, _))) = (top, reach) else {
+            return top.map(|t| t.0);
+        };
+        let holds =
+            self.clients.contains_key(&top) || self.alive.get(&top).is_some_and(|o| o.may_tank);
+        Some(if holds { top } else { reach })
+    }
+}
+
 /// Mob::HeadingAngleToMob: the heading angle from a to b
 pub(crate) fn heading(a: Body, b: Body) -> f32 {
     calculate_heading_angle_between_positions(a.pos[0], a.pos[1], b.pos[0], b.pos[1])
@@ -3004,10 +3155,24 @@ impl Server {
         }
     }
 
+    /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list).
+    fn mob_with_most_hate(&self, nid: u16) -> Option<u16> {
+        let n = self.entity.npcs.get(&nid)?;
+        let alive: HashMap<u16, Hated> = n
+            .combat
+            .hate
+            .ids()
+            .filter_map(|id| Some((id, Hated::of(self.entity.npcs.get(&id)?)?)))
+            .collect();
+        HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules).most_hate(n)
+    }
+
     /// The NPCs that have `id` targeted: `Mob::RemoveFromHateList` takes it off their hate lists and `SetTarget(the mob with the
     /// most hate)` makes the next one the target (nobody when the list is empty), and EventMob raises EVENT_TARGET_CHANGE
     /// on the NPC (`other` is the new target) for an NPC whose type has the sub: the killer NPC too, before its slay event.
-    /// shortcut: not for a bot or a merc (EventBot, EventMerc), and a pet's owner's MyPetTarget extended target is not updated.
+    /// shortcut: not for a bot or a merc (EventBot, EventMerc), and a pet's owner's MyPetTarget extended target is not updated;
+    /// a bot whose list empties runs the NPC's `AI_Event_NoLongerEngaged` here, EVENT_COMBAT 0 included, which a bot is not
+    /// sent (mob_ai.cpp:1836-1838).
     fn npcs_lose_target(&mut self, id: u16) {
         let lost: Vec<u16> = self
             .entity
@@ -3020,8 +3185,24 @@ impl Server {
             let Some(n) = self.entity.npcs.get_mut(&nid) else {
                 continue;
             };
+            // `if (IsEngaged())` is asked before the removal: only a list that had somebody on it empties into
+            // `AI_Event_NoLongerEngaged` (EVENT_COMBAT 0), then `SetTarget(nullptr)`; any other list takes
+            // `GetMobWithMostHateOnList` (mob.cpp:4949-4963)
+            let engaged = !n.mob.combat.hate.is_empty();
             n.mob.combat.hate.remove(id);
-            let next = n.mob.combat.hate.target();
+            if engaged && n.mob.combat.hate.is_empty() {
+                self.ai_event_no_longer_engaged(nid);
+                // `if (IsNPC() && !RuleB(Aggro, AllowTickPulling)) ResetAssistCap()` (mob.cpp:4955-4957; not a bot)
+                if !self.rules.b("Aggro:AllowTickPulling")
+                    && let Some(n) = self.entity.npcs.get_mut(&nid).filter(|n| n.bot.is_none())
+                {
+                    n.ai.assist_cap = 0;
+                }
+            }
+            let next = self.mob_with_most_hate(nid);
+            let Some(n) = self.entity.npcs.get_mut(&nid) else {
+                continue;
+            };
             n.mob.combat.target = next;
             let plain = n.bot.is_none() && n.merc.is_none();
             if plain
@@ -3119,12 +3300,6 @@ impl Server {
         // NPCs that can be on a hate list (a pet's fight, an NPC that fights NPCs): only looked up when an NPC is
         // a pet or has one on its list. With where each stands (a rooted NPC takes the closest one), whether it is
         // critically wounded and whether it has `SpecialAbility::AllowedToTank`.
-        struct Hated {
-            body: Body,
-            wounded: bool,
-            may_tank: bool,
-            is_bot: bool,
-        }
         let npc_fights = self.entity.npcs.values().any(|n| {
             n.pet.is_some()
                 || n.combat
@@ -3136,31 +3311,15 @@ impl Server {
             self.entity
                 .npcs
                 .iter()
-                .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
-                .map(|(&id, n)| {
-                    let hated = Hated {
-                        body: n.into(),
-                        // GetHP() * 100 / GetMaxHP() < 20
-                        wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
-                        // HateList::GetMobWithMostHateOnList: a bot or a merc at the top counts as a client type
-                        // that holds the mob (hate_list.cpp:490)
-                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0
-                            || n.bot.is_some()
-                            || n.merc.is_some(),
-                        is_bot: n.bot.is_some(),
-                    };
-                    (id, hated)
-                })
+                .filter_map(|(&id, n)| Some((id, Hated::of(n)?)))
                 .collect()
         } else {
             Default::default()
         };
         let mut taunt_fades: Vec<(u16, i32)> = vec![];
         // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
-        let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
+        let pick = HatePick::new(&self.entity.clients, &alive, &self.combat_data, r);
         // the rules do not change during a scan: read once, not once per NPC (a rule read hashes its name)
-        let smart = r.b("Aggro:SmartAggroList");
-        let melee_range_mod = r.i("Aggro:MeleeRangeAggroMod");
         let hitbox = r.r("Combat:HitBoxMod");
         // With many clients due for a scan, the NPCs look the clients up in a grid: the pair test below
         // refuses a client farther than the NPC's aggro range, and the grid hands over those near enough
@@ -3338,103 +3497,7 @@ impl Server {
                 }
                 taunt_fades.push((n.id, n.buffs.stats.more.improved_taunt[2]));
             }
-            let top = n.combat.hate.target_by(|id, hate| {
-                if !self.entity.clients.contains_key(&id) {
-                    // another NPC (a pet or what fights one): alive, not our own owner
-                    let o = alive.get(&id)?;
-                    if !smart {
-                        return Some(hate);
-                    }
-                    let mut bonus = 0;
-                    if n.combat.target == Some(id) {
-                        bonus += r.i("Aggro:CurrentTargetAggroMod");
-                    }
-                    if melee_range_mod != 0 && in_range(a, o.body, hitbox, true) {
-                        bonus += melee_range_mod;
-                    }
-                    if o.wounded {
-                        bonus += r.i("Aggro:CriticallyWoundedAggroMod");
-                    }
-                    return Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100));
-                }
-                if owner == Some(id) {
-                    return None;
-                }
-                let c = self
-                    .entity
-                    .clients
-                    .get(&id)
-                    .filter(|c| c.connected() && !c.zoning && !c.combat.dead)?;
-                // HateList::GetMobWithMostHateOnList: sanctuary (1), then divine aura, mezzed or feared (0),
-                // lose to any ordinary entry
-                if c.buffs.stats.more.sanctuary {
-                    return Some(1);
-                }
-                if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
-                    return Some(0);
-                }
-                if !smart {
-                    return Some(hate);
-                }
-                let mut bonus = 0;
-                if c.combat.sitting {
-                    bonus += r.i("Aggro:SittingAggroMod");
-                }
-                if n.combat.target == Some(id) {
-                    bonus += r.i("Aggro:CurrentTargetAggroMod");
-                }
-                if melee_range_mod != 0 && in_range(a, c.into(), hitbox, true) {
-                    bonus += melee_range_mod;
-                }
-                let hp_ratio = *hp_ratios
-                    .borrow_mut()
-                    .entry(id)
-                    .or_insert_with(|| client_mob(c, &self.combat_data, r).hp_ratio);
-                if hp_ratio < 20.0 {
-                    bonus += r.i("Aggro:CriticallyWoundedAggroMod");
-                }
-                Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100))
-            });
-            // HateList::GetMobWithMostHateOnList: an NPC (a pet) at the top does not hold the mob while a player
-            // stands in its melee range, unless it has `SpecialAbility::AllowedToTank`: the mob takes the player
-            // in range with the most hate (before the modifiers)
-            let pet_on_top = smart
-                && melee_range_mod != 0
-                && top.is_some_and(|t| alive.get(&t).is_some_and(|o| !o.may_tank));
-            n.combat.target = if pet_on_top {
-                let mut in_reach: Option<(u16, i64)> = None;
-                for (id, _, hate) in n.combat.hate.entries() {
-                    // a bot in reach is a client type too (`IsOfClientBot`)
-                    if let Some(o) = alive.get(&id).filter(|o| o.is_bot)
-                        && owner != Some(id)
-                    {
-                        if in_range(a, o.body, hitbox, true)
-                            && in_reach.is_none_or(|(_, best)| hate > best)
-                        {
-                            in_reach = Some((id, hate));
-                        }
-                        continue;
-                    }
-                    let Some(c) = self.entity.clients.get(&id).filter(|c| {
-                        owner != Some(id)
-                            && c.connected()
-                            && !c.zoning
-                            && !c.combat.dead
-                            && !c.buffs.stats.more.sanctuary
-                            && !(c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared)
-                    }) else {
-                        continue;
-                    };
-                    if in_range(a, c.into(), hitbox, true)
-                        && in_reach.is_none_or(|(_, best)| hate > best)
-                    {
-                        in_reach = Some((id, hate));
-                    }
-                }
-                in_reach.map(|(id, _)| id).or(top)
-            } else {
-                top
-            };
+            n.combat.target = pick.most_hate(n);
         }
         for (id, slot) in taunt_fades {
             if let Ok(slot) = usize::try_from(slot) {
@@ -5219,5 +5282,107 @@ mod tests {
             "a client does"
         );
         assert_eq!(weapon_skill(5), skill::HAND_TO_HAND);
+    }
+
+    /// `HateList::GetMobWithMostHateOnList` (hate_list.cpp:348-545), one rule at a time. `hate` is the list of the center
+    /// in order: (name of the entry, its hate, a buff of it: "mez", "sanctuary", "flee" (the flee at low HP; NPCs only) or none).
+    fn hate_top(
+        smart: bool,
+        hate: &[(&str, i64, &str)],
+        npcs: &[(&str, i64, &str)],
+    ) -> Option<String> {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules
+            .set("Aggro:SmartAggroList", if smart { "true" } else { "false" });
+        // (no melee range rule: every mob stands on the same spot here)
+        s.rules.set("Aggro:MeleeRangeAggroMod", "0");
+        let mut ids = HashMap::new();
+        let mut center = Npc::new(std::sync::Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        center.max_hp = 100;
+        center.current_hp = 100;
+        let center = s.add_npc(center);
+        let mut add = |s: &mut crate::Server, name: &str, client: bool, buff: &str| {
+            let id = if client {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.name = name.as_bytes().to_vec();
+                c.current_hp = 100;
+                c.max_hp = 100;
+                c.buffs.mezzed = buff == "mez";
+                c.buffs.stats.more.sanctuary = buff == "sanctuary";
+                s.entity.add_client(c)
+            } else {
+                let mut n = Npc::new(std::sync::Arc::new(NpcType::default()), 0, [0.0; 4], None);
+                n.max_hp = 100;
+                n.current_hp = 100;
+                n.spawned = true;
+                n.buffs.mezzed = buff == "mez";
+                n.buffs.stats.more.sanctuary = buff == "sanctuary";
+                n.ai.flee_mode = buff == "flee";
+                s.add_npc(n)
+            };
+            ids.insert(id, name.to_string());
+            id
+        };
+        let mut entries = vec![];
+        for (name, h, buff) in hate {
+            entries.push((add(&mut s, name, true, buff), *h));
+        }
+        for (name, h, buff) in npcs {
+            entries.push((add(&mut s, name, false, buff), *h));
+        }
+        let list = &mut s.entity.npcs.get_mut(&center).unwrap().combat.hate;
+        for (id, h) in entries {
+            list.add(id, h, 0);
+        }
+        s.mob_with_most_hate(center).map(|id| ids[&id].clone())
+    }
+
+    /// Sanctuary, divine aura, mez and fear apply to every mob on the list, an NPC too (hate_list.cpp:405-425).
+    #[test]
+    fn a_mezzed_npc_on_the_hate_list_loses_to_an_ordinary_entry() {
+        assert_eq!(
+            hate_top(true, &[("Zed", 10, "")], &[("Pet", 500, "mez")]).as_deref(),
+            Some("Zed")
+        );
+        assert_eq!(
+            hate_top(true, &[("Zed", 10, "")], &[("Pet", 500, "")]).as_deref(),
+            Some("Pet")
+        );
+        // the flee at low HP is `IsFeared()` too
+        assert_eq!(
+            hate_top(true, &[("Zed", 10, "")], &[("Pet", 500, "flee")]).as_deref(),
+            Some("Zed")
+        );
+    }
+
+    /// Without `Aggro:SmartAggroList` the plain top counts (hate_list.cpp:513-545): no weights, a mezzed entry is not passed over.
+    #[test]
+    fn without_the_smart_list_the_plain_hate_top_is_taken() {
+        assert_eq!(
+            hate_top(false, &[("Zed", 10, ""), ("Hero", 300, "mez")], &[]).as_deref(),
+            Some("Hero")
+        );
+        assert_eq!(
+            hate_top(true, &[("Zed", 10, ""), ("Hero", 300, "mez")], &[]).as_deref(),
+            Some("Zed")
+        );
+    }
+
+    /// Sanctuary, mez, fear and divine aura only take the top while nothing was taken yet (`hate == -1`): a sanctuary entry
+    /// that comes after a mezzed one does not replace it.
+    #[test]
+    fn sanctuary_only_takes_the_top_when_nothing_was_taken() {
+        assert_eq!(
+            hate_top(true, &[("Hero", 300, "mez"), ("Zed", 10, "sanctuary")], &[]).as_deref(),
+            Some("Hero")
+        );
+        assert_eq!(
+            hate_top(true, &[("Zed", 10, "sanctuary"), ("Hero", 300, "mez")], &[]).as_deref(),
+            Some("Zed")
+        );
     }
 }

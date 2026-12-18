@@ -275,8 +275,19 @@ fn repoint(
         && let Some(n) = src.get_item(id)
     {
         // an item that scales keeps the database row in `unscaled` and shows its scaled copy in `item` (item_instance.cpp:952-1040):
-        // the new row is scaled again by the experience it has
-        if inst.unscaled.is_some() {
+        // the new row is scaled again by the experience it has. The new row's charm file decides, as in `create_base`
+        // (`m_scaling` is set only for a charm file, item_instance.cpp:940-944)
+        let was_charm = inst.unscaled_item().CharmFileID != 0;
+        if n.CharmFileID != 0 {
+            inst.scaling |= !was_charm;
+            inst.unscaled = Some(n);
+            inst.scale_item();
+        } else if was_charm {
+            inst.scaling = false;
+            inst.unscaled = None;
+            inst.item = n;
+        } else if inst.unscaled.is_some() {
+            // a plain item that a quest scaled (SetScaling, SendItemScale) stays scaled
             inst.unscaled = Some(n);
             inst.scale_item();
         } else {
@@ -386,6 +397,48 @@ mod tests {
             200,
             "the client gets the new unscaled row"
         );
+    }
+
+    /// A reload makes a held item what `create_base` makes of the new row: scaled by the item's experience when the new row has
+    /// a charm file (and `scaling` set only then), plain otherwise; a plain item a quest scaled stays scaled. Before, the old
+    /// instance (`unscaled` set or not) decided and `scaling` was never cleared.
+    #[test]
+    fn a_reload_rebuilds_the_item_from_the_new_charm_file() {
+        let rules = crate::rules::Rules::default();
+        let row = |charm: &str, hp: i32| Items {
+            id: 95791,
+            Name: "Oval Cut Staurolite".into(),
+            charmfileid: charm.into(),
+            hp,
+            ..Items::default()
+        };
+        // (charm file before, after, the new row's hp, a quest scaled the plain item) -> (shown hp, sent hp, scaling)
+        for (before, after, hp, quest, shown, sent, scaling) in [
+            ("", "8558", 100, false, 50, 100, true),
+            ("8558", "", 100, false, 100, 100, false),
+            ("8558", "8558", 200, false, 100, 200, true),
+            ("", "", 200, false, 200, 200, false),
+            ("", "", 200, true, 100, 200, true),
+        ] {
+            let mut src = DbItems::default();
+            src.absorb(&[row(before, 100)], &rules);
+            let mut serials = crate::item_instance::Serials::default();
+            let mut inst = ItemInstance::create_base(src.get_item(95791).unwrap(), 1, &mut serials);
+            inst.exp = 5000;
+            if quest {
+                inst.scaling = true;
+                inst.unscaled = Some(inst.item.clone());
+            }
+            if inst.unscaled.is_some() {
+                inst.scale_item();
+            }
+            let changed = src.refresh(&[row(after, hp)], &rules);
+            assert!(repoint(&mut inst, &src, &changed));
+            let case = format!("{before:?} -> {after:?} quest {quest}");
+            assert_eq!({ inst.item.HP }, shown, "{case}");
+            assert_eq!({ inst.to_rof2().item.HP }, sent, "{case}");
+            assert_eq!(inst.scaling, scaling, "{case}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

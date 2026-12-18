@@ -33,6 +33,9 @@ pub(crate) const NUMHIT_INCOMING_HIT_SUCCESS: i32 = 6;
 pub(crate) const NUMHIT_INCOMING_HIT_ATTEMPTS: i32 = 1;
 pub(crate) const NUMHIT_OUTGOING_HIT_ATTEMPTS: i32 = 2;
 pub(crate) const NUMHIT_OUTGOING_HIT_SUCCESS: i32 = 5;
+/// `NumHit::IncomingSpells`, `OutgoingSpells`: a detrimental spell landed or resisted (`SpellOnTarget`)
+pub(crate) const NUMHIT_INCOMING_SPELLS: i32 = 3;
+pub(crate) const NUMHIT_OUTGOING_SPELLS: i32 = 4;
 const MITIGATE_DOT: i32 = 450;
 const MELEE_THRESHOLD_GUARD: i32 = 451;
 const SPELL_THRESHOLD_GUARD: i32 = 452;
@@ -3602,6 +3605,52 @@ mod tests {
             ),
             (Some(3), Some(3), Some(4))
         );
+    }
+
+    /// A detrimental spell that lands or is resisted counts for the caster's outgoing and the target's incoming spells
+    /// (`SpellOnTarget`, spells.cpp:4527, :4636); a beneficial one counts for neither.
+    #[tokio::test]
+    async fn detrimental_spells_count_for_the_spell_hit_counters() {
+        for (detrimental, resisted, counted) in [
+            (true, false, true),
+            (true, true, true),
+            (false, false, false),
+        ] {
+            let (mut s, client, npc) = world();
+            for (id, kind) in [(955, NUMHIT_OUTGOING_SPELLS), (956, NUMHIT_INCOMING_SPELLS)] {
+                let mut sp = ds_spell(id, 254, 0, 0);
+                sp.numhits_type = kind;
+                s.spells.insert_for_test(sp);
+            }
+            buff_at(&mut s, client, 0, 955, |r| r.numhits = 5);
+            buff_at(&mut s, npc, 0, 956, |r| r.numhits = 5);
+            let mut sp = crate::spell_effects::tests::spell(
+                957,
+                79,
+                if detrimental { -5 } else { 5 },
+                0,
+                detrimental,
+            );
+            sp.formula.target_type = 5;
+            if resisted {
+                // a resist that cannot fail
+                sp.formula.resist_type = 1;
+                sp.formula.resist_difficulty = 10_000;
+            }
+            s.spells.insert_for_test(sp);
+            s.spell_on_target(client, npc, 957).await;
+            let left = |s: &mut Server, id: u16| {
+                s.buffs_mut(id).unwrap().slots[0]
+                    .as_ref()
+                    .map(|b| b.row.numhits)
+            };
+            let want = if counted { Some(4) } else { Some(5) };
+            assert_eq!(
+                (left(&mut s, client), left(&mut s, npc)),
+                (want, want),
+                "detrimental {detrimental} resisted {resisted}"
+            );
+        }
     }
 
     #[test]

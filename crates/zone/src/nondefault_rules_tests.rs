@@ -601,6 +601,65 @@ fn cazic_touch_goes_to_the_pet_owner() {
     assert_eq!(s.cazic_touch_target(c, 982), c);
 }
 
+// `SpellFinished` redirects Cazic Touch to the owner of a pet whoever casts it: an NPC's cast at a client's pet lands on the client,
+// at once or when its cast time is over.
+#[tokio::test]
+async fn an_npcs_cazic_touch_at_a_pet_lands_on_its_owner() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    for timed in [false, true] {
+        let (mut s, c, npc) = zone_fixture();
+        s.rules.set("Spells:CazicTouchTargetsPetOwner", "true");
+        let mut touch = spell(982, 79, -50, 0, true);
+        touch.formula.target_type = 5;
+        touch.formula.cast_time = 1000;
+        s.spells.insert_for_test(touch.clone());
+        s.entity.clients.get_mut(&c).unwrap().current_hp = 500;
+        s.entity.clients.get_mut(&c).unwrap().max_hp = 500;
+        let mut pet = crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(
+            c,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        if timed {
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(npc),
+                target: u32::from(pet),
+                spell: 982,
+                cast_time: -1,
+            })
+            .await;
+            assert!(s.entity.npcs[&npc].casting.is_casting());
+            crate::timer::set_for_test(crate::timer::current_time() + 1001);
+            s.process_npc_spells().await;
+        } else {
+            s.spell_finished(npc, pet, &std::sync::Arc::new(touch))
+                .await;
+        }
+        assert!(
+            s.entity.clients[&c].current_hp < 500,
+            "the owner took it (timed {timed})"
+        );
+        assert_eq!(
+            s.entity.npcs[&pet].current_hp, 100,
+            "the pet did not (timed {timed})"
+        );
+    }
+}
+
 // Client::AddLevelBasedExp: the zone's level_exp_mod applies with Zone:LevelBasedEXPMods unless the caller ignores it
 // (TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods for a task reward).
 #[tokio::test]
@@ -742,6 +801,36 @@ fn npc_innate_proc_override() {
         assert_eq!(s.is_innate_proc_override(npc, 900), expect, "{value}");
         assert!(!s.is_innate_proc_override(npc, 901), "another spell");
         assert!(!s.is_innate_proc_override(c, 900), "a client has none");
+    }
+}
+
+// `DetermineSpellTargets` makes an NPC's innate proc a single target spell (spells.cpp:1899-1904): a self buff of its melee proc lands
+// on whoever it hit, with the rule on; with it off the proc is cast on the NPC.
+#[tokio::test]
+async fn an_innate_proc_is_cast_at_its_target_whatever_its_target_type() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    for (value, on_target) in [("true", true), ("false", false)] {
+        let (mut s, c, npc) = zone_fixture();
+        s.rules.set("Spells:NPCInnateProcOverride", value);
+        let mut buff = spell(901, 1, 10, 50, false);
+        buff.formula.target_type = 6; // ST_Self
+        s.spells.insert_for_test(buff);
+        s.buffs_mut(c).unwrap().slots.resize_with(25, || None);
+        s.buffs_mut(npc).unwrap().slots.resize_with(25, || None);
+        s.entity.npcs.get_mut(&npc).unwrap().innate_procs.melee = Some((901, 100));
+        s.exec_weapon_proc(npc, 901, c).await;
+        let has = |s: &crate::Server, who: u16| {
+            s.entity
+                .mob_ref(who)
+                .unwrap()
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 901)
+        };
+        assert_eq!(has(&s, c), on_target, "rule {value}: the client");
+        assert_eq!(has(&s, npc), !on_target, "rule {value}: the NPC");
     }
 }
 

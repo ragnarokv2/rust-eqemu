@@ -92,10 +92,13 @@ impl Server {
         if immune || caster == target {
             if immune {
                 self.msg_red_string(caster, CANNOT_CHARM);
+                // `CheckAggroAmount` of the charm (the target's hit points over 15), else 1 (spells.cpp:5156-5167)
+                let aggro = self.check_aggro_amount(caster, spell, target, false);
+                self.spell_hate(caster, target, aggro.max(1), 0);
             } else if let Some(c) = self.entity.clients.get_mut(&caster) {
+                // "You cannot charm yourself." adds no hate (spells.cpp:5169-5174)
                 c.message(13, "You cannot charm yourself.");
             }
-            self.spell_hate(caster, target, 1, 0);
             return false;
         }
         // let npcs cast whatever charm on anyone: only a client caster has the level limit
@@ -109,13 +112,15 @@ impl Server {
         if caster_client && max != 0 && level > max {
             if self.rules.b("Spells:CharmAggroOverLevel") {
                 let name = spell.name.clone();
+                let aggro = self.check_aggro_amount(caster, spell, target, false);
+                self.spell_hate(caster, target, aggro.max(1), 0);
                 if let Some(c) = self.entity.clients.get_mut(&caster) {
                     c.message_string_args(289, TARGET_RESISTED, &[name.as_bytes()]);
                 }
             } else {
                 self.msg_red_string(caster, CANNOT_CHARM_YET);
+                self.spell_hate(caster, target, 1, 0);
             }
-            self.spell_hate(caster, target, 1, 0);
             return false;
         }
         true
@@ -533,9 +538,10 @@ impl Server {
         caster: u16,
         spell: &SpellData,
     ) -> bool {
-        let (Some(t), Some(c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
+        let (Some(t), Some(mut c)) = (self.spell_mob(target), self.spell_mob(caster)) else {
             return false;
         };
+        c.in_combat_range = self.in_combat_range_of(caster, target);
         if spell.formula.resist_difficulty <= -600 {
             return true;
         }

@@ -461,6 +461,22 @@ impl Server {
         entry: &Arc<SpellData>,
         is_proc: bool,
     ) {
+        // `SpellFinished` begins with the Cazic Touch redirect to a tanking pet's owner, whoever casts it (spells.cpp:2407-2422)
+        let target = self.cazic_touch_target(target, entry.id);
+        // `DetermineSpellTargets`: an NPC's innate proc is a single target spell whatever its own target type says
+        // (spells.cpp:1899-1904)
+        let single;
+        let entry = if is_proc
+            && entry.formula.target_type != crate::spell_targets::st::TARGET
+            && self.is_innate_proc_override(caster, entry.id)
+        {
+            let mut e = (**entry).clone();
+            e.formula.target_type = crate::spell_targets::st::TARGET;
+            single = Arc::new(e);
+            &single
+        } else {
+            entry
+        };
         let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
         crate::client_packet::heap(|| self.spell_finished_body(caster, target, entry, is_proc))
             .await;
@@ -709,8 +725,10 @@ impl Server {
             && match first {
                 None => true,
                 Some(t) => {
+                    // (a Bind Sight buff is the caster's)
+                    let holder = self.buff_holder(caster, t, entry);
                     !self.is_blocked_buff(t, entry.id)
-                        && !self.entity.mob_ref(t).is_some_and(|m| {
+                        && !self.entity.mob_ref(holder).is_some_and(|m| {
                             m.buffs
                                 .slots
                                 .iter()
@@ -794,6 +812,25 @@ impl Server {
             .await;
     }
 
+    /// `Mob::CastSpell` (spells.cpp:153): `if (casting_spell_id == spell_id) ZeroCastingVars()`, before the is-casting
+    /// return. The cast is also the `spellend_timer`, so dropping it disables that too.
+    pub(crate) fn zero_casting_if_same(&mut self, id: u16, spell_id: u16) {
+        let casting = match self.entity.clients.get_mut(&id) {
+            Some(c) => &mut c.casting,
+            None => match self.entity.npcs.get_mut(&id) {
+                Some(n) => &mut n.mob.casting,
+                None => return,
+            },
+        };
+        if casting
+            .active
+            .as_ref()
+            .is_some_and(|a| a.spell.id == spell_id)
+        {
+            casting.active = None;
+        }
+    }
+
     /// `cast_spell_from_item_slot` of a click: `bard_path` says a bard clicked (`DoBardCastingFromItemClick`,
     /// client_packet.cpp:9653), whose instant click does not call `CastSpell` (spells.cpp:7305): no implied target pass-through.
     pub(crate) async fn cast_item_slot(
@@ -806,6 +843,10 @@ impl Server {
         bard_path: bool,
     ) {
         let mut target = target;
+        // CastSpell zeroes a cast of the same spell first (:153); a bard's instant click does not call it
+        if !(bard_path && cast_time == 0) {
+            self.zero_casting_if_same(caster, entry.id);
+        }
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
@@ -829,18 +870,11 @@ impl Server {
                 }
             }
         }
-        if !self.item_click_allowed(caster, item_slot) {
-            if cast_time != 0
-                && let Some(c) = self.entity.clients.get_mut(&caster)
-            {
-                // CastSpell zeroes the pulsing song before this check
-                c.casting.song = None;
-            }
-            self.send_spell_bar_enable(caster, i32::from(entry.id));
-            return;
-        }
         let level = self.entity.clients.get(&caster).map_or(0, |c| c.level);
-        if self.cast_begin_cancels(caster, target, entry.id, level) {
+        // DoBardCastingFromItemClick asks the item first, then DoCastingChecksOnCaster (spells.cpp:7302)
+        let bard_instant = bard_path && cast_time == 0;
+        if bard_instant && !self.item_click_allowed(caster, item_slot) {
+            self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
         if self.invis_requires_group_fails(caster, target, entry) {
@@ -852,6 +886,26 @@ impl Server {
         }
         // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
         if self.target_restriction_fails(caster, target, entry) {
+            return;
+        }
+        // then the fades and the mana tap block (spells.cpp:207-228), the item's restriction after them (:238-246) and
+        // EVENT_CAST_BEGIN (:248); a bard's instant click never reaches CastSpell (spells.cpp:7298): only the item
+        // restriction and the checks above
+        if !bard_instant && self.cast_start_fades_and_mana_tap_blocks(caster, entry) {
+            self.send_cast_interrupt(caster, entry.id, 22, TARGET_NO_MANA);
+            return;
+        }
+        if !bard_instant && !self.item_click_allowed(caster, item_slot) {
+            if cast_time != 0
+                && let Some(c) = self.entity.clients.get_mut(&caster)
+            {
+                // CastSpell zeroes the pulsing song before this check
+                c.casting.song = None;
+            }
+            self.send_spell_bar_enable(caster, i32::from(entry.id));
+            return;
+        }
+        if self.cast_begin_cancels(caster, target, entry.id, level) {
             return;
         }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
@@ -976,6 +1030,44 @@ impl Server {
             return;
         }
         crate::client_packet::heap(|| self.cast_spell_request(id, packet)).await;
+    }
+
+    /// The part of `Mob::CastSpell` after its checks (spells.cpp:207-228): a negate-if-combat buff ends with a cast, Sanctuary
+    /// (SPA 312) ends with a cast on anyone but oneself or a detrimental cast (kept: the C++ precedence
+    /// `(sanctuary && other target) || detrimental` fades it for any detrimental cast), and a mana tap needs a target that may
+    /// be tapped. True when the mana tap is blocked (TARGET_NO_MANA, 191: the caller interrupts the cast).
+    pub(crate) fn cast_start_fades_and_mana_tap_blocks(
+        &mut self,
+        id: u16,
+        entry: &SpellData,
+    ) -> bool {
+        let f = &entry.formula;
+        let target_self = f.target_type == 6
+            || self
+                .entity
+                .clients
+                .get(&id)
+                .map(|c| c.combat.target)
+                .or_else(|| self.entity.npcs.get(&id).map(|n| n.combat.target))
+                .flatten()
+                == Some(id);
+        if f.detrimental
+            || (self
+                .entity
+                .mob_ref(id)
+                .is_some_and(|m| m.buffs.stats.more.sanctuary)
+                && !target_self)
+        {
+            self.buff_fade_by_effect(id, 312, None);
+        }
+        if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.buffs.stats.negate_if_combat)
+        {
+            self.buff_fade_by_effect(id, 94, None);
+        }
+        self.mana_tap_blocked(id, entry)
     }
 
     /// `Client::CastSpell` of a gem, the Ability or the Discipline slot (`CastSpell_Struct`), for the client
@@ -1235,39 +1327,6 @@ impl Server {
             }
             None => requested,
         };
-        // CastSpell: a negate-if-combat buff ends with a cast
-        if self
-            .entity
-            .mob_ref(id)
-            .is_some_and(|m| m.buffs.stats.negate_if_combat)
-        {
-            self.buff_fade_by_effect(id, 94, None);
-        }
-        // CastSpell: Sanctuary (SPA 312) ends with a cast on anyone but oneself, or a detrimental cast
-        // (kept: the C++ precedence `(sanctuary && other target) || detrimental` fades it for any detrimental cast)
-        let target_self = f.target_type == 6
-            || self
-                .entity
-                .clients
-                .get(&id)
-                .is_some_and(|c| c.combat.target == Some(id));
-        if f.detrimental
-            || (self
-                .entity
-                .mob_ref(id)
-                .is_some_and(|m| m.buffs.stats.more.sanctuary)
-                && !target_self)
-        {
-            self.buff_fade_by_effect(id, 312, None);
-        }
-        // CastSpell: a mana tap needs a target that may be tapped (TARGET_NO_MANA, 191)
-        if self.mana_tap_blocked(id, &entry) {
-            self.send_cast_interrupt(id, spell_id, slot, TARGET_NO_MANA);
-            return;
-        }
-        if self.cast_begin_cancels(id, requested, spell_id, mob.level) {
-            return;
-        }
         // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
         // (a refused check is `StopCastSpell(spell_id, true)`, which only frees the spell bar: no interrupt, no "Your spell is
         // interrupted"; the check says what is wrong itself)
@@ -1279,6 +1338,14 @@ impl Server {
         // the target must pass the spell's restriction
         if self.target_restriction_fails(id, target, &entry) {
             self.send_spell_bar_enable(id, i32::from(spell_id));
+            return;
+        }
+        // after DoCastingChecksOnCaster, the zone and the target (spells.cpp:196-228): the fades and the mana tap block
+        if self.cast_start_fades_and_mana_tap_blocks(id, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, TARGET_NO_MANA);
+            return;
+        }
+        if self.cast_begin_cancels(id, requested, spell_id, mob.level) {
             return;
         }
         let no_fizzle = self.bonus_max(id, 265) as u8;
@@ -2116,13 +2183,16 @@ impl Server {
             && self.is_buff_spell(entry.id)
             && entry.is_beneficial()
             && let [target] = targets[..]
-            && !self.entity.mob_ref(target).is_some_and(|m| {
-                m.buffs
-                    .slots
-                    .iter()
-                    .flatten()
-                    .any(|b| b.row.spell_id == entry.id)
-            })
+            && !self
+                .entity
+                .mob_ref(self.buff_holder(id, target, entry))
+                .is_some_and(|m| {
+                    m.buffs
+                        .slots
+                        .iter()
+                        .flatten()
+                        .any(|b| b.row.spell_id == entry.id)
+                })
         {
             if casted {
                 self.send_spell_mana(id, entry.id, stop_casting_slot(cast.slot), false);
@@ -2409,6 +2479,11 @@ impl Server {
         if self.target_restriction_fails(id, target, &entry) {
             return false;
         }
+        // CastSpell: the fades and the mana tap block come after the checks, for an AA as for a gem
+        if self.cast_start_fades_and_mana_tap_blocks(id, &entry) {
+            self.send_cast_interrupt(id, entry.id, slot, TARGET_NO_MANA);
+            return false;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -2510,7 +2585,9 @@ impl Server {
             .entity
             .clients
             .get(&id)
-            .and_then(|c| c.combat.target)
+            .map(|c| c.combat.target)
+            .or_else(|| self.entity.npcs.get(&id).map(|n| n.combat.target))
+            .flatten()
             .filter(|t| self.entity.mob_ref(*t).is_some())
         else {
             return false;
@@ -2625,26 +2702,36 @@ impl Server {
         }
     }
 
+    /// The "X's casting is interrupted!" line of `Mob::InterruptSpell` for an NPC, to those near
+    pub(crate) fn send_npc_interrupt_line(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        // GetCleanName (spells.cpp:1339-1343)
+        let mut packet = u32::from(id).to_le_bytes().to_vec();
+        packet.extend(12478u32.to_le_bytes());
+        packet.extend(crate::chat::clean_mob_name(&n.name));
+        packet.push(0);
+        self.entity.queue_close_clients(
+            id,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            OP_InterruptCast,
+            &packet,
+        );
+    }
+
     /// Mob::InterruptSpell(message, color): the interrupt text of the caller's own client
     pub(crate) fn interrupt_active_spell_msg(&mut self, id: u16, message: u32) {
         // Mob::InterruptSpell of an NPC: AI_Event_SpellCastFinished(false) and the message to those near
-        if let Some(n) = self.entity.npcs.get(&id)
-            && n.mob.casting.is_casting()
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.mob.casting.is_casting())
         {
-            let mut packet = u32::from(id).to_le_bytes().to_vec();
-            packet.extend(INTERRUPTED.to_le_bytes());
-            packet.truncate(4);
-            packet.extend(12478u32.to_le_bytes());
-            packet.extend_from_slice(&n.name);
-            packet.push(0);
             self.npc_cast_finished(id, false);
-            self.entity.queue_close_clients(
-                id,
-                true,
-                self.rules.i("Range:SongMessages") as f32,
-                OP_InterruptCast,
-                &packet,
-            );
+            self.send_npc_interrupt_line(id);
             return;
         }
         if let Some(cast) = self
@@ -2928,6 +3015,241 @@ mod knight_tests {
         r.target_id = u32::from(target);
         let _ = s;
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// A Bind Sight cast at the caster's pet takes hold on the caster, and the cast counts as taken: the mana is spent
+    /// (`SpellFinished`, spells.cpp:2590; the buff is looked for on the caster, not on the target).
+    #[tokio::test]
+    async fn a_bind_sight_cast_from_a_gem_takes_the_mana() {
+        let (mut s, client, _npc) = world(5);
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 6.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(
+            client,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        let mut sp = spell(704, 1, 5, false);
+        sp.formula.effect_id[0] = 73;
+        sp.formula.good_effect = 1;
+        sp.formula.mana = 20;
+        sp.formula.buff_duration = 50;
+        sp.formula.buff_duration_formula = 3;
+        s.spells.insert_for_test(sp);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.position = [1.0, 6.0, 0.0, 0.0];
+            c.pp.mem_spells[0] = 704;
+            c.pp.mana = 500;
+            c.mana = 500;
+            c.max_mana = 500;
+            c.buffs.slots.resize_with(25, || None);
+        }
+        let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        p.slot = 0;
+        p.spell_id = 704;
+        p.target_id = u32::from(pet);
+        p.inventoryslot = 0xFFFF;
+        s.handle_cast_spell(client, &eq_rof2::pod::to_vec(&p)).await;
+        crate::timer::set_for_test(crate::timer::current_time() + 10_000);
+        s.process_client_spells().await;
+        let c = &s.entity.clients[&client];
+        assert!(
+            c.buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 704),
+            "the caster holds it"
+        );
+        assert!(c.mana < 500, "and the cast took its mana: {}", c.mana);
+    }
+
+    /// A bard's instant item click never calls `CastSpell` (`DoBardCastingFromItemClick`, spells.cpp:7298-7302: only the item
+    /// restriction and `DoCastingChecksOnCaster`), so the cast-start fades (spells.cpp:207-213) do not run: the Sanctuary and
+    /// negate-if-combat buffs stay. Any other click, a bard's timed one too, goes through `CastSpell` and fades them.
+    #[tokio::test]
+    async fn a_bards_instant_item_click_keeps_the_sanctuary_and_negate_if_combat_buffs() {
+        for (bard_path, cast_time, kept) in
+            [(true, 0, true), (false, 0, false), (true, 3000, false)]
+        {
+            let (mut s, client, npc) = world(8);
+            let sp = Arc::new(spell(703, -50, 5, true));
+            s.spells.insert_for_test((*sp).clone());
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.buffs.slots.resize_with(25, || None);
+                for (slot, id) in [(0, 700), (1, 701)] {
+                    c.buffs.slots[slot] = Some(crate::buffs::Buff {
+                        row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                            spell_id: id,
+                            caster_level: 10,
+                            ticsremaining: 50,
+                            ..Default::default()
+                        },
+                        caster: 0,
+                    });
+                }
+                c.buffs.stats.negate_if_combat = true;
+                c.buffs.stats.more.sanctuary = true;
+            }
+            for (id, effect) in [(700, 94), (701, 312)] {
+                let mut b = spell(id, 0, 6, false);
+                b.formula.effect_id[0] = effect;
+                b.formula.buff_duration = 50;
+                b.formula.buff_duration_formula = 3;
+                s.spells.insert_for_test(b);
+            }
+            s.cast_item_slot(client, npc, &sp, -1, cast_time, bard_path)
+                .await;
+            let held = |slot: usize| s.entity.clients[&client].buffs.slots[slot].is_some();
+            assert_eq!(
+                (held(0), held(1)),
+                (kept, kept),
+                "bard {bard_path}, cast time {cast_time}: negate-if-combat and Sanctuary"
+            );
+        }
+    }
+
+    /// A bard's instant item click asks the item first and `DoCastingChecksOnCaster` after it (spells.cpp:7302): with both failing the
+    /// item's message is the one said. Any other click runs the caster's checks first and says nothing of the item.
+    #[tokio::test]
+    async fn a_bards_instant_click_asks_the_item_before_the_caster_requirement() {
+        for (bard_path, item_said) in [(true, true), (false, false)] {
+            let (mut s, client, npc) = world(8);
+            let mut sp = spell(703, -50, 5, true);
+            // the caster requirement fails: the spell asks for combat and the caster is at peace
+            sp.extra.ints.in_combat = 1;
+            s.spells.insert_for_test(sp.clone());
+            // an item of warriors only, in the hands of a bard
+            let item = crate::item_instance::test_item(4100, |d| {
+                d.Classes = 1;
+                d.Races = 0xffff;
+                d.Slots = 0x7f_ffff;
+                d.Click.Type = 5;
+            });
+            let inst = crate::item_instance::ItemInstance::new(
+                item,
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.gm = 0;
+            c.items.inv.put_item(23, inst);
+            c.outbox.clear();
+            s.cast_item_slot(client, npc, &Arc::new(sp), 23, 0, bard_path)
+                .await;
+            let said = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(20).any(|w| w == b"cannot use this item"));
+            assert_eq!(said, item_said, "bard path {bard_path}");
+        }
+    }
+
+    /// The item's own restriction is asked after the fades (spells.cpp:207-246): a click an item refuses has ended the buff already.
+    #[tokio::test]
+    async fn an_item_click_the_item_refuses_has_ended_the_negate_if_combat_buff() {
+        let (mut s, client, _npc) = world(5);
+        let mut sp = spell(703, 50, 6, false);
+        sp.formula.target_type = 6;
+        s.spells.insert_for_test(sp.clone());
+        let mut sanct = spell(702, 0, 6, false);
+        sanct.formula.effect_id[0] = 94;
+        sanct.formula.buff_duration = 50;
+        sanct.formula.buff_duration_formula = 3;
+        s.spells.insert_for_test(sanct);
+        // a click item of warriors only, in the hands of a shadow knight
+        let item = crate::item_instance::test_item(4100, |d| {
+            d.Classes = 1;
+            d.Races = 0xffff;
+            d.Slots = 0x7f_ffff;
+            d.Click.Type = 5;
+        });
+        let inst = crate::item_instance::ItemInstance::new(
+            item,
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.items.inv.put_item(23, inst);
+            c.buffs.slots.resize_with(25, || None);
+            c.buffs.slots[0] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 702,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+            c.buffs.stats.negate_if_combat = true;
+        }
+        s.cast_spell_from_item_slot(client, 0, &Arc::new(sp), 23, 1000)
+            .await;
+        assert!(
+            s.entity.clients[&client].buffs.slots[0].is_none(),
+            "the buff ended before the item said no"
+        );
+        assert!(
+            s.entity.clients[&client].casting.active.is_none(),
+            "and the click did not start"
+        );
+    }
+
+    /// `CastSpell` runs the caster, zone and target checks first and only then fades the negate-if-combat buffs (spells.cpp:196-211):
+    /// a spell refused by its requirement keeps them.
+    #[tokio::test]
+    async fn a_refused_cast_keeps_the_negate_if_combat_buff() {
+        for (refused, kept) in [(true, true), (false, false)] {
+            let (mut s, client, _npc) = world(5);
+            let mut heal = spell(701, 50, 6, false);
+            heal.extra.ints.in_combat = i32::from(refused);
+            s.spells.insert_for_test(heal);
+            let mut negate = spell(700, 0, 6, false);
+            negate.formula.effect_id[0] = 94;
+            negate.formula.buff_duration = 50;
+            negate.formula.buff_duration_formula = 3;
+            s.spells.insert_for_test(negate);
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.pp.mem_spells[0] = 701;
+                c.pp.mana = 500;
+                c.mana = 500;
+                c.buffs.slots.resize_with(25, || None);
+                c.buffs.slots[0] = Some(crate::buffs::Buff {
+                    row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                        spell_id: 700,
+                        caster_level: 10,
+                        ticsremaining: 50,
+                        ..Default::default()
+                    },
+                    caster: 0,
+                });
+                c.buffs.stats.negate_if_combat = true;
+            }
+            let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+            p.slot = 0;
+            p.spell_id = 701;
+            p.target_id = u32::from(client);
+            p.inventoryslot = 0xFFFF;
+            s.handle_cast_spell(client, &eq_rof2::pod::to_vec(&p)).await;
+            let has = s.entity.clients[&client].buffs.slots[0].is_some();
+            assert_eq!(has, kept, "refused {refused}");
+        }
     }
 
     /// A Shadow Knight casts the Harm Touch the level asks for through the Ability slot, once per 4300 s; a

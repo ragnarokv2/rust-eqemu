@@ -517,6 +517,37 @@ impl Server {
         {
             return;
         }
+        // "invuln mobs can't be affected by any spells, good or bad, except if caster is casting a spell with 'cast_not_standing' on
+        // self" (spells.cpp:4086-4113): a GM's or script's invulnerability, and a Divine Aura on anyone but the caster's own
+        // cast_not_standing spell. A client caster is told.
+        let invul = |id: u16| {
+            self.entity.clients.get(&id).is_some_and(|c| c.gminvul)
+                || self.entity.npcs.get(&id).is_some_and(|n| n.invulnerable)
+        };
+        let aura = |id: u16| self.entity.mob_ref(id).is_some_and(|m| m.buffs.divine_aura);
+        if (invul(target) && !aura(target))
+            || (target != caster && aura(target))
+            || (target == caster && aura(target) && !entry.cast_not_standing)
+        {
+            if self.entity.clients.contains_key(&caster) {
+                // shortcut: C++ makes the spell name a silent #castspell link
+                let who = if self.entity.clients.contains_key(&target) {
+                    crate::gmcmd_cmds::Tgt::Client(target)
+                } else {
+                    crate::gmcmd_cmds::Tgt::Npc(target)
+                };
+                let text = format!(
+                    "Your spell {} has failed to land on {} because {} are invulnerable.",
+                    entry.name,
+                    self.target_desc(caster, who, false),
+                    if target == caster { "you" } else { "they" }
+                );
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message(0, &text);
+                }
+            }
+            return;
+        }
         // "cannot hurt untargetable mobs"
         if self.untargetable(target) {
             return;
@@ -582,9 +613,6 @@ impl Server {
             }
             return;
         }
-        if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
-            return;
-        }
         // Harmony of a client needs a target within its level (SpellOnTarget)
         if self.harmony_blocks(caster, target, entry) {
             return;
@@ -616,6 +644,20 @@ impl Server {
             .and_then(|n| n.pet.as_ref())
             .and_then(|p| self.spell_mob(p.owner));
         let r = &self.rules.formula;
+        // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
+        // (only a target with the ability reads it)
+        let range_immune =
+            defender.special_ability(eq_formulas::mob::special::CASTING_FROM_RANGE_IMMUNITY) != 0;
+        let in_combat_range = range_immune && self.in_combat_range_of(caster, target);
+        let ranged_caster;
+        let caster_mob = if range_immune {
+            let mut x = m.clone();
+            x.in_combat_range = in_combat_range;
+            ranged_caster = x;
+            &ranged_caster
+        } else {
+            m
+        };
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
         // a Harm Touch under the Unholy Aura discipline resists as disease
         let resist_type = if crate::spell_crit::is_harm_touch(entry.id)
@@ -637,7 +679,7 @@ impl Server {
                 resist_type as u8,
                 entry.id,
                 s,
-                Some(m),
+                Some(caster_mob),
                 // GetOwner() of the target: a pet resists with its owner's resists (Spells:July242002PetResists)
                 target_owner.as_ref(),
                 // SpellOnTarget: IsRoot false on the first landing (the root's break checks pass true); the caster's
@@ -738,6 +780,8 @@ impl Server {
                     c.message(289, &text);
                 }
             }
+            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_SPELLS);
+            self.check_numhits_type(caster, crate::spell_mods::NUMHIT_OUTGOING_SPELLS);
             return;
         }
         // SpellOnTarget: the target must be high enough level for a buff
@@ -798,6 +842,10 @@ impl Server {
             && let Some(r) = self.spells.get(id).cloned()
         {
             Box::pin(self.spell_finished(caster, caster, &r)).await;
+        }
+        if entry.formula.detrimental {
+            self.check_numhits_type(caster, crate::spell_mods::NUMHIT_OUTGOING_SPELLS);
+            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_SPELLS);
         }
         self.send_spell_success_action(caster, target, action_mob, entry, imod);
         // spells.cpp:4717: "an HP buff with a heal ... resend the HP update after the buff completed and the action packet resent"
@@ -1027,11 +1075,12 @@ impl Server {
             };
             self.init_buff_runes(&mut buff, entry, defender, caster);
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
-            let Some(slot) = self.add_spell_buff(target, entry, buff) else {
+            let holder = self.buff_holder(caster, target, entry);
+            let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
                 return false;
             };
             buff_slot = slot as i32;
-            self.start_virus(target, slot, entry);
+            self.start_virus(holder, slot, entry);
             if entry.formula.effect_id.contains(&ROOT) {
                 let rb = [&m.aabonuses, &m.itembonuses, &m.spellbonuses]
                     .iter()
@@ -2308,6 +2357,22 @@ impl Server {
         }
     }
 
+    /// Whose buff list a buff spell lands in: the target's, except a Bind Sight buff, which is the caster's, `caster->AddBuff(caster,
+    /// spell_id)`, unless the cast has a level override (an item click level, a proc's level), whose branch buffs the target
+    /// (spell_effects.cpp:89-113).
+    pub(crate) fn buff_holder(&self, caster: u16, target: u16, entry: &SpellData) -> u16 {
+        let overridden =
+            self.click_level_override(caster, target).is_some() || self.proc_level_override > 0;
+        if entry.formula.effect_id.contains(&73)
+            && !overridden
+            && self.entity.mob_ref(caster).is_some()
+        {
+            caster
+        } else {
+            target
+        }
+    }
+
     /// The level `Mob::SpellEffect` casts at for a click of an item with a click level: `GetCastedSpellInvSlot()` is
     /// the slot of the target (`this`), so only a click on oneself counts. `None` for any other cast.
     fn click_level_override(&self, caster: u16, target: u16) -> Option<i32> {
@@ -2362,7 +2427,11 @@ impl Server {
                 let Some(target) = self.spell_mob(id).map(Box::new) else {
                     break;
                 };
-                let caster = self.spell_mob(buff.caster).map(Box::new);
+                // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
+                let caster = self.spell_mob(buff.caster).map(|mut m| {
+                    m.in_combat_range = self.in_combat_range_of(buff.caster, id);
+                    Box::new(m)
+                });
                 // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC / _BOT; a non-zero return skips
                 // this tic's effects (the buff still counts down)
                 let event = if self.entity.clients.contains_key(&id) {
@@ -2999,6 +3068,176 @@ pub(crate) mod tests {
             s.entity.clients[&victim].current_hp < 500,
             "the nuke landed"
         );
+    }
+
+    /// `ResistSpell`: a target with CastingFromRangeImmunity resists fully only a caster out of its combat range
+    /// (spells.cpp:5295-5301); before, the caster's range was never set and the spell always resisted.
+    #[tokio::test]
+    async fn casting_from_range_immunity_resists_only_from_out_of_combat_range() {
+        for (distance, lands) in [(2.0, true), (500.0, false)] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mut nuke = spell(371, 79, -50, 0, true);
+            nuke.formula.resist_type = 1;
+            nuke.formula.resist_difficulty = -1000;
+            nuke.formula.target_type = 5;
+            s.spells.insert_for_test(nuke);
+            let at = s.entity.npcs[&npc].position;
+            s.entity.clients.get_mut(&caster).unwrap().position =
+                [at[0], at[1] + distance, at[2], 0.0];
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            std::sync::Arc::make_mut(&mut n.npc_type).special_abilities = "26,1".into();
+            n.ai.special[26] = 1;
+            n.sync_special_abilities();
+            s.spell_on_target(caster, npc, 371).await;
+            assert_eq!(s.entity.npcs[&npc].current_hp < 100, lands, "at {distance}");
+        }
+    }
+
+    /// `SpellOnTarget`: an invulnerable mob and one under Divine Aura are not affected by any spell, good or bad, except the aura
+    /// holder's own `cast_not_standing` spell (spells.cpp:4086-4113); the client caster is told.
+    #[tokio::test]
+    async fn an_invulnerable_or_divine_aura_target_takes_no_spell() {
+        // (invulnerable, divine aura on the target, detrimental, lands)
+        for (invul, aura, detrimental, lands) in [
+            (false, false, true, true),
+            (true, false, true, false),
+            (false, true, true, false),
+            (false, true, false, false),
+            // invulnerable under Divine Aura: the aura's own rule lets the spell through (`GetInvul && !DivineAura` is false)
+            (true, true, true, false),
+        ] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mut sp = spell(372, 79, if detrimental { -50 } else { 50 }, 0, detrimental);
+            sp.formula.target_type = 5;
+            s.spells.insert_for_test(sp);
+            s.entity.npcs.get_mut(&npc).unwrap().current_hp = 60;
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.invulnerable = invul;
+            n.buffs.divine_aura = aura;
+            s.spell_on_target(caster, npc, 372).await;
+            assert_eq!(
+                s.entity.npcs[&npc].current_hp != 60,
+                lands,
+                "invul {invul} aura {aura} detrimental {detrimental}"
+            );
+            if !lands {
+                assert!(
+                    s.entity.clients[&caster]
+                        .outbox
+                        .iter()
+                        .any(|(_, b)| String::from_utf8_lossy(b).contains("invulnerable")),
+                    "the caster is told"
+                );
+            }
+        }
+    }
+
+    /// A charm on a charm-immune NPC, or on one over its level with `CharmAggroOverLevel`, puts the charm's `CheckAggroAmount` on the
+    /// caster's hate on top of the initial bonus, not 1 (spells.cpp:5156-5167, :5185-5189); over its level without the rule it is 1.
+    #[tokio::test]
+    async fn a_charm_on_an_immune_or_over_level_npc_draws_the_charms_aggro() {
+        // (charm immune, level limit, CharmAggroOverLevel, hate on top of the initial bonus)
+        for (immune, limit, over_rule, whole) in [
+            (true, 0, false, true),
+            (false, 5, true, true),
+            (false, 5, false, false),
+        ] {
+            let (mut s, caster, npc) = zone_fixture();
+            s.rules.set(
+                "Spells:CharmAggroOverLevel",
+                if over_rule { "true" } else { "false" },
+            );
+            let mut charm = spell(373, 22, 10, 50, true);
+            charm.formula.target_type = 5;
+            charm.formula.max_value[0] = limit;
+            s.spells.insert_for_test(charm.clone());
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+            if immune {
+                n.ai.special[14] = 1;
+                std::sync::Arc::make_mut(&mut n.npc_type).special_abilities = "14,1".into();
+                n.sync_special_abilities();
+            }
+            let aggro = s.check_aggro_amount(caster, &charm, npc, false);
+            assert!(aggro > 20, "the charm's own amount: {aggro}");
+            s.spell_on_target(caster, npc, 373).await;
+            let initial = i64::from(s.rules.i("Aggro:InitialAggroBonus"));
+            let hate = s.entity.npcs[&npc].combat.hate.hate_of(caster);
+            assert_eq!(
+                hate,
+                initial + if whole { aggro } else { 1 },
+                "immune {immune} limit {limit} rule {over_rule}"
+            );
+        }
+    }
+
+    /// A Bind Sight buff is the caster's, wherever the spell is aimed (`caster->AddBuff(caster, spell_id)`, spell_effects.cpp:109-113),
+    /// unless the cast has a level override, which buffs the target (:89-96); the cast counts as taken (spells.cpp:2590).
+    #[tokio::test]
+    async fn a_bind_sight_buff_goes_on_the_caster() {
+        for (overridden, on_caster) in [(false, true), (true, false)] {
+            let (mut s, caster, _npc) = zone_fixture();
+            // the caster's own pet: a beneficial spell may be cast at it
+            let mut pet = Npc::new(
+                Arc::new(NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    level: 10,
+                    ..Default::default()
+                }),
+                0,
+                [1.0, 1.0, 0.0, 0.0],
+                None,
+            );
+            pet.pet = Some(crate::pets::PetState::new(
+                caster,
+                b"Owner".to_vec(),
+                crate::pets::pet_type::NORMAL,
+                0,
+                0,
+            ));
+            let pet = s.add_npc(pet);
+            let mut sp = spell(374, 73, 1, 50, false);
+            sp.formula.good_effect = 1;
+            // a spell of level 1 for every class: the pet is not too low for the buff (`CheckSpellLevelRestriction`)
+            sp.formula.classes = [1; 16];
+            sp.formula.target_type = 5;
+            sp.range = 200.0;
+            s.spells.insert_for_test(sp.clone());
+            s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 6.0, 0.0, 0.0];
+            s.buffs_mut(caster).unwrap().slots.resize_with(25, || None);
+            s.buffs_mut(pet).unwrap().slots.resize_with(25, || None);
+            if overridden {
+                s.proc_level_override = 5;
+            }
+            s.spell_finished(caster, pet, &std::sync::Arc::new(sp))
+                .await;
+            let has = |s: &Server, who: u16| {
+                s.entity
+                    .mob_ref(who)
+                    .unwrap()
+                    .buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .any(|b| b.row.spell_id == 374)
+            };
+            assert_eq!(
+                has(&s, caster),
+                on_caster,
+                "override {overridden}: the caster"
+            );
+            assert_eq!(
+                has(&s, pet),
+                !on_caster,
+                "override {overridden}: the target"
+            );
+            assert!(
+                !s.spell_finished_false,
+                "the cast took hold (override {overridden})"
+            );
+        }
     }
 
     pub(crate) fn zone_fixture() -> (Server, u16, u16) {

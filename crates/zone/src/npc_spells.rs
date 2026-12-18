@@ -1091,6 +1091,8 @@ impl Server {
         else {
             return;
         };
+        // CastSpell zeroes a cast of the same spell before anything else (spells.cpp:153)
+        self.zero_casting_if_same(caster, entry.id);
         let Some(target) = self.spell_aim(caster, target, &entry) else {
             return;
         };
@@ -1100,21 +1102,43 @@ impl Server {
             cast_time as u32
         };
         if self.entity.clients.contains_key(&caster) {
+            // (the fades and the mana tap block are the item path's, after its checks: not twice)
+            if !self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.casting.is_casting())
+                && self.caster_state_stops(caster, &entry)
+            {
+                return;
+            }
             self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
                 .await;
             return;
         }
-        if self.caster_requirement_fails(caster, &entry)
-            || self.target_restriction_fails(caster, target, &entry)
-        {
-            return;
-        }
+        // `CastSpell` returns first for a caster that is casting (spells.cpp:163-171); then come the checks of
+        // DoCastingChecksOnCaster (state, requirement, zone) and on the target (:196-204), then the fades and the mana tap block
+        // (:207-228)
         let Some(n) = self.entity.npcs.get_mut(&caster) else {
             return;
         };
         if n.mob.casting.is_casting() || n.current_hp <= 0 || n.p_depop {
             return;
         }
+        if self.caster_state_stops(caster, &entry)
+            || self.caster_requirement_fails(caster, &entry)
+            || self.target_restriction_fails(caster, target, &entry)
+        {
+            return;
+        }
+        if self.cast_start_fades_and_mana_tap_blocks(caster, &entry) {
+            // InterruptSpell(TARGET_NO_MANA, 0x121, spell_id) tells those near even when nothing was being cast
+            self.send_npc_interrupt_line(caster);
+            return;
+        }
+        let Some(n) = self.entity.npcs.get_mut(&caster) else {
+            return;
+        };
         if ms > 0 {
             let mut cast = crate::spells::Cast::npc(entry.clone(), target, ms, usize::MAX, 0);
             cast.origin = n.position;
@@ -1487,6 +1511,8 @@ impl Server {
             -1
         };
         // (a corpse is a mob upstream: a bot's or a merc's resurrection lands on one; no other spell does)
+        // SpellFinished begins with the Cazic Touch redirect to a tanking pet's owner (spells.cpp:2407-2422), before the range checks
+        let target = self.cazic_touch_target(target, spell.id);
         let target_here = self.spell_mob(target).is_some() || self.rez_target(target, &spell);
         let (Some(mob), true) = (self.spell_mob(id), target_here) else {
             self.npc_cast_finished(id, false);
@@ -2399,6 +2425,158 @@ mod tests {
         assert!(wait > 40_000, "the timer runs on: {wait}");
     }
 
+    /// A script's `CastSpell` goes through `DoCastingChecksOnCaster` too: a stunned, mezzed, feared, silenced or Divine Aura caster
+    /// casts nothing (spells.cpp:536-570).
+    #[tokio::test]
+    async fn a_script_cast_of_a_stunned_or_silenced_npc_does_nothing() {
+        for (state, casts) in [
+            ("none", true),
+            ("mez", false),
+            ("fear", false),
+            ("flee", false),
+            ("silence", false),
+            ("aura", false),
+        ] {
+            let (mut s, client, nid) = fixture();
+            s.spells.insert_for_test(nuke(900));
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            match state {
+                "mez" => n.buffs.mezzed = true,
+                "fear" => n.buffs.feared = true,
+                "flee" => n.ai.flee_mode = true,
+                "silence" => n.buffs.silenced = true,
+                "aura" => n.buffs.divine_aura = true,
+                _ => {}
+            }
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(nid),
+                target: u32::from(client),
+                spell: 900,
+                cast_time: -1,
+            })
+            .await;
+            assert_eq!(s.entity.npcs[&nid].casting.is_casting(), casts, "{state}");
+        }
+    }
+
+    /// `CastSpell` returns first for a caster that is casting (spells.cpp:163-171), before any check or fade: a casting NPC's second
+    /// script cast leaves its Sanctuary alone; and a blocked mana tap says it was interrupted to those near (:224).
+    #[tokio::test]
+    async fn a_refused_script_cast_of_an_npc_fades_nothing_and_a_blocked_mana_tap_interrupts() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        let mut sanct = nuke(901);
+        sanct.formula.effect_id[0] = 312;
+        sanct.formula.detrimental = false;
+        sanct.formula.buff_duration = 50;
+        sanct.formula.buff_duration_formula = 3;
+        s.spells.insert_for_test(sanct);
+        s.buffs_mut(nid).unwrap().slots.resize_with(25, || None);
+        s.buffs_mut(nid).unwrap().slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 901,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .buffs
+            .stats
+            .more
+            .sanctuary = true;
+        s.entity.npcs.get_mut(&nid).unwrap().mob.casting.active = Some(crate::spells::Cast::npc(
+            Arc::new(nuke(903)),
+            client,
+            30_000,
+            0,
+            0,
+        ));
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        assert!(
+            s.buffs_mut(nid).unwrap().slots[0].is_some(),
+            "already casting another spell: nothing faded"
+        );
+        // a mana tap at a target that may not be tapped
+        s.entity.npcs.get_mut(&nid).unwrap().mob.casting.active = None;
+        s.rules.set("Spells:ManaTapsOnAnyClass", "false");
+        let mut tap = nuke(902);
+        tap.formula.target_type = 13;
+        tap.formula.effect_id[0] = 15;
+        s.spells.insert_for_test(tap);
+        s.entity.npcs.get_mut(&nid).unwrap().combat.target = Some(client);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 902,
+            cast_time: -1,
+        })
+        .await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "blocked");
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast),
+            "those near are told"
+        );
+    }
+
+    /// A detrimental cast ends the caster's Sanctuary, whoever casts it and however (spells.cpp:207-209): a script's cast of an NPC
+    /// too, before, only a gem cast did.
+    #[tokio::test]
+    async fn a_scripts_detrimental_cast_ends_the_casters_sanctuary() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        let mut sanct = nuke(901);
+        sanct.formula.effect_id[0] = 312;
+        sanct.formula.detrimental = false;
+        sanct.formula.buff_duration = 50;
+        sanct.formula.buff_duration_formula = 3;
+        s.spells.insert_for_test(sanct);
+        s.buffs_mut(nid).unwrap().slots.resize_with(25, || None);
+        s.buffs_mut(nid).unwrap().slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 901,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .buffs
+            .stats
+            .more
+            .sanctuary = true;
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        assert!(
+            s.buffs_mut(nid).unwrap().slots[0].is_none(),
+            "Sanctuary ended"
+        );
+    }
+
     #[tokio::test]
     async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
         let (mut s, client, nid) = fixture();
@@ -2420,11 +2598,12 @@ mod tests {
                 .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast)
         );
         assert_eq!(s.entity.clients[&client].combat_hp(), 500);
-        // a second cast while casting does nothing
+        // a second cast of another spell while casting does nothing (the same spell starts over, spells.cpp:153)
+        s.spells.insert_for_test(nuke(901));
         s.quest_do(eq_quest_lua::HostAction::CastSpell {
             caster: u32::from(nid),
             target: u32::from(client),
-            spell: 900,
+            spell: 901,
             cast_time: 0,
         })
         .await;
@@ -2900,6 +3079,89 @@ mod tests {
         // the autocast timer restarts at the failed-cast delay
         let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
         assert!(ai.autocast.enabled());
+    }
+
+    /// `CastSpell` zeroes a cast of the same spell before it returns for a caster that is casting (spells.cpp:153): a script's
+    /// second cast of the spell that is being cast, an NPC's or a client's, starts over and fades the Sanctuary buff as any cast
+    /// does, where a different spell is refused (the test above).
+    #[tokio::test]
+    async fn a_script_cast_of_the_spell_being_cast_starts_over_and_fades() {
+        for by_client in [false, true] {
+            let (mut s, client, nid) = fixture();
+            let (caster, target) = if by_client {
+                (client, nid)
+            } else {
+                (nid, client)
+            };
+            s.spells.insert_for_test(nuke(900));
+            let mut sanct = nuke(901);
+            sanct.formula.effect_id[0] = 312;
+            sanct.formula.detrimental = false;
+            sanct.formula.buff_duration = 50;
+            sanct.formula.buff_duration_formula = 3;
+            s.spells.insert_for_test(sanct);
+            s.buffs_mut(caster).unwrap().slots.resize_with(25, || None);
+            s.buffs_mut(caster).unwrap().slots[0] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 901,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+            let old = crate::spells::Cast::npc(Arc::new(nuke(900)), target, 30_000, 0, 0);
+            if by_client {
+                let c = s.entity.clients.get_mut(&caster).unwrap();
+                c.buffs.stats.more.sanctuary = true;
+                c.casting.active = Some(old);
+            } else {
+                let n = s.entity.npcs.get_mut(&caster).unwrap();
+                n.buffs.stats.more.sanctuary = true;
+                n.mob.casting.active = Some(old);
+            }
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(caster),
+                target: u32::from(target),
+                spell: 900,
+                cast_time: -1,
+            })
+            .await;
+            assert!(
+                s.buffs_mut(caster).unwrap().slots[0].is_none(),
+                "client {by_client}: the cast started over and faded Sanctuary"
+            );
+        }
+    }
+
+    /// An item click of the spell that is being cast starts over too (`CastSpell`, spells.cpp:153): the old cast is dropped for the new.
+    #[tokio::test]
+    async fn an_item_click_of_the_spell_being_cast_replaces_the_cast() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        s.entity.clients.get_mut(&client).unwrap().casting.active =
+            Some(crate::spells::Cast::for_test(Arc::new(nuke(900))));
+        s.cast_item_slot(client, nid, &Arc::new(nuke(900)), -1, 3000, false)
+            .await;
+        let active = s.entity.clients[&client].casting.active.as_ref();
+        assert_eq!(active.map(|a| a.target), Some(Some(nid)), "a new cast");
+    }
+
+    /// The "X's casting is interrupted!" line says the clean name (`GetCleanName`, spells.cpp:1339-1343): no digits, spaces for
+    /// the underscores.
+    #[tokio::test]
+    async fn the_npc_interrupt_line_carries_the_clean_name() {
+        let (mut s, client, nid) = fixture();
+        s.entity.npcs.get_mut(&nid).unwrap().name = b"a_rodent010".to_vec();
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.send_npc_interrupt_line(nid);
+        let (_, packet) = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+            .unwrap();
+        assert_eq!(packet[4..8], 12478u32.to_le_bytes());
+        assert_eq!(&packet[8..], b"a rodent\0");
     }
 
     /// `Mob::CastSpell` (spells.cpp:153): asking for the spell that is being cast starts the cast over (`ZeroCastingVars`), where

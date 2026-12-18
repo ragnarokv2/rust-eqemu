@@ -489,6 +489,61 @@ impl Server {
         !allowed
     }
 
+    /// The first part of `DoCastingChecksOnCaster` (spells.cpp:536-570), for the casts that do not have it of their own (a script's
+    /// `CastSpell`): a stunned or mezzed caster, a feared one, a silenced one (not for a discipline), an amnesiac one casting a
+    /// discipline and one under Divine Aura cast nothing, except a `cast_not_standing` spell where that is allowed.
+    pub(crate) fn caster_state_stops(
+        &mut self,
+        caster: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        const SILENCED_STRING: u32 = 207;
+        const MELEE_SILENCE: u32 = 5806;
+        let stunned = if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.combat.stun.active()
+        } else if let Some(n) = self.entity.npcs.get_mut(&caster) {
+            n.combat.stun.active()
+        } else {
+            false
+        };
+        // `IsFeared`: under a fear spell or fleeing at low health
+        let fleeing = self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.ai.flee_mode);
+        let Some(b) = self.entity.mob_ref(caster).map(|m| {
+            (
+                m.buffs.mezzed,
+                m.buffs.feared,
+                m.buffs.silenced,
+                m.buffs.amnesiac,
+                m.buffs.divine_aura,
+            )
+        }) else {
+            return false;
+        };
+        let (mezzed, feared, silenced, amnesiac, aura) = b;
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        let stand = entry.cast_not_standing;
+        if ((stunned || mezzed) && !stand) || feared || fleeing {
+            return true;
+        }
+        if silenced && !disc {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(13, SILENCED_STRING);
+            }
+            return true;
+        }
+        if amnesiac && disc {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(13, MELEE_SILENCE);
+            }
+            return true;
+        }
+        aura && !stand
+    }
+
     /// Mob::DoCastingChecksOnCaster: caster requirement, combat state, zone restrictions
     pub(crate) fn caster_requirement_fails(
         &mut self,

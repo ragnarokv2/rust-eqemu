@@ -281,13 +281,32 @@ impl Server {
                     self.end_song(id, true);
                     continue;
                 }
-                let targets = self.spell_target_list(id, target, &spell);
+                // SpellFinished (spells.cpp:2649, 2752): a Mass Group Buff widens a group song to everyone in range, doubles the
+                // endurance and is used up
+                let mgb = spell.can_mgb && self.entity.clients[&id].combat.mgb;
+                let group =
+                    crate::spell_targets::cast_action(spell.formula.target_type, spell.range)
+                        == crate::spell_targets::CastAction::Group;
+                let targets = if mgb && group {
+                    self.mass_group_buff_targets(id, &spell)
+                } else {
+                    self.spell_target_list(id, target, &spell)
+                };
                 self.note_distance_mods(id, target, &spell, &targets);
-                for t in targets {
+                for &t in &targets {
                     Box::pin(self.land_spell(id, t, &mob, &spell)).await;
                 }
-                // SpellFinished's endurance cost, paid at every pulse
-                let cost = i64::from(spell.formula.endurance_cost);
+                // SpellFinished gives up on a single target buff that did not take hold (spells.cpp:2590): the song ends
+                // abruptly, before it takes its endurance or skill
+                if self.single_buff_refused(id, &spell, &targets) {
+                    self.end_song(id, true);
+                    continue;
+                }
+                // SpellFinished's endurance cost, paid at every pulse (twice for an MGB, which is used up)
+                let cost = i64::from(spell.formula.endurance_cost) * if mgb { 2 } else { 1 };
+                if mgb && let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.combat.mgb = false;
+                }
                 if cost != 0
                     && let Some(c) = self.entity.clients.get_mut(&id)
                 {
@@ -665,6 +684,141 @@ mod tests {
                 .any(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate),
             "the whole buff list goes out, it puts the icon in the song window"
         );
+    }
+
+    /// `SpellFinished` on a pulse takes the endurance and then `TryTriggerOnCastRequirement` (spells.cpp:2773-2780): a buff
+    /// that waits for the requirement (SE 442, a restriction 0 passes) casts its spell on the singer and fades.
+    #[tokio::test]
+    async fn a_pulse_tries_the_buffs_that_wait_for_a_cast_requirement() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, id) = bard_fixture();
+        let mut waits = song(950, 41);
+        waits.formula.effect_id = [254; 12];
+        waits.formula.effect_id[0] = 442;
+        waits.formula.base_value[0] = 951;
+        waits.formula.buff_duration = 50;
+        s.spells.insert_for_test(waits.clone());
+        let row = Buff {
+            row: CharacterBuffs {
+                spell_id: 950,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        s.add_spell_buff(id, &waits, row);
+        let has = |s: &Server| {
+            s.entity
+                .mob_ref(id)
+                .unwrap()
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 950)
+        };
+        assert!(has(&s));
+        let mut sp = heal_song(804, 10);
+        sp.formula.endurance_cost = 7;
+        s.entity.clients.get_mut(&id).unwrap().max_end = 100;
+        s.entity.clients.get_mut(&id).unwrap().endurance = 50;
+        s.start_song(id, &Arc::new(sp), 0, id);
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert!(!has(&s), "the pulse tried it");
+    }
+
+    /// A Mass Group Buff makes a group song reach everyone in range, costs twice the endurance and is used up
+    /// (spells.cpp:2649, 2752, 2773-2780). Before, a pulse ignored it.
+    #[tokio::test]
+    async fn a_pulse_follows_a_mass_group_buff() {
+        let (mut s, id) = bard_fixture();
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        other.class_ = BARD;
+        other.level = 30;
+        other.pp.race = 1;
+        other.race = 1;
+        other.max_hp = 100;
+        other.set_combat_hp(50);
+        let other = s.entity.add_client(other);
+        let mut sp = heal_song(806, 10);
+        sp.formula.target_type = crate::spell_targets::st::GROUP;
+        sp.formula.endurance_cost = 7;
+        sp.formula.detrimental = false;
+        sp.can_mgb = true;
+        let sp = Arc::new(sp);
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.max_end = 100;
+            c.endurance = 50;
+            c.combat.mgb = true;
+        }
+        s.start_song(id, &sp, 0, id);
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert_eq!(
+            s.entity.clients[&other].combat_hp(),
+            60,
+            "everyone in range"
+        );
+        assert_eq!(s.entity.clients[&id].endurance, 36, "twice the endurance");
+        assert!(!s.entity.clients[&id].combat.mgb, "used up");
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        assert_eq!(
+            s.entity.clients[&other].combat_hp(),
+            60,
+            "the next pulse is a plain one"
+        );
+        assert_eq!(s.entity.clients[&id].endurance, 29);
+    }
+
+    /// `SpellFinished` returns false for a single target buff that did not take hold (spells.cpp:2590), the pulse fails and the
+    /// song ends abruptly, with no endurance taken (client_process.cpp:235-236). Before, it paid and went on pulsing.
+    #[tokio::test]
+    async fn a_pulse_of_a_refused_buff_ends_the_song_and_pays_nothing() {
+        let (mut s, id) = bard_fixture();
+        let mut buff = song(960, 41);
+        buff.formula.effect_id = [254; 12];
+        buff.formula.effect_id[0] = se::CHA;
+        buff.formula.formula[0] = 100;
+        buff.formula.base_value[0] = 5;
+        buff.formula.target_type = 6;
+        buff.formula.buff_duration_formula = 5;
+        buff.formula.buff_duration = 3;
+        buff.formula.valid = true;
+        buff.formula.good_effect = 1;
+        buff.formula.endurance_cost = 7;
+        buff.short_buff = true;
+        buff.range = 100.0;
+        // a restriction the singer does not meet: the buff is refused
+        buff.limit_value = [i32::MAX; 12];
+        s.entity.clients.get_mut(&id).unwrap().max_end = 100;
+        s.entity.clients.get_mut(&id).unwrap().endurance = 50;
+        s.spells.insert_for_test(buff.clone());
+        let buff = Arc::new(buff);
+        s.start_song(id, &buff, 0, id);
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        let held = s
+            .entity
+            .mob_ref(id)
+            .unwrap()
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .any(|b| b.row.spell_id == 960);
+        assert!(!held, "the buff did not take hold");
+        assert!(
+            s.entity.clients[&id].casting.song.is_none(),
+            "the song ended"
+        );
+        assert_eq!(s.entity.clients[&id].endurance, 50, "nothing paid");
     }
 
     #[tokio::test]

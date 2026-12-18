@@ -1356,7 +1356,6 @@ impl Server {
             return;
         }
         if level.is_none_or(|level| level == 255 || mob.level < level)
-            || (!discipline && f.endurance_cost != 0)
             || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
         {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
@@ -4247,6 +4246,43 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// `Handle_OP_CastSpell` and `CastSpell` have no endurance check: a gem spell that has an endurance cost is cast like any
+    /// other and pays the endurance when it is done ("there are non disc stuff that have end cost", spells.cpp:2770-2776), and one
+    /// that has more than the caster has pays what it has (`ClampUpper`). Before, such a cast was interrupted at once.
+    #[tokio::test]
+    async fn a_gem_spell_with_an_endurance_cost_is_cast_and_pays_it() {
+        for (have, left) in [(100, 90), (4, 0)] {
+            let (mut s, client, npc) = world(1);
+            let mut d = spell(5225, -100, 5, true);
+            d.formula.endurance_cost = 10;
+            s.spells.insert_for_test(d);
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.position = [1.0, 6.0, 0.0, 0.0];
+                c.pp.mem_spells[0] = 5225;
+                c.max_end = 200;
+                c.endurance = have;
+            }
+            let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+            p.slot = 0;
+            p.spell_id = 5225;
+            p.target_id = u32::from(npc);
+            p.inventoryslot = 0xFFFF;
+            s.handle_cast_spell(client, &eq_rof2::pod::to_vec(&p)).await;
+            crate::timer::set_for_test(crate::timer::current_time() + 10_000);
+            s.process_client_spells().await;
+            let c = &s.entity.clients[&client];
+            assert!(
+                c.outbox
+                    .iter()
+                    .all(|(op, _)| *op != eq_rof2::ops::OP_InterruptCast),
+                "not interrupted"
+            );
+            assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100, "it landed");
+            assert_eq!(c.endurance, left, "endurance {have}");
+        }
     }
 
     /// `Client::UseDiscipline`: a discipline the character has learned is cast through the Discipline slot.

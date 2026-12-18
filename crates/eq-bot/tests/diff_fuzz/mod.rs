@@ -1,0 +1,870 @@
+//! The differential fuzzer (kind `fuzz`): seeded random episodes (`episode.rs`) played by bots on the C++ and on the Rust
+//! servers, compared by `analyze.rs`, shrunk and written up by `report.rs`. `FUZZ.md` says how to run it and read it.
+//!
+//! One batch is one `diff_cpp` scenario run: both stacks boot once, then every episode of the batch is a character of
+//! its own (its own account, class, level, gear and NPC), eight at a time. The driver (`diff_fuzz_run`, `EQBOT_FUZZ=1`)
+//! runs batches until its time budget is spent, shrinks the best clusters, and writes the report after every batch.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use eq_bot::net::Capture;
+use eq_bot::{Bot, CharSpec, Config};
+use mysql_async::prelude::Queryable;
+
+mod analyze;
+mod episode;
+mod report;
+
+use analyze::{EpRes, Pair};
+use episode::{Action, Catalog, ClassCat, Episode, ItemRow, SpellRow};
+
+pub fn owns(kind: &str) -> bool {
+    kind == "fuzz"
+}
+
+/// the episodes of the batch in progress
+static BATCH: Mutex<Vec<Episode>> = Mutex::new(Vec::new());
+/// the character to create per class (picked before the zone's spawns are taken away)
+static SPECS: Mutex<BTreeMap<u32, CharSpec>> = Mutex::new(BTreeMap::new());
+/// (zone id, x, y, z): where every character starts and the NPCs are laid out from
+static START: Mutex<Option<(u32, f32, f32, f32)>> = Mutex::new(None);
+/// the results of the stack that ran: [C++, Rust], one per episode of the batch
+static RESULTS: Mutex<[Vec<EpRes>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
+/// what the catalog knows of a spell: (target type, cast ms, recovery ms)
+static SPELLS: Mutex<BTreeMap<u32, (u32, u32, u32)>> = Mutex::new(BTreeMap::new());
+/// every pair of the run
+static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+const NPC_BASE: u32 = 99_980_000;
+
+/// A name without digits or a letter three times in a row (the name filter): idx 0 -> "bab"
+fn letters(n: usize) -> String {
+    let (c, v) = (b"bdgklmnprt", b"aeiou");
+    [
+        c[n % 10],
+        v[(n / 10) % 5],
+        c[(n / 50) % 10],
+        v[(n / 500) % 5],
+    ]
+    .iter()
+    .map(|b| *b as char)
+    .collect()
+}
+fn char_name(i: usize) -> String {
+    format!("Fz{}", letters(i))
+}
+fn npc_name(i: usize) -> String {
+    format!("fzmob{}", letters(i))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the catalog: what the content tables offer
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// gate, teleport, translocate, evacuate, summon corpse, resurrect take the character out of the zone; fear and blind (on an NPC)
+/// send the C++ zone to `Map::FindCeiling` through `CalculateNewFearpoint`, and the zone of these scenarios has no map (it
+/// dereferences null and dies)
+const MOVERS: &[u32] = &[20, 23, 26, 74, 81, 83, 88, 104, 145];
+/// summon pet, necromancer pet, beastlord pet, familiar
+const PET_FX: &[u32] = &[33, 71, 106, 108];
+/// backstab, bash, kick, dragon punch, eagle strike, flying kick, round kick, tiger claw, frenzy
+const SKILLS: &[u32] = &[8, 10, 30, 21, 23, 26, 38, 52, 74];
+const GEAR_SLOTS: &[u8] = &[2, 5, 6, 7, 8, 9, 12, 13, 14, 17, 18, 19, 20];
+
+pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
+    let mut c = p.get_conn().await.map_err(|e| e.to_string())?;
+    let any = |list: &[u32]| {
+        (1..=12)
+            .map(|i| format!("effectid{i} IN ({})", join(list)))
+            .collect::<Vec<_>>()
+            .join(" OR ")
+    };
+    let mut cat = Catalog::default();
+    for class in 1..=16u32 {
+        let mut cc = ClassCat {
+            class,
+            ..ClassCat::default()
+        };
+        let q = format!(
+            "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}) FROM spells_new \
+             WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
+             AND NOT ({}) ORDER BY id LIMIT 700",
+            any(PET_FX),
+            any(MOVERS)
+        );
+        let rows: Vec<(u32, u32, u32, i32, u32, u32, i64)> =
+            c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        for r in rows {
+            cc.spells.push(SpellRow {
+                id: r.0,
+                level: r.1,
+                target: r.2,
+                good: r.3 > 0,
+                cast_ms: r.4,
+                recovery_ms: r.5,
+                pet: r.6 != 0,
+            });
+            lock(&SPELLS).insert(r.0, (r.2, r.4, r.5));
+        }
+        let q = format!(
+            "SELECT skill_id, MIN(level) FROM skill_caps WHERE class_id = {class} AND cap > 0 AND skill_id IN ({}) GROUP BY skill_id",
+            join(SKILLS)
+        );
+        cc.skills = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        let m = 1u32 << (class - 1);
+        let mask = GEAR_SLOTS.iter().fold(0u32, |a, s| a | 1 << s);
+        let q = format!(
+            "SELECT id, reqlevel, slots FROM items WHERE itemclass = 0 AND (classes & {m}) = {m} AND (slots & {mask}) <> 0 AND races = 65535 \
+             AND reqlevel <= 60 AND bagslots = 0 AND ((slots & 8192) = 0 OR (damage > 0 AND delay > 0)) \
+             ORDER BY MOD(id, 31), id LIMIT 6000"
+        );
+        let rows: Vec<(u32, u32, u32)> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        let mut per: BTreeMap<u8, usize> = BTreeMap::new();
+        for (id, req, slots) in rows {
+            for &s in GEAR_SLOTS.iter().filter(|s| slots & (1 << **s) != 0) {
+                let n = per.entry(s).or_default();
+                if *n < 40 {
+                    *n += 1;
+                    cc.gear.push(ItemRow { slot: s, id, req });
+                }
+            }
+        }
+        cat.classes.push(cc);
+    }
+    let q = "SELECT id, level FROM npc_types WHERE level BETWEEN 1 AND 65 AND bodytype NOT IN (11, 24, 60, 63, 66, 67) \
+             AND hp BETWEEN 10 AND 5000000 AND raid_target = 0 AND untargetable = 0 AND isbot = 0 AND name NOT LIKE '#%' \
+             AND merchant_id = 0 AND isquest = 0 ORDER BY MOD(id, 17), id LIMIT 8000";
+    cat.npcs = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    Ok(cat)
+}
+
+fn join(v: &[u32]) -> String {
+    v.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the scratch database
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The characters' specs, and one NPC per episode of the batch (a copy of the episode's NPC type that stands still and
+/// leaves everyone alone) at its own spot; no other spawn in the zone.
+pub async fn prepare(
+    c: &mut mysql_async::Conn,
+    short: &str,
+    spec: &CharSpec,
+) -> Result<(), String> {
+    let eps = lock(&BATCH).clone();
+    if eps.is_empty() {
+        return Err("no episodes in the batch".into());
+    }
+    let mut specs = BTreeMap::new();
+    for e in &eps {
+        if let std::collections::btree_map::Entry::Vacant(v) = specs.entry(e.class) {
+            v.insert(super::pick_spec(c, e.class).await.0);
+        }
+    }
+    *lock(&SPECS) = specs;
+    let (x, y, z): (f32, f32, f32) = match c
+        .query_first(format!(
+            "SELECT x, y, z FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
+            spec.start_zone, spec.race, spec.class, spec.deity
+        ))
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        Some(p) => p,
+        None => c
+            .query_first(format!("SELECT safe_x, safe_y, safe_z FROM zone WHERE zoneidnumber = {} AND version = 0", spec.start_zone))
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or("the start point")?,
+    };
+    *lock(&START) = Some((spec.start_zone, x, y, z));
+    for q in [
+        format!(
+            "CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"
+        ),
+        format!(
+            "CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"
+        ),
+        format!("DELETE FROM spawn2 WHERE zone = '{short}'"),
+    ] {
+        c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+    }
+    for (i, e) in eps.iter().enumerate() {
+        let id = NPC_BASE + i as u32;
+        let (nx, ny) = (x + 50.0 * (i % 6) as f32, y + 25.0 + 50.0 * (i / 6) as f32);
+        let qs = [
+            "DROP TEMPORARY TABLE IF EXISTS t_n".to_string(),
+            format!(
+                "CREATE TEMPORARY TABLE t_n SELECT * FROM npc_types WHERE id = {}",
+                e.npc
+            ),
+            // it stands where it is put, hits back when hit, and gives nothing else: no level roll, loot, faction, spells
+            format!(
+                "UPDATE t_n SET id = {id}, name = '{}', lastname = '', maxlevel = level, loottable_id = 0, merchant_id = 0, \
+                 alt_currency_id = 0, adventure_template_id = 0, trap_template = 0, npc_faction_id = 0, npc_spells_id = 0, \
+                 npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0, \
+                 emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0, \
+                 special_abilities = CONCAT(IF(special_abilities = '', '', CONCAT(special_abilities, '^')), '17,1^21,1')",
+                npc_name(i)
+            ),
+            "INSERT INTO npc_types SELECT * FROM t_n".to_string(),
+            format!("UPDATE t_sg SET id = {id}, name = 'fz{id}'"),
+            "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
+            format!(
+                "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {id}, 100)"
+            ),
+            format!(
+                "UPDATE t_sp SET id = {id}, spawngroupID = {id}, x = {nx}, y = {ny}, z = {z}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0"
+            ),
+            "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
+        ];
+        for q in qs {
+            c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The rows an episode's character is given before it enters the world.
+fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<String> {
+    let me = format!("SELECT id FROM {p}character_data WHERE name = '{name}'");
+    let mut v = vec![format!(
+        "UPDATE {p}character_data SET level = {}, mana = 9999, cur_hp = 99999, zone_id = {}, zone_instance = 0, x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
+        ep.level, at.0, at.1, at.2, at.3
+    )];
+    // skills at what a character of the level has (the specializations and the skills the zone does not know are left)
+    let skill = (ep.level * 5 + 5).min(250);
+    for s in (0..=77u32).filter(|s| !(43..=47).contains(s) && ![20, 22, 76].contains(s)) {
+        v.push(format!("REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {s}, {skill} FROM {p}character_data WHERE name = '{name}'"));
+    }
+    for (gem, s) in ep.spells().iter().enumerate() {
+        for t in ["character_spells", "character_memmed_spells"] {
+            v.push(format!("REPLACE INTO {p}{t} (id, slot_id, spell_id) SELECT id, {gem}, {s} FROM {p}character_data WHERE name = '{name}'"));
+        }
+    }
+    v.push(format!(
+        "DELETE FROM {p}inventory WHERE character_id = ({me})"
+    ));
+    for (slot, item) in &ep.gear {
+        v.push(format!("REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, {slot}, {item}, 1 FROM {p}character_data WHERE name = '{name}'"));
+    }
+    v
+}
+
+/// What the character left in the database (after it camped): its book, gems and buffs.
+async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> {
+    let p = &db.1;
+    let id = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+    let mut out = vec![];
+    let Ok(mut c) = db.0.get_conn().await else {
+        return out;
+    };
+    for (t, q) in [
+        (
+            "character_spells",
+            format!("SELECT slot_id, spell_id FROM {p}character_spells WHERE id = {id}"),
+        ),
+        (
+            "character_memmed_spells",
+            format!("SELECT slot_id, spell_id FROM {p}character_memmed_spells WHERE id = {id}"),
+        ),
+        (
+            "character_buffs",
+            format!(
+                "SELECT slot_id, spell_id, caster_level FROM {p}character_buffs WHERE character_id = {id}"
+            ),
+        ),
+        (
+            "character_corpses",
+            format!("SELECT 1 FROM {p}character_corpses WHERE charname = '{name}'"),
+        ),
+    ] {
+        if let Ok(rows) = c.query::<mysql_async::Row, _>(q).await {
+            for r in rows {
+                let cols: Vec<String> = (0..r.len())
+                    .map(|i| r.get::<i64, _>(i).map_or("?".into(), |v| v.to_string()))
+                    .collect();
+                out.push(format!("{t}:{}", cols.join(",")));
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the bots
+// ---------------------------------------------------------------------------------------------------------------------
+
+use super::diff_casting::{Act, act, mark, since};
+
+fn parallel() -> usize {
+    std::env::var("EQBOT_FUZZ_PAR")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+}
+
+/// The batch on the stack `cfg` leads to: the results come back in the order of the episodes.
+pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> Result<(), String> {
+    let eps = lock(&BATCH).clone();
+    let at = (*lock(&START)).ok_or("no start point: prepare did not run")?;
+    let mut all: Vec<EpRes> = vec![];
+    for (w, chunk) in eps.chunks(parallel()).enumerate() {
+        let mut hs = vec![];
+        for (k, ep) in chunk.iter().enumerate() {
+            let i = w * parallel() + k;
+            let spec = lock(&SPECS)
+                .get(&ep.class)
+                .cloned()
+                .ok_or("no character for the class")?;
+            hs.push(tokio::spawn(run_episode(
+                cfg.clone(),
+                ep.clone(),
+                i,
+                spec,
+                db.clone(),
+                at,
+            )));
+        }
+        for h in hs {
+            all.push(h.await.map_err(|e| format!("an episode task: {e}"))?);
+        }
+    }
+    // the rows once everyone camped and saved: a stack that is busy saves a few seconds after its camp
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    for (i, res) in all.iter_mut().enumerate() {
+        if res.err.is_none() && !res.died {
+            res.rows = char_rows(db, &char_name(i)).await;
+            // a corpse row is a death the bot did not see (the NPC fights on while the character camps)
+            if res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
+                res.died = true;
+                res.rows.clear();
+            }
+        }
+    }
+    lock(&RESULTS)[usize::from(rust)] = all;
+    Ok(())
+}
+
+async fn run_episode(
+    cfg: Config,
+    ep: Episode,
+    i: usize,
+    spec: CharSpec,
+    db: (mysql_async::Pool, String),
+    at: (u32, f32, f32, f32),
+) -> EpRes {
+    let secs: u64 = 240
+        + ep.actions
+            .iter()
+            .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
+            .sum::<u64>();
+    let mut res = EpRes::default();
+    match tokio::time::timeout(
+        Duration::from_secs(secs),
+        episode(cfg, &ep, i, spec, &db, at, &mut res),
+    )
+    .await
+    {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => res.err = Some(e),
+        Err(_) => res.err = Some(format!("the episode took more than {secs} s")),
+    }
+    res
+}
+
+/// One login at a time: the login servers (both) close the session of a first login when several come at once.
+static LOGINS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Connect, log in and (with a spec) create the character; tried three times.
+async fn sign_in(cfg: &Config, acct: &str, create: Option<&CharSpec>) -> Result<Bot, String> {
+    let _one = LOGINS.lock().await;
+    let mut last = String::new();
+    for _ in 0..3 {
+        let r = async {
+            let mut b = Bot::connect(cfg.clone())
+                .await
+                .map_err(|e| format!("connect: {e}"))?;
+            b.login(acct, "botpass")
+                .await
+                .map_err(|e| format!("login: {e}"))?;
+            if let Some(s) = create {
+                b.create_character(s)
+                    .await
+                    .map_err(|e| format!("create: {e}"))?;
+            }
+            Ok::<Bot, String>(b)
+        }
+        .await;
+        match r {
+            Ok(b) => return Ok(b),
+            Err(e) => {
+                last = e;
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        }
+    }
+    Err(last)
+}
+
+async fn episode(
+    mut cfg: Config,
+    ep: &Episode,
+    i: usize,
+    mut spec: CharSpec,
+    db: &(mysql_async::Pool, String),
+    at: (u32, f32, f32, f32),
+    res: &mut EpRes,
+) -> Result<(), String> {
+    let cap = Capture::default();
+    cfg.capture = Some(cap.clone());
+    cfg.timeout = Duration::from_secs(30);
+    spec.name = char_name(i);
+    let acct = format!("fzbot{i}");
+    let mut bot = sign_in(&cfg, &acct, Some(&spec)).await?;
+    {
+        let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
+        for q in seed(ep, &db.1, &spec.name, at) {
+            c.query_drop(&q)
+                .await
+                .map_err(|e| format!("seed {q}: {e}"))?;
+        }
+    }
+    bot.enter_world(&spec.name)
+        .await
+        .map_err(|e| format!("enter_world: {e}"))?;
+    let mob = npc_name(i);
+    let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let gems = ep.spells();
+    let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
+    for (n, a) in ep.actions.iter().enumerate() {
+        let from = mark(&cap);
+        let me_before = u32::from(bot.with_model(|m| m.me.id));
+        let r = do_action(
+            &mut bot,
+            a,
+            me_before,
+            u32::from(npc),
+            &gems,
+            &mob,
+            &cap,
+            &cfg,
+            &spec.name,
+            &acct,
+        )
+        .await;
+        // (a zone-in gives the character another id)
+        let me = bot.with_model(|m| m.me.id);
+        let mut t = since(&cap, from);
+        // a pet: a spawn that came after the episode began and stands by the character
+        let pet = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| {
+                    s.info.is_npc
+                        && !before.contains(&(s.info.id as u16))
+                        && ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt() < 40.0
+                })
+                .map(|s| s.info.id as u16)
+        });
+        let mut ids = vec![(0u8, me), (1, npc)];
+        ids.extend(pet.map(|p| (2, p)));
+        // the other characters play in the same zone: what happens to them is not this window
+        let (mine, names): (Vec<u16>, Vec<String>) = (
+            ids.iter().map(|i| i.1).collect(),
+            vec![spec.name.to_lowercase(), mob.to_lowercase()],
+        );
+        t.retain(|e| analyze::about_us(e, &mine, &names));
+        let mut w = analyze::record(a, me, t);
+        w.ids = ids;
+        if let Err(e) = r {
+            return Err(format!("action {n} ({}): {e}", a.cell()));
+        }
+        // a dead character does no more (a death is a result like any other: both stacks are compared on it)
+        if bot.with_model(|m| m.dead.contains_key(&m.me.id)) {
+            w.tokens.insert("died".into());
+            res.wins.push(w);
+            res.died = true;
+            return Ok(());
+        }
+        res.wins.push(w);
+    }
+    // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
+    let camped = bot.camp(Duration::from_secs(45)).await;
+    res.died |= bot.with_model(|m| m.dead.contains_key(&m.me.id));
+    // (a dead character may not camp: it died, which is a result)
+    if !res.died {
+        camped.map_err(|e| format!("camp: {e}"))?;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn do_action(
+    bot: &mut Bot,
+    a: &Action,
+    me: u32,
+    npc: u32,
+    gems: &[u32],
+    mob: &str,
+    cap: &Capture,
+    cfg: &Config,
+    name: &str,
+    acct: &str,
+) -> Result<(), String> {
+    let alive = |b: &Bot| b.with_model(|m| m.spawns.contains_key(&(npc as u16)));
+    let spell_wait = |s: u32| {
+        let (_, cast, rec) = lock(&SPELLS).get(&s).copied().unwrap_or((5, 3000, 1000));
+        u64::from((cast + rec + 2500).min(14_000))
+    };
+    match a {
+        Action::Melee(secs) => {
+            let end = Instant::now() + Duration::from_secs(u64::from(*secs));
+            bot.target_id(npc as u16);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            bot.auto_attack(true);
+            while Instant::now() < end && alive(bot) {
+                // chase: walk to where it is now, or stop and face it
+                if let Some((x, y, z)) = bot.with_model(|m| {
+                    m.spawns
+                        .get(&(npc as u16))
+                        .map(|s| (s.info.x, s.info.y, s.info.z))
+                }) {
+                    let (sx, sy) =
+                        bot.with_model(|m| super::stand_before((m.me.x, m.me.y), (x, y), 1.5));
+                    let here = bot.with_model(|m| (m.me.x, m.me.y));
+                    if (sx - here.0).hypot(sy - here.1) > 0.1 {
+                        bot.move_to(sx, sy, z);
+                    } else {
+                        bot.stop();
+                        bot.face(x, y);
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            bot.auto_attack(false);
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
+        Action::Cast(s) | Action::Buff(s) | Action::Pet(s) => {
+            let gem = gems.iter().position(|g| g == s).unwrap_or(0) as u32;
+            let (target_type, ..) = lock(&SPELLS).get(s).copied().unwrap_or((5, 0, 0));
+            let on = if matches!(a, Action::Cast(_)) && target_type != 6 {
+                npc
+            } else {
+                me
+            };
+            act(bot, Act::Target(on as u16)).await;
+            act(bot, Act::Wait(300)).await;
+            act(bot, Act::Cast(*s, on, gem)).await;
+            act(bot, Act::Wait(spell_wait(*s))).await;
+        }
+        Action::Skill(skill) => {
+            let (nx, ny) = bot
+                .with_model(|m| m.spawns.get(&(npc as u16)).map(|s| (s.info.x, s.info.y)))
+                .unwrap_or_default();
+            bot.face(nx, ny);
+            bot.target_id(npc as u16);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let body = [npc, 100, *skill]
+                .iter()
+                .flat_map(|n| n.to_le_bytes())
+                .collect();
+            bot.send_raw(eq_rof2::ops::OP_CombatAbility, body);
+            tokio::time::sleep(Duration::from_millis(1800)).await;
+        }
+        Action::PetCmd(c) => {
+            bot.pet_command(*c, if *c == 2 { npc } else { 0 });
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+        }
+        Action::Sit => {
+            act(bot, Act::Sit(true)).await;
+            tokio::time::sleep(Duration::from_millis(900)).await;
+        }
+        Action::Stand => {
+            act(bot, Act::Sit(false)).await;
+            tokio::time::sleep(Duration::from_millis(900)).await;
+        }
+        Action::Med(secs) => {
+            act(bot, Act::Sit(true)).await;
+            tokio::time::sleep(Duration::from_secs(u64::from(*secs))).await;
+        }
+        Action::Zone => {
+            // the world side of a zone change: the server's camp timer ends the session, the same character enters again
+            bot.camp(Duration::from_secs(45))
+                .await
+                .map_err(|e| format!("camp: {e}"))?;
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            let mut cfg = cfg.clone();
+            cfg.capture = Some(cap.clone());
+            cfg.timeout = Duration::from_secs(30);
+            let mut b = sign_in(&cfg, acct, None).await?;
+            b.enter_world(name)
+                .await
+                .map_err(|e| format!("enter_world: {e}"))?;
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            *bot = b;
+            let _ = mob;
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the result of a batch
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Called once both stacks ran: pairs the results and keeps them. It never fails the test: what differs is the report's.
+pub fn asserts(cpp_err: &Option<String>, rust_err: &Option<String>) {
+    let eps = std::mem::take(&mut *lock(&BATCH));
+    let mut r = std::mem::take(&mut *lock(&RESULTS));
+    let (rust, cpp) = (std::mem::take(&mut r[1]), std::mem::take(&mut r[0]));
+    eprintln!(
+        "diff_fuzz: batch of {}: C++ {} results (error {cpp_err:?}), Rust {} results (error {rust_err:?})",
+        eps.len(),
+        cpp.len(),
+        rust.len()
+    );
+    let mut pairs = lock(&PAIRS);
+    for (k, ep) in eps.into_iter().enumerate() {
+        let none = || EpRes {
+            err: Some("the stack gave no result".into()),
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep,
+            cpp: cpp.get(k).cloned().unwrap_or_else(none),
+            rust: rust.get(k).cloned().unwrap_or_else(none),
+        };
+        eprintln!(
+            "diff_fuzz: seed {} {}: {} actions, C++ {} windows {:?}, Rust {} windows {:?}",
+            p.ep.seed,
+            if p.ok() { "ok" } else { "failed" },
+            p.ep.actions.len(),
+            p.cpp.wins.len(),
+            p.cpp.err,
+            p.rust.wins.len(),
+            p.rust.err
+        );
+        if std::env::var("EQBOT_FUZZ_DEBUG").is_ok() {
+            eprintln!(
+                "diff_fuzz:   rows C++ {:?} Rust {:?}",
+                p.cpp.rows, p.rust.rows
+            );
+            for (side, r) in [("C++", &p.cpp), ("Rust", &p.rust)] {
+                for (i, w) in r.wins.iter().enumerate() {
+                    eprintln!(
+                        "diff_fuzz:   {side} {i} {}: {:?} swings {:?}",
+                        w.cell, w.tokens, w.swings
+                    );
+                }
+            }
+        }
+        pairs.push(p);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the driver
+// ---------------------------------------------------------------------------------------------------------------------
+
+fn env_u64(k: &str, d: u64) -> u64 {
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(d)
+}
+
+/// One batch through the whole `diff_cpp` scenario; false when it blew up before the results were kept.
+fn run_batch(eps: Vec<Episode>) -> bool {
+    *lock(&BATCH) = eps;
+    *lock(&RESULTS) = [vec![], vec![]];
+    let r = std::panic::catch_unwind(|| super::agree_class_seeded("fuzz", 0));
+    if let Err(e) = r {
+        let why = e
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        eprintln!("diff_fuzz: the batch failed: {why}");
+        lock(&BATCH).clear();
+        return false;
+    }
+    true
+}
+
+fn known() -> Vec<(String, String)> {
+    analyze::parse_known(include_str!("known.tsv")).expect("known.tsv")
+}
+
+fn masks() -> Vec<eq_bot::diff::Mask> {
+    let mut m = super::masks();
+    m.extend(super::diff_melee::masks());
+    m
+}
+
+fn current(run: &report::Run) {
+    let pairs = lock(&PAIRS).clone();
+    let out = std::env::var("EQBOT_FUZZ_OUT").unwrap_or_else(|_| "target/fuzz".into());
+    if let Err(e) = report::write(
+        std::path::Path::new(&out),
+        &pairs,
+        &masks(),
+        super::UNORDERED,
+        &known(),
+        run,
+    ) {
+        eprintln!("diff_fuzz: the report: {e}");
+    }
+}
+
+#[test]
+fn diff_fuzz_run() {
+    if std::env::var("EQBOT_FUZZ").is_err() {
+        eprintln!("EQBOT_FUZZ not set: skipping the fuzzer");
+        return;
+    }
+    let (Ok(dir), Ok(_), Ok(_)) = (
+        std::env::var("EQEMU_SERVER_DIR"),
+        std::env::var("EQBOT_CPP_BIN"),
+        std::env::var("EQBOT_CPP_SRC"),
+    ) else {
+        eprintln!(
+            "EQEMU_SERVER_DIR, EQBOT_CPP_BIN and EQBOT_CPP_SRC not all set, skipping the fuzzer"
+        );
+        return;
+    };
+    // (`diff_cpp` writes its own report next to `EQBOT_DIFF_OUT` and needs the folder)
+    let out = std::env::var("EQBOT_FUZZ_OUT").unwrap_or_else(|_| "target/fuzz".into());
+    std::fs::create_dir_all(&out).expect("the report folder");
+    let started = Instant::now();
+    let budget = Duration::from_secs(60 * env_u64("EQBOT_FUZZ_MINUTES", 90));
+    let (base, size) = (
+        env_u64("EQBOT_FUZZ_SEED", 1),
+        env_u64("EQBOT_FUZZ_BATCH", 24),
+    );
+    let creds = super::creds(&dir);
+    let cat = rust_world::run_big_stack(async move {
+        let p = super::pool(&creds, &creds.db);
+        let cat = load_catalog(&p).await;
+        p.disconnect().await.ok();
+        cat
+    })
+    .expect("the catalog");
+    eprintln!(
+        "diff_fuzz: {} classes, {} NPC types, base seed {base}, batch of {size}, {} minutes",
+        cat.classes.len(),
+        cat.npcs.len(),
+        budget.as_secs() / 60
+    );
+    let mut run = report::Run {
+        base_seed: base,
+        ..report::Run::default()
+    };
+    // replay: the episodes of a file, once
+    if let Ok(f) = std::env::var("EQBOT_FUZZ_REPLAY") {
+        let eps = Episode::parse_all(&std::fs::read_to_string(&f).expect("the replay file"))
+            .expect("a replay file");
+        run.batches += usize::from(run_batch(eps));
+        current(&run);
+        return;
+    }
+    let (mut next, mut slowest) = (base, Duration::ZERO);
+    // the last fifth of the time is for shrinking
+    while started.elapsed() + slowest < budget.mul_f64(0.8) {
+        let eps: Vec<Episode> = (0..size)
+            .filter_map(|k| episode::generate(next + k, &cat))
+            .collect();
+        next += size;
+        let t = Instant::now();
+        if run_batch(eps) {
+            run.batches += 1;
+        } else {
+            run.harness_errors += 1;
+        }
+        slowest = slowest.max(t.elapsed());
+        current(&run);
+        // a stack that cannot run anything is a harness error, not a finding
+        if run.batches == 0 && run.harness_errors >= 2 {
+            panic!("diff_fuzz: two batches in a row failed to run");
+        }
+    }
+    shrink(&mut run, started, budget, slowest);
+    current(&run);
+    assert!(run.batches > 0, "diff_fuzz: no batch ran");
+}
+
+/// Drop actions from the episodes of the best deterministic clusters while the difference stays; three rounds at most.
+fn shrink(run: &mut report::Run, started: Instant, budget: Duration, slowest: Duration) {
+    let known = known();
+    let top = |pairs: &[Pair]| {
+        let cl = analyze::clusters(pairs, &masks(), super::UNORDERED);
+        let (new, _) = analyze::split_known(cl, &known);
+        new.into_iter()
+            .filter(|c| c.deterministic)
+            .take(env_u64("EQBOT_FUZZ_SHRINK", 5) as usize)
+            .collect::<Vec<_>>()
+    };
+    let pairs = lock(&PAIRS).clone();
+    let mut best: BTreeMap<String, Episode> = BTreeMap::new();
+    for c in top(&pairs) {
+        if let Some(p) = pairs.iter().find(|p| p.ep.seed == c.seed) {
+            best.insert(c.sig.clone(), p.ep.clone());
+        }
+    }
+    // a wave of candidates costs about what a wave of a batch did (the batch's boot included: rather long than short)
+    let waves = env_u64("EQBOT_FUZZ_BATCH", 24)
+        .div_ceil(parallel() as u64)
+        .max(1);
+    let wave_time = slowest.div_f64(waves as f64);
+    for round in 0..3 {
+        let left = budget.saturating_sub(started.elapsed());
+        let fit = (left.as_secs_f64() / wave_time.as_secs_f64().max(1.0)) as usize;
+        if fit < 2 || best.is_empty() {
+            break;
+        }
+        let mut cands: Vec<(String, Episode)> = vec![];
+        for (sig, e) in &best {
+            cands.extend(e.smaller().into_iter().map(|c| (sig.clone(), c)));
+        }
+        // the halves first, then the single drops: what does not fit in the time left is not tried
+        cands.truncate((fit - 1) * parallel());
+        if cands.is_empty() {
+            break;
+        }
+        eprintln!(
+            "diff_fuzz: shrink round {round}: {} candidates for {} clusters",
+            cands.len(),
+            best.len()
+        );
+        let before = lock(&PAIRS).len();
+        if !run_batch(cands.iter().map(|c| c.1.clone()).collect()) {
+            break;
+        }
+        // the candidates are runs of their own: keep them out of the statistics
+        let ran: Vec<Pair> = lock(&PAIRS).split_off(before);
+        let mut improved = false;
+        for (k, p) in ran.iter().enumerate() {
+            let sig = &cands[k].0;
+            let found = analyze::det_diffs(p, &masks(), super::UNORDERED)
+                .iter()
+                .any(|d| format!("det {}", d.sig) == *sig);
+            if found && best[sig].actions.len() > p.ep.actions.len() {
+                best.insert(sig.clone(), p.ep.clone());
+                improved = true;
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+    run.minimal = best.into_iter().collect();
+}

@@ -33,6 +33,7 @@ mod diff_cast;
 mod diff_casting;
 mod diff_death;
 mod diff_economy;
+mod diff_fuzz;
 mod diff_gm;
 mod diff_items;
 mod diff_melee;
@@ -2053,7 +2054,10 @@ fn agree_class_seeded(kind: &'static str, class: u32) {
             creds(&std::env::var("EQEMU_SERVER_DIR").unwrap()),
         ))
         .await;
-        if let Ok(mut conn) = admin.get_conn().await {
+        // EQBOT_KEEP_DB=1: the scratch database is left for a look (drop it by hand)
+        if std::env::var_os("EQBOT_KEEP_DB").is_none()
+            && let Ok(mut conn) = admin.get_conn().await
+        {
             let _ = conn
                 .query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
                 .await;
@@ -2251,6 +2255,7 @@ async fn start_rust(
         || kind == "c_pet"
         || diff_gm::owns(kind)
         || diff_stats::owns(kind)
+        || diff_fuzz::owns(kind)
     {
         // an AA can reach any table the zone reads (pets, mounts, auras, ...): the Rust copy has every table of the
         // scratch database, the character tables empty
@@ -2426,7 +2431,8 @@ async fn start_rust(
                     || diff_pets::owns(kind)
                     || diff_casting::owns(kind)
                     || diff_gm::owns(kind)
-                    || diff_stats::owns(kind) =>
+                    || diff_stats::owns(kind)
+                    || diff_fuzz::owns(kind) =>
             {
                 Some("1=1".to_string())
             }
@@ -2786,6 +2792,9 @@ async fn run(
         diff_quest::prepare(&mut conn, &short, &spec, kind)
             .await
             .unwrap();
+    }
+    if diff_fuzz::owns(kind) {
+        diff_fuzz::prepare(&mut conn, &short, &spec).await.unwrap();
     }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
@@ -3149,6 +3158,15 @@ async fn run(
     if kind == "aamelee" {
         diff_aamelee::asserts(want_class, &cpp_err, &rust_err);
         let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
+    if diff_fuzz::owns(kind) {
+        // the results are kept for the driver; what differs is its report's, not an assertion
+        diff_fuzz::asserts(&cpp_err, &rust_err);
+        // EQBOT_KEEP=1: the C++ servers' folder (their logs) is left for a look
+        if std::env::var("EQBOT_KEEP").is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return;
     }
     if diff_zoning::owns(kind) {
@@ -3796,6 +3814,9 @@ async fn scenario_steps(
             diff_pets::name(k),
             diff_pets::step(k, bot, &cap, rust, cfg_b, spec).await.err(),
         )),
+        k if diff_fuzz::owns(k) => {
+            steps.push(("fuzz", diff_fuzz::step(rust, cfg_b, db).await.err()))
+        }
         k if diff_quest::owns(k) => steps.push((
             diff_quest::name(k),
             diff_quest::step(k, bot, &cap, rust).await.err(),

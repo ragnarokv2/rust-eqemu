@@ -1,0 +1,503 @@
+//! The episode: what one fuzz character does, and the pure function from a seed to one. No database, no bot: the
+//! catalog (what the content tables offer) is plain data, so the generator is a function of `(seed, catalog)` and
+//! an episode prints as text a person can read and `parse` reads back (a replay).
+
+use std::fmt::Write as _;
+
+/// splitmix64: the same sequence on every platform, no dependency
+pub struct Rng(pub u64);
+
+impl Rng {
+    pub fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    /// 0..n (n > 0)
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+    pub fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+    pub fn pick<'a, T>(&mut self, v: &'a [T]) -> Option<&'a T> {
+        if v.is_empty() {
+            None
+        } else {
+            Some(&v[self.below(v.len())])
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpellRow {
+    pub id: u32,
+    pub level: u32,
+    pub target: u32,
+    pub good: bool,
+    pub cast_ms: u32,
+    pub recovery_ms: u32,
+    pub pet: bool,
+}
+
+/// a gear candidate: server slot (the bit of `items.slots`), the item, the level it needs
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemRow {
+    pub slot: u8,
+    pub id: u32,
+    pub req: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClassCat {
+    pub class: u32,
+    pub spells: Vec<SpellRow>,
+    /// combat ability skills with the first level the class has them at
+    pub skills: Vec<(u32, u32)>,
+    pub gear: Vec<ItemRow>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Catalog {
+    pub classes: Vec<ClassCat>,
+    /// (npc_types id, level)
+    pub npcs: Vec<(u32, u32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    /// auto attack for this many seconds
+    Melee(u32),
+    /// a spell on the target NPC (or on oneself when it can only target oneself)
+    Cast(u32),
+    /// a spell on oneself
+    Buff(u32),
+    /// OP_CombatAbility with this skill
+    Skill(u32),
+    /// a pet spell
+    Pet(u32),
+    /// OP_PetCommands with this command
+    PetCmd(u32),
+    Sit,
+    Stand,
+    /// sit and wait this many seconds
+    Med(u32),
+    /// camp and enter the world again (the zone-in)
+    Zone,
+}
+
+impl Action {
+    /// "melee", "cast", ...: the kind a cluster is named by
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Action::Melee(_) => "melee",
+            Action::Cast(_) => "cast",
+            Action::Buff(_) => "buff",
+            Action::Skill(_) => "skill",
+            Action::Pet(_) => "pet",
+            Action::PetCmd(_) => "petcmd",
+            Action::Sit => "sit",
+            Action::Stand => "stand",
+            Action::Med(_) => "med",
+            Action::Zone => "zone",
+        }
+    }
+    /// the spell, skill or command it is about
+    pub fn arg(&self) -> Option<u32> {
+        match self {
+            Action::Melee(n) | Action::Med(n) => Some(*n),
+            Action::Cast(n)
+            | Action::Buff(n)
+            | Action::Skill(n)
+            | Action::Pet(n)
+            | Action::PetCmd(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn spell(&self) -> Option<u32> {
+        match self {
+            Action::Cast(s) | Action::Buff(s) | Action::Pet(s) => Some(*s),
+            _ => None,
+        }
+    }
+    /// the cell the statistics of this action are kept in: "cast:292", "melee", "skill:30"
+    pub fn cell(&self) -> String {
+        match self {
+            Action::Cast(a)
+            | Action::Buff(a)
+            | Action::Skill(a)
+            | Action::Pet(a)
+            | Action::PetCmd(a) => {
+                format!("{}:{a}", self.kind())
+            }
+            _ => self.kind().to_string(),
+        }
+    }
+    fn text(&self) -> String {
+        match self.arg() {
+            Some(a) => format!("act {} {a}", self.kind()),
+            None => format!("act {}", self.kind()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Episode {
+    pub seed: u64,
+    pub class: u32,
+    pub level: u32,
+    /// (server slot, item id)
+    pub gear: Vec<(u8, u32)>,
+    pub npc: u32,
+    pub actions: Vec<Action>,
+}
+
+impl Episode {
+    /// the spells memorized into gems 0.., in the order the actions first use them
+    pub fn spells(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = vec![];
+        for s in self.actions.iter().filter_map(Action::spell) {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+        }
+        v.truncate(8);
+        v
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut s = format!(
+            "episode\nseed {}\nclass {}\nlevel {}\nnpc {}\n",
+            self.seed, self.class, self.level, self.npc
+        );
+        if !self.gear.is_empty() {
+            s.push_str("gear");
+            for (slot, id) in &self.gear {
+                let _ = write!(s, " {slot}={id}");
+            }
+            s.push('\n');
+        }
+        for a in &self.actions {
+            s.push_str(&a.text());
+            s.push('\n');
+        }
+        s
+    }
+
+    /// One episode of `to_text`'s format.
+    pub fn parse(text: &str) -> Result<Episode, String> {
+        let mut e = Episode {
+            seed: 0,
+            class: 0,
+            level: 1,
+            gear: vec![],
+            npc: 0,
+            actions: vec![],
+        };
+        for line in text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let num = |i: usize| -> Result<u64, String> {
+                w.get(i)
+                    .and_then(|x| x.parse().ok())
+                    .ok_or(format!("a number in {line:?}"))
+            };
+            match w[0] {
+                "episode" => {}
+                "seed" => e.seed = num(1)?,
+                "class" => e.class = num(1)? as u32,
+                "level" => e.level = num(1)? as u32,
+                "npc" => e.npc = num(1)? as u32,
+                "gear" => {
+                    for p in &w[1..] {
+                        let (a, b) = p.split_once('=').ok_or(format!("slot=item in {line:?}"))?;
+                        e.gear.push((
+                            a.parse().map_err(|_| format!("slot in {line:?}"))?,
+                            b.parse().map_err(|_| format!("item in {line:?}"))?,
+                        ));
+                    }
+                }
+                "act" => {
+                    let n = || num(2).map(|x| x as u32);
+                    e.actions.push(match *w.get(1).ok_or("an action")? {
+                        "melee" => Action::Melee(n()?),
+                        "cast" => Action::Cast(n()?),
+                        "buff" => Action::Buff(n()?),
+                        "skill" => Action::Skill(n()?),
+                        "pet" => Action::Pet(n()?),
+                        "petcmd" => Action::PetCmd(n()?),
+                        "sit" => Action::Sit,
+                        "stand" => Action::Stand,
+                        "med" => Action::Med(n()?),
+                        "zone" => Action::Zone,
+                        o => return Err(format!("unknown action {o:?}")),
+                    })
+                }
+                o => return Err(format!("unknown line {o:?}")),
+            }
+        }
+        if e.class == 0 || e.npc == 0 {
+            return Err("an episode needs a class and an npc".into());
+        }
+        Ok(e)
+    }
+
+    /// Several episodes, blank-line separated at each `episode` line.
+    pub fn parse_all(text: &str) -> Result<Vec<Episode>, String> {
+        let mut out = vec![];
+        let mut cur = String::new();
+        for l in text.lines() {
+            if l.trim() == "episode" && !cur.trim().is_empty() {
+                out.push(Episode::parse(&cur)?);
+                cur.clear();
+            }
+            cur.push_str(l);
+            cur.push('\n');
+        }
+        if !cur.trim().is_empty() {
+            out.push(Episode::parse(&cur)?);
+        }
+        Ok(out)
+    }
+
+    /// Every episode that drops one action, or a half of them: what the shrinker tries.
+    pub fn smaller(&self) -> Vec<Episode> {
+        let n = self.actions.len();
+        let mut out = vec![];
+        let mut with = |actions: Vec<Action>| {
+            if !actions.is_empty() && actions.len() < n {
+                out.push(Episode {
+                    actions,
+                    ..self.clone()
+                });
+            }
+        };
+        if n >= 4 {
+            with(self.actions[..n / 2].to_vec());
+            with(self.actions[n / 2..].to_vec());
+        }
+        for i in 0..n {
+            let mut a = self.actions.clone();
+            a.remove(i);
+            with(a);
+        }
+        out
+    }
+}
+
+/// spell target types an episode can use: line of sight, group, PB area, single, self, targeted area, group v2
+const USABLE: &[u32] = &[1, 3, 4, 5, 6, 8, 41];
+/// the pet commands worth sending: health report, attack, follow, guard, sit, back off
+const PET_COMMANDS: &[u32] = &[0, 2, 4, 5, 6, 28];
+pub const MELEE_SECONDS: &[u32] = &[8, 12, 20, 30];
+
+fn on_npc(s: &SpellRow) -> bool {
+    !s.good && !s.pet && matches!(s.target, 1 | 3 | 4 | 5 | 8)
+}
+fn on_self(s: &SpellRow) -> bool {
+    !s.pet && (matches!(s.target, 3 | 4 | 6 | 41) || (s.good && s.target == 5))
+}
+
+/// The episode of `seed`: a pure function of the catalog. None when the catalog has nothing to build one from.
+pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
+    let mut r = Rng(seed ^ 0xE0E0_1234_5678_9ABC);
+    r.next();
+    let cc = r.pick(&cat.classes)?;
+    let level = 1 + r.below(60) as u32;
+    // the NPC: the closest level to the character's, within a band of 3 when there is one
+    let band: Vec<&(u32, u32)> = cat
+        .npcs
+        .iter()
+        .filter(|n| n.1.abs_diff(level) <= 3)
+        .collect();
+    let npc = if band.is_empty() {
+        cat.npcs
+            .iter()
+            .min_by_key(|n| (n.1.abs_diff(level), n.0))?
+            .0
+    } else {
+        r.pick(&band)?.0
+    };
+    // gear: most slots, one item each, of a level the character can use
+    let mut gear: Vec<(u8, u32)> = vec![];
+    let mut slots: Vec<u8> = cc.gear.iter().map(|g| g.slot).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    for s in slots {
+        let cands: Vec<&ItemRow> = cc
+            .gear
+            .iter()
+            .filter(|g| g.slot == s && g.req <= level)
+            .collect();
+        if r.chance(75)
+            && let Some(g) = r.pick(&cands)
+        {
+            gear.push((s, g.id));
+        }
+    }
+    let known: Vec<&SpellRow> = cc
+        .spells
+        .iter()
+        .filter(|s| s.level <= level && USABLE.contains(&s.target))
+        .collect();
+    let nukes: Vec<&&SpellRow> = known.iter().filter(|s| on_npc(s)).collect();
+    let goods: Vec<&&SpellRow> = known
+        .iter()
+        .filter(|s| s.good && !s.pet && s.target == 5)
+        .collect();
+    let buffs: Vec<&&SpellRow> = known.iter().filter(|s| on_self(s)).collect();
+    let pets: Vec<&&SpellRow> = known.iter().filter(|s| s.pet).collect();
+    let skills: Vec<&(u32, u32)> = cc.skills.iter().filter(|s| s.1 <= level).collect();
+    let mut actions: Vec<Action> = vec![];
+    let mut distinct: Vec<u32> = vec![];
+    let want = 4 + r.below(7);
+    let (mut pet_out, mut zoned) = (false, false);
+    let mut tries = 0;
+    while actions.len() < want && tries < 60 {
+        tries += 1;
+        // melee 3, a spell at the NPC 4, a good spell at the NPC 1, a buff 2, a skill 2, a pet 1, sit/stand/med 2, zone 1
+        let a = match r.below(15) {
+            0..=2 => Some(Action::Melee(*r.pick(MELEE_SECONDS)?)),
+            3..=6 => r.pick(&nukes).map(|s| Action::Cast(s.id)),
+            7 => r.pick(&goods).map(|s| Action::Cast(s.id)),
+            8 | 9 => r.pick(&buffs).map(|s| Action::Buff(s.id)),
+            10 | 11 => r.pick(&skills).map(|s| Action::Skill(s.0)),
+            12 if !pets.is_empty() && !pet_out => {
+                pet_out = true;
+                r.pick(&pets).map(|s| Action::Pet(s.id))
+            }
+            12 if pet_out => Some(Action::PetCmd(*r.pick(PET_COMMANDS)?)),
+            13 => Some(match r.below(3) {
+                0 => Action::Sit,
+                1 => Action::Stand,
+                _ => Action::Med(6 * (1 + r.below(3) as u32)),
+            }),
+            14 if !zoned && r.chance(25) => {
+                zoned = true;
+                Some(Action::Zone)
+            }
+            _ => None,
+        };
+        let Some(a) = a else { continue };
+        // eight gems: an episode that would need a ninth spell takes another action
+        if let Some(s) = a.spell()
+            && !distinct.contains(&s)
+        {
+            if distinct.len() == 8 {
+                continue;
+            }
+            distinct.push(s);
+        }
+        actions.push(a);
+        // a pet is followed by a command or two
+        if matches!(actions.last(), Some(Action::Pet(_))) && r.chance(70) {
+            actions.push(Action::PetCmd(*r.pick(PET_COMMANDS)?));
+        }
+    }
+    if actions.is_empty() {
+        actions.push(Action::Melee(12));
+    }
+    Some(Episode {
+        seed,
+        class: cc.class,
+        level,
+        gear,
+        npc,
+        actions,
+    })
+}
+
+#[cfg(test)]
+pub fn test_catalog() -> Catalog {
+    let spell = |id, level, target, good, pet| SpellRow {
+        id,
+        level,
+        target,
+        good,
+        cast_ms: 2000,
+        recovery_ms: 500,
+        pet,
+    };
+    let class = |class| ClassCat {
+        class,
+        spells: vec![
+            spell(100 + class, 1, 5, false, false),
+            spell(200 + class, 5, 6, true, false),
+            spell(300 + class, 8, 5, true, false),
+            spell(400 + class, 4, 6, true, true),
+        ],
+        skills: vec![(10, 1), (30, 5)],
+        gear: (0..20)
+            .map(|i| ItemRow {
+                slot: [2, 13, 14, 17][i % 4],
+                id: 1000 + i as u32,
+                req: i as u32,
+            })
+            .collect(),
+    };
+    Catalog {
+        classes: vec![class(1), class(2), class(11)],
+        npcs: (1..=70).map(|l| (5000 + l, l)).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_seed_gives_the_same_episode_and_text_reads_back() {
+        let cat = test_catalog();
+        let mut kinds = std::collections::BTreeSet::new();
+        for seed in 0..300 {
+            let a = generate(seed, &cat).unwrap();
+            assert_eq!(a, generate(seed, &cat).unwrap());
+            assert_eq!(Episode::parse(&a.to_text()).unwrap(), a, "{}", a.to_text());
+            assert!(!a.actions.is_empty() && a.spells().len() <= 8);
+            let n = cat.npcs.iter().find(|n| n.0 == a.npc).unwrap().1;
+            assert!(n.abs_diff(a.level) <= 3, "the NPC is in the level band");
+            // every spell is one of the class's at the level, every item needs no more than the level
+            let cc = cat.classes.iter().find(|c| c.class == a.class).unwrap();
+            for s in a.spells() {
+                assert!(cc.spells.iter().any(|x| x.id == s && x.level <= a.level));
+            }
+            for (_, id) in &a.gear {
+                assert!(cc.gear.iter().any(|g| g.id == *id && g.req <= a.level));
+            }
+            kinds.extend(a.actions.iter().map(Action::kind));
+        }
+        assert!(kinds.len() >= 8, "{kinds:?}");
+    }
+
+    #[test]
+    fn several_episodes_and_the_shrink_candidates() {
+        let cat = test_catalog();
+        let eps: Vec<Episode> = (1..4).filter_map(|s| generate(s, &cat)).collect();
+        let text: String = eps.iter().map(Episode::to_text).collect();
+        assert_eq!(Episode::parse_all(&text).unwrap(), eps);
+        let e = Episode {
+            actions: vec![
+                Action::Sit,
+                Action::Stand,
+                Action::Melee(8),
+                Action::Zone,
+                Action::Med(6),
+            ],
+            ..eps[0].clone()
+        };
+        let c = e.smaller();
+        // two halves and five single drops
+        assert_eq!(c.len(), 7);
+        assert!(
+            c.iter()
+                .all(|x| x.actions.len() < 5 && !x.actions.is_empty())
+        );
+        assert!(Episode::parse("seed 1").is_err());
+        assert!(Episode::parse("class 1\nnpc 2\nact dance").is_err());
+    }
+}

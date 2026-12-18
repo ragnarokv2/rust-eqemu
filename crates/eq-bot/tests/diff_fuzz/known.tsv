@@ -1,0 +1,5 @@
+# Known differences of the fuzzer: a signature pattern (`*` matches any run), a TAB, and the reason it is accepted.
+# A signature is "det <action> <op> @<byte offset>", "det <action> <op> count", "det rows <table>" or
+# "stat <action> <metric>". The report lists what these hide, with their counts, so they stay visible.
+# Add a line only with the reason, and say where upstream does it.
+det zone OP_ExpUpdate @*	the fuzzer sets a level without the experience of it: the C++ zone reports the (negative) experience into the level, the Rust zone 0; seed the experience in `seed` to look at it

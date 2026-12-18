@@ -595,7 +595,10 @@ impl ItemInstance {
 
     /// The RoF2 serialiser's view of this instance (eq-rof2 reads what SerializeItem reads).
     pub fn to_rof2(&self) -> eq_rof2::ItemInstance {
-        let mut r = eq_rof2::ItemInstance::new(*self.item);
+        // `SerializeItem` writes `inst->GetUnscaledItem()` (rof2.cpp:6443, the unscaled row): the client scales a charm file item
+        // itself, from the charm file and `scaled_value`; the scaled copy the server keeps in `item` (all stats 0 at creation, no
+        // charm file) is for its own math
+        let mut r = eq_rof2::ItemInstance::new(**self.unscaled_item());
         r.serial_number = self.serial_number;
         r.charges = self.charges;
         r.price = self.price;
@@ -647,6 +650,56 @@ pub(crate) fn test_item(id: u32, f: impl FnOnce(&mut ItemData)) -> Arc<ItemData>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An item with a charm file goes to the client unscaled, with its charm file id and `scaled_value`, as `SerializeItem` writes
+    /// `GetUnscaledItem()`; the server's own copy is the scaled one (stats 0, no charm file). Before, the client was sent the zeroed copy.
+    #[test]
+    fn a_charm_file_item_is_sent_unscaled() {
+        let item = test_item(95790, |d| {
+            d.CharmFileID = 8558;
+            d.AC = 15;
+            d.HP = 100;
+            d.Mana = 100;
+        });
+        let mut serials = Serials::default();
+        let mut inst = ItemInstance::create_base(item, 1, &mut serials);
+        assert_eq!(
+            (inst.item.AC, inst.item.HP, inst.item.CharmFileID),
+            (0, 0, 0),
+            "the server's scaled copy"
+        );
+        inst.exp = 5000;
+        inst.scale_item();
+        let hp = { inst.item.HP };
+        assert_eq!(hp, 50, "scaled by the experience");
+        let wire = inst.to_rof2();
+        assert_eq!(
+            (
+                wire.item.AC,
+                wire.item.HP,
+                wire.item.Mana,
+                wire.item.CharmFileID
+            ),
+            (15, 100, 100, 8558),
+            "the client gets the item as the database has it"
+        );
+        assert!(wire.scaling);
+        assert_eq!(wire.exp, 5000);
+        // the header's scaled_value is exp / 100
+        let mut w = eq_rof2::buf::W::grow();
+        eq_rof2::item::serialize_item(&mut w, &wire, 23, 0, eq_rof2::item::ITEM_PACKET_MERCHANT)
+            .unwrap();
+        let out = w.into_vec();
+        let at = core::mem::offset_of!(
+            eq_rof2::structs::rof2::ItemSerializationHeader,
+            scaled_value
+        );
+        assert_eq!(
+            u32::from_le_bytes(out[at..at + 4].try_into().unwrap()),
+            50,
+            "scaled_value"
+        );
+    }
 
     #[test]
     fn serials_skip_known_guids_and_wrap() {

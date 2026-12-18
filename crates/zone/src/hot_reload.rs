@@ -274,7 +274,14 @@ fn repoint(
     if changed.contains(&id)
         && let Some(n) = src.get_item(id)
     {
-        inst.item = n;
+        // an item that scales keeps the database row in `unscaled` and shows its scaled copy in `item` (item_instance.cpp:952-1040):
+        // the new row is scaled again by the experience it has
+        if inst.unscaled.is_some() {
+            inst.unscaled = Some(n);
+            inst.scale_item();
+        } else {
+            inst.item = n;
+        }
         hit = true;
     }
     for c in inst.contents.values_mut() {
@@ -346,6 +353,39 @@ mod tests {
                 .contains("none changed")
         );
         assert_eq!(s.content_gen, 1);
+    }
+
+    /// `#reload items` points a scaling item at the new row the way a scaling does: the row is the unscaled one, scaled again by the
+    /// experience the item has. Before, `item` took the full row (all its stats) and the client was sent the old unscaled row.
+    #[test]
+    fn a_reloaded_charm_file_item_keeps_its_scaling() {
+        let rules = crate::rules::Rules::default();
+        let charm = |hp: i32| Items {
+            id: 95790,
+            Name: "Oval Cut Staurolite".into(),
+            charmfileid: "8558".into(),
+            hp,
+            ..Items::default()
+        };
+        let mut src = DbItems::default();
+        src.absorb(&[charm(100)], &rules);
+        let mut serials = crate::item_instance::Serials::default();
+        let mut inst = ItemInstance::create_base(src.get_item(95790).unwrap(), 1, &mut serials);
+        inst.exp = 5000;
+        inst.scale_item();
+        assert_eq!({ inst.item.HP }, 50);
+        let changed = src.refresh(&[charm(200)], &rules);
+        assert!(repoint(&mut inst, &src, &changed));
+        assert_eq!(
+            { inst.item.HP },
+            100,
+            "the new row scaled by the same experience"
+        );
+        assert_eq!(
+            { inst.to_rof2().item.HP },
+            200,
+            "the client gets the new unscaled row"
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

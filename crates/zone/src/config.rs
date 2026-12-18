@@ -179,14 +179,6 @@ impl Config {
         self.resolve_path(&self.map_dir, &["maps", "Maps"])
     }
 
-    /// `IPathfinder::Load`'s navmesh file: `<server>/maps/nav/<zone>.nav`, whatever `MapDir` says
-    pub fn nav_path(&self, zone: &str) -> PathBuf {
-        self.dir
-            .join("maps")
-            .join("nav")
-            .join(format!("{zone}.nav"))
-    }
-
     /// The RoF2 opcode file: PatchDir + "patch_RoF2.conf" (RegisterRoF2 in common/patches/rof2.cpp).
     pub fn rof2_opcodes_path(&self) -> PathBuf {
         self.dir.join(&self.patch_dir).join("patch_RoF2.conf")
@@ -238,14 +230,6 @@ mod tests {
         std::fs::create_dir_all(&other).unwrap();
         c.map_dir = other.to_string_lossy().into_owned();
         assert_eq!(c.maps_path(), other);
-    }
-
-    /// `IPathfinder::Load` looks at `<server>/maps/nav/<zone>.nav`, not under `MapDir`
-    #[test]
-    fn the_nav_file_is_under_the_server_maps_folder() {
-        let mut c = server_dir("nav", &["maps"]);
-        c.map_dir = "geometry".into();
-        assert_eq!(c.nav_path("qeynos2"), c.dir.join("maps/nav/qeynos2.nav"));
     }
 
     #[test]

@@ -104,6 +104,27 @@ pub struct NpcList {
     pub ts_first_spawn: Option<u32>,
 }
 
+/// `IPathfinder::Load`'s navmesh file: `<server>/maps/nav/<zone>.nav`, whatever `MapDir` says
+pub fn nav_file(server_dir: &Path, zone: &str) -> std::path::PathBuf {
+    server_dir
+        .join("maps")
+        .join("nav")
+        .join(format!("{zone}.nav"))
+}
+
+/// The version a map file says it is (`Map::Load` reads a uint32: 0x01000000 or 0x02000000), when it can be read
+fn map_file_version(file: &Path) -> Option<u32> {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    std::fs::File::open(file).ok()?.read_exact(&mut head).ok()?;
+    // the whole word, as `Map::Load` and the parser compare it
+    match u32::from_le_bytes(head) {
+        0x0100_0000 => Some(1),
+        0x0200_0000 => Some(2),
+        _ => None,
+    }
+}
+
 /// Zone::LoadZoneCFG's map, water map and pathfinder for `map_name`: the map and water files under `maps_dir`
 /// (`PathManager::GetMapsPath`), the navmesh under `<server_dir>/maps/nav` whatever the maps folder is called
 /// (`IPathfinder::Load`).
@@ -139,16 +160,25 @@ pub fn load_geometry(
             m.limits = limits;
             Some(m)
         }
-        Err(e) => {
-            log!(Info, "No map for [{map_name}] ({e})");
+        Err(_) => {
+            // Map::Load: a file of a known version is told, then the failure of its parse is an error
+            match map_file_version(&map_file) {
+                Some(1) => {
+                    log!(Info, "Loaded V1 Map File [{}]", map_file.display());
+                    log!(Error, "Failed to load V1 Map File [{}]", map_file.display());
+                }
+                Some(2) => {
+                    log!(Info, "Loading V2 Map File [{}]", map_file.display());
+                    log!(Error, "Failed to load V2 Map File [{}]", map_file.display());
+                }
+                // no file, or a file that is no map: upstream says nothing more than "Attempting to load Map File"
+                _ => {}
+            }
             None
         }
     };
     let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
-    let nav = server_dir
-        .join("maps")
-        .join("nav")
-        .join(format!("{map_name}.nav"));
+    let nav = nav_file(server_dir, map_name);
     let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
         let mut p = PathfinderNavmesh::new(&nav);
         if p.mesh().is_some() {
@@ -2205,4 +2235,37 @@ pub(crate) fn findable_packet(n: &Npc, remove: bool) -> Vec<u8> {
     b[108] = n.class_;
     b[109..112].copy_from_slice(&[0x16, 0x06, 0x24]);
     b
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::*;
+
+    /// `IPathfinder::Load` looks at `<server>/maps/nav/<zone>.nav`, not under `MapDir`
+    #[test]
+    fn the_nav_file_is_under_the_server_maps_folder() {
+        assert_eq!(
+            nav_file(Path::new("/srv/eq"), "qeynos2"),
+            Path::new("/srv/eq/maps/nav/qeynos2.nav")
+        );
+    }
+
+    /// A map file of a known version that does not parse is told by its version (`Failed to load V2 Map File`)
+    #[test]
+    fn a_map_file_says_its_version_from_its_first_word() {
+        let d = std::env::temp_dir().join(format!("zz_mapver_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for (name, bytes, want) in [
+            ("v1.map", &[0u8, 0, 0, 1, 9][..], Some(1)),
+            ("v2.map", &[0, 0, 0, 2][..], Some(2)),
+            ("short.map", &[0, 0][..], None),
+            // the whole word: a V1 with something else in its low bytes is no known version
+            ("odd.map", &[5, 0, 0, 1][..], None),
+        ] {
+            std::fs::write(d.join(name), bytes).unwrap();
+            assert_eq!(map_file_version(&d.join(name)), want, "{name}");
+        }
+        assert_eq!(map_file_version(&d.join("none.map")), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

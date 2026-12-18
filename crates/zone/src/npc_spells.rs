@@ -183,6 +183,12 @@ impl Server {
     pub(crate) async fn npc_add_spells(&mut self, n: &mut Npc) {
         self.npc_init_mana(n);
         self.npc_add_spell_effects(n).await;
+        // NPC::NPC starts a type whose list is one of the bot lists (3001 to 3016, `BotSpellIDs`) with `AI_Bot_Start`: it runs
+        // `Mob::AI_Start`, the special abilities and the spell effects, but not `AI_AddNPCSpells` of the list (npc.cpp:330-336,
+        // bot.cpp:1781-1801, mob_ai.cpp:494). (The extra spells of `npc_add_extra_spells` stay: stock has none to add.)
+        if (3001..=3016).contains(&n.npc_type.npc_spells_id) {
+            return;
+        }
         self.npc_load_spell_list(n).await;
     }
 

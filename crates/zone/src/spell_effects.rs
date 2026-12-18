@@ -2399,7 +2399,8 @@ impl Server {
                 self.entity
                     .npcs
                     .values_mut()
-                    .filter(|n| !n.p_depop)
+                    // (`Aura::Process` takes the place of `NPC::Process`: an aura's buffs never tic)
+                    .filter(|n| !n.p_depop && n.aura.is_none())
                     .filter_map(|n| {
                         (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
                     }),

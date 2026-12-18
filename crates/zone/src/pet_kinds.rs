@@ -938,8 +938,14 @@ impl Server {
         let ooc = i64::from(self.rules.i("NPC:OOCRegen"));
         let mut hurt = vec![];
         for n in self.entity.npcs.values_mut() {
-            // a bot regenerates in Bot::Process (bot/process.rs), a merc in Merc::Process (merc_calc.rs)
-            if n.p_depop || n.current_hp <= 0 || n.bot.is_some() || n.merc.is_some() {
+            // a bot regenerates in Bot::Process (bot/process.rs), a merc in Merc::Process (merc_calc.rs), and an aura's
+            // `Aura::Process` takes the place of `NPC::Process`: it never regenerates
+            if n.p_depop
+                || n.current_hp <= 0
+                || n.bot.is_some()
+                || n.merc.is_some()
+                || n.aura.is_some()
+            {
                 continue;
             }
             let (base_regen, per_second) = (

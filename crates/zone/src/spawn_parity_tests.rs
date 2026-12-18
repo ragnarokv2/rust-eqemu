@@ -346,3 +346,158 @@ async fn a_swarm_pet_rolls_its_level_and_scales() {
     }
     assert_scaled(&s, &t, &made);
 }
+
+fn list_for(id: u32) {
+    crate::npc_spells::TEST_SPELL_LISTS.with(|m| {
+        m.borrow_mut().insert(
+            id,
+            (
+                eq_db_repos::tables::npc_spells::NpcSpells {
+                    id,
+                    ..Default::default()
+                },
+                vec![eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries {
+                    npc_spells_id: id as i32,
+                    spellid: 900,
+                    r#type: 1,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    manacost: -1,
+                    recast_delay: -1,
+                    priority: 1,
+                    ..Default::default()
+                }],
+            ),
+        );
+    });
+}
+
+/// `NPC::NPC` starts a type whose list is one of the bot lists (3001 to 3016, `BotSpellIDs::Warrior` to `Berserker`) with
+/// `AI_Bot_Start` (npc.cpp:330): no `AI_AddNPCSpells` of the list (its spell effects and special abilities are still set up; the
+/// spell effects have no seam without a database, so only the list is asserted).
+#[tokio::test]
+async fn a_type_with_a_bot_spell_list_id_gets_no_spell_list_from_the_constructor() {
+    let mut s = fixture();
+    s.spells
+        .insert_for_test(crate::spell_effects::tests::spell(900, 0, -30, 0, true));
+    for (id, has_list) in [
+        (3000, true),
+        (3001, false),
+        (3009, false),
+        (3016, false),
+        (3017, true),
+    ] {
+        list_for(id);
+        let t = NpcType {
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            npc_spells_id: id,
+            ..Default::default()
+        };
+        let mut n = crate::npc::Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        s.npc_add_spells(&mut n).await;
+        assert_eq!(n.spell_ai.is_some(), has_list, "npc_spells_id {id}");
+    }
+}
+
+/// `Aura::Process` takes the place of `NPC::Process`, whose tic regenerates: an aura keeps the hit points it has.
+#[tokio::test]
+async fn an_aura_does_not_regenerate_hit_points() {
+    for as_aura in [false, true] {
+        let mut s = fixture();
+        let mut t = NpcType {
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        t.combat.hp_regen = 5;
+        let mut n = crate::npc::Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.current_hp = 50;
+        if as_aura {
+            n.aura = Some(Box::new(crate::aura::AuraState {
+                owner: 0,
+                aura_id: 1,
+                spell_id: 900,
+                distance: 100.0,
+                remove_timer: crate::timer::Timer::new(60_000),
+                process_timer: crate::timer::Timer::new(1000),
+                cast_timer: crate::timer::Timer::new(0),
+                movement_timer: crate::timer::Timer::new(1000),
+                kind: 0,
+                spawn_type: 0,
+                movement: 0,
+                trap: false,
+                icon: -1,
+                name: b"Test Aura".to_vec(),
+                seq: crate::aura::next_seq(),
+                released: false,
+                casted_on: Default::default(),
+                spawned_for: Default::default(),
+            }));
+        }
+        let id = s.add_npc(n);
+        s.entity.npcs.get_mut(&id).unwrap().regen_tic.trigger();
+        s.npc_regen_tick();
+        let hp = s.entity.npcs[&id].current_hp;
+        assert_eq!(hp, if as_aura { 50 } else { 55 }, "aura {as_aura}");
+    }
+}
+
+/// `Aura::Process` takes the place of `NPC::Process`, whose `BuffProcess` tics the buffs: an aura's buffs never tic.
+#[tokio::test]
+async fn an_aura_does_not_tic_its_buffs() {
+    for as_aura in [false, true] {
+        let mut s = fixture();
+        let t = NpcType {
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        let mut n = crate::npc::Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        if as_aura {
+            n.aura = Some(Box::new(crate::aura::AuraState {
+                owner: 0,
+                aura_id: 1,
+                spell_id: 900,
+                distance: 100.0,
+                remove_timer: crate::timer::Timer::new(60_000),
+                process_timer: crate::timer::Timer::new(1000),
+                cast_timer: crate::timer::Timer::new(0),
+                movement_timer: crate::timer::Timer::new(1000),
+                kind: 0,
+                spawn_type: 0,
+                movement: 0,
+                trap: false,
+                icon: -1,
+                name: b"Test Aura".to_vec(),
+                seq: crate::aura::next_seq(),
+                released: false,
+                casted_on: Default::default(),
+                spawned_for: Default::default(),
+            }));
+        }
+        let id = s.add_npc(n);
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(900, 0, 1, 50, false));
+        let b = s.buffs_mut(id).unwrap();
+        b.slots.resize_with(1, || None);
+        b.slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 900,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        b.tick.trigger();
+        s.process_spell_ticks().await;
+        let left = s.buffs_mut(id).unwrap().slots[0]
+            .as_ref()
+            .map(|b| b.row.ticsremaining);
+        assert_eq!(left, Some(if as_aura { 50 } else { 49 }), "aura {as_aura}");
+    }
+}

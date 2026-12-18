@@ -2155,32 +2155,6 @@ impl Server {
         }
     }
 
-    /// A pet dying (NPC::Death for a pet): OP_Death, no corpse, no XP, the owner link is gone with it.
-    pub(crate) fn pet_death(
-        &mut self,
-        target: u16,
-        source: u16,
-        hit: &eq_formulas::combat::DamageHitInfo,
-        spell: Option<u16>,
-        tick: Option<bool>,
-    ) {
-        let Some(n) = self.take_npc(target) else {
-            return;
-        };
-        let owner = n.pet.as_ref().map(|p| p.owner);
-        self.entity.queue_clients(
-            None,
-            false,
-            OP_Death,
-            &crate::death::death_packet(target, source, 0, hit, spell, tick),
-        );
-        self.release_entity_id(target, 1);
-        if let Some(o) = owner {
-            // the sit / taunt buttons fall back with the pet gone
-            self.pet_button(o, button::SIT, 0);
-        }
-    }
-
     // ---- character_pet_info / character_pet_buffs / character_pet_inventory ----
 
     /// The pet's state for Client::Save (None when there is no saveable pet).
@@ -4097,8 +4071,8 @@ mod tests {
         assert_eq!(health(&s), 4);
     }
 
-    #[test]
-    fn a_removed_pet_is_scrubbed_from_hate_targets_and_reused_ids() {
+    #[tokio::test]
+    async fn a_removed_pet_is_scrubbed_from_hate_targets_and_reused_ids() {
         let (mut s, _owner, other, pet) = fixture();
         let foe = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
         let mut pet2 = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
@@ -4122,7 +4096,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .target_lock = pet;
-        s.pet_death(pet, foe, &Default::default(), None, None);
+        s.npc_death(pet, foe, &Default::default(), None, None).await;
         assert!(!s.entity.npcs.contains_key(&pet));
         assert!(!s.entity.npcs[&foe].combat.hate.contains(pet));
         assert_eq!(s.entity.npcs[&foe].combat.target, None);

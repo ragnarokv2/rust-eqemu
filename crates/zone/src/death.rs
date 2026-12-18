@@ -818,19 +818,8 @@ impl Server {
         if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
             Box::pin(self.try_spell_on_kill(source, level, spell)).await;
         }
-        // a client's pet dies without a corpse, quest events or XP (pets.rs); an NPC caster's pet
-        // dies as an NPC, with no corpse (NPC::Death: `!HasOwner()`)
-        if self
-            .entity
-            .npcs
-            .get(&target)
-            .and_then(|n| n.pet.as_ref())
-            .is_some_and(|p| !p.owner_npc)
-        {
-            self.killing_spell_message(source, target, hit.damage_done, spell);
-            self.pet_death(target, source, hit, spell, tick);
-            return;
-        }
+        // a pet dies as any NPC does (NPC::Death runs for it: its events, the slay events, no corpse for `HasOwner()`, no
+        // experience for a dead pet of a client or a bot)
         // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
         if self.quest_npc_death(target, Some(source), hit) != 0 {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -884,6 +873,12 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        // the owner of a pet that goes: its sit / taunt buttons fall back with the pet gone (`SetPet(0)`)
+        let pet_owner = n
+            .pet
+            .as_ref()
+            .map(|p| p.owner)
+            .filter(|o| self.entity.clients.contains_key(o));
         // NPC::Death: AfterDeath (when a corpse is made), OnDeath, then the killer's KilledNPC emote
         if let Some(me) = speaker {
             let emote_id = n.npc_type.emoteid;
@@ -992,10 +987,19 @@ impl Server {
         // credit (a bot has no npc type), no corpse (`!HasOwner()`, attack.cpp:2790) and no EVENT_DEATH_COMPLETE
         // of an NPC script (Bot::Death raised the bot's own)
         let is_bot = n.bot.is_some();
+        // `!GetOwner() || !GetOwner()->IsOfClientBot()` (attack.cpp:2740): the dead pet of a client or a bot gives no experience
+        let owned_by_client_or_bot = n.pet.as_ref().is_some_and(|p| {
+            self.entity.clients.contains_key(&p.owner)
+                || self
+                    .entity
+                    .npcs
+                    .get(&p.owner)
+                    .is_some_and(|o| o.bot.is_some())
+        });
         if let Some(winner) =
             credited.filter(|&id| self.entity.clients.contains_key(&id) && !is_bot)
         {
-            if n.npc_type.merchanttype == 0 && n.class_ != 62 {
+            if n.npc_type.merchanttype == 0 && n.class_ != 62 && !owned_by_client_or_bot {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
                 // the XP path's own TrySpellOnKill: the raid's or the group's split, or the solo award (not for
                 // a gray kill, nor for the pet of a player or bot)
@@ -1108,6 +1112,9 @@ impl Server {
             return;
         }
         self.release_entity_id(target, 1);
+        if let Some(o) = pet_owner {
+            self.pet_button(o, crate::pets::button::SIT, 0);
+        }
         if is_bot {
             self.quest_flush().await;
             return;

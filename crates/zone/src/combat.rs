@@ -2974,6 +2974,7 @@ impl Server {
     /// shortcut: a charmed client under AI control would take the mob it hates most (`GetMobWithMostHateOnList`) as its target,
     /// not nobody; a charmed client has no hate list here.
     pub(crate) fn clients_lose_target(&mut self, id: u16) {
+        self.npcs_lose_target(id);
         let lost: Vec<u16> = self
             .entity
             .clients
@@ -2999,6 +3000,38 @@ impl Server {
                     None,
                     None,
                 );
+            }
+        }
+    }
+
+    /// The NPCs that have `id` targeted: `Mob::RemoveFromHateList` takes it off their hate lists and `SetTarget(the mob with the
+    /// most hate)` makes the next one the target (nobody when the list is empty), and EventMob raises EVENT_TARGET_CHANGE
+    /// on the NPC (`other` is the new target) for an NPC whose type has the sub: the killer NPC too, before its slay event.
+    /// shortcut: not for a bot or a merc (EventBot, EventMerc), and a pet's owner's MyPetTarget extended target is not updated.
+    fn npcs_lose_target(&mut self, id: u16) {
+        let lost: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(nid, n)| **nid != id && n.combat.target == Some(id))
+            .map(|(&nid, _)| nid)
+            .collect();
+        for nid in lost {
+            let Some(n) = self.entity.npcs.get_mut(&nid) else {
+                continue;
+            };
+            n.mob.combat.hate.remove(id);
+            let next = n.mob.combat.hate.target();
+            n.mob.combat.target = next;
+            let plain = n.bot.is_none() && n.merc.is_none();
+            if plain
+                && self
+                    .quests
+                    .as_ref()
+                    .is_some_and(|q| q.event_mentioned("target_change"))
+            {
+                let other = next.and_then(|t| self.mob_entref(t));
+                self.quest_event_npc(crate::quest::Event::TargetChange, nid, other, "", 0, &[]);
             }
         }
     }

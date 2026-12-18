@@ -1942,7 +1942,8 @@ impl Inner {
                 set_damage_args(t, a.data)?;
                 t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
-            Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay => {
+            // EVENT_TARGET_CHANGE of an NPC (`EventMob`): the new target (nobody: null)
+            Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay | Event::TargetChange => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(EntRef::null()))?)?;
             }
             Event::Combat | Event::HateList => {

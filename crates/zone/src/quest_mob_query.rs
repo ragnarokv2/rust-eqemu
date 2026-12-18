@@ -594,6 +594,182 @@ mod event_tests {
         assert_eq!(log.as_deref(), Some("ts"));
     }
 
+    /// `RemoveFromTargets` -> `Mob::RemoveFromHateList` -> `SetTarget(top hate)` on every mob (not only the clients): an NPC that
+    /// had the dying NPC targeted takes the one it hates most as its target (nobody when it has none) and its script gets
+    /// EVENT_TARGET_CHANGE with it as `other`.
+    #[tokio::test]
+    async fn an_npc_that_had_the_dying_npc_targeted_is_told_its_next_target() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let cid = s.entity.add_client(c);
+        let mk = |s: &mut crate::Server| {
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+            s.add_npc(n)
+        };
+        let victim = mk(&mut s);
+        let (with_hate, without) = (mk(&mut s), mk(&mut s));
+        for (npc, others) in [(with_hate, true), (without, false)] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(victim, 1, 1);
+            if others {
+                n.combat.hate.add(cid, 5, 5);
+            }
+            n.combat.target = Some(victim);
+        }
+        let dir = std::env::temp_dir().join(format!("zz_events_npc_tc_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_target_change(e) local c = eq.get_entity_list():GetClientByName('Hero'); \
+             c:SetEntityVariable('log', c:GetEntityVariable('log') .. tostring(e.other.valid)) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(cid, victim, &kill, None, false).await;
+        s.quest_flush().await;
+        let log = s
+            .quest_prox
+            .npc_vars
+            .get(&(cid, "log".to_string()))
+            .cloned();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(s.entity.npcs[&with_hate].combat.target, Some(cid));
+        assert_eq!(s.entity.npcs[&without].combat.target, None);
+        // the NPC of the lower id first: the one with the client on its hate list has somebody, the other nobody
+        assert_eq!(log.as_deref(), Some("truefalse"));
+    }
+
+    /// A server with a client "Hero", Hero's pet, an NPC that will kill it and a global NPC script
+    fn pet_death_fixture(
+        script: &str,
+        tag: &str,
+    ) -> (crate::Server, u16, u16, u16, std::path::PathBuf) {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let cid = s.entity.add_client(c);
+        let mk = || {
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.max_hp = 1000;
+            n.current_hp = 1000;
+            n
+        };
+        let mut pet = mk();
+        pet.pet = Some(crate::pets::PetState::new(
+            cid,
+            vec![],
+            crate::pets::pet_type::NORMAL,
+            5,
+            0,
+        ));
+        let (pet, killer) = (s.add_npc(pet), s.add_npc(mk()));
+        let dir = std::env::temp_dir().join(format!("zz_events_pet_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(dir.join("global/global_npc.lua"), script).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        (s, cid, pet, killer, dir)
+    }
+
+    /// `NPC::Death` runs for the pet of a client too: its EVENT_DEATH, the killer NPC's EVENT_NPC_SLAY and its own
+    /// EVENT_DEATH_COMPLETE (attack.cpp:2450-3290); it leaves no corpse and its owner's buttons fall back. Before, a client's
+    /// pet died through a shortcut that raised none of them.
+    #[tokio::test]
+    async fn a_pet_of_a_client_that_dies_raises_the_npc_events() {
+        let add = "local c = eq.get_entity_list():GetClientByName('Hero'); \
+                   c:SetEntityVariable('log', c:GetEntityVariable('log') .. '";
+        let script = format!(
+            "function event_death(e) {add}x') end\n\
+             function event_npc_slay(e) {add}s') end\n\
+             function event_death_complete(e) {add}d') end\n"
+        );
+        let (mut s, cid, pet, killer, dir) = pet_death_fixture(&script, "log");
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(killer, pet, &kill, None, false).await;
+        s.quest_flush().await;
+        let log = s
+            .quest_prox
+            .npc_vars
+            .get(&(cid, "log".to_string()))
+            .cloned();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!s.entity.npcs.contains_key(&pet));
+        assert!(
+            !s.entity.corpses.contains_key(&pet),
+            "a pet leaves no corpse"
+        );
+        // EVENT_DEATH of the pet, EVENT_NPC_SLAY of its killer, EVENT_DEATH_COMPLETE of the pet
+        assert_eq!(log.as_deref(), Some("xsd"));
+    }
+
+    /// A script that answers EVENT_DEATH of a pet with a non-zero value keeps it alive at 0 hit points (NPC::Death returns).
+    #[tokio::test]
+    async fn a_script_can_keep_the_pet_of_a_client_alive() {
+        let (mut s, _cid, pet, killer, dir) = pet_death_fixture(
+            "function event_death(e) if e.self:GetHP() <= 0 then return 1 end return 0 end\n",
+            "veto",
+        );
+        let kill = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(killer, pet, &kill, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(s.entity.npcs.contains_key(&pet), "the pet is still there");
+    }
+
     /// A player's death raises EVENT_DEATH (the killer, damage and skill; a non-zero answer keeps the
     /// player alive at 0 hp) and EVENT_DEATH_COMPLETE (Client::Death). Before, neither was raised.
     #[tokio::test]

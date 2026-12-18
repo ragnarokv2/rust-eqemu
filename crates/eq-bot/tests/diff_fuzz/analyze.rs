@@ -121,6 +121,12 @@ pub fn rows_skipped(pairs: &[Pair]) -> usize {
         .count()
 }
 
+/// What a mate (another character of the group) saw in the window: its tokens go into the leader's, prefixed.
+pub fn add_mate_tokens(w: &mut WinRec, mate: WinRec) {
+    w.tokens
+        .extend(mate.tokens.into_iter().map(|t| format!("mate:{t}")));
+}
+
 /// The ids of an opcode's body that say who it is about: (op, byte offsets of a u16 spawn id). Everyone near sees the packets
 /// of the other characters playing at the same time; only the ones about this episode's actors are its window.
 const ACTORS: &[(&str, &[usize])] = &[
@@ -810,6 +816,7 @@ mod tests {
             level: 10,
             gear: vec![],
             npc: 5,
+            mates: vec![],
             actions,
         }
     }

@@ -164,9 +164,12 @@ pub async fn prepare(
         return Err("no episodes in the batch".into());
     }
     let mut specs = BTreeMap::new();
-    for e in &eps {
-        if let std::collections::btree_map::Entry::Vacant(v) = specs.entry(e.class) {
-            v.insert(super::pick_spec(c, e.class).await.0);
+    for class in eps
+        .iter()
+        .flat_map(|e| std::iter::once(e.class).chain(e.mates.iter().copied()))
+    {
+        if let std::collections::btree_map::Entry::Vacant(v) = specs.entry(class) {
+            v.insert(super::pick_spec(c, class).await.0);
         }
     }
     *lock(&SPECS) = specs;
@@ -413,6 +416,64 @@ async fn run_episode(
     res
 }
 
+/// Another character of an episode that stands by and joins its group.
+struct Mate {
+    bot: Bot,
+    name: String,
+    cap: Capture,
+    mark: usize,
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn make_mate(
+    cfg: &Config,
+    ep: &Episode,
+    i: usize,
+    k: usize,
+    class: u32,
+    db: &(mysql_async::Pool, String),
+    at: (u32, f32, f32, f32),
+    mob: &str,
+) -> Result<Mate, String> {
+    let mut spec = lock(&SPECS)
+        .get(&class)
+        .cloned()
+        .ok_or("no character for the mate's class")?;
+    spec.name = char_name(1000 + i * 4 + k);
+    let (mut cfg, cap) = (cfg.clone(), Capture::default());
+    cfg.capture = Some(cap.clone());
+    cfg.timeout = Duration::from_secs(30);
+    let mut bot = sign_in(&cfg, &format!("fzmate{i}x{k}"), Some(&spec)).await?;
+    let like = Episode {
+        seed: 0,
+        class,
+        level: ep.level,
+        gear: vec![],
+        npc: ep.npc,
+        mates: vec![],
+        actions: vec![],
+    };
+    {
+        let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
+        for q in seed(&like, &db.1, &spec.name, at) {
+            c.query_drop(&q)
+                .await
+                .map_err(|e| format!("seed {q}: {e}"))?;
+        }
+    }
+    bot.enter_world(&spec.name)
+        .await
+        .map_err(|e| format!("mate enter_world: {e}"))?;
+    super::walk_to_npc(&mut bot, mob, 15.0).await?;
+    let mark = mark(&cap);
+    Ok(Mate {
+        bot,
+        name: spec.name,
+        cap,
+        mark,
+    })
+}
+
 /// One login at a time: the login servers (both) close the session of a first login when several come at once.
 static LOGINS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -475,10 +536,17 @@ async fn episode(
         .map_err(|e| format!("enter_world: {e}"))?;
     let mob = npc_name(i);
     let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    let mut mates: Vec<Mate> = vec![];
+    for (k, &class) in ep.mates.iter().enumerate() {
+        mates.push(make_mate(&cfg, ep, i, k, class, db, at, &mob).await?);
+    }
     let gems = ep.spells();
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
         let from = mark(&cap);
+        for m in mates.iter_mut() {
+            m.mark = mark(&m.cap);
+        }
         let me_before = u32::from(bot.with_model(|m| m.me.id));
         let r = do_action(
             &mut bot,
@@ -491,6 +559,7 @@ async fn episode(
             &cfg,
             &spec.name,
             &acct,
+            &mates,
         )
         .await;
         // (a zone-in gives the character another id)
@@ -516,6 +585,19 @@ async fn episode(
         );
         t.retain(|e| analyze::about_us(e, &mine, &names));
         let mut w = analyze::record(a, me, t);
+        // what the mates saw (a group buff reaching them, their share of the experience): tokens only
+        for mt in &mates {
+            let mid = mt.bot.with_model(|m| m.me.id);
+            let mut mt_entries = since(&mt.cap, mt.mark);
+            let ids = [mid, me, npc];
+            let names = [
+                mt.name.to_lowercase(),
+                spec.name.to_lowercase(),
+                mob.to_lowercase(),
+            ];
+            mt_entries.retain(|e| analyze::about_us(e, &ids, &names));
+            analyze::add_mate_tokens(&mut w, analyze::record(a, mid, mt_entries));
+        }
         w.ids = ids;
         if let Err(e) = r {
             return Err(format!("action {n} ({}): {e}", a.cell()));
@@ -528,6 +610,9 @@ async fn episode(
             return Ok(());
         }
         res.wins.push(w);
+    }
+    for mt in &mates {
+        mt.bot.logout();
     }
     // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
     let camped = bot.camp(Duration::from_secs(45)).await;
@@ -552,6 +637,7 @@ async fn do_action(
     cfg: &Config,
     name: &str,
     acct: &str,
+    mates: &[Mate],
 ) -> Result<(), String> {
     let alive = |b: &Bot| b.with_model(|m| m.spawns.contains_key(&(npc as u16)));
     let spell_wait = |s: u32| {
@@ -629,6 +715,18 @@ async fn do_action(
         Action::Med(secs) => {
             act(bot, Act::Sit(true)).await;
             tokio::time::sleep(Duration::from_secs(u64::from(*secs))).await;
+        }
+        Action::Group => {
+            for mt in mates {
+                bot.group_invite(&mt.name);
+                tokio::time::sleep(Duration::from_millis(700)).await;
+                mt.bot.group_accept(name);
+                tokio::time::sleep(Duration::from_millis(700)).await;
+            }
+        }
+        Action::Disband => {
+            bot.group_disband();
+            tokio::time::sleep(Duration::from_millis(1000)).await;
         }
         Action::Zone => {
             // the world side of a zone change: the server's camp timer ends the session, the same character enters again

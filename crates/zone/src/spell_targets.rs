@@ -369,7 +369,7 @@ impl Server {
 
     /// `IsTGBCompatibleSpell`: a beneficial spell with a duration that is no bard song and no illusion.
     pub(crate) fn tgb_compatible(spell: &SpellData) -> bool {
-        const SE_ILLUSION: i32 = 58;
+        use crate::spell_illusion::SE_ILLUSION;
         let f = &spell.formula;
         spell.is_beneficial()
             && f.buff_duration != 0

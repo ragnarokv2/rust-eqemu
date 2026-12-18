@@ -1915,6 +1915,48 @@ impl Server {
         }
         // RoF2 is newer than SoD: EntityList::SendFindableNPCList
         self.send_findable_npc_list(id);
+        // the buffs are reapplied: a persistent illusion is applied again (Client::CompleteConnect). The buff's caster is the
+        // client of its `caster_name` (LoadBuffs, zonedb.cpp:3054), which an illusion of its own wearer needs to stay persistent.
+        // shortcut: the illusion comes before every nimbus; the C++ does each buff's nimbus then its effects, in slot order.
+        // Only a client whose own buff is also a nimbus one would show the order, so port it with the nimbus loop if it matters.
+        if !self.cl(id).is_some_and(|c| c.illusion_block) {
+            let again: Vec<(u16, u16, usize)> =
+                self.entity.mob_ref(id).map_or_else(Vec::new, |m| {
+                    m.buffs
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, b)| {
+                            b.as_ref().filter(|b| b.row.persistent != 0).map(|b| {
+                                let caster = if b.caster != 0 {
+                                    b.caster
+                                } else {
+                                    self.client_by_name_ci(&b.row.caster_name).unwrap_or(0)
+                                };
+                                (b.row.spell_id, caster, i)
+                            })
+                        })
+                        .collect()
+                });
+            for (spell, caster, slot) in again {
+                let Some(sp) = self.spells.get(spell) else {
+                    continue;
+                };
+                let effects: Vec<(i32, i32, i32)> = (0..12)
+                    .filter(|&i| sp.formula.effect_id[i] == crate::spell_illusion::SE_ILLUSION)
+                    .map(|i| {
+                        (
+                            sp.formula.base_value[i],
+                            sp.limit_value[i],
+                            sp.formula.max_value[i],
+                        )
+                    })
+                    .collect();
+                for e in effects {
+                    self.apply_spell_effect_illusion(spell, caster, id, slot as i32, e);
+                }
+            }
+        }
         // the buffs are reapplied: each one's nimbus is shown again
         let buffs: Vec<u16> = self.entity.mob_ref(id).map_or_else(Vec::new, |m| {
             m.buffs
@@ -3234,6 +3276,57 @@ mod exp_bar_tests {
             (164..=166).contains(&steps),
             "half way is about 165 of 330: {steps}"
         );
+    }
+
+    /// `Client::CompleteConnect` applies a persistent illusion buff again (client_packet.cpp:650-669), unless the client blocks
+    /// illusions. Before, a client that zoned in with one kept the buff and lost the look.
+    #[tokio::test]
+    async fn a_persistent_illusion_buff_is_applied_again_at_zone_in() {
+        for (persistent, block, shown) in [(1u8, false, true), (0, false, false), (1, true, false)]
+        {
+            let wearer = b"Illusionist".to_vec();
+            let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ReceivedZoneEntry;
+            c.level = 10;
+            c.class_ = 1;
+            c.illusion_block = block;
+            c.name = wearer;
+            let id = s.entity.add_client(c);
+            s.rules.set("Spells:IllusionsAlwaysPersist", "true");
+            let mut sp = crate::spell_effects::tests::spell(4400, 58, 75, 100, false);
+            sp.formula.good_effect = 1;
+            s.spells.insert_for_test(sp);
+            let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 4400,
+                caster_level: 10,
+                ticsremaining: 50,
+                persistent,
+                // LoadBuffs finds the caster by this name; the buff is the wearer's own
+                caster_name: "illusionist".into(),
+                ..Default::default()
+            };
+            let b = s.buffs_mut(id).unwrap();
+            b.slots.resize_with(4, || None);
+            b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
+            s.complete_connect(id).await;
+            let sent = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_Illusion);
+            assert_eq!(sent, shown, "persistent {persistent} block {block}");
+            // the caster is the wearer, so ApplySpellEffectIllusion keeps the buff persistent (a caster of 0 cleared it)
+            let kept = s.buffs_mut(id).unwrap().slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .persistent;
+            assert_eq!(kept, persistent, "persistent {persistent} block {block}");
+        }
     }
 
     /// Mob::IsNimbusEffectActive: a client that zones in with a buff whose spell has a nimbus shows it and

@@ -6,6 +6,8 @@
 use crate::Server;
 use crate::illusion::Appearance;
 
+/// SE_Illusion
+pub(crate) const SE_ILLUSION: i32 = 58;
 const SPELL_MINOR_ILLUSION: u16 = 287;
 const SPELL_ILLUSION_TREE: u16 = 601;
 const SPELL_ILLUSION_FEMALE: u16 = 1731;
@@ -214,8 +216,13 @@ impl Server {
                     .get(&target)
                     .is_some_and(|n| n.mob.buffs.stats.illusion_persistence != 0)
                 // itembonuses.IllusionPersistence: a worn effect (spell_effects.cpp:10570)
+                // (a client that is dead or zoning has no spell_mob, so its own mob is built)
                 || self
-                    .spell_mob(target)
+                    .entity
+                    .clients
+                    .get(&target)
+                    .map(|c| crate::combat::client_mob(c, &self.combat_data, &self.rules))
+                    .or_else(|| self.spell_mob(target))
                     .is_some_and(|m| m.itembonuses.illusion_persistence != 0));
         if let Some(b) = self
             .buffs_mut(target)

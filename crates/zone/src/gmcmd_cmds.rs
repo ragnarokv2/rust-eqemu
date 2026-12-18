@@ -505,7 +505,7 @@ impl Server {
         }
     }
 
-    fn client_by_name_ci(&self, name: &str) -> Option<u16> {
+    pub(crate) fn client_by_name_ci(&self, name: &str) -> Option<u16> {
         self.entity
             .clients
             .iter()

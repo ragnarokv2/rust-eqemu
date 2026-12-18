@@ -72,7 +72,7 @@ impl Server {
     /// mob under an illusion (a buff, an item or an AA with SE_Illusion), slot by slot
     /// (`Mob::SendIllusionWearChange`).
     pub(crate) fn send_illusion_wear_changes(&mut self, to: u16) {
-        const SE_ILLUSION: i32 = 58;
+        use crate::spell_illusion::SE_ILLUSION;
         let others: Vec<u16> = self
             .entity
             .clients

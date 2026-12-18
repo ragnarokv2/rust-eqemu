@@ -99,21 +99,48 @@ impl Buffs {
         }
         .await;
         match result {
-            Ok(rows) => {
-                buffs.loaded = true;
-                // Client::InitializeBuffSlots: every long and short slot starts empty
-                buffs.slots.resize_with(DISC_SLOT + 1, || None);
-                for row in rows {
-                    let slot = usize::from(row.slot_id);
-                    if slot < buffs.slots.len() && spells.is_valid(u32::from(row.spell_id)) {
-                        buffs.slots[slot] = Some(Buff { row, caster: 0 });
-                    }
-                }
-            }
+            Ok(rows) => buffs = Self::from_rows(rows, spells),
             Err(error) if db.pool.is_some() => crate::log!(Error, "LoadBuffs: {error}"),
             Err(_) => {}
         }
         buffs
+    }
+
+    /// The buffs of the rows read: each in its slot, then the end of the C++ buff load (`drop_charm_or_illusion`).
+    pub(crate) fn from_rows(rows: Vec<CharacterBuffs>, spells: &Spells) -> Self {
+        let mut buffs = Self {
+            loaded: true,
+            ..Self::default()
+        };
+        // Client::InitializeBuffSlots: every long and short slot starts empty
+        buffs.slots.resize_with(DISC_SLOT + 1, || None);
+        for row in rows {
+            let slot = usize::from(row.slot_id);
+            if slot < buffs.slots.len() && spells.is_valid(u32::from(row.spell_id)) {
+                buffs.slots[slot] = Some(Buff { row, caster: 0 });
+            }
+        }
+        buffs.drop_charm_or_illusion(spells);
+        buffs
+    }
+
+    /// The end of the C++ buff load (zonedb.cpp:3095-3113): of the long slots, only the first buff with a charm or
+    /// an illusion is looked at. A charm is dropped and so is an illusion that is not persistent; the loop ends there either way.
+    fn drop_charm_or_illusion(&mut self, spells: &Spells) {
+        use crate::spell_illusion::SE_ILLUSION;
+        for slot in self.slots.iter_mut().take(LONG_SLOTS) {
+            let Some(b) = slot.as_ref() else { continue };
+            let Some(sp) = spells.get(b.row.spell_id) else {
+                continue;
+            };
+            let has = |e: i32| sp.formula.effect_id.contains(&e);
+            if has(crate::pet_kinds::SE_CHARM) || (has(SE_ILLUSION) && b.row.persistent == 0) {
+                *slot = None;
+            }
+            if has(crate::pet_kinds::SE_CHARM) || has(SE_ILLUSION) {
+                break;
+            }
+        }
     }
 
     pub(crate) fn fill_profile(&self, pp: &mut PlayerProfile_Struct) {
@@ -1430,5 +1457,49 @@ mod slot_tests {
         s.cl(c).unwrap().outbox.clear();
         assert_eq!(s.add_spell_buff(c, &zomm, row()), None);
         assert!(!s.cl(c).unwrap().outbox.is_empty(), "SPELL_NO_HOLD is sent");
+    }
+
+    /// The C++ buff load ends by looking at the first long-slot buff with a charm or an illusion only (zonedb.cpp:3095):
+    /// a charm and an illusion that is not persistent are dropped, a persistent illusion stays, and the loop stops there.
+    /// Before, every buff row was kept.
+    #[test]
+    fn loading_buffs_drops_the_first_charm_or_non_persistent_illusion() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        for (id, effect) in [(31010, 1), (31913, 22), (34400, 58)] {
+            s.spells.insert_for_test(crate::spell_effects::tests::spell(
+                id, effect, 1, 100, false,
+            ));
+        }
+        let load = |s: &crate::Server, spells: &[(u16, u8)], at: &[usize]| {
+            let rows = at
+                .iter()
+                .zip(spells)
+                .map(|(&slot, &(spell_id, persistent))| CharacterBuffs {
+                    slot_id: slot as _,
+                    spell_id,
+                    persistent,
+                    ticsremaining: 9,
+                    ..Default::default()
+                })
+                .collect();
+            let b = Buffs::from_rows(rows, &s.spells);
+            assert!(b.loaded);
+            b.slots
+                .iter()
+                .map(|x| x.as_ref().map(|b| b.row.spell_id))
+                .collect::<Vec<_>>()
+        };
+        // a charm goes and ends the pass: the illusion after it stays
+        let v = load(&s, &[(31010, 0), (31913, 0), (34400, 0)], &[0, 1, 2]);
+        assert_eq!((v[0], v[1], v[2]), (Some(31010), None, Some(34400)));
+        // an illusion that is not persistent goes and ends the pass: the charm after it stays
+        let v = load(&s, &[(34400, 0), (31913, 0)], &[0, 1]);
+        assert_eq!((v[0], v[1]), (None, Some(31913)));
+        // a persistent illusion stays and ends the pass too
+        let v = load(&s, &[(34400, 1), (31913, 0)], &[0, 1]);
+        assert_eq!((v[0], v[1]), (Some(34400), Some(31913)));
+        // only the long slots are looked at
+        let v = load(&s, &[(31913, 0)], &[LONG_SLOTS + 1]);
+        assert_eq!(v[LONG_SLOTS + 1], Some(31913));
     }
 }

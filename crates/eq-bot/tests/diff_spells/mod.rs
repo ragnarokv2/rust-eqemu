@@ -760,6 +760,15 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
         ] {
             let mut x = compare(a, b);
             x.retain(|l| !phase_op(kind, r.spell, l));
+            // the stacking rows compare slots and buff packets. The bot's own OP_HPUpdate in the cast window is the 2 s hit
+            // point timer finding `last_hp` stale (mob.cpp:1527, client_process.cpp:108-111): whether it is stale is the state
+            // the row before left (#nukebuffs, #set hp_full), not the spells (cur is the same in every packet, only max shows
+            // the buff). The stats window drops it for the same reason; the effect kind keeps it
+            if kind_is_stack(kind) && what == "cast" {
+                x.retain(|l| {
+                    l.split(' ').nth(2).map(|o| o.trim_end_matches(':')) != Some("OP_HPUpdate")
+                });
+            }
             if !x.is_empty() {
                 detail(kind, r, what, a, b, &x);
             }

@@ -173,16 +173,17 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
                     normalized(e.body.get(8..).unwrap_or(&[]))
                 ));
             }
-            // CombatDamage_Struct: target u16, source u16, type u8, spell u32 at 5, damage i32 at 9
+            // CombatDamage_Struct: target u16, source u16, type u8, spell u32 at 5 (0xFFFF: none, a melee swing), damage i32 at 9
             "OP_Damage" if e.body.len() >= 13 => {
                 let (src, spell) = (u16_at(&e.body, 2), u32_at(&e.body, 5));
+                let melee = spell == 0 || spell == 0xFFFF;
                 let dmg = i32::from_le_bytes(e.body[9..13].try_into().unwrap());
                 if src != me {
                     // the NPC's swings at us (and everybody else's): only the kinds
-                    if spell == 0 {
+                    if melee {
                         w.tokens.insert(format!("theirs:{}", outcome(dmg)));
                     }
-                } else if spell == 0 {
+                } else if melee {
                     w.swings.push((outcome(dmg), dmg));
                     w.tokens.insert(format!("swing:{}", outcome(dmg)));
                 } else {
@@ -225,10 +226,49 @@ pub struct Tally {
 
 pub type Tallies = BTreeMap<(String, String), Tally>;
 
+/// The dice-driven outcomes of a whole episode that make the state it leaves (gems, corpses, experience, buffs) not comparable:
+/// a death, a level-up, a kill, a fizzle, a cast cut short.
+pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
+    let mut d = BTreeSet::new();
+    if r.died {
+        d.insert("died");
+    }
+    for w in &r.wins {
+        for (tok, name) in [
+            ("op:OP_LevelUpdate", "levelled up"),
+            ("op:OP_Death", "a kill"),
+            ("msg:173", "fizzled"),
+            ("msg:180", "fizzled"),
+            ("op:OP_InterruptCast", "interrupted"),
+            ("died", "died"),
+        ] {
+            if w.tokens.contains(tok) {
+                d.insert(name);
+            }
+        }
+    }
+    d
+}
+
 fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
     let mut t = Tallies::new();
     for p in pairs {
         let res = if rust { &p.rust } else { &p.cpp };
+        // the episode as one sample: how often a character dies, levels, kills or fizzles, per class and over all
+        for cell in [
+            "episode:*".to_string(),
+            format!("episode:class{}", p.ep.class),
+        ] {
+            let mut add = |metric: String, k: u64, n: u64| {
+                let e = t.entry((cell.clone(), metric)).or_default();
+                e.k += k;
+                e.n += n;
+            };
+            add("windows".into(), 1, 1);
+            for d in dice(res) {
+                add(format!("window has {d}"), 1, 0);
+            }
+        }
         for w in &res.wins {
             let kind_cell = format!("{}:*", w.kind);
             let cells: Vec<&str> = if w.cell == kind_cell {
@@ -506,8 +546,9 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             }
         }
     }
-    // the rows the character left (a character that died on one stack only has none to compare)
-    if p.cpp.died != p.rust.died {
+    // the rows the character left: not when a roll took the two stacks different ways (a death unmemorizes the gems and
+    // leaves a corpse, a level-up moves the experience, a fizzle moves the mana): `stats` has those as rates
+    if dice(&p.cpp) != dice(&p.rust) {
         return out;
     }
     let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
@@ -900,11 +941,54 @@ mod tests {
     }
 
     #[test]
+    fn rows_are_not_compared_when_the_dice_took_the_stacks_apart_and_the_death_rate_is_a_rate() {
+        let a = Action::Melee(8);
+        let mk = |died: bool, rows: &[&str]| EpRes {
+            wins: vec![win(&a, &["op:OP_Damage"], &[])],
+            rows: rows.iter().map(|s| s.to_string()).collect(),
+            died,
+            ..EpRes::default()
+        };
+        // C++ died (no gems saved), Rust did not: nothing to compare
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: mk(true, &[]),
+            rust: mk(false, &["character_memmed_spells:0,5"]),
+        };
+        assert!(det_diffs(&p, &[], &[]).is_empty());
+        // the same outcome and different rows: a difference
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: mk(false, &[]),
+            rust: mk(false, &["character_memmed_spells:0,5"]),
+        };
+        assert_eq!(
+            det_diffs(&p, &[], &[])[0].sig,
+            "rows character_memmed_spells"
+        );
+        // 40 episodes: C++ characters die half the time, Rust ones never: a statistical cluster
+        let pairs: Vec<Pair> = (0..40u64)
+            .map(|i| Pair {
+                ep: ep(i, vec![a.clone()]),
+                cpp: mk(i % 2 == 0, &[]),
+                rust: mk(false, &[]),
+            })
+            .collect();
+        let cl = clusters(&pairs, &[], &[]);
+        assert!(
+            cl.iter().any(|c| c.sig == "stat episode window has died"),
+            "{:?}",
+            cl.iter().map(|c| &c.sig).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn records_swings_messages_and_damage() {
         let mut dmg = vec![0u8; 13];
         dmg[2..4].copy_from_slice(&5u16.to_le_bytes());
         dmg[9..13].copy_from_slice(&(-4i32).to_le_bytes());
         let mut spell = dmg.clone();
+        dmg[5..9].copy_from_slice(&0xFFFFu32.to_le_bytes());
         spell[5..9].copy_from_slice(&292u32.to_le_bytes());
         spell[9..13].copy_from_slice(&80i32.to_le_bytes());
         let msg = 173u32.to_le_bytes().to_vec();

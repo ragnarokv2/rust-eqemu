@@ -47,6 +47,11 @@ a file with one episode>`. The test fails only when no batch could run; differen
 - Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
 - The NPC has no spells (the scenarios' rule: the Rust copy has no `npc_spells`), does not move and does not aggro; it hits
   back when hit. A character that dies stops there (`died` is a token like any other).
+- Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
+  (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
+  (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.
+- The level is set without its experience: the C++ zone recalculates the level from the experience a kill gives (a level 6
+  character ended at level 2), the Rust zone does not. Not judged yet.
 - Skills are set to `5 * level + 5` (at most 250). Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that
   took the same branch are judged. A rate needs a few hundred samples of a cell; the first batches of a night mostly

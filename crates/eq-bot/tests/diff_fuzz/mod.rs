@@ -282,6 +282,10 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
                 "SELECT slot_id, spell_id, caster_level FROM {p}character_buffs WHERE character_id = {id}"
             ),
         ),
+        (
+            "character_corpses",
+            format!("SELECT 1 FROM {p}character_corpses WHERE charname = '{name}'"),
+        ),
     ] {
         if let Ok(rows) = c.query::<mysql_async::Row, _>(q).await {
             for r in rows {
@@ -339,6 +343,11 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
     for (i, res) in all.iter_mut().enumerate() {
         if res.err.is_none() && !res.died {
             res.rows = char_rows(db, &char_name(i)).await;
+            // a corpse row is a death the bot did not see (the NPC fights on while the character camps)
+            if res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
+                res.died = true;
+                res.rows.clear();
+            }
         }
     }
     lock(&RESULTS)[usize::from(rust)] = all;
@@ -488,9 +497,13 @@ async fn episode(
         }
         res.wins.push(w);
     }
-    bot.camp(Duration::from_secs(45))
-        .await
-        .map_err(|e| format!("camp: {e}"))?;
+    // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
+    let camped = bot.camp(Duration::from_secs(45)).await;
+    res.died |= bot.with_model(|m| m.dead.contains_key(&m.me.id));
+    // (a dead character may not camp: it died, which is a result)
+    if !res.died {
+        camped.map_err(|e| format!("camp: {e}"))?;
+    }
     tokio::time::sleep(Duration::from_secs(2)).await;
     Ok(())
 }

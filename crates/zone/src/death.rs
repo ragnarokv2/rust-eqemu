@@ -3486,6 +3486,28 @@ mod tests {
         );
     }
 
+    /// `Client::SetEXP` (exp.cpp:693-715) works the level out from the experience whatever the character was: a level 6
+    /// character that has the experience of level 2 (4265, what a differential run made of a character set to level 6 with no
+    /// experience, after its first kill) is level 2 after the next `SetEXP`, the experience bar and the level update included.
+    #[test]
+    fn a_character_with_too_little_experience_for_its_level_drops_to_the_level_it_is_worth() {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = level_client(&s, 6);
+        c.pp.level2 = 6;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        assert!(
+            f(2) <= 4265 && 4265 < f(3),
+            "4265 is level 2's: {} {}",
+            f(2),
+            f(3)
+        );
+        set_exp(&mut c, &s.combat_data, &s.rules, 4265, EXP_SOURCE_KILL);
+        assert_eq!(c.level, 2);
+        assert_eq!({ c.pp.exp }, 4265);
+        assert!(c.outbox.iter().any(|(op, _)| *op == OP_LevelUpdate));
+    }
+
     /// `Client::SetEXP` (exp.cpp:~850): a player who ends below level 51 has the AA exp percentage turned off.
     /// Before, a death that dropped a level 51 player to 50 left the slider on.
     #[test]

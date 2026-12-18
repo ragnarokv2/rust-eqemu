@@ -2548,6 +2548,9 @@ async fn start_rust(
     let world_task = tokio::spawn(world::run(w, rx));
     assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
     write_quests(kind, &ztmp, short);
+    if diff_fuzz::owns(kind) {
+        diff_fuzz::copy_maps(&ztmp.join("maps"), short);
+    }
     // zoning needs a second zone process for the destination, on both stacks
     let mut _zone_threads = vec![];
     for n in 0..if two_zones(kind) { 2 } else { 1 } {
@@ -2556,6 +2559,7 @@ async fn start_rust(
             quest_dir: "quests/".into(),
             // the server's `lua_modules` folder, where the C++ zone also finds the PEQ quests' modules
             lua_module_dir: "lua_modules/".into(),
+            map_dir: "maps/".into(),
             shared_key: KEY.into(),
             world_ip: "127.0.0.1".into(),
             world_tcp_port: world_tcp,
@@ -2814,7 +2818,7 @@ async fn run(
     if diff_fuzz::owns(kind) {
         diff_fuzz::prepare(&mut conn, &short, &spec).await.unwrap();
     }
-    if kind != "basic" {
+    if kind != "basic" && !(diff_fuzz::owns(kind) && diff_fuzz::live()) {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
             .await
@@ -2908,6 +2912,9 @@ async fn run(
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
     write_quests(kind, &tmp, &short);
+    if diff_fuzz::owns(kind) {
+        diff_fuzz::copy_maps(&tmp.join("maps"), &short);
+    }
     // EQBOT_RUST_ONLY: the Rust stack alone, to develop a scenario without the C++ build (diff_quest)
     let rust_only = (diff_quest::owns(kind) || diff_zoning::owns(kind))
         && std::env::var("EQBOT_RUST_ONLY").is_ok();

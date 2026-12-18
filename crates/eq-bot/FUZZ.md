@@ -52,8 +52,11 @@ a file with one episode>`. The test fails only when no batch could run; differen
   experience, the group packets) is kept as `mate_tokens` of the window and judged as rates (`window has mate:<token>`), never
   by bytes and never part of what decides whether the leader's window is compared by bytes. The mates do nothing else.
 - Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
-- The NPC has no spells (the scenarios' rule: the Rust copy has no `npc_spells`), does not move and does not aggro; it hits
-  back when hit. A character that dies stops there (`died` is a token like any other).
+- The NPC has no spells, does not move and does not aggro (it hits back when hit) unless the run is live: `EQBOT_FUZZ_LIVE=1`
+  with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes aggro (`npc_aggro`, 160 units
+  apart), move and cast with their own spells and abilities, and both zones load the map (the C++ zone dies without one when a
+  NPC flees or is blinded). `fuzz.yml` fetches the map of the zone at a pinned commit of EQEmu/maps; shard 1 stays still, the
+  other shards and the pushed smoke run are live. A character that dies stops there (`died` is a token like any other).
 - Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
   (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.

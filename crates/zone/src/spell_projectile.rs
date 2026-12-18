@@ -207,9 +207,10 @@ impl Server {
         } else {
             angle
         };
-        // upstream's `skillInUse` defaults to Archery; a skill past the stock ids (a fork's own ranged skill, as
-        // a gun's) is no animation of the client's, so it flies as Archery
-        let skill = if skill == 0 || skill > eq_formulas::mob::HIGHEST_SKILL {
+        // (a skill past the stock ids (a fork's own ranged skill, as a gun's) is no animation of the client's, so it flies as
+        // Archery. Skill 0 goes out as 0: the Archery default is the callers' (`projectile_animation_aimed`), as upstream's is
+        // `ProjectileAnimation`'s parameter)
+        let skill = if skill > eq_formulas::mob::HIGHEST_SKILL {
             eq_formulas::mob::skill::ARCHERY
         } else {
             skill
@@ -370,9 +371,11 @@ impl Server {
             } else {
                 "Spells:FRProjectileItem_NPC"
             };
-            let item = self.rules.i(rule).max(0) as u32;
-            Box::pin(self.projectile_animation(caster, target, item, false, speed, arc, None))
-                .await;
+            // (`GetItem(uint32)` finds no item for a negative id: nothing is shown. 0 is the arrow.)
+            if let Ok(item) = u32::try_from(self.rules.i(rule)) {
+                Box::pin(self.projectile_animation(caster, target, item, false, speed, arc, None))
+                    .await;
+            }
         } else {
             Box::pin(self.projectile_animation(caster, target, 0, true, speed, arc, None)).await;
         }
@@ -574,7 +577,8 @@ mod tests {
         s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
         s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
         // (an arrow is item type 27; a skill replaces that too)
-        for (skill, item_type) in [(0usize, 27u8), (78, 45)] {
+        // (skill 0 goes out as 0; a skill past the stock ids flies as Archery, 7)
+        for (skill, item_type, wire) in [(0usize, 27u8, 0u8), (78, 45, 7)] {
             s.projectile_animation_skill(client, npc, 0, true, 0.0, 0.0, 0.0, 0.0, None, skill)
                 .await;
             let (_, b) = std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
@@ -582,8 +586,42 @@ mod tests {
                 .rfind(|(op, _)| *op == OP_SomeItemPacketMaybe)
                 .unwrap();
             let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
-            assert_eq!({ p.skill }, 7, "skill {skill}");
+            assert_eq!({ p.skill }, wire, "skill {skill}");
             assert_eq!({ p.item_type }, item_type, "skill {skill}");
+        }
+    }
+
+    /// A fire bolt's picture is the rule's item (`FRProjectileItem_SOF` for a client), 0 the arrow, and a negative id nothing:
+    /// `GetItem(uint32)` finds none (special_attacks.cpp:1801-1810). Before, a negative id was the arrow.
+    #[tokio::test]
+    async fn a_fire_bolt_with_a_negative_item_rule_shows_nothing() {
+        for (rule, item) in [(-1, None), (0, Some(ARROW_ITEM)), (5000, Some(5000))] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mut src = crate::item_data::DbItems::default();
+            for id in [ARROW_ITEM, 5000] {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = id;
+                src.insert(d);
+            }
+            s.items.source = Box::new(src);
+            s.rules
+                .set("Spells:FRProjectileItem_SOF", &rule.to_string());
+            let mut bolt = spell(901, 0, -30, 0, true);
+            bolt.formula.resist_type = RESIST_FIRE;
+            s.spells.insert_for_test(bolt.clone());
+            s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+            s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+            s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+            assert!(s.try_spell_projectile(caster, npc, &bolt, 1.5).await);
+            let shown = s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .find(|(op, _)| *op == OP_SomeItemPacketMaybe)
+                .map(|(_, b)| {
+                    let p: Arrow_Struct = eq_rof2::pod::read(b).unwrap();
+                    p.item_id
+                });
+            assert_eq!(shown, item, "rule {rule}");
         }
     }
 

@@ -686,7 +686,7 @@ impl Server {
                 self.res_block_rule(old.row.spell_id),
                 rng,
             ) {
-                crate::buffs::Stack::Reject => return -1,
+                crate::buffs::Stack::Reject | crate::buffs::Stack::RejectScreech => return -1,
                 crate::buffs::Stack::Replace if fail_if_overwrite => return -1,
                 crate::buffs::Stack::Replace if first_free == -2 => first_free = i as i32,
                 _ => {}

@@ -1525,6 +1525,31 @@ mod tests {
         assert_eq!(count(&s), 1);
     }
 
+    /// `Mob::ResistSpell` runs for a spell with no resist type too, and its fear resistance roll comes before the type is
+    /// looked at (spells.cpp:5336-5345): a fearless target resists a fear spell whatever its resist type. Before, a resist
+    /// type NONE skipped the roll.
+    #[tokio::test]
+    async fn a_fearless_target_resists_a_fear_spell_with_no_resist_type() {
+        for (fearless, resist_type, buffs) in [(false, 0, 1), (true, 0, 0), (true, 2, 0)] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mob = s.spell_mob(caster).unwrap();
+            let mut fear = spell(31200, 23, 1, 10, true);
+            fear.formula.resist_type = resist_type;
+            s.spells.insert_for_test(fear.clone());
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .mob
+                .buffs
+                .stats
+                .fearless = fearless;
+            s.land_spell(caster, npc, &mob, &fear).await;
+            let n = s.entity.npcs[&npc].buffs.slots.iter().flatten().count();
+            assert_eq!(n, buffs, "fearless {fearless} resist type {resist_type}");
+        }
+    }
+
     /// The buff stacking blockers: a buff of a B stacker keeps an A stacker line out until its last tic.
     #[tokio::test]
     async fn stacker_buffs_block_the_line_below() {

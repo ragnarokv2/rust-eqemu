@@ -693,7 +693,8 @@ impl Server {
         } else {
             s.resist_type
         };
-        let resist = if s.detrimental && caster != target && resist_type != 0 {
+        // (ResistSpell runs for a resist type NONE too: a fear spell is resisted by the target's fear resistance first)
+        let resist = if s.detrimental && caster != target {
             self.rules.f().resist_spell(
                 &defender,
                 r,

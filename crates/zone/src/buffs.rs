@@ -204,6 +204,8 @@ impl Buffs {
 pub(crate) enum Stack {
     Coexist,
     Reject,
+    /// A reject by the Screech check of `CheckStackConflict` (spells.cpp:3170), the one that tells the mob why.
+    RejectScreech,
     Replace,
 }
 
@@ -321,10 +323,10 @@ pub(crate) fn compare_res(
     // the special checks of every slot come before any value comparison
     if !effect_match {
         for i in 0..a.effect_id.len() {
-            // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (the message is not sent)
+            // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (and the mob is told)
             if mob.spellbonuses.more.screech == 1 && b.effect_id[i] == 123 && b.base_value[i] == -1
             {
-                return Stack::Reject;
+                return Stack::RejectScreech;
             }
             if stacker_blocks(mob, old, existing, b.effect_id[i]) {
                 return Stack::Reject;
@@ -598,8 +600,8 @@ impl Server {
                 &mut rng,
             ) {
                 Stack::Coexist => {}
-                Stack::Reject => {
-                    blocked = Some(old.row.spell_id);
+                v @ (Stack::Reject | Stack::RejectScreech) => {
+                    blocked = Some((old.row.spell_id, v == Stack::RejectScreech));
                     break;
                 }
                 // AddBuff: only the first buff it would overwrite is queued (`ret == 1 && !will_overwrite`); the
@@ -608,7 +610,7 @@ impl Server {
                 Stack::Replace => {}
             }
         }
-        if let Some(blocking) = blocked {
+        if let Some((blocking, screech)) = blocked {
             // CheckStackConflict's own messages to the mob: CompleteHealBuffBlocker, and Eye of Zomm (SPELL_NO_HOLD)
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 let ch = |s: &SpellData| s.formula.effect_id.contains(&se::COMPLETE_HEAL);
@@ -621,16 +623,8 @@ impl Server {
                     c.message_string(13, 263);
                 }
             }
-            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it
-            if mob.spellbonuses.more.screech == 1
-                && spell
-                    .formula
-                    .effect_id
-                    .iter()
-                    .zip(&spell.formula.base_value)
-                    .any(|(&e, &b)| e == 123 && b == -1)
-                && let Some(c) = self.entity.clients.get_mut(&id)
-            {
+            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it (only when that check refused the spell)
+            if screech && let Some(c) = self.entity.clients.get_mut(&id) {
                 c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
             }
             // Client:UseLiveBlockedMessage: the caster (not a bard) is told what blocked the buff
@@ -1199,7 +1193,7 @@ mod tests {
         };
         assert_eq!(decide(&mob), Stack::Coexist);
         mob.spellbonuses.more.screech = 1;
-        assert_eq!(decide(&mob), Stack::Reject);
+        assert_eq!(decide(&mob), Stack::RejectScreech);
     }
 
     /// CheckStackConflict runs the stacking commands of every slot before it compares any value (spells.cpp:3150-3270,
@@ -1434,6 +1428,52 @@ mod slot_tests {
         };
         assert_eq!(s.add_spell_buff(c, &disc, row), Some(DISC_SLOT));
         assert_eq!(DISC_SLOT, 62);
+    }
+
+    /// SCREECH_BUFF_BLOCK is sent by the Screech check of CheckStackConflict only (spells.cpp:3170-3175). A Screech -1 spell
+    /// that a same-line buff of a higher level refuses (the line before that check is reached) tells the mob nothing. Before,
+    /// every refusal of a Screech -1 spell under a Screech 1 buff sent it.
+    #[tokio::test]
+    async fn the_screech_block_message_is_sent_by_the_screech_check_only() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        for (same_line_first, told) in [(false, true), (true, false)] {
+            let (mut s, c, _) = zone_fixture();
+            let mut keeper = spell(31100, 123, 1, 100, false);
+            // (not the same effects as the Screech -1 spell: that would be the same line)
+            keeper.formula.effect_id[1] = 4;
+            keeper.formula.detrimental = false;
+            let mut bad = spell(31101, 123, -1, 100, false);
+            bad.formula.detrimental = false;
+            s.spells.insert_for_test(keeper.clone());
+            s.spells.insert_for_test(bad.clone());
+            let row = |id: u16, level: u8| Buff {
+                row: CharacterBuffs {
+                    spell_id: id,
+                    caster_level: level,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: c,
+            };
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(DISC_SLOT + 1, || None);
+            if same_line_first {
+                // the same spell, at a higher level, comes first: it refuses before the Screech check
+                b.slots[0] = Some(row(31101, 30));
+                b.slots[1] = Some(row(31100, 10));
+            } else {
+                b.slots[0] = Some(row(31100, 10));
+            }
+            // (the bonuses of the Screech 1 buff)
+            b.stats.more.screech = 1;
+            s.cl(c).unwrap().outbox.clear();
+            assert_eq!(s.add_spell_buff(c, &bad, row(31101, 10)), None);
+            assert_eq!(
+                !s.cl(c).unwrap().outbox.is_empty(),
+                told,
+                "same line first {same_line_first}"
+            );
+        }
     }
 
     /// CheckStackConflict's Eye of Zomm: cast again while it is on, it does not take hold, and the mob is told

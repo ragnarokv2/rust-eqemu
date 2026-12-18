@@ -173,9 +173,10 @@ pub fn compare(cpp: &Walk, rust: &Walk) -> Vec<String> {
         );
         if pa.n >= 8 && pb.n >= 8 && (pa.mean - pb.mean).abs() > 1.0 {
             let (_, p) = welch(pa, pb);
-            // a fixed pause stands the same time, a difference with few visits is one; a random pause (pause type 0, a draw
-            // of 0 to the pause) has a spread of ~3 s, and a mean of 17 visits is within 1.3 s of the other by chance
-            if (*ty2 != 0 && pa.n < 30) || p < ALPHA {
+            // pause type 1 stands the pause exactly, so a difference with few visits is one. Type 0 stands `pause -
+            // Int(0, pause - 1) / 2` (waypoints.cpp:550: 6 to 10 s for 10, mean 8, sd ~1.4) and type 2 a uniform draw of 0
+            // to the pause: a mean of 17 visits is within a second of the other by chance, so they go by the test
+            if (*ty2 == 1 && pa.n < 30) || p < ALPHA {
                 bad.push(format!(
                     "{name}: the NPC stands {:.2} s at a waypoint on C++, {:.2} s on Rust",
                     pa.mean, pb.mean

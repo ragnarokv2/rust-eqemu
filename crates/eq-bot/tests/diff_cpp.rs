@@ -3126,6 +3126,10 @@ async fn run(
         .map(PathBuf::from)
         .unwrap_or_else(|_| std::env::temp_dir().join("eqbot-diff-report.json"))
         .with_file_name(format!("report-{kind}.json"));
+    // the folder is made by the Differential scenarios step; a shard without that step (zoning-pets-gm) has none
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).unwrap();
+    }
     std::fs::write(&path, serde_json::to_string_pretty(&out).unwrap()).unwrap();
     eprintln!(
         "diff report: {} (unexplained packets {}, db {})",

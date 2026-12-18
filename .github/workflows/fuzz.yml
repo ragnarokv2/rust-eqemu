@@ -20,8 +20,9 @@ on:
     paths: [".github/workflows/fuzz.yml"]
 permissions:
   contents: read
-# its own group, and never cancelled: a push to main must not stop a night's run. A pushed smoke run has a group per branch, so
-# it cannot replace (a pending run is replaced by a newer one of its group) or wait behind a night's run
+# its own group, and a running night is never cancelled: a push to main must not stop it. (A run that is still pending is
+# replaced by a newer pending one of its group: a dispatch can replace a waiting nightly.) A pushed smoke run has a group per
+# branch, so it cannot replace or wait behind a night's run
 concurrency:
   group: fuzz-${{ github.event_name == 'push' && github.ref || 'night' }}
   cancel-in-progress: false
@@ -127,6 +128,7 @@ jobs:
           EQBOT_FUZZ_MINUTES: ${{ github.event.inputs.minutes || (github.event_name == 'push' && '25') || '90' }}
           EQBOT_FUZZ_BATCH: ${{ github.event_name == 'push' && '6' || '24' }}
           EQBOT_FUZZ_SEED_INPUT: ${{ github.event.inputs.seed }}
+          EQBOT_FUZZ_SHARD: ${{ matrix.shard }}
         run: |
           mkdir -p .acceptance/fuzz
           # numbers only, and a budget that leaves the shrink rounds and the report room inside the job's 240 minutes
@@ -135,7 +137,9 @@ jobs:
           # (a cache miss costs the database load, the C++ build and the Rust build before the first batch: about 2 hours)
           [ "$EQBOT_FUZZ_MINUTES" -le 100 ] || { echo "minutes is at most 100"; exit 1; }
           # one range of seeds per day unless asked for another, 20000 apart per shard
-          export EQBOT_FUZZ_SEED="$(( ${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))} + (${{ matrix.shard }} - 1) * 20000 ))"
+          # (10#: a seed with a leading zero is decimal, not octal)
+          base="${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))}"
+          export EQBOT_FUZZ_SEED="$(( 10#$base + (EQBOT_FUZZ_SHARD - 1) * 20000 ))"
           echo "base seed $EQBOT_FUZZ_SEED"
           cargo test -p eq-bot --test diff_cpp diff_fuzz_run -- --nocapture --test-threads 1 2>&1 | tee .acceptance/fuzz/run.log
           exit "${PIPESTATUS[0]}"
@@ -152,7 +156,7 @@ jobs:
   merge:
     name: fuzz rates of all shards
     needs: fuzz
-    if: always() && needs.fuzz.result != 'skipped'
+    if: ${{ !cancelled() && needs.fuzz.result != 'skipped' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:

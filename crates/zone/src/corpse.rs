@@ -1120,7 +1120,7 @@ impl Server {
             && (inst.item.Attuneable == 0 || inst.attuned)
             && inst.item.ItemType != ITEM_TYPE_AUGMENTATION
         {
-            let dual = crate::combat::can_dual_wield(cl, &self.combat_data);
+            let dual = crate::combat::can_dual_wield(cl, &self.combat_data, &self.rules);
             let inv = &cl.items.inv;
             let instrument = |t: u8| (23..=26).contains(&t);
             let mut slot = None;

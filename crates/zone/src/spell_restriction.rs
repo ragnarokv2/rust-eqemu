@@ -431,7 +431,7 @@ impl Server {
             // a client has no hate list: IsEngaged is false for it
             engaged: npc.is_some_and(|n| !n.combat.hate.is_empty()),
             off_hand: client.is_some_and(|c| {
-                crate::combat::can_dual_wield(c, &self.combat_data)
+                crate::combat::can_dual_wield(c, &self.combat_data, &self.rules)
                     || c.items
                         .inv
                         .get(crate::procs::SLOT_SECONDARY as i16)

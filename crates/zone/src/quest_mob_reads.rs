@@ -123,7 +123,11 @@ impl Server {
             "HasProcs" => b(self.has_procs(id)),
             // Mob::CanThisClassDualWield: a client's skill and weapons, an NPC's dual wield skill
             "CanThisClassDualWield" => match client {
-                Some(c) => b(crate::combat::can_dual_wield(c, &self.combat_data)),
+                Some(c) => b(crate::combat::can_dual_wield(
+                    c,
+                    &self.combat_data,
+                    &self.rules,
+                )),
                 None => b(m()?.get_skill(eq_formulas::mob::skill::DUAL_WIELD) > 0),
             },
             // Mob::CanClassEquipItem: all classes (65535), or the player class bit

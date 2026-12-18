@@ -587,12 +587,14 @@ pub(crate) fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
     c.items.inv.get(hand as i16)
 }
 
-pub(crate) fn can_dual_wield(c: &Client, _data: &CombatData) -> bool {
+pub(crate) fn can_dual_wield(c: &Client, data: &CombatData, rules: &Rules) -> bool {
     let main = weapon(c, SLOT_PRIMARY);
     let off = weapon(c, SLOT_SECONDARY);
-    // Client::HasSkill (client.cpp:3171) wants a skill value, not just a cap for the class at this level: a warrior at 13
-    // who has not trained Dual Wield swings one hand
+    // Client::HasSkill (client.cpp:3171-3187, mob.cpp:4636): the skill is trained and the class can have it at `Character:MaxLevel`: a
+    // warrior at 13 who has not trained Dual Wield swings one hand
+    let max_level = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
     c.pp.skills[skill::DUAL_WIELD] != 0
+        && data.client_cap(c.class_, c.class_mask, max_level, skill::DUAL_WIELD) > 0
         && !main.is_some_and(|w| w.is_weapon() && matches!(w.item.ItemType, 1 | 4 | 35))
         && off.is_none_or(ItemInstance::is_weapon)
         && (main.is_some()
@@ -773,14 +775,13 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         ..mob_base(&c.mob)
     };
     let skills = pp.skills;
+    // Client::CanHaveSkill: the class's cap at `Character:MaxLevel` (the berserker piercing swap is for clients older than RoF2 only)
+    let max_level = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
         m.skill[i] = v as u16;
-        // Client::HasSkill (client.cpp:3171): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`; CanHaveSkill is the
-        // class's cap at `Character:MaxLevel`. A skill at 0 is not had however high the cap of the class is at this level.
-        // shortcut: the cap term is left out, so a skill set by #setskill or a script on a class with no cap at MaxLevel (or
-        // a lower MaxLevel rule) counts as had here and not upstream; add `client_cap(.., MaxLevel, i) != 0` (the fixtures
-        // of three tests then need caps) when that matters
-        m.has_skill[i] = v != 0;
+        // Client::HasSkill (client.cpp:3171-3187): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`. A skill at 0 is not had however
+        // high the cap of the class is; a skill set by #setskill or a script on a class with no cap is not had either
+        m.has_skill[i] = v != 0 && db.client_cap(c.class_, c.class_mask, max_level, i) > 0;
     }
     // `itembonuses` is what the last `Client::CalcBonuses` left (bonuses.cpp:63-64): an item that leaves the inventory
     // without one (RemoveDuplicateLore at zone-in, inventory.cpp:2795) still counts until the next
@@ -1521,7 +1522,7 @@ impl Server {
         };
         let primary = speed(SLOT_PRIMARY);
         let secondary = speed(SLOT_SECONDARY);
-        let dual = can_dual_wield(c, &self.combat_data);
+        let dual = can_dual_wield(c, &self.combat_data, &self.rules);
         c.combat.same_delay_wield = u8::from(dual && primary == secondary);
         // Client::SetAttackTimer (attack.cpp:6625): the primary timer is switched on first (4000), so its own pass
         // never re-initialises it; the clock is not restarted, so the first swing after /autoattack comes at once when
@@ -1739,7 +1740,8 @@ impl Server {
             return;
         };
         let main = c.combat.timers.primary.check();
-        let off = can_dual_wield(c, &self.combat_data) && c.combat.timers.secondary.check();
+        let off =
+            can_dual_wield(c, &self.combat_data, &self.rules) && c.combat.timers.secondary.check();
         if !main && !off {
             return;
         }
@@ -3638,6 +3640,87 @@ mod tests {
         (c, rules)
     }
 
+    /// `Client::HasSkill` is `GetSkill > 0 && CanHaveSkill` (client.cpp:3171-3187): a skill the class has no cap for at `Character:MaxLevel`
+    /// (set by `#setskill`, a script or old data) is not had, so `CanThisClassBlock` and its kin say no (mob.cpp:4694-4727); a
+    /// capped skill still at 0 is not had either.
+    #[test]
+    fn a_skill_the_class_cannot_have_does_not_avoid_hits() {
+        // (the class, the skill the avoidance asks for): a warrior parries and blocks, a monk dodges, a rogue ripostes
+        for (class, skill_id) in [
+            (class::WARRIOR, skill::PARRY),
+            (class::MONK, skill::DODGE),
+            (class::ROGUE, skill::RIPOSTE),
+            (class::PALADIN, skill::BLOCK),
+        ] {
+            let (mut c, rules) = warrior_with(0, 0);
+            c.class_ = class;
+            c.pp.skills[skill_id] = 50;
+            let max = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+            let can = |c: &Client, db: &CombatData| {
+                let m = client_mob(c, db, &rules);
+                let f = rules.f();
+                match skill_id {
+                    skill::PARRY => f.can_this_class_parry(&m),
+                    skill::DODGE => f.can_this_class_dodge(&m),
+                    skill::RIPOSTE => f.can_this_class_riposte(&m),
+                    _ => f.can_this_class_block(&m),
+                }
+            };
+            let mut db = CombatData::default();
+            assert!(!can(&c, &db), "class {class} has no cap for {skill_id}");
+            db.caps.insert((class, max, skill_id as u8), 200);
+            assert!(can(&c, &db), "with a cap");
+            c.pp.skills[skill_id] = 0;
+            assert!(!can(&c, &db), "a capped skill still at 0");
+        }
+    }
+
+    /// `CanHaveSkill` goes through every class of the character (`Client::MaxSkill`, `ZoneHooks::class_mask`): a skill another class of a
+    /// multiclass character has a cap for is had.
+    #[test]
+    fn a_multiclass_character_has_the_skills_of_its_other_classes() {
+        let (mut c, rules) = warrior_with(0, 0);
+        c.class_ = class::WARRIOR;
+        c.pp.skills[skill::PARRY] = 50;
+        let max = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        let mut db = CombatData::default();
+        db.caps.insert((class::ROGUE, max, skill::PARRY as u8), 200);
+        assert!(
+            !client_mob(&c, &db, &rules).has_skill[skill::PARRY],
+            "one class"
+        );
+        c.class_mask = (1 << class::WARRIOR) | (1 << class::ROGUE);
+        assert!(
+            client_mob(&c, &db, &rules).has_skill[skill::PARRY],
+            "two classes"
+        );
+    }
+
+    /// `CanThisClassDualWield` asks `HasSkill(DualWield)` (mob.cpp:4636): a Dual Wield value on a class with no cap for it is not a
+    /// skill the client has, so it swings one hand.
+    #[test]
+    fn dual_wield_needs_a_cap_for_the_class_too() {
+        let (mut c, rules) = warrior_with(0, 0);
+        c.class_ = class::WARRIOR;
+        c.pp.skills[skill::DUAL_WIELD] = 50;
+        c.items.inv.put_item(
+            SLOT_PRIMARY as i16,
+            crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(eq_rof2::pod::zeroed()),
+                0,
+                &mut crate::item_instance::Serials::default(),
+            ),
+        );
+        let max = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        let mut db = CombatData::default();
+        assert!(!can_dual_wield(&c, &db, &rules), "no cap");
+        db.caps
+            .insert((class::WARRIOR, max, skill::DUAL_WIELD as u8), 200);
+        assert!(can_dual_wield(&c, &db, &rules), "a cap");
+        c.pp.skills[skill::DUAL_WIELD] = 0;
+        assert!(!can_dual_wield(&c, &db, &rules), "a cap, not trained");
+    }
+
     /// `Mob::GetATK()` is `ATK + itembonuses.ATK + spellbonuses.ATK`, and the client's `ATK` field already holds the item and
     /// spell attack (`Client::CalcATK`): they count twice, which `Mob::offense` halves (attack.cpp:1015). A worn 50
     /// attack gave the offense 25, not 50 (found by `diff_stats`: C++ 66, Rust 41).
@@ -4814,8 +4897,11 @@ mod tests {
                 c.aa.ranks.insert(10, (1, 0));
             }
             let id = s.entity.add_client(c);
+            let max_level = s.rules.i("Character:MaxLevel") as u8;
             let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
             caps.insert((1, 1, skill::RIPOSTE as u8), 10);
+            // (`CanHaveSkill` reads the cap at `Character:MaxLevel`)
+            caps.insert((1, max_level, skill::RIPOSTE as u8), 10);
             caps.insert((1, 1, crate::special_attacks::sk::KICK as u8), 10);
             let c = s.entity.clients.get_mut(&id).unwrap();
             c.pp.skills[skill::RIPOSTE] = 10;
@@ -4947,6 +5033,11 @@ mod tests {
             std::sync::Arc::make_mut(&mut s.combat_data)
                 .caps
                 .insert((1, 1, skill::RIPOSTE as u8), 10);
+            // (`CanHaveSkill` reads the cap at `Character:MaxLevel`)
+            let max_level = s.rules.i("Character:MaxLevel") as u8;
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .caps
+                .insert((1, max_level, skill::RIPOSTE as u8), 10);
             let mut t = NpcType {
                 class_: 1,
                 level: 1,

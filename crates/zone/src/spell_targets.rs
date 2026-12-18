@@ -36,6 +36,8 @@ pub mod st {
     pub const UNDEAD: i32 = 10;
     pub const SUMMONED: i32 = 11;
     pub const TAP: i32 = 13;
+    /// ST_LDoNChest_Cursed
+    pub const LDON_CHEST_CURSED: i32 = 34;
     pub const PET: i32 = 14;
     pub const CORPSE: i32 = 15;
     pub const PLANT: i32 = 16;
@@ -226,6 +228,13 @@ impl Server {
         }
     }
 
+    /// No target for a single target spell: no id, or an id that names no mob and no corpse (`GetMob` gives null).
+    pub(crate) fn target_unresolved(&self, requested: u16) -> bool {
+        requested == 0
+            || (self.entity.mob_ref(requested).is_none()
+                && !self.entity.corpses.contains_key(&requested))
+    }
+
     /// The string DetermineSpellTargets tells the caster when it finds no target: NO_PET (255) for a pet spell
     /// without a pet; for ST_Corpse SPELL_NEED_TAR (214) with no target, ONLY_ON_CORPSES (221) for a living one,
     /// CORPSE_NOT_VALID (230) for an NPC's corpse; else 0 (no message of its own).
@@ -235,6 +244,10 @@ impl Server {
             st::CORPSE if self.entity.corpses.contains_key(&requested) => 230,
             st::CORPSE if requested == 0 || self.mob_pos(requested).is_none() => 214,
             st::CORPSE => 221,
+            // ST_Target, ST_Tap and the cursed LDoN chest: no target says SPELL_NEED_TAR (spells.cpp:2038-2042)
+            st::TARGET | st::TAP | st::LDON_CHEST_CURSED if self.target_unresolved(requested) => {
+                214
+            }
             _ => 0,
         }
     }
@@ -252,7 +265,7 @@ impl Server {
             .effect_id
             .iter()
             .any(|e| matches!(e, 164..=166));
-        if matches!(tt, TARGET | TAP | 34) && ldon {
+        if matches!(tt, TARGET | TAP | LDON_CHEST_CURSED) && ldon {
             let chest = self
                 .entity
                 .npcs

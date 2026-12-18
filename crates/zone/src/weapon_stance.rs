@@ -30,7 +30,7 @@ impl Server {
         let two = main.is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
         let shield = off.is_some_and(|i| i.item.ItemType == 8);
         // HasDualWeaponsEquipped: Mob::CalcItemBonuses sets it from CanThisClassDualWield
-        let dual = crate::combat::can_dual_wield(c, &self.combat_data);
+        let dual = crate::combat::can_dual_wield(c, &self.combat_data, &self.rules);
         (two, shield, dual)
     }
 
@@ -205,6 +205,15 @@ mod tests {
             s.stance_equipment(c).2
         };
         assert!(!wield(&mut s, 0, true), "two weapons without the skill");
+        // (HasSkill: the class needs a cap for it at `Character:MaxLevel` too)
+        let max = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        assert!(
+            !wield(&mut s, 50, true),
+            "two weapons, no cap for the class"
+        );
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, max, 22), 200);
         assert!(wield(&mut s, 50, true), "two weapons with the skill");
     }
 

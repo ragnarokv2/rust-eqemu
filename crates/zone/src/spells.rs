@@ -60,6 +60,9 @@ pub struct CastingState {
     pub(crate) target_ring: [f32; 3],
 }
 
+/// `CastingSlot::Item`: the slot a script's or a focus's `SpellFinished` names (no mana, no gem).
+pub(crate) const ITEM_CAST_SLOT: i32 = 22;
+
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
 pub(crate) struct Cast {
     pub(crate) spell: Arc<SpellData>,
@@ -411,7 +414,24 @@ impl Server {
             } else {
                 id
             };
-            self.spell_finished(id, on, &ps).await;
+            self.focus_spell_finished(id, on, &ps).await;
+        }
+    }
+
+    /// `IsResurrectionEffects`: the two spells that give resurrection sickness (spdat.cpp:1203-1218).
+    pub(crate) fn is_resurrection_effects(&self, spell_id: u16) -> bool {
+        let id = i32::from(spell_id);
+        id == self.rules.i("Character:ResurrectionSicknessSpellID")
+            || id == self.rules.i("Character:OldResurrectionSicknessSpellID")
+    }
+
+    /// `SpellFinished(spell, target)` of a focus (a sympathetic proc, a twincast, a trigger on cast): `isproc` is false, so the
+    /// spell's own endurance cost is taken and the requirement triggers run, unless it was refused (spells.cpp:2772-2778)
+    async fn focus_spell_finished(&mut self, caster: u16, target: u16, entry: &Arc<SpellData>) {
+        self.spell_finished(caster, target, entry).await;
+        if !self.spell_finished_false {
+            self.script_spell_costs(caster, entry, ITEM_CAST_SLOT, 0, false)
+                .await;
         }
     }
 
@@ -419,7 +439,7 @@ impl Server {
     async fn after_cast_foci(&mut self, id: u16, entry: &SpellData) {
         // CastedSpellFinished reads the caster's own target (`Mob::target`, spells.cpp:1753-1757), not the one the cast was aimed
         // at: a cast that was given none (a script's self cast with 0) still has one when the caster does
-        // (a corpse is a target too: the cast is then refused by `SpellFinished`, not skipped)
+        // (a corpse is a target too: `SpellFinished` goes on with it, and a detrimental spell says SPELL_NO_HOLD there)
         let aim = self
             .mob_target(id)
             .filter(|t| self.entity.mob_ref(*t).is_some() || self.entity.corpses.contains_key(t));
@@ -435,7 +455,7 @@ impl Server {
             }
             // `SpellFinished(spell_id, target, Item, 0, -1, resist_difficulty)` with `Mob::target` (mob.cpp:5932-5941)
             if let Some(e) = self.spells.get(entry.id).cloned() {
-                self.spell_finished(id, aim.unwrap_or(0), &e).await;
+                self.focus_spell_finished(id, aim.unwrap_or(0), &e).await;
             }
         }
         // Mob::TryTriggerOnCastProc: each spell lands on the caster's target
@@ -447,9 +467,9 @@ impl Server {
                 continue;
             };
             if let Some(t) = aim {
-                self.spell_finished(id, t, &ps).await;
+                self.focus_spell_finished(id, t, &ps).await;
             } else if !crate::quest_spell_preds::target_required(&ps) {
-                self.spell_finished(id, id, &ps).await;
+                self.focus_spell_finished(id, id, &ps).await;
             }
         }
     }
@@ -531,7 +551,7 @@ impl Server {
         is_proc: bool,
     ) {
         const POTION_BELT: i32 = 21;
-        const ITEM: i32 = 22;
+        const ITEM: i32 = ITEM_CAST_SLOT;
         let is_client = self.entity.clients.contains_key(&caster);
         if !is_client && !self.entity.npcs.contains_key(&caster) {
             return;
@@ -638,8 +658,20 @@ impl Server {
             mob.aabonuses.more.effective_casting_level = 0;
             mob.spellbonuses.more.effective_casting_level = 0;
         }
-        // DetermineSpellTargets tells the caster why it has no target (spells.cpp:1936-2262)
-        let aimed = self.spell_aim(caster, target, entry);
+        // DetermineSpellTargets tells the caster why it has no target (spells.cpp:1936-2262); a target id that no longer names
+        // anything (`GetMob` gives null) is no target for the single target types
+        let st = entry.formula.target_type;
+        let gone = matches!(
+            st,
+            crate::spell_targets::st::TARGET
+                | crate::spell_targets::st::TAP
+                | crate::spell_targets::st::LDON_CHEST_CURSED
+        ) && self.target_unresolved(target);
+        let aimed = if gone {
+            None
+        } else {
+            self.spell_aim(caster, target, entry)
+        };
         let refusal = match aimed {
             Some(a) => self.aim_refusal(caster, a, entry),
             None if entry.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
@@ -681,6 +713,21 @@ impl Server {
             return;
         }
         let mut targets = self.spell_target_list(caster, center, entry);
+        // SpellOnTarget at a corpse (a single target spell reaches it as it does a mob): a detrimental spell is refused there with
+        // SPELL_NO_HOLD (spells.cpp:3916-3923)
+        // shortcut: only the corpse the caster has targeted. The one an NPC just left by its death has the id of the NPC a trigger
+        // or a twincast names, and C++ lands such a spell on the dying NPC object (it re-enters `NPC::Death`, spell_effects.cpp:2950,
+        // attack.cpp:5724), silent here; a script's `SpellFinished` at a corpse the caster did not target says nothing here where C++
+        // says SPELL_NO_HOLD
+        if targets.is_empty()
+            && entry.formula.detrimental
+            && self.entity.corpses.contains_key(&center)
+            && self.mob_target(caster) == Some(center)
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+        {
+            targets.push(center);
+        }
         let single_by_client = targets.is_empty()
             && center != caster
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -867,7 +914,7 @@ impl Server {
                 Some(t) => target = t,
                 None => {
                     // StopCastSpell: no enable only for an instant item click (`item_slot != -1 && cast_time == 0`)
-                    if cast_time != 0 || item_slot == -1 {
+                    if enable_on_refusal {
                         self.send_spell_bar_enable(caster, i32::from(entry.id));
                     }
                     return;
@@ -887,11 +934,11 @@ impl Server {
             self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
-        if self.invis_requires_group_fails(caster, target, entry)
-            // DoCastingChecksOnCaster for the item slot
-            || self.caster_requirement_fails(caster, entry)
-            // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
+        // DoCastingChecksOnCaster for the item slot, then DoCastingChecksOnTarget: the cast restriction, the level restriction,
+        // charm and the like, and last the invisibility group check (spells.cpp:196-198, :888)
+        if self.caster_requirement_fails(caster, entry)
             || self.target_restriction_fails(caster, target, entry)
+            || self.invis_requires_group_fails(caster, target, entry)
         {
             if enable_on_refusal {
                 self.send_spell_bar_enable(caster, i32::from(entry.id));
@@ -2321,7 +2368,11 @@ impl Server {
         }
         // SpellFinished: the caster shows the spell's nimbus unless it already wears it
         self.send_spell_nimbus(id, entry.id);
-        crate::client_packet::heap(|| self.after_cast_foci(id, entry)).await;
+        // CastedSpellFinished's foci (spells.cpp:1753-1757): not for the casts that call SpellFinished directly, an instant AA, an
+        // instant discipline and a bard's instant item click
+        if casted && !cast.no_cast_event {
+            crate::client_packet::heap(|| self.after_cast_foci(id, entry)).await;
+        }
         // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
         // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with

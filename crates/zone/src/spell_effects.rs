@@ -463,9 +463,26 @@ impl Server {
         if self.bot_spell_on_target_refused(caster, target, entry) {
             return;
         }
-        // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make
-        // the offer (`Corpse::CastRezz`) and the success action follows (4673), as for any target
         if self.entity.corpses.contains_key(&target) {
+            // SpellOnTarget (spells.cpp:3916-3923): a detrimental spell the caster may not cast at a corpse (`IsAttackAllowed` is false
+            // for one) says SPELL_NO_HOLD, but for a resurrection effects spell, BindSight or a GM caster
+            let gm = self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.pp.gm != 0);
+            if entry.formula.detrimental
+                && !gm
+                && !entry.formula.effect_id.contains(&73)
+                && !self.is_resurrection_effects(entry.id)
+            {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
+                }
+                return;
+            }
+            // a revive spell on a player corpse: SpellOnTarget sends the cast action (spells.cpp:4013), the effects make the offer
+            // (`Corpse::CastRezz`) and the success action follows (4673), as for any target
             let imod = self.instrument_mod(caster, entry);
             self.send_spell_action(caster, target, m, entry, imod);
             Box::pin(self.corpse_land(caster, target, entry)).await;
@@ -477,13 +494,13 @@ impl Server {
         // aggro.cpp:769) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes ("GMs can cast on
         // anything"). A beneficial spell between players that may not help each other says the same, below.
         let bind_sight = entry.formula.effect_id.contains(&73);
-        let revive = entry.formula.effect_id.contains(&81);
         let gm_caster = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
-        if caster != target && !gm_caster && !bind_sight && !(entry.formula.detrimental && revive) {
+        if caster != target && !gm_caster && !bind_sight && !self.is_resurrection_effects(entry.id)
+        {
             let blocked = entry.formula.detrimental
                 && (self.pvp_spell_allowed(caster, target, true) == Some(false)
                     || self.harm_immune(caster, target)

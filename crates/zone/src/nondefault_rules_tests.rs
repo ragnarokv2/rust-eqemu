@@ -1336,3 +1336,68 @@ async fn a_refused_cast_enables_the_spell_bar_except_for_an_instant_item_click()
         );
     }
 }
+
+fn string_ids(s: &crate::Server, id: u16) -> Vec<u32> {
+    s.entity.clients[&id]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+        .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()))
+        .collect()
+}
+
+// Mob::CastSpell (spells.cpp:196-204): the checks on the caster, then on the target (the invisibility group check last of those,
+// :888), each refusal enabling the spell bar again; only the first refusal speaks (the level restriction's string is filtered by
+// default: it says nothing here, but the invisibility group string after it must not come out).
+#[tokio::test]
+async fn each_refusal_of_the_castspell_checks_enables_the_spell_bar_in_their_order() {
+    // (the refusal, a spell failing the caster requirement, the level restriction, the invisibility group; the strings said)
+    for (caster_fails, level_fails, invis_fails, said) in [
+        (false, false, true, vec![196u32]),
+        (false, true, false, vec![]),
+        (false, true, true, vec![]),
+        (true, false, false, vec![]),
+        (true, true, true, vec![]),
+    ] {
+        let (mut s, id) = setup();
+        s.rules.set("Spells:InvisRequiresGroup", "true");
+        s.rules.set("Spells:BuffLevelRestrictions", "true");
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.level = 10;
+        other.position = [10.0, 10.0, 10.0, 0.0];
+        let b = s.entity.add_client(other);
+        let mut sp = SpellData::from_row(SpellsNew::default(), 995);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = if invis_fails { 12 } else { 1 };
+        sp.formula.detrimental = false;
+        sp.formula.good_effect = 1;
+        sp.formula.target_type = 5;
+        sp.formula.buff_duration = 100;
+        sp.formula.buff_duration_formula = 3;
+        // a spell of level 70 does not take on a level 10 target
+        sp.formula.classes = [if level_fails { 70 } else { 1 }; 16];
+        if caster_fails {
+            sp.caster_requirement = 264;
+        }
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.cast_item_slot(id, b, &Arc::new(sp), -1, 3000, false)
+            .await;
+        let c = &s.entity.clients[&id];
+        assert!(
+            !c.casting.is_casting(),
+            "no cast: {caster_fails} {level_fails} {invis_fails}"
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange),
+            "the spell bar: {caster_fails} {level_fails} {invis_fails}"
+        );
+        assert_eq!(
+            string_ids(&s, id),
+            said,
+            "caster {caster_fails} level {level_fails} invis {invis_fails}"
+        );
+    }
+}

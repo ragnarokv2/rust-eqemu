@@ -4525,9 +4525,11 @@ mod tests {
         let c = s.entity.clients.get_mut(&id).unwrap();
         c.pp.skills[skill] = value;
         let (class_, level) = (c.class_, c.level);
-        std::sync::Arc::make_mut(&mut s.combat_data)
-            .caps
-            .insert((class_, level, skill as u8), cap);
+        // (and at `Character:MaxLevel`, where `CanHaveSkill` reads it)
+        let max_level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+        caps.insert((class_, level, skill as u8), cap);
+        caps.insert((class_, max_level, skill as u8), cap);
     }
 
     fn give_item(
@@ -5163,7 +5165,8 @@ mod tests {
         cl.combat.auto_attack = true;
         assert!(!crate::combat::can_dual_wield(
             &s.entity.clients[&c],
-            &s.combat_data
+            &s.combat_data,
+            &s.rules
         ));
         s.refresh_client_attack_timers(c);
         crate::timer::set_for_test(20_000);

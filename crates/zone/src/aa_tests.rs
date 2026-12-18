@@ -839,8 +839,8 @@ async fn a_scripts_cast_is_refused_at_its_finish_and_not_before_its_begin() {
     assert!(!s.entity.clients[&id].casting.is_casting());
 }
 
-/// The foci go by the caster's target whoever it is (`Mob::target`): a third mob gets the trigger-on-cast spell (a corpse target is
-/// refused by `SpellFinished` and says nothing, so there is nothing to see of it here).
+/// The foci go by the caster's target whoever it is (`Mob::target`): a third mob gets the trigger-on-cast spell, and a corpse is
+/// reached by `SpellFinished`, which says SPELL_NO_HOLD for a detrimental spell (`SpellOnTarget`, spells.cpp:3916-3923).
 #[tokio::test]
 async fn a_trigger_on_cast_goes_to_a_third_mob() {
     use crate::buffs::Buff;
@@ -874,6 +874,28 @@ async fn a_trigger_on_cast_goes_to_a_third_mob() {
     assert!(
         s.entity.npcs[&third].current_hp < 1000,
         "the proc hit the third mob"
+    );
+    // a corpse as the target: SpellFinished goes on with it and says SPELL_NO_HOLD
+    s.entity.corpses.insert(
+        4000,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(60_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(4000);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.quest_cast_spell(id, 0, 4100, 0).await;
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, b)| *op == OP_SimpleMessage && b[..4] == 263u32.to_le_bytes()),
+        "SPELL_NO_HOLD at the corpse"
     );
 }
 
@@ -922,6 +944,226 @@ async fn a_twincast_goes_to_the_casters_target() {
     assert!(hp(&s, aimed) < 1000, "the cast hit its target");
     assert!(hp(&s, other) < 1000, "the twincast hit the caster's target");
     assert!(hp(&s, aimed) > 900, "and the aimed one only once");
+}
+
+/// The caster's foci as buffs: a twincast (399) and a trigger on cast (339) firing `trigger`.
+fn give_foci(s: &mut crate::Server, id: u16, twincast: bool, trigger: Option<u16>) {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let mut slots = vec![];
+    if twincast {
+        slots.push((600u16, 399, 0));
+    }
+    if let Some(t) = trigger {
+        slots.push((601, 339, i32::from(t)));
+    }
+    for (slot, (spell, effect, limit)) in slots.into_iter().enumerate() {
+        let mut f = crate::spell_effects::tests::spell(spell, effect, 100, 10, false);
+        f.limit_value[0] = limit;
+        f.formula.classes = [255; 16];
+        s.spells.insert_for_test(f);
+        let b = s.buffs_mut(id).unwrap();
+        b.slots.resize_with(6, || None);
+        b.slots[slot] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id: spell,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+    }
+}
+
+fn buff_of(s: &mut crate::Server, who: u16, spell: u16) -> bool {
+    s.buffs_mut(who)
+        .is_some_and(|b| b.slots.iter().flatten().any(|b| b.row.spell_id == spell))
+}
+
+/// `CastedSpellFinished` runs the foci (spells.cpp:1753-1757); the casts that call `SpellFinished` directly do not: an instant AA and
+/// a bard's instant item click (a discipline's is the same flow as the AA's).
+#[tokio::test]
+async fn an_instant_aa_and_a_bards_instant_click_run_no_foci() {
+    // the trigger-on-cast spell is a self buff
+    let mut proc = crate::spell_effects::tests::spell(700, 2, 10, 15, false);
+    proc.formula.target_type = 6;
+    proc.formula.good_effect = 1;
+    proc.formula.classes = [1; 16];
+    // an instant AA
+    let (mut s, id, _) = instant_aa_run(5, 6, None, true, false).await;
+    s.spells.insert_for_test(proc.clone());
+    give_foci(&mut s, id, false, Some(700));
+    s.reset_aa_timers(id);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    s.activate_aa(id, 500, 0).await;
+    assert!(!buff_of(&mut s, id, 700), "an instant AA");
+    // a click of an item: the foci run for a plain click, not for a bard's instant one
+    for (bard, runs) in [(false, true), (true, false)] {
+        let (mut s, id, _) = instant_aa_run(5, 6, None, false, false).await;
+        s.spells.insert_for_test(proc.clone());
+        give_foci(&mut s, id, false, Some(700));
+        if bard {
+            s.entity.clients.get_mut(&id).unwrap().class_ = 8;
+        }
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        let sp = s.spells.get(4100).unwrap().clone();
+        s.cast_item_slot(id, id, &sp, -1, 0, bard).await;
+        assert_eq!(
+            buff_of(&mut s, id, 700),
+            runs,
+            "an instant click, bard {bard}"
+        );
+    }
+}
+
+/// What `SpellFinished` says for a target that is not there (ST_Target: SPELL_NEED_TAR, spells.cpp:2038-2042), and for a detrimental
+/// spell at a corpse (SPELL_NO_HOLD, :3916-3923, but for a GM): the strings the twincast and the procs now reach.
+#[tokio::test]
+async fn spell_finished_says_need_target_and_no_hold() {
+    let (mut s, id, _) = instant_aa_run(5, 6, None, false, false).await;
+    let string_ids = |s: &crate::Server| -> Vec<u32> {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_SimpleMessage)
+            .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()))
+            .collect()
+    };
+    let mut nuke = crate::spell_effects::tests::spell(4301, 0, -50, 0, true);
+    nuke.formula.target_type = 5;
+    nuke.formula.classes = [255; 16];
+    nuke.range = 1000.0;
+    let nuke = std::sync::Arc::new(nuke);
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    // (no id, and an id that names nothing: `GetMob` gives null)
+    for none in [0, 777] {
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.spell_finished(id, none, &nuke).await;
+        assert_eq!(string_ids(&s), [214], "SPELL_NEED_TAR for {none}");
+    }
+    s.entity.corpses.insert(
+        4000,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(60_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    // (a corpse the caster targeted)
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(4000);
+    for (gm, said) in [(0, vec![263u32]), (1, vec![])] {
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = gm;
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.spell_finished(id, 4000, &nuke).await;
+        assert_eq!(string_ids(&s), said, "SPELL_NO_HOLD, gm {gm}");
+    }
+}
+
+/// `SpellFinished` of a focus has `isproc` false: the twincast takes the spell's endurance cost once more (spells.cpp:2772-2778).
+#[tokio::test]
+async fn a_twincast_pays_the_endurance_cost_again() {
+    let mut left = vec![];
+    for twincast in [false, true] {
+        let (mut s, id, aimed) = instant_aa_run(5, 6, None, false, true).await;
+        give_foci(&mut s, id, twincast, None);
+        let mut nuke = crate::spell_effects::tests::spell(4300, 0, -5, 0, true);
+        nuke.formula.target_type = 5;
+        nuke.formula.classes = [255; 16];
+        nuke.formula.endurance_cost = 30;
+        nuke.range = 1000.0;
+        s.spells.insert_for_test(nuke);
+        crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.endurance, c.max_end) = (200, 200);
+        c.combat.target = Some(aimed);
+        let n = s.entity.npcs.get_mut(&aimed).unwrap();
+        (n.current_hp, n.max_hp) = (1000, 1000);
+        s.quest_cast_spell(id, aimed, 4300, 0).await;
+        left.push(s.entity.clients[&id].endurance);
+    }
+    // (the script's own cast pays nothing here: the twincast's 30 is the difference)
+    assert_eq!(left[0] - left[1], 30, "{left:?}");
+}
+
+/// `NPC::Death` clears the killer's target when it is the dead NPC (attack.cpp:2974; `RemoveFromTargets` does the same for every
+/// mob that had it, :2551), and the corpse takes the NPC's id: a twincast and a trigger on cast after a killing nuke see no target,
+/// so the twincast says SPELL_NEED_TAR (`SpellFinished` with none) and a proc that needs a target does nothing; nothing says
+/// SPELL_NO_HOLD at the corpse. A corpse the caster targeted on purpose keeps SPELL_NO_HOLD (the test above).
+#[tokio::test]
+async fn the_foci_after_a_killing_nuke_see_no_target_and_not_its_corpse() {
+    let (mut s, id, victim) = instant_aa_run(5, 6, None, false, true).await;
+    give_foci(&mut s, id, true, Some(701));
+    let mut nuke = crate::spell_effects::tests::spell(4300, 0, -500, 0, true);
+    nuke.formula.target_type = 5;
+    nuke.formula.classes = [255; 16];
+    nuke.range = 1000.0;
+    s.spells.insert_for_test(nuke);
+    let mut proc = crate::spell_effects::tests::spell(701, 0, -50, 0, true);
+    proc.formula.target_type = 5;
+    proc.formula.classes = [255; 16];
+    proc.range = 1000.0;
+    s.spells.insert_for_test(proc);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    let n = s.entity.npcs.get_mut(&victim).unwrap();
+    (n.current_hp, n.max_hp) = (10, 10);
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(victim);
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.quest_cast_spell(id, victim, 4300, 0).await;
+    assert!(!s.entity.npcs.contains_key(&victim), "the nuke killed it");
+    assert!(
+        s.entity.corpses.contains_key(&victim),
+        "the corpse has its id"
+    );
+    assert_eq!(s.entity.clients[&id].combat.target, None);
+    let ids: Vec<u32> = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == OP_SimpleMessage)
+        .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()))
+        .collect();
+    assert!(
+        !ids.contains(&263),
+        "no SPELL_NO_HOLD at the corpse: {ids:?}"
+    );
+    assert_eq!(ids, [214], "the twincast found no target: {ids:?}");
+}
+
+/// A spell trigger (SE 340) of a nuke that killed its target fires at the id of the dead NPC, which the corpse now has: the caster did
+/// not target that corpse, so nothing says SPELL_NO_HOLD (C++ finishes the proc at the dead NPC object, which it may attack).
+#[tokio::test]
+async fn a_spell_trigger_after_the_kill_says_nothing_at_the_corpse() {
+    let (mut s, id, victim) = instant_aa_run(5, 6, None, false, true).await;
+    let mut proc = crate::spell_effects::tests::spell(701, 0, -50, 0, true);
+    proc.formula.target_type = 5;
+    proc.formula.classes = [255; 16];
+    proc.range = 1000.0;
+    s.spells.insert_for_test(proc);
+    let mut nuke = crate::spell_effects::tests::spell(4302, 0, -500, 0, true);
+    nuke.formula.target_type = 5;
+    nuke.formula.classes = [255; 16];
+    nuke.range = 1000.0;
+    nuke.formula.effect_id[1] = 340;
+    nuke.formula.base_value[1] = 100;
+    nuke.formula.formula[1] = 100;
+    nuke.limit_value[1] = 701;
+    s.spells.insert_for_test(nuke);
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    let n = s.entity.npcs.get_mut(&victim).unwrap();
+    (n.current_hp, n.max_hp) = (10, 10);
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(victim);
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.quest_cast_spell(id, victim, 4302, 0).await;
+    assert!(s.entity.corpses.contains_key(&victim), "it died");
+    let ids: Vec<u32> = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == OP_SimpleMessage)
+        .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()))
+        .collect();
+    assert!(!ids.contains(&263), "{ids:?}");
 }
 
 /// EVENT_CAST_BEGIN reports the id `CastSpell` was given (spells.cpp:247), and a script's cast of a client passes that id on as a click

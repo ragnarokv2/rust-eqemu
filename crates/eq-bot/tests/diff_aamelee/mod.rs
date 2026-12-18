@@ -87,6 +87,9 @@ async fn gm_member(cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String
 struct Window {
     first: Vec<diff::Entry>,
     second: Option<Vec<diff::Entry>>,
+    /// the OP_Damage, OP_HPUpdate and OP_Death of the activation window with the time since the activation (ms), the
+    /// Dummy's swings that `zone_rx` leaves out included: the reading aid of a FAIL (`AATIME`)
+    timeline: Vec<String>,
 }
 
 static WINDOWS: Mutex<BTreeMap<(u32, bool), Vec<Window>>> = Mutex::new(BTreeMap::new());
@@ -360,10 +363,32 @@ pub async fn step(
             tics = wait_for_regen_tic(cap, Duration::from_secs(7)).await;
         }
         let start = cap.lock().unwrap().len();
+        let t0 = std::time::Instant::now();
         bot.aa_activate(r.rank_id, t);
         let wait = 3000 + u64::from(r.cast_time);
         tokio::time::sleep(Duration::from_millis(wait)).await;
         let mid = cap.lock().unwrap().len();
+        let timeline: Vec<String> = {
+            let c = cap.lock().unwrap();
+            let raw = &c[start..mid];
+            diff::trace(raw)
+                .iter()
+                .zip(raw.iter().map(|x| x.at))
+                .filter(|(e, _)| {
+                    e.link == "zone"
+                        && !e.sent
+                        && matches!(e.op.as_str(), "OP_Damage" | "OP_HPUpdate" | "OP_Death")
+                })
+                .map(|(e, at)| {
+                    let hex: String = e.body.iter().take(32).map(|x| format!("{x:02x}")).collect();
+                    format!(
+                        "+{} ms {} {hex}",
+                        at.saturating_duration_since(t0).as_millis(),
+                        e.op
+                    )
+                })
+                .collect()
+        };
         let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc)
             .into_iter()
             .filter(|e| !(wait > TIC_FREE_MS && is_regen_report(e)))
@@ -382,7 +407,11 @@ pub async fn step(
         } else {
             None
         };
-        windows.push(Window { first, second });
+        windows.push(Window {
+            first,
+            second,
+            timeline,
+        });
     }
     WINDOWS
         .lock()
@@ -558,6 +587,13 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
             d.extend(d2.into_iter().map(|x| format!("recast: {x}")));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
+        if !d.is_empty() {
+            for (side, w) in [("C++", &cpp[i]), ("Rust", &rust[i])] {
+                for l in &w.timeline {
+                    eprintln!("AATIME aamelee{class} {} {side} {l}", r.ability);
+                }
+            }
+        }
         eprintln!(
             "AARESULT aamelee{class} {} {:?} spell {} {:?} target {} recast {} fx [{}] {verdict} C++ [{}] second [{}] {}",
             r.ability,

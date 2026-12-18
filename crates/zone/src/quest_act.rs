@@ -567,7 +567,7 @@ impl Server {
         // GetCasterLevel(spell_id): the level and the casting level bonuses, at least 1
         let level = self
             .spell_mob(caster)
-            .map_or(1, |m| m.caster_level().clamp(1, 255));
+            .map_or(1, |m| m.caster_level().max(1));
         let data = format!("{spell} {caster} {level} {target}");
         // one extra, null when the id names no mob (`args = { spell_target }`, spells.cpp:247; a script sees an invalid Mob)
         let t = self
@@ -915,6 +915,132 @@ mod tests {
                 .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast),
             "the NPC's answer does not cancel: the cast began"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A script's `SpellFinished` (and a proc, a trigger, `#castspell`) is not a cast: it never raises EVENT_CAST
+    /// (`CastedSpellFinished` does, spells.cpp:1781; `SpellFinished` has no such call). So a script that calls it from `event_cast`
+    /// does not call itself again, which used to go on without end.
+    #[tokio::test]
+    async fn a_script_spell_finished_inside_event_cast_does_not_raise_it_again() {
+        let (mut s, client, nid) = crate::spell_effects::tests::zone_fixture();
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(900, 0, 0, 0, false));
+        let dir = std::env::temp_dir().join(format!("zz_cast_loop_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast(e)
+               local n = (tonumber(e.self:GetEntityVariable('n')) or 0) + 1
+               e.self:SetEntityVariable('n', tostring(n))
+               if n < 4 then e.self:SpellFinished(900, e.self) end
+             end
+",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let n = |s: &crate::Server| {
+            s.quest_prox
+                .npc_vars
+                .get(&(nid, "n".to_string()))
+                .cloned()
+                .unwrap_or_default()
+        };
+        // a direct SpellFinished raises nothing
+        let entry = s.spells.get(900).unwrap().clone();
+        s.spell_finished(nid, nid, &entry).await;
+        s.quest_flush().await;
+        assert_eq!(n(&s), "", "SpellFinished: no EVENT_CAST");
+        // a cast raises it once, and the SpellFinished its script calls raises nothing
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: 0,
+        })
+        .await;
+        s.quest_flush().await;
+        assert_eq!(n(&s), "1", "once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A timed cast of a single target beneficial buff that did not take hold (here: a weak buff over a stronger one of the same
+    /// effect) ends there like `SpellFinished` returning false (spells.cpp:2590): no EVENT_CAST.
+    #[tokio::test]
+    async fn a_timed_npc_buff_that_does_not_take_hold_raises_no_cast_event() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, client, nid) = crate::spell_effects::tests::zone_fixture();
+        for (sid, value) in [(930, 10000), (931, 100)] {
+            let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), sid);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.effect_id[0] = 180;
+            sp.formula.formula[0] = 100;
+            sp.formula.base_value[0] = value;
+            sp.formula.target_type = 5;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.buff_duration_formula = 11;
+            sp.formula.buff_duration = 3;
+            sp.formula.cast_time = 500;
+            sp.formula.classes = [1; 16];
+            s.spells.insert_for_test(sp);
+        }
+        let dir = std::env::temp_dir().join(format!("zz_buff_hold_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast(e) e.self:SetEntityVariable('cast', tostring(e.spell.id)) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        for (spell, takes_hold) in [(930u32, true), (931, false)] {
+            s.quest_prox.npc_vars.remove(&(nid, "cast".to_string()));
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(nid),
+                target: u32::from(client),
+                spell,
+                cast_time: -1,
+            })
+            .await;
+            assert!(s.entity.npcs[&nid].casting.is_casting(), "{spell}");
+            crate::timer::set_for_test(crate::timer::current_time().wrapping_add(2000));
+            s.process_npc_spells().await;
+            s.quest_flush().await;
+            let held = s.entity.clients[&client]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| u32::from(b.row.spell_id) == spell);
+            assert_eq!(held, takes_hold, "the buff {spell}");
+            assert_eq!(
+                s.quest_prox
+                    .npc_vars
+                    .contains_key(&(nid, "cast".to_string())),
+                takes_hold,
+                "EVENT_CAST of {spell}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

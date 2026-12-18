@@ -573,19 +573,18 @@ mod tests {
     /// id naming none, for a client's script too (lua_parser_events.cpp:956-961).
     #[tokio::test]
     async fn a_cast_with_no_bolt_left_ends_there_with_no_cast_event() {
-        let (mut s, caster, npc) = zone_fixture();
+        let (mut s, client, npc) = zone_fixture();
         let mut bolt = spell(904, 0, -30, 0, true);
         bolt.formula.target_type = crate::spell_targets::st::TARGET_OPTIONAL;
+        bolt.formula.cast_time = 0;
         let entry = std::sync::Arc::new(bolt);
         s.spells.insert_for_test((*entry).clone());
         let dir = std::env::temp_dir().join(format!("zz_bolt_event_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("global")).unwrap();
-        std::fs::write(
-            dir.join("global/player.lua"),
-            "function event_cast(e) e.self:SetEntityVariable('cast', e.caster_level .. ':' .. e.target:GetID()) end\n",
-        )
-        .unwrap();
+        let script = "function event_cast(e) e.self:SetEntityVariable('cast', e.caster_level .. ':' .. e.target:GetID()) end\n";
+        std::fs::write(dir.join("global/player.lua"), script).unwrap();
+        std::fs::write(dir.join("global/global_npc.lua"), script).unwrap();
         s.quests = Some(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
@@ -596,33 +595,42 @@ mod tests {
             (2, 0, "North Qeynos".into()),
             None,
         ));
-        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
         s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
-        let level = s.entity.clients[&caster].level;
-        let var = |s: &crate::Server| {
+        let level = s.entity.npcs[&npc].level;
+        let var = |s: &crate::Server, id: u16| {
             s.quest_prox
                 .npc_vars
-                .get(&(caster, "cast".to_string()))
+                .get(&(id, "cast".to_string()))
                 .cloned()
         };
+        async fn cast(s: &mut crate::Server, npc: u16, client: u16) {
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(npc),
+                target: u32::from(client),
+                spell: 904,
+                cast_time: 0,
+            })
+            .await;
+            s.quest_flush().await;
+        }
         // nine bolts in the air: the tenth flies, and the cast raises its event
         for _ in 0..9 {
-            assert!(s.try_spell_projectile(caster, npc, &entry, 1.5).await);
+            assert!(s.try_spell_projectile(npc, client, &entry, 1.5).await);
         }
-        s.spell_finished(caster, npc, &entry).await;
-        s.quest_flush().await;
+        cast(&mut s, npc, client).await;
         assert!(!s.spell_finished_false);
-        assert_eq!(var(&s), Some(format!("{level}:{npc}")));
+        assert_eq!(var(&s, npc), Some(format!("{level}:{client}")));
         // all ten in the air: nothing flies, the cast is over, no event
-        s.quest_prox.npc_vars.remove(&(caster, "cast".to_string()));
-        s.spell_finished(caster, npc, &entry).await;
-        s.quest_flush().await;
+        s.quest_prox.npc_vars.remove(&(npc, "cast".to_string()));
+        cast(&mut s, npc, client).await;
         assert!(s.spell_finished_false, "SpellFinished gave up");
-        assert_eq!(var(&s), None, "no EVENT_CAST");
+        assert_eq!(var(&s, npc), None, "no EVENT_CAST");
         // a target id that names no mob: a null Mob for a client's script
-        s.cast_event(caster, 904, 9999, None);
+        let level = s.entity.clients[&client].level;
+        s.cast_event(client, 904, 9999, None);
         s.quest_flush().await;
-        assert_eq!(var(&s), Some(format!("{level}:0")));
+        assert_eq!(var(&s, client), Some(format!("{level}:0")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

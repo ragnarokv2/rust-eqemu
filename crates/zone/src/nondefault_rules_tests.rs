@@ -666,8 +666,14 @@ async fn an_npcs_cazic_touch_at_a_pet_lands_on_its_owner() {
             crate::timer::set_for_test(crate::timer::current_time() + 1001);
             s.process_npc_spells().await;
         } else {
-            s.spell_finished(npc, pet, &std::sync::Arc::new(touch))
-                .await;
+            // a script's CastSpell with no cast time (a direct SpellFinished raises no EVENT_CAST)
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(npc),
+                target: u32::from(pet),
+                spell: 982,
+                cast_time: 0,
+            })
+            .await;
         }
         assert!(
             s.entity.clients[&c].current_hp < 500,

@@ -153,9 +153,11 @@ fn group7b_quest_events_of_a_gm_session() {
         let a = spawn_and_target(&gm, ty).await;
         gm.say("#set invulnerable on");
         pause(500).await;
-        for cmd in ["#castspell 202", "#castspell 239"] {
+        // `#castspell 202 0` is a cast (the spell's own cast time): only a cast raises EVENT_CAST, a direct SpellFinished (the instant
+        // form, the default) never does (spells.cpp:1781, :2395)
+        for (cmd, wait) in [("#castspell 202 0", 5000), ("#castspell 239", 2500)] {
             gm.say(cmd);
-            pause(2500).await;
+            pause(wait).await;
         }
         gm.auto_attack(true);
         pause(6000).await;

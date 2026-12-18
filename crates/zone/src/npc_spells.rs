@@ -1098,7 +1098,7 @@ impl Server {
         // GetCasterLevel(spell_id) (spells.cpp:1786): the level and the casting level bonuses, at least 1
         let level = self
             .spell_mob(caster)
-            .map_or(1, |m| m.caster_level().clamp(1, 255));
+            .map_or(1, |m| m.caster_level().max(1));
         let data = format!("{spell} {caster} {level} {target}");
         // the one extra is a null Mob when the id names none, for a client's script too (lua_parser_events.cpp:956-961)
         let t = t.unwrap_or_else(eq_quest_lua::EntRef::null);
@@ -1169,6 +1169,7 @@ impl Server {
         // come later, from DetermineSpellTargets in SpellFinished, whose `StopCasting` leaves the AI alone
         if self.cast_target_unresolved(target, &entry) {
             self.stop_cast_spell(caster, entry.id);
+            return;
         }
         // (the target id a script gave goes to EVENT_CAST_BEGIN as it is, spells.cpp:247; `DoCastSpell` then makes it the caster's
         // for a spell that needs no target when it is 0 (:362-374), and EVENT_CAST and the landing go by that one. The aim only
@@ -1194,6 +1195,14 @@ impl Server {
                 self.stop_cast_spell(caster, entry.id);
                 return;
             }
+            // EVENT_CAST reports the id the script gave, the caster's own for a spell needing no target when it was 0
+            self.pending_cast_event_target = Some(
+                if requested == 0 && crate::spells::targetless_cast_type(&entry) {
+                    caster
+                } else {
+                    requested
+                },
+            );
             self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
                 .await;
             return;
@@ -1254,7 +1263,13 @@ impl Server {
             eq_rof2::pod::bytes(&begin),
         );
         if ms == 0 {
+            // CastedSpellFinished: the spell target is taken first, EVENT_CAST comes once SpellFinished answered true; a direct
+            // SpellFinished (a script's, a proc's, #castspell) never raises it (spells.cpp:1744-1790, :2395)
+            let event_ref = self.mob_entref(cast_target);
             self.spell_finished(caster, cast_target, &entry).await;
+            if !self.spell_finished_false {
+                self.cast_event(caster, entry.id, cast_target, event_ref);
+            }
         }
     }
 
@@ -1639,9 +1654,16 @@ impl Server {
         } else {
             let targets = self.spell_target_list(id, target, &spell);
             self.note_distance_mods(id, target, &spell, &targets);
+            let landed = targets.clone();
             for t in targets {
                 self.land_spell_with(id, t, &mob, &spell, Some(adjust))
                     .await;
+            }
+            // SpellFinished returns false for a single target beneficial buff that did not take hold (spells.cpp:2590): no
+            // mana, no event, the cast is over (CastedSpellFinished: StopCasting)
+            if self.single_buff_refused(id, &spell, &landed) {
+                self.npc_cast_finished(id, false);
+                return;
             }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
@@ -2656,6 +2678,29 @@ mod tests {
         assert!(wait(&s) > 40_000, "a pet spell with no pet: {}", wait(&s));
         s.quest_do(cast(900, 9999)).await;
         assert!(wait(&s) <= fail, "a target id of nothing: {}", wait(&s));
+    }
+
+    /// `CastSpell` stops a cast whose nonzero target id names nothing in the zone (a despawned NPC): nothing begins (spells.cpp:196-200).
+    #[tokio::test]
+    async fn a_script_cast_at_a_despawned_target_does_not_begin() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: 9999,
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "no cast");
+        assert!(
+            !s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast),
+            "no cast began"
+        );
     }
 
     /// `DetermineSpellTargets` refuses a single target spell (ST_Target) with no target, a beneficial one too: SPELL_NEED_TAR

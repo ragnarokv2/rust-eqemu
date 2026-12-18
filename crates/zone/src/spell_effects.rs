@@ -5490,6 +5490,7 @@ end"#,
 
     /// EVENT_CAST_ON (spells.cpp SpellOnTarget): the player script of a client that a spell lands on
     /// and the script of an NPC it lands on both hear it, with the spell, the caster and its level.
+    /// A direct SpellFinished raises no EVENT_CAST.
     #[tokio::test]
     async fn cast_on_reaches_a_player_script_and_an_npc_script() {
         let (mut s, caster, npc) = zone_fixture();
@@ -5543,9 +5544,10 @@ end"#,
         };
         assert!(has(&s, &format!("player {caster} 10 {caster}")));
         assert!(has(&s, &format!("npc {caster} {npc}")));
+        // (a direct SpellFinished is no cast: EVENT_CAST of the caster is CastedSpellFinished's, spells.cpp:1781)
         assert!(
-            has(&s, &format!("cast 10 {npc}")),
-            "EVENT_CAST of the caster"
+            !has(&s, "cast 10 "),
+            "SpellFinished raises no EVENT_CAST of the caster"
         );
         s.quests = None;
         let _ = std::fs::remove_dir_all(dir);

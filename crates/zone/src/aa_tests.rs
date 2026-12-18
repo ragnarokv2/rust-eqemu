@@ -517,7 +517,7 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
 
 /// `instant_aa_outbox` for a spell of target type `target_type`, nothing targeted.
 async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
-    let (s, id) = instant_aa_run(base, target_type, None, true).await;
+    let (s, id, _) = instant_aa_run(base, target_type, None, true, false).await;
     s.entity.clients[&id].outbox.to_vec()
 }
 
@@ -527,7 +527,8 @@ async fn instant_aa_run(
     target_type: i32,
     script: Option<&str>,
     instant: bool,
-) -> (crate::Server, u16) {
+    npc_target: bool,
+) -> (crate::Server, u16, u16) {
     use crate::Server;
     use crate::client::{ClientState, ConnState};
     use std::sync::Arc;
@@ -593,7 +594,10 @@ async fn instant_aa_run(
     c.aa.ranks.insert(50, (1, 0));
     let id = s.entity.add_client(c);
     if let Some(script) = script {
-        let dir = std::env::temp_dir().join(format!("zz_aa_script_{}", std::process::id()));
+        // (one directory per run: the tests run side by side)
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("zz_aa_script_{}_{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("global")).unwrap();
         std::fs::write(dir.join("global/player.lua"), script).unwrap();
@@ -608,9 +612,20 @@ async fn instant_aa_run(
             None,
         ));
     }
-    s.activate_aa(id, 500, 0).await;
+    // an NPC for the AA to be aimed at (its id is 0 when none)
+    let npc = if npc_target {
+        s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ))
+    } else {
+        0
+    };
+    s.activate_aa(id, 500, npc).await;
     s.quest_flush().await;
-    (s, id)
+    (s, id, npc)
 }
 
 /// `Mob::CastSpell` raises EVENT_CAST_BEGIN for an AA too (spells.cpp:248), and a client's script that answers non-zero
@@ -625,10 +640,10 @@ async fn an_aa_cast_raises_the_cast_begin_event_and_a_script_cancels_it() {
             .flatten()
             .any(|b| b.row.spell_id == 4100)
     };
-    let (s, id) = instant_aa_run(5, 6, None, false).await;
+    let (s, id, _) = instant_aa_run(5, 6, None, false, false).await;
     assert!(took(&s, id), "no script: the AA's spell lands");
     let script = "function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid)) return 1 end\n";
-    let (s, id) = instant_aa_run(5, 6, Some(script), false).await;
+    let (s, id, _) = instant_aa_run(5, 6, Some(script), false, false).await;
     assert_eq!(
         s.quest_prox
             .npc_vars
@@ -661,6 +676,67 @@ async fn an_aa_cast_ends_with_a_spell_bar_enable_that_names_no_gem() {
         .map(|(_, p)| i32::from_le_bytes(p[16..20].try_into().unwrap()))
         .collect();
     assert_eq!(slots, vec![-1]);
+}
+
+/// `CastedSpellFinished` raises EVENT_CAST for every caster (spells.cpp:1744-1790): a client's own cast too, once its spell landed;
+/// the target is the caster's own for a spell that needs none.
+#[tokio::test]
+async fn a_clients_real_cast_raises_the_cast_event() {
+    let script = "function event_cast(e) e.self:SetEntityVariable('cast', e.caster_level .. ':' .. e.target_id) end\n";
+    let (s, id, _) = instant_aa_run(5, 6, Some(script), false, false).await;
+    let level = s.entity.clients[&id].level;
+    assert_eq!(
+        s.quest_prox
+            .npc_vars
+            .get(&(id, "cast".to_string()))
+            .map(String::as_str),
+        Some(format!("{level}:{id}").as_str())
+    );
+}
+
+/// EVENT_CAST names the id `CastSpell` was given (spells.cpp:362-374, :409): an AA of a self spell aimed at an NPC reports that NPC;
+/// an item click of a self spell with no target reports the caster; a script's `CastSpell` the id the script gave; and a bard's
+/// instant item click, which calls `SpellFinished` directly (:7305-7308), raises no EVENT_CAST at all.
+#[tokio::test]
+async fn the_cast_event_names_the_id_the_cast_was_given_and_a_bards_instant_click_raises_none() {
+    let script = "function event_cast(e) e.self:SetEntityVariable('cast', e.target_id) end\n";
+    let (mut s, id, npc) = instant_aa_run(5, 6, Some(script), false, true).await;
+    let var = |s: &crate::Server| {
+        s.quest_prox
+            .npc_vars
+            .get(&(id, "cast".to_string()))
+            .cloned()
+    };
+    assert_eq!(var(&s), Some(npc.to_string()), "an AA aimed at an NPC");
+    let entry = s.spells.get(4100).unwrap().clone();
+    let clear = |s: &mut crate::Server| {
+        s.quest_prox.npc_vars.remove(&(id, "cast".to_string()));
+    };
+    // (the AA's rapid recast timer is over)
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    // an item click of a self spell with no target: the caster
+    clear(&mut s);
+    s.cast_item_slot(id, 0, &entry, -1, 0, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s), Some(id.to_string()), "an item click, no target");
+    // a bard's instant click: no EVENT_CAST
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    clear(&mut s);
+    s.cast_item_slot(id, 0, &entry, -1, 0, true).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s), None, "a bard's instant click");
+    // a script's CastSpell of a self spell at an NPC: the NPC
+    crate::timer::set_for_test(crate::timer::current_time().wrapping_add(1000));
+    clear(&mut s);
+    s.quest_do(eq_quest_lua::HostAction::CastSpell {
+        caster: u32::from(id),
+        target: u32::from(npc),
+        spell: 4100,
+        cast_time: 0,
+    })
+    .await;
+    s.quest_flush().await;
+    assert_eq!(var(&s), Some(npc.to_string()), "a script's CastSpell");
 }
 
 /// `Mob::SpellOnTarget` ends a spell that is no damage spell (lifetap, bind affinity, AE nuke) with "1 damage message":

@@ -10586,7 +10586,7 @@ zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-
 zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SaveRaidNote	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
@@ -10602,7 +10602,7 @@ zone/raids.cpp Raid::SendMakeLeaderPacket	present	crates/zone/src/raids.rs	-	evi
 zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendMarkTargets	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raid_roles.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendRaidAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidAssister	present	crates/zone/src/raid_roles.rs	-	
@@ -10639,7 +10639,7 @@ zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evid
 zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::UpdateLevel	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateRaidXTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXtargetMarkedNPC	present	crates/zone/src/raid_roles.rs	-	

@@ -184,7 +184,7 @@ impl Server {
         let name = self.bot_name(bot);
         if let Some(rid) = self.raid_id_of(&name) {
             // SendRaidGroupRemove builds its packet and drops it
-            self.raid_remove_member(rid, &name).await;
+            Box::pin(self.raid_remove_member(rid, &name)).await;
         }
         if let Some(b) = self
             .entity
@@ -249,7 +249,7 @@ impl Server {
                 .collect();
             for name in names {
                 // RemoveMember, GroupUpdate and DisbandRaid of an empty raid
-                self.raid_remove_member(rid, &name).await;
+                Box::pin(self.raid_remove_member(rid, &name)).await;
             }
         }
     }
@@ -364,7 +364,7 @@ impl Server {
                 self.bot_process_group_add(Some(g), rid, None, true).await;
             } else {
                 // SendRaidCreate, AddMember(invitor, 0xFFFFFFFF, true, false, true) (which sends the leader and lock)
-                self.raid_add_member(rid, invitor, RAID_GROUPLESS, true, false, true)
+                self.raid_add_member_and_window(rid, invitor, RAID_GROUPLESS, true, false, true)
                     .await;
             }
         }
@@ -420,14 +420,14 @@ impl Server {
                     self.raid_add_bot(rid, b, free, false, first, false).await;
                 } else if let Some(c) = self.entity.by_name(m.name.as_bytes()) {
                     // upstream passes `new_raid` as the raid leader flag
-                    self.raid_add_member(rid, c, free, new_raid, first, false)
+                    self.raid_add_member_and_window(rid, c, free, new_raid, first, false)
                         .await;
                     self.send_bulk_raid(rid, c);
                 }
             }
             self.disband_group(g.id, true).await;
         } else if let Some(c) = client {
-            self.raid_add_member(rid, c, RAID_GROUPLESS, false, false, true)
+            self.raid_add_member_and_window(rid, c, RAID_GROUPLESS, false, false, true)
                 .await;
             self.send_bulk_raid(rid, c);
         }
@@ -749,6 +749,10 @@ mod tests {
     async fn a_bot_never_inherits_the_raid() {
         let (mut s, bot, _npc, owner) = world().await;
         s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        // Pal is a client of this zone (`SetNewRaidLeader` picks members of the zone only)
+        let mut pal = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        pal.name = b"Pal".to_vec();
+        s.entity.add_client(pal);
         let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
         let mut r = Raid::new(1, "Owner");
         for (n, bot_id, gl, rl) in [
@@ -768,6 +772,40 @@ mod tests {
         s.raids.raids.insert(1, r);
         s.raid_remove_member(1, "Owner").await;
         assert_eq!(s.raids.raids[&1].leader, "Pal");
+    }
+
+    /// A client of this zone that leaves the raid with bots enabled takes its bots along, after the new raid leader is
+    /// picked and before its own row goes (client_packet.cpp:12818-12832): the whole of it is in `raid_remove_member`, not in
+    /// the command that calls it.
+    #[tokio::test]
+    async fn a_leaving_owner_takes_its_bots_out_of_the_raid() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.rules.set("Bots:Enabled", "true");
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let mut pal = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        pal.name = b"Pal".to_vec();
+        s.entity.add_client(pal);
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let mut r = Raid::new(1, "Owner");
+        for (n, bot_id, rl) in [
+            ("Owner", 0, true),
+            (name.as_str(), 7, false),
+            ("Pal", 0, false),
+        ] {
+            r.members.push(RaidMember {
+                name: n.into(),
+                bot_id,
+                group: RAID_GROUPLESS,
+                is_raid_leader: rl,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(1, r);
+        s.raid_remove_member(1, "Owner").await;
+        let r = &s.raids.raids[&1];
+        assert_eq!(r.leader, "Pal");
+        assert!(r.member(&name).is_none(), "its bot left with it");
+        assert!(r.member("Owner").is_none());
     }
 
     /// `Raid::AddBot` / `RaidMembers` row of a bot: the raid member row has the bot id and no character, and the bot

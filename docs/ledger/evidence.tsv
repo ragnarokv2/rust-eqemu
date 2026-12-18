@@ -792,7 +792,7 @@ functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	excluded		no caller:
 functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
 functions	zone/raids.cpp Raid::SendMakeLeaderPacket	present	crates/zone/src/raids.rs	fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
 functions	zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader, aa));
-functions	zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	.map(add_packet)
+functions	zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	.map(|m| (add_packet(m), m.name.clone()))
 functions	zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	fn send_raid_add_all(&mut self, rid: u32, who: &str) {
 functions	zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	fn send_raid_create(&mut self, rid: u32, to: u16) {
 functions	zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	self.raid_queue_to(mid, OP_RaidUpdate, general(RAID_DISBAND, name, name, 0));
@@ -803,7 +803,7 @@ functions	zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	asy
 functions	zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
 functions	zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	fn send_raid_motd_to(&mut self, rid: u32, to: u16) {
 functions	zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_MOTD, &w);
-functions	zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_send_member_delegates_to(&mut self, rid: u32, who: &str, to: u16) {
 functions	zone/raids.cpp Raid::SendRaidMove	excluded		no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)
 functions	zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	// SendRaidMoveAll
 functions	zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_NOTE, &rid.to_le_bytes());

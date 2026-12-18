@@ -770,6 +770,57 @@ impl Server {
         changed
     }
 
+    /// `Raid::UpdateRaidAAs` (raids.cpp:465-477): the raid's leadership ranks from the raid leader when it is in this zone,
+    /// none when it is not; saved
+    pub(crate) async fn raid_update_raid_aas(&mut self, rid: u32) {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let mut ranks = [0u32; 16];
+        if let Some(all) = self
+            .entity
+            .by_name(r.leader.as_bytes())
+            .map(|id| self.entity.clients[&id].pp.leader_abilities.ranks)
+        {
+            ranks.copy_from_slice(&all[16..]);
+        }
+        if let Some(r) = self.raids.raids.get_mut(&rid) {
+            r.raid_aa = ranks;
+        }
+        self.raid_save_aas(rid, crate::raids::RAID_GROUPLESS, ranks)
+            .await;
+    }
+
+    /// `Raid::UpdateGroupAAs(gid)` (raids.cpp:447-463): the ranks of the raid group's leader when it is in this zone, none when
+    /// it is not; saved
+    pub(crate) async fn raid_update_group_aas(&mut self, rid: u32, gid: u32) {
+        if gid >= crate::raids::MAX_RAID_GROUPS {
+            return;
+        }
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let mut ranks = [0u32; 16];
+        if let Some(all) = r
+            .group_leader(gid)
+            .and_then(|m| self.entity.by_name(m.name.as_bytes()))
+            .map(|id| self.entity.clients[&id].pp.leader_abilities.ranks)
+        {
+            ranks.copy_from_slice(&all[..16]);
+        }
+        if let Some(r) = self.raids.raids.get_mut(&rid) {
+            r.group_aa[gid as usize] = ranks;
+        }
+        self.raid_save_aas(rid, gid, ranks).await;
+    }
+
+    /// `Raid::SendAllRaidLeadershipAA`: every member in this zone is sent its ranks again, changed or not
+    pub(crate) fn raid_send_all_leadership_aa(&mut self, rid: u32) {
+        for i in self.raid_local_ids(rid) {
+            self.raid_send_leadership_aa(rid, i);
+        }
+    }
+
     /// `Raid::SendGroupLeadershipAA`: the member's group ranks (when it has a group) and the raid's.
     pub(crate) fn raid_send_leadership_aa(&mut self, rid: u32, id: u16) {
         let name = self.name_of(id);

@@ -737,12 +737,7 @@ impl Server {
                 return;
             }
             if r.count() < crate::raids::MAX_RAID_MEMBERS {
-                let g = if room {
-                    g
-                } else {
-                    crate::raids::RAID_GROUPLESS
-                };
-                self.raid_add_member(rid, id, g, false, false, false).await;
+                self.raid_follow_join(rid, id, room.then_some(g)).await;
                 return;
             }
         }

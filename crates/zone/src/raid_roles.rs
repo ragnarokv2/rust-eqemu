@@ -443,22 +443,28 @@ impl Server {
         }
     }
 
-    /// Raid::SendRaidAssisterTo / SendRaidMarkerTo: tell one client who the assisters and
-    /// markers are (a member joining the raid).
-    pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
-        let mut list = vec![];
-        for n in self.raid_assisters(rid) {
-            list.push((RAID_DELEGATE_MAIN_ASSIST, n));
-        }
-        for n in self.raid_markers(rid) {
-            list.push((RAID_DELEGATE_MAIN_MARKER, n));
-        }
-        for (ability, n) in list.into_iter().filter(|(_, n)| !n.is_empty()) {
-            if let Some(id) = self.entity.by_name(n.as_bytes()) {
-                let p = delegate_packet_full(ability, 0, SET_DELEGATE, u32::from(id), &n);
-                if let Some(c) = self.entity.clients.get_mut(&to) {
-                    c.queue(OP_RaidDelegateAbility, p);
-                }
+    /// Raid::SendRaidAssisterTo / SendRaidMarkerTo for `who` when it is an assister or a marker: the tail of
+    /// `Raid::SendRaidAdd(who, to)` (raids.cpp:1163-1170), to one client
+    pub(crate) fn raid_send_member_delegates_to(&mut self, rid: u32, who: &str, to: u16) {
+        let Some((assister, marker)) = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(who))
+            .map(|m| (m.main_assister != 0, m.main_marker != 0))
+        else {
+            return;
+        };
+        let Some(id) = self.entity.by_name(who.as_bytes()) else {
+            return;
+        };
+        for (on, ability) in [
+            (assister, RAID_DELEGATE_MAIN_ASSIST),
+            (marker, RAID_DELEGATE_MAIN_MARKER),
+        ] {
+            if on && let Some(c) = self.entity.clients.get_mut(&to) {
+                let p = delegate_packet_full(ability, 0, SET_DELEGATE, u32::from(id), who);
+                c.queue(OP_RaidDelegateAbility, p);
             }
         }
     }

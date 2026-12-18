@@ -414,9 +414,12 @@ pub fn tallies_json(t: &Tallies) -> BTreeMap<String, Tally> {
 }
 
 /// `tallies_json` back, added to `into`.
-pub fn add_tallies(into: &mut Tallies, json: &BTreeMap<String, Tally>) {
+/// Returns how many keys had no tab (a file that is not a `tallies_json`): they are not added.
+pub fn add_tallies(into: &mut Tallies, json: &BTreeMap<String, Tally>) -> usize {
+    let mut bad = 0;
     for (k, v) in json {
         let Some((c, m)) = k.split_once('\t') else {
+            bad += 1;
             continue;
         };
         let e = into.entry((c.to_string(), m.to_string())).or_default();
@@ -425,6 +428,12 @@ pub fn add_tallies(into: &mut Tallies, json: &BTreeMap<String, Tally>) {
         e.sum += v.sum;
         e.sumsq += v.sumsq;
     }
+    bad
+}
+
+/// The signature a known-differences line matches for a rate: "stat cast window has msg:173".
+pub fn stat_sig(s: &Stat) -> String {
+    format!("stat {} {}", kind_of_cell(&s.cell), s.metric)
 }
 
 pub fn stats_of(a: &Tallies, b: &Tallies) -> Vec<Stat> {
@@ -691,7 +700,7 @@ pub fn clusters(pairs: &[Pair], masks: &[Mask], unordered: &[&str]) -> Vec<Clust
     }
     let ok: Vec<&Pair> = pairs.iter().filter(|p| p.ok()).collect();
     for s in stats(pairs) {
-        let sig = format!("stat {} {}", kind_of_cell(&s.cell), s.metric);
+        let sig = stat_sig(&s);
         let c = by.entry(sig.clone()).or_insert_with(|| Cluster {
             sig,
             deterministic: false,

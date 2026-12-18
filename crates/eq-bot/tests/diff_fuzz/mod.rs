@@ -233,11 +233,11 @@ pub async fn prepare(
     Ok(())
 }
 
-/// The experience a character of the level has just reached (`Client::GetEXPForLevel`, exp.cpp:1001-1050, with the race and
-/// class penalties off as in the stock rules): a level set without it makes the C++ zone work the level out from the next
+/// The experience a character of the level has just reached (`Client::GetEXPForLevel`, exp.cpp:1001-1050, in f32 like it, with the
+/// race and class penalties off as in the stock rules): a level set without it makes the C++ zone work the level out from the next
 /// kill's experience.
 fn exp_for_level(level: u32) -> u64 {
-    let m = match level {
+    let m: f32 = match level {
         0..=30 => 1.0,
         31..=35 => 1.1,
         36..=40 => 1.2,
@@ -254,9 +254,10 @@ fn exp_for_level(level: u32) -> u64 {
         60 => 3.0,
         _ => 3.1,
     };
-    let b = f64::from(level.saturating_sub(1));
-    // (the C++ multiplies in f32 and truncates: a value a little under is still inside the level)
-    (b * b * b * m * 1000.0) as u64
+    // f32 all the way, as in the C++ (`float base`, `mod *= 1000`, `uint32(base * mod)`): a value rounded a little under
+    // would be the level before
+    let b = level.saturating_sub(1);
+    ((b * b * b) as f32 * (m * 1000.0)) as u64
 }
 
 /// The rows an episode's character is given before it enters the world.
@@ -555,7 +556,8 @@ async fn do_action(
     let alive = |b: &Bot| b.with_model(|m| m.spawns.contains_key(&(npc as u16)));
     let spell_wait = |s: u32| {
         let (_, cast, rec) = lock(&SPELLS).get(&s).copied().unwrap_or((5, 3000, 1000));
-        u64::from((cast + rec + 1500).min(10_000))
+        // (the whole of a long cast and its recovery: no cap, or the landing packets cross into the next window)
+        u64::from(cast + rec + 1500)
     };
     match a {
         Action::Melee(secs) => {
@@ -777,7 +779,13 @@ fn diff_fuzz_merge() {
                 for (side, into) in [("cpp", &mut a), ("rust", &mut b)] {
                     let t: BTreeMap<String, analyze::Tally> =
                         serde_json::from_value(j[side].clone()).unwrap();
-                    analyze::add_tallies(into, &t);
+                    let bad = analyze::add_tallies(into, &t);
+                    assert_eq!(
+                        bad,
+                        0,
+                        "{}: keys that are not `cell TAB metric`",
+                        p.display()
+                    );
                 }
                 shards += 1;
             }
@@ -792,9 +800,18 @@ fn diff_fuzz_merge() {
         n(&a),
         n(&b)
     );
+    let (mut known_hits, known) = (String::new(), known());
     for s in analyze::stats_of(&a, &b) {
-        md.push_str(&format!("- {}\n", s.line()));
+        match known
+            .iter()
+            .find(|(p, _)| analyze::glob(p, &analyze::stat_sig(&s)))
+        {
+            Some((_, why)) => known_hits.push_str(&format!("- {} ({why})\n", s.line())),
+            None => md.push_str(&format!("- {}\n", s.line())),
+        }
     }
+    md.push_str("\n## Known differences (not reported)\n\n");
+    md.push_str(&known_hits);
     std::fs::write(std::path::Path::new(&dir).join("merged.md"), &md).unwrap();
     eprintln!("{md}");
 }
@@ -949,6 +966,8 @@ mod tests {
         assert_eq!(super::exp_for_level(1), 0);
         assert_eq!(super::exp_for_level(2), 1000);
         assert_eq!(super::exp_for_level(31), 29_700_000);
-        assert_eq!(super::exp_for_level(60), 59 * 59 * 59 * 3000);
+        // the C++ rounds to f32: 164708600 and 616137000 in exact arithmetic are not what it has
+        assert_eq!(super::exp_for_level(50), 164_708_608);
+        assert_eq!(super::exp_for_level(60), 616_137_024);
     }
 }

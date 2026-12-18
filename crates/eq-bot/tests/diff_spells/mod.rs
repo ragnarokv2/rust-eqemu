@@ -60,6 +60,9 @@ struct Window {
     /// the HP and buff packets of the spell's windows with the time since the cast (ms), and the marks
     /// (second cast, #showstats, end): the reading aid of a FAIL (`SPTIME`)
     timeline: Vec<String>,
+    /// the bot's own OP_HPUpdate from before the row's clear() to the end of the row, as `ms cur/max` (ms since the first
+    /// #castspell, negative in the clear): what the row inherits from the one before (`SPHP`, spst only)
+    own_hp: Vec<String>,
 }
 
 static WINDOWS: Mutex<BTreeMap<bool, Vec<Window>>> = Mutex::new(BTreeMap::new());
@@ -430,6 +433,7 @@ pub async fn step(
     let stack = kind_is_stack(kind);
     let mut windows = vec![];
     for r in rows.iter() {
+        let pre = cap.lock().unwrap().len();
         clear(bot, [me as u16, npc, id_b]).await;
         let t = if stack {
             me
@@ -494,12 +498,35 @@ pub async fn step(
                 ));
             }
         }
+        let own_hp: Vec<String> = c[pre..end]
+            .iter()
+            .filter(|x| {
+                x.link == "zone"
+                    && !x.sent
+                    && x.body.len() >= 10
+                    && x.wire != 0
+                    && eq_rof2::opcodes().eq_to_emu(x.wire).name() == "OP_HPUpdate"
+                    && x.body[..2] == (me as u16).to_le_bytes()
+            })
+            .map(|x| {
+                let ms = |i: std::time::Instant| {
+                    if i >= t0 {
+                        i.duration_since(t0).as_millis() as i128
+                    } else {
+                        -(t0.duration_since(i).as_millis() as i128)
+                    }
+                };
+                let v = |o: usize| i32::from_le_bytes(x.body[o..o + 4].try_into().unwrap());
+                format!("{} {}/{}", ms(x.at), v(2), v(6))
+            })
+            .collect();
         drop((c, cb));
         windows.push(Window {
             cast,
             stats,
             member,
             timeline,
+            own_hp,
         });
     }
     WINDOWS
@@ -766,6 +793,19 @@ pub fn asserts(kind: &str, cpp_err: &Option<String>, rust_err: &Option<String>) 
             d.extend(x.into_iter().map(|x| format!("{what}: {x}")));
         }
         let verdict = if d.is_empty() { "PASS" } else { "FAIL" };
+        if kind_is_stack(kind) {
+            for (side, w) in [("C++", &cpp[i]), ("Rust", &rust[i])] {
+                eprintln!(
+                    "SPHP {kind} row {i} {}{} {side} [{}]",
+                    r.spell,
+                    r.second
+                        .as_ref()
+                        .map(|(s, _)| format!(" then {s}"))
+                        .unwrap_or_default(),
+                    w.own_hp.join(", ")
+                );
+            }
+        }
         if !d.is_empty() {
             for (side, w) in [("C++", &cpp[i]), ("Rust", &rust[i])] {
                 for l in &w.timeline {

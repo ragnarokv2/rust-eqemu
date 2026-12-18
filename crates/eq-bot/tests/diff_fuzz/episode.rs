@@ -86,6 +86,10 @@ pub enum Action {
     Med(u32),
     /// camp and enter the world again (the zone-in)
     Zone,
+    /// invite every mate; each accepts
+    Group,
+    /// leave the group
+    Disband,
 }
 
 impl Action {
@@ -102,6 +106,8 @@ impl Action {
             Action::Stand => "stand",
             Action::Med(_) => "med",
             Action::Zone => "zone",
+            Action::Group => "group",
+            Action::Disband => "disband",
         }
     }
     /// the spell, skill or command it is about
@@ -151,6 +157,8 @@ pub struct Episode {
     /// (server slot, item id)
     pub gear: Vec<(u8, u32)>,
     pub npc: u32,
+    /// classes of the other characters that stand by and join the group (`Action::Group`)
+    pub mates: Vec<u32>,
     pub actions: Vec<Action>,
 }
 
@@ -172,6 +180,13 @@ impl Episode {
             "episode\nseed {}\nclass {}\nlevel {}\nnpc {}\n",
             self.seed, self.class, self.level, self.npc
         );
+        if !self.mates.is_empty() {
+            s.push_str("mates");
+            for c in &self.mates {
+                let _ = write!(s, " {c}");
+            }
+            s.push('\n');
+        }
         if !self.gear.is_empty() {
             s.push_str("gear");
             for (slot, id) in &self.gear {
@@ -194,6 +209,7 @@ impl Episode {
             level: 1,
             gear: vec![],
             npc: 0,
+            mates: vec![],
             actions: vec![],
         };
         for line in text
@@ -213,6 +229,12 @@ impl Episode {
                 "class" => e.class = num(1)? as u32,
                 "level" => e.level = num(1)? as u32,
                 "npc" => e.npc = num(1)? as u32,
+                "mates" => {
+                    for p in &w[1..] {
+                        e.mates
+                            .push(p.parse().map_err(|_| format!("class in {line:?}"))?);
+                    }
+                }
                 "gear" => {
                     for p in &w[1..] {
                         let (a, b) = p.split_once('=').ok_or(format!("slot=item in {line:?}"))?;
@@ -235,6 +257,8 @@ impl Episode {
                         "stand" => Action::Stand,
                         "med" => Action::Med(n()?),
                         "zone" => Action::Zone,
+                        "group" => Action::Group,
+                        "disband" => Action::Disband,
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -269,6 +293,18 @@ impl Episode {
     pub fn smaller(&self) -> Vec<Episode> {
         let n = self.actions.len();
         let mut out = vec![];
+        if !self.mates.is_empty() {
+            out.push(Episode {
+                mates: vec![],
+                actions: self
+                    .actions
+                    .iter()
+                    .filter(|a| !matches!(a, Action::Group | Action::Disband))
+                    .cloned()
+                    .collect(),
+                ..self.clone()
+            });
+        }
         let mut with = |actions: Vec<Action>| {
             if !actions.is_empty() && actions.len() < n {
                 out.push(Episode {
@@ -402,12 +438,25 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
     if actions.is_empty() {
         actions.push(Action::Melee(12));
     }
+    // a group: one or two other characters join (drawn last, so the episodes of the seeds without a group stay the same)
+    let mut mates = vec![];
+    if r.chance(25) {
+        for _ in 0..=r.below(2) {
+            mates.push(r.pick(&cat.classes)?.class);
+        }
+        actions.insert(r.below(actions.len().min(3) + 1), Action::Group);
+        if r.chance(30) {
+            let at = actions.iter().position(|a| *a == Action::Group)? + 1;
+            actions.insert(at + r.below(actions.len() - at + 1), Action::Disband);
+        }
+    }
     Some(Episode {
         seed,
         class: cc.class,
         level,
         gear,
         npc,
+        mates,
         actions,
     })
 }
@@ -454,6 +503,7 @@ mod tests {
     fn a_seed_gives_the_same_episode_and_text_reads_back() {
         let cat = test_catalog();
         let mut kinds = std::collections::BTreeSet::new();
+        let mut grouped = 0;
         for seed in 0..300 {
             let a = generate(seed, &cat).unwrap();
             assert_eq!(a, generate(seed, &cat).unwrap());
@@ -470,8 +520,15 @@ mod tests {
                 assert!(cc.gear.iter().any(|g| g.id == *id && g.req <= a.level));
             }
             kinds.extend(a.actions.iter().map(Action::kind));
+            // a group has someone to invite, and only a group has a Group action
+            assert_eq!(!a.mates.is_empty(), a.actions.contains(&Action::Group));
+            grouped += usize::from(!a.mates.is_empty());
         }
         assert!(kinds.len() >= 8, "{kinds:?}");
+        assert!(
+            (30..=120).contains(&grouped),
+            "{grouped} of 300 have a group"
+        );
     }
 
     #[test]
@@ -488,6 +545,7 @@ mod tests {
                 Action::Zone,
                 Action::Med(6),
             ],
+            mates: vec![],
             ..eps[0].clone()
         };
         let c = e.smaller();

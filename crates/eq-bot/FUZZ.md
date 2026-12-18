@@ -44,6 +44,10 @@ a file with one episode>`. The test fails only when no batch could run; differen
 
 ## Limits (phase 1)
 
+- Groups: a quarter of the episodes have one or two mates (other characters, any class, the episode's level, no gear or spells)
+  that walk to the NPC with the leader. `act group` invites and accepts them, `act disband` has the leader leave. What a mate
+  sees in a window (a group buff or heal reaching it, its share of the experience, the group packets) goes into the window's
+  tokens as `mate:<token>`, so those are compared as rates, not byte by byte. The mates do nothing else.
 - Zoning is a camp and a zone-in at the saved spot, not a zone line to a second zone.
 - The NPC has no spells (the scenarios' rule: the Rust copy has no `npc_spells`), does not move and does not aggro; it hits
   back when hit. A character that dies stops there (`died` is a token like any other).

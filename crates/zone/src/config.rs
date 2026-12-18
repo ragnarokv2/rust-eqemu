@@ -157,6 +157,36 @@ impl Config {
         }
     }
 
+    /// `PathManager::Init`'s `resolve_path(dir, fallback_dirs)`: the directory under the server directory (or the absolute
+    /// one) when it exists, else the first fallback that exists, else the configured name as it is. So `Maps/` in the
+    /// config finds a `maps/` folder (`File::Exists` is case sensitive on Linux).
+    pub fn resolve_path(&self, dir: &str, fallbacks: &[&str]) -> PathBuf {
+        let first = self.dir.join(dir);
+        if first.exists() {
+            return first;
+        }
+        for f in fallbacks {
+            let p = self.dir.join(f);
+            if p.exists() {
+                return p;
+            }
+        }
+        first
+    }
+
+    /// `PathManager::GetMapsPath`: `resolve_path(c->MapDir, {"maps", "Maps"})`
+    pub fn maps_path(&self) -> PathBuf {
+        self.resolve_path(&self.map_dir, &["maps", "Maps"])
+    }
+
+    /// `IPathfinder::Load`'s navmesh file: `<server>/maps/nav/<zone>.nav`, whatever `MapDir` says
+    pub fn nav_path(&self, zone: &str) -> PathBuf {
+        self.dir
+            .join("maps")
+            .join("nav")
+            .join(format!("{zone}.nav"))
+    }
+
     /// The RoF2 opcode file: PatchDir + "patch_RoF2.conf" (RegisterRoF2 in common/patches/rof2.cpp).
     pub fn rof2_opcodes_path(&self) -> PathBuf {
         self.dir.join(&self.patch_dir).join("patch_RoF2.conf")
@@ -166,6 +196,57 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn server_dir(tag: &str, folders: &[&str]) -> Config {
+        let d = std::env::temp_dir().join(format!("zz_maps_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in folders {
+            std::fs::create_dir_all(d.join(f)).unwrap();
+        }
+        Config::from_json(&serde_json::json!({}), &d)
+    }
+
+    /// `PathManager::Init`: the default `MapDir` is "Maps/" and the folder of a Linux server is `maps/`: the maps are
+    /// found there (the first existing of the config value, "maps", "Maps"), else the config value stays
+    #[test]
+    fn the_maps_folder_is_found_by_its_other_spellings() {
+        let c = server_dir("lower", &["maps"]);
+        assert_eq!(c.map_dir, "Maps/");
+        assert_eq!(c.maps_path(), c.dir.join("maps"));
+        let c = server_dir("exact", &["Maps", "maps"]);
+        assert_eq!(c.maps_path(), c.dir.join("Maps/"));
+        let c = server_dir("upper", &["Maps"]);
+        assert_eq!(c.maps_path(), c.dir.join("Maps"));
+        let mut c = server_dir("named", &["maps", "geometry"]);
+        c.map_dir = "geometry".into();
+        assert_eq!(c.maps_path(), c.dir.join("geometry"));
+        c.map_dir = "nothing/".into();
+        assert_eq!(
+            c.maps_path(),
+            c.dir.join("maps"),
+            "a name that is not there: the fallbacks"
+        );
+        let c = server_dir("none", &[]);
+        assert_eq!(
+            c.maps_path(),
+            c.dir.join("Maps/"),
+            "nothing exists: the config value"
+        );
+        // an absolute MapDir that exists is used as it is
+        let mut c = server_dir("abs", &["maps"]);
+        let other = c.dir.join("elsewhere");
+        std::fs::create_dir_all(&other).unwrap();
+        c.map_dir = other.to_string_lossy().into_owned();
+        assert_eq!(c.maps_path(), other);
+    }
+
+    /// `IPathfinder::Load` looks at `<server>/maps/nav/<zone>.nav`, not under `MapDir`
+    #[test]
+    fn the_nav_file_is_under_the_server_maps_folder() {
+        let mut c = server_dir("nav", &["maps"]);
+        c.map_dir = "geometry".into();
+        assert_eq!(c.nav_path("qeynos2"), c.dir.join("maps/nav/qeynos2.nav"));
+    }
 
     #[test]
     fn defaults_match_eqemu_config_cpp() {

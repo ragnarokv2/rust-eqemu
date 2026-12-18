@@ -374,12 +374,14 @@ fn navmesh_node_limit_follows_the_rule() {
         eq_map::pathfinder::DEFAULT_MAX_NAVMESH_NODES
     );
     s.rules.set("Pathing:MaxNavmeshNodes", "1024");
-    let dir = std::env::temp_dir().join("zz_nodes_maps");
+    let server = std::env::temp_dir().join("zz_nodes_server");
+    let dir = server.join("maps");
     std::fs::create_dir_all(dir.join("nav")).unwrap();
     // an unreadable mesh file: the pathfinder is built (the limit is only used by its queries)
     std::fs::write(dir.join("nav").join("zzzone.nav"), b"x").unwrap();
     let limits = eq_map::ZoneLimits::default();
     let (_, _, mut p) = crate::zone_npcs::load_geometry(
+        &server,
         &dir,
         "zzzone",
         limits,

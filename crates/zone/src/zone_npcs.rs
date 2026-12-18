@@ -104,8 +104,11 @@ pub struct NpcList {
     pub ts_first_spawn: Option<u32>,
 }
 
-/// Zone::LoadZoneCFG's map, water map and pathfinder for `map_name`.
+/// Zone::LoadZoneCFG's map, water map and pathfinder for `map_name`: the map and water files under `maps_dir`
+/// (`PathManager::GetMapsPath`), the navmesh under `<server_dir>/maps/nav` whatever the maps folder is called
+/// (`IPathfinder::Load`).
 pub fn load_geometry(
+    server_dir: &Path,
     maps_dir: &Path,
     map_name: &str,
     limits: ZoneLimits,
@@ -115,8 +118,24 @@ pub fn load_geometry(
     Option<WaterMap>,
     Box<dyn Pathfinder + Send + Sync>,
 ) {
+    // Map::LoadMapFile: the path is told first, then what became of it
+    let map_file = maps_dir
+        .join("base")
+        .join(format!("{}.map", map_name.to_ascii_lowercase()));
+    log!(Info, "Attempting to load Map File [{}]", map_file.display());
     let map = match Map::load_map_file(maps_dir, map_name) {
         Ok(mut m) => {
+            // Map::Load: V1 is told twice (before and after the load), V2 "Loading" then "Loaded"
+            match m.version() {
+                1 => {
+                    log!(Info, "Loaded V1 Map File [{}]", map_file.display());
+                    log!(Info, "Loaded V1 Map File [{}]", map_file.display());
+                }
+                v => {
+                    log!(Info, "Loading V{v} Map File [{}]", map_file.display());
+                    log!(Info, "Loaded V{v} Map File [{}]", map_file.display());
+                }
+            }
             m.limits = limits;
             Some(m)
         }
@@ -126,9 +145,15 @@ pub fn load_geometry(
         }
     };
     let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
-    let nav = maps_dir.join("nav").join(format!("{map_name}.nav"));
+    let nav = server_dir
+        .join("maps")
+        .join("nav")
+        .join(format!("{map_name}.nav"));
     let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
         let mut p = PathfinderNavmesh::new(&nav);
+        if p.mesh().is_some() {
+            log!(Info, "Loaded Navmesh V[2] file [{}]", nav.display());
+        }
         // dtNavMeshQuery::init(RuleI(Pathing, MaxNavmeshNodes))
         p.max_navmesh_nodes = max_navmesh_nodes;
         Box::new(p)

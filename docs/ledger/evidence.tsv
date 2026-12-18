@@ -3556,12 +3556,10 @@ functions	common/patches/rof2_limits.cpp RoF2::invtype::IsInvTypePersistent	excl
 functions	common/path_manager.cpp PathManager::GetLogPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetLuaModsPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetLuaModulePaths	excluded		C++ infrastructure: the Rust programs take their paths from their config
-functions	common/path_manager.cpp PathManager::GetMapsPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetOpcodePath	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetPatchPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetPluginPaths	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/path_manager.cpp PathManager::GetServerPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
-functions	common/path_manager.cpp PathManager::Init	excluded		C++ infrastructure: the Rust programs take their paths from their config
 functions	common/platform.cpp GetExecutablePlatform	excluded		C++ infrastructure: Rust uses std, tokio and its crates
 functions	common/platform.cpp GetExecutablePlatformInt	excluded		C++ infrastructure: Rust uses std, tokio and its crates
 functions	common/platform.cpp IsQueryServ	excluded		C++ infrastructure: Rust uses std, tokio and its crates

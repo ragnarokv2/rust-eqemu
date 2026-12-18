@@ -281,8 +281,9 @@ impl Server {
             max_z: z.newzone_data.max_z,
             find_best_z_height_adjust: self.rules.i("Map:FindBestZHeightAdjust"),
         };
-        let dir = self.cfg.dir.join(&self.cfg.map_dir);
+        let dir = self.cfg.maps_path();
         let (m, w, p) = crate::zone_npcs::load_geometry(
+            &self.cfg.dir,
             &dir,
             &name,
             limits,

@@ -60,7 +60,7 @@ pub fn copy_maps(dst: &std::path::Path, zone: &str) {
         }
     }
     // the Rust zone's own loader takes the copy (it would only log "No map for" and run without one)
-    let (map, ..) = rust_zone::zone_npcs::load_geometry(dst, zone, Default::default(), 0);
+    let (map, ..) = rust_zone::zone_npcs::load_geometry(dst, dst, zone, Default::default(), 0);
     assert!(
         map.is_some(),
         "the Rust zone cannot load {}/base/{zone}.map",

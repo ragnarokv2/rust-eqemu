@@ -153,27 +153,26 @@ impl Server {
         (base, limit, max): (i32, i32, i32),
     ) {
         if base == -1 {
-            // gender illusions: they copy the caster's target
-            let Some((race, gender, texture, base_race, _)) = self.target_look(caster) else {
-                self.illusion_persistence(spell_id, caster, target, buffslot);
-                return;
-            };
-            let a = if spell_id == SPELL_ILLUSION_MALE || spell_id == SPELL_ILLUSION_FEMALE {
-                Appearance {
-                    gender_id: u8::from(spell_id == SPELL_ILLUSION_FEMALE),
-                    race_id: base_race,
-                    texture,
-                    ..Default::default()
-                }
-            } else {
-                Appearance {
-                    gender_id: u8::from(gender == 0),
-                    race_id: race,
-                    texture,
-                    ..Default::default()
-                }
-            };
-            self.send_illusion(target, &a);
+            // gender illusions: they copy the caster's target; with none nothing is sent, and the wear changes and the
+            // persistence below still follow (spell_effects.cpp:10560-10570)
+            if let Some((race, gender, texture, base_race, _)) = self.target_look(caster) {
+                let a = if spell_id == SPELL_ILLUSION_MALE || spell_id == SPELL_ILLUSION_FEMALE {
+                    Appearance {
+                        gender_id: u8::from(spell_id == SPELL_ILLUSION_FEMALE),
+                        race_id: base_race,
+                        texture,
+                        ..Default::default()
+                    }
+                } else {
+                    Appearance {
+                        gender_id: u8::from(gender == 0),
+                        race_id: race,
+                        texture,
+                        ..Default::default()
+                    }
+                };
+                self.send_illusion(target, &a);
+            }
         } else {
             let current_gender = self
                 .entity
@@ -433,6 +432,24 @@ mod tests {
         assert_eq!(n.race, 12, "the type's race");
         assert_eq!(n.texture, 0);
         assert_eq!(n.size, crate::npc::race_gender_default_height(12, 0));
+    }
+
+    /// A gender illusion with no target to copy sends no illusion packet, but `ApplySpellEffectIllusion` goes on to send every
+    /// tintable slot's wear change (spell_effects.cpp:10560-10562). Before, it returned at once.
+    #[test]
+    fn a_gender_illusion_with_no_target_still_sends_the_wear_changes() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&c).unwrap().race = 1;
+        let mut o = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        o.client_state = ClientState::Connected;
+        o.conn_state = ConnState::ClientConnectFinished;
+        let watcher = s.entity.add_client(o);
+        s.apply_spell_effect_illusion(4400, c, c, -1, (-1, 0, 0));
+        let out = &s.entity.clients[&watcher].outbox;
+        let count = |op| out.iter().filter(|(o, _)| *o == op).count();
+        assert_eq!(count(eq_rof2::ops::OP_Illusion), 0);
+        assert!(count(eq_rof2::ops::OP_WearChange) > 0);
     }
 
     /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's

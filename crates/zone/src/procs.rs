@@ -1804,6 +1804,9 @@ mod tests {
     #[tokio::test]
     async fn a_special_attack_tries_the_skill_procs() {
         let (mut s, client, npc) = world();
+        // the kick's damage is a roll: a seeded zone makes it the same every run (an unseeded one left the range below
+        // with a tail of 949 in about one run in a thousand)
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::StdRandom::seeded(0));
         s.spells.insert_for_test(nuke(820, 40));
         let mut base = SpellData::from_row(SpellsNew::default(), 822);
         base.formula.effect_id = [254; 12];

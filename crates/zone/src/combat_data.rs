@@ -231,6 +231,11 @@ impl CombatData {
     }
 
     pub fn cap(&self, class: u8, level: u8, skill: usize) -> u16 {
+        // SkillCaps::GetSkillCap (common/skill_caps.cpp:51): no skill above `HIGHEST_SKILL + 1` has a cap (the id is not
+        // cut to a byte: skill 263 is no skill 7)
+        if skill > eq_formulas::mob::HIGHEST_SKILL + 1 {
+            return 0;
+        }
         // SkillCaps::GetSkillCap: a level above the class's last row takes that row
         let level = match self.cap_max_level.get(&(class, skill as u8)) {
             Some(&max) if level > max => max,
@@ -539,5 +544,21 @@ mod client_cap_tests {
         assert_eq!(d.client_cap(1, 0, 50, 7), 100);
         assert_eq!(d.client_cap(1, (1 << 1) | (1 << 9), 50, 7), 220);
         assert_eq!(d.client_cap(1, (1 << 1) | (1 << 9), 50, 8), 0);
+    }
+
+    /// `SkillCaps::GetSkillCap` returns nothing for a skill above `HIGHEST_SKILL + 1` (skill_caps.cpp:51); the id was cut
+    /// to a byte before, so skill 263 had the cap of skill 7.
+    #[test]
+    fn a_skill_id_above_the_highest_has_no_cap() {
+        let mut d = CombatData::default();
+        d.caps.insert((1, 50, 7), 100);
+        d.caps.insert((1, 50, 78), 5);
+        assert_eq!(d.cap(1, 50, 7), 100);
+        assert_eq!(d.cap(1, 50, 263), 0);
+        assert_eq!(d.client_cap(1, 0, 50, 263), 0);
+        assert_eq!(d.client_cap(1, (1 << 1) | (1 << 9), 50, 263), 0);
+        // the last id upstream still looks up is `HIGHEST_SKILL + 1`
+        assert_eq!(d.cap(1, 50, 78), 5);
+        assert_eq!(d.cap(1, 50, 79), 0);
     }
 }

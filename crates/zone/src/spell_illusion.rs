@@ -212,7 +212,11 @@ impl Server {
                     .entity
                     .npcs
                     .get(&target)
-                    .is_some_and(|n| n.mob.buffs.stats.illusion_persistence != 0));
+                    .is_some_and(|n| n.mob.buffs.stats.illusion_persistence != 0)
+                // itembonuses.IllusionPersistence: a worn effect (spell_effects.cpp:10570)
+                || self
+                    .spell_mob(target)
+                    .is_some_and(|m| m.itembonuses.illusion_persistence != 0));
         if let Some(b) = self
             .buffs_mut(target)
             .and_then(|b| b.slots.get_mut(slot))
@@ -355,6 +359,47 @@ mod tests {
             "the default size"
         );
         assert_eq!(s.entity.clients[&c].race, 1);
+    }
+
+    /// `ApplySpellEffectIllusion` marks the buff persistent for `IllusionPersistence` of the items too (spell_effects.cpp:10570):
+    /// a worn effect with SE_IllusionPersistence (238). Before, only the spell buffs and the AAs counted.
+    #[test]
+    fn a_worn_illusion_persistence_makes_the_buff_persistent() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        for (worn, persistent) in [(false, 0u8), (true, 1)] {
+            let (mut s, c, _npc) = crate::spell_effects::tests::zone_fixture();
+            let mut ill = crate::spell_effects::tests::spell(4400, 58, 0, 10, false);
+            ill.formula.good_effect = 1;
+            s.spells.insert_for_test(ill);
+            if worn {
+                s.entity.clients.get_mut(&c).unwrap().vitals.worn_fx =
+                    vec![crate::spell_bonuses::Fx {
+                        id: 238,
+                        value: 1,
+                        ..Default::default()
+                    }];
+            }
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(6, || None);
+            b.slots[0] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: 4400,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: c,
+            });
+            // (a gender illusion with nobody to copy ends at the persistence)
+            s.apply_spell_effect_illusion(4400, c, c, 0, (-1, 0, 0));
+            let flag = s.buffs_mut(c).unwrap().slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .persistent;
+            assert_eq!(flag, persistent, "worn {worn}");
+        }
     }
 
     /// A Drakkin illusion sends the illusion packet with the heritage the mob has and then OP_SetFace with the spell's

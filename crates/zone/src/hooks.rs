@@ -55,8 +55,10 @@ pub trait ZoneHooks: Send + Sync {
     }
 
     /// Skills a fork adds past the stock ids 0..=`HIGHEST_SKILL` (the profile has `MAX_PP_SKILL` slots), as
-    /// (id, name). They are stored, trained, capped, listed by the GM commands and sent like stock skills;
-    /// the per-skill bonus arrays stay stock-sized, so a bonus never targets one. Stock: none.
+    /// (id, name). They are stored, trained, listed by the GM commands and sent like stock skills; the
+    /// per-skill bonus arrays stay stock-sized, so a bonus never targets one. Skill caps stop at
+    /// `HIGHEST_SKILL + 1`, as upstream's `GetSkillCap` does (skill_caps.cpp:51): an extra skill with an id
+    /// above that has no cap from `CombatData::cap`. Stock: none.
     fn extra_skills(&self) -> &'static [(u8, &'static str)] {
         &[]
     }

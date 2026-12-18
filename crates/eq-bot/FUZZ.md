@@ -50,9 +50,15 @@ a file with one episode>`. The test fails only when no batch could run; differen
 - Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
   (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.
-- The level is set without its experience: the C++ zone recalculates the level from the experience a kill gives (a level 6
-  character ended at level 2), the Rust zone does not. Not judged yet.
+- The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).
 - Skills are set to `5 * level + 5` (at most 250). Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that
   took the same branch are judged. A rate needs a few hundred samples of a cell; the first batches of a night mostly
   fill the kind-level cells (`cast:*`, `melee`).
+
+## Shards and merging
+
+`fuzz.yml` runs 3 shards at the same time (a pushed smoke run: 1), seed ranges 20000 apart; each writes `tallies.json` next
+to its report. The `merge` job sums them (`EQBOT_FUZZ_MERGE=<folder with the shards' artifacts>`, test `diff_fuzz_merge`)
+and tests the rates on the sums into `merged.md` (artifact `fuzz-rates`): a cell with too few samples in one shard may have
+enough in three. Clusters of the packet compare are per shard.

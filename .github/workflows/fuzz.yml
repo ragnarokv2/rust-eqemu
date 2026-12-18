@@ -20,9 +20,10 @@ on:
     paths: [".github/workflows/fuzz.yml"]
 permissions:
   contents: read
-# its own group, and never cancelled: a push to main must not stop a night's run
+# its own group, and never cancelled: a push to main must not stop a night's run. A pushed smoke run has a group per branch, so
+# it cannot replace (a pending run is replaced by a newer one of its group) or wait behind a night's run
 concurrency:
-  group: fuzz
+  group: fuzz-${{ github.event_name == 'push' && github.ref || 'night' }}
   cancel-in-progress: false
 env:
   EQEMU_SERVER_DIR: ${{ github.workspace }}/.acceptance/server
@@ -32,9 +33,14 @@ env:
   CCACHE_MAXSIZE: 1500M
 jobs:
   fuzz:
-    name: fuzz, C++ vs Rust (linux-arm64)
+    name: fuzz shard ${{ matrix.shard }}, C++ vs Rust (linux-arm64)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # shards play disjoint ranges of seeds at the same time; `merge` adds their tallies up (more samples per cell)
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3]') }}
     services:
       mariadb:
         image: mariadb:10.11
@@ -128,8 +134,8 @@ jobs:
           case "$EQBOT_FUZZ_SEED_INPUT" in *[!0-9]*) echo "seed must be a number"; exit 1;; esac
           # (a cache miss costs the database load, the C++ build and the Rust build before the first batch: about 2 hours)
           [ "$EQBOT_FUZZ_MINUTES" -le 100 ] || { echo "minutes is at most 100"; exit 1; }
-          # one range of seeds per day unless asked for another
-          export EQBOT_FUZZ_SEED="${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))}"
+          # one range of seeds per day unless asked for another, 20000 apart per shard
+          export EQBOT_FUZZ_SEED="$(( ${EQBOT_FUZZ_SEED_INPUT:-$(( $(date -u +%s) / 86400 * 100000 ))} + (${{ matrix.shard }} - 1) * 20000 ))"
           echo "base seed $EQBOT_FUZZ_SEED"
           cargo test -p eq-bot --test diff_cpp diff_fuzz_run -- --nocapture --test-threads 1 2>&1 | tee .acceptance/fuzz/run.log
           exit "${PIPESTATUS[0]}"
@@ -140,5 +146,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fuzz-report
+          name: fuzz-report-${{ matrix.shard }}
           path: .acceptance/fuzz
+  # the rates of all shards together: a cell too thin in one shard may have enough samples in three
+  merge:
+    name: fuzz rates of all shards
+    needs: fuzz
+    if: always() && needs.fuzz.result != 'skipped'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fuzz-report-*
+          path: .acceptance/merge
+      - name: Merge
+        env:
+          EQBOT_FUZZ_MERGE: ${{ github.workspace }}/.acceptance/merge
+        run: |
+          cargo test -p eq-bot --test diff_cpp diff_fuzz_merge -- --nocapture --test-threads 1
+          cat .acceptance/merge/merged.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-rates
+          path: .acceptance/merge/merged.md

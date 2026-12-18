@@ -294,7 +294,7 @@ impl Episode {
 const USABLE: &[u32] = &[1, 3, 4, 5, 6, 8, 41];
 /// the pet commands worth sending: health report, attack, follow, guard, sit, back off
 const PET_COMMANDS: &[u32] = &[0, 2, 4, 5, 6, 28];
-pub const MELEE_SECONDS: &[u32] = &[8, 12, 20, 30];
+pub const MELEE_SECONDS: &[u32] = &[6, 10, 15, 20];
 
 fn on_npc(s: &SpellRow) -> bool {
     !s.good && !s.pet && matches!(s.target, 1 | 3 | 4 | 5 | 8)
@@ -375,7 +375,7 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             13 => Some(match r.below(3) {
                 0 => Action::Sit,
                 1 => Action::Stand,
-                _ => Action::Med(6 * (1 + r.below(3) as u32)),
+                _ => Action::Med(6 * (1 + r.below(2) as u32)),
             }),
             14 if !zoned && r.chance(25) => {
                 zoned = true;

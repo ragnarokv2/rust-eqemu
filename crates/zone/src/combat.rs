@@ -1424,7 +1424,10 @@ impl Server {
         let corpse = target.is_some_and(|t| self.entity.corpses.contains_key(&t));
         self.entity.clients.get_mut(&id).unwrap().combat.target =
             target.filter(|_| target_body.is_some() || corpse);
-        if let Some(n) = npc {
+        // `Mob::SetTarget` returns at once for the target the mob has already (mob.cpp:5512-5514): no health bar, no raid
+        // extended targets, no assist target for a client that targets what it targets
+        let changed = self.entity.clients[&id].combat.target != before;
+        if changed && let Some(n) = npc {
             let packet = mob_health(n.id, n.current_hp, n.max_hp);
             self.entity
                 .clients
@@ -1433,7 +1436,9 @@ impl Server {
                 .queue(OP_MobHealth, packet);
         }
         self.target_hack_check(id);
-        self.client_target_changed(id);
+        // the hack check may drop the target (a mob beyond the clip plane, an untargetable one): another change of target
+        let changed = changed || self.entity.clients[&id].combat.target != before;
+        self.client_target_set(id, changed);
         // Handle_OP_TargetMouse: the target's buffs, for a client that may see them
         if op == OP_TargetMouse
             && !self.client_ai_controlled(id)

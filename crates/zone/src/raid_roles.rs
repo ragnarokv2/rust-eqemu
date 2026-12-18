@@ -879,4 +879,58 @@ mod tests {
         let row = crate::raids::db_member_row(7, &m);
         assert_eq!((row.is_assister, row.is_marker), (2, 3));
     }
+
+    /// `Mob::SetTarget` returns at once for the target a mob has (mob.cpp:5512-5514): a raid member that targets again what it
+    /// targets is sent no assist target (and no health bar), one that targets it anew is.
+    #[tokio::test]
+    async fn targeting_the_same_mob_again_sends_no_assist_target() {
+        let (mut s, [leader, b, _c], npc, rid) = fixture();
+        s.raid_delegate_assist(rid, Some(leader), "Raid1").await;
+        s.entity.clients.get_mut(&b).unwrap().combat.target = Some(npc);
+        s.client_target_changed(b);
+        let target = u32::from(npc).to_le_bytes();
+        let sent = |s: &mut Server, op: eq_rof2::EmuOp| {
+            let n = out(s, leader, op).len();
+            s.entity.clients.get_mut(&leader).unwrap().outbox.clear();
+            n
+        };
+        s.entity.clients.get_mut(&leader).unwrap().outbox.clear();
+        // a first target: the health bar and the assist target
+        s.handle_melee_target(leader, OP_TargetMouse, &target);
+        assert_eq!(out(&mut s, leader, OP_MobHealth).len(), 1, "the health bar");
+        assert_eq!(sent(&mut s, OP_SetGroupTarget), 1);
+        s.entity.clients.get_mut(&leader).unwrap().outbox.clear();
+        // the same again
+        s.handle_melee_target(leader, OP_TargetMouse, &target);
+        assert_eq!(
+            out(&mut s, leader, OP_SetGroupTarget).len(),
+            0,
+            "no assist target for the target it has"
+        );
+        assert_eq!(
+            out(&mut s, leader, OP_MobHealth).len(),
+            0,
+            "no health bar either"
+        );
+        assert_eq!(
+            out(&mut s, leader, OP_XTargetResponse).len(),
+            0,
+            "no extended target update"
+        );
+        // the NPC is beyond the clip plane now: the hack check drops the target, a change for the raid's assist target
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.newzone_data.maxclip = 100.0;
+        s.zone = Some(z);
+        // an extended target may be targeted from anywhere
+        s.entity.clients.get_mut(&leader).unwrap().xt.max = 0;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [1000.0, 0.0, 0.0, 0.0];
+        s.entity.clients.get_mut(&leader).unwrap().outbox.clear();
+        s.handle_melee_target(leader, OP_TargetMouse, &target);
+        assert_eq!(s.entity.clients[&leader].combat.target, None);
+        assert_eq!(
+            out(&mut s, leader, OP_SetGroupTarget).len(),
+            1,
+            "the dropped target is a change"
+        );
+    }
 }

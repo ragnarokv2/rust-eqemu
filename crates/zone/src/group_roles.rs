@@ -776,12 +776,24 @@ impl Server {
 
     /// The client's target changed (Handle_OP_TargetMouse): the target's target for the
     /// TargetsTarget slots, and the group role targets the client carries.
+    #[cfg(test)]
     pub(crate) fn client_target_changed(&mut self, id: u16) {
+        self.client_target_set(id, true);
+    }
+
+    /// The target of client `id` is set (`Handle_OP_TargetMouse`): the handler's own part (the target's target, the group role
+    /// targets) runs every time, `Mob::SetTarget`'s (the raid's extended targets and assist target) only when the target is
+    /// another one than before (`changed`; a target the hack check dropped counts).
+    /// shortcut: a charmed client gets `SetTarget(nullptr)` there (client_packet.cpp:15192-15198), and the hack check runs after
+    /// the group role targets, not before; neither is ported.
+    pub(crate) fn client_target_set(&mut self, id: u16, changed: bool) {
         let target = self.mob_target(id);
         let tt = target.and_then(|t| self.mob_target(t));
         self.set_hott(id, tt);
         self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
-        self.raid_target_changed(id);
+        if changed {
+            self.raid_target_changed(id);
+        }
         let Some(gid) = self.group_id_of_client(id) else {
             return;
         };

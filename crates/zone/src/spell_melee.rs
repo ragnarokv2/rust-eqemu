@@ -139,8 +139,9 @@ impl Server {
                 if plain {
                     Box::pin(self.melee_swing(attacker, t, slot)).await;
                 } else if let Some(c) = self.entity.clients.get(&attacker) {
-                    let m = Box::new(crate::combat::client_mob(c, &self.combat_data, &self.rules));
-                    Box::pin(self.client_attack_rounds(attacker, t, &m)).await;
+                    let mut m =
+                        Box::new(crate::combat::client_mob(c, &self.combat_data, &self.rules));
+                    Box::pin(self.client_attack_rounds(attacker, t, &mut m)).await;
                 }
             }
             hits += 1;

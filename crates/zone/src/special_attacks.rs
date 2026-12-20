@@ -5187,6 +5187,100 @@ mod tests {
         assert_eq!(skill_of(&s, c, sk::KICK), 100);
     }
 
+    /// `Client::DoAttackRounds` tries to raise Double Attack against the target (-10) before it rolls the double attack, and Triple
+    /// Attack before the triple one unless `Combat:ClassicTripleAttack` (attack.cpp:6789 and 6831); the off hand does so only with
+    /// 150 skill or a GiveDoubleAttack bonus. Before, the rounds never raised either skill.
+    #[tokio::test]
+    async fn the_attack_rounds_raise_double_and_triple_attack() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, TRIPLE_ATTACK};
+        let mut s = server_with_zone(&[0.0; 16]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        give_skill(&mut s, c, TRIPLE_ATTACK, 100, 250);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        let mob =
+            |s: &Server| crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+        // the main hand
+        let mut m = mob(&s);
+        s.client_double_attack_round(c, n, &mut m, false);
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101, "main hand");
+        // the off hand: below 150 and without a bonus the class cannot double attack there: nothing is tried
+        s.client_double_attack_round(c, n, &mut m, true);
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101, "off hand, 101 skill");
+        // with a GiveDoubleAttack bonus it can
+        let mut m = mob(&s);
+        m.itembonuses.give_double_attack = 5;
+        s.client_double_attack_round(c, n, &mut m, true);
+        assert_eq!(
+            skill_of(&s, c, DOUBLE_ATTACK),
+            102,
+            "off hand, with the bonus"
+        );
+        // or with 150 skill
+        give_skill(&mut s, c, DOUBLE_ATTACK, 150, 250);
+        let mut m = mob(&s);
+        s.client_double_attack_round(c, n, &mut m, true);
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 151, "off hand, 150 skill");
+        // triple attack by skill raises, the classic rule (a level 60 warrior has it) does not
+        s.client_triple_attack_round(c, n, &mut m);
+        assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 101, "triple attack");
+        s.rules.set("Combat:ClassicTripleAttack", "true");
+        s.entity.clients.get_mut(&c).unwrap().level = 60;
+        let mut m = mob(&s);
+        s.client_triple_attack_round(c, n, &mut m);
+        assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 101, "classic triple attack");
+    }
+
+    /// `CheckDoubleAttack` and `CheckTripleAttack` read `GetSkill` right after `CheckIncreaseSkill` raised it (attack.cpp:3927, 6831-6834),
+    /// and the off hand's 150 skill gate (:6783) sees a main hand raise of the same tick: the rolls and the gate use the new value.
+    /// Before, the rounds kept the mob made before the raise.
+    #[tokio::test]
+    async fn the_rolls_after_a_skill_up_use_the_new_skill() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, TRIPLE_ATTACK};
+        let mut s = server_with_zone(&[0.0; 16]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 149, 250);
+        give_skill(&mut s, c, TRIPLE_ATTACK, 99, 250);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+        // the main hand raises 149 to 150: the mob the rounds hold has it
+        s.client_double_attack_round(c, n, &mut m, false);
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 150);
+        assert_eq!(m.skill[DOUBLE_ATTACK], 150, "the mob after the raise");
+        // so the off hand's gate (above 149) is open in the same tick, and raises it again
+        s.client_double_attack_round(c, n, &mut m, true);
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 151, "the off hand");
+        s.client_triple_attack_round(c, n, &mut m);
+        assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 100);
+        assert_eq!(m.skill[TRIPLE_ATTACK], 100);
+        // the classic rule: no raise for a warrior under 60, nor for a class that is not on its list
+        s.rules.set("Combat:ClassicTripleAttack", "true");
+        for (class_, level) in [(class::WARRIOR, 59), (class::ROGUE, 60)] {
+            let r = add_client(&mut s, class_, level, NEAR);
+            give_skill(&mut s, r, TRIPLE_ATTACK, 50, 250);
+            let mut m = crate::combat::client_mob(&s.entity.clients[&r], &s.combat_data, &s.rules);
+            assert!(
+                !s.client_triple_attack_round(r, n, &mut m),
+                "{class_} at {level}"
+            );
+            assert_eq!(skill_of(&s, r, TRIPLE_ATTACK), 50, "{class_} at {level}");
+        }
+    }
+
+    /// The attack rounds themselves call the double attack helper: one pass of `client_attack_rounds` raises Double Attack.
+    #[tokio::test]
+    async fn a_pass_of_the_attack_rounds_tries_to_raise_double_attack() {
+        use eq_formulas::mob::skill::DOUBLE_ATTACK;
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        target(&mut s, c, n);
+        let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+        s.client_attack_rounds(c, n, &mut m).await;
+        assert!(skill_of(&s, c, DOUBLE_ATTACK) >= 101, "the pass raised it");
+    }
+
     #[tokio::test]
     async fn skill_ups_need_room_below_the_cap_and_a_target_that_is_not_gray() {
         let mut s = server_with_zone(&[0.0, 0.0, 0.0]);

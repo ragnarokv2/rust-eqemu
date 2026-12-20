@@ -184,9 +184,10 @@ impl Server {
             return c.charmed_by.is_some_and(|o| self.mob_exists(o));
         }
         self.entity.npcs.get(&id).is_some_and(|n| {
-            n.pet.is_some()
-                || n.bot.as_deref().is_some_and(|b| b.owner.is_some())
-                || n.merc.is_some()
+            !n.is_swarm_pet()
+                && (n.pet.is_some()
+                    || n.bot.as_deref().is_some_and(|b| b.owner.is_some())
+                    || n.merc.is_some())
         }) && self.mob_owner_of(id).is_some()
     }
 
@@ -874,7 +875,8 @@ impl Server {
         // (EVENT_TARGET_CHANGE), before the slay events
         self.clients_lose_target(target);
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
-        let slayer = self.ultimate_owner(source);
+        // (`owner_or_self` is `GetOwnerOrSelf()`: the pet itself for a swarm pet, which has no owner id; attack.cpp:2480)
+        let slayer = self.owner_or_self(source);
         // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)
         let slayer_npc = |s: &Self| s.entity.npcs.get(&slayer).is_some_and(|n| n.bot.is_none());
         if slayer_npc(self) && slayer != target {
@@ -1176,18 +1178,8 @@ impl Server {
         if !self.mob_exists(source) {
             return;
         }
-        // `killer_mob->GetOwnerOrSelf()->IsNPC()`: a bot is none; a swarm pet has no owner id (`GetOwnerID()`: aa.cpp:149-159 never sets
-        // it), so it is its own owner_or_self
-        let owner_or_self = if self.entity.npcs.get(&source).is_some_and(|n| {
-            n.swarm.is_some()
-                && n.pet
-                    .as_ref()
-                    .is_none_or(|p| p.pet_type == crate::pets::pet_type::SWARM)
-        }) {
-            source
-        } else {
-            self.mob_owner_of(source).unwrap_or(source)
-        };
+        // `killer_mob->GetOwnerOrSelf()->IsNPC()`: a bot is none
+        let owner_or_self = self.owner_or_self(source);
         if self
             .entity
             .npcs

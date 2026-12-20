@@ -137,6 +137,7 @@ impl Server {
                 target,
                 hand,
                 from_riposte,
+                from_spell,
                 opts,
             } => {
                 // the options table of `Mob:Attack` is the `ExtraAttackOptions` of the swing
@@ -154,8 +155,17 @@ impl Server {
                         },
                     )
                 });
+                // `IsFromSpell` lets a casting player swing (attack.cpp:1578)
+                let was = self
+                    .entity
+                    .clients
+                    .get_mut(&id)
+                    .map(|c| std::mem::replace(&mut c.combat.attack_from_spell, from_spell));
                 self.melee_swing_ex(id, target as u16, hand, from_riposte)
                     .await;
+                if let (Some(was), Some(c)) = (was, self.entity.clients.get_mut(&id)) {
+                    c.combat.attack_from_spell = was;
+                }
                 if let Some(s) = saved {
                     self.attack_ctx = s;
                 }
@@ -628,6 +638,7 @@ mod tests {
                 target: u32::from(c),
                 hand: 13,
                 from_riposte: false,
+                from_spell: false,
                 opts: Some(eq_quest_lua::AttackOptions {
                     damage_percent: 2.0,
                     hate_percent: 3.0,
@@ -649,6 +660,7 @@ mod tests {
                 target: u32::from(n),
                 hand: 13,
                 from_riposte: false,
+                from_spell: false,
                 opts: None,
             },
         )

@@ -183,11 +183,8 @@ impl Server {
         if spell.hate_added != 0 {
             aggro = i64::from(spell.hate_added);
         }
-        let pet = self
-            .entity
-            .npcs
-            .get(&caster)
-            .is_some_and(|n| n.pet.is_some());
+        // (`GetOwner() && IsPet()`: a swarm pet is none)
+        let pet = self.entity.npcs.get(&caster).is_some_and(|n| n.is_pet());
         if pet && aggro > 0 {
             aggro = aggro * i64::from(self.rules.i("Aggro:PetSpellAggroMod")) / 100;
         }
@@ -264,12 +261,8 @@ impl Server {
                 _ => {}
             }
         }
-        if self
-            .entity
-            .npcs
-            .get(&caster)
-            .is_some_and(|n| n.pet.is_some())
-        {
+        // (`GetOwner() && IsPet()`: a swarm pet is none)
+        if self.entity.npcs.get(&caster).is_some_and(|n| n.is_pet()) {
             aggro = aggro * i64::from(self.rules.i("Aggro:PetSpellAggroMod")) / 100;
         }
         if !ignore_default_buff

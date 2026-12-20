@@ -591,7 +591,8 @@ impl Server {
             "CanThisClassRiposte" => b(f.can_this_class_riposte(&*fm()?)),
             "CanThisClassBlock" => b(f.can_this_class_block(&*fm()?)),
             "IsAttackAllowed" => b(self.is_attack_allowed(id, args[0] as i64 as u16)),
-            "HasOwner" => b(self.owner_of(id).is_some()),
+            // `HasOwner()` is the owner id: a swarm pet has none (`GetOwner()` finds its swarm owner)
+            "HasOwner" => b(self.owner_of(id).is_some() && !npc.is_some_and(|n| n.is_swarm_pet())),
             "HasPet" => b(self.pet_of(id).is_some()),
             "GetPetType" => b(npc.map_or(255, |n| {
                 n.pet

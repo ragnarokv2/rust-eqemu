@@ -638,8 +638,8 @@ impl Server {
         if stand {
             n.appearance = EA_STANDING;
         }
-        // a pet does not call for help (`IsPet()` hands that to its owner, a client's is not AI controlled)
-        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule && n.pet.is_none();
+        // a pet does not call for help (`IsPet()` hands that to its owner, a client's is not AI controlled); a swarm pet is none
+        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule && !n.is_pet();
         if n.wp.grid > 0 {
             n.wp.distracted_from_grid = true;
         }

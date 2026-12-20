@@ -484,6 +484,24 @@ impl Npc {
         Arc::make_mut(&mut self.npc_type).special_abilities = s;
     }
 
+    /// A swarm pet (`GetSwarmInfo()`): it has no owner id in C++ (aa.cpp never calls `SetOwnerID`), so `HasOwner()`, `IsPet()` and
+    /// `GetOwnerOrSelf()` see no owner; only `GetOwner()` finds its swarm owner. A client's has the pet link of type `SWARM` here.
+    pub fn is_swarm_pet(&self) -> bool {
+        self.swarm.is_some()
+            && self
+                .pet
+                .as_ref()
+                .is_none_or(|p| p.pet_type == crate::pets::pet_type::SWARM)
+    }
+
+    /// `IsPet()` (an owner id that names a mob, and no merc): the pet link, which is not a swarm pet's: `IsPet()` is false for it because
+    /// `HasOwner()` is.
+    pub fn is_pet(&self) -> bool {
+        self.pet
+            .as_ref()
+            .is_some_and(|p| p.pet_type != crate::pets::pet_type::SWARM)
+    }
+
     /// `NPC::TryDepopTargetLockedPets` after a `SetTarget` that changed the target (npc.cpp:534-538, pets.cpp:319-331): a swarm pet
     /// locked to a target leaves when the target it has now is another one, or none.
     /// shortcut: not the `IsCorpse()` arm (pets.cpp:321): only a quest's `SetTarget` can give an NPC a corpse as its target

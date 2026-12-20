@@ -106,7 +106,29 @@ impl Server {
         distance: f32,
         slot: i32,
         hit_count: i32,
-        _from_spell: bool,
+        from_spell: bool,
+        rounds: i32,
+    ) {
+        // `IsFromSpell`: a spell's attack may be made while the attacker casts (`Mob::Attack`, attack.cpp:1578); a nested one keeps the
+        // outer flag when it is done
+        let was = self
+            .entity
+            .clients
+            .get_mut(&attacker)
+            .map(|c| std::mem::replace(&mut c.combat.attack_from_spell, from_spell));
+        self.ae_attack_rounds(attacker, distance, slot, hit_count, rounds)
+            .await;
+        if let (Some(was), Some(c)) = (was, self.entity.clients.get_mut(&attacker)) {
+            c.combat.attack_from_spell = was;
+        }
+    }
+
+    async fn ae_attack_rounds(
+        &mut self,
+        attacker: u16,
+        distance: f32,
+        slot: i32,
+        hit_count: i32,
         rounds: i32,
     ) {
         let Some(me) = self.combat_body(attacker) else {

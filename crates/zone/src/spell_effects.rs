@@ -8169,6 +8169,189 @@ end"#,
         assert_eq!((n.current_hp, n.combat_record.damage_received()), (0, 600));
     }
 
+    /// A swarm pet of `owner`: swarm info, and with `link` the pet link of type `SWARM` a client's carries here.
+    fn swarm_pet_of(s: &mut Server, owner: u16, link: bool) -> u16 {
+        let swarm = hate_test_npc(s, "", None);
+        let n = s.entity.npcs.get_mut(&swarm).unwrap();
+        n.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        if link {
+            n.pet = Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                crate::pets::pet_type::SWARM,
+                0,
+                0,
+            ));
+        }
+        swarm
+    }
+
+    /// A client's swarm pet has no owner id in C++ (aa.cpp never calls `SetOwnerID`): `HasOwner()` is false and `GetOwnerOrSelf()` is the
+    /// pet itself, with the pet link or without it; `GetOwner()` still finds its swarm owner, and so does a pet of the swarm pet's
+    /// `GetUltimateOwner()`, which stops at the swarm pet (`HasOwner()` of it is false).
+    #[tokio::test]
+    async fn a_clients_swarm_pet_has_no_owner_id() {
+        let (mut s, hero, _npc) = zone_fixture();
+        let linked = swarm_pet_of(&mut s, hero, true);
+        let bare = swarm_pet_of(&mut s, hero, false);
+        let pet = hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL)));
+        for swarm in [linked, bare] {
+            assert_eq!(s.owner_or_self(swarm), swarm, "GetOwnerOrSelf");
+            assert!(!s.mob_has_owner(swarm), "HasOwner");
+            assert_eq!(s.quest_mob_get(swarm, "HasOwner", [0.0; 2]), Some(0.0));
+            assert_eq!(s.mob_owner_of(swarm), Some(hero), "GetOwner");
+            let sub = hate_test_npc(&mut s, "", Some((swarm, crate::pets::pet_type::NORMAL)));
+            assert_eq!(s.cpp_ultimate_owner(sub), swarm, "GetUltimateOwner");
+        }
+        assert_eq!(s.owner_or_self(pet), hero);
+        // a bot's and a merc's owner is its owner client, a mob without one is its own
+        let bot = hate_test_bot(&mut s);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(hero);
+        let merc = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::new(crate::merc::MercState {
+            owner: hero,
+            ..Default::default()
+        }));
+        assert_eq!(s.owner_or_self(bot), hero, "a bot");
+        assert_eq!(s.owner_or_self(merc), hero, "a merc");
+        assert_eq!(s.owner_or_self(hero), hero);
+        assert!(s.mob_has_owner(pet));
+        assert_eq!(s.quest_mob_get(pet, "HasOwner", [0.0; 2]), Some(1.0));
+    }
+
+    /// The killer's EVENT_NPC_SLAY goes to its `GetOwnerOrSelf()` when that is an NPC (attack.cpp:2480, 2946-2949): a client's swarm pet is
+    /// its own, so it gets the event, and a pet of a client does not (its owner is not an NPC).
+    #[tokio::test]
+    async fn a_clients_swarm_pet_gets_the_slay_event_of_its_kill() {
+        use eq_formulas::combat::DamageHitInfo;
+        // (the killer: a swarm pet, a pet of the client) -> the event
+        for (swarm, slain) in [(true, true), (false, false)] {
+            let (mut s, hero, victim) = zone_fixture();
+            s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+            let killer = if swarm {
+                swarm_pet_of(&mut s, hero, true)
+            } else {
+                hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL)))
+            };
+            let dir = death_script(
+                &mut s,
+                &format!("slay{swarm}"),
+                "function event_npc_slay(e)\n\
+                   eq.get_entity_list():GetClientByName('Hero'):SetEntityVariable('slain', 'x')\n\
+                 end\n",
+            );
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(killer, victim, &kill_hit, None, false).await;
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(note_of(&s, hero, "slain").is_some(), slain, "swarm {swarm}");
+        }
+    }
+
+    /// `Aggro:PetSpellAggroMod` is for `GetOwner() && IsPet()` (aggro.cpp:1518, 1584): a swarm pet is no pet, so its spells draw full hate.
+    #[tokio::test]
+    async fn a_swarm_pets_spells_draw_the_hate_of_a_plain_npc() {
+        let (mut s, hero, npc) = zone_fixture();
+        s.rules.set("Aggro:PetSpellAggroMod", "50");
+        let nuke = spell(360, se::CURRENT_HP, -100, 0, true);
+        let heal = spell(361, se::CURRENT_HP, 100, 0, false);
+        let swarm = swarm_pet_of(&mut s, hero, true);
+        let pet = hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL)));
+        let plain = hate_test_npc(&mut s, "", None);
+        let nuked = |s: &mut Server, id: u16| s.check_aggro_amount(id, &nuke, npc, false);
+        let healed = |s: &mut Server, id: u16| s.check_heal_aggro_amount(id, &heal, npc, 100);
+        let (n_plain, n_swarm, n_pet) = (
+            nuked(&mut s, plain),
+            nuked(&mut s, swarm),
+            nuked(&mut s, pet),
+        );
+        assert!(n_plain > 0 && n_pet < n_plain, "a pet's is halved");
+        assert_eq!(n_swarm, n_plain, "a swarm pet's is not");
+        let (h_plain, h_swarm, h_pet) = (
+            healed(&mut s, plain),
+            healed(&mut s, swarm),
+            healed(&mut s, pet),
+        );
+        assert!(h_plain > 0 && h_pet < h_plain, "a pet's heal is halved");
+        assert_eq!(h_swarm, h_plain, "a swarm pet's is not");
+    }
+
+    /// `Mob::AI_Event_Engaged` hands a pet's call for help to its owner and a swarm pet (no `IsPet()`) calls for it itself
+    /// (mob_ai.cpp:1761-1770): the assist cap timer starts for the one that called.
+    #[tokio::test]
+    async fn a_swarm_pet_calls_for_help_and_a_pet_does_not() {
+        let (mut s, hero, _npc) = zone_fixture();
+        let swarm = swarm_pet_of(&mut s, hero, true);
+        let pet = hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL)));
+        for id in [swarm, pet] {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.hate.add(hero, 10, 0);
+            n.ai.assist_cap = 1;
+            s.ai_event_engaged(id);
+        }
+        assert!(s.entity.npcs[&swarm].ai.assist_cap_timer.enabled(), "swarm");
+        assert!(!s.entity.npcs[&pet].ai.assist_cap_timer.enabled(), "pet");
+    }
+
+    /// `NPC::GetReverseFactionCon` of a pet is its owner's (`GetOwner()`, which finds a swarm pet's swarm owner too: npc.cpp:3089-3091):
+    /// a looker that scowls at the swarm pet's own faction sees it as it sees the owner.
+    #[tokio::test]
+    async fn a_swarm_pet_is_seen_as_its_owner_is() {
+        let (mut s, hero, _npc) = zone_fixture();
+        // faction lists: the looker's (npc faction 10, primary 100) scowls at faction 7, the swarm pet is of faction 7 (npc faction 20)
+        {
+            let cd = Arc::make_mut(&mut s.combat_data);
+            cd.npc_factions.insert(10, 100);
+            cd.npc_factions.insert(20, 7);
+            cd.npc_faction_entries.insert(
+                10,
+                vec![
+                    eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                        npc_faction_id: 10,
+                        faction_id: 7,
+                        value: 0,
+                        npc_value: -1,
+                        temp: 0,
+                    },
+                ],
+            );
+        }
+        let looker = hate_test_npc(&mut s, "", None);
+        Arc::make_mut(&mut s.entity.npcs.get_mut(&looker).unwrap().npc_type)
+            .combat
+            .faction = 10;
+        for link in [true, false] {
+            let swarm = swarm_pet_of(&mut s, hero, link);
+            Arc::make_mut(&mut s.entity.npcs.get_mut(&swarm).unwrap().npc_type)
+                .combat
+                .faction = 20;
+            assert_eq!(
+                s.reverse_faction_con(swarm, looker),
+                s.reverse_faction_con(hero, looker),
+                "link {link}"
+            );
+            assert_ne!(
+                s.reverse_faction_con(swarm, looker),
+                eq_formulas::faction::value::SCOWLS
+            );
+        }
+    }
+
     /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own
     /// position updates, casts and chat are refused, and the control comes back when the buff fades.
     #[tokio::test]

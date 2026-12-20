@@ -55,6 +55,8 @@ pub enum ActOp {
         target: u32,
         hand: i32,
         from_riposte: bool,
+        /// `is_from_spell`: a swing a casting player may make (the check of attack.cpp:1578)
+        from_spell: bool,
         /// the `ExtraAttackOptions` table of the 6th argument
         opts: Option<AttackOptions>,
     },
@@ -349,13 +351,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
     }
     // Attack(other[, hand[, from_riposte[, is_strikethrough[, is_from_spell[, options]]]]]) (lua_mob.cpp:109 .. 134);
-    // shortcut: is_strikethrough and is_from_spell are read and dropped
+    // shortcut: is_strikethrough is read and dropped
     #[allow(clippy::type_complexity)]
     m.add_method(
         "Attack",
         |_,
          e,
-         (o, hand, from_riposte, _strikethrough, _from_spell, options): (
+         (o, hand, from_riposte, _strikethrough, from_spell, options): (
             Option<AnyUserData>,
             Option<i32>,
             Option<bool>,
@@ -397,6 +399,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                         target: t.id,
                         hand: hand.unwrap_or(13),
                         from_riposte: from_riposte.unwrap_or(false),
+                        from_spell: from_spell.unwrap_or(false),
                         opts,
                     },
                 );

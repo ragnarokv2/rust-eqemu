@@ -5317,6 +5317,175 @@ mod tests {
         }
     }
 
+    /// `Mob::Attack` refuses a swing while its attacker casts, unless that is a bard or the attack is a spell's own (`IsCasting() &&
+    /// GetClass() != Class::Bard && !IsFromSpell`, attack.cpp:1578-1587): an area attack of a quest does not swing, the one of a spell does
+    /// (Rampage), and a bard's does.
+    #[tokio::test]
+    async fn a_player_that_casts_swings_only_as_a_bard_or_from_a_spell() {
+        // (the class, whether the attack is the spell's own) -> whether it swings
+        for (class_, from_spell, swings) in [
+            (class::WARRIOR, false, false),
+            (class::WARRIOR, true, true),
+            (class::BARD, false, true),
+        ] {
+            let mut s = server_with_zone(&[0.0; 16]);
+            let c = add_client(&mut s, class_, 50, NEAR);
+            add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            s.entity.clients.get_mut(&c).unwrap().casting.active =
+                Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+                    crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+                )));
+            s.ae_attack(c, 40.0, SLOT_PRIMARY, 0, from_spell, 1).await;
+            assert_eq!(
+                has_op(&s, c, OP_Damage),
+                swings,
+                "class {class_}, from a spell {from_spell}"
+            );
+            // the flag is the attack's own: it is off again
+            assert!(!s.entity.clients[&c].combat.attack_from_spell);
+        }
+    }
+
+    /// The exemption of a spell's own attack is not the riposte's: a counter swing of a casting player inside a spell's area attack is
+    /// refused (`DoRiposte` calls `Attack` with `IsFromSpell` false), and the same player's own swing is not.
+    #[tokio::test]
+    async fn a_spells_attack_does_not_exempt_the_riposte_counter_swing() {
+        let mut s = server_with_zone(&[0.0; 16]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.casting.active = Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+            crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+        )));
+        cl.combat.attack_from_spell = true;
+        let swing = |s: &mut Server, riposte| s.single_swing(c, n, SLOT_PRIMARY, riposte);
+        assert!(swing(&mut s, false).is_some(), "its own swing");
+        assert!(swing(&mut s, true).is_none(), "the counter swing");
+    }
+
+    /// `Mob:Attack(.., is_from_spell)` of a script: a casting player swings only when the call says it is a spell's attack, and the
+    /// flag is what it was before the call (a nested one keeps the outer flag).
+    #[tokio::test]
+    async fn a_scripts_attack_from_a_spell_swings_while_the_player_casts() {
+        use eq_quest_lua::ActOp;
+        // (from_spell, the flag before the call) -> swings
+        for (from_spell, outer) in [(false, false), (true, false), (false, true)] {
+            let mut s = server_with_zone(&[0.0; 16]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.casting.active = Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+                crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+            )));
+            cl.combat.attack_from_spell = outer;
+            s.quest_act(
+                c,
+                ActOp::Attack {
+                    target: u32::from(n),
+                    hand: 13,
+                    from_riposte: false,
+                    from_spell,
+                    opts: None,
+                },
+            )
+            .await;
+            assert_eq!(
+                has_op(&s, c, OP_Damage),
+                from_spell,
+                "from a spell {from_spell}"
+            );
+            assert_eq!(
+                s.entity.clients[&c].combat.attack_from_spell, outer,
+                "restored"
+            );
+        }
+        // a spell's area attack inside another one: the outer flag is what is left
+        let mut s = server_with_zone(&[0.0; 16]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .combat
+            .attack_from_spell = true;
+        s.ae_attack(c, 40.0, SLOT_PRIMARY, 0, false, 1).await;
+        assert!(s.entity.clients[&c].combat.attack_from_spell);
+    }
+
+    /// `DoRiposte` rolls the skill riposte (the Return Kick AAs, SE 224 with a skill) after its counter swing, also when `Mob::Attack`
+    /// refused that swing (a casting player): the monk ripostes an NPC's swing, does not swing back while it casts, and still makes
+    /// its special attack (a monk's has no casting check, `Client::DoClassAttacks`'s `spellend_timer` is the other classes', attack.cpp:5655-5693).
+    #[tokio::test]
+    async fn a_casting_player_that_ripostes_still_makes_its_skill_riposte() {
+        use crate::aa::AaData;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        use eq_formulas::mob::skill::RIPOSTE;
+        // (casting, the AA) -> the packets of the player's own attacks (the counter swing and the special attack)
+        let mut counts = std::collections::HashMap::new();
+        for (casting, aa) in [(false, true), (true, true), (true, false)] {
+            let mut s = server_with_zone(&[0.0; 64]);
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            let c = add_client(&mut s, class::MONK, 50, NEAR);
+            give_skill(&mut s, c, RIPOSTE, 250, 250);
+            give_skill(&mut s, c, sk::KICK, 100, 250);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            if aa {
+                s.zone.as_mut().unwrap().aa = std::sync::Arc::new(AaData::from_rows(
+                    vec![AaAbility {
+                        id: 10,
+                        first_rank_id: 100,
+                        ..Default::default()
+                    }],
+                    vec![AaRanks {
+                        id: 100,
+                        cost: 1,
+                        next_id: -1,
+                        ..Default::default()
+                    }],
+                    vec![AaRankEffects {
+                        rank_id: 100,
+                        slot: 1,
+                        effect_id: 224,
+                        base1: 100,
+                        base2: sk::KICK as i32,
+                    }],
+                    vec![],
+                ));
+                s.entity
+                    .clients
+                    .get_mut(&c)
+                    .unwrap()
+                    .aa
+                    .ranks
+                    .insert(10, (1, 0));
+            }
+            if casting {
+                s.entity.clients.get_mut(&c).unwrap().casting.active =
+                    Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+                        crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+                    )));
+            }
+            s.melee_swing(n, c, SLOT_PRIMARY).await;
+            let riposted = damage_packets(&mut s, c)
+                .iter()
+                .any(|h| h.source == n && i64::from(h.damage as i32) == DMG_RIPOSTED);
+            assert!(riposted, "casting {casting}: the warrior ripostes");
+            let own = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == c)
+                .count();
+            counts.insert((casting, aa), own);
+        }
+        assert_eq!(counts[&(true, false)], 0, "no swing back while it casts");
+        assert!(counts[&(true, true)] > 0, "the skill riposte is rolled");
+        assert!(
+            counts[&(false, true)] > counts[&(true, true)],
+            "and the counter swing is made when it does not"
+        );
+    }
+
     /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.
     #[tokio::test]
     async fn master_wu_adds_extra_monk_attacks() {

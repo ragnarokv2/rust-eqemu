@@ -206,12 +206,13 @@ impl Server {
     }
 
     /// (Mob::GetOwnerOrSelf)
-    /// `GetOwnerOrSelf`: the client or NPC that owns this pet, else the mob itself.
+    /// `GetOwnerOrSelf`: the owner of its owner id (a pet's, a bot's, a merc's, the charmer of a charmed client), else the mob itself.
+    /// A swarm pet has no owner id (aa.cpp never calls `SetOwnerID`), so it is its own.
     pub(crate) fn owner_or_self(&self, id: u16) -> u16 {
-        match self.entity.npcs.get(&id).and_then(|n| n.pet.as_ref()) {
-            Some(p) if p.owner != 0 => p.owner,
-            _ => id,
+        if self.entity.npcs.get(&id).is_some_and(|n| n.is_swarm_pet()) {
+            return id;
         }
+        self.mob_owner_of(id).unwrap_or(id)
     }
 
     fn special_con_mob(&self, id: u16) -> Mob {
@@ -333,9 +334,9 @@ impl Server {
         if looker_faction == 0 {
             return value::INDIFFERENTLY;
         }
-        // a pet uses its owner's faction
-        if me != of {
-            return self.reverse_faction_con(me, looker);
+        // a pet uses its owner's faction: `GetOwner()`, which finds a swarm pet's swarm owner too (npc.cpp:3089-3091)
+        if let Some(own) = self.mob_owner_of(of) {
+            return self.reverse_faction_con(own, looker);
         }
         let own = self.primary_faction_of(of);
         let Some(l) = self.entity.npcs.get(&looker) else {

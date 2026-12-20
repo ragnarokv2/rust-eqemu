@@ -65,6 +65,8 @@ pub struct Combat {
     pub dead: bool,
     /// its death spell (`TrySpellOnDeath`) is being cast: a hit that spell deals to it does not start its death again
     pub dying: bool,
+    /// the attacker's swings are `IsFromSpell` (a spell's area attack, Rampage): they may be made while it casts
+    pub attack_from_spell: bool,
     /// `Client::berserk`: a Warrior or Berserker in a frenzy (low hit points)
     pub berserk: bool,
     /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
@@ -259,6 +261,7 @@ impl Default for Combat {
             auto_fire: false,
             dead: false,
             dying: false,
+            attack_from_spell: false,
             berserk: false,
             exp_gain: None,
             aa_points_gained: 0,
@@ -2424,6 +2427,22 @@ impl Server {
         for depth in 0..16 {
             let Some(swing) = self.single_swing(source, target, hand, depth != 0 || b_riposte)
             else {
+                // DoRiposte: a counter swing that `Mob::Attack` refused (a casting player) still rolls the double ripostes (refused as
+                // well) and the skill riposte, unless the attacker has died (attack.cpp:5655-5693)
+                if depth != 0 && !self.has_died(target) {
+                    let mut chances = [self.bonus_sum_limit(source, 223, None), 0];
+                    chances[1] = self.give_double_riposte_chance(source);
+                    for chance in chances {
+                        if chance != 0 {
+                            let _ = self.roll(chance);
+                        }
+                    }
+                    if let Some((chance, skill)) = self.skill_riposte(source)
+                        && self.roll(chance)
+                    {
+                        skill_ripostes.push((source, target, skill));
+                    }
+                }
                 break;
             };
             // Mob::DoRiposte asks whether the riposter faces the attacker; Bot::DoRiposte (bot.cpp:5139) does not
@@ -2868,6 +2887,16 @@ impl Server {
         let (mut a, d, from, to, mut base, min, mut hate, s, magical) =
             if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
                 if c.combat_hp() < 0 {
+                    return None;
+                }
+                // `IsCasting() && GetClass() != Class::Bard && !IsFromSpell` (attack.cpp:1578-1587): only a bard swings while it casts, and a
+                // spell's own attack (not a riposte's counter-swing) does
+                // shortcut: Lua Attack(.., from_riposte=true, .., is_from_spell=true) of a casting player is refused (C++ swings); give
+                // single_swing the depth if a script needs it
+                if c.casting.is_casting()
+                    && c.class_ != eq_formulas::mob::class::BARD
+                    && !(c.combat.attack_from_spell && !riposte)
+                {
                     return None;
                 }
                 let w = weapon(c, hand);

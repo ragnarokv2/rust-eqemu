@@ -386,6 +386,94 @@ fn a_forks_formulas_decide_the_vitals_the_regen_the_bonuses_and_the_skill_caps()
     assert_eq!(s.combat_data.cap(1, 20, 6), 0);
 }
 
+/// A `calc_max_hp` formula that raises the hit points with a higher maximum, at the ratio they had.
+struct RaisesWithMax;
+
+impl eq_formulas::Formulas for RaisesWithMax {
+    type M = eq_formulas::Mob;
+    type R = eq_formulas::Rules;
+
+    fn calc_max_hp(
+        &self,
+        m: &eq_formulas::Mob,
+        _r: &eq_formulas::Rules,
+        _rows: &[BaseData],
+    ) -> eq_formulas::stats::Pool {
+        let max = 20_000;
+        let current = if m.max_hp > 0 && max > m.max_hp {
+            (max as f64 * m.current_hp as f64 / m.max_hp as f64) as i64
+        } else {
+            m.current_hp.min(max)
+        };
+        eq_formulas::stats::Pool { max, current }
+    }
+}
+
+/// `Client::CalcMaxHP` takes the hit points the `calc_max_hp` formula returns (`Pool::current`): a formula that raises them
+/// with a maximum that rises (a buff, an item, a level) moves them, and a lower maximum still takes them down to it.
+#[test]
+fn the_hit_points_follow_what_the_max_hp_formula_returns() {
+    let (mut c, mut s) = client(20, 1);
+    s.rules.formulas = crate::rules::FormulaHandle(Arc::new(RaisesWithMax));
+    std::sync::Arc::make_mut(&mut s.combat_data).formulas = s.rules.formulas.clone();
+    (c.max_hp, c.current_hp) = (10_000, 5_000);
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!(
+        (c.max_hp, c.combat_hp()),
+        (20_000, 10_000),
+        "half of 10 000 is half of 20 000"
+    );
+    // the same maximum again: nothing moves
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!(c.combat_hp(), 10_000);
+    // a lower maximum still caps the hit points
+    c.current_hp = 25_000;
+    c.max_hp = 30_000;
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!((c.max_hp, c.combat_hp()), (20_000, 20_000));
+}
+
+/// `Client::CalcMaxHP` (upstream client_mods.cpp:327-335) sets `current_hp` to the percent cap of SE 408 when the hit points
+/// are above the amount cap, which raises them when the cap is above the amount: a level 20 warrior at 20 hit points with a
+/// cap of 50 % and 10 hit points is at 50 % of its maximum.
+#[test]
+fn an_amount_cap_of_the_hit_point_limit_effect_raises_the_hit_points_to_the_percent_cap() {
+    let (mut c, s) = client(20, 1);
+    c.calc_max_values(&s.combat_data, &s.rules);
+    let max = c.max_hp;
+    assert!(max > 100, "{max}");
+    c.set_hp(20);
+    c.mob.buffs.stats.hp_perc_cap = [50, 10];
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!(c.combat_hp(), max * 50 / 100);
+    // at or below the amount cap nothing moves
+    c.set_hp(10);
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!(c.combat_hp(), 10);
+}
+
+/// Spell value formula 138 (`Mob::CalcSpellEffectValue_formula`, upstream spell_effects.cpp:3748-3755) reads the hit points and
+/// the maximum of the mob it is calculated for: a client target at 250 of 1000 is at half of the half it needs for the full value.
+#[test]
+fn spell_value_formula_138_reads_the_maximum_hit_points_of_a_client_target() {
+    let (mut c, s) = client(20, 1);
+    c.max_hp = 1000;
+    let spell = eq_formulas::spells::Spell::default();
+    let mut random = crate::random::Scripted::new(&[]);
+    let mut rng = crate::combat::FormulaRandom(&mut random);
+    let mut value = |c: &Client| {
+        let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+        s.rules
+            .f()
+            .calc_spell_effect_value_formula(&m, 138, 100, 0, 20, &spell, 0, &mut rng)
+            .value
+    };
+    c.set_hp(250);
+    assert_eq!(value(&c), -50, "250 of the 500 it counts from");
+    c.set_hp(800);
+    assert_eq!(value(&c), -100);
+}
+
 #[test]
 fn the_own_spawn_shows_the_worn_items_and_the_brightest_light() {
     let (mut c, _s) = client(10, 1);

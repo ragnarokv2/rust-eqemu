@@ -758,6 +758,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
+        max_hp: c.max_hp,
         current_mana: i64::from(pp.mana),
         aabonuses: c.aa.bonuses.clone(),
         per_aa: c.epp.perAA.min(100),

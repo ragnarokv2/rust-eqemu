@@ -300,12 +300,20 @@ impl Client {
         let hp = rules.f().calc_max_hp(&m, r, &data.base);
         self.max_hp = hp.max;
         self.vitals.item_hp = m.itembonuses.hp;
-        if self.combat_hp() > hp.current {
+        // `Client::CalcMaxHP` assigns `current_hp` what the formula returns (client_mods.cpp:327-335): the new maximum or the
+        // percent cap of SE 408 when they are lower, and the percent cap when the amount cap of SE 408 is under the hit points
+        // (which raises them); a `calc_max_hp` formula may also raise them with a higher maximum
+        if self.combat_hp() != hp.current {
             // live 13: the HP of a GM dropped to about half with nothing in the log; a recalculation that
             // loses the item or buff bonuses lands here
             crate::log!(
                 Info,
-                "CalcMaxHP lowered the HP of character {}: {} -> {} (max {}, item hp {}, perc cap {:?})",
+                "CalcMaxHP {} the HP of character {}: {} -> {} (max {}, item hp {}, perc cap {:?})",
+                if self.combat_hp() > hp.current {
+                    "lowered"
+                } else {
+                    "raised"
+                },
                 self.character_id,
                 self.combat_hp(),
                 hp.current,

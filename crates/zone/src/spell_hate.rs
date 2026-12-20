@@ -293,8 +293,9 @@ impl Server {
         (aggro + i64::from(spell.extra_hate)).max(0)
     }
 
-    /// `EntityList::AddHealAggro`: every NPC (not a pet, not feared) with `target` on its hate list may put `caster` on
-    /// it, half of the time; a stunned or mezzed one with a fraction of `hate`.
+    /// `EntityList::AddHealAggro`: every NPC of the NPC list (no bots, no mercs: they are in `bot_list` and `merc_list`; a pet is
+    /// skipped, a swarm pet is none; not feared) with `target` on its hate list may put `caster` on it, half of the time; a stunned
+    /// or mezzed one with a fraction of `hate`.
     pub(crate) fn add_heal_aggro(&mut self, target: u16, caster: u16, hate: i64) {
         if hate == 0 {
             return;
@@ -304,8 +305,15 @@ impl Server {
             .npcs
             .values_mut()
             .filter(|n| {
-                n.combat.hate.contains(target)
-                    && n.pet.is_none()
+                // `EntityList::AddHealAggro` walks `npc_list`, which has no bots (bot_list) and no mercs (`AddMerc` puts a merc in
+                // `merc_list` and `mob_list` only, entity.cpp:768-769), and skips `IsPet()` (a swarm pet is none)
+                n.bot.is_none()
+                    && n.merc.is_none()
+                    && n.combat.hate.contains(target)
+                    && !n
+                        .pet
+                        .as_ref()
+                        .is_some_and(|p| p.pet_type != crate::pets::pet_type::SWARM)
                     && !n.ai.is_feared()
                     && !n.buffs.feared
             })

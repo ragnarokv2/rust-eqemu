@@ -101,7 +101,13 @@ impl Server {
             }
             return false;
         }
-        // let npcs cast whatever charm on anyone: only a client caster has the level limit
+        // let npcs cast whatever charm on anyone: a caster that is no NPC (a client, a bot) has the level limit (spells.cpp:5176-5195)
+        let not_npc = caster_client
+            || self
+                .entity
+                .npcs
+                .get(&caster)
+                .is_some_and(|n| n.bot.is_some());
         let i = spell
             .formula
             .effect_id
@@ -109,7 +115,7 @@ impl Server {
             .position(|&e| e == SE_CHARM)
             .unwrap_or(0);
         let max = spell.formula.max_value[i];
-        if caster_client && max != 0 && level > max {
+        if not_npc && max != 0 && level > max {
             if self.rules.b("Spells:CharmAggroOverLevel") {
                 let name = spell.name.clone();
                 let aggro = self.check_aggro_amount(caster, spell, target, false);

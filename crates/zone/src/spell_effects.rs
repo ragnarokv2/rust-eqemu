@@ -3349,6 +3349,97 @@ pub(crate) mod tests {
         }
     }
 
+    /// The charm level limit is for a caster that is no NPC (`!caster->IsNPC()`, spells.cpp:5176): a client, and a bot; an NPC charms
+    /// what it likes. An over level charm of a bot adds the bot to the target's hate list.
+    #[tokio::test]
+    async fn a_bots_charm_has_the_level_limit_a_plain_npcs_does_not() {
+        let (mut s, _caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        let mut charm = spell(373, 22, 10, 50, true);
+        charm.formula.target_type = 5;
+        charm.formula.max_value[0] = 5;
+        s.spells.insert_for_test(charm.clone());
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.mob.level = 20;
+        n.max_hp = 1000;
+        n.current_hp = 1000;
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&other).unwrap().current_hp = 100;
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        assert!(s.charm_allowed(other, npc, &charm), "a plain NPC");
+        assert!(
+            !s.charm_allowed(bot, npc, &charm),
+            "a bot, a level 20 target over the limit 5"
+        );
+        assert!(
+            s.entity.npcs[&npc].combat.hate.contains(bot),
+            "and it is hated"
+        );
+    }
+
+    /// The heal aggro walks the NPC list (no bots or mercs in it, entity.cpp:768, :3794) and skips `IsPet()`, which a swarm pet is not:
+    /// a bot, a merc or a pet fighting the healed one draws no heal aggro on the healer, a plain NPC and a swarm pet do.
+    #[tokio::test]
+    async fn heal_aggro_skips_bots_and_pets_but_not_swarm_pets() {
+        let (mut s, healer, patient) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "0");
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let mut merc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        merc.merc = Some(Box::default());
+        let merc = s.add_npc(merc);
+        let mut foes = vec![bot, merc];
+        // (the pet is the patient's: a pet of the healer would be refused by `hate_refused` whatever the filter does)
+        for (kind, owner) in [
+            (None, healer),
+            (Some(crate::pets::pet_type::NORMAL), patient),
+            (Some(crate::pets::pet_type::SWARM), healer),
+        ] {
+            let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            n.pet = kind.map(|k| crate::pets::PetState::new(owner, vec![], k, 0, 0));
+            foes.push(s.add_npc(n));
+        }
+        for &f in &foes {
+            s.entity.npcs.get_mut(&f).unwrap().current_hp = 100;
+            s.entity
+                .npcs
+                .get_mut(&f)
+                .unwrap()
+                .combat
+                .hate
+                .add(patient, 100, 0);
+        }
+        // (a roll of half of the time keeps each foe out)
+        for _ in 0..40 {
+            s.add_heal_aggro(patient, healer, 50);
+        }
+        let drew = |f: u16| s.entity.npcs[&f].combat.hate.contains(healer);
+        assert!(!drew(foes[0]), "a bot");
+        assert!(!drew(foes[1]), "a merc");
+        assert!(drew(foes[2]), "a plain NPC");
+        assert!(!drew(foes[3]), "a pet");
+        assert!(drew(foes[4]), "a swarm pet");
+    }
+
     /// A Bind Sight buff is the caster's, wherever the spell is aimed (`caster->AddBuff(caster, spell_id)`, spell_effects.cpp:109-113),
     /// unless the cast has a level override, which buffs the target (:89-96); the cast counts as taken (spells.cpp:2590).
     #[tokio::test]

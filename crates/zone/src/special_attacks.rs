@@ -5354,12 +5354,11 @@ mod tests {
         );
     }
 
-    /// The primary round of a tick kills a player: the off hand block does not run (`GetHP() > -10`, client_process.cpp:484; a dead player
-    /// sits at -11 or less), so the Dual Wield try, EVENT_USE_SKILL of skill 22 and all, never happens. The Double Attack try of the round
-    /// itself still raises its event (the swing is over by the time it is tried, client.cpp:3047-3077).
-    #[tokio::test]
-    async fn the_off_hand_does_not_try_for_a_player_the_main_hand_killed() {
+    /// A PvP melee tick: a monk (both hands due, or the off hand only) against a flagged warrior with `victim_hp` hit points. A script
+    /// notes the skills EVENT_USE_SKILL is raised for.
+    async fn pvp_tick(victim_hp: i64, main_due: bool) -> (Server, u16, u16) {
         use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        static RUNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let mut s = server_with_zone(&[0.0; 64]);
         let c = add_client(&mut s, class::MONK, 50, NEAR);
         give_skill(&mut s, c, DUAL_WIELD, 100, 200);
@@ -5368,8 +5367,13 @@ mod tests {
         for id in [c, victim] {
             s.entity.clients.get_mut(&id).unwrap().pp.pvp = 1;
         }
-        s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(1);
-        let dir = std::env::temp_dir().join(format!("zz_pvp_off_hand_{}", std::process::id()));
+        s.entity
+            .clients
+            .get_mut(&victim)
+            .unwrap()
+            .set_combat_hp(victim_hp);
+        let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("zz_pvp_tick_{}_{run}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("global")).unwrap();
         std::fs::write(
@@ -5391,17 +5395,33 @@ mod tests {
         cl.combat.target = Some(victim);
         cl.combat.auto_attack = true;
         s.refresh_client_attack_timers(c);
-        let delay = s.entity.clients[&c]
-            .combat
-            .timers
-            .secondary
-            .duration()
-            .max(1);
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        if !main_due {
+            cl.combat.timers.primary.start(1_000_000);
+        }
+        let delay = cl.combat.timers.secondary.duration().max(1);
         crate::timer::set_for_test(10_000 + 2 * delay + 2);
         s.client_melee_tick(c).await;
         s.quest_flush().await;
-        let var = |s: &Server, k: &str| s.quest_prox.npc_vars.get(&(c, k.to_string())).cloned();
-        // (dead, at -500, under its own id: the corpse is made in a later pass)
+        let _ = std::fs::remove_dir_all(&dir);
+        (s, c, victim)
+    }
+
+    /// Whether EVENT_USE_SKILL was raised for `skill` in a [`pvp_tick`].
+    fn used_skill(s: &Server, c: u16, skill: usize) -> bool {
+        s.quest_prox
+            .npc_vars
+            .contains_key(&(c, format!("s{skill}")))
+    }
+
+    /// The primary round of a tick kills a player: the off hand block does not run (`GetHP() > -10`, client_process.cpp:484; a dead player
+    /// sits at -500), so the Dual Wield try, EVENT_USE_SKILL of skill 22 and all, never happens. The Double Attack try of the round
+    /// itself still raises its event (the swing is over by the time it is tried, client.cpp:3047-3077).
+    #[tokio::test]
+    async fn the_off_hand_does_not_try_for_a_player_the_main_hand_killed() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        let (s, c, victim) = pvp_tick(1, true).await;
+        // (dead at -500, and the test makes no corpse: the victim keeps its id)
         assert!(
             s.entity
                 .clients
@@ -5409,16 +5429,66 @@ mod tests {
                 .is_some_and(|v| v.combat.dead && v.combat_hp() <= -10),
             "the main hand killed the player"
         );
-        assert!(
-            var(&s, &format!("s{DOUBLE_ATTACK}")).is_some(),
-            "the round's try"
-        );
-        assert!(
-            var(&s, &format!("s{DUAL_WIELD}")).is_none(),
-            "no try of the off hand"
-        );
+        assert!(used_skill(&s, c, DOUBLE_ATTACK), "the round's try");
+        assert!(!used_skill(&s, c, DUAL_WIELD), "no try of the off hand");
         assert_eq!(skill_of(&s, c, DUAL_WIELD), 100);
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The off hand gate of a player seen at the start of the tick: gone from the client list (its corpse has the id, the way a death
+    /// leaves it) is dead, as is a player at -10 or less; what is not a player passes.
+    #[tokio::test]
+    async fn the_off_hand_gate_reads_the_player_that_is_left() {
+        let mut s = server_with_zone(&[0.0]);
+        let victim = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let seen = s.skill_target(victim);
+        let npc = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        let seen_npc = s.skill_target(npc);
+        s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(-5);
+        assert!(s.off_hand_target_alive(&seen, victim), "at -5");
+        s.entity
+            .clients
+            .get_mut(&victim)
+            .unwrap()
+            .set_combat_hp(-10);
+        assert!(!s.off_hand_target_alive(&seen, victim), "at -10");
+        s.entity.clients.remove(&victim);
+        s.entity.corpses.insert(
+            victim,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(60_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: None,
+            },
+        );
+        assert!(
+            !s.off_hand_target_alive(&seen, victim),
+            "its corpse has the id"
+        );
+        assert!(s.off_hand_target_alive(&seen_npc, npc), "an NPC passes");
+    }
+
+    /// The primary round takes a player as its target only above -10 (client_process.cpp:439): a delayed death (-9 to -1 still lives)
+    /// is a target, one at -10 or less is not, nor a dead one.
+    #[tokio::test]
+    async fn a_player_at_minus_10_is_no_target_of_the_primary_round() {
+        let mut s = server_with_zone(&[0.0]);
+        let victim = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        for (hp, ok) in [(-1, true), (-9, true), (-10, false), (-500, false)] {
+            s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(hp);
+            assert_eq!(
+                Server::client_target_ok(&s.entity.clients[&victim]),
+                ok,
+                "at {hp}"
+            );
+        }
+        s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(5);
+        s.entity.clients.get_mut(&victim).unwrap().combat.dead = true;
+        assert!(
+            !Server::client_target_ok(&s.entity.clients[&victim]),
+            "dead"
+        );
     }
 
     /// The tick goes on after the main hand killed the NPC (client_process.cpp:441-489: the C++ mob outlives its death): the Dual Wield

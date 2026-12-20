@@ -1827,7 +1827,7 @@ impl Server {
             .entity
             .clients
             .get(&target)
-            .is_some_and(|t| t.in_zone() && !t.combat.dead && !t.zoning);
+            .is_some_and(Self::client_target_ok);
         if !(npc_ok || client_ok) || !self.attack_allowed(id, target) {
             return;
         }
@@ -1886,15 +1886,9 @@ impl Server {
         }
         // Client::Process: every off hand tick tries to raise Dual Wield (against the target, -10) before the
         // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds. The whole block needs
-        // `auto_attack_target->GetHP() > -10` (client_process.cpp:484): a player the primary round killed sits at -11 or less
-        // (`Client::Death` leaves it there), so it has no try, no roll and no swing; an NPC is at 0 after `NPC::Death`, which passes.
-        let off = off
-            && (!matches!(against, SkillTarget::SeenClient)
-                || self
-                    .entity
-                    .clients
-                    .get(&target)
-                    .is_some_and(|t| t.combat_hp() > -10));
+        // `auto_attack_target->GetHP() > -10` (client_process.cpp:484): a player the primary round killed sits at -500
+        // (`CommonDamage`, attack.cpp:4282), so it has no try, no roll and no swing; an NPC is at 0 after `NPC::Death`, which passes.
+        let off = off && self.off_hand_target_alive(&against, target);
         if off && self.check_increase_skill_target(id, skill::DUAL_WIELD, &against, -10) {
             self.refresh_skill_of(id, &mut m, skill::DUAL_WIELD);
         }
@@ -1921,6 +1915,24 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// A player as the target of a melee tick: in the zone and alive, with `GetHP() > -10` (client_process.cpp:439: a player a delayed
+    /// death keeps at -10 or less takes no round).
+    pub(crate) fn client_target_ok(t: &Client) -> bool {
+        t.in_zone() && !t.combat.dead && !t.zoning && t.combat_hp() > -10
+    }
+
+    /// The `auto_attack_target->GetHP() > -10` of the off hand block (client_process.cpp:484) for the target seen at the start of the tick: a
+    /// player must be a live client with its hit points above -10 (a client that is gone has its corpse under its id: it died);
+    /// whatever else was seen (an NPC, at 0 once dead) passes.
+    pub(crate) fn off_hand_target_alive(&self, against: &SkillTarget, target: u16) -> bool {
+        !matches!(against, SkillTarget::SeenClient)
+            || self
+                .entity
+                .clients
+                .get(&target)
+                .is_some_and(|t| t.combat_hp() > -10)
     }
 
     /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one

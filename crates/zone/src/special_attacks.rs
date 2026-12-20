@@ -2698,20 +2698,30 @@ impl Server {
         chance != 0 && self.roll(chance)
     }
 
-    /// `RangedAttack(target) && CheckDoubleRangedAttack()` then `RangedAttack(target, true)`.
+    /// The client's target now: the `GetTarget()` each shot of a volley passes. A target the first shot killed is gone
+    /// (`NPC::Death` clears the killer's target, upstream attack.cpp:2973-2974), and a shot at nobody does nothing
+    /// (`if (!other) return` of `ThrowingAttack`, `RangedAttack`'s own check): no message for the arrow that is not there.
+    fn volley_target(&self, id: u16) -> Option<u16> {
+        self.entity.clients.get(&id).and_then(|c| c.combat.target)
+    }
+
+    /// `RangedAttack(target) && CheckDoubleRangedAttack()` then `RangedAttack(GetTarget(), true)`.
     pub(crate) async fn ranged_volley(&mut self, id: u16, target: u16) {
         if Box::pin(self.ranged_attack(id, target, false)).await
             && self.check_double_ranged_attack(id)
+            && let Some(t) = self.volley_target(id)
         {
-            Box::pin(self.ranged_attack(id, target, true)).await;
+            Box::pin(self.ranged_attack(id, t, true)).await;
         }
     }
 
-    /// `ThrowingAttack(target)` then, with `CheckDoubleRangedAttack()`, `ThrowingAttack(target, true)`.
+    /// `ThrowingAttack(target)` then, with `CheckDoubleRangedAttack()`, `ThrowingAttack(GetTarget(), true)`.
     pub(crate) async fn throwing_volley(&mut self, id: u16, target: u16) {
         Box::pin(self.throwing_attack(id, target, false)).await;
-        if self.check_double_ranged_attack(id) {
-            Box::pin(self.throwing_attack(id, target, true)).await;
+        if self.check_double_ranged_attack(id)
+            && let Some(t) = self.volley_target(id)
+        {
+            Box::pin(self.throwing_attack(id, t, true)).await;
         }
     }
 
@@ -6542,6 +6552,34 @@ mod tests {
             let charges = s.entity.clients[&c].items.inv.get(slot).unwrap().charges;
             assert_eq!(charges, left, "thrown {thrown}");
         }
+    }
+
+    /// The extra shot of a double ranged attack is `RangedAttack(GetTarget(), true)`: a target the first shot killed is no longer
+    /// the client's (`NPC::Death`, attack.cpp:2973-2974), so the shot at nobody is silent. A bow whose last arrow killed its
+    /// target did not complain "you have no ammo!" about an arrow that was not meant to be shot.
+    #[tokio::test]
+    async fn the_extra_shot_after_a_kill_is_at_nobody_and_says_nothing() {
+        let mut s = server_with_zone(&[]);
+        let (c, n) = double_ranged_thrower(&mut s, false);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .items
+            .inv
+            .get_mut(invslot::slotAmmo)
+            .unwrap()
+            .charges = 1;
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 1;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.ranged_volley(c, n).await;
+        assert!(!s.entity.npcs.contains_key(&n), "the arrow killed it");
+        let said = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(_, d)| d.windows(8).any(|w| w == b"no ammo!"))
+            .count();
+        assert_eq!(said, 0, "no second shot, no complaint");
     }
 
     /// `Client::RangedAttack` and `ThrowingAttack` wait for the attack timer as well (upstream special_attacks.cpp:872, 1537): a

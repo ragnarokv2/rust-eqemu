@@ -6565,6 +6565,37 @@ end"#,
         assert!(!s.entity.npcs[&free].p_depop, "not locked");
     }
 
+    /// A detrimental single target spell lands on a player a delayed death keeps at -5 (the target list and `SpellOnTarget` have no hit
+    /// point check, spells.cpp:3915), as it does on one at full health. (The target list holds the player by `attack_allowed`: the
+    /// fallbacks of `spells.rs` for a target the list dropped are not reached from here.)
+    #[tokio::test]
+    async fn a_detrimental_spell_lands_on_a_player_at_minus_5() {
+        let (mut s, caster, _npc) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().pp.pvp = 1;
+        s.entity.clients.get_mut(&caster).unwrap().pp.gm = 0;
+        let mut v = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        v.client_state = ClientState::Connected;
+        v.conn_state = ConnState::ClientConnectFinished;
+        v.name = b"Victim".to_vec();
+        v.pp.pvp = 1;
+        v.aa.bonuses.delay_death = 1000;
+        let victim = s.entity.add_client(v);
+        s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(-5);
+        let mut nuke = SpellData::from_row(SpellsNew::default(), 31_902);
+        nuke.formula.effect_id = [254; 12];
+        nuke.formula.effect_id[0] = 79;
+        nuke.formula.formula[0] = 100;
+        nuke.formula.base_value[0] = -40;
+        nuke.formula.target_type = 5;
+        nuke.formula.detrimental = true;
+        nuke.formula.classes = [255; 16];
+        let nuke = Arc::new(nuke);
+        s.spells.insert_for_test((*nuke).clone());
+        s.spell_finished(caster, victim, &nuke).await;
+        let hp = s.entity.clients[&victim].combat_hp();
+        assert!(hp < -5, "the nuke landed: {hp}");
+    }
+
     /// A locked swarm pet engaged on `client`, its swarm owner a stand-in id that is no mob.
     fn locked_pet_on(s: &mut Server, client: u16, abilities: &str) -> u16 {
         let made = hate_test_npc(s, abilities, None);

@@ -344,12 +344,8 @@ impl Server {
         if list.iter().all(|&s| s == 0) && item_slots.iter().all(|&s| s == 0) && aa_slots == 0 {
             return;
         }
-        let dead = |s: &Server, who: u16| {
-            s.entity.mob_ref(who).is_none()
-                || s.entity.npcs.get(&who).is_some_and(|n| n.current_hp <= 0)
-                || s.entity.clients.get(&who).is_some_and(|c| c.combat.dead)
-        };
-        if dead(self, on) {
+        // `if (!on || on->HasDied()) return` (attack.cpp:5978)
+        if self.has_died(on) {
             return;
         }
         let per_minute = self.rules.r("Combat:AvgProcsPerMinute");

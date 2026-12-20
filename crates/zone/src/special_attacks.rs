@@ -681,16 +681,14 @@ impl Server {
             .is_some_and(|n| !n.p_depop && n.current_hp > 0)
     }
 
-    /// What `IsAttackAllowed` asks of the target (aggro.cpp:722-): it resolves and is no corpse, and a client is not `dead`: no hit
-    /// points (a player at -1..-10 can be hit). An NPC at 0 is gone in a pass.
+    /// What `IsAttackAllowed` asks of the target (aggro.cpp:722-972): it resolves and is no corpse (a corpse falls to the `return false`
+    /// at the end, :972). No hit points: a player at -1..-10 can be hit, and so can an NPC at 0. A client that is `dead` is refused by the
+    /// callers (`Mob::Attack`, attack.cpp:1580; the special attacks, special_attacks.cpp:219 and :2623), folded in here.
     pub(crate) fn attackable_target(&self, id: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&id) {
             return !c.combat.dead;
         }
-        self.entity
-            .npcs
-            .get(&id)
-            .is_some_and(|n| !n.p_depop && n.current_hp > 0)
+        self.entity.npcs.get(&id).is_some_and(|n| !n.p_depop)
     }
 
     /// `IsCorpse()` of a mob a list names, or a mob that is gone: an NPC that is gone or depopping (a client is never a corpse
@@ -4184,7 +4182,10 @@ impl Server {
     }
 
     async fn quest_ranged_attack_dmg_body(&mut self, source: u16, target: u16, shot: ScriptShot) {
-        if self.has_died(source) || self.has_died(target) || !self.attack_allowed(source, target) {
+        // (the attacker's `HasDied()` and the target's `dead` flag, which `attack_allowed` has: the Lua DoArcheryAttackDmg and
+        // DoThrowingAttackDmg and SE_SkillAttack run `Mob::DoArcheryAttackDmg` and `Mob::DoThrowingAttackDmg` for any shooter,
+        // special_attacks.cpp:1020-1022, 1624-1626)
+        if self.has_died(source) || !self.attack_allowed(source, target) {
             return;
         }
         let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
@@ -5259,6 +5260,32 @@ mod tests {
         assert_eq!(s.entity.npcs[&n].buffs.speed, -35);
     }
 
+    /// A miss on an NPC an EVENT_DEATH kept at 0 hit points does not kill it again: `SetHP`, `HasDied` and `Death` are inside
+    /// `if (damage > 0)` (attack.cpp:4086, 4265-4290), the damage before the runes; a hit does.
+    #[tokio::test]
+    async fn a_miss_does_not_kill_an_npc_at_0_hit_points() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 0;
+        assert!(
+            s.attack_allowed(c, n),
+            "IsAttackAllowed has no hit point check"
+        );
+        let miss = DamageHitInfo {
+            damage_done: 0,
+            ..Default::default()
+        };
+        s.apply_melee_damage(c, n, &miss).await;
+        assert!(s.entity.npcs.contains_key(&n), "a miss");
+        let hit = DamageHitInfo {
+            damage_done: 5,
+            ..Default::default()
+        };
+        s.apply_melee_damage(c, n, &hit).await;
+        assert!(!s.entity.npcs.contains_key(&n), "a hit");
+    }
+
     /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.
     #[tokio::test]
     async fn master_wu_adds_extra_monk_attacks() {
@@ -5493,7 +5520,8 @@ mod tests {
         let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
         assert!(!s.has_died(n) && s.attackable_target(n) && !s.corpse_or_gone(n));
         s.entity.npcs.get_mut(&n).unwrap().current_hp = 0;
-        assert!(s.has_died(n));
+        // (`IsAttackAllowed` has no hit point check: an NPC at 0 is attackable, and has died)
+        assert!(s.has_died(n) && s.attackable_target(n));
         s.entity.npcs.remove(&n);
         assert!(s.has_died(n) && s.corpse_or_gone(n) && !s.attackable_target(n));
     }

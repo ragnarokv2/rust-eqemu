@@ -63,7 +63,8 @@ impl Server {
         self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some())
     }
 
-    /// The mob `t` is still the merc's target and alive (`GetTarget()` after a swing that may have killed it).
+    /// The mob `t` is still the merc's target and has not died (`GetTarget()` after a swing that may have killed it; the swings of
+    /// merc.cpp:1217-1240).
     fn merc_still_targets(&self, id: u16, t: u16) -> bool {
         self.entity
             .npcs

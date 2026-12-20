@@ -582,7 +582,9 @@ impl Server {
                 n.mob.casting.hit();
             }
             n.set_hp_recorded(new_hp);
-            if n.current_hp <= 0 {
+            // `SetHP`, `HasDied` and `Death` are inside `if (damage > 0)` (attack.cpp:4086, 4265-4290), the damage before the runes: a
+            // miss on an NPC an EVENT_DEATH kept at 0 does not kill it (or run the event) again
+            if dealt > 0 && n.current_hp <= 0 {
                 // shortcut: Bot::Damage still runs SetAppearance(eaDead) and SendHPUpdate() on the dead bot (bot.cpp:5019-5025);
                 // `npc_death` removes the bot, so its id no longer resolves here. Upgrade when the update must reach the owner
                 Box::pin(self.npc_death(target, source, hit, death_spell, death_tick)).await;

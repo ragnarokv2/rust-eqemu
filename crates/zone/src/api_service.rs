@@ -778,7 +778,7 @@ impl Server {
             "hair_style": hair_style,
             "has_active_song": m.casting.song.is_some(),
             "has_assist_aggro": n.is_some_and(|n| n.ai.assist_aggro),
-            "has_died": m.combat.dead,
+            "has_died": self.has_died(id),
             "has_endur_upkeep": m.buffs.endur_upkeep,
             "has_primary_aggro": n.is_some_and(|n| n.ai.primary_aggro),
             "helm_texture": n.map_or(0, |n| n.helmtexture),
@@ -1140,6 +1140,24 @@ mod tests {
         assert_eq!(r["error"], "Status too low");
         let bad: Value = serde_json::from_str(&s.api_on_message(&mut conn, "{").await).unwrap();
         assert!(bad["error"].is_string());
+    }
+
+    /// `has_died` of the mob rows is the mob's HasDied (api_service.cpp:456): a player at -5 has not, at -11 it has.
+    #[tokio::test]
+    async fn the_mob_rows_say_who_has_died() {
+        let (mut s, cid, _nid) = zone_fixture();
+        let mut conn = logged_in(&mut s).await;
+        for (hp, died) in [(-5, false), (-11, true)] {
+            s.entity.clients.get_mut(&cid).unwrap().set_combat_hp(hp);
+            let mobs = call(&mut s, &mut conn, "get_mob_list_detail", json!([])).await;
+            let row = mobs["data"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == cid)
+                .unwrap();
+            assert_eq!(row["has_died"], died, "at {hp}");
+        }
     }
 
     /// The entity lists: the NPC and the client of the fixture, a door, the opcode names; no zone, no answer.

@@ -596,17 +596,12 @@ impl Server {
         if procs.is_empty() {
             return;
         }
-        let alive = |s: &Server, id: u16| {
-            s.entity
-                .clients
-                .get(&id)
-                .is_some_and(|c| !c.combat.dead && c.combat_hp() > 0)
-                || s.entity
-                    .npcs
-                    .get(&id)
-                    .is_some_and(|n| !n.p_depop && n.current_hp > 0)
-        };
-        if !alive(self, attacker) || !alive(self, defender) {
+        // `TryDefensiveProc` asks only the attacker, `!on->HasDied() && on->GetHP() > 0` (attack.cpp:4929)
+        let hp = self.entity.clients.get(&attacker).map_or_else(
+            || self.entity.npcs.get(&attacker).map_or(0, |n| n.current_hp),
+            |c| c.combat_hp(),
+        );
+        if self.has_died(attacker) || hp <= 0 {
             return;
         }
         let mut chance = self.defensive_proc_chances(attacker, defender, hand);
@@ -722,7 +717,8 @@ impl Server {
 
     /// `Mob::HasDied` (attack.cpp:5724-5733): `GetHP() <= -GetDelayDeath()`. A client has the 11 and the bonuses of
     /// `Client::GetDelayDeath` (a player at -1..-10 is alive), a mob that is gone has died, and an NPC's delay is 0. A client the
-    /// death was already made for (`dead`) has died whatever its hit points say.
+    /// death was already made for (`dead`) has died whatever its hit points say. (`p_depop ||` is a guard: an NPC that is going is
+    /// gone to every caller, whatever hit points it has left.)
     pub(crate) fn has_died(&self, who: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&who) {
             let worn: i64 = self
@@ -924,20 +920,8 @@ impl Server {
         if tries.is_empty() {
             return;
         }
-        // HasDied()
-        let dead = self
-            .entity
-            .clients
-            .get(&on)
-            .map(|c| c.combat.dead)
-            .or_else(|| {
-                self.entity
-                    .npcs
-                    .get(&on)
-                    .map(|n| n.current_hp <= 0 || n.p_depop)
-            })
-            .unwrap_or(true);
-        if dead {
+        // HasDied() (attack.cpp:6189)
+        if self.has_died(on) {
             return;
         }
         for (spell, chance) in tries {
@@ -1531,6 +1515,40 @@ mod tests {
         let (mut s, client, npc) = world();
         s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+    }
+
+    /// `TryDefensiveProc` asks only the attacker, `!on->HasDied() && on->GetHP() > 0` (attack.cpp:4929): a defender that has no hit
+    /// points left (the killing blow's) still procs at it, and an attacker that has died is not hit.
+    #[tokio::test]
+    async fn a_defender_with_no_hit_points_left_still_procs_at_the_attacker() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 33));
+        proc_buff(&mut s, client, 820, DEFENSIVE_PROC, 800, 0);
+        s.entity.clients.get_mut(&client).unwrap().set_combat_hp(0);
+        s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 967, "the defender at 0");
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 0;
+        s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 0, "an attacker that died");
+    }
+
+    /// `TryDefensiveProc` asks the attacker `!on->HasDied() && on->GetHP() > 0` (attack.cpp:4929): a player at -5 is no HasDied but has no
+    /// hit points above 0, and is not hit by a defensive proc.
+    #[tokio::test]
+    async fn a_defensive_proc_does_not_hit_an_attacker_with_no_hit_points_left() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 33));
+        proc_buff(&mut s, npc, 820, DEFENSIVE_PROC, 800, 0);
+        s.entity.clients.get_mut(&client).unwrap().set_combat_hp(-5);
+        s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), -5, "at -5");
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .set_combat_hp(100);
+        s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
+        assert!(s.entity.clients[&client].combat_hp() < 100, "at 100");
     }
 
     /// A landed NPC hit tries the weapon the NPC holds.

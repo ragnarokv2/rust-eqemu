@@ -1110,12 +1110,13 @@ mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.name = b"Hero".to_vec();
         let cid = s.entity.add_client(c);
-        let nid = s.add_npc(Npc::new(
-            Arc::new(NpcType::default()),
-            0,
-            [3.0, 4.0, 0.0, 0.0],
-            None,
-        ));
+        // (an NPC with hit points: the script's Attack and DoSpecialAttackDamage kill one at 0)
+        let t = NpcType {
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 4.0, 0.0, 0.0], None));
         let dir = std::env::temp_dir().join(format!("zz_w4g_combat_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("global")).unwrap();

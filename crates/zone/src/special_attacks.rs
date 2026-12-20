@@ -754,12 +754,19 @@ impl Server {
     }
 
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
+        source != target
+            && self.fighter_alive(source)
+            && self.attackable_target(target)
+            && self.attack_allowed_rules(source, target)
+    }
+
+    /// `Mob::IsAttackAllowed` itself (aggro.cpp:722-760 and on) for two different mobs: the zone, the immunities, the owners and the
+    /// PvP matrix. It has no check of either one's hit points or death, which `attack_allowed` adds (an attacker a riposte left at -5,
+    /// a target that is leaving), so a caller that is `IsAttackAllowed` and no more asks this.
+    pub(crate) fn attack_allowed_rules(&self, source: u16, target: u16) -> bool {
         // the first line of upstream's IsAttackAllowed (aggro.cpp:730): nothing is attacked in a zone that does no combat
         // (found by the melee differential scenarios: a monk's kick in West Freeport landed here and not upstream)
         if self.zone.as_ref().is_some_and(|z| !z.can_combat) {
-            return false;
-        }
-        if source == target || !self.fighter_alive(source) || !self.attackable_target(target) {
             return false;
         }
         if self.harm_immune(source, target) {
@@ -5435,6 +5442,195 @@ mod tests {
         assert!(
             s.entity.npcs[&n].current_hp < 1_000_000,
             "the off hand swung"
+        );
+    }
+
+    /// `Client::Process` asks `CombatRange` first and says TARGET_TOO_FAR (string 124) whatever the target is (client_process.cpp:430-439):
+    /// a target out of reach that `IsAttackAllowed` refuses (an NPC of the NoTarget body type, aggro.cpp:798-811), or a corpse
+    /// (`IsAttackAllowed` refuses it later, aggro.cpp:871-878), is still told, and one in reach is not.
+    #[tokio::test]
+    async fn the_too_far_message_comes_before_the_target_is_checked() {
+        // (the target: an NPC of body type NoTarget, a corpse; where it is) -> told
+        for (corpse, spot, said) in [
+            (false, npc_at(900.0, 0.0), true),
+            (false, npc_at(2.0, 0.0), false),
+            (true, npc_at(900.0, 0.0), true),
+            (true, npc_at(2.0, 0.0), false),
+        ] {
+            let mut s = server_with_zone(&[0.0; 8]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 1000, "", spot);
+            if corpse {
+                s.entity.npcs.remove(&n);
+                s.entity.corpses.insert(
+                    n,
+                    crate::death::Corpse {
+                        position: spot,
+                        spawn: crate::pod::zeroed(),
+                        decay: crate::timer::Timer::new(60_000),
+                        loot: crate::corpse::CorpseLoot::empty(10, 0),
+                        player: None,
+                    },
+                );
+            } else {
+                s.entity.npcs.get_mut(&n).unwrap().bodytype = 11;
+            }
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.combat.target = Some(n);
+            cl.combat.auto_attack = true;
+            s.refresh_client_attack_timers(c);
+            crate::timer::set_for_test(20_000);
+            s.client_melee_tick(c).await;
+            let told = s.entity.clients[&c]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+                .any(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()) == 124);
+            assert_eq!(told, said, "corpse {corpse} at {spot:?}");
+        }
+    }
+
+    /// `Client::Process` asks `CombatRange` (TARGET_TOO_FAR) before `Mob::Attack` says DIVINE_AURA_NO_ATK (client_process.cpp:430,
+    /// attack.cpp:1589-1592): a player under Divine Aura is told it is too far when out of reach, and told it cannot attack when in reach.
+    #[tokio::test]
+    async fn under_divine_aura_the_range_is_asked_before_the_aura() {
+        let said = |s: &Server, c: u16, id: u32| {
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage)
+                .any(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()) == id)
+        };
+        for (spot, far) in [(npc_at(900.0, 0.0), true), (npc_at(2.0, 0.0), false)] {
+            let mut s = server_with_zone(&[0.0; 8]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 1000, "", spot);
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.pp.gm = 0;
+            cl.buffs.divine_aura = true;
+            cl.combat.target = Some(n);
+            cl.combat.auto_attack = true;
+            s.refresh_client_attack_timers(c);
+            crate::timer::set_for_test(20_000);
+            s.client_melee_tick(c).await;
+            assert_eq!(said(&s, c, 124), far, "too far, at {spot:?}");
+            assert_eq!(said(&s, c, 12695), !far, "divine aura, at {spot:?}");
+        }
+    }
+
+    /// `Client::DoAttackRounds` triple attacks in the primary hand only (attack.cpp:6831): a round of the off hand neither rolls nor
+    /// raises Triple Attack, and a primary round does.
+    #[tokio::test]
+    async fn an_off_hand_round_does_not_triple_attack() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, TRIPLE_ATTACK};
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 250, 250);
+        give_skill(&mut s, c, TRIPLE_ATTACK, 100, 250);
+        let n = add_npc(&mut s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        for (hand, raised) in [
+            (eq_formulas::combat::SLOT_SECONDARY, 100),
+            (SLOT_PRIMARY, 101),
+        ] {
+            let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+            let against = s.skill_target(n);
+            s.client_attack_rounds_hand(c, n, &mut m, &against, hand)
+                .await;
+            assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), raised, "hand {hand}");
+        }
+    }
+
+    /// In the tick: the primary round's hit makes the target harm immune (its EVENT_ATTACK script says so), and the off hand block, which
+    /// asks `IsAttackAllowed` again (client_process.cpp:475-489), neither tries Dual Wield nor swings; the primary round's own tries went on.
+    #[tokio::test]
+    async fn the_off_hand_of_a_tick_asks_again_after_the_primary_round() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, DUAL_WIELD, 100, 200);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        let n = add_npc(&mut s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        let dir = std::env::temp_dir().join(format!("zz_off_hand_again_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_use_skill(e) e.self:SetEntityVariable('s' .. e.skill_id, 'x') end\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_attack(e) e.self:SetSpecialAbility(35, 1) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        // (EVENT_ATTACK fires once 12 seconds passed without a hit)
+        s.entity.npcs.get_mut(&n).unwrap().attacked_timer.start(1);
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(n);
+        cl.combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let delay = s.entity.clients[&c]
+            .combat
+            .timers
+            .secondary
+            .duration()
+            .max(1);
+        crate::timer::set_for_test(10_000 + 2 * delay + 2);
+        s.client_melee_tick(c).await;
+        s.quest_flush().await;
+        let used = |s: &Server, skill: usize| {
+            s.quest_prox
+                .npc_vars
+                .contains_key(&(c, format!("s{skill}")))
+        };
+        assert_eq!(s.entity.npcs[&n].ai.special[35], 1, "the script ran");
+        assert!(used(&s, DOUBLE_ATTACK), "the primary round's try");
+        assert!(!used(&s, DUAL_WIELD), "no try of the off hand");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The off hand block asks again after the primary rounds, with no message (client_process.cpp:475-489): the target out of reach,
+    /// out of sight or no longer attackable ends it; a target that is gone (an NPC the rounds killed) does not.
+    #[tokio::test]
+    async fn the_off_hand_asks_again_after_the_primary_rounds() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        let n = add_npc(&mut s, 50, 1000, "", npc_at(2.0, 0.0));
+        assert!(s.melee_target_still_valid(c, n), "in reach");
+        // an attacker that is gone has died, and the off hand's roll is still drawn
+        let gone = c.wrapping_add(500);
+        assert!(s.melee_target_still_valid(gone, n), "a gone attacker");
+        // `IsAttackAllowed` has no check of either one's life (aggro.cpp:722-760): an attacker that has died with no corpse (`dead`),
+        // or a target that is leaving, still draws the off hand's Dual Wield roll
+        s.entity.clients.get_mut(&c).unwrap().combat.dead = true;
+        assert!(s.melee_target_still_valid(c, n), "a dead attacker");
+        s.entity.clients.get_mut(&c).unwrap().combat.dead = false;
+        s.entity.npcs.get_mut(&n).unwrap().p_depop = true;
+        assert!(s.melee_target_still_valid(c, n), "a target that is leaving");
+        s.entity.npcs.get_mut(&n).unwrap().p_depop = false;
+        s.entity.clients.get_mut(&c).unwrap().position[3] = 256.0;
+        assert!(!s.melee_target_still_valid(c, n), "facing away");
+        s.entity.clients.get_mut(&c).unwrap().position[3] = 0.0;
+        s.entity.npcs.get_mut(&n).unwrap().ai.special[35] = 1;
+        assert!(!s.melee_target_still_valid(c, n), "HarmFromClientImmunity");
+        s.entity.npcs.get_mut(&n).unwrap().ai.special[35] = 0;
+        // (beyond the reach, in sight)
+        s.entity.npcs.get_mut(&n).unwrap().position = npc_at(40.0, 0.0);
+        assert!(!s.melee_target_still_valid(c, n), "out of reach");
+        s.entity.npcs.remove(&n);
+        assert!(
+            s.melee_target_still_valid(c, n),
+            "gone: the C++ mob outlives its death"
         );
     }
 

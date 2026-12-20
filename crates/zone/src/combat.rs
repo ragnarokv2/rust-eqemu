@@ -1809,15 +1809,26 @@ impl Server {
             }
             return;
         }
-        // Client::Attack: no attack while invulnerable unless a GM (DIVINE_AURA_NO_ATK)
-        if let Some(c) = self.entity.clients.get_mut(&id)
-            && c.buffs.divine_aura
-            && !c.get_gm()
-        {
-            c.message_string(crate::worldserver::chat::DEFAULT_TEXT, 12695);
+        // Client::Process asks in this order (client_process.cpp:430-439): CombatRange (TARGET_TOO_FAR, said whatever the target is),
+        // then LOS and facing, then `GetHP() > -10 && IsAttackAllowed`
+        // (a corpse the player targets is told TARGET_TOO_FAR when out of reach: it is no `combat_body`, but `CombatRange` asks first)
+        let Some(b) = self.combat_body_or_corpse(target) else {
+            return;
+        };
+        let c = &self.entity.clients[&id];
+        let a = c.into();
+        let los = self.melee_los(a, b);
+        if !self.melee_range(a, b, los) {
+            if main && let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(303, 124); // Chat::TooFarAway, TARGET_TOO_FAR
+            }
+            return;
+        }
+        if !los || !is_facing(a, b) {
             return;
         }
         // an NPC, or another player (PvP: the flag or a duel, `attack_allowed`)
+        // (the `n.targetable` requirement is not `IsAttackAllowed`'s, and predates this order)
         let npc_ok = self
             .entity
             .npcs
@@ -1831,19 +1842,14 @@ impl Server {
         if !(npc_ok || client_ok) || !self.attack_allowed(id, target) {
             return;
         }
-        let Some(b) = self.combat_body(target) else {
-            return;
-        };
-        let c = &self.entity.clients[&id];
-        let a = c.into();
-        let los = self.melee_los(a, b);
-        if !self.melee_range(a, b, los) {
-            if main && let Some(c) = self.entity.clients.get_mut(&id) {
-                c.message(303, "Your target is too far away, get closer!");
-            }
-            return;
-        }
-        if !los || !is_facing(a, b) {
+        // DIVINE_AURA_NO_ATK comes from `Mob::Attack` (attack.cpp:1589-1592), once the checks above have passed
+        // shortcut: C++ says it for every `Attack` call, after the defensive procs and with the dual wield and double attack rolls still
+        // drawn; here it ends the tick once, before them. Upgrade by porting it into the swing
+        if let Some(c) = self.entity.clients.get_mut(&id)
+            && c.buffs.divine_aura
+            && !c.get_gm()
+        {
+            c.message_string(crate::worldserver::chat::DEFAULT_TEXT, 12695);
             return;
         }
         // TryCombatProcs and TriggerDefensiveProcs of the primary hand with every primary tick; the off hand's
@@ -1888,7 +1894,9 @@ impl Server {
         // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds. The whole block needs
         // `auto_attack_target->GetHP() > -10` (client_process.cpp:484): a player the primary round killed sits at -500
         // (`CommonDamage`, attack.cpp:4282), so it has no try, no roll and no swing; an NPC is at 0 after `NPC::Death`, which passes.
-        let off = off && self.off_hand_target_alive(&against, target);
+        let off = off
+            && self.off_hand_target_alive(&against, target)
+            && self.melee_target_still_valid(id, target);
         if off && self.check_increase_skill_target(id, skill::DUAL_WIELD, &against, -10) {
             self.refresh_skill_of(id, &mut m, skill::DUAL_WIELD);
         }
@@ -1907,6 +1915,29 @@ impl Server {
             Box::pin(self.client_attack_rounds_hand(id, target, &mut m, &against, SLOT_SECONDARY))
                 .await;
         }
+    }
+
+    /// The off hand block asks again, after the primary rounds, what the primary block asked (client_process.cpp:475-489): CombatRange,
+    /// LOS and facing, and `IsAttackAllowed` (the hit points are `off_hand_target_alive`), with no message. A target that is gone (an
+    /// NPC the rounds killed: the C++ mob outlives its death where it stood) passes, and the off hand's tries after a kill go on.
+    /// shortcut: C++ reads the `los_status` and `los_status_facing` the primary block (client_process.cpp:412-427) or OP_AutoAttack
+    /// (client_packet.cpp:3549-3550) cached; Rust works them out again, which differs only where the attacker or the target moved
+    /// since, and then for the better.
+    pub(crate) fn melee_target_still_valid(&self, id: u16, target: u16) -> bool {
+        let Some(b) = self.combat_body(target) else {
+            return true;
+        };
+        // (an attacker that is gone has died: `Client::Death` only sets `dead` (attack.cpp:1907) and the off hand block has no such
+        // check, client_process.cpp:468-486, so the off hand's dual wield roll is still drawn)
+        let Some(c) = self.entity.clients.get(&id) else {
+            return true;
+        };
+        let a = c.into();
+        let los = self.melee_los(a, b);
+        self.melee_range(a, b, los)
+            && los
+            && is_facing(a, b)
+            && self.attack_allowed_rules(id, target)
     }
 
     /// A player as the target of a melee tick: in the zone and alive, with `GetHP() > -10` (client_process.cpp:439: a player a delayed
@@ -4465,7 +4496,8 @@ mod tests {
         assert!(s.entity.npcs[&npc].combat.hate.contains(id), "in the water");
     }
 
-    /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) is told DIVINE_AURA_NO_ATK and does not
+    /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) in reach of a target it faces is told DIVINE_AURA_NO_ATK (after
+    /// the range, sight and attack checks of the tick) and does not
     /// swing, an NPC does not start to fight.
     #[tokio::test]
     async fn divine_aura_stops_melee() {
@@ -4497,7 +4529,7 @@ mod tests {
             current_hp: 1000,
             ..Default::default()
         };
-        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 8.0, 3.0, 0.0], None));
         let c = s.entity.clients.get_mut(&id).unwrap();
         c.combat.target = Some(npc);
         c.combat.auto_attack = true;

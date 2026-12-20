@@ -748,6 +748,9 @@ impl Server {
         // SpellOnTarget's beneficial check is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170): any NPC caster, a
         // pet, a merc or a bot too, gives a beneficial spell to anybody; its detrimental one is `IsAttackAllowed`'s
         let npc_beneficial = !detrimental && self.entity.npcs.contains_key(&caster);
+        // and a beneficial harmony spell: `SpellOnTarget` skips the beneficial checks for it (`!IsHarmonySpell(spell_id)`,
+        // spells.cpp:4166); a detrimental one still meets `IsAttackAllowed` (spells.cpp:3915)
+        let harmony = !detrimental && crate::spell_hate::is_harmony_spell(spell);
         // and a GM's: "GMs can cast on anything" (spells.cpp:4166 skips the whole check of SpellOnTarget)
         let gm_caster = self
             .entity
@@ -768,7 +771,7 @@ impl Server {
                 return affect_caster && detrimental && can_combat && !caster_first;
             }
             (action == CastAction::Single
-                && (m == caster || plain_npc || npc_beneficial || gm_caster))
+                && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -1019,6 +1022,45 @@ mod tests {
         nuke.formula.target_type = st::TARGET;
         assert!(s.spell_target_list(pet, owner, &nuke).is_empty());
         assert_eq!(s.spell_target_list(pet, npc, &nuke), vec![npc]);
+    }
+
+    /// `Mob::SpellOnTarget` skips its beneficial checks for a harmony spell (`!IsHarmonySpell(spell_id)`, spells.cpp:4166): a
+    /// player's beneficial lull is cast at an NPC that is not on the players' side, a beneficial buff is not. A detrimental lull
+    /// meets `IsAttackAllowed` (spells.cpp:3915) like any other detrimental spell: a pet's at its owner is dropped.
+    #[tokio::test]
+    async fn a_beneficial_harmony_spell_skips_the_beneficial_check_a_detrimental_one_does_not_skip_the_attack_check()
+     {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        let mut buff = crate::spell_effects::tests::spell(4103, 0, 5, 0, true);
+        buff.formula.target_type = st::TARGET;
+        buff.formula.detrimental = false;
+        let mut lull = crate::spell_effects::tests::spell(4105, 18 /* SE_Lull */, -5, 0, true);
+        lull.formula.target_type = st::TARGET;
+        lull.formula.detrimental = false;
+        assert!(s.spell_target_list(owner, npc, &buff).is_empty());
+        assert_eq!(s.spell_target_list(owner, npc, &lull), vec![npc]);
+        // a pet's detrimental lull at its owner
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        lull.formula.detrimental = true;
+        assert!(s.spell_target_list(pet, owner, &lull).is_empty());
     }
 
     /// `Mob::SpellOnTarget` (spells.cpp:4166): "GMs can cast on anything": a GM's beneficial single target spell is

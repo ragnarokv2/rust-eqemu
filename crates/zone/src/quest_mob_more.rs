@@ -86,7 +86,7 @@ impl Server {
                             ))
                             .await;
                     }
-                    self.refresh_client_attack_timers(id);
+                    self.refresh_melee_attack_timers(id);
                 } else if let Some(n) = self.entity.npcs.get_mut(&id) {
                     // any mob: extra_haste = haste (only a client or bot saves it)
                     n.extra_haste = haste;

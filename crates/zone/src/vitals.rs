@@ -289,6 +289,8 @@ impl Client {
         self.vitals.ac_agi = prior_agi;
         self.calc_max_values(data, rules);
         self.vitals.agi_field = self.vitals.stats[3];
+        // bonuses.cpp: `CalcBonuses` ends in `SetAttackTimer()`, which switches a disabled ranged timer on again
+        crate::special_attacks::reenable_ranged_timer(self, data, rules);
     }
 
     /// CalcSTR..CalcCHA, CalcMaxHP, CalcMaxMana and CalcMaxEndurance (client_mod.cpp). The current

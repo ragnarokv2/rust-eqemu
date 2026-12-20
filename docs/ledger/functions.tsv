@@ -7388,7 +7388,7 @@ zone/mob.cpp Mob::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-
 zone/mob.cpp Mob::SetCanOpenDoors	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::SetDelta	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
+zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
 zone/mob.cpp Mob::SetFlyMode	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -14666,7 +14666,7 @@ common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded	C++ infrastructure
 common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/timer.cpp Timer::Check	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
-common/timer.cpp Timer::Disable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Disable	present	crates/zone/src/combat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/timer.cpp Timer::Enable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-	
 common/timer.cpp Timer::GetRemainingTime	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv

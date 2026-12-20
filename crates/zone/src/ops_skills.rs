@@ -108,7 +108,9 @@ impl Server {
             return;
         }
         let enabled = self.rules.b("Character:EnableRangerAutoFire");
-        let Some(c) = self.cl(id) else { return };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if c.combat.target == Some(id) {
             c.message_string(CHAT_TOO_FAR_AWAY, TRY_ATTACKING_SOMEONE);
             c.combat.auto_fire = false;
@@ -116,11 +118,12 @@ impl Server {
         }
         c.combat.auto_fire = d[0] != 0 && enabled;
         c.combat.auto_attack = false;
-        // SetAttackTimer
+        // SetAttackTimer: a disabled ranged timer is switched on again; an enabled one only gets its delay set
+        // (`SetAtTrigger(speed, false, false)`, attack.cpp:6699-6700), it is not restarted
         // shortcut: the C++ `SetAttackTimer()` also sets the primary and secondary timers (`SetAtTrigger(4000, true)` enables a
-        // disabled attack timer, which then holds the shot back until it is up: client_packet.cpp:3587), and only sets the delay of
-        // an enabled ranged timer where this one starts it; upgrade when a test needs the attack timer after /autofire
-        self.start_ranged_timer(id);
+        // disabled attack timer, which then holds the shot back until it is up: client_packet.cpp:3587); upgrade when a test
+        // needs the attack timer after /autofire
+        crate::special_attacks::reenable_ranged_timer(c, &self.combat_data, &self.rules);
     }
 
     /// The auto fire part of `Client::Process`: a shot of the bow or the thrown item at the target
@@ -145,7 +148,8 @@ impl Server {
         if !bow && !matches!(item.item_type, ITEM_LARGE_THROWING | ITEM_SMALL_THROWING) {
             return;
         }
-        if c.combat.ranged.active() {
+        // `ranged_timer.Check(false)` of a timer that /autoattack off disabled is false
+        if c.combat.ranged.active() || c.combat.ranged.is_off() {
             return;
         }
         let target = c.combat.target;

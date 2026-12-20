@@ -535,6 +535,65 @@ fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     o
 }
 
+/// The range item `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
+/// and a type it can swing. `ItemInstance::is_weapon` is not it: that one lets an arrow without a delay through, and any type.
+fn timed_range_item(c: &Client) -> Option<&crate::item_instance::ItemInstance> {
+    c.items.inv.get(invslot::slotRange).filter(|i| {
+        let t = i.item.ItemType;
+        i.item.ItemClass == 0
+            && i.item.Damage != 0
+            && i.item.Delay != 0
+            && (t <= ITEM_LARGE_THROWING || t == ITEM_MARTIAL || t == ITEM_2H_PIERCING)
+    })
+}
+
+/// `Client::SetAttackTimer` for the range slot: the shot delay in milliseconds (upstream 1d9cb5c attack.cpp:6650-6705). An item it
+/// times gives its own delay; any other (a small thrown item, a bow with no damage, no item) is no weapon to it and gives the
+/// hand to hand delay. A bow it times gets the quiver haste (`Client::GetQuiverHaste`) but never less than
+/// `Combat:QuiverHasteCap` milliseconds; everything else gets the Hundred Hands change.
+pub(crate) fn ranged_timer_ms(
+    c: &Client,
+    data: &crate::combat_data::CombatData,
+    rules: &Rules,
+) -> u32 {
+    let m = client_mob(c, data, rules);
+    let item = timed_range_item(c);
+    let delay = item.map_or_else(
+        || crate::combat::fist(c, rules).1,
+        |i| i32::from(i.item.Delay),
+    );
+    // `Client::GetHaste()` is `Client::CalcHaste`'s (client.h:600, capped at the level plus 25), not `Mob::GetHaste`
+    let haste = rules.f().client_calc_haste(&m, &rules.formula);
+    let mut ms = crate::combat::delay_ms(100 * delay, haste, 1) as i32;
+    if item.is_some_and(|b| b.item.ItemType == ITEM_BOW) {
+        ms = (ms - quiver_haste(c, ms)).max(rules.i("Combat:QuiverHasteCap"));
+    } else {
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        ms = crate::combat::hundred_hands_delay(
+            100 * delay,
+            ms as u32,
+            hh,
+            rules.b("Spells:Jun182014HundredHandsRevamp"),
+        ) as i32;
+    }
+    ms.max(rules.i("Combat:MinHastedDelay")).max(1) as u32
+}
+
+/// `SetAttackTimer()` of the range slot when `/autoattack off` has disabled the ranged timer (`reinit = !Enabled()`): enabled
+/// again with the shot delay, the clock where it was, so a timer whose time ran out is up at once. Every `CalcBonuses` ends
+/// in it, so does the start of the auto attack, the auto fire and the ranged command.
+pub(crate) fn reenable_ranged_timer(
+    c: &mut Client,
+    data: &crate::combat_data::CombatData,
+    rules: &Rules,
+) {
+    if c.combat.ranged.is_off() {
+        let ms = ranged_timer_ms(c, data, rules);
+        c.combat.ranged.reenable(ms);
+        c.combat.ranged_ms = ms;
+    }
+}
+
 /// `Client::GetQuiverHaste(delay)`: the first quiver among the general slots with a weight reduction
 /// (`BagWR`) takes that percent / 4 of the delay off (and 1 more); 0 without one.
 pub(crate) fn quiver_haste(c: &Client, delay: i32) -> i32 {
@@ -1681,6 +1740,27 @@ impl Server {
         Box::pin(self.op_combat_ability(id, word(0), word(4), word(8) as usize)).await;
     }
 
+    /// The 100-based reuse factor of `Client::OPCombatAbility` (special_attacks.cpp:412): `GetHaste()` is the client's,
+    /// `Client::CalcHaste`'s (upstream client.h:600), not `Mob::GetHaste`. Stock halves every reuse time at no haste.
+    fn ability_reuse_haste_modifier(&self, m: &Mob) -> i32 {
+        let haste = self.rules.f().client_calc_haste(m, &self.rules.formula);
+        if haste >= 0 {
+            10000 / (100 + haste)
+        } else {
+            100 - haste
+        }
+    }
+
+    /// `Client::DoClassAttacks`' ReuseTime for the skill procs (special_attacks.cpp:2057), bash's and frenzy's:
+    /// `(reuse - 1) / (GetHaste() * 0.01)` cut to an int, with the client's `GetHaste()` (`Client::CalcHaste`).
+    fn class_attack_reuses(&self, id: u16) -> (i32, i32) {
+        let haste = self.fighter(id).map_or(100, |m| {
+            self.rules.f().client_calc_haste(&m, &self.rules.formula)
+        });
+        let reuse = |r: i32| ((r - 1) as f32 / (haste as f32 * 0.01)) as i32;
+        (reuse(BASH_REUSE), reuse(FRENZY_REUSE))
+    }
+
     pub(crate) async fn op_combat_ability(
         &mut self,
         id: u16,
@@ -1714,9 +1794,15 @@ impl Server {
             return;
         }
         // throwing and archery are not subject to the combat ability timer
-        // shortcut: the C++ `OPCombatAbility` also calls `SetAttackTimer()` here (special_attacks.cpp:381, 393), which switches a
-        // disabled attack timer on again (`SetAtTrigger(4000, true)`); upgrade with the attack timer's own enable of /autofire
         if m_atk == SLOT_RANGE as u32 {
+            // `SetAttackTimer()` before the shot (special_attacks.cpp:381, 393): it switches a disabled ranged timer on again
+            // shortcut: its primary and dual wield timers are not enabled here (`SetAtTrigger(4000, true)`); upgrade with the
+            // attack timer's own enable
+            if matches!(m_skill, sk::THROWING | sk::ARCHERY)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                reenable_ranged_timer(c, &self.combat_data, &self.rules);
+            }
             if m_skill == sk::THROWING {
                 Box::pin(self.throwing_volley(id, target)).await;
                 return;
@@ -1744,14 +1830,7 @@ impl Server {
             return;
         }
         let Some(m) = self.fighter(id) else { return };
-        // `Client::GetHaste()` is `Client::CalcHaste`'s (client.h:600), not `Mob::GetHaste`
-        let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
-        // GetHaste() is 100-based, so this halves every reuse time at no haste: kept as it is
-        let haste_modifier = if haste >= 0 {
-            10000 / (100 + haste)
-        } else {
-            100 - haste
-        };
+        let haste_modifier = self.ability_reuse_haste_modifier(&m);
         let skill_reduction = self.skill_reuse_time(id, m_skill);
         let mut reuse;
         if m_atk == 100 && m_skill == sk::BASH {
@@ -1946,10 +2025,7 @@ impl Server {
             return;
         }
         // Client::DoClassAttacks' ReuseTime for the skill procs: (reuse - 1) / (GetHaste() * 0.01), cut to an int
-        let haste = self
-            .fighter(id)
-            .map_or(100, |m| self.rules.f().haste(&m, &self.rules.formula, None));
-        let hasted = |r: i32| ((r - 1) as f32 / (haste as f32 * 0.01)) as i32;
+        let (bash_reuse, frenzy_reuse) = self.class_attack_reuses(id);
         match skill {
             sk::BASH => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -1968,7 +2044,7 @@ impl Server {
                     damage,
                     0,
                     damage,
-                    hasted(BASH_REUSE),
+                    bash_reuse,
                 ))
                 .await;
             }
@@ -1983,7 +2059,7 @@ impl Server {
                     damage,
                     0,
                     damage,
-                    hasted(FRENZY_REUSE),
+                    frenzy_reuse,
                 ))
                 .await;
             }
@@ -2603,51 +2679,17 @@ impl Server {
             || c.combat.dead)
     }
 
-    /// The range item `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
-    /// and a type it can swing. `ItemInstance::is_weapon` is not it: that one lets an arrow without a delay through, and any type.
-    fn timed_range_item(c: &Client) -> Option<&crate::item_instance::ItemInstance> {
-        c.items.inv.get(invslot::slotRange).filter(|i| {
-            let t = i.item.ItemType;
-            i.item.ItemClass == 0
-                && i.item.Damage != 0
-                && i.item.Delay != 0
-                && (t <= ITEM_LARGE_THROWING || t == ITEM_MARTIAL || t == ITEM_2H_PIERCING)
-        })
-    }
-
-    /// `SetAttackTimer` for the range slot: the shot delay (upstream 1d9cb5c attack.cpp:6650-6705). An item it times gives its own
-    /// delay; any other (a small thrown item, a bow with no damage, no item) is no weapon to it and gives the hand to hand delay.
-    /// A bow it times gets the quiver haste (`Client::GetQuiverHaste`) but never less than `Combat:QuiverHasteCap`
-    /// milliseconds; everything else gets the Hundred Hands change.
+    /// `SetAttackTimer` for the range slot: the shot delay, see [`ranged_timer_ms`].
+    // shortcut: `Check()` of the C++ restarts a timer with the delay the last `SetAttackTimer()` set; this works the delay out
+    // again at each start, the same unless the haste or the range item changed since without a `CalcBonuses`; upgrade by keeping
+    // the delay in the timer
     pub(crate) fn start_ranged_timer(&mut self, id: u16) {
-        let Some(m) = self.fighter(id) else { return };
-        let Some(c) = self.entity.clients.get(&id) else {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let item = Self::timed_range_item(c);
-        let delay = item.map_or_else(
-            || crate::combat::fist(c, &self.rules).1,
-            |i| i32::from(i.item.Delay),
-        );
-        let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
-        let min = self.rules.i("Combat:MinHastedDelay");
-        let mut ms = crate::combat::delay_ms(100 * delay, haste, 1) as i32;
-        if item.is_some_and(|b| b.item.ItemType == ITEM_BOW) {
-            ms = (ms - quiver_haste(c, ms)).max(self.rules.i("Combat:QuiverHasteCap"));
-        } else {
-            let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
-            ms = crate::combat::hundred_hands_delay(
-                100 * delay,
-                ms as u32,
-                hh,
-                self.rules.b("Spells:Jun182014HundredHandsRevamp"),
-            ) as i32;
-        }
-        let ms = ms.max(min).max(1) as u32;
-        if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.combat.ranged.start(ms as i32);
-            c.combat.ranged_ms = ms;
-        }
+        let ms = ranged_timer_ms(c, &self.combat_data, &self.rules);
+        c.combat.ranged.start(ms as i32);
+        c.combat.ranged_ms = ms;
     }
 
     /// `Client::CheckDoubleRangedAttack`: the Double Ranged Attack effect (347) of the AAs and buffs.
@@ -6467,6 +6509,160 @@ mod tests {
         }
     }
 
+    /// `Handle_OP_AutoAttack(0)` disables the ranged timer without touching its clock (client_packet.cpp:3530), and
+    /// `SetAttackTimer()` (a `CalcBonuses`, the auto attack or fire starting, the ranged command) enables it again with the shot
+    /// delay: a timer whose time ran out is up at once, one still running keeps its clock. While it is off the auto fire does not
+    /// shoot (`ranged_timer.Check(false)`).
+    #[tokio::test]
+    async fn auto_attack_off_disables_the_ranged_timer_and_set_attack_timer_enables_it_with_its_clock()
+     {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.cl(c).unwrap().combat.auto_fire = true;
+        let ammo = |s: &Server| {
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges
+        };
+        // a ranged timer running for 5 s since t = 10 000, disabled at 11 000
+        crate::timer::set_for_test(10_000);
+        s.cl(c).unwrap().combat.ranged.start(5_000);
+        crate::timer::set_for_test(11_000);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        assert!(s.entity.clients[&c].combat.ranged.is_off());
+        assert!(
+            !s.cl(c).unwrap().combat.ranged.active(),
+            "off holds nothing back"
+        );
+        // the auto fire does not shoot while it is off, however long it waits
+        crate::timer::set_for_test(30_000);
+        s.auto_fire_tick(c).await;
+        assert_eq!(ammo(&s), 20, "no shot with the timer off");
+        // `CalcBonuses` ends in `SetAttackTimer()`: on again, its clock kept, so the time that ran out while it was off is up
+        let (d, r) = (&s.combat_data.clone(), &s.rules.clone());
+        s.cl(c).unwrap().calc_bonuses(d, r);
+        let t = &mut s.cl(c).unwrap().combat.ranged;
+        assert!(!t.is_off() && !t.active(), "up at once, not a new delay");
+        s.auto_fire_tick(c).await;
+        assert_eq!(ammo(&s), 19, "the next look shoots");
+        // a timer still running when it is switched off and on again keeps its clock: the rest of the delay, not a new one
+        crate::timer::set_for_test(40_000);
+        s.cl(c).unwrap().combat.ranged.start(3_000);
+        crate::timer::set_for_test(41_000);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        s.handle_auto_attack(c, &[1, 0, 0, 0]);
+        let t = &mut s.cl(c).unwrap().combat.ranged;
+        assert!(!t.is_off() && t.active(), "2 s of the 3 s are left");
+        crate::timer::set_for_test(43_100);
+        assert!(!s.cl(c).unwrap().combat.ranged.active());
+    }
+
+    /// The ranged command calls `SetAttackTimer()` before the shot (upstream special_attacks.cpp:381, 393): the timer a client
+    /// switched off with the auto attack is enabled again with its clock where it was, so the shot waits for what is left of the
+    /// delay (3 s of the bow, 1.5 s gone) and flies once it is up.
+    #[tokio::test]
+    async fn the_ranged_command_enables_the_ranged_timer_again_with_its_clock() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        crate::timer::set_for_test(10_000);
+        s.cl(c).unwrap().combat.ranged.start(5_000);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        assert!(s.entity.clients[&c].combat.ranged.is_off());
+        crate::timer::set_for_test(11_500);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(
+            damage_packets(&mut s, c).is_empty(),
+            "the delay is not over"
+        );
+        assert!(!s.entity.clients[&c].combat.ranged.is_off());
+        crate::timer::set_for_test(13_100);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(!damage_packets(&mut s, c).is_empty(), "the arrow flew");
+    }
+
+    /// `/autofire` on runs `SetAttackTimer()`, which only sets the delay of an enabled ranged timer (`SetAtTrigger(speed, false,
+    /// false)`, upstream attack.cpp:6699-6700): it does not start it, so the first look shoots at once.
+    #[tokio::test]
+    async fn auto_fire_on_does_not_restart_the_ranged_timer() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        crate::timer::set_for_test(10_000);
+        s.handle_auto_fire(c, &[1]);
+        assert!(s.entity.clients[&c].combat.auto_fire);
+        assert!(!s.cl(c).unwrap().combat.ranged.active(), "not started");
+        s.auto_fire_tick(c).await;
+        assert!(
+            !damage_packets(&mut s, c).is_empty(),
+            "the first look shoots"
+        );
+    }
+
+    /// A client that never shot has a ranged timer whose last start is long past (`ranged_timer(2000)` starts in the `Mob`
+    /// constructor, mob.cpp:107): `/autoattack` off and on again does not hold the melee back for a shot delay, and the ranged
+    /// command after the off shoots at once.
+    #[tokio::test]
+    async fn auto_attack_off_does_not_make_a_timer_that_never_shot_wait() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        crate::timer::set_for_test(100_000);
+        s.handle_auto_attack(c, &[1, 0, 0, 0]);
+        crate::timer::set_for_test(100_500);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        crate::timer::set_for_test(101_000);
+        s.handle_auto_attack(c, &[1, 0, 0, 0]);
+        let t = &mut s.cl(c).unwrap().combat.ranged;
+        assert!(!t.is_off() && !t.is_active(), "up: it never shot");
+
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        crate::timer::set_for_test(200_000);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        crate::timer::set_for_test(200_500);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(!damage_packets(&mut s, c).is_empty(), "the arrow flew");
+    }
+
+    /// `Mob::SetExtraHaste` calls no `SetAttackTimer` (mob.cpp:8521): its refresh leaves a disabled ranged timer off. An
+    /// AI controlled client's `/autoattack` on clears `auto_fire` too (client_packet.cpp:3536) and touches no timer.
+    #[tokio::test]
+    async fn extra_haste_keeps_the_ranged_timer_off_and_a_controlled_auto_attack_clears_auto_fire()
+    {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        s.handle_auto_attack(c, &[0, 0, 0, 0]);
+        s.cl(c).unwrap().combat.ranged.start(3_000);
+        s.cl(c).unwrap().combat.ranged.disable();
+        s.refresh_melee_attack_timers(c);
+        assert!(s.entity.clients[&c].combat.ranged.is_off());
+        s.client_ai_start(c);
+        s.cl(c).unwrap().combat.auto_fire = true;
+        s.handle_auto_attack(c, &[1, 0, 0, 0]);
+        let cb = &s.entity.clients[&c].combat;
+        assert!(cb.auto_attack && !cb.auto_fire && cb.ranged.is_off());
+    }
+
+    /// `Handle_OP_AutoAttack(1)` has no check for the dead (client_packet.cpp:3535-3541).
+    #[tokio::test]
+    async fn auto_attack_on_sets_the_flag_of_a_dead_client_too() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        s.cl(c).unwrap().combat.dead = true;
+        s.handle_auto_attack(c, &[1, 0, 0, 0]);
+        assert!(s.entity.clients[&c].combat.auto_attack);
+    }
+
     /// `Client::SetAttackTimer` of the range slot (upstream attack.cpp:6650-6705): an item it times gives its own delay, any other
     /// the hand to hand delay (a small thrown item is of a type it does not swing, a bow with no damage is no weapon); the Hundred
     /// Hands change goes to everything but a bow it times, which gets the quiver haste cap instead.
@@ -6521,6 +6717,24 @@ mod tests {
         });
         s.start_ranged_timer(c);
         assert_eq!(ms(&s), 7000);
+    }
+
+    /// The reuse factor of the combat ability command and the ReuseTime of `Client::DoClassAttacks` use the client's capped
+    /// `GetHaste()` (upstream special_attacks.cpp:412, 2057): a level 20 with 60 % spell haste is at 45 %, so the factor is 40
+    /// (the uncapped `Mob::GetHaste` gives 38) and a frenzy's reuse is 6 s (5 s).
+    #[tokio::test]
+    async fn the_ability_reuse_uses_the_clients_capped_haste() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 20, NEAR);
+        s.entity.clients.get_mut(&c).unwrap().buffs.stats.haste = 60;
+        let m = s.fighter(c).unwrap();
+        assert_eq!(s.ability_reuse_haste_modifier(&m), 40);
+        assert_eq!(s.class_attack_reuses(c).1, 6);
+        // no haste: the 100-based quirk halves the factor, and the class attack's reuse is the base minus one
+        s.entity.clients.get_mut(&c).unwrap().buffs.stats.haste = 0;
+        let m = s.fighter(c).unwrap();
+        assert_eq!(s.ability_reuse_haste_modifier(&m), 50);
+        assert_eq!(s.class_attack_reuses(c).1, 9);
     }
 
     /// `Client::SetAttackTimer` divides by `GetHaste()` of the client, `Client::CalcHaste` (upstream client.h:600), which caps the

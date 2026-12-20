@@ -153,20 +153,55 @@ pub struct Combat {
 pub(crate) struct TimerState(Option<Timer>);
 
 impl TimerState {
+    /// Not running (a timer that is up is not either); a disabled timer holds nothing back (`Enabled() && !Check()`).
     pub(crate) fn active(&mut self) -> bool {
-        if self.0.as_mut().is_some_and(Timer::check) {
+        let Some(t) = self.0.as_mut().filter(|t| t.enabled()) else {
+            return false;
+        };
+        if t.check() {
             self.0 = None;
         }
         self.0.is_some()
     }
 
+    /// `Timer::Disable` (`Handle_OP_AutoAttack(0)`): the clock stays where it is, as in the C++, and a timer that was idle is
+    /// one whose last start is long past (`ranged_timer(2000)` starts in the `Mob` constructor), so `reenable` finds it up.
+    /// `start` or `reenable` switches it on again.
+    pub(crate) fn disable(&mut self) {
+        self.0
+            .get_or_insert_with(|| {
+                let mut t = Timer::new(u32::MAX / 2);
+                t.trigger();
+                t
+            })
+            .disable();
+    }
+
+    /// `!Enabled()`: `Check(false)` of such a timer is false, so what waits for the timer is not ready either
+    pub(crate) fn is_off(&self) -> bool {
+        self.0.as_ref().is_some_and(|t| !t.enabled())
+    }
+
+    /// `SetAtTrigger(ms, true, true)` of a disabled timer (`SetAttackTimer`'s `reinit`): enabled with `ms` as its time and the
+    /// clock where it was, so a timer whose time has run out is up at once. An enabled timer is left alone.
+    pub(crate) fn reenable(&mut self, ms: u32) {
+        if let Some(t) = self.0.as_mut().filter(|t| !t.enabled()) {
+            t.set_trigger(ms, true, true);
+        }
+    }
+
     pub(crate) fn remaining(&self) -> u32 {
-        self.0.as_ref().map_or(0, Timer::remaining)
+        self.0
+            .as_ref()
+            .filter(|t| t.enabled())
+            .map_or(0, Timer::remaining)
     }
 
     /// `active` without the side effect of dropping a lapsed timer (a read of a snapshot)
     pub(crate) fn is_active(&self) -> bool {
-        self.0.as_ref().is_some_and(|t| t.remaining() > 0)
+        self.0
+            .as_ref()
+            .is_some_and(|t| t.enabled() && t.remaining() > 0)
     }
 
     pub(crate) fn start(&mut self, ms: i32) {
@@ -1488,13 +1523,18 @@ impl Server {
         match on {
             // IsAIControlled: the flag changes, the attack timers do not
             0 if controlled => c.combat.auto_attack = false,
-            1 if controlled && !c.combat.dead => c.combat.auto_attack = true,
+            // client_packet.cpp:3536: the flag and `auto_fire` only
+            1 if controlled => {
+                c.combat.auto_attack = true;
+                c.combat.auto_fire = false;
+            }
             0 => {
                 c.combat.auto_attack = false;
                 c.combat.timers.primary.disable();
+                c.combat.ranged.disable();
                 c.combat.timers.secondary.disable();
             }
-            1 if !c.combat.dead => {
+            1 => {
                 c.combat.auto_attack = true;
                 c.combat.auto_fire = false;
                 self.refresh_client_attack_timers(id);
@@ -1506,6 +1546,15 @@ impl Server {
     /// `Client::SetAttackTimer`: the primary and dual wield timers of the weapons (or the fist), hasted, with
     /// Hundred Hands and the minimum hasted delay
     pub(crate) fn refresh_client_attack_timers(&mut self, id: u16) {
+        // the range slot of the same loop: a disabled ranged timer is switched on again
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            crate::special_attacks::reenable_ranged_timer(c, &self.combat_data, &self.rules);
+        }
+        self.refresh_melee_attack_timers(id);
+    }
+
+    /// `refresh_client_attack_timers` without the range slot (`Mob::SetExtraHaste` calls no `SetAttackTimer`, mob.cpp:8521)
+    pub(crate) fn refresh_melee_attack_timers(&mut self, id: u16) {
         let Some(c) = self
             .entity
             .clients

@@ -745,6 +745,9 @@ impl Server {
             .npcs
             .get(&caster)
             .is_some_and(|n| n.pet.is_none());
+        // SpellOnTarget's beneficial check is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170): any NPC caster, a
+        // pet, a merc or a bot too, gives a beneficial spell to anybody; its detrimental one is `IsAttackAllowed`'s
+        let npc_beneficial = !detrimental && self.entity.npcs.contains_key(&caster);
         // and a GM's: "GMs can cast on anything" (spells.cpp:4166 skips the whole check of SpellOnTarget)
         let gm_caster = self
             .entity
@@ -764,7 +767,8 @@ impl Server {
                     && spell.formula.target_type != st::AE_CASTER;
                 return affect_caster && detrimental && can_combat && !caster_first;
             }
-            (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
+            (action == CastAction::Single
+                && (m == caster || plain_npc || npc_beneficial || gm_caster))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -980,6 +984,41 @@ mod tests {
         s.spells.insert_for_test(plain.clone());
         s.spell_finished(caster, npc, &Arc::new(plain)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):
+    /// an NPC caster, a pet too, gives a beneficial single target spell to an NPC that is not on its side; its detrimental one at its
+    /// owner is still dropped (`IsAttackAllowed`). Before, a pet's beneficial spell was dropped by `spell_affects`.
+    #[tokio::test]
+    async fn a_pets_beneficial_spell_reaches_any_target_its_detrimental_one_does_not() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::NORMAL,
+            0,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        let mut buff = crate::spell_effects::tests::spell(4103, 0, 5, 0, true);
+        buff.formula.target_type = st::TARGET;
+        buff.formula.detrimental = false;
+        assert_eq!(s.spell_target_list(pet, npc, &buff), vec![npc]);
+        let mut nuke = crate::spell_effects::tests::spell(4104, 0, -5, 0, true);
+        nuke.formula.target_type = st::TARGET;
+        assert!(s.spell_target_list(pet, owner, &nuke).is_empty());
+        assert_eq!(s.spell_target_list(pet, npc, &nuke), vec![npc]);
     }
 
     /// `Mob::SpellOnTarget` (spells.cpp:4166): "GMs can cast on anything": a GM's beneficial single target spell is

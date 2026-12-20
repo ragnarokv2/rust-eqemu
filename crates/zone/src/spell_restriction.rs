@@ -670,6 +670,10 @@ impl Server {
         entry: &crate::spell_data::SpellData,
         landing: bool,
     ) -> bool {
+        // at the start of a cast the area types around the caster (and the ring and the beam) have no target to check (spells.cpp:759-765)
+        if !landing && matches!(entry.formula.target_type, 2 | 4 | 44 | 45) {
+            return false;
+        }
         if self.cast_restriction_stops(caster, target, entry)
             || self.target_combat_state_stops(caster, target, entry)
         {
@@ -2026,11 +2030,13 @@ mod tests {
         let (mut s, client, npc_id) = zone_fixture();
         let mut charm = spell(975, 22, 0, 0, true);
         charm.formula.cast_time = 3000;
+        charm.formula.target_type = 5;
         s.spells.insert_for_test(charm.clone());
         assert!(s.target_restriction_fails(client, client, &charm));
         assert!(!s.target_restriction_fails(client, npc_id, &charm));
         // CANNOT_SAC_SELF: a sacrifice aimed at oneself is refused with its line
-        let sac = spell(977, 95, 0, 0, true);
+        let mut sac = spell(977, 95, 0, 0, true);
+        sac.formula.target_type = 5;
         s.entity.clients.get_mut(&client).unwrap().outbox.clear();
         assert!(s.target_restriction_fails(client, client, &sac));
         assert!(!s.entity.clients[&client].outbox.is_empty());
@@ -2054,6 +2060,29 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc_id].current_hp, hp);
     }
 
+    /// `DoCastingChecksOnTarget(true)` returns at once for the area types around the caster, the ring and the beam (spells.cpp:759-765): a
+    /// point blank spell with a cast restriction its target fails is not refused as the cast begins, a single target one is, and the
+    /// landing (`SpellOnTarget`'s call) checks it.
+    #[tokio::test]
+    async fn an_area_spell_is_not_checked_against_a_target_as_the_cast_begins() {
+        let (mut s, client, npc_id) = zone_fixture();
+        // 502: the target is below 10 percent of its hit points, the fixture NPC is not
+        let mut sp = spell(979, 0, -20, 0, true);
+        sp.cast_restriction = 502;
+        for (tt, stops_at_begin) in [(4, false), (2, false), (44, false), (45, false), (5, true)] {
+            sp.formula.target_type = tt;
+            assert_eq!(
+                s.target_restriction_fails(client, npc_id, &sp),
+                stops_at_begin,
+                "target type {tt} as the cast begins"
+            );
+            assert!(
+                s.landing_restriction_fails(client, npc_id, &sp),
+                "target type {tt} at the landing"
+            );
+        }
+    }
+
     /// A cast from a script by an NPC is stopped by the spell's caster requirement and by the restriction
     /// its target must pass (`CastSpell`'s checks); a client is told which.
     #[tokio::test]
@@ -2061,6 +2090,8 @@ mod tests {
         let (mut s, client, npc_id) = zone_fixture();
         let mut sp = spell(971, 0, -20, 0, true);
         sp.formula.cast_time = 3000;
+        // a single target spell (the stock row's type is an area one, which is no target to check as a cast begins)
+        sp.formula.target_type = 5;
         let casting = |s: &Server| s.entity.npcs[&npc_id].mob.casting.is_casting();
         // the fixture NPC has 100 of 100 hit points: IS_HP_BELOW_50_PCT (510) fails for it
         sp.caster_requirement = 510;
@@ -2071,6 +2102,11 @@ mod tests {
         s.quest_cast_spell(npc_id, client, 971, -1).await;
         assert!(casting(&s), "it does now");
         // the target restriction: the client has far more than 10 percent of its hit points
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.max_hp = 100;
+            c.set_combat_hp(100);
+        }
         s.entity.npcs.get_mut(&npc_id).unwrap().mob.casting.active = None;
         sp.caster_requirement = 0;
         sp.cast_restriction = 502;

@@ -138,9 +138,12 @@ impl Server {
             && (self.rules.b("Bots:GroupBuffing") || self.rules.b("Bots:RaidBuffing"))
     }
 
-    /// The "GroupBuffing failure" of `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6227-6230): a spell of the bot's list (or any entry for an
+    /// The "GroupBuffing failure" of `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6227-6230), for a bot that `bot_single_spread_applies` to: a spell of the bot's list (or any entry for an
     /// item click) whose first effect is a hit point loss that would take the target below 100 more than its base. It is the one thing
     /// that makes the function (and so `SpellFinished`) answer false; an empty list of buff targets does not.
+    /// shortcut: the check is read once, before anything lands; the C++ repeats it for each matching entry after the earlier ones
+    /// landed (bot.cpp:6199-6237), so a damage spell that took the target under the limit lands k times and then answers false;
+    /// loop it when a bot lists such a spell twice or clicks an item with one (every entry matches an item click).
     pub(crate) fn bot_single_spread_failed(
         &self,
         bot: u16,
@@ -159,13 +162,27 @@ impl Server {
             .active
             .as_ref()
             .is_some_and(|c| c.slot == super::cast::ITEM_SLOT);
-        self.bot_single_spread_applies(bot, aim)
-            && b.spell_ai.lists.as_ref().is_some_and(|l| {
-                l.spells
-                    .iter()
-                    .any(|e| spread_entry_matches(e.spellid, e.r#type, n.class_, item_click, spell))
-            })
-            && self.bot_spread_hp_check_fails(aim, spell)
+        b.spell_ai.lists.as_ref().is_some_and(|l| {
+            l.spells
+                .iter()
+                .any(|e| spread_entry_matches(e.spellid, e.r#type, n.class_, item_click, spell))
+        }) && self.bot_spread_hp_check_fails(aim, spell)
+    }
+
+    /// For a single target spell of `bot` at `aim` (the caller has checked `cast_action` is Single): whether
+    /// `DoFinishedSpellSingleTarget` replaces its landing, and whether that gives up (`bot_single_spread_failed`), both read before the
+    /// spell lands.
+    pub(crate) fn bot_single_spread(
+        &self,
+        bot: u16,
+        aim: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> (bool, bool) {
+        let applies = self.bot_single_spread_applies(bot, aim);
+        (
+            applies,
+            applies && self.bot_single_spread_failed(bot, aim, spell),
+        )
     }
 
     fn bot_spread_hp_check_fails(&self, aim: u16, spell: &crate::spell_data::SpellData) -> bool {
@@ -174,7 +191,7 @@ impl Server {
             && v0 < 0
             && self
                 .mob_hp(aim)
-                .is_some_and(|(hp, _)| hp < i64::from(-v0 + 100))
+                .is_some_and(|(hp, _)| hp < -i64::from(v0) + 100)
     }
 
     /// `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6188) as the list `SpellOnTarget` runs over; None when the bot's

@@ -772,10 +772,14 @@ impl Server {
         };
         // a grouped bot's single target spell goes through `DoFinishedSpellSingleTarget` (spells.cpp:2570-2575): it gives up before
         // anything lands for its failed "GroupBuffing" check, and otherwise leaves past the refusal of a buff that did not take hold
-        let bot_spread = self.bot_single_spread_applies(caster, center)
-            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
-                == crate::spell_targets::CastAction::Single;
-        let spread_failed = bot_spread && self.bot_single_spread_failed(caster, center, entry);
+        let (bot_spread, spread_failed) =
+            if crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            {
+                self.bot_single_spread(caster, center, entry)
+            } else {
+                (false, false)
+            };
         let mut landed = Vec::with_capacity(targets.len());
         for t in targets {
             landed.push(

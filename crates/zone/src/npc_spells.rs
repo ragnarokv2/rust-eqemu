@@ -1688,10 +1688,14 @@ impl Server {
         } else {
             // (a grouped bot's single target spell goes through `DoFinishedSpellSingleTarget` (spells.cpp:2570-2575): it gives up before
             // anything lands for its failed "GroupBuffing" check, and otherwise leaves past the refusal of a buff that did not take hold)
-            let bot_spread = self.bot_single_spread_applies(id, target)
-                && crate::spell_targets::cast_action(spell.formula.target_type, spell.range)
-                    == crate::spell_targets::CastAction::Single;
-            let spread_failed = bot_spread && self.bot_single_spread_failed(id, target, &spell);
+            let (bot_spread, spread_failed) =
+                if crate::spell_targets::cast_action(spell.formula.target_type, spell.range)
+                    == crate::spell_targets::CastAction::Single
+                {
+                    self.bot_single_spread(id, target, &spell)
+                } else {
+                    (false, false)
+                };
             let targets = self.spell_target_list(id, target, &spell);
             self.note_distance_mods(id, target, &spell, &targets);
             if spell.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {

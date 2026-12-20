@@ -798,7 +798,10 @@ pub(crate) mod tests {
     fn shield_target_splits_a_hit_with_the_buff_caster() {
         use eq_formulas::combat::DamageHitInfo;
         let (mut s, c, npc) = zone_fixture();
-        s.spells.insert_for_test(spell(996, 463, 70, 100, false));
+        let mut shield = spell(996, 463, 70, 100, false);
+        // a single target spell: the area types around the caster have no target to check as a cast begins
+        shield.formula.target_type = 5;
+        s.spells.insert_for_test(shield);
         // the shielded client carries the buff of the npc
         let row = CharacterBuffs {
             spell_id: 996,

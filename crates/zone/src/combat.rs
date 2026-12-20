@@ -1918,7 +1918,8 @@ impl Server {
     }
 
     /// A player as the target of a melee tick: in the zone and alive, with `GetHP() > -10` (client_process.cpp:439: a player a delayed
-    /// death keeps at -10 or less takes no round).
+    /// death keeps at -10 or less takes no round). A player at -1..-10 is neither dead nor `HasDied` (-11 by default) and can be hit by
+    /// anything else; only the auto attack stops at -10.
     pub(crate) fn client_target_ok(t: &Client) -> bool {
         t.in_zone() && !t.combat.dead && !t.zoning && t.combat_hp() > -10
     }

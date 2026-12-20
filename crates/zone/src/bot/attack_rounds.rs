@@ -99,7 +99,8 @@ impl Server {
 
     /// `Bot::DoAttackRounds(target, hand)` (bot.cpp:2850)
     pub(crate) async fn bot_attack_rounds(&mut self, id: u16, target: u16, hand: i32) {
-        if !self.fighter_alive(target) {
+        // (`!target || target->IsCorpse()`, bot.cpp:2851)
+        if self.corpse_or_gone(target) {
             return;
         }
         Box::pin(self.melee_swing(id, target, hand)).await;

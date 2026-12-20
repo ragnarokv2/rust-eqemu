@@ -740,7 +740,7 @@ impl Server {
             && self.pcnpc_refusal(center, entry).is_none();
         // SpellOnTarget (spells.cpp:3915): a detrimental single target the list dropped still goes to it, which lands it or
         // says SPELL_NO_HOLD
-        if single_by_client && entry.formula.detrimental && self.fighter_alive(center) {
+        if single_by_client && entry.formula.detrimental && self.attackable_target(center) {
             targets.push(center);
         }
         // SpellOnTarget (spells.cpp:4165-4262): a beneficial spell a client casts at a target it may not help (an enemy
@@ -2220,7 +2220,7 @@ impl Server {
             && center != id
             && self.entity.clients.contains_key(&id)
             && self.entity.mob_ref(center).is_some()
-            && (!entry.formula.detrimental || self.fighter_alive(center))
+            && (!entry.formula.detrimental || self.attackable_target(center))
         {
             targets.push(center);
         }

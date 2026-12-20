@@ -669,7 +669,8 @@ impl Server {
         Some(a)
     }
 
-    /// `HasDied` and `IsCorpse` negated: a connected living client or a living NPC.
+    /// The attacker's own check, `GetHP() < 0` of `Mob::Attack` (attack.cpp:1578-1582), and a client's `dead`: a living NPC, or a client
+    /// with hit points left. A player a delayed death keeps at -1..-10 is not one (it is no `HasDied` either: see [`Self::has_died`]).
     pub(crate) fn fighter_alive(&self, id: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&id) {
             return !c.combat.dead && c.combat_hp() >= 0;
@@ -678,6 +679,25 @@ impl Server {
             .npcs
             .get(&id)
             .is_some_and(|n| !n.p_depop && n.current_hp > 0)
+    }
+
+    /// What `IsAttackAllowed` asks of the target (aggro.cpp:722-): it resolves and is no corpse, and a client is not `dead`: no hit
+    /// points (a player at -1..-10 can be hit). An NPC at 0 is gone in a pass.
+    pub(crate) fn attackable_target(&self, id: u16) -> bool {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return !c.combat.dead;
+        }
+        self.entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| !n.p_depop && n.current_hp > 0)
+    }
+
+    /// `IsCorpse()` of a mob a list names, or a mob that is gone: an NPC that is gone or depopping (a client is never a corpse
+    /// under its own id).
+    pub(crate) fn corpse_or_gone(&self, id: u16) -> bool {
+        !self.entity.clients.contains_key(&id)
+            && self.entity.npcs.get(&id).is_none_or(|n| n.p_depop)
     }
 
     /// `Mob::GetHPRatio`
@@ -741,7 +761,7 @@ impl Server {
         if self.zone.as_ref().is_some_and(|z| !z.can_combat) {
             return false;
         }
-        if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
+        if source == target || !self.fighter_alive(source) || !self.attackable_target(target) {
             return false;
         }
         if self.harm_immune(source, target) {
@@ -1456,7 +1476,7 @@ impl Server {
             || self.entity.npcs.get(&source).and_then(|n| n.combat.target),
             |c| c.combat.target,
         );
-        if has_target.is_none() || !self.fighter_alive(source) {
+        if has_target.is_none() || self.has_died(source) {
             return;
         }
         if !bot {
@@ -1626,7 +1646,7 @@ impl Server {
         ))
         .await;
         // `if (HasDied()) return;`, then TryCastOnSkillUse with the shown skill (a Tiger Claw for the offense skill)
-        if !self.fighter_alive(source) {
+        if self.has_died(source) {
             return;
         }
         let shown = if skill == skill::OFFENSE {
@@ -3578,8 +3598,8 @@ impl Server {
             let Some(b) = self.combat_body(t) else {
                 continue;
             };
-            if !self.fighter_alive(t) {
-                // a dead mob on the list: RemoveFromRampageList(m_target, true)
+            if self.corpse_or_gone(t) {
+                // a corpse on the list: RemoveFromRampageList(m_target, true) (`IsCorpse()` only, mob_ai.cpp:2097-2099)
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.combat.rampage.retain(|&x| x != t);
                 }
@@ -3603,7 +3623,7 @@ impl Server {
                 if index_hit >= targets {
                     break;
                 }
-                if Some(t) != target && self.fighter_alive(t) {
+                if Some(t) != target && !self.corpse_or_gone(t) {
                     Box::pin(self.npc_attack_rounds_ctx(id, t, ctx, true)).await;
                     index_hit += 1;
                 }
@@ -3657,7 +3677,7 @@ impl Server {
             }
         }
         for t in hit_list {
-            if self.fighter_alive(t) {
+            if !self.corpse_or_gone(t) {
                 Box::pin(self.npc_attack_rounds(id, t, ctx, false)).await;
             }
         }
@@ -4164,10 +4184,7 @@ impl Server {
     }
 
     async fn quest_ranged_attack_dmg_body(&mut self, source: u16, target: u16, shot: ScriptShot) {
-        if !self.fighter_alive(source)
-            || !self.fighter_alive(target)
-            || !self.attack_allowed(source, target)
-        {
+        if self.has_died(source) || self.has_died(target) || !self.attack_allowed(source, target) {
             return;
         }
         let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
@@ -5448,6 +5465,65 @@ mod tests {
         assert!(used_skill(&s, c, DOUBLE_ATTACK), "the round's try");
         assert!(!used_skill(&s, c, DUAL_WIELD), "no try of the off hand");
         assert_eq!(skill_of(&s, c, DUAL_WIELD), 100);
+    }
+
+    /// `Mob::HasDied` is `GetHP() <= -GetDelayDeath()` (attack.cpp:5724-5733): 11 and the Delay Death bonuses for a player, 0 for an NPC;
+    /// what `IsAttackAllowed` asks of the target is that it is no corpse and no `dead` client, whatever its hit points.
+    #[tokio::test]
+    async fn a_player_has_died_at_minus_delay_death_and_is_attackable_until_dead() {
+        let mut s = server_with_zone(&[0.0]);
+        let p = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let hp = |s: &mut Server, hp: i64| s.entity.clients.get_mut(&p).unwrap().set_combat_hp(hp);
+        for (at, died) in [(0, false), (-10, false), (-11, true), (-500, true)] {
+            hp(&mut s, at);
+            assert_eq!(s.has_died(p), died, "at {at}");
+            assert!(s.attackable_target(p), "attackable at {at}");
+        }
+        // a Delay Death AA of 10 keeps it alive down to -20
+        s.entity.clients.get_mut(&p).unwrap().aa.bonuses.delay_death = 10;
+        hp(&mut s, -20);
+        assert!(!s.has_died(p));
+        hp(&mut s, -21);
+        assert!(s.has_died(p));
+        // dead is dead; the one that has `dead` set cannot be attacked
+        hp(&mut s, 100);
+        s.entity.clients.get_mut(&p).unwrap().combat.dead = true;
+        assert!(s.has_died(p) && !s.attackable_target(p));
+        // an NPC's delay is 0, and one that is gone has died
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        assert!(!s.has_died(n) && s.attackable_target(n) && !s.corpse_or_gone(n));
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 0;
+        assert!(s.has_died(n));
+        s.entity.npcs.remove(&n);
+        assert!(s.has_died(n) && s.corpse_or_gone(n) && !s.attackable_target(n));
+    }
+
+    /// A player a delayed death keeps at -5 is alive for the melee tick: the primary round and the off hand both try (`GetHP() > -10`,
+    /// client_process.cpp:439, :484), and one at -9 is hit by the main hand; the off hand alone raises its Dual Wield try.
+    #[tokio::test]
+    async fn a_player_at_minus_5_takes_both_hands() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        let (s, c, _) = pvp_tick(-5, false).await;
+        assert!(used_skill(&s, c, DUAL_WIELD), "the off hand alone, at -5");
+        let (s, c, victim) = pvp_tick(-9, true).await;
+        assert!(used_skill(&s, c, DOUBLE_ATTACK), "the primary round, at -9");
+        assert!(
+            s.entity
+                .clients
+                .get(&victim)
+                .is_some_and(|v| v.combat_hp() < -9),
+            "and it was hit"
+        );
+    }
+
+    /// A player at -10 is no target of either hand.
+    #[tokio::test]
+    async fn a_player_at_minus_10_takes_no_swing_from_either_hand() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        let (s, c, victim) = pvp_tick(-10, true).await;
+        assert!(!used_skill(&s, c, DOUBLE_ATTACK), "primary");
+        assert!(!used_skill(&s, c, DUAL_WIELD), "off hand");
+        assert_eq!(s.entity.clients[&victim].combat_hp(), -10, "untouched");
     }
 
     /// The off hand gate of a player seen at the start of the tick: gone from the client list (its corpse has the id, the way a death
@@ -7363,6 +7439,39 @@ mod tests {
         assert!(on(&mut s, near));
         assert!(!on(&mut s, tank));
         assert!(!on(&mut s, far));
+    }
+
+    /// Rampage drops only a corpse from its list (`IsCorpse()`, mob_ai.cpp:2097-2099): a player a delayed death keeps at -5 is hit by
+    /// the rampage in reach, by the one out of reach on the second pass, and by the area rampage (a Delay Death keeps it through the hit), and it stays on the list.
+    #[tokio::test]
+    async fn rampage_hits_a_player_a_delayed_death_keeps_alive() {
+        // (the abilities, where the second player stands, the pass)
+        for (abilities, spot, area) in [
+            ("3,1,100,2", [3.0, 0.0, 3.0, 0.0], false),
+            ("3,1,100,2", [900.0, 0.0, 3.0, 0.0], false),
+            ("4,1,100", [3.0, 0.0, 3.0, 0.0], true),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let other = add_client(&mut s, class::WARRIOR, 50, spot);
+            // (a Delay Death AA keeps it alive through the hit: -5 is above the -1011 it dies at)
+            let o = s.entity.clients.get_mut(&other).unwrap();
+            o.set_combat_hp(-5);
+            o.aa.bonuses.delay_death = 1000;
+            let n = add_npc(&mut s, 50, 100_000, abilities, npc_at(2.0, 128.0));
+            hate(&mut s, n, tank, 10);
+            hate(&mut s, n, other, 10);
+            s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(tank);
+            s.npc_special_round(n, tank).await;
+            let hit = s.entity.clients[&other].combat_hp() < -5;
+            assert!(hit, "{abilities} at {spot:?} (area {area})");
+            if !area {
+                assert!(
+                    s.entity.npcs[&n].combat.rampage.contains(&other),
+                    "{abilities} at {spot:?}: still on the list"
+                );
+            }
+        }
     }
 
     #[tokio::test]

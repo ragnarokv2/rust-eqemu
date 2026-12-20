@@ -720,15 +720,22 @@ impl Server {
         Box::pin(self.try_skill_proc(id, on, skill, 0, true, hand)).await;
     }
 
-    /// `Mob::HasDied` as the proc code asks it of a target: gone from the zone or without hit points.
+    /// `Mob::HasDied` (attack.cpp:5724-5733): `GetHP() <= -GetDelayDeath()`. A client has the 11 and the bonuses of
+    /// `Client::GetDelayDeath` (a player at -1..-10 is alive), a mob that is gone has died, and an NPC's delay is 0. A client the
+    /// death was already made for (`dead`) has died whatever its hit points say.
     pub(crate) fn has_died(&self, who: u16) -> bool {
-        self.entity.mob_ref(who).is_none()
-            || self
-                .entity
-                .npcs
-                .get(&who)
-                .is_some_and(|n| n.current_hp <= 0)
-            || self.entity.clients.get(&who).is_some_and(|c| c.combat.dead)
+        if let Some(c) = self.entity.clients.get(&who) {
+            let worn: i64 = self
+                .item_effects(who, 328)
+                .iter()
+                .map(|e| i64::from(e.0))
+                .sum();
+            return c.combat.dead || c.combat_hp() <= -c.delay_death(worn);
+        }
+        self.entity
+            .npcs
+            .get(&who)
+            .is_none_or(|n| n.p_depop || n.current_hp <= 0)
     }
 
     /// `Mob::TryCombatProcs` for the ranged slot: the bow or the thrown item (`inst`), or, when the last of

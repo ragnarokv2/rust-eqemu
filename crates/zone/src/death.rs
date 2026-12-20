@@ -102,6 +102,13 @@ fn rename_packet(n: &Npc) -> Vec<u8> {
     data
 }
 
+impl crate::client::Client {
+    /// `Client::GetDelayDeath` (client.h:679): 11 and the Delay Death bonuses of the buffs, AAs and worn effects (`worn`).
+    pub(crate) fn delay_death(&self, worn: i64) -> i64 {
+        11 + i64::from(self.buffs.stats.delay_death) + i64::from(self.aa.bonuses.delay_death) + worn
+    }
+}
+
 impl Server {
     /// The members in the zone of the raid of client `id`, or of its group: the party whose damage
     /// counts as one for the kill (`GetRaidByClient` before `GetGroupByMob`).
@@ -597,11 +604,7 @@ impl Server {
             let previous = c.combat_hp();
             let mut current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
-            // Client::GetDelayDeath: 11 and the Delay Death bonuses of the buffs, AAs and worn effects
-            let delay = 11
-                + i64::from(c.buffs.stats.delay_death)
-                + i64::from(c.aa.bonuses.delay_death)
-                + worn_delay;
+            let delay = c.delay_death(worn_delay);
             let max_hp = c.max_hp;
             if current <= -delay && hit.damage_done > 0 {
                 // Mob::TryDivineSave

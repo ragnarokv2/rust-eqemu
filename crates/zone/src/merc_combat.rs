@@ -69,7 +69,7 @@ impl Server {
             .npcs
             .get(&id)
             .is_some_and(|n| n.combat.target == Some(t))
-            && self.fighter_alive(t)
+            && !self.has_died(t)
     }
 
     /// The swings of `Merc::AI_Process` (zone/merc.cpp:1215-1330) at combat range, after the positioning. True

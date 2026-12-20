@@ -129,7 +129,7 @@ impl Server {
         let mut hits = 0;
         for t in victims {
             for _ in 0..rounds {
-                if !self.fighter_alive(t) || !self.fighter_alive(attacker) {
+                if !self.attackable_target(t) || !self.fighter_alive(attacker) {
                     break;
                 }
                 let plain = self.entity.clients.get(&attacker).is_none_or(|c| {

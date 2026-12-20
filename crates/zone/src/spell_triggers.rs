@@ -136,7 +136,7 @@ impl Server {
                 };
                 if trig.is_beneficial() {
                     self.cast_trigger(target, target, trig.id).await;
-                } else if attacker != 0 && self.fighter_alive(attacker) {
+                } else if attacker != 0 && self.attackable_target(attacker) {
                     self.cast_trigger(target, attacker, trig.id).await;
                 }
             }

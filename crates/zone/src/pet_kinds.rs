@@ -642,7 +642,7 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         // AddToHateList(attacker, 1, 0, true, ...): the yell-for-help path of `npc_add_to_hate_list`, which has the refusals
-        // (a swarm pet has no owner; the attacker's BeingAggroImmunity keeps the hate off, not the target), AddRampage and the
+        // (the attacker's BeingAggroImmunity keeps the hate off, not the target; a swarm pet refuses its own owner), AddRampage and the
         // initial aggro bonus; then SetTarget(attacker) whatever it answered
         let pets: Vec<u16> = self
             .entity
@@ -1100,8 +1100,8 @@ mod tests {
         assert!(!s.entity.npcs[&idle].combat.hate.contains(shy));
         // (AddToHateList refused, SetTarget did not)
         assert_eq!(s.entity.npcs[&idle].combat.target, Some(shy));
-        // a swarm pet has no owner in C++, so its swarm owner is not refused as "its own owner"
-        assert!(!s.hate_refused(idle, owner));
+        // `GetOwner()` of a swarm pet is its swarm owner, so it refuses it as "its own owner" (attack.cpp:3142)
+        assert!(s.hate_refused(idle, owner));
         s.swarm_defend_owner(owner, mob);
         assert_eq!(s.entity.npcs[&idle].combat.target, Some(mob));
         assert!(s.entity.npcs[&idle].combat.hate.contains(mob));
@@ -1142,9 +1142,10 @@ mod tests {
         }
     }
 
-    /// A swarm pet has no `GetOwner()` (attack.cpp:3081), so its hit brings no owner onto the target's hate list.
+    /// `GetOwner()` of a swarm pet is its swarm owner (mob.cpp:4533), so its hit brings the owner onto the target's hate list
+    /// (attack.cpp:3080, :3247).
     #[test]
-    fn a_swarm_pet_does_not_bring_its_caster_onto_a_hate_list() {
+    fn a_swarm_pet_brings_its_owner_onto_a_hate_list() {
         use crate::client::{Client, ClientState, ConnState};
         crate::timer::set_for_test(0);
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
@@ -1155,7 +1156,7 @@ mod tests {
         let swarm = swarm_pet(&mut s, owner, 60);
         let mob = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
         s.pet_owner_joins_hate(swarm, mob);
-        assert!(!s.entity.npcs[&mob].combat.hate.contains(owner));
+        assert!(s.entity.npcs[&mob].combat.hate.contains(owner));
     }
 
     /// The swarm pets that turn on the owner's attacker go through `AddToHateList`: AddRampage runs whether the hate is accepted

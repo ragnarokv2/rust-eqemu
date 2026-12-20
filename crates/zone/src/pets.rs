@@ -211,6 +211,11 @@ pub struct PetOwnerBonus {
 }
 
 impl PetState {
+    /// `Mob::IsFamiliar`: a familiar, which no hate list takes the owner's enemies onto
+    pub(crate) fn is_familiar(&self) -> bool {
+        self.pet_type == pet_type::FAMILIAR
+    }
+
     pub fn new(owner: u16, owner_name: Vec<u8>, pet_type: u8, spell_id: u16, power: i16) -> Self {
         PetState {
             owner,
@@ -1836,63 +1841,74 @@ impl Server {
         }
     }
 
+    /// `Mob::GetOwner()` of an NPC as `AddToHateList` reads it (attack.cpp:3080-3083): its pet owner, and for a swarm pet the owner its
+    /// swarm info names (mob.cpp:4533-4535). A swarm pet is no `IsPet()`, but it has an owner here.
+    pub(crate) fn owner_of_npc(n: &crate::npc::Npc) -> Option<u16> {
+        n.pet
+            .as_ref()
+            .filter(|p| p.pet_type != pet_type::SWARM)
+            .map(|p| p.owner)
+            .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+    }
+
     /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does
     /// "if other is a pet, add the pet owner".
     pub(crate) fn pet_owner_joins_hate(&mut self, pet: u16, target: u16) {
+        self.pet_owner_joins_hate_ex(pet, target, false);
+    }
+
+    /// [`Self::pet_owner_joins_hate`] for a buff tic too: the pet's owner is added with `!iBuffTic` (attack.cpp:3247), so a tic
+    /// adds no owner who is not on the list already (one that is has its entry refreshed); the bot's owner client is added whatever
+    /// the tic (:3188-3214). Returns the mob the rest of `AddToHateList` goes on with (`other`, which a bot's pet gives way to its
+    /// bot, :3189-3191), or None where C++ returns: a bot with no owner client, or one whose owner is dead or out of the zone.
+    pub(crate) fn pet_owner_joins_hate_ex(
+        &mut self,
+        pet: u16,
+        target: u16,
+        buff_tic: bool,
+    ) -> Option<u16> {
+        let mut effective = pet;
         // `Mob::AddToHateList` (attack.cpp:3188): with `Bots:Enabled`, a bot (or the pet of one) that hits brings its
-        // owner client onto the list with no hate, unless the owner is dead, out of the zone or feigning (then the
-        // feign memory takes it: not ported here)
+        // owner client onto the list with no hate, unless the owner is dead or out of the zone (then C++ returns) or feigning
+        // (then the feign memory takes it: not ported here)
         if self.rules.b("Bots:Enabled") {
-            let bot = self
-                .entity
-                .npcs
-                .get(&pet)
-                .and_then(|n| match (&n.pet, &n.bot) {
-                    (_, Some(_)) => Some(pet),
-                    // (a swarm pet has no `GetOwner()`)
-                    (Some(p), _)
-                        if p.pet_type != pet_type::SWARM
-                            && self
-                                .entity
-                                .npcs
-                                .get(&p.owner)
-                                .is_some_and(|o| o.bot.is_some()) =>
-                    {
-                        Some(p.owner)
-                    }
-                    _ => None,
-                });
-            if let Some(owner) = bot
-                .and_then(|b| self.entity.npcs.get(&b))
-                .and_then(|n| n.bot.as_deref())
-                .and_then(|b| b.owner)
-                .filter(|o| {
-                    self.entity
-                        .clients
-                        .get(o)
-                        .is_some_and(|c| !c.combat.dead && c.in_zone() && !c.combat.feigned)
-                })
-                && let Some(t) = self.entity.npcs.get_mut(&target)
-                && !t.combat.hate.contains(owner)
-            {
-                t.combat.hate.add(owner, 0, 0);
+            let bot = self.entity.npcs.get(&pet).and_then(|n| {
+                if n.bot.is_some() {
+                    return Some(pet);
+                }
+                // (`other->GetOwner()->IsBot()`: a swarm pet's owner too, attack.cpp:3189)
+                Self::owner_of_npc(n)
+                    .filter(|o| self.entity.npcs.get(o).is_some_and(|o| o.bot.is_some()))
+            });
+            if let Some(bot) = bot {
+                effective = bot;
+                let owner = self
+                    .entity
+                    .npcs
+                    .get(&bot)
+                    .and_then(|n| n.bot.as_deref())
+                    .and_then(|b| b.owner)
+                    .filter(|o| self.entity.clients.contains_key(o))?;
+                let c = &self.entity.clients[&owner];
+                if c.combat.dead || !c.in_zone() {
+                    return None;
+                }
+                if !c.combat.feigned
+                    && let Some(t) = self.entity.npcs.get_mut(&target)
+                    && !t.combat.hate.contains(owner)
+                {
+                    t.combat.hate.add(owner, 0, 0);
+                }
             }
         }
-        let Some(owner) = self
-            .entity
-            .npcs
-            .get(&pet)
-            .and_then(|n| n.pet.as_ref())
-            .filter(|p| p.pet_type != pet_type::SWARM)
-            .map(|p| p.owner)
-        else {
-            return;
+        let Some(owner) = self.entity.npcs.get(&pet).and_then(Self::owner_of_npc) else {
+            return Some(effective);
         };
         // the owner (a client, a bot or an NPC) joins unless its own AggroImmunity or the target's immunity to its kind
         // refuses (attack.cpp:3232-3248); a feigning client is the feign memory's
         let special = if let Some(c) = self.entity.clients.get(&owner) {
             if c.combat.dead || !c.in_zone() || c.combat.feigned {
-                return;
+                return Some(effective);
             }
             Some((None, 49))
         } else {
@@ -1908,14 +1924,19 @@ impl Server {
                 })
         };
         let Some((owner_24, kind)) = special else {
-            return;
+            return Some(effective);
         };
         let Some(t) = self.entity.npcs.get_mut(&target) else {
-            return;
+            return Some(effective);
         };
-        if owner_24.unwrap_or(0) == 0 && t.ai.special[kind] == 0 && !t.combat.hate.contains(owner) {
+        // `AddEntToHateList(owner, 0, 0, false, !iBuffTic)`: on a tic an owner already on the list is only refreshed
+        if owner_24.unwrap_or(0) == 0
+            && t.ai.special[kind] == 0
+            && (!buff_tic || t.combat.hate.contains(owner))
+        {
             t.combat.hate.add(owner, 0, 0);
         }
+        Some(effective)
     }
 
     /// (`Mob::SetOwnerID(0)`: a non-charmed pet without an owner depops)
@@ -1992,7 +2013,9 @@ impl Server {
     }
 
     /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's.
-    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed.
+    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed. It diverges from `AddToHateList`
+    /// (attack.cpp:3252-3290) in the immunities, which it does not read (the pet's AggroImmunity and its kind immunities, a
+    /// familiar): a hit through `add_to_hate_list_spell` has them, through `add_hate_to_pets_of`.
     fn npc_owned_pets_share_hate(&mut self) {
         let pairs: Vec<(u16, u16)> = self
             .entity
@@ -2039,7 +2062,8 @@ impl Server {
 
     /// `EntityList::AddTempPetsToHateList`: whoever gets on an NPC's hate list gets on the lists of its swarm
     /// pets too (hate 0), unless the pet is immune to aggro from that kind of mob.
-    /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`.
+    /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`. It checks AggroImmunity and
+    /// the client and NPC immunities, but not the bot immunity of `entity.cpp:4351-4354`.
     fn npc_swarm_pets_share_hate(&mut self) {
         let pairs: Vec<(u16, u16)> = self
             .entity

@@ -52,6 +52,12 @@ impl HateList {
         self.0.iter().map(|e| (e.id, e.damage, e.hate))
     }
 
+    /// When an entry was last touched (zone clock, ms)
+    #[cfg(test)]
+    pub(crate) fn modified_of(&self, id: u16) -> Option<u32> {
+        self.0.iter().find(|e| e.id == id).map(|e| e.modified)
+    }
+
     pub fn contains(&self, id: u16) -> bool {
         self.0.iter().any(|e| e.id == id)
     }

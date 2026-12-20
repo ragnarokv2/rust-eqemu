@@ -302,15 +302,11 @@ impl Server {
     /// `Mob::AddToHateList`'s refusals for an NPC that is to hate `other`: its own AggroImmunity, the immunity to the kind of mob `other` is
     /// (a bot, a client, an NPC), `other` being the NPC's own owner, and `other` having BeingAggroImmunity (attack.cpp:3121-3150).
     pub(crate) fn hate_refused(&self, npc: u16, other: u16) -> bool {
-        // (a swarm pet has no owner in C++: `GetOwner()` is null, only its swarm info names one)
-        self.entity.npcs.get(&npc).is_some_and(|n| {
-            let owner = n
-                .pet
-                .as_ref()
-                .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
-                .map(|p| p.owner);
-            self.hate_refused_by(&n.ai.special, owner, other)
-        })
+        // (`GetOwner()` of a swarm pet is the owner its swarm info names: its own owner is refused too)
+        self.entity
+            .npcs
+            .get(&npc)
+            .is_some_and(|n| self.hate_refused_by(&n.ai.special, Self::owner_of_npc(n), other))
     }
 
     /// `hate_refused` for a hater that is not in the zone yet (a swarm pet being made): its special abilities and its owner.
@@ -393,6 +389,71 @@ impl Server {
         let add = tunnel_vision_hate(n, other, add, tunnel_mod);
         n.combat.hate.add(other, add, 0);
         self.pet_owner_joins_hate(other, npc);
+    }
+
+    /// The end of `Mob::AddToHateList` for an NPC `target` that took `other` onto its list (attack.cpp:3252-3290): `other` goes on
+    /// the list of the target's pet; else, when the target is a pet of an NPC, on its owner's; and on the list of every swarm pet
+    /// the target owns (`AddTempPetsToHateList`, entity.cpp:4340). Each one adds it with no hate; an entry already there is refreshed (`AddEntToHateList`, hate_list.cpp:220-224).
+    pub(crate) fn add_hate_to_pets_of(&mut self, target: u16, other: u16) {
+        let other_is_client = self.entity.clients.contains_key(&other);
+        let other_is_bot = self
+            .entity
+            .npcs
+            .get(&other)
+            .is_some_and(|o| o.bot.is_some());
+        let Some(t) = self.entity.npcs.get(&target) else {
+            return;
+        };
+        let target_is_bot = t.bot.is_some();
+        let target_special = t.ai.special;
+        // (`GetOwner()`: a swarm pet's owner is the one its swarm info names, mob.cpp:4533)
+        let target_owner = Self::owner_of_npc(t);
+        let mut joins: Vec<u16> = vec![];
+        if let Some(pet) = self.pet_of(target) {
+            // `can_add_to_hatelist`: no familiar, no AggroImmunity, and for this NPC (or bot) the immunity to its own kind
+            let p = &self.entity.npcs[&pet];
+            let familiar = p.pet.as_ref().is_some_and(|p| p.is_familiar());
+            let s = &p.ai.special;
+            let immune = s[AGGRO_IMMUNITY] != 0
+                || (target_is_bot && s[BOT_AGGRO_IMMUNITY] != 0)
+                || (!target_is_bot && s[NPC_AGGRO_IMMUNITY] != 0);
+            // a bot's pet listens only while the bot has it under control
+            let listens = !target_is_bot || self.bot_has_controllable_pet(target, 2);
+            if !familiar && !immune && listens {
+                joins.push(pet);
+            }
+        } else if let Some(owner) = target_owner.filter(|o| self.entity.npcs.contains_key(o)) {
+            // `my_owner->IsAIControlled()`: an NPC owner; a client's pet leaves its owner's list alone
+            let o = &self.entity.npcs[&owner];
+            let owner_is_bot = o.bot.is_some();
+            let immune = o.ai.special[AGGRO_IMMUNITY] != 0
+                || (owner_is_bot && target_special[BOT_AGGRO_IMMUNITY] != 0)
+                || (!owner_is_bot && target_special[NPC_AGGRO_IMMUNITY] != 0);
+            if !immune {
+                joins.push(owner);
+            }
+        }
+        // the swarm pets the target owns: the immunities are theirs, to the kind of mob `other` is
+        for (&id, n) in &self.entity.npcs {
+            if n.swarm.as_ref().is_some_and(|s| s.owner == target) {
+                let s = &n.ai.special;
+                if s[AGGRO_IMMUNITY] == 0
+                    && !(other_is_bot && s[BOT_AGGRO_IMMUNITY] != 0)
+                    && !(other_is_client && s[CLIENT_AGGRO_IMMUNITY] != 0)
+                    && !(!other_is_client && !other_is_bot && s[NPC_AGGRO_IMMUNITY] != 0)
+                {
+                    joins.push(id);
+                }
+            }
+        }
+        for id in joins {
+            // (`id != other` is deliberate: nothing hates itself, and `AddToHateList` returns for `other == this` at its start)
+            if id != other
+                && let Some(n) = self.entity.npcs.get_mut(&id)
+            {
+                n.combat.hate.add(other, 0, 0);
+            }
+        }
     }
 
     /// `NPC::AIYellForHelp(sender, attacker)`: nearby NPCs of a friendly faction join the fight.

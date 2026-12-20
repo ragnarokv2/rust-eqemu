@@ -1996,6 +1996,7 @@ impl Server {
     /// The hate a damage over time buff adds on every tic (spell_effects.cpp:3944-3960, :3994-3999): not for a feigned client; an
     /// NPC caster hates an NPC target too ("Allow NPC's to generate hate if casted on other NPC's", :3951-3952), whoever it works for.
     fn tick_hate(&mut self, caster: u16, target: u16, hate: i64) {
+        // (`AddToHateList(caster, -effect_value)`: a tic's hate is no `iBuffTic` add, it puts the caster on the list)
         if self.entity.clients.contains_key(&caster) {
             if !self.is_feigned(caster) {
                 self.spell_hate(caster, target, hate, 0);
@@ -2035,14 +2036,6 @@ impl Server {
         if no_aggro {
             return;
         }
-        let listed = self
-            .entity
-            .npcs
-            .get(&target)
-            .is_some_and(|n| n.combat.hate.contains(attacker));
-        if tick && !listed {
-            return;
-        }
         let hit = eq_formulas::combat::DamageHitInfo {
             damage_done: damage,
             ..Default::default()
@@ -2056,13 +2049,25 @@ impl Server {
             (0, damage)
         };
         if attacker_is_client {
-            self.spell_hate(attacker, target, hate, damage);
+            self.spell_hate_ex(attacker, target, hate, damage, tick);
         } else {
-            self.spell_hate_of(attacker, target, hate, damage);
+            self.add_to_hate_list_spell(attacker, target, hate, damage, tick);
         }
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+        self.spell_hate_ex(caster, target, hate, damage, false);
+    }
+
+    /// [`Self::spell_hate`] with `iBuffTic`: the damage of a buff's tic
+    pub(crate) fn spell_hate_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        hate: i64,
+        damage: i64,
+        buff_tic: bool,
+    ) {
         // a client in the zone, a bot, or a client's pet (its kills are credited to the owner)
         let credited = self
             .entity
@@ -2078,28 +2083,58 @@ impl Server {
         if !credited {
             return;
         }
-        self.spell_hate_of(caster, target, hate, damage);
+        self.add_to_hate_list_spell(caster, target, hate, damage, buff_tic);
     }
 
     /// `Mob::AddToHateList(caster, hate, damage)` of a spell's effect on an NPC target, for any caster (`spell_hate` asks first
     /// whether the caster is one the zone credits)
     pub(crate) fn spell_hate_of(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+        self.add_to_hate_list_spell(caster, target, hate, damage, false);
+    }
+
+    /// `Mob::AddToHateList(caster, hate, damage, true, false, buff_tic)` of a spell's effect on an NPC target (attack.cpp:3054-3290):
+    /// the primary aggro flag and `AddRampage` come before the refusals, a tic adds no caster or pet owner that is not on the
+    /// list already (`AddEntToHateList(.., !iBuffTic)`), and the pets of the target hear of the caster.
+    pub(crate) fn add_to_hate_list_spell(
+        &mut self,
+        caster: u16,
+        target: u16,
+        hate: i64,
+        damage: i64,
+        buff_tic: bool,
+    ) {
         if caster == 0 || caster == target || self.entity.mob_ref(caster).is_none() {
+            return;
+        }
+        // a client that is zoning or not connected is nobody's enemy (attack.cpp:3065)
+        if self
+            .entity
+            .clients
+            .get(&caster)
+            .is_some_and(|c| c.zoning || !c.connected())
+        {
+            return;
+        }
+        let hate = if damage < 0 { 1 } else { hate };
+        let hate_mod = self.hate_mod(caster);
+        let refused = self.hate_refused(target, caster);
+        let Some(n) = self.entity.npcs.get_mut(&target) else {
+            return;
+        };
+        // SetPrimaryAggro(true) (`iYellForHelp`), then AddRampage: both before any refusal (attack.cpp:3076-3087)
+        n.ai.primary_aggro = true;
+        let on_list = n.combat.hate.contains(caster);
+        // (the live ability, `GetSpecialAbility(Rampage)`)
+        let rampage = n.ai.special[crate::special_attacks::spec::RAMPAGE] != 0;
+        n.combat.add_rampage(caster, rampage);
+        // a pet on hold, stop or regroup (or on ghold) takes nobody onto its list (attack.cpp:3108-3118)
+        if Self::pet_holds_off(n, on_list) {
             return;
         }
         // AddToHateList: the target's own AggroImmunity, the immunity to the kind of mob the caster is (a client, a bot, an NPC), the
         // caster being its owner, and a caster with BeingAggroImmunity (a pet that does not tank) get nobody on the list
         // (attack.cpp:3121-3150)
-        if self.hate_refused(target, caster) {
-            return;
-        }
-        let hate_mod = self.hate_mod(caster);
-        let Some(n) = self.entity.npcs.get_mut(&target) else {
-            return;
-        };
-        let on_list = n.combat.hate.contains(caster);
-        // a pet on hold, stop or regroup (or on ghold) takes nobody onto its list (attack.cpp:3108-3118)
-        if Self::pet_holds_off(n, on_list) {
+        if refused {
             return;
         }
         // AddToHateList: on the list the caster's hate modifier (SE 114) scales the hate, off it the
@@ -2118,10 +2153,18 @@ impl Server {
         );
         let hate = crate::npc::improved_taunt_hate(n, caster, hate);
         let dmg = damage.min(n.current_hp);
-        n.combat.hate.add(caster, hate, dmg);
+        // `AddEntToHateList(other, hate, damage, bFrenzy, !iBuffTic)`: a tic only adds to an entry that is there
+        if on_list || !buff_tic {
+            n.combat.hate.add(caster, hate, dmg);
+        }
         // a pet (or a bot's) that hit it brings its owner onto the list (attack.cpp:3181-3248), a merc's owner too (:3216-3225)
-        self.pet_owner_joins_hate(caster, target);
+        // (a bot's pet gives way to its bot from here on; a bot with no owner in the zone ends it, :3188-3204)
+        let Some(other) = self.pet_owner_joins_hate_ex(caster, target, buff_tic) else {
+            return;
+        };
         self.merc_owner_joins_hate(caster, target);
+        // and the target's own pet, its owner, and its swarm pets hear of the caster (:3250-3290)
+        self.add_hate_to_pets_of(target, other);
     }
 
     pub(crate) async fn spell_hit_points(
@@ -4753,7 +4796,7 @@ pub(crate) mod tests {
     }
 
     /// An NPC's damage to an NPC goes through `AddToHateList` as a swing's does (attack.cpp:3108-3150): a held pet takes nobody
-    /// onto its list, a swarm pet has no owner to refuse, and a bot is refused by BotAggroImmunity (56), any other NPC by
+    /// onto its list, a swarm pet refuses its swarm owner, and a bot is refused by BotAggroImmunity (56), any other NPC by
     /// NPCAggroImmunity (50).
     #[tokio::test]
     async fn an_npcs_damage_follows_the_refusals_of_add_to_hate_list() {
@@ -4790,12 +4833,17 @@ pub(crate) mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().pet = pet(false, crate::pets::pet_type::NORMAL);
         s.damage_credit(other, npc, 5, 4401, false, false);
         assert!(listed(&s, other), "a pet that is not held");
-        // a swarm pet has no owner in C++: its owner is hated
+        // a swarm pet's `GetOwner()` is its swarm owner, which it refuses as its own owner (attack.cpp:3142)
         reset(&mut s);
-        s.entity.npcs.get_mut(&npc).unwrap().pet = pet(false, crate::pets::pet_type::SWARM);
+        s.entity.npcs.get_mut(&npc).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: client,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
         s.spell_hate(client, npc, 10, 0);
-        assert!(listed(&s, client), "a swarm pet's owner");
-        s.entity.npcs.get_mut(&npc).unwrap().pet = None;
+        assert!(!listed(&s, client), "a swarm pet's owner");
+        s.entity.npcs.get_mut(&npc).unwrap().swarm = None;
         // BotAggroImmunity refuses a bot and no other NPC; NPCAggroImmunity the other NPC and no bot
         for (slot, bot_refused) in [(56, true), (50, false)] {
             reset(&mut s);
@@ -5970,6 +6018,313 @@ end"#,
                 s.entity.npcs[&npc].combat.hate.contains(owner),
                 ability != 49,
                 "owner, ability {ability}"
+            );
+        }
+    }
+
+    /// A mob with `n` for the NPC type's special abilities, a pet of `owner` when given
+    fn hate_test_npc(s: &mut Server, abilities: &str, owner: Option<(u16, u8)>) -> u16 {
+        let mut n = crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                max_hp: 1000,
+                current_hp: 1000,
+                level: 10,
+                special_abilities: abilities.into(),
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        );
+        if let Some((owner, kind)) = owner {
+            n.pet = Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                kind,
+                0,
+                0,
+            ));
+        }
+        s.add_npc(n)
+    }
+
+    /// `AddToHateList` sets the primary aggro flag and runs `AddRampage` before any refusal (attack.cpp:3076-3087): a spell's hate
+    /// on a rampaging NPC does the same, though the NPC refuses the caster. Before, the spell path did neither.
+    #[tokio::test]
+    async fn a_spells_hate_flags_primary_aggro_and_adds_the_rampage_before_the_refusals() {
+        for refused in [false, true] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let abilities = if refused { "3,1^24,1" } else { "3,1" };
+            let target = hate_test_npc(&mut s, abilities, None);
+            s.spell_hate(caster, target, 10, 0);
+            let n = &s.entity.npcs[&target];
+            assert!(n.ai.primary_aggro, "refused {refused}");
+            assert!(n.combat.rampage.contains(&caster), "refused {refused}");
+            assert_eq!(
+                n.combat.hate.contains(caster),
+                !refused,
+                "refused {refused}"
+            );
+        }
+    }
+
+    /// A buff tic adds no caster or pet owner who is not on the list already (`AddEntToHateList(.., !iBuffTic)`, attack.cpp:3182
+    /// and :3247), but the damage of a tic is credited to one who is. Before, a tic returned before anything of the sort.
+    #[tokio::test]
+    async fn a_tic_adds_nobody_new_to_the_hate_list() {
+        let (mut s, owner, _npc) = zone_fixture();
+        // the caster is a pet of a client: its owner joins the list with it, unless it is a tic
+        for (tic, listed, pet_on, owner_on) in [
+            (false, false, true, true),
+            (true, false, false, false),
+            (true, true, true, false),
+        ] {
+            let target = hate_test_npc(&mut s, "", None);
+            let pet = hate_test_npc(&mut s, "", Some((owner, crate::pets::pet_type::NORMAL)));
+            if listed {
+                s.entity
+                    .npcs
+                    .get_mut(&target)
+                    .unwrap()
+                    .combat
+                    .hate
+                    .add(pet, 1, 0);
+            }
+            s.spell_hate_ex(pet, target, 5, 7, tic);
+            let n = &s.entity.npcs[&target];
+            assert_eq!(
+                n.combat.hate.contains(pet),
+                pet_on,
+                "tic {tic} listed {listed}"
+            );
+            assert_eq!(
+                n.combat.hate.contains(owner),
+                owner_on,
+                "owner, tic {tic} listed {listed}"
+            );
+            if listed {
+                // the 1 it had and the tic's 5 (the pet's hate modifier is 100)
+                assert_eq!(
+                    n.combat.hate.hate_of(pet),
+                    6,
+                    "the tic's hate counts for one on the list"
+                );
+            }
+        }
+    }
+
+    /// A swarm pet of a bot is a pet of the bot to `AddToHateList` (`GetOwner()`, attack.cpp:3189): the target hates the bot (the
+    /// owner block, :3247) and what hears of the hit hears of the bot. Before, a swarm pet had no owner there.
+    #[tokio::test]
+    async fn a_bots_swarm_pet_hate_goes_on_as_the_bot() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.rules.set("Bots:Enabled", "true");
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        s.entity.npcs.get_mut(&bot).unwrap().current_hp = 100;
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(client);
+        let swarm_info = |owner: u16| crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        };
+        let pet = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&pet).unwrap().swarm = Some(swarm_info(bot));
+        let target = hate_test_npc(&mut s, "", None);
+        let listener = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&listener).unwrap().swarm = Some(swarm_info(target));
+        s.add_to_hate_list_spell(pet, target, 10, 0, false);
+        let hate = |s: &Server, who: u16, of: u16| s.entity.npcs[&of].combat.hate.contains(who);
+        assert!(hate(&s, pet, target), "the swarm pet");
+        assert!(hate(&s, bot, target), "its owner, the bot");
+        assert!(hate(&s, bot, listener), "what hears of it hears of the bot");
+        assert!(!hate(&s, pet, listener), "not of the swarm pet");
+    }
+
+    /// `AddEntToHateList` on an entry that is there refreshes its `last_modified` (hate_list.cpp:220-224): the swarm pets that
+    /// hear of the caster again, and the owner of a pet that a tic hits (:3247, `!iBuffTic` only keeps a new one off).
+    #[tokio::test]
+    async fn a_spells_hate_refreshes_the_entries_it_tells_the_pets_and_owners_of() {
+        let (mut s, owner, _npc) = zone_fixture();
+        let target = hate_test_npc(&mut s, "", None);
+        let pet = hate_test_npc(&mut s, "", Some((owner, crate::pets::pet_type::NORMAL)));
+        let swarm = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&swarm).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: target,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        crate::timer::set_for_test(1000);
+        for (who, of) in [(pet, swarm), (owner, target), (pet, target)] {
+            s.entity
+                .npcs
+                .get_mut(&of)
+                .unwrap()
+                .combat
+                .hate
+                .add(who, 5, 0);
+        }
+        crate::timer::set_for_test(9000);
+        // a tic: the pet and its owner are on the list, so both are touched; the swarm pet hears of the pet again
+        s.add_to_hate_list_spell(pet, target, 3, 0, true);
+        let modified =
+            |s: &Server, who: u16, of: u16| s.entity.npcs[&of].combat.hate.modified_of(who);
+        assert_eq!(
+            modified(&s, pet, swarm),
+            Some(9000),
+            "the swarm pet's entry is refreshed"
+        );
+        assert_eq!(
+            modified(&s, owner, target),
+            Some(9000),
+            "the owner's entry is refreshed on a tic"
+        );
+        assert_eq!(
+            s.entity.npcs[&swarm].combat.hate.hate_of(pet),
+            5,
+            "with no hate"
+        );
+    }
+
+    /// With `Bots:Enabled` a bot's pet that hits gives way to its bot for the rest of `AddToHateList` (attack.cpp:3189-3191): the
+    /// target's swarm pets hear of the bot, by the immunity to a bot. A bot with no owner in the zone ends it at :3196 and :3203:
+    /// no owner block and no pets are told. Before, the pet itself was told, and an unowned bot did not end anything.
+    #[tokio::test]
+    async fn a_bots_pets_hate_goes_on_as_the_bot_and_ends_without_an_owner_in_the_zone() {
+        // (the bot's owner dead, the bot's immunity to bots set or not) -> (the swarm pet hears of the bot, the bot is listed)
+        for (owner_dead, bot_immune, swarm_hears_bot, bot_listed) in [
+            (false, false, true, true),
+            (false, true, false, true),
+            (true, false, false, false),
+        ] {
+            let (mut s, client, _npc) = zone_fixture();
+            s.rules.set("Bots:Enabled", "true");
+            s.entity.clients.get_mut(&client).unwrap().combat.dead = owner_dead;
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 7,
+                owner_id: 1,
+                name: "Botty".into(),
+                race: 1,
+                class_: 1,
+                level: 60,
+                ..Default::default()
+            };
+            let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+            s.entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap()
+                .owner = Some(client);
+            s.entity.npcs.get_mut(&bot).unwrap().current_hp = 100;
+            let pet = hate_test_npc(&mut s, "", Some((bot, crate::pets::pet_type::NORMAL)));
+            let target = hate_test_npc(&mut s, "", None);
+            let swarm = hate_test_npc(&mut s, if bot_immune { "56,1" } else { "" }, None);
+            s.entity.npcs.get_mut(&swarm).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: target,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            s.add_to_hate_list_spell(pet, target, 10, 0, false);
+            let hate = |s: &Server, who: u16, of: u16| s.entity.npcs[&of].combat.hate.contains(who);
+            let case = format!("owner dead {owner_dead} immune {bot_immune}");
+            assert!(hate(&s, pet, target), "{case}: the pet is on the list");
+            assert_eq!(
+                hate(&s, bot, target),
+                bot_listed,
+                "{case}: its bot (the owner block)"
+            );
+            assert_eq!(
+                hate(&s, bot, swarm),
+                swarm_hears_bot,
+                "{case}: the swarm pet hears of the bot"
+            );
+            assert!(!hate(&s, pet, swarm), "{case}: not of the pet");
+        }
+    }
+
+    /// `AddToHateList` tells the target's own pet (a familiar and an immune one excepted), else its owner when it is a pet of an
+    /// NPC, and its swarm pets (attack.cpp:3250-3290, entity.cpp:4340). Before, nobody was told.
+    #[tokio::test]
+    async fn a_spells_hate_is_told_to_the_pet_the_owner_and_the_swarm_pets_of_the_target() {
+        use crate::pets::pet_type;
+        // the target's pet, then a familiar and an immune pet
+        for (kind, abilities, told) in [
+            (pet_type::NORMAL, "", true),
+            (pet_type::FAMILIAR, "", false),
+            (pet_type::NORMAL, "24,1", false),
+            (pet_type::NORMAL, "50,1", false),
+        ] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let target = hate_test_npc(&mut s, "", None);
+            let pet = hate_test_npc(&mut s, abilities, Some((target, kind)));
+            s.spell_hate(caster, target, 10, 0);
+            assert_eq!(
+                s.entity.npcs[&pet].combat.hate.contains(caster),
+                told,
+                "pet kind {kind} abilities {abilities:?}"
+            );
+        }
+        // the target is a pet of an NPC: its owner is told
+        let (mut s, caster, _npc) = zone_fixture();
+        let owner = hate_test_npc(&mut s, "", None);
+        let target = hate_test_npc(&mut s, "", Some((owner, pet_type::NORMAL)));
+        s.spell_hate(caster, target, 10, 0);
+        assert!(
+            s.entity.npcs[&owner].combat.hate.contains(caster),
+            "the owner of a pet"
+        );
+        // the target is a swarm pet of an NPC: `GetOwner()` is its swarm owner, which is told too
+        let (mut s, caster, _npc) = zone_fixture();
+        let owner = hate_test_npc(&mut s, "", None);
+        let target = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&target).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.spell_hate(caster, target, 10, 0);
+        assert!(
+            s.entity.npcs[&owner].combat.hate.contains(caster),
+            "the owner of a swarm pet"
+        );
+        // the target's swarm pets, but not an immune one
+        for (abilities, told) in [("", true), ("24,1", false), ("49,1", false)] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let target = hate_test_npc(&mut s, "", None);
+            let swarm = hate_test_npc(&mut s, abilities, None);
+            s.entity.npcs.get_mut(&swarm).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: target,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            s.spell_hate(caster, target, 10, 0);
+            assert_eq!(
+                s.entity.npcs[&swarm].combat.hate.contains(caster),
+                told,
+                "swarm pet abilities {abilities:?}"
             );
         }
     }

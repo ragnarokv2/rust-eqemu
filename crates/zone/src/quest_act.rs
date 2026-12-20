@@ -831,6 +831,40 @@ mod tests {
         s.check_increase_skill(cid, 2, Some(4000), 0);
         s.quest_flush().await;
         assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("1:")));
+        // a player seen before the swing that killed it (its id is its corpse's now) still raises the event, and gets no skill-up
+        let mut v = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        v.client_state = ClientState::Connected;
+        v.conn_state = ConnState::ClientConnectFinished;
+        let victim = s.entity.add_client(v);
+        // (the attacker has room to rise and the roll cannot fail: only the target refuses)
+        let (class_, level) = {
+            let c = &s.entity.clients[&cid];
+            (c.class_, c.level)
+        };
+        let max_level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+        caps.insert((class_, level, 3), 150);
+        caps.insert((class_, max_level, 3), 150);
+        s.entity.clients.get_mut(&cid).unwrap().pp.skills[3] = 100;
+        s.rules
+            .set("Character:SkillUpMinimumChancePercentage", "100");
+        let seen = s.skill_target(victim);
+        s.entity.clients.remove(&victim);
+        s.entity.corpses.insert(
+            victim,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(60_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: None,
+            },
+        );
+        assert!(!s.check_increase_skill_target(cid, 3, &seen, 0));
+        s.quest_flush().await;
+        let skill = s.entity.clients[&cid].pp.skills[3];
+        assert_eq!(skill, 100, "no skill-up");
+        assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("3:")));
         assert!(s.cast_begin_cancels(cid, nid, 5));
         s.quest_flush().await;
         assert_eq!(

@@ -430,6 +430,9 @@ pub(crate) enum SkillTarget {
     /// An NPC seen before a swing that may kill it: its level and immunities are read live while it exists (client.cpp:3067-3076),
     /// and from this once it is gone, for the C++ mob outlives its death for the rest of the round.
     Seen(SkillFoe),
+    /// A player seen before a swing that may kill it: its id is its corpse's by then, which is no reason to end the try before
+    /// the event (the C++ mob is the dead client, still no target for a skill-up, client.cpp:3058-3077).
+    SeenClient,
 }
 
 /// The chance, in percent, `Client::CheckIncreaseSkill` rolls against.
@@ -830,8 +833,12 @@ impl Server {
         self.check_increase_skill_target(id, s, &target, chancemodi)
     }
 
-    /// The NPC `t` as a skill-up is tried against it later: taken before a swing that may kill it.
+    /// The mob `t` as a skill-up is tried against it later, taken before a swing that may kill it: an NPC as it is then
+    /// ([`SkillTarget::Seen`]), a player as a [`SkillTarget::SeenClient`].
     pub(crate) fn skill_target(&self, t: u16) -> SkillTarget {
+        if self.entity.clients.contains_key(&t) {
+            return SkillTarget::SeenClient;
+        }
         self.skill_foe(t, true)
             .map_or(SkillTarget::Live(t), SkillTarget::Seen)
     }
@@ -900,6 +907,8 @@ impl Server {
                 None => return false,
             },
             SkillTarget::Seen(f) => Some(self.skill_foe(f.id, false).unwrap_or_else(|| f.clone())),
+            // no skill-ups on clients
+            SkillTarget::SeenClient => return false,
         };
         if let Some(foe) = &foe
             && (foe.immune
@@ -5303,6 +5312,73 @@ mod tests {
         );
     }
 
+    /// The primary round of a tick kills a player: the off hand block does not run (`GetHP() > -10`, client_process.cpp:484; a dead player
+    /// sits at -11 or less), so the Dual Wield try, EVENT_USE_SKILL of skill 22 and all, never happens. The Double Attack try of the round
+    /// itself still raises its event (the swing is over by the time it is tried, client.cpp:3047-3077).
+    #[tokio::test]
+    async fn the_off_hand_does_not_try_for_a_player_the_main_hand_killed() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD};
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, DUAL_WIELD, 100, 200);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        let victim = add_client(&mut s, class::WARRIOR, 50, npc_at(2.0, 0.0));
+        for id in [c, victim] {
+            s.entity.clients.get_mut(&id).unwrap().pp.pvp = 1;
+        }
+        s.entity.clients.get_mut(&victim).unwrap().set_combat_hp(1);
+        let dir = std::env::temp_dir().join(format!("zz_pvp_off_hand_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_use_skill(e) e.self:SetEntityVariable('s' .. e.skill_id, 'x') end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(victim);
+        cl.combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let delay = s.entity.clients[&c]
+            .combat
+            .timers
+            .secondary
+            .duration()
+            .max(1);
+        crate::timer::set_for_test(10_000 + 2 * delay + 2);
+        s.client_melee_tick(c).await;
+        s.quest_flush().await;
+        let var = |s: &Server, k: &str| s.quest_prox.npc_vars.get(&(c, k.to_string())).cloned();
+        // (dead, at -500, under its own id: the corpse is made in a later pass)
+        assert!(
+            s.entity
+                .clients
+                .get(&victim)
+                .is_some_and(|v| v.combat.dead && v.combat_hp() <= -10),
+            "the main hand killed the player"
+        );
+        assert!(
+            var(&s, &format!("s{DOUBLE_ATTACK}")).is_some(),
+            "the round's try"
+        );
+        assert!(
+            var(&s, &format!("s{DUAL_WIELD}")).is_none(),
+            "no try of the off hand"
+        );
+        assert_eq!(skill_of(&s, c, DUAL_WIELD), 100);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The tick goes on after the main hand killed the NPC (client_process.cpp:441-489: the C++ mob outlives its death): the Dual Wield
     /// try of the off hand and the Triple Attack try of the main hand's round still see it.
     #[tokio::test]
@@ -5321,7 +5397,7 @@ mod tests {
     }
 
     /// `TryDoubleMeleeRoundEffect` (SE 471) gives a second `DoAttackRounds` whether or not the first killed the target
-    /// (client_process.cpp:447-449): its Double Attack try is made against the dead NPC. Before, the round was skipped.
+    /// (client_process.cpp:447-448): its Double Attack try is made against the dead NPC. Before, the round was skipped.
     #[tokio::test]
     async fn the_second_round_of_se_471_comes_after_a_kill_too() {
         use eq_formulas::mob::skill::DOUBLE_ATTACK;

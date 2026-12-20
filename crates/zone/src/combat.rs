@@ -1835,7 +1835,16 @@ impl Server {
             }
         }
         // Client::Process: every off hand tick tries to raise Dual Wield (against the target, -10) before the
-        // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds
+        // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds. The whole block needs
+        // `auto_attack_target->GetHP() > -10` (client_process.cpp:484): a player the primary round killed sits at -11 or less
+        // (`Client::Death` leaves it there), so it has no try, no roll and no swing; an NPC is at 0 after `NPC::Death`, which passes.
+        let off = off
+            && (!matches!(against, SkillTarget::SeenClient)
+                || self
+                    .entity
+                    .clients
+                    .get(&target)
+                    .is_some_and(|t| t.combat_hp() > -10));
         if off && self.check_increase_skill_target(id, skill::DUAL_WIELD, &against, -10) {
             self.refresh_skill_of(id, &mut m, skill::DUAL_WIELD);
         }

@@ -1841,14 +1841,16 @@ impl Server {
         }
     }
 
-    /// `Mob::GetOwner()` of an NPC as `AddToHateList` reads it (attack.cpp:3080-3083): its pet owner, and for a swarm pet the owner its
-    /// swarm info names (mob.cpp:4533-4535). A swarm pet is no `IsPet()`, but it has an owner here.
+    /// `Mob::GetOwner()` of an NPC as `AddToHateList` reads it (attack.cpp:3080-3083): its pet owner, for a swarm pet the owner its
+    /// swarm info names (mob.cpp:4533-4535), and for a bot its owner client (bot.cpp:5654-5661). A swarm pet is no `IsPet()`, but
+    /// it has an owner here.
     pub(crate) fn owner_of_npc(n: &crate::npc::Npc) -> Option<u16> {
         n.pet
             .as_ref()
             .filter(|p| p.pet_type != pet_type::SWARM)
             .map(|p| p.owner)
             .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+            .or_else(|| n.bot.as_ref().and_then(|b| b.owner))
     }
 
     /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does
@@ -2012,20 +2014,28 @@ impl Server {
         }
     }
 
-    /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's.
+    /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's. A swarm pet
+    /// tells its NPC (or bot) owner only (`my_owner`, attack.cpp:3271-3285, its `GetOwner()` being the swarm owner); the owner tells
+    /// the swarm pet in `npc_swarm_pets_share_hate`.
     /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed. It diverges from `AddToHateList`
     /// (attack.cpp:3252-3290) in the immunities, which it does not read (the pet's AggroImmunity and its kind immunities, a
-    /// familiar): a hit through `add_to_hate_list_spell` has them, through `add_hate_to_pets_of`.
+    /// familiar, and for a bot the NPCAggroImmunity that refuses it, `Bot::IsNPC()` being false, bot.h:326): a hit through
+    /// `add_to_hate_list_spell` has them, through `add_hate_to_pets_of`.
     fn npc_owned_pets_share_hate(&mut self) {
-        let pairs: Vec<(u16, u16)> = self
+        let pairs: Vec<(u16, u16, bool)> = self
             .entity
             .npcs
             .iter()
             .filter(|(_, n)| !n.p_depop)
-            .filter_map(|(&id, n)| n.pet.as_ref().map(|p| (id, p.owner)))
-            .filter(|(_, o)| self.entity.npcs.contains_key(o))
+            .filter_map(|(&id, n)| {
+                n.pet
+                    .as_ref()
+                    .map(|p| (id, p.owner, false))
+                    .or_else(|| n.swarm.as_ref().map(|s| (id, s.owner, true)))
+            })
+            .filter(|(_, o, _)| self.entity.npcs.contains_key(o))
             .collect();
-        for (pet, owner) in pairs {
+        for (pet, owner, swarm) in pairs {
             // attack.cpp:3255-3270: a bot's pet is told of its owner's enemies only when it is not a familiar and
             // the bot has it under control (`HasControllablePet(BotAnimEmpathy::Attack)`)
             let bot_pet_listens = self.entity.npcs.get(&owner).is_none_or(|n| n.bot.is_none())
@@ -2037,7 +2047,7 @@ impl Server {
                         .and_then(|p| p.pet.as_ref())
                         .is_some_and(|p| p.pet_type != pet_type::FAMILIAR));
             for (from, to) in [(owner, pet), (pet, owner)] {
-                if from == owner && !bot_pet_listens {
+                if from == owner && (swarm || !bot_pet_listens) {
                     continue;
                 }
                 let Some(top) = self
@@ -2063,7 +2073,8 @@ impl Server {
     /// `EntityList::AddTempPetsToHateList`: whoever gets on an NPC's hate list gets on the lists of its swarm
     /// pets too (hate 0), unless the pet is immune to aggro from that kind of mob.
     /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`. It checks AggroImmunity and
-    /// the client and NPC immunities, but not the bot immunity of `entity.cpp:4351-4354`.
+    /// the client and NPC immunities, but not the bot immunity of `entity.cpp:4351-4354`; and a bot that is the haters is not
+    /// refused by NPCAggroImmunity (`Bot::IsNPC()` is false, bot.h:326), as it is here.
     fn npc_swarm_pets_share_hate(&mut self) {
         let pairs: Vec<(u16, u16)> = self
             .entity

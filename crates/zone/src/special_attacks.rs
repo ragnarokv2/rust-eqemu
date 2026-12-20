@@ -674,15 +674,7 @@ impl Server {
         }
         // can't damage own pet (aggro.cpp:763-770): `GetOwner()` of any kind, an NPC's pet included; it falls back to the swarm
         // owner (mob.cpp:4526-4538)
-        let owner_of = |id: u16| {
-            self.entity.npcs.get(&id).and_then(|n| {
-                n.pet
-                    .as_ref()
-                    .filter(|p| p.pet_type != crate::pets::pet_type::SWARM)
-                    .map(|p| p.owner)
-                    .or_else(|| n.swarm.as_ref().map(|s| s.owner))
-            })
-        };
+        let owner_of = |id: u16| self.entity.npcs.get(&id).and_then(Self::owner_of_npc);
         if owner_of(target) == Some(source) || owner_of(source) == Some(target) {
             return false;
         }

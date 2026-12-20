@@ -6263,6 +6263,59 @@ end"#,
         }
     }
 
+    /// A bot's `GetOwner()` is its owner client (bot.cpp:5654-5661): the bot refuses to hate it (attack.cpp:3142) and cannot
+    /// damage it as its own pet (aggro.cpp:763-770).
+    #[tokio::test]
+    async fn a_bot_refuses_its_owner_client_as_a_foe() {
+        let (mut s, client, npc) = zone_fixture();
+        s.rules.set("Bots:Enabled", "true");
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(client);
+        assert!(s.hate_refused(bot, client), "its owner client");
+        assert!(!s.hate_refused(bot, npc), "another mob");
+    }
+
+    /// A swarm pet that hates somebody tells its NPC owner (attack.cpp:3271-3285: `my_owner` is the swarm owner); the owner's own
+    /// pets are told as before.
+    #[tokio::test]
+    async fn a_swarm_pet_tells_its_npc_owner_who_it_hates() {
+        let (mut s, _client, _npc) = zone_fixture();
+        let owner = hate_test_npc(&mut s, "", None);
+        let pet = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&pet).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        let foe = hate_test_npc(&mut s, "", None);
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .combat
+            .hate
+            .add(foe, 5, 0);
+        s.pets_tick();
+        assert!(s.entity.npcs[&owner].combat.hate.contains(foe), "the owner");
+    }
+
     /// `AddToHateList` tells the target's own pet (a familiar and an immune one excepted), else its owner when it is a pet of an
     /// NPC, and its swarm pets (attack.cpp:3250-3290, entity.cpp:4340). Before, nobody was told.
     #[tokio::test]

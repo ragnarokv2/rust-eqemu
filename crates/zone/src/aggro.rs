@@ -309,7 +309,8 @@ impl Server {
             .is_some_and(|n| self.hate_refused_by(&n.ai.special, Self::owner_of_npc(n), other))
     }
 
-    /// `hate_refused` for a hater that is not in the zone yet (a swarm pet being made): its special abilities and its owner.
+    /// `hate_refused` for a hater that is not in the zone yet (a swarm pet being made): its special abilities and its owner, which the
+    /// callers that make a swarm pet leave None (they do not refuse the swarm owner here).
     pub(crate) fn hate_refused_by(&self, special: &[i32], owner: Option<u16>, other: u16) -> bool {
         let is_client = self.entity.clients.contains_key(&other);
         let o = self.entity.npcs.get(&other);

@@ -117,10 +117,10 @@ impl Server {
         c.combat.auto_fire = d[0] != 0 && enabled;
         c.combat.auto_attack = false;
         // SetAttackTimer
-        let delay =
-            crate::special_attacks::item_view(c, crate::inventory_profile::invslot::slotRange)
-                .map_or(0, |i| i.delay);
-        self.start_ranged_timer(id, delay);
+        // shortcut: the C++ `SetAttackTimer()` also sets the primary and secondary timers (`SetAtTrigger(4000, true)` enables a
+        // disabled attack timer, which then holds the shot back until it is up: client_packet.cpp:3587), and only sets the delay of
+        // an enabled ranged timer where this one starts it; upgrade when a test needs the attack timer after /autofire
+        self.start_ranged_timer(id);
     }
 
     /// The auto fire part of `Client::Process`: a shot of the bow or the thrown item at the target
@@ -160,16 +160,17 @@ impl Server {
         });
         let (Some(t), true) = (target, ok) else {
             // ranged_timer.Start()
-            self.start_ranged_timer(id, item.delay);
+            self.start_ranged_timer(id);
             return;
         };
+        // client_process.cpp:358-373: a bow's `RangedAttack(target) && CheckDoubleRangedAttack()` then `RangedAttack(target, true)`,
+        // a thrown item's `ThrowingAttack(target)` alone; the ranged timer is started by their own check (special_attacks.cpp:872,
+        // 1537), not here
         if bow {
             Box::pin(self.ranged_volley(id, t)).await;
         } else {
-            Box::pin(self.throwing_volley(id, t)).await;
+            Box::pin(self.throwing_attack(id, t, false)).await;
         }
-        // `ranged_timer.Start()` after the shot or the complaint (no ammo, no bow): the next look comes a shot delay later
-        self.start_ranged_timer(id, item.delay);
     }
 
     /// `Client::CheckWaterAutoFireLoS`: both in the water or both out of it.

@@ -1125,7 +1125,7 @@ pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
     (base, min, (t.min_damage, t.max_damage))
 }
 
-fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
+pub(crate) fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     let epic = c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652);
     fist_of(
         (c.class_, c.level, c.race),

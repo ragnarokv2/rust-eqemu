@@ -162,14 +162,10 @@ impl Server {
             }
             ActOp::RangedAttack { target, throwing } => {
                 let target = target as u16;
-                // Client::RangedAttack / ThrowingAttack, NPC::RangedAttack (the base Mob does nothing)
-                if self.entity.clients.contains_key(&id) {
-                    if throwing {
-                        self.throwing_attack(id, target, false).await;
-                    } else {
-                        self.ranged_attack(id, target, false).await;
-                    }
-                } else if !throwing && self.entity.npcs.contains_key(&id) {
+                // NPC::RangedAttack; the base Mob does nothing, and a client's own `RangedAttack(Mob*, bool)` and
+                // `ThrowingAttack(Mob*, bool)` are other overloads that the script's `Mob::RangedAttack(Mob*)` does not reach
+                // (upstream 1d9cb5c lua_mob.cpp:227-235, mob.h:230-231, client.h:1210-1211)
+                if !throwing && self.entity.npcs.contains_key(&id) {
                     self.npc_ranged_attack(id, target).await;
                 }
             }
@@ -1128,6 +1124,8 @@ mod tests {
         assert_eq!(sent(&s, eq_rof2::ops::OP_Action), 1, "Spin");
         assert_eq!(sent(&s, eq_rof2::ops::OP_ClientUpdate), 1, "DoKnockback");
         assert!(s.entity.npcs[&nid].buffs.mezzed, "Mesmerize");
+        // a client with no bow and nothing to throw is told nothing: its own shots are not what `Mob:RangedAttack` runs
+        assert_eq!(sent(&s, eq_rof2::ops::OP_SpecialMesg), 0, "RangedAttack");
         assert_eq!(
             s.quest_prox
                 .npc_vars

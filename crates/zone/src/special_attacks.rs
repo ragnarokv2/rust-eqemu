@@ -146,6 +146,8 @@ const ITEM_SHIELD: u8 = 8;
 const ITEM_ARMOR: u8 = 10;
 const ITEM_SMALL_THROWING: u8 = 19;
 const ITEM_ARROW: u8 = 27;
+const ITEM_2H_PIERCING: u8 = 35;
+const ITEM_MARTIAL: u8 = 45;
 const BAG_QUIVER: u8 = 2;
 
 /// What the special attack damage formulas read from an item.
@@ -168,7 +170,6 @@ pub(crate) struct ItemView {
     /// (`GetItemBaneDamageBody` / `GetItemBaneDamageRace` with augments)
     pub banes: [(u32, i64, u32, i64); 7],
     pub charges: i16,
-    pub delay: i32,
     pub weapon_type: bool,
     /// the elemental damage of the item and its augments by type: magic, fire, cold, poison, disease,
     /// chromatic, prismatic, physical, corruption (`GetItemElementalDamage`)
@@ -227,7 +228,6 @@ pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8, class_mask: u32) -
             b
         },
         charges: i.charges,
-        delay: i32::from(i.item.Delay),
         weapon_type: i.is_weapon(),
         elem: {
             let mut e = [0i32; 9];
@@ -1705,6 +1705,8 @@ impl Server {
             return;
         }
         // throwing and archery are not subject to the combat ability timer
+        // shortcut: the C++ `OPCombatAbility` also calls `SetAttackTimer()` here (special_attacks.cpp:381, 393), which switches a
+        // disabled attack timer on again (`SetAtTrigger(4000, true)`); upgrade with the attack timer's own enable of /autofire
         if m_atk == SLOT_RANGE as u32 {
             if m_skill == sk::THROWING {
                 Box::pin(self.throwing_volley(id, target)).await;
@@ -1733,7 +1735,8 @@ impl Server {
             return;
         }
         let Some(m) = self.fighter(id) else { return };
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
+        // `Client::GetHaste()` is `Client::CalcHaste`'s (client.h:600), not `Mob::GetHaste`
+        let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         // GetHaste() is 100-based, so this halves every reuse time at no haste: kept as it is
         let haste_modifier = if haste >= 0 {
             10000 / (100 + haste)
@@ -2591,17 +2594,45 @@ impl Server {
             || c.combat.dead)
     }
 
-    /// `SetAttackTimer` for the range weapon: the shot delay. A bow in the range slot gets the quiver
-    /// haste (`Client::GetQuiverHaste`) but never less than `Combat:QuiverHasteCap` milliseconds.
-    pub(crate) fn start_ranged_timer(&mut self, id: u16, delay: i32) {
+    /// The range item `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
+    /// and a type it can swing. `ItemInstance::is_weapon` is not it: that one lets an arrow without a delay through, and any type.
+    fn timed_range_item(c: &Client) -> Option<&crate::item_instance::ItemInstance> {
+        c.items.inv.get(invslot::slotRange).filter(|i| {
+            let t = i.item.ItemType;
+            i.item.ItemClass == 0
+                && i.item.Damage != 0
+                && i.item.Delay != 0
+                && (t <= ITEM_LARGE_THROWING || t == ITEM_MARTIAL || t == ITEM_2H_PIERCING)
+        })
+    }
+
+    /// `SetAttackTimer` for the range slot: the shot delay (upstream 1d9cb5c attack.cpp:6650-6705). An item it times gives its own
+    /// delay; any other (a small thrown item, a bow with no damage, no item) is no weapon to it and gives the hand to hand delay.
+    /// A bow it times gets the quiver haste (`Client::GetQuiverHaste`) but never less than `Combat:QuiverHasteCap`
+    /// milliseconds; everything else gets the Hundred Hands change.
+    pub(crate) fn start_ranged_timer(&mut self, id: u16) {
         let Some(m) = self.fighter(id) else { return };
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let item = Self::timed_range_item(c);
+        let delay = item.map_or_else(
+            || crate::combat::fist(c, &self.rules).1,
+            |i| i32::from(i.item.Delay),
+        );
+        let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         let min = self.rules.i("Combat:MinHastedDelay");
         let mut ms = crate::combat::delay_ms(100 * delay, haste, 1) as i32;
-        if let Some(c) = self.entity.clients.get(&id)
-            && item_view(c, invslot::slotRange).is_some_and(|b| b.item_type == ITEM_BOW)
-        {
+        if item.is_some_and(|b| b.item.ItemType == ITEM_BOW) {
             ms = (ms - quiver_haste(c, ms)).max(self.rules.i("Combat:QuiverHasteCap"));
+        } else {
+            let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+            ms = crate::combat::hundred_hands_delay(
+                100 * delay,
+                ms as u32,
+                hh,
+                self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+            ) as i32;
         }
         let ms = ms.max(min).max(1) as u32;
         if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -2641,10 +2672,19 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        // the second shot of a Double Ranged Attack (CanDoubleAttack) skips the timer check
-        if !second && c.combat.ranged.active() {
-            return false;
+        // the second shot of a Double Ranged Attack (CanDoubleAttack) skips the timer checks: the attack timer (the swings of the
+        // auto attack) and the ranged timer must be up (upstream 1d9cb5c special_attacks.cpp:872). The check of the ranged timer
+        // is `Check()`, which starts a timer that is up again: before any check of the shot's own, the next one waits a shot
+        // delay (a shot held back by the attack timer does not reach it, so the auto fire tries again at the next look)
+        if !second {
+            if c.combat.timers.primary.waiting() || c.combat.ranged.active() {
+                return false;
+            }
+            self.start_ranged_timer(id);
         }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
         let Some(bow) = item_view(c, invslot::slotRange) else {
             c.message(0, "Error: Rangeweapon: GetItem(0)==0, you have no bow!");
             return false;
@@ -2676,7 +2716,6 @@ impl Server {
         if !self.ranged_ready(id, target, range, false) || !self.attack_allowed(id, target) {
             return false;
         }
-        self.start_ranged_timer(id, bow.delay);
         Box::pin(self.do_archery_attack_damage(id, target, &bow, &used, ammo_slot)).await;
         // Endless Quiver (ConsumeProjectile, 100 = never uses an arrow); a bow of expendable arrows always does
         let avoid = self.bonus_sum(id, 251) as i32;
@@ -2962,9 +3001,18 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if !second && c.combat.ranged.active() {
+        // upstream 1d9cb5c special_attacks.cpp:1537 reads `(!CanDoubleAttack && attack timer) || ranged timer`: the second and
+        // third throw wait for the ranged timer too, which the first has just started, and the attack timer is only the first
+        // throw's. So a thrown double lands only when the attack timer held the first throw: that one never reached the ranged
+        // timer's check, which the second then finds up
+        if (!second && c.combat.timers.primary.waiting()) || c.combat.ranged.active() {
             return;
         }
+        // (`ranged_timer.Check()` starts a timer that is up again, before the checks of the throw itself)
+        self.start_ranged_timer(id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         let Some(item) = item_view(c, invslot::slotRange) else {
             c.message(
                 0,
@@ -2999,7 +3047,6 @@ impl Server {
         {
             return;
         }
-        self.start_ranged_timer(id, item.delay);
         if !Box::pin(self.throwing_damage(id, target, item.id, &used, slot)).await {
             return;
         }
@@ -6255,6 +6302,220 @@ mod tests {
         }
     }
 
+    /// A server with a double ranged attack of 100 percent on a client with a thrown stack of 20 (or a bow and 20 arrows).
+    fn double_ranged_thrower(s: &mut Server, thrown: bool) -> (u16, u16) {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let c = archer(s);
+        if thrown {
+            give_skill(s, c, sk::THROWING, 100, 200);
+            give_item(s, c, invslot::slotRange, 20, |d| {
+                d.ItemType = ITEM_SMALL_THROWING;
+                d.Range = 100;
+                d.Delay = 30;
+                d.Damage = 20;
+            });
+        }
+        let n = add_npc(s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(s, c, n);
+        s.spells.insert_for_test(crate::spell_effects::tests::spell(
+            347, 347, 100, 100, false,
+        ));
+        let row = CharacterBuffs {
+            spell_id: 347,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff { row, caster: 0 });
+        (c, n)
+    }
+
+    /// The second throw of a double ranged attack waits for the ranged timer the first throw has just started: upstream
+    /// special_attacks.cpp:1537 reads `(!CanDoubleAttack && attack timer) || ranged timer`, so only the attack timer is skipped.
+    /// A double arrow is not held back, its check is `!CanDoubleAttack && (attack timer || ranged timer)` (:872).
+    #[tokio::test]
+    async fn a_double_throw_waits_for_the_ranged_timer_a_double_arrow_does_not() {
+        for (thrown, left) in [(false, 18), (true, 19)] {
+            let mut s = server_with_zone(&[]);
+            let (c, n) = double_ranged_thrower(&mut s, thrown);
+            if thrown {
+                s.throwing_volley(c, n).await;
+            } else {
+                s.ranged_volley(c, n).await;
+            }
+            let slot = if thrown {
+                invslot::slotRange
+            } else {
+                invslot::slotAmmo
+            };
+            let charges = s.entity.clients[&c].items.inv.get(slot).unwrap().charges;
+            assert_eq!(charges, left, "thrown {thrown}");
+        }
+    }
+
+    /// `Client::RangedAttack` and `ThrowingAttack` wait for the attack timer as well (upstream special_attacks.cpp:872, 1537): a
+    /// client whose auto attack timer is running and not up does not shoot or throw until it is.
+    #[tokio::test]
+    async fn the_first_shot_waits_for_the_attack_timer() {
+        for thrown in [false, true] {
+            let mut s = server_with_zone(&[]);
+            let (c, n) = double_ranged_thrower(&mut s, thrown);
+            let slot = if thrown {
+                invslot::slotRange
+            } else {
+                invslot::slotAmmo
+            };
+            let charges = |s: &Server| s.entity.clients[&c].items.inv.get(slot).unwrap().charges;
+            crate::timer::set_for_test(10_000);
+            s.cl(c).unwrap().combat.timers.primary.start(4_000);
+            if thrown {
+                s.throwing_attack(c, n, false).await;
+            } else {
+                s.ranged_attack(c, n, false).await;
+            }
+            assert_eq!(
+                charges(&s),
+                20,
+                "thrown {thrown}: the attack timer is running"
+            );
+            crate::timer::set_for_test(15_000);
+            if thrown {
+                s.throwing_attack(c, n, false).await;
+            } else {
+                s.ranged_attack(c, n, false).await;
+            }
+            assert_eq!(charges(&s), 19, "thrown {thrown}: the attack timer is up");
+        }
+    }
+
+    /// `Client::SetAttackTimer` of the range slot (upstream attack.cpp:6650-6705): an item it times gives its own delay, any other
+    /// the hand to hand delay (a small thrown item is of a type it does not swing, a bow with no damage is no weapon); the Hundred
+    /// Hands change goes to everything but a bow it times, which gets the quiver haste cap instead.
+    #[tokio::test]
+    async fn the_ranged_delay_is_the_range_items_or_the_fists_with_hundred_hands_for_all_but_a_bow()
+    {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .buffs
+            .stats
+            .hundred_hands = 100;
+        let ms = |s: &Server| s.entity.clients[&c].combat.ranged_ms;
+        // the fists (35): the revamp adds a tenth of the speed per 100, the old rule 100 % of the delay
+        s.rules.set("Spells:Jun182014HundredHandsRevamp", "true");
+        s.start_ranged_timer(c);
+        assert_eq!(ms(&s), 3850);
+        s.rules.set("Spells:Jun182014HundredHandsRevamp", "false");
+        s.start_ranged_timer(c);
+        assert_eq!(ms(&s), 7000);
+        let range_item = |s: &mut Server, item_type: u8, damage: u32| {
+            give_item(s, c, invslot::slotRange, 1, |d| {
+                d.ItemType = item_type;
+                d.Range = 100;
+                d.Delay = 30;
+                d.Damage = damage;
+            });
+            s.start_ranged_timer(c);
+            ms(s)
+        };
+        // a bow that is a weapon: its own delay, the quiver haste cap decides, Hundred Hands does not
+        assert_eq!(range_item(&mut s, ITEM_BOW, 20), 3000);
+        // a bow with no damage is no weapon to `SetAttackTimer`: the fists' delay and Hundred Hands
+        assert_eq!(range_item(&mut s, ITEM_BOW, 0), 7000);
+        // a small thrown item (type 19) is not a type it swings: the fists' delay too
+        assert_eq!(range_item(&mut s, ITEM_SMALL_THROWING, 20), 7000);
+        // a large thrown item (type 7) is: its own delay, with Hundred Hands
+        assert_eq!(range_item(&mut s, ITEM_LARGE_THROWING, 20), 6000);
+        // martial and two handed piercing items are types it swings too
+        assert_eq!(range_item(&mut s, ITEM_MARTIAL, 20), 6000);
+        assert_eq!(range_item(&mut s, ITEM_2H_PIERCING, 20), 6000);
+        // an item that is not a common one (a bag) is none: the fists' delay
+        give_item(&mut s, c, invslot::slotRange, 1, |d| {
+            d.ItemClass = 1;
+            d.ItemType = ITEM_LARGE_THROWING;
+            d.Range = 100;
+            d.Delay = 30;
+            d.Damage = 20;
+        });
+        s.start_ranged_timer(c);
+        assert_eq!(ms(&s), 7000);
+    }
+
+    /// `Client::SetAttackTimer` divides by `GetHaste()` of the client, `Client::CalcHaste` (upstream client.h:600), which caps the
+    /// haste of the spells at the level plus 25: a level 20 with 60 % spell haste is at 45 %, a bow of delay 30 is 2068 ms (the
+    /// uncapped `Mob::GetHaste` would give 1875).
+    #[tokio::test]
+    async fn the_ranged_delay_uses_the_clients_capped_haste() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::RANGER, 20, NEAR);
+        give_item(&mut s, c, invslot::slotRange, 1, |d| {
+            d.ItemType = ITEM_BOW;
+            d.Range = 100;
+            d.Delay = 30;
+            d.Damage = 20;
+        });
+        s.entity.clients.get_mut(&c).unwrap().buffs.stats.haste = 60;
+        s.start_ranged_timer(c);
+        assert_eq!(s.entity.clients[&c].combat.ranged_ms, 2068);
+    }
+
+    /// The auto fire does not start the ranged timer after its volley (upstream client_process.cpp:358-373): the shot's own
+    /// `ranged_timer.Check()` does, past the attack timer. A shot the attack timer holds back leaves the ranged timer alone, so
+    /// the next look tries again.
+    #[tokio::test]
+    async fn the_auto_fire_tries_again_at_once_when_the_attack_timer_held_the_shot() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.cl(c).unwrap().combat.auto_fire = true;
+        let ammo = |s: &Server| {
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges
+        };
+        crate::timer::set_for_test(10_000);
+        s.cl(c).unwrap().combat.timers.primary.start(4_000);
+        s.auto_fire_tick(c).await;
+        assert_eq!(ammo(&s), 20, "held back by the attack timer");
+        assert!(
+            !s.entity.clients[&c].combat.ranged.is_active(),
+            "the ranged timer was not started"
+        );
+        crate::timer::set_for_test(14_500);
+        s.auto_fire_tick(c).await;
+        assert_eq!(ammo(&s), 19, "the next look shoots");
+        assert!(s.entity.clients[&c].combat.ranged.is_active());
+    }
+
+    /// A throw that fails late (out of range) has started the ranged timer with its own check, so the second throw of a double
+    /// ranged attack is held by it and the complaint comes once (upstream special_attacks.cpp:1537).
+    #[tokio::test]
+    async fn a_failed_throw_leaves_the_ranged_timer_running_and_complains_once() {
+        let mut s = server_with_zone(&[]);
+        let (c, _) = double_ranged_thrower(&mut s, true);
+        let far = add_npc(&mut s, 50, 100_000, "", npc_at(900.0, 0.0));
+        target(&mut s, c, far);
+        crate::timer::set_for_test(10_000);
+        clear(&mut s, c);
+        s.throwing_volley(c, far).await;
+        assert!(s.entity.clients[&c].combat.ranged.is_active());
+        assert_eq!(
+            s.entity.clients[&c].outbox.len(),
+            1,
+            "one complaint, not one per throw"
+        );
+    }
+
     /// Double Ranged Attack (SE 347, 100 percent): one command looses two arrows, the second one past the
     /// ranged timer.
     #[tokio::test]
@@ -6301,11 +6562,14 @@ mod tests {
         let c = archer(&mut s);
         let far = add_npc(&mut s, 50, 100_000, "", npc_at(900.0, 0.0));
         target(&mut s, c, far);
+        crate::timer::set_for_test(10_000);
         s.op_combat_ability(c, u32::from(far), RANGED, sk::ARCHERY)
             .await;
         assert!(damage_packets(&mut s, c).is_empty());
         assert!(has_op(&s, c, OP_SimpleMessage));
-        // too close (under Combat:MinRangedAttackDist 25)
+        // too close (under Combat:MinRangedAttackDist 25); every command starts the ranged timer with its own check, so a shot
+        // delay passes between them
+        crate::timer::set_for_test(20_000);
         let near = add_npc(&mut s, 50, 100_000, "", npc_at(10.0, 0.0));
         target(&mut s, c, near);
         clear(&mut s, c);
@@ -6313,6 +6577,7 @@ mod tests {
             .await;
         assert!(damage_packets(&mut s, c).is_empty());
         // no ammo
+        crate::timer::set_for_test(30_000);
         let ok = add_npc(&mut s, 50, 100_000, "", npc_at(60.0, 0.0));
         target(&mut s, c, ok);
         s.entity

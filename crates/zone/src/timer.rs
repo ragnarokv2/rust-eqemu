@@ -101,6 +101,11 @@ impl Timer {
         self.enabled
     }
 
+    /// `Enabled() && !Check(false)`: running and not yet up (the C++ test of a timer that holds an attack back)
+    pub fn waiting(&mut self) -> bool {
+        self.enabled && !self.check_reset(false)
+    }
+
     /// Start(set_timer_time = 0, ChangeResetTimer = true)
     pub fn start(&mut self, ms: u32) {
         self.start_change(ms, true)
@@ -203,5 +208,20 @@ mod tests {
         assert!(!Timer::new(0).enabled());
         t.trigger();
         assert!(t.check());
+    }
+
+    /// `Enabled() && !Check(false)` leaves the timer as it is: a timer that is up stays up for the `Check()` that follows
+    #[test]
+    fn waiting_does_not_restart_the_timer() {
+        set_for_test(1000);
+        let mut t = Timer::new(100);
+        assert!(t.waiting());
+        set_for_test(1101);
+        assert!(!t.waiting());
+        assert!(!t.waiting(), "not restarted by being asked");
+        assert!(t.check(), "still up");
+        assert!(t.waiting(), "now Check() started it again");
+        t.disable();
+        assert!(!t.waiting(), "a disabled timer holds nothing back");
     }
 }

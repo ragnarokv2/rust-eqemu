@@ -141,7 +141,8 @@ impl Server {
                 } else if let Some(c) = self.entity.clients.get(&attacker) {
                     let mut m =
                         Box::new(crate::combat::client_mob(c, &self.combat_data, &self.rules));
-                    Box::pin(self.client_attack_rounds(attacker, t, &mut m)).await;
+                    let against = self.skill_target(t);
+                    Box::pin(self.client_attack_rounds(attacker, t, &mut m, &against)).await;
                 }
             }
             hits += 1;

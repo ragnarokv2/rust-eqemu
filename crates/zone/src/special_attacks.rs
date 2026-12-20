@@ -415,7 +415,7 @@ pub(crate) fn range_size_mod(a_size: f32, b_size: f32) -> f32 {
 /// What `Client::CheckIncreaseSkill` reads of an NPC it is tried against (see `Server::skill_target`).
 #[derive(Clone)]
 pub(crate) struct SkillFoe {
-    pub id: u16,
+    pub(crate) id: u16,
     level: u8,
     immune: bool,
     /// `GetCleanName()` for the player event log
@@ -832,18 +832,23 @@ impl Server {
 
     /// The NPC `t` as a skill-up is tried against it later: taken before a swing that may kill it.
     pub(crate) fn skill_target(&self, t: u16) -> SkillTarget {
-        self.skill_foe(t)
+        self.skill_foe(t, true)
             .map_or(SkillTarget::Live(t), SkillTarget::Seen)
     }
 
-    fn skill_foe(&self, t: u16) -> Option<SkillFoe> {
+    /// The NPC `t` as `CheckIncreaseSkill` reads it; its name only for a snapshot (a skill-up names a live one when it comes).
+    fn skill_foe(&self, t: u16, with_name: bool) -> Option<SkillFoe> {
         let n = self.entity.npcs.get(&t)?;
         Some(SkillFoe {
             id: t,
             level: n.level,
             immune: n.ai.special[spec::AGGRO_IMMUNITY] != 0
                 || n.ai.special[spec::CLIENT_AGGRO_IMMUNITY] != 0,
-            name: self.clean_name(t),
+            name: if with_name {
+                self.clean_name(t)
+            } else {
+                vec![]
+            },
         })
     }
 
@@ -860,6 +865,12 @@ impl Server {
         };
         // Client::CheckIncreaseSkill: no skill-ups while dead or charmed (IsAIControlled)
         if c.combat.dead || c.charmed_by.is_some() || s > self.highest_skill() {
+            return false;
+        }
+        // a target that is a corpse by now ends it before the event (`IsCorpse()`, client.cpp:3047)
+        if let SkillTarget::Live(t) = against
+            && self.entity.corpses.contains_key(t)
+        {
             return false;
         }
         let skillval = c.pp.skills[s] as i32;
@@ -884,11 +895,11 @@ impl Server {
         // no skill-ups on clients, corpses, aggro-immune or gray targets
         let foe = match against {
             SkillTarget::Nobody => None,
-            SkillTarget::Live(t) => match self.skill_foe(*t) {
+            SkillTarget::Live(t) => match self.skill_foe(*t, false) {
                 Some(f) => Some(f),
                 None => return false,
             },
-            SkillTarget::Seen(f) => Some(self.skill_foe(f.id).unwrap_or_else(|| f.clone())),
+            SkillTarget::Seen(f) => Some(self.skill_foe(f.id, false).unwrap_or_else(|| f.clone())),
         };
         if let Some(foe) = &foe
             && (foe.immune
@@ -916,7 +927,19 @@ impl Server {
         b.extend(value.to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         self.skill_saves.push((c.character_id, s, value as u16));
-        self.pe_skill_up(id, s, value as i32, maxskill, foe.map(|f| f.name));
+        self.pe_skill_up(
+            id,
+            s,
+            value as i32,
+            maxskill,
+            foe.map(|f| {
+                if f.name.is_empty() {
+                    self.clean_name(f.id)
+                } else {
+                    f.name
+                }
+            }),
+        );
         // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (0)"
         self.quest_event_player(
             crate::quest::Event::SkillUp,
@@ -5194,19 +5217,26 @@ mod tests {
         assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
     }
 
-    /// An off hand tick of a client with the primary hand not due: `values` are the zone's draws, the target the one NPC.
-    async fn off_hand_tick_only(s: &mut Server, c: u16) -> u16 {
-        let n = add_npc(s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+    /// A melee tick of a client against a new NPC of `npc_hp` hit points: the primary hand is due or not, the off hand is.
+    async fn tick_with(s: &mut Server, c: u16, npc_hp: i64, main_due: bool) -> u16 {
+        let n = add_npc(s, 50, npc_hp, "", npc_at(2.0, 0.0));
         let cl = s.entity.clients.get_mut(&c).unwrap();
         cl.combat.target = Some(n);
         cl.combat.auto_attack = true;
         s.refresh_client_attack_timers(c);
         let cl = s.entity.clients.get_mut(&c).unwrap();
-        cl.combat.timers.primary.start(1_000_000);
+        if !main_due {
+            cl.combat.timers.primary.start(1_000_000);
+        }
         let delay = cl.combat.timers.secondary.duration().max(1);
         crate::timer::set_for_test(10_000 + 2 * delay + 2);
         s.client_melee_tick(c).await;
         n
+    }
+
+    /// An off hand tick of a client with the primary hand not due.
+    async fn off_hand_tick_only(s: &mut Server, c: u16) -> u16 {
+        tick_with(s, c, 1_000_000, false).await
     }
 
     /// The Dual Wield raise of an off hand tick is seen by the dual wield check that follows it (`CheckDualWield` reads `GetSkill`,
@@ -5224,6 +5254,76 @@ mod tests {
             s.entity.npcs[&n].current_hp < 1_000_000,
             "the off hand swung"
         );
+    }
+
+    /// The tick goes on after the main hand killed the NPC (client_process.cpp:441-489: the C++ mob outlives its death): the Dual Wield
+    /// try of the off hand and the Triple Attack try of the main hand's round still see it.
+    #[tokio::test]
+    async fn the_off_hand_and_the_triple_attack_still_try_to_raise_after_a_kill() {
+        use eq_formulas::mob::skill::{DOUBLE_ATTACK, DUAL_WIELD, TRIPLE_ATTACK};
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, DUAL_WIELD, 100, 200);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        give_skill(&mut s, c, TRIPLE_ATTACK, 100, 250);
+        let n = tick_with(&mut s, c, 1, true).await;
+        assert!(!s.entity.npcs.contains_key(&n), "the main hand killed it");
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101);
+        assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 101, "triple attack");
+        assert_eq!(skill_of(&s, c, DUAL_WIELD), 101, "dual wield");
+    }
+
+    /// `TryDoubleMeleeRoundEffect` (SE 471) gives a second `DoAttackRounds` whether or not the first killed the target
+    /// (client_process.cpp:447-449): its Double Attack try is made against the dead NPC. Before, the round was skipped.
+    #[tokio::test]
+    async fn the_second_round_of_se_471_comes_after_a_kill_too() {
+        use eq_formulas::mob::skill::DOUBLE_ATTACK;
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .aa
+            .bonuses
+            .more
+            .double_melee_round = [100, 0];
+        let n = tick_with(&mut s, c, 1, true).await;
+        assert!(!s.entity.npcs.contains_key(&n), "the first round killed it");
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 102, "two rounds tried");
+    }
+
+    /// A combat proc of the main hand that kills the target does not end the tick (client_process.cpp:441-444: `DoAttackRounds`
+    /// goes on with the target that is dead): the rounds' skill-up tries are made against it. Before, the tick returned.
+    #[tokio::test]
+    async fn a_proc_that_kills_the_target_does_not_end_the_tick() {
+        use eq_formulas::mob::skill::DOUBLE_ATTACK;
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        // a nuke (SE_CurrentHPOnce)
+        let mut nuke = crate::spell_data::SpellData::from_row(
+            eq_db_repos::tables::spells_new::SpellsNew::default(),
+            31_900,
+        );
+        nuke.formula.effect_id = [254; 12];
+        nuke.formula.effect_id[0] = 79;
+        nuke.formula.formula[0] = 100;
+        nuke.formula.base_value[0] = -400;
+        nuke.formula.target_type = 5;
+        nuke.formula.detrimental = true;
+        nuke.formula.classes = [255; 16];
+        s.spells.insert_for_test(nuke);
+        give_item(&mut s, c, SLOT_PRIMARY as i16, 1, |d| {
+            d.ItemType = 0;
+            d.Delay = 20;
+            d.Proc.Effect = 31_900;
+            d.Proc.Type = 0; // a combat proc
+        });
+        let n = tick_with(&mut s, c, 1, true).await;
+        assert!(!s.entity.npcs.contains_key(&n), "dead");
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101);
     }
 
     /// The off hand's round tries to raise Double Attack at 150 skill (attack.cpp:6783-6790) in a tick, as the main hand's does.
@@ -5249,7 +5349,8 @@ mod tests {
         let n = add_npc(&mut s, 50, 1, "", npc_at(2.0, 0.0));
         target(&mut s, c, n);
         let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
-        s.client_attack_rounds(c, n, &mut m).await;
+        let against = s.skill_target(n);
+        s.client_attack_rounds(c, n, &mut m, &against).await;
         assert!(!s.entity.npcs.contains_key(&n), "the swing killed it");
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101);
     }
@@ -5380,7 +5481,8 @@ mod tests {
         let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
         target(&mut s, c, n);
         let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
-        s.client_attack_rounds(c, n, &mut m).await;
+        let against = s.skill_target(n);
+        s.client_attack_rounds(c, n, &mut m, &against).await;
         assert!(skill_of(&s, c, DOUBLE_ATTACK) >= 101, "the pass raised it");
     }
 

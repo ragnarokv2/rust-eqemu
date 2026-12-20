@@ -1798,11 +1798,11 @@ impl Server {
         }
         // TryCombatProcs and TriggerDefensiveProcs of the primary hand with every primary tick; the off hand's
         // TryCombatProcs come below, once its dual wield check passed (Client::Process)
+        // (the target as the skill-ups of this tick see it, whatever the procs and swings do to it: the C++ mob outlives its death
+        // and the rounds go on, client_process.cpp:441-489)
+        let against = self.skill_target(target);
         if main {
             Box::pin(self.client_hand_procs(id, target, SLOT_PRIMARY)).await;
-        }
-        if self.combat_body(target).is_none() {
-            return;
         }
         // a defensive proc may have killed the attacker: no swing from the dead, and after a death that
         // leaves a corpse the client is no longer under this id (the corpse has it)
@@ -1811,14 +1811,8 @@ impl Server {
         };
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let mut m = Box::new(client_mob(c, &self.combat_data, &self.rules));
-        // the target as the off hand's skill-ups see it, whatever the main hand's swings do to it (the C++ mob outlives its death)
-        let against = if off {
-            self.skill_target(target)
-        } else {
-            SkillTarget::Nobody
-        };
         if main {
-            Box::pin(self.client_attack_rounds(id, target, &mut m)).await;
+            Box::pin(self.client_attack_rounds(id, target, &mut m, &against)).await;
             // Mob::TryDoubleMeleeRoundEffect (SE 471): a chance of a second round, with its damage mod
             let chance = m.itembonuses.more.double_melee_round[0]
                 + m.aabonuses.more.double_melee_round[0]
@@ -1827,8 +1821,8 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.combat.double_melee_round = twice;
             }
-            if twice && self.combat_body(target).is_some() {
-                Box::pin(self.client_attack_rounds(id, target, &mut m)).await;
+            if twice {
+                Box::pin(self.client_attack_rounds(id, target, &mut m, &against)).await;
             }
             // the Rampage AA / SE_AEMelee timer: an area attack with every round
             if self
@@ -1872,10 +1866,15 @@ impl Server {
 
     /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one
     /// swing, then the extra ones the skills and bonuses give, the extra attack chance bonuses included.
-    pub(crate) async fn client_attack_rounds(&mut self, id: u16, target: u16, m: &mut Mob) {
-        let against = self.skill_target(target);
+    pub(crate) async fn client_attack_rounds(
+        &mut self,
+        id: u16,
+        target: u16,
+        m: &mut Mob,
+        against: &SkillTarget,
+    ) {
         Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-        if self.client_double_attack_round(id, &against, m, false) {
+        if self.client_double_attack_round(id, against, m, false) {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             // ExtraAttackChance (a two hander) or ExtraAttackChancePrimary: a chance of more swings
             let (chance, atks) = extra_attacks(m, if m.two_hander { 0 } else { 1 });
@@ -1884,7 +1883,7 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
-            if self.client_triple_attack_round(id, &against, m) {
+            if self.client_triple_attack_round(id, against, m) {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 // Flurry (SE 279): up to two more swings, each rolled on the chance
                 let flurry = m.spellbonuses.flurry_chance

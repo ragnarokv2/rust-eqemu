@@ -821,6 +821,20 @@ mod tests {
         s.check_increase_skill(cid, 1, None, 0);
         s.quest_flush().await;
         assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("1:")));
+        // a target that is a corpse by now ends it before the event (`IsCorpse()`, client.cpp:3047)
+        s.entity.corpses.insert(
+            4000,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(60_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: None,
+            },
+        );
+        s.check_increase_skill(cid, 2, Some(4000), 0);
+        s.quest_flush().await;
+        assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("1:")));
         assert!(s.cast_begin_cancels(cid, nid, 5));
         s.quest_flush().await;
         assert_eq!(

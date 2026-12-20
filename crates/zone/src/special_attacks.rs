@@ -4182,9 +4182,9 @@ impl Server {
     }
 
     async fn quest_ranged_attack_dmg_body(&mut self, source: u16, target: u16, shot: ScriptShot) {
-        // (the attacker's `HasDied()` and the target's `dead` flag, which `attack_allowed` has: the Lua DoArcheryAttackDmg and
-        // DoThrowingAttackDmg and SE_SkillAttack run `Mob::DoArcheryAttackDmg` and `Mob::DoThrowingAttackDmg` for any shooter,
-        // special_attacks.cpp:1020-1022, 1624-1626)
+        // (the attacker's `HasDied()`, and `attack_allowed`: the target's `dead` flag, and also the attacker (`fighter_alive`, the
+        // `GetHP() < 0` of `Mob::Attack`); the Lua DoArcheryAttackDmg and DoThrowingAttackDmg and SE_SkillAttack run
+        // `Mob::DoArcheryAttackDmg` and `Mob::DoThrowingAttackDmg` for any shooter, special_attacks.cpp:1020-1022, 1624-1626)
         if self.has_died(source) || !self.attack_allowed(source, target) {
             return;
         }
@@ -7940,6 +7940,27 @@ mod tests {
                 "throwing {throwing}"
             );
         }
+    }
+
+    /// The shot of a script asks the target's `dead` flag, not its `HasDied()` (special_attacks.cpp:1020-1022, 1624-1626), for any shooter:
+    /// an NPC at 0 hit points is hit, and goes (it was attackable, and its death was kept by a script).
+    #[tokio::test]
+    async fn a_scripts_shot_at_an_npc_at_0_hit_points_kills_it() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 0;
+        let shot = ScriptShot {
+            throwing: false,
+            range_id: 0,
+            ammo_id: 0,
+            weapon_damage: 50,
+            chance_mod: 10_000,
+            focus: 0,
+            disable_procs: false,
+        };
+        s.quest_ranged_attack_dmg(c, n, shot).await;
+        assert!(!s.entity.npcs.contains_key(&n));
     }
 
     /// Lua `NPC:DoClassAttacks(target)`: the NPC kicks or bashes once the class attack timer is up. Before, the

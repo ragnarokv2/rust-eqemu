@@ -1518,7 +1518,7 @@ mod tests {
     }
 
     /// `TryDefensiveProc` asks only the attacker, `!on->HasDied() && on->GetHP() > 0` (attack.cpp:4929): a defender that has no hit
-    /// points left (the killing blow's) still procs at it, and an attacker that has died is not hit.
+    /// points left (the killing blow's) still procs at it, and an attacker with none left is not hit.
     #[tokio::test]
     async fn a_defender_with_no_hit_points_left_still_procs_at_the_attacker() {
         let (mut s, client, npc) = world();

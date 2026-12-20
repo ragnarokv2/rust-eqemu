@@ -412,6 +412,26 @@ pub(crate) fn range_size_mod(a_size: f32, b_size: f32) -> f32 {
     m + 2.0
 }
 
+/// What `Client::CheckIncreaseSkill` reads of an NPC it is tried against (see `Server::skill_target`).
+#[derive(Clone)]
+pub(crate) struct SkillFoe {
+    pub id: u16,
+    level: u8,
+    immune: bool,
+    /// `GetCleanName()` for the player event log
+    name: Vec<u8>,
+}
+
+/// Who a skill-up is tried against.
+pub(crate) enum SkillTarget {
+    Nobody,
+    /// An entity, read when the roll comes: no NPC, no raise.
+    Live(u16),
+    /// An NPC seen before a swing that may kill it: its level and immunities are read live while it exists (client.cpp:3067-3076),
+    /// and from this once it is gone, for the C++ mob outlives its death for the rest of the round.
+    Seen(SkillFoe),
+}
+
 /// The chance, in percent, `Client::CheckIncreaseSkill` rolls against.
 pub(crate) fn skill_up_chance(rules: &Rules, skillval: i32, chancemodi: i32) -> f64 {
     let max = rules.i("Character:SkillUpMaximumChancePercentage");
@@ -806,6 +826,35 @@ impl Server {
         against: Option<u16>,
         chancemodi: i32,
     ) -> bool {
+        let target = against.map_or(SkillTarget::Nobody, SkillTarget::Live);
+        self.check_increase_skill_target(id, s, &target, chancemodi)
+    }
+
+    /// The NPC `t` as a skill-up is tried against it later: taken before a swing that may kill it.
+    pub(crate) fn skill_target(&self, t: u16) -> SkillTarget {
+        self.skill_foe(t)
+            .map_or(SkillTarget::Live(t), SkillTarget::Seen)
+    }
+
+    fn skill_foe(&self, t: u16) -> Option<SkillFoe> {
+        let n = self.entity.npcs.get(&t)?;
+        Some(SkillFoe {
+            id: t,
+            level: n.level,
+            immune: n.ai.special[spec::AGGRO_IMMUNITY] != 0
+                || n.ai.special[spec::CLIENT_AGGRO_IMMUNITY] != 0,
+            name: self.clean_name(t),
+        })
+    }
+
+    /// [`Self::check_increase_skill`] against a [`SkillTarget`].
+    pub(crate) fn check_increase_skill_target(
+        &mut self,
+        id: u16,
+        s: usize,
+        against: &SkillTarget,
+        chancemodi: i32,
+    ) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
@@ -832,22 +881,24 @@ impl Server {
                 &format!("{s} {skillval}"),
             );
         }
-        if let Some(t) = against {
-            // no skill-ups on clients, corpses, aggro-immune or gray targets
-            let Some(n) = self.entity.npcs.get(&t) else {
-                return false;
-            };
-            let m = npc_mob(n, &self.combat_data, &self.rules);
-            if m.special[spec::AGGRO_IMMUNITY] != 0
-                || m.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
+        // no skill-ups on clients, corpses, aggro-immune or gray targets
+        let foe = match against {
+            SkillTarget::Nobody => None,
+            SkillTarget::Live(t) => match self.skill_foe(*t) {
+                Some(f) => Some(f),
+                None => return false,
+            },
+            SkillTarget::Seen(f) => Some(self.skill_foe(f.id).unwrap_or_else(|| f.clone())),
+        };
+        if let Some(foe) = &foe
+            && (foe.immune
                 || self
                     .rules
                     .f()
-                    .level_con(&self.rules.formula, level, n.level)
-                    == eq_formulas::exp::con::GRAY
-            {
-                return false;
-            }
+                    .level_con(&self.rules.formula, level, foe.level)
+                    == eq_formulas::exp::con::GRAY)
+        {
+            return false;
         }
         if skillval >= maxskill {
             return false;
@@ -865,7 +916,7 @@ impl Server {
         b.extend(value.to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         self.skill_saves.push((c.character_id, s, value as u16));
-        self.pe_skill_up(id, s, value as i32, maxskill, against);
+        self.pe_skill_up(id, s, value as i32, maxskill, foe.map(|f| f.name));
         // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (0)"
         self.quest_event_player(
             crate::quest::Event::SkillUp,
@@ -5143,6 +5194,66 @@ mod tests {
         assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
     }
 
+    /// An off hand tick of a client with the primary hand not due: `values` are the zone's draws, the target the one NPC.
+    async fn off_hand_tick_only(s: &mut Server, c: u16) -> u16 {
+        let n = add_npc(s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(n);
+        cl.combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.timers.primary.start(1_000_000);
+        let delay = cl.combat.timers.secondary.duration().max(1);
+        crate::timer::set_for_test(10_000 + 2 * delay + 2);
+        s.client_melee_tick(c).await;
+        n
+    }
+
+    /// The Dual Wield raise of an off hand tick is seen by the dual wield check that follows it (`CheckDualWield` reads `GetSkill`,
+    /// client_process.cpp:485-486): a roll of 151 against 100 skill + 50 levels passes only with the raised 101. Before, the check
+    /// used the mob made before the raise.
+    #[tokio::test]
+    async fn the_dual_wield_check_of_an_off_hand_tick_uses_the_raised_skill() {
+        // the raise's roll (0, a pass), then the dual wield roll of 151
+        let mut s = server_with_zone(&[0.0, 151.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, skill::DUAL_WIELD, 100, 200);
+        let n = off_hand_tick_only(&mut s, c).await;
+        assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
+        assert!(
+            s.entity.npcs[&n].current_hp < 1_000_000,
+            "the off hand swung"
+        );
+    }
+
+    /// The off hand's round tries to raise Double Attack at 150 skill (attack.cpp:6783-6790) in a tick, as the main hand's does.
+    #[tokio::test]
+    async fn an_off_hand_tick_raises_double_attack_at_150() {
+        let mut s = server_with_zone(&[0.0; 32]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, skill::DUAL_WIELD, 100, 200);
+        give_skill(&mut s, c, skill::DOUBLE_ATTACK, 150, 250);
+        off_hand_tick_only(&mut s, c).await;
+        assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
+        assert_eq!(skill_of(&s, c, skill::DOUBLE_ATTACK), 151);
+    }
+
+    /// The rolls of a round still see the NPC the main hand's swing killed (the C++ mob outlives its death for the rest of the
+    /// round, client.cpp:3038-3090): the Double Attack raise is tried against it. Before, it was lost with the NPC.
+    #[tokio::test]
+    async fn the_rounds_after_a_kill_still_try_to_raise_double_attack() {
+        use eq_formulas::mob::skill::DOUBLE_ATTACK;
+        let mut s = server_with_zone(&[0.0; 64]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, DOUBLE_ATTACK, 100, 250);
+        let n = add_npc(&mut s, 50, 1, "", npc_at(2.0, 0.0));
+        target(&mut s, c, n);
+        let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+        s.client_attack_rounds(c, n, &mut m).await;
+        assert!(!s.entity.npcs.contains_key(&n), "the swing killed it");
+        assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101);
+    }
+
     /// `Mob::CanThisClassDualWield` is `Client::HasSkill(DualWield)`: a skill value above 0 (client.cpp:3171). A monk
     /// whose class has the cap but who has not trained it (found by the melee differential scenarios: the Rust zone
     /// raised the skill from 0 to 1 and could swing the off hand) neither tries to raise it nor swings.
@@ -5194,15 +5305,15 @@ mod tests {
             |s: &Server| crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
         // the main hand
         let mut m = mob(&s);
-        s.client_double_attack_round(c, n, &mut m, false);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, false);
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101, "main hand");
         // the off hand: below 150 and without a bonus the class cannot double attack there: nothing is tried
-        s.client_double_attack_round(c, n, &mut m, true);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, true);
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 101, "off hand, 101 skill");
         // with a GiveDoubleAttack bonus it can
         let mut m = mob(&s);
         m.itembonuses.give_double_attack = 5;
-        s.client_double_attack_round(c, n, &mut m, true);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, true);
         assert_eq!(
             skill_of(&s, c, DOUBLE_ATTACK),
             102,
@@ -5211,15 +5322,15 @@ mod tests {
         // or with 150 skill
         give_skill(&mut s, c, DOUBLE_ATTACK, 150, 250);
         let mut m = mob(&s);
-        s.client_double_attack_round(c, n, &mut m, true);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, true);
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 151, "off hand, 150 skill");
         // triple attack by skill raises, the classic rule (a level 60 warrior has it) does not
-        s.client_triple_attack_round(c, n, &mut m);
+        s.client_triple_attack_round(c, &s.skill_target(n), &mut m);
         assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 101, "triple attack");
         s.rules.set("Combat:ClassicTripleAttack", "true");
         s.entity.clients.get_mut(&c).unwrap().level = 60;
         let mut m = mob(&s);
-        s.client_triple_attack_round(c, n, &mut m);
+        s.client_triple_attack_round(c, &s.skill_target(n), &mut m);
         assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 101, "classic triple attack");
     }
 
@@ -5236,13 +5347,13 @@ mod tests {
         let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
         let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
         // the main hand raises 149 to 150: the mob the rounds hold has it
-        s.client_double_attack_round(c, n, &mut m, false);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, false);
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 150);
         assert_eq!(m.skill[DOUBLE_ATTACK], 150, "the mob after the raise");
         // so the off hand's gate (above 149) is open in the same tick, and raises it again
-        s.client_double_attack_round(c, n, &mut m, true);
+        s.client_double_attack_round(c, &s.skill_target(n), &mut m, true);
         assert_eq!(skill_of(&s, c, DOUBLE_ATTACK), 151, "the off hand");
-        s.client_triple_attack_round(c, n, &mut m);
+        s.client_triple_attack_round(c, &s.skill_target(n), &mut m);
         assert_eq!(skill_of(&s, c, TRIPLE_ATTACK), 100);
         assert_eq!(m.skill[TRIPLE_ATTACK], 100);
         // the classic rule: no raise for a warrior under 60, nor for a class that is not on its list
@@ -5252,7 +5363,7 @@ mod tests {
             give_skill(&mut s, r, TRIPLE_ATTACK, 50, 250);
             let mut m = crate::combat::client_mob(&s.entity.clients[&r], &s.combat_data, &s.rules);
             assert!(
-                !s.client_triple_attack_round(r, n, &mut m),
+                !s.client_triple_attack_round(r, &s.skill_target(n), &mut m),
                 "{class_} at {level}"
             );
             assert_eq!(skill_of(&s, r, TRIPLE_ATTACK), 50, "{class_} at {level}");
@@ -5271,6 +5382,23 @@ mod tests {
         let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
         s.client_attack_rounds(c, n, &mut m).await;
         assert!(skill_of(&s, c, DOUBLE_ATTACK) >= 101, "the pass raised it");
+    }
+
+    /// A target seen before a swing is read live while it lives (client.cpp:3067-3076, after EVENT_USE_SKILL): an ability set since
+    /// is honoured, and the snapshot only stands in once the NPC is gone.
+    #[tokio::test]
+    async fn a_target_seen_earlier_is_read_as_it_is_when_the_roll_comes() {
+        let mut s = server_with_zone(&[0.0; 4]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, sk::KICK, 100, 150);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        let seen = s.skill_target(n);
+        s.entity.npcs.get_mut(&n).unwrap().ai.special[spec::AGGRO_IMMUNITY] = 1;
+        assert!(!s.check_increase_skill_target(c, sk::KICK, &seen, 10));
+        assert_eq!(skill_of(&s, c, sk::KICK), 100, "aggro immune now");
+        s.entity.npcs.remove(&n);
+        assert!(s.check_increase_skill_target(c, sk::KICK, &seen, 10));
+        assert_eq!(skill_of(&s, c, sk::KICK), 101, "the snapshot of the dead");
     }
 
     #[tokio::test]

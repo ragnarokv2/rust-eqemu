@@ -21,6 +21,7 @@ use crate::item_instance::ItemInstance;
 use crate::npc::Npc;
 use crate::random::ZoneRandom;
 use crate::rules::Rules;
+use crate::special_attacks::SkillTarget;
 use crate::timer::Timer;
 use eq_rof2::pod;
 
@@ -1810,6 +1811,12 @@ impl Server {
         };
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let mut m = Box::new(client_mob(c, &self.combat_data, &self.rules));
+        // the target as the off hand's skill-ups see it, whatever the main hand's swings do to it (the C++ mob outlives its death)
+        let against = if off {
+            self.skill_target(target)
+        } else {
+            SkillTarget::Nobody
+        };
         if main {
             Box::pin(self.client_attack_rounds(id, target, &mut m)).await;
             // Mob::TryDoubleMeleeRoundEffect (SE 471): a chance of a second round, with its damage mod
@@ -1835,7 +1842,7 @@ impl Server {
         }
         // Client::Process: every off hand tick tries to raise Dual Wield (against the target, -10) before the
         // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds
-        if off && self.check_increase_skill(id, skill::DUAL_WIELD, Some(target), -10) {
+        if off && self.check_increase_skill_target(id, skill::DUAL_WIELD, &against, -10) {
             self.refresh_skill_of(id, &mut m, skill::DUAL_WIELD);
         }
         if off
@@ -1851,7 +1858,7 @@ impl Server {
                 .and_then(|c| c.items.inv.get(SLOT_SECONDARY as i16).cloned());
             Box::pin(self.try_combat_procs(id, target, SLOT_SECONDARY, wpn)).await;
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
-            if self.client_double_attack_round(id, target, &mut m, true) {
+            if self.client_double_attack_round(id, &against, &mut m, true) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
                 let (chance, atks) = extra_attacks(&m, 2);
                 if chance != 0 && self.roll_percent(i64::from(chance)) {
@@ -1866,8 +1873,9 @@ impl Server {
     /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one
     /// swing, then the extra ones the skills and bonuses give, the extra attack chance bonuses included.
     pub(crate) async fn client_attack_rounds(&mut self, id: u16, target: u16, m: &mut Mob) {
+        let against = self.skill_target(target);
         Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-        if self.client_double_attack_round(id, target, m, false) {
+        if self.client_double_attack_round(id, &against, m, false) {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             // ExtraAttackChance (a two hander) or ExtraAttackChancePrimary: a chance of more swings
             let (chance, atks) = extra_attacks(m, if m.two_hander { 0 } else { 1 });
@@ -1876,7 +1884,7 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
-            if self.client_triple_attack_round(id, target, m) {
+            if self.client_triple_attack_round(id, &against, m) {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 // Flurry (SE 279): up to two more swings, each rolled on the chance
                 let flurry = m.spellbonuses.flurry_chance
@@ -1937,7 +1945,7 @@ impl Server {
     pub(crate) fn client_double_attack_round(
         &mut self,
         id: u16,
-        target: u16,
+        against: &SkillTarget,
         m: &mut Mob,
         off_hand: bool,
     ) -> bool {
@@ -1952,7 +1960,7 @@ impl Server {
             return false;
         }
         // CheckDoubleAttack reads the skill as the raise left it (`GetSkill`, attack.cpp:3927): so does the roll here
-        if self.check_increase_skill(id, skill::DOUBLE_ATTACK, Some(target), -10) {
+        if self.check_increase_skill_target(id, skill::DOUBLE_ATTACK, against, -10) {
             self.refresh_skill_of(id, m, skill::DOUBLE_ATTACK);
         }
         self.rules.f().client_check_double_attack(
@@ -1965,7 +1973,12 @@ impl Server {
     /// The triple attack of `Client::DoAttackRounds` (attack.cpp:6828-6834), after a double attack: a class that can triple attack
     /// (`Mob::CanThisClassTripleAttack`: classic level 60 war/rng/mnk/ber, else the triple attack skill) tries to raise Triple
     /// Attack against the target (-10) unless `Combat:ClassicTripleAttack`, then rolls the chance.
-    pub(crate) fn client_triple_attack_round(&mut self, id: u16, target: u16, m: &mut Mob) -> bool {
+    pub(crate) fn client_triple_attack_round(
+        &mut self,
+        id: u16,
+        against: &SkillTarget,
+        m: &mut Mob,
+    ) -> bool {
         let classic = self.rules.b("Combat:ClassicTripleAttack");
         let can = if classic {
             m.level >= 60
@@ -1979,7 +1992,7 @@ impl Server {
         if !can {
             return false;
         }
-        if !classic && self.check_increase_skill(id, skill::TRIPLE_ATTACK, Some(target), -10) {
+        if !classic && self.check_increase_skill_target(id, skill::TRIPLE_ATTACK, against, -10) {
             self.refresh_skill_of(id, m, skill::TRIPLE_ATTACK);
         }
         self.rules.f().client_check_triple_attack(

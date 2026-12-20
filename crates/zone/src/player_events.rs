@@ -419,13 +419,14 @@ impl Server {
         skill: usize,
         value: i32,
         max: i32,
-        against: Option<u16>,
+        against: Option<Vec<u8>>,
     ) {
         if !self.pe_enabled(kind::SKILL_UP) {
             return;
         }
-        let who = against.unwrap_or(id);
-        let who = eq_db_repos::latin1_decode(&self.clean_name(who));
+        // (`against`: the clean name of a target that may be dead by now)
+        let who = against.unwrap_or_else(|| self.clean_name(id));
+        let who = eq_db_repos::latin1_decode(&who);
         let data = pe_body!("skill_id" => skill as u32, "value" => value, "max_skill" => max as i16, "against_who" => who);
         self.record_player_event(id, kind::SKILL_UP, data);
     }
@@ -744,6 +745,39 @@ mod tests {
         s.pe_settings_from_qs(&events::settings_packet(&p.settings));
         s.record_player_event(id, kind::SAY, pe_body!("message" => "hi", "target" => ""));
         assert!(frame(&mut rx).is_some());
+    }
+
+    /// The skill-up event of a kill's last round names the NPC that is dead by then (`GetCleanName()` of the C++ mob that lives on,
+    /// client.cpp:3098-3104), not the client.
+    #[tokio::test]
+    async fn a_skill_up_names_the_target_that_died() {
+        use crate::special_attacks::sk::KICK;
+        let (mut s, mut rx, id) = setup();
+        enable(&mut s, &[kind::SKILL_UP]);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[0.0]));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 50;
+        c.pp.skills[KICK] = 100;
+        let max_level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+        caps.insert((1, 50, KICK as u8), 150);
+        caps.insert((1, max_level, KICK as u8), 150);
+        let t = crate::npc_types::NpcType {
+            name: "a_gnoll".into(),
+            level: 50,
+            ..Default::default()
+        };
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(t),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let target = s.skill_target(npc);
+        s.entity.npcs.remove(&npc);
+        assert!(s.check_increase_skill_target(id, KICK, &target, 10));
+        assert!(data(&mut rx).ends_with(r#""against_who":"a gnoll"}"#));
     }
 
     #[tokio::test]

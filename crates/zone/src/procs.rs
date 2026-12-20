@@ -964,9 +964,9 @@ impl Server {
         } else {
             (&[ADD_MELEE_PROC, WEAPON_PROC], ProcKind::Melee)
         };
-        let is_pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+        let is_pet = self.entity.npcs.get(&id).is_some_and(|n| n.is_pet());
         if is_pet && hand != SLOT_PRIMARY {
-            // pets only proc spell procs from the primary hand
+            // pets only proc spell procs from the primary hand (`IsPet()`, attack.cpp:5158: a swarm pet is none)
             return;
         }
         let innate = self
@@ -1426,6 +1426,57 @@ mod tests {
         proc_buff(&mut s, pet, 810, ADD_MELEE_PROC, 800, 0);
         s.try_combat_procs(pet, npc, SLOT_SECONDARY, None).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 975);
+    }
+
+    /// `Mob::TrySpellProc` skips the off hand for `IsPet()` only (attack.cpp:5158): a client's swarm pet is none, so its off hand procs
+    /// where a pet's never does.
+    #[tokio::test]
+    async fn a_swarm_pets_off_hand_procs_and_a_pets_does_not() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Combat:AvgProcsPerMinute", "1000");
+        s.spells.insert_for_test(nuke(800, 1));
+        let mut procs = [0, 0];
+        for (i, swarm) in [true, false].into_iter().enumerate() {
+            let mut n = Npc::new(
+                Arc::new(NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [1.0, 1.0, 0.0, 0.0],
+                None,
+            );
+            if swarm {
+                n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                    owner: client,
+                    owner_bonus: Default::default(),
+                    duration: crate::timer::Timer::new(60_000),
+                    target: 0,
+                });
+            }
+            n.pet = Some(crate::pets::PetState::new(
+                client,
+                b"Owner".to_vec(),
+                if swarm {
+                    crate::pets::pet_type::SWARM
+                } else {
+                    crate::pets::pet_type::NORMAL
+                },
+                0,
+                0,
+            ));
+            let id = s.add_npc(n);
+            proc_buff(&mut s, id, 810, ADD_MELEE_PROC, 800, 0);
+            for _ in 0..40 {
+                let before = s.entity.npcs[&npc].current_hp;
+                s.try_combat_procs(id, npc, SLOT_SECONDARY, Some(weapon(0, 0, 0)))
+                    .await;
+                procs[i] += i32::from(s.entity.npcs[&npc].current_hp < before);
+            }
+        }
+        assert!(procs[0] > 0, "a swarm pet's off hand procs");
+        assert_eq!(procs[1], 0, "a pet's does not");
     }
 
     /// Rage of Rallos Zek (spell 21773: SE_ProcChance +10000): a weapon with a modest proc rate procs on every swing

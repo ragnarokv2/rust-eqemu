@@ -114,6 +114,8 @@ pub struct MobInfo {
     pub hate_entries: Vec<(u32, i64, i64)>,
     /// the pet owner's entity id (0 = none)
     pub owner: u32,
+    /// `IsPet()`: `HasOwner() && !IsMerc()` (mob.h:1094-1095); a bot's is false (`Bot::IsPet()`, bot.h:325)
+    pub is_pet: bool,
     pub grid: i32,
     /// the NPC's current waypoint (x, y, z, heading), its index and its pause
     pub cur_wp: [f32; 4],

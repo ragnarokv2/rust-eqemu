@@ -1047,7 +1047,9 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
         merchant_type: n.npc_type.merchanttype,
         enraged: n.combat.enraged,
-        is_pet: n.pet.is_some(),
+        is_pet: n.is_pet(),
+        // `IsTempPet()`: a swarm pet (PetOnSpawn, npc.cpp:2203)
+        is_temp_pet: n.swarm.is_some(),
         pet_owner_client: n.pet.as_ref().is_some_and(|p| !p.owner_npc),
         pet_ac_bonus: owner_bonus(n).map_or(0, |b| b.ac),
         pet_atk_bonus: owner_bonus(n).map_or(0, |b| b.atk),
@@ -2399,6 +2401,43 @@ impl Server {
         true
     }
 
+    /// The two double riposte chances of `Mob::DoRiposte` (attack.cpp:5659-5678): SE 223's, then SE 224's with no skill.
+    pub(crate) fn riposte_chances(&mut self, riposter: u16) -> [i32; 2] {
+        let mut chances = [self.bonus_sum_limit(riposter, 223, None), 0];
+        chances[1] = self.give_double_riposte_chance(riposter);
+        chances
+    }
+
+    /// The skill riposte of `Mob::DoRiposte` (attack.cpp:5683-5692): the skill of the Return Kick AAs when its roll lands.
+    pub(crate) fn riposte_skill_roll(&mut self, riposter: u16) -> Option<usize> {
+        self.skill_riposte(riposter)
+            .filter(|&(chance, _)| self.roll(chance))
+            .map(|(_, skill)| skill)
+    }
+
+    /// What `Mob::DoRiposte` does after its first counter swing (attack.cpp:5655-5693), also when `Mob::Attack` refused that swing (a
+    /// casting player): the double riposte chances (SE 223, then SE 224's) each roll and give a counter swing again, and the skill
+    /// riposte (the Return Kick AAs) rolls. The swings are the riposter's; the skill attack is made once they are dealt.
+    /// shortcut: every roll is made before a swing lands, where C++ stops at `HasDied()` after each swing (:5667, :5678); the melee loop
+    /// suspends its swings until they are all made. The special attack's riposte lands each swing as it is made (`special_attacks.rs`)
+    pub(crate) fn riposte_followups(
+        &mut self,
+        riposter: u16,
+        attacker: u16,
+    ) -> (Vec<(DamageHitInfo, Option<i64>)>, Option<usize>) {
+        let mut swings = vec![];
+        for chance in self.riposte_chances(riposter) {
+            if chance != 0
+                && self.roll(chance)
+                && let Some(swing) =
+                    self.single_swing_ex(riposter, attacker, SLOT_PRIMARY, true, true)
+            {
+                swings.push(swing);
+            }
+        }
+        (swings, self.riposte_skill_roll(riposter))
+    }
+
     pub(crate) fn melee_swing(
         &mut self,
         source: u16,
@@ -2425,23 +2464,15 @@ impl Server {
         let mut skill_ripostes = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
-            let Some(swing) = self.single_swing(source, target, hand, depth != 0 || b_riposte)
+            let Some(swing) =
+                self.single_swing_ex(source, target, hand, depth != 0 || b_riposte, depth != 0)
             else {
                 // DoRiposte: a counter swing that `Mob::Attack` refused (a casting player) still rolls the double ripostes (refused as
                 // well) and the skill riposte, unless the attacker has died (attack.cpp:5655-5693)
                 if depth != 0 && !self.has_died(target) {
-                    let mut chances = [self.bonus_sum_limit(source, 223, None), 0];
-                    chances[1] = self.give_double_riposte_chance(source);
-                    for chance in chances {
-                        if chance != 0 {
-                            let _ = self.roll(chance);
-                        }
-                    }
-                    if let Some((chance, skill)) = self.skill_riposte(source)
-                        && self.roll(chance)
-                    {
-                        skill_ripostes.push((source, target, skill));
-                    }
+                    let (swings, skill) = self.riposte_followups(source, target);
+                    pending.extend(swings.into_iter().map(|w| (source, target, w)));
+                    skill_ripostes.extend(skill.map(|k| (source, target, k)));
                 }
                 break;
             };
@@ -2462,24 +2493,11 @@ impl Server {
                 self.riposter_cannot_see(target);
             }
             pending.push((source, target, swing));
-            // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
+            // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter, and the skill attack
             if depth != 0 {
-                let mut chances = [self.bonus_sum_limit(source, 223, None), 0];
-                chances[1] = self.give_double_riposte_chance(source);
-                for chance in chances {
-                    if chance != 0
-                        && self.roll(chance)
-                        && let Some(swing) = self.single_swing(source, target, SLOT_PRIMARY, true)
-                    {
-                        pending.push((source, target, swing));
-                    }
-                }
-                // a skill attack with the riposte (the Return Kick AAs), done once the swings are dealt
-                if let Some((chance, skill)) = self.skill_riposte(source)
-                    && self.roll(chance)
-                {
-                    skill_ripostes.push((source, target, skill));
-                }
+                let (swings, skill) = self.riposte_followups(source, target);
+                pending.extend(swings.into_iter().map(|w| (source, target, w)));
+                skill_ripostes.extend(skill.map(|k| (source, target, k)));
             }
             if !counter {
                 break;
@@ -2854,12 +2872,26 @@ impl Server {
         ))
     }
 
+    #[cfg(test)]
     pub(crate) fn single_swing(
         &mut self,
         source: u16,
         target: u16,
         hand: i32,
         riposte: bool,
+    ) -> Option<(DamageHitInfo, Option<i64>)> {
+        self.single_swing_ex(source, target, hand, riposte, false)
+    }
+
+    /// [`Self::single_swing`] with `counter`: the swing is a riposte's counter (`DoRiposte`'s `Attack`), which a spell's own attack does
+    /// not exempt from the casting refusal; a script's `Attack(.., from_riposte)` is `riposte` and no counter.
+    pub(crate) fn single_swing_ex(
+        &mut self,
+        source: u16,
+        target: u16,
+        hand: i32,
+        riposte: bool,
+        counter: bool,
     ) -> Option<(DamageHitInfo, Option<i64>)> {
         let client = |id| {
             self.entity
@@ -2891,11 +2923,9 @@ impl Server {
                 }
                 // `IsCasting() && GetClass() != Class::Bard && !IsFromSpell` (attack.cpp:1578-1587): only a bard swings while it casts, and a
                 // spell's own attack (not a riposte's counter-swing) does
-                // shortcut: Lua Attack(.., from_riposte=true, .., is_from_spell=true) of a casting player is refused (C++ swings); give
-                // single_swing the depth if a script needs it
                 if c.casting.is_casting()
                     && c.class_ != eq_formulas::mob::class::BARD
-                    && !(c.combat.attack_from_spell && !riposte)
+                    && !(c.combat.attack_from_spell && !counter)
                 {
                     return None;
                 }
@@ -3316,7 +3346,8 @@ impl Server {
             return force;
         };
         let pet_percent = self.rules.r("Combat:MeleePushForcePetPercent");
-        if pet_percent != 0.0 && n.pet.is_some() {
+        // (`IsPet()` of the one pushed: a swarm pet is none, attack.cpp:4535)
+        if pet_percent != 0.0 && n.is_pet() {
             force += force * pet_percent;
         }
         // `attacker->IsNPC()`: a bot's push is not disabled (attack.cpp:4540)

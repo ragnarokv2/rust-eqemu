@@ -967,8 +967,8 @@ impl Npc {
         {
             s.class_ = 20u8.wrapping_add(c.wrapping_sub(1));
         }
-        // NPC::FillSpawnStruct: PetOnSpawn (a client's pet: is_pet 1), then
-        s.is_pet = u8::from(self.pet.is_some());
+        // NPC::FillSpawnStruct: PetOnSpawn: a pet has is_pet 1, a swarm pet (its own branch) leaves it 0 (npc.cpp:2186-2224)
+        s.is_pet = u8::from(self.is_pet());
         s.is_npc = 1;
         s.light = self.active_light();
         s.show_name = t.show_name as u8;

@@ -8352,6 +8352,85 @@ end"#,
         }
     }
 
+    /// The IsPet() of a client's swarm pet is false for the spawn packet (PetOnSpawn gives the swarm branch no `is_pet`, npc.cpp:2186-2224),
+    /// for the melee push (`MeleePushForcePetPercent`, attack.cpp:4535) and for a script's `IsPet`, where a real pet is true and a merc
+    /// is not.
+    #[tokio::test]
+    async fn a_swarm_pet_is_no_pet_of_the_spawn_packet_the_push_and_the_script() {
+        use eq_formulas::combat::DamageHitInfo;
+        let (mut s, hero, _npc) = zone_fixture();
+        s.rules.set("Combat:MeleePush", "true");
+        s.rules.set("Combat:MeleePushChance", "100");
+        s.rules.set("Combat:MeleePushForcePetPercent", "1.0");
+        let swarm = swarm_pet_of(&mut s, hero, true);
+        let pet = hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL)));
+        let plain = hate_test_npc(&mut s, "", None);
+        let merc = hate_test_npc(&mut s, "", None);
+        s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::new(crate::merc::MercState {
+            owner: hero,
+            ..Default::default()
+        }));
+        // (a run speed of 0 roots an NPC for good, and a rooted one is not pushed)
+        for id in [swarm, pet, plain] {
+            s.entity.npcs.get_mut(&id).unwrap().perma_rooted = false;
+        }
+        let packet = |s: &Server, id: u16| {
+            s.entity.npcs[&id]
+                .create_spawn_packet(&s.rules)
+                .spawn
+                .is_pet
+        };
+        assert_eq!(
+            [packet(&s, swarm), packet(&s, pet), packet(&s, plain)],
+            [0, 1, 0]
+        );
+        // (the mob the formulas read: no pet, but a temp pet, which keeps its own offense skill)
+        let mob = |s: &Server, id: u16| {
+            crate::combat::npc_mob(&s.entity.npcs[&id], &s.combat_data, &s.rules)
+        };
+        assert_eq!(
+            [
+                (mob(&s, swarm).is_pet, mob(&s, swarm).is_temp_pet),
+                (mob(&s, pet).is_pet, mob(&s, pet).is_temp_pet)
+            ],
+            [(false, true), (true, false)]
+        );
+        let hit = DamageHitInfo {
+            damage_done: 10,
+            skill: 0,
+            ..Default::default()
+        };
+        let force = |s: &mut Server, id: u16| s.melee_push(hero, id, &hit, 128.0);
+        let (f_plain, f_swarm, f_pet) = (
+            force(&mut s, plain),
+            force(&mut s, swarm),
+            force(&mut s, pet),
+        );
+        assert!(f_plain > 0.0 && f_pet > f_plain, "a pet is pushed harder");
+        assert_eq!(f_swarm, f_plain, "a swarm pet is not");
+        // (a player's bot has an owner, and `Bot::IsPet()` is false)
+        let bot = hate_test_bot(&mut s);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(hero);
+        assert!(s.mob_has_owner(bot));
+        let is_pet = |s: &Server, id: u16| s.npc_info(&s.entity.npcs[&id]).is_pet;
+        assert_eq!(
+            [
+                is_pet(&s, swarm),
+                is_pet(&s, pet),
+                is_pet(&s, merc),
+                is_pet(&s, bot)
+            ],
+            [false, true, false, false]
+        );
+    }
+
     /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own
     /// position updates, casts and chat are refused, and the control comes back when the buff fades.
     #[tokio::test]

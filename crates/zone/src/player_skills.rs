@@ -340,7 +340,13 @@ impl Server {
             let mut name = [0i8; 64];
             crate::pod::strn0cpy(&mut name, &m.name);
             t.name = name;
-            t.is_pet = u8::from(self.entity.npcs.get(&eid).is_some_and(|n| n.pet.is_some()));
+            // (`IsPet()`, entity.cpp:3744, is `HasOwner() && !IsMerc()` and a bot's is false (bot.h:325): a swarm pet is none, and so is a
+            // pet whose owner is gone)
+            // shortcut: `is_merc` (entity.cpp:3745) stays 0 for a merc
+            t.is_pet =
+                u8::from(self.entity.npcs.get(&eid).is_some_and(|n| {
+                    self.mob_has_owner(eid) && n.merc.is_none() && n.bot.is_none()
+                }));
             out.extend(eq_rof2::pod::to_vec(&t));
         }
         if let Some(c) = self.cl(id) {
@@ -1722,6 +1728,49 @@ mod tests {
         s.cl(a).unwrap().class_ = 1;
         s.handle_track(a).await;
         assert!(sent(&mut s, a, OP_Track).is_empty());
+    }
+
+    /// `EntityList::MakeTrackPacket` says `IsPet()` of each mob (entity.cpp:3744): a pet is one, a client's swarm pet is not.
+    #[tokio::test]
+    async fn tracking_says_a_pet_is_a_pet_and_a_swarm_pet_is_not() {
+        let (mut s, a) = setup();
+        s.rules
+            .set("Character:RangerTrackingDistanceMultiplier", "10");
+        s.cl(a).unwrap().class_ = 4;
+        let pet = npc(&mut s, "a_pet", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        let swarm = npc(&mut s, "a_swarm", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        let orphan = npc(&mut s, "an_orphan", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        for (id, owner, kind) in [
+            (pet, a, crate::pets::pet_type::NORMAL),
+            (swarm, a, crate::pets::pet_type::SWARM),
+            // (the owner is gone: `HasOwner()` is false)
+            (orphan, 4000, crate::pets::pet_type::NORMAL),
+        ] {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.pet = Some(crate::pets::PetState::new(
+                owner,
+                b"Owner".to_vec(),
+                kind,
+                0,
+                0,
+            ));
+        }
+        s.entity.npcs.get_mut(&swarm).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: a,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.handle_track(a).await;
+        let t = sent(&mut s, a, OP_Track);
+        let is_pet_of = |id: u16| {
+            t[0].chunks(76)
+                .find(|e| u32::from_le_bytes(e[0..4].try_into().unwrap()) == u32::from(id))
+                .map(|e| e[74])
+        };
+        assert_eq!(is_pet_of(pet), Some(1));
+        assert_eq!(is_pet_of(swarm), Some(0));
+        assert_eq!(is_pet_of(orphan), Some(0));
     }
 
     /// `EntityList::MakeTrackPacket`: a mob the tracker cannot see (`IsInvisible`) is not on the tracking list.

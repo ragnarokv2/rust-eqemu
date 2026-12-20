@@ -10213,6 +10213,7 @@ fn w4f_act_calls_send_one_act_each() {
   me:SendToFixZ(1, 2, 3)
   me:ApplySpellBuff(100, 6, 9)
   me:SetSeeInvisibleUndeadLevel(4)
+  me:Attack(o, 13, false, false, true)
 end"#,
     );
     host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
@@ -10294,6 +10295,17 @@ end"#,
                 ActOp::SetSeeInvisible {
                     level: 4,
                     undead: true
+                }
+            ),
+            // `is_from_spell` is the fifth argument
+            act(
+                NPC,
+                ActOp::Attack {
+                    target: CLIENT,
+                    hand: 13,
+                    from_riposte: false,
+                    from_spell: true,
+                    opts: None
                 }
             ),
         ]

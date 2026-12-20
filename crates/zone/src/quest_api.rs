@@ -174,6 +174,8 @@ impl Server {
                 .as_deref()
                 .filter(|m| self.entity.clients.contains_key(&m.owner))
                 .map_or(0, |m| u32::from(m.owner)),
+            // (`Bot::IsPet()` is false, bot.h:325)
+            is_pet: self.mob_has_owner(n.id) && n.merc.is_none() && n.bot.is_none(),
             group_id: (n.merc.is_some() || n.bot.is_some())
                 .then_some(())
                 .map_or(0, |()| {
@@ -298,6 +300,7 @@ impl Server {
         }
     }
 
+    /// shortcut: a charmed player's `IsPet()` is false here (the info has no `is_pet` for a client), where C++ gives true through `HasOwner()` (mob.h:1095)
     fn client_info(&self, c: &crate::client::Client) -> EntInfo {
         let mut items = vec![];
         for (_, inst) in c.items.inv.top_items() {

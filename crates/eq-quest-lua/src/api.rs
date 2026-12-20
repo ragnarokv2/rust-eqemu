@@ -1358,7 +1358,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetSize", 0.0f32, |i| i.size);
     read!("GetGrid", 0i32, |i| i.grid);
     read!("IsEngaged", false, |i| i.engaged);
-    read!("IsPet", false, |i| i.owner != 0);
+    read!("IsPet", false, |i| i.is_pet);
     read!("GetHPRatio", 0.0f32, |i| if i.max_hp > 0 {
         i.hp as f32 * 100.0 / i.max_hp as f32
     } else {

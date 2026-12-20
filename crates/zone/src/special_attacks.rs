@@ -1739,11 +1739,33 @@ impl Server {
         if hit.damage_done == DMG_RIPOSTED && !is_facing(to, from) {
             self.riposter_cannot_see(target);
         }
-        if hit.damage_done == DMG_RIPOSTED
-            && is_facing(to, from)
-            && let Some((h, hate)) = self.single_swing(target, source, SLOT_PRIMARY, true)
-        {
-            Box::pin(self.deliver_hit(target, source, h, hate)).await;
+        if hit.damage_done == DMG_RIPOSTED && is_facing(to, from) {
+            if let Some((h, hate)) = self.single_swing_ex(target, source, SLOT_PRIMARY, true, true)
+            {
+                Box::pin(self.deliver_hit(target, source, h, hate)).await;
+            }
+            // `DoRiposte` goes on (attack.cpp:5655-5693) with the double ripostes and the skill riposte, each swing landing as it is made and
+            // `HasDied()` of the attacker ending it
+            // shortcut: these counter swings go through `deliver_hit`, so they miss what the full `Attack()` of C++ runs after a hit: the
+            // life tap, the invisibility break, the defensive procs and the pet-vs-player halving (attack.cpp:5655)
+            for chance in self.riposte_chances(target) {
+                if self.has_died(source) {
+                    break;
+                }
+                if chance != 0
+                    && self.roll(chance)
+                    && let Some((h, hate)) =
+                        self.single_swing_ex(target, source, SLOT_PRIMARY, true, true)
+                {
+                    Box::pin(self.deliver_hit(target, source, h, hate)).await;
+                }
+            }
+            if !self.has_died(source)
+                && let Some(skill) = self.riposte_skill_roll(target)
+                && !self.has_died(target)
+            {
+                Box::pin(self.riposte_skill_attack(target, source, skill)).await;
+            }
         }
         let hit_mod = hit;
         let no_hate = crate::combat::aggro_immune(&a, &d);
@@ -5358,9 +5380,15 @@ mod tests {
             crate::spell_effects::tests::spell(1, 0, 0, 0, false),
         )));
         cl.combat.attack_from_spell = true;
-        let swing = |s: &mut Server, riposte| s.single_swing(c, n, SLOT_PRIMARY, riposte);
-        assert!(swing(&mut s, false).is_some(), "its own swing");
-        assert!(swing(&mut s, true).is_none(), "the counter swing");
+        let swing = |s: &mut Server, riposte, counter| {
+            s.single_swing_ex(c, n, SLOT_PRIMARY, riposte, counter)
+        };
+        assert!(swing(&mut s, false, false).is_some(), "its own swing");
+        assert!(
+            swing(&mut s, true, false).is_some(),
+            "a script's from_riposte swing"
+        );
+        assert!(swing(&mut s, true, true).is_none(), "the counter swing");
     }
 
     /// `Mob:Attack(.., is_from_spell)` of a script: a casting player swings only when the call says it is a spell's attack, and the
@@ -5484,6 +5512,132 @@ mod tests {
             counts[&(false, true)] > counts[&(true, true)],
             "and the counter swing is made when it does not"
         );
+    }
+
+    /// The refused counter swing of `DoRiposte` rolls what it would (attack.cpp:5655-5693) and in its order: the double riposte (SE 223)
+    /// first, the skill riposte (the Return Kick AA) second. A casting monk with each at 50: the draws 99, 0 give the kick only if the
+    /// skill riposte is the second.
+    #[tokio::test]
+    async fn the_followups_of_a_riposte_roll_the_double_riposte_before_the_skill_attack() {
+        use crate::aa::AaData;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        for (draws, kick) in [([99.0, 0.0], true), ([0.0, 99.0], false)] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::MONK, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            s.zone.as_mut().unwrap().aa = std::sync::Arc::new(AaData::from_rows(
+                vec![AaAbility {
+                    id: 10,
+                    first_rank_id: 100,
+                    ..Default::default()
+                }],
+                vec![AaRanks {
+                    id: 100,
+                    cost: 1,
+                    next_id: -1,
+                    ..Default::default()
+                }],
+                vec![AaRankEffects {
+                    rank_id: 100,
+                    slot: 1,
+                    effect_id: 224,
+                    base1: 50,
+                    base2: sk::KICK as i32,
+                }],
+                vec![],
+            ));
+            s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .aa
+                .ranks
+                .insert(10, (1, 0));
+            let double = crate::spell_effects::tests::spell(5300, 223, 50, 100, false);
+            s.spells.insert_for_test(double.clone());
+            let mob = s.spell_mob(c).unwrap();
+            s.land_spell(c, c, &mob, &double).await;
+            s.entity.clients.get_mut(&c).unwrap().casting.active =
+                Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+                    crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+                )));
+            s.zone.as_mut().unwrap().spawns.random = Box::new(Scripted::new(&draws));
+            let (swings, skill) = s.riposte_followups(c, n);
+            assert!(
+                swings.is_empty(),
+                "the swings of a casting player are refused"
+            );
+            assert_eq!(skill.is_some(), kick, "draws {draws:?}");
+        }
+    }
+
+    /// A special attack that is riposted gets the whole `DoRiposte` (attack.cpp:5655-5693): the double riposte gives a second counter
+    /// swing too.
+    #[tokio::test]
+    async fn a_riposted_special_attack_gets_the_double_riposte_too() {
+        let double = crate::spell_effects::tests::spell(5300, 223, 100, 100, false);
+        let mut counters = [0, 0];
+        for (i, buffed) in [false, true].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 256.0));
+            s.entity.npcs.get_mut(&n).unwrap().combat.enraged = true;
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            s.entity.clients.get_mut(&c).unwrap().combat.target = Some(n);
+            if buffed {
+                s.spells.insert_for_test(double.clone());
+                let mob = s.spell_mob(n).unwrap();
+                s.land_spell(n, n, &mob, &double).await;
+            }
+            s.do_special_attack_damage(c, n, sk::KICK, 30, 1, -1, 0)
+                .await;
+            counters[i] = damage_packets(&mut s, c)
+                .iter()
+                // (the packets of the NPC's counter swings at the player, not of the spell it was buffed with)
+                .filter(|h| {
+                    h.source == n && h.target == c && i64::from(h.damage as i32) != DMG_RIPOSTED
+                })
+                .count();
+        }
+        assert!(counters[0] >= 1, "the counter swing");
+        assert_eq!(counters[1], counters[0] + 1, "the double riposte's swing");
+    }
+
+    /// `DoRiposte` stops when the attacker dies (`HasDied()`, attack.cpp:5667, 5678): a player that its second counter swing (the double
+    /// riposte of SE 223) kills takes no third one (SE 224's), both at 100 %. The swing that did not happen draws nothing: the draws of
+    /// the riposted kick are the same with the second double riposte and without it.
+    #[tokio::test]
+    async fn the_riposte_of_a_special_attack_stops_when_its_attacker_dies() {
+        let mut draws = [0, 0];
+        for (i, effects) in [&[223][..], &[223, 224][..]].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 256.0));
+            s.entity.npcs.get_mut(&n).unwrap().combat.enraged = true;
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            s.entity.clients.get_mut(&c).unwrap().combat.target = Some(n);
+            // (a counter swing of 11 leaves it at -1, and the second takes it to -12, where a player dies)
+            s.entity.clients.get_mut(&c).unwrap().set_combat_hp(10);
+            for (id, &effect) in (5300..).zip(effects) {
+                let buff = crate::spell_effects::tests::spell(id, effect, 100, 100, false);
+                s.spells.insert_for_test(buff.clone());
+                let mob = s.spell_mob(n).unwrap();
+                s.land_spell(n, n, &mob, &buff).await;
+            }
+            let log = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+            s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Recorded(log.clone()));
+            s.do_special_attack_damage(c, n, sk::KICK, 30, 1, -1, 0)
+                .await;
+            assert!(
+                s.entity.clients[&c].combat.dead,
+                "the second counter swing killed it"
+            );
+            draws[i] = log.lock().unwrap().len();
+        }
+        assert!(draws[0] > 0);
+        assert_eq!(draws[1], draws[0], "and no third counter swing was made");
     }
 
     /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.

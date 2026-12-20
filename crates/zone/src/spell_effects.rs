@@ -7660,6 +7660,515 @@ end"#,
         let _ = npc;
     }
 
+    /// A global NPC script of `body`, started for the zone (the directory is the caller's to remove).
+    fn death_script(s: &mut Server, tag: &str, body: &str) -> std::path::PathBuf {
+        death_scripts(s, tag, body, "")
+    }
+
+    /// [`death_script`] with a global player script too.
+    fn death_scripts(s: &mut Server, tag: &str, body: &str, player: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("zz_death_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(dir.join("global/global_npc.lua"), body).unwrap();
+        std::fs::write(dir.join("global/player.lua"), player).unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        dir
+    }
+
+    fn has_buff(s: &Server, id: u16, spell: u16) -> bool {
+        s.mob_ref(id).is_some_and(|m| {
+            m.buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == spell)
+        })
+    }
+
+    /// The hero (the killer) with the kill shot of spell 345: spell 346 lands on it at a kill. Its name is `Hero`.
+    async fn kill_shot_hero(s: &mut Server, hero: u16) {
+        s.rules.set("Spells:BuffsFadeOnDeath", "false");
+        s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+        s.spells.insert_for_test(spell(346, 1, 10, 100, false));
+        let mut kill = spell(345, 360, 100, 100, false);
+        kill.limit_value[0] = 346;
+        s.spells.insert_for_test(kill.clone());
+        let mob = s.spell_mob(hero).unwrap();
+        s.land_spell(hero, hero, &mob, &kill).await;
+        assert!(!has_buff(s, hero, 346));
+    }
+
+    /// What the script of `death_script` notes on the hero: whether it has the kill spell at EVENT_DEATH (`log`), EVENT_KILLED_MERIT
+    /// (`merit`) and EVENT_DEATH_COMPLETE (`done`).
+    fn death_notes(extra: &str) -> String {
+        let note = |var: &str| {
+            format!(
+                "local c = eq.get_entity_list():GetClientByName('Hero')\n\
+                 c:SetEntityVariable('{var}', c:FindBuff(346) and 'K' or '-')\n"
+            )
+        };
+        format!(
+            "function event_death(e)\n{}{extra}\nend\n\
+             function event_killed_merit(e)\n{}end\n\
+             function event_death_complete(e)\n{}end\n",
+            note("log"),
+            note("merit"),
+            note("done"),
+        )
+    }
+
+    fn note_of(s: &Server, hero: u16, var: &str) -> Option<String> {
+        s.quest_prox.npc_vars.get(&(hero, var.to_string())).cloned()
+    }
+
+    /// The order of an NPC's death (attack.cpp:2492-2504, 2946-2994): EVENT_DEATH, the resume check, and only then, after the corpse and
+    /// before EVENT_KILLED_MERIT and EVENT_DEATH_COMPLETE, the killer's spell on kill, which a script's answer or a resumed NPC cancels.
+    #[tokio::test]
+    async fn an_npcs_death_asks_its_script_before_the_kill_spells() {
+        use eq_formulas::combat::DamageHitInfo;
+        // (how the NPC is kept: nothing, the script's answer, a resume from a saved zone)
+        for keep in 0..3 {
+            let (mut s, hero, npc) = zone_fixture();
+            kill_shot_hero(&mut s, hero).await;
+            if keep == 2 {
+                s.entity.npcs.get_mut(&npc).unwrap().resumed_from_suspend = true;
+            }
+            let answer = if keep == 1 { "return 1" } else { "return 0" };
+            let dir = death_script(&mut s, &format!("order{keep}"), &death_notes(answer));
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(hero, npc, &kill_hit, None, false).await;
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            // the kill spell not yet at EVENT_DEATH
+            assert_eq!(
+                note_of(&s, hero, "log").as_deref(),
+                Some("-"),
+                "keep {keep}"
+            );
+            if keep == 0 {
+                assert!(has_buff(&s, hero, 346), "the kill spell after the death");
+                // and there when EVENT_DEATH_COMPLETE is raised
+                assert_eq!(note_of(&s, hero, "done").as_deref(), Some("K"));
+            } else {
+                assert!(s.entity.npcs.contains_key(&npc), "keep {keep}: still there");
+                assert_eq!(s.entity.npcs[&npc].current_hp, 0, "keep {keep}");
+                assert!(!has_buff(&s, hero, 346), "keep {keep}: no kill spell");
+                assert_eq!(note_of(&s, hero, "done"), None, "keep {keep}");
+            }
+        }
+    }
+
+    /// Every end of `NPC::Death` casts the kill spell: an NPC with no corpse and one with (before EVENT_KILLED_MERIT and
+    /// EVENT_DEATH_COMPLETE), a bot, and a merc.
+    #[tokio::test]
+    async fn every_end_of_an_npcs_death_casts_the_kill_spell() {
+        use eq_formulas::combat::DamageHitInfo;
+        // (no corpse, a corpse, a bot, a merc)
+        for tail in 0..4 {
+            let (mut s, hero, npc) = zone_fixture();
+            kill_shot_hero(&mut s, hero).await;
+            let victim = match tail {
+                2 => hate_test_bot(&mut s),
+                _ => npc,
+            };
+            if tail == 1 {
+                // the hero did the most damage: its kill leaves a corpse
+                s.entity
+                    .npcs
+                    .get_mut(&npc)
+                    .unwrap()
+                    .combat
+                    .hate
+                    .add(hero, 1, 1);
+            }
+            if tail == 3 {
+                s.entity.npcs.get_mut(&npc).unwrap().merc =
+                    Some(Box::new(crate::merc::MercState {
+                        owner: hero,
+                        ..Default::default()
+                    }));
+            }
+            let dir = death_script(&mut s, &format!("tails{tail}"), &death_notes("return 0"));
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(hero, victim, &kill_hit, None, false).await;
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(has_buff(&s, hero, 346), "tail {tail}: the kill spell");
+            if tail < 2 {
+                assert_eq!(
+                    s.entity.corpses.contains_key(&victim),
+                    tail == 1,
+                    "tail {tail}"
+                );
+                assert_eq!(
+                    note_of(&s, hero, "done").as_deref(),
+                    Some("K"),
+                    "tail {tail}"
+                );
+                if tail == 1 {
+                    assert_eq!(note_of(&s, hero, "merit").as_deref(), Some("K"));
+                }
+            }
+        }
+    }
+
+    /// An NPC killer (or one whose owner is an NPC, the direct `GetOwnerOrSelf()`) casts its spell on kill twice, as the end of
+    /// `NPC::Death` calls it for the owner that is an NPC and for the killer (attack.cpp:2946-2966); a pet of a player once.
+    #[tokio::test]
+    async fn an_npc_that_kills_casts_its_spell_on_kill_twice() {
+        use eq_formulas::combat::DamageHitInfo;
+        // (the killer: an NPC, a pet of a player, a pet of an NPC, a swarm pet of a player with and without the pet link: it has no
+        // owner id) -> the heals it gets
+        for (kind, heals) in [(0, 2), (1, 1), (2, 2), (3, 2), (4, 2)] {
+            let (mut s, hero, victim) = zone_fixture();
+            let boss = hate_test_npc(&mut s, "", None);
+            let killer = match kind {
+                0 => boss,
+                1 => hate_test_npc(&mut s, "", Some((hero, crate::pets::pet_type::NORMAL))),
+                2 => hate_test_npc(&mut s, "", Some((boss, crate::pets::pet_type::NORMAL))),
+                _ => {
+                    let swarm = hate_test_npc(&mut s, "", None);
+                    let n = s.entity.npcs.get_mut(&swarm).unwrap();
+                    n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                        owner: hero,
+                        owner_bonus: Default::default(),
+                        duration: crate::timer::Timer::new(60_000),
+                        target: 0,
+                    });
+                    if kind == 3 {
+                        n.pet = Some(crate::pets::PetState::new(
+                            hero,
+                            b"Owner".to_vec(),
+                            crate::pets::pet_type::SWARM,
+                            0,
+                            0,
+                        ));
+                    }
+                    swarm
+                }
+            };
+            // a heal of 10 on the killer itself, from its kill shot
+            s.spells
+                .insert_for_test(spell(346, se::CURRENT_HP, 10, 0, false));
+            let mut kill = spell(345, 360, 100, 100, false);
+            kill.limit_value[0] = 346;
+            s.spells.insert_for_test(kill.clone());
+            let mob = s.spell_mob(killer).unwrap();
+            s.land_spell(killer, killer, &mob, &kill).await;
+            let n = s.entity.npcs.get_mut(&killer).unwrap();
+            n.max_hp = 1000;
+            n.current_hp = 500;
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(killer, victim, &kill_hit, None, false).await;
+            assert_eq!(
+                s.entity.npcs[&killer].current_hp,
+                500 + 10 * heals,
+                "kind {kind}"
+            );
+        }
+    }
+
+    /// An EVENT_DEATH that keeps the NPC raises only a negative hit point count to 0 (attack.cpp:2493-2495): a script's own `SetHP`
+    /// stays.
+    #[tokio::test]
+    async fn a_script_that_keeps_an_npc_with_hit_points_leaves_them() {
+        use eq_formulas::combat::DamageHitInfo;
+        let (mut s, hero, npc) = zone_fixture();
+        let dir = death_script(
+            &mut s,
+            "keep_hp",
+            "function event_death(e)\n e.self:SetHP(100)\n return 1\nend\n",
+        );
+        let kill_hit = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(hero, npc, &kill_hit, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+    }
+
+    /// An NPC with a death spell (SE 361, buff 348) that lands spell 349 on it.
+    async fn npc_with_death_spell(s: &mut Server, npc: u16, then: u16) {
+        s.spells.insert_for_test(spell(349, 1, 10, 100, false));
+        let mut death = spell(348, 361, 100, 100, false);
+        death.limit_value[0] = then as i32;
+        s.spells.insert_for_test(death.clone());
+        let mob = s.spell_mob(npc).unwrap();
+        s.land_spell(npc, npc, &mob, &death).await;
+    }
+
+    /// `TrySpellOnDeath` is `CommonDamage`'s, before `NPC::Death` (attack.cpp:4274), and `SpellOnTarget` has no hit point check: the death
+    /// spell of an NPC that has just been killed lands on it, where EVENT_DEATH sees it; a `Death` called by itself (`#kill`, a quest's
+    /// `Kill()`) casts none.
+    #[tokio::test]
+    async fn an_npcs_spell_on_death_lands_at_the_damage_call_only() {
+        use eq_formulas::combat::DamageHitInfo;
+        for direct in [false, true] {
+            let (mut s, hero, npc) = zone_fixture();
+            s.rules.set("Spells:BuffsFadeOnDeath", "false");
+            s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+            npc_with_death_spell(&mut s, npc, 349).await;
+            let dir = death_script(
+                &mut s,
+                &format!("death_spell{direct}"),
+                "function event_death(e)\n\
+                   local c = eq.get_entity_list():GetClientByName('Hero')\n\
+                   c:SetEntityVariable('log', e.self:FindBuff(349) and 'D' or '-')\n\
+                 end\n",
+            );
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            if direct {
+                s.entity.npcs.get_mut(&npc).unwrap().current_hp = 0;
+                s.npc_death(npc, hero, &kill_hit, None, None).await;
+            } else {
+                s.apply_damage(hero, npc, &kill_hit, None, false).await;
+            }
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            let want = if direct { "-" } else { "D" };
+            assert_eq!(
+                note_of(&s, hero, "log").as_deref(),
+                Some(want),
+                "direct {direct}"
+            );
+        }
+    }
+
+    /// `Spells:BuffsFadeOnDeath` takes the buffs of an NPC with a death spell (mob.cpp:6626); one an EVENT_DEATH keeps shows it. And
+    /// `spell_mob` has the NPC at 0 hit points but not one that is leaving.
+    #[tokio::test]
+    async fn the_buffs_of_an_npc_fade_at_its_death_and_a_leaving_npc_has_no_spell_mob() {
+        use eq_formulas::combat::DamageHitInfo;
+        for fade in [false, true] {
+            let (mut s, hero, npc) = zone_fixture();
+            s.rules.set(
+                "Spells:BuffsFadeOnDeath",
+                if fade { "true" } else { "false" },
+            );
+            npc_with_death_spell(&mut s, npc, 349).await;
+            let dir = death_script(
+                &mut s,
+                &format!("fade{fade}"),
+                "function event_death(e) return 1 end\n",
+            );
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            s.apply_damage(hero, npc, &kill_hit, None, false).await;
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(s.entity.npcs[&npc].current_hp, 0, "kept at 0");
+            assert!(s.spell_mob(npc).is_some(), "an NPC at 0 hit points");
+            assert_eq!(
+                has_buff(&s, npc, 348),
+                !fade,
+                "fade {fade}: its death spell buff"
+            );
+            s.entity.npcs.get_mut(&npc).unwrap().p_depop = true;
+            assert!(s.spell_mob(npc).is_none(), "an NPC that is leaving");
+        }
+    }
+
+    /// A death spell that hits its dying caster (a caster-centred area spell lands on it here) does not start its death again: it
+    /// dies once, with one EVENT_DEATH, whether it is an NPC or a player.
+    #[tokio::test]
+    async fn a_death_spell_that_hits_the_dying_one_does_not_kill_it_again() {
+        use eq_formulas::combat::DamageHitInfo;
+        // (an NPC killed by the hero, the hero killed by an NPC)
+        for player in [false, true] {
+            let (mut s, hero, npc) = zone_fixture();
+            s.rules.set("Spells:BuffsFadeOnDeath", "false");
+            s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+            let mut pbae = spell(351, 0, -100, 0, true);
+            pbae.formula.target_type = 4;
+            pbae.aoe_range = 30.0;
+            s.spells.insert_for_test(pbae);
+            let mut death = spell(348, 361, 100, 100, false);
+            death.limit_value[0] = 351;
+            s.spells.insert_for_test(death.clone());
+            let dying = if player { hero } else { npc };
+            let mob = s.spell_mob(dying).unwrap();
+            s.land_spell(dying, dying, &mob, &death).await;
+            let dir = death_script(
+                &mut s,
+                &format!("again{player}"),
+                "function event_death(e)\n\
+                   local c = eq.get_entity_list():GetClientByName('Hero')\n\
+                   c:SetEntityVariable('count', tostring((tonumber(c:GetEntityVariable('count')) or 0) + 1))\n\
+                 end\n",
+            );
+            let kill_hit = DamageHitInfo {
+                damage_done: 5000,
+                ..Default::default()
+            };
+            if player {
+                s.apply_damage(npc, hero, &kill_hit, None, false).await;
+            } else {
+                s.apply_damage(hero, npc, &kill_hit, None, false).await;
+            }
+            s.quest_flush().await;
+            let _ = std::fs::remove_dir_all(&dir);
+            if player {
+                assert!(s.entity.clients[&hero].combat.dead, "the player died");
+            } else {
+                assert!(!s.entity.npcs.contains_key(&npc), "the NPC died");
+                assert_eq!(
+                    note_of(&s, hero, "count").as_deref(),
+                    Some("1"),
+                    "one EVENT_DEATH"
+                );
+            }
+        }
+    }
+
+    /// A gray kill (no TrySpellOnKill from the experience path, attack.cpp:2762) that leaves a corpse still casts the kill spell at the
+    /// end of `NPC::Death` (attack.cpp:2966).
+    #[tokio::test]
+    async fn a_gray_kill_with_a_corpse_casts_the_kill_spell() {
+        use eq_formulas::combat::DamageHitInfo;
+        let (mut s, hero, npc) = zone_fixture();
+        kill_shot_hero(&mut s, hero).await;
+        s.entity.clients.get_mut(&hero).unwrap().level = 60;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.level = 1;
+        n.combat.hate.add(hero, 1, 1);
+        let kill_hit = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(hero, npc, &kill_hit, None, false).await;
+        s.quest_flush().await;
+        assert!(s.entity.corpses.contains_key(&npc), "a corpse");
+        assert!(
+            has_buff(&s, hero, 346),
+            "the kill spell from the corpse tail"
+        );
+    }
+
+    /// The setup of a death spell that hits its dying caster: spell 351 is a caster-centred area nuke and 348 a death spell that
+    /// casts it, on the NPC `npc` or the player `hero`.
+    async fn death_spell_that_hits_the_caster(s: &mut Server, who: u16) {
+        s.rules.set("Spells:BuffsFadeOnDeath", "false");
+        let mut pbae = spell(351, 0, -100, 0, true);
+        pbae.formula.target_type = 4;
+        pbae.aoe_range = 30.0;
+        s.spells.insert_for_test(pbae);
+        let mut death = spell(348, 361, 100, 100, false);
+        death.limit_value[0] = 351;
+        s.spells.insert_for_test(death.clone());
+        let mob = s.spell_mob(who).unwrap();
+        s.land_spell(who, who, &mob, &death).await;
+    }
+
+    /// The `dying` flag is cleared again once the death spell has been cast: an NPC that its EVENT_DEATH kept at 0 (it sees -500, the
+    /// `SetHP(-500)` after the death spell, attack.cpp:4276-4283, and the script's answer raises it to 0) dies by the next hit, and a
+    /// player that was killed is not left dying. The script keeps the NPC the first time only.
+    #[tokio::test]
+    async fn the_dying_flag_is_cleared_once_the_death_spell_has_been_cast() {
+        use eq_formulas::combat::DamageHitInfo;
+        let script = "function event_death(e)\n\
+               local c = eq.get_entity_list():GetClientByName('Hero')\n\
+               local n = (tonumber(c:GetEntityVariable('count')) or 0) + 1\n\
+               c:SetEntityVariable('count', tostring(n))\n\
+               c:SetEntityVariable('hp' .. n, tostring(e.self:GetHP()))\n\
+               if n == 1 then return 1 end\n\
+               return 0\n\
+             end\n";
+        let kill_hit = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        // an NPC the script keeps once
+        let (mut s, hero, npc) = zone_fixture();
+        s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+        death_spell_that_hits_the_caster(&mut s, npc).await;
+        let dir = death_script(&mut s, "dying_npc", script);
+        s.apply_damage(hero, npc, &kill_hit, None, false).await;
+        s.quest_flush().await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 0, "kept at 0");
+        assert!(!s.entity.npcs[&npc].combat.dying, "not left dying");
+        assert_eq!(note_of(&s, hero, "hp1").as_deref(), Some("-500"));
+        // the death spell is a buff on it still: the next hit kills it, and its death spell runs again
+        s.apply_damage(hero, npc, &kill_hit, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!s.entity.npcs.contains_key(&npc), "dead by the second hit");
+        assert_eq!(note_of(&s, hero, "count").as_deref(), Some("2"));
+        // a player that dies
+        let (mut s, hero, npc) = zone_fixture();
+        s.entity.clients.get_mut(&hero).unwrap().name = b"Hero".to_vec();
+        death_spell_that_hits_the_caster(&mut s, hero).await;
+        // (the player's EVENT_DEATH sees -500 as well, and it is kept at 0 by the script's answer)
+        let dir = death_scripts(
+            &mut s,
+            "dying_player",
+            "",
+            "function event_death(e)\n\
+               e.self:SetEntityVariable('php', tostring(e.self:GetHP()))\n\
+               return 1\n\
+             end\n",
+        );
+        s.apply_damage(npc, hero, &kill_hit, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!s.entity.clients[&hero].combat.dying, "not left dying");
+        assert_eq!(note_of(&s, hero, "php").as_deref(), Some("-500"));
+        assert_eq!(s.entity.clients[&hero].combat_hp(), 0, "kept at 0");
+    }
+
+    /// The `SetHP(-500)` after a killing hit is `Mob::SetHP`, which the combat record counts (spells.cpp:7481-7493): an NPC at 100
+    /// hit for 101 has 101 + 499 received.
+    #[tokio::test]
+    async fn the_hit_points_set_after_a_killing_hit_count_in_the_combat_record() {
+        use eq_formulas::combat::DamageHitInfo;
+        let (mut s, hero, npc) = zone_fixture();
+        let dir = death_script(
+            &mut s,
+            "set_hp_recorded",
+            "function event_death(e) return 1 end\n",
+        );
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 1000;
+            n.current_hp = 100;
+            n.combat_record.start(1);
+        }
+        let hit = DamageHitInfo {
+            damage_done: 101,
+            ..Default::default()
+        };
+        s.apply_damage(hero, npc, &hit, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!((n.current_hp, n.combat_record.damage_received()), (0, 600));
+    }
+
     /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own
     /// position updates, casts and chat are refused, and the control comes back when the buff fades.
     #[tokio::test]

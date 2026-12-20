@@ -576,10 +576,19 @@ impl Server {
             .sum();
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
+            // shortcut: a melee hit a rune took whole is DMG_RUNE (-6) here and C++ subtracts it (`SetHP(GetHP() - damage)`, attack.cpp:4265),
+            // which gives the mob 6 hit points; this clamps the negative damage at 0. Upgrade with the rune's own quirk
             let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
             // Mob::Damage: a melee hit on a casting mob counts against its concentration (attacked_count)
             if dealt > 0 && spell.is_none() {
                 n.mob.casting.hit();
+            }
+            // a hit that its own death spell deals to the dying NPC does not start its death again (it dies once: one EVENT_DEATH,
+            // one corpse), nor reach its combat record. shortcut: C++ casts the death spell with `SpellFinished(spell, this)`, where a
+            // caster-centred area spell skips the caster, and a spell that hit its caster there would recurse; `spell_kill` lands
+            // it with `spell_on_target`
+            if dealt > 0 && new_hp <= 0 && n.combat.dying {
+                return;
             }
             n.set_hp_recorded(new_hp);
             // `SetHP`, `HasDied` and `Death` are inside `if (damage > 0)` (attack.cpp:4086, 4265-4290), the damage before the runes: a
@@ -587,6 +596,20 @@ impl Server {
             if dealt > 0 && n.current_hp <= 0 {
                 // shortcut: Bot::Damage still runs SetAppearance(eaDead) and SendHPUpdate() on the dead bot (bot.cpp:5019-5025);
                 // `npc_death` removes the bot, so its id no longer resolves here. Upgrade when the update must reach the owner
+                n.combat.dying = true;
+                // `Mob::TrySpellOnDeath` is `CommonDamage`'s, before `Death` is called (attack.cpp:4274): not a kill by `#kill`, a quest's
+                // `Kill()` or an LDoN chest, which call `Death` themselves. It runs again for an NPC that a script kept at 0 hit points
+                // and that was hit again, and never saves the mob.
+                Box::pin(self.try_spell_on_death(target)).await;
+                if let Some(n) = self.entity.npcs.get_mut(&target) {
+                    n.combat.dying = false;
+                    // `if (died) SetHP(-500)` (attack.cpp:4276-4283), `died` being `!GetDepop()`: EVENT_DEATH sees -500, and a script that
+                    // keeps the NPC has it raised to 0 again; `Mob::SetHP` records it in the combat record (spells.cpp:7481-7493), and a
+                    // bot is not in it (`Bot::IsNPC()` is false, bot.h:326)
+                    if !n.p_depop && n.bot.is_none() {
+                        n.set_hp_recorded(-500);
+                    }
+                }
                 Box::pin(self.npc_death(target, source, hit, death_spell, death_tick)).await;
                 return;
             }
@@ -604,7 +627,12 @@ impl Server {
                 c.casting.hit();
             }
             let previous = c.combat_hp();
+            // shortcut: the same clamp of a rune's DMG_RUNE as the NPC's above
             let mut current = previous.saturating_sub(hit.damage_done.max(0));
+            // a hit that its own death spell deals to the dying player does not start its death again (see the NPC's)
+            if hit.damage_done > 0 && c.combat.dying && current <= -c.delay_death(worn_delay) {
+                return;
+            }
             c.set_combat_hp(current);
             let delay = c.delay_death(worn_delay);
             let max_hp = c.max_hp;
@@ -614,7 +642,17 @@ impl Server {
                     current = 1;
                 } else {
                     // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
+                    if let Some(c) = self.entity.clients.get_mut(&target) {
+                        c.combat.dying = true;
+                    }
                     Box::pin(self.try_spell_on_death(target)).await;
+                    if let Some(c) = self.entity.clients.get_mut(&target) {
+                        c.combat.dying = false;
+                        // `if (died) SetHP(-500)`, `died` being `CheckIfAlreadyDead()` (attack.cpp:4276-4283)
+                        if !c.combat.dead {
+                            c.set_combat_hp(-500);
+                        }
+                    }
                     // (read again: the spell on death ran in between)
                     // `killer->IsNPC()`: a bot is none (attack.cpp:1920)
                     if self
@@ -800,8 +838,21 @@ impl Server {
         if !self.entity.npcs.contains_key(&target) {
             return;
         }
-        // NPC::Death: an NPC resumed from a saved zone state cannot be killed until its
-        // protection (10 s) is over; it is left at 0 hp
+        let level = self.entity.npcs[&target].level;
+        // NPC::Death starts with EVENT_DEATH (attack.cpp:2492-2504): a script returning non-zero keeps the NPC alive (a negative hit point
+        // count is raised to 0, `if (GetHP() < 0) SetHP(0)`), and the rest of the death (the kill spells too) does not run
+        if self.quest_npc_death(target, Some(source), hit) != 0 {
+            if let Some(n) = self
+                .entity
+                .npcs
+                .get_mut(&target)
+                .filter(|n| n.current_hp < 0)
+            {
+                n.current_hp = 0;
+            }
+            return;
+        }
+        // then an NPC resumed from a saved zone state cannot be killed until its protection (10 s) is over; it is left at 0 hp
         if let Some(n) = self
             .entity
             .npcs
@@ -811,20 +862,8 @@ impl Server {
             n.current_hp = 0;
             return;
         }
-        // Mob::TrySpellOnDeath, and the killer's TrySpellOnKill (Mob::Death's last step)
-        Box::pin(self.try_spell_on_death(target)).await;
-        if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
-            Box::pin(self.try_spell_on_kill(source, level, spell)).await;
-        }
         // a pet dies as any NPC does (NPC::Death runs for it: its events, the slay events, no corpse for `HasOwner()`, and
         // experience by `kill_pays_exp`)
-        // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
-        if self.quest_npc_death(target, Some(source), hit) != 0 {
-            if let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.current_hp = 0;
-            }
-            return;
-        }
         // NPC::Death says the killing spell's damage once EVENT_DEATH has let it die (attack.cpp:2492-2498, 2517)
         self.killing_spell_message(source, target, hit.damage_done, spell);
         // HateList::AddEntToHateList (hate_list.cpp:250) counted the killer in as soon as it hit (`IncrementAggroCount`,
@@ -855,6 +894,8 @@ impl Server {
             .get(&target)
             .is_some_and(|n| n.bot.is_some())
         {
+            // (`Bot::Death` runs `NPC::Death` first, the kill spells with it, then the bot's own events: bot.cpp:4946-4980)
+            Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
             Box::pin(self.bot_death(target, source, hit, spell)).await;
         }
         // Merc::Death: a merc makes no corpse; it is saved and suspended, or goes
@@ -864,6 +905,7 @@ impl Server {
             .get(&target)
             .is_some_and(|n| n.merc.is_some())
         {
+            Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
             Box::pin(self.merc_death(target)).await;
             return;
         }
@@ -1095,6 +1137,8 @@ impl Server {
                     Decay: 1,
                 }),
             );
+            // the killer's spells on kill come after the corpse and before EVENT_KILLED_MERIT (attack.cpp:2946-2987)
+            Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
             if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner, true);
@@ -1113,12 +1157,46 @@ impl Server {
             self.quest_flush().await;
             return;
         }
+        Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);
         }
         self.quest_npc_death_complete(&n, Some(source), hit, None);
         self.quest_flush().await;
+    }
+
+    /// The killer's spells on kill at the end of `NPC::Death`'s corpse (attack.cpp:2946-2966), before EVENT_KILLED_MERIT and
+    /// EVENT_DEATH_COMPLETE: `TrySpellOnKill` for the killer once when its owner (or it) is an NPC, and once for any killer, so an NPC
+    /// that kills rolls twice. (The experience path's own calls are made where the experience is given.)
+    /// shortcut: a kill of the NPC by itself (`#kill`, a quest's `Kill()`) casts none, as the NPC is gone from the zone here and C++
+    /// runs `TrySpellOnKill` on `this`; and the killer's slay event and the emotes come earlier here than in C++ (slay after the corpse at
+    /// :2949, the emotes at :2842, :2942 and :2954); upgrade when a script reads that order
+    async fn npc_death_kill_spells(&mut self, source: u16, level: u8, spell: Option<u16>) {
+        if !self.mob_exists(source) {
+            return;
+        }
+        // `killer_mob->GetOwnerOrSelf()->IsNPC()`: a bot is none; a swarm pet has no owner id (`GetOwnerID()`: aa.cpp:149-159 never sets
+        // it), so it is its own owner_or_self
+        let owner_or_self = if self.entity.npcs.get(&source).is_some_and(|n| {
+            n.swarm.is_some()
+                && n.pet
+                    .as_ref()
+                    .is_none_or(|p| p.pet_type == crate::pets::pet_type::SWARM)
+        }) {
+            source
+        } else {
+            self.mob_owner_of(source).unwrap_or(source)
+        };
+        if self
+            .entity
+            .npcs
+            .get(&owner_or_self)
+            .is_some_and(|n| n.bot.is_none())
+        {
+            Box::pin(self.try_spell_on_kill(source, level, spell)).await;
+        }
+        Box::pin(self.try_spell_on_kill(source, level, spell)).await;
     }
 
     pub(crate) async fn process_corpses(&mut self) {

@@ -84,6 +84,9 @@ impl Server {
                 casts.push((buff[i], buff[i + 1]));
             }
         }
+        // shortcut: C++ casts these with `SpellFinished(spell, this)` (mob.cpp:6599-6630); `spell_on_target` lands them on the caster
+        // alone: a caster-centred area death spell reaches nobody else. `apply_damage` guards the hit a death spell deals to its dying
+        // caster
         for (spell, chance) in casts {
             if self.roll_percent(i64::from(chance)) {
                 Box::pin(self.spell_on_target(id, id, spell as u16)).await;

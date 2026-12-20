@@ -2544,6 +2544,20 @@ mod tests {
         );
     }
 
+    /// `ReduceDamage` has no hit point check (attack.cpp:3595): a rune absorbs a hit on an NPC at 0 hit points.
+    #[tokio::test]
+    async fn a_rune_absorbs_a_hit_on_an_npc_at_0_hit_points() {
+        let (mut s, _client, npc) = world();
+        s.spells.insert_for_test(ds_spell(900, RUNE, 300, 0));
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 0;
+        put_buff(&mut s, npc, 900, |r| r.melee_rune = 300);
+        assert_eq!(
+            s.reduce_damage(npc, 20, DamageKind::Melee),
+            DMG_RUNE,
+            "the rune takes it whole"
+        );
+    }
+
     /// `Mob::CommonDamage` tests `damage > 0` on the damage before the runes: a melee hit that a rune takes whole still ends the
     /// target's sneaking (attack.cpp:4086, 4199-4207).
     #[tokio::test]

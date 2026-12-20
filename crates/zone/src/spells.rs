@@ -473,6 +473,9 @@ impl Server {
             }
         }
     }
+    /// The `Mob` of a spell's caster or target: a client that has not died, or an NPC that is not leaving. An NPC at 0 hit points is one
+    /// (an EVENT_DEATH that kept it, one resumed from a zone suspend, or its own death before it goes): spells and bonuses have no hit
+    /// point check.
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
         let mut m = if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
             Some(crate::combat::client_mob(c, &self.combat_data, &self.rules))
@@ -480,7 +483,7 @@ impl Server {
             self.entity
                 .npcs
                 .get(&id)
-                .filter(|n| !n.p_depop && n.current_hp > 0)
+                .filter(|n| !n.p_depop)
                 .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
         };
         // the formulas read `GetCasterLevel(spell)` from this field (CalcBuffDuration, spells.cpp:2968); it was left at 1

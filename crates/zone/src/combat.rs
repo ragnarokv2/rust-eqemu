@@ -63,6 +63,8 @@ pub struct Combat {
     /// ranger auto fire (`auto_fire`)
     pub auto_fire: bool,
     pub dead: bool,
+    /// its death spell (`TrySpellOnDeath`) is being cast: a hit that spell deals to it does not start its death again
+    pub dying: bool,
     /// `Client::berserk`: a Warrior or Berserker in a frenzy (low hit points)
     pub berserk: bool,
     /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
@@ -256,6 +258,7 @@ impl Default for Combat {
             auto_attack: false,
             auto_fire: false,
             dead: false,
+            dying: false,
             berserk: false,
             exp_gain: None,
             aa_points_gained: 0,

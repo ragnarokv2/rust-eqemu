@@ -47,15 +47,7 @@ impl Server {
         };
         self.send_appearance(id, APPEARANCE_PET, 0, true);
         // ReplaceWithTarget(this, owner), WipeHateList
-        let owner_alive = self.entity.npcs.contains_key(&owner);
-        for n in self.entity.npcs.values_mut() {
-            if n.id != owner && n.combat.hate.contains(id) {
-                n.combat.hate.remove(id);
-                if owner_alive {
-                    n.combat.hate.add(owner, 1, 0);
-                }
-            }
-        }
+        self.replace_with_target(id, owner);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.combat.hate = Default::default();
             c.combat.target = None;

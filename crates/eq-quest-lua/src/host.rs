@@ -718,10 +718,13 @@ pub enum HostAction {
         follow: bool,
         stick: bool,
     },
+    /// `Mob:AddToHateList(other, hate = 0, damage = 0, yell_for_help = true)`
     AddToHateList {
         npc: u32,
         target: u32,
         hate: i64,
+        damage: i64,
+        yell: bool,
     },
     /// `Mob:RemoveFromHateList(mob)`: the entry goes; a target it was moves to the most hated
     RemoveFromHateList {

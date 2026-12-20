@@ -31,20 +31,20 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         1,
         "e.self:AddToHateList(m, 100)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m) .. ',' .. e.self:GetHateListNPCCount()",
-        "100,100,1",
+        "200,200,1",
     ),
     // Mob::DoubleAggro(other) doubles the entry of `other`, HalveAggro(other) halves it
     (
         2,
         "e.self:DoubleAggro(gm); e.self:DoubleAggro(m)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m)",
-        "200,200",
+        "400,400",
     ),
     (
         3,
         "e.self:HalveAggro(gm); e.self:HalveAggro(m)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m)",
-        "100,100",
+        "200,200",
     ),
     // DamageHateList*: every hater of the kind is hit for the damage (the percentage forms for that part of the
     // maximum hit points, integer division); an NPC takes the whole damage or a little less, the GM may lose less

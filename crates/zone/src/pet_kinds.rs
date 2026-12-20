@@ -351,25 +351,9 @@ impl Server {
         }
         self.send_appearance(id, APPEARANCE_PET, 0, true);
         let owner_alive = self.entity.clients.contains_key(&owner);
-        // ReplaceWithTarget(this, owner), WipeHateList, AddToHateList(owner, 1, 0)
-        if owner_alive {
-            // (AddToHateList: what hated the pet takes the owner only if its own immunities allow it)
-            let refusing: Vec<u16> = self
-                .entity
-                .npcs
-                .keys()
-                .copied()
-                .filter(|&n| self.hate_refused(n, owner))
-                .collect();
-            for n in self.entity.npcs.values_mut() {
-                if n.id != id && n.combat.hate.contains(id) {
-                    n.combat.hate.remove(id);
-                    if !refusing.contains(&n.id) {
-                        n.combat.hate.add(owner, 1, 0);
-                    }
-                }
-            }
-        }
+        // ReplaceWithTarget(this, owner), WipeHateList, AddToHateList(owner, 1, 0) (what hated the pet takes the owner only if its
+        // own immunities allow it)
+        self.replace_with_target(id, owner);
         self.remove_from_hate_lists_if_ownerless(id, owner_alive);
         let pet_refuses_owner = self.hate_refused(id, owner);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -1141,9 +1125,11 @@ mod tests {
         crate::timer::set_for_test(0);
         for (immune, takes) in [(0, true), (1, false)] {
             let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
-            let owner =
-                s.entity
-                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            // (a client that is not connected is nobody's enemy: attack.cpp:3065)
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            let owner = s.entity.add_client(c);
             let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
             n.pet = Some(PetState::new(
                 owner,

@@ -323,6 +323,22 @@ impl Server {
             || o.is_some_and(|o| o.ai.special[BEING_AGGRO_IMMUNITY] != 0)
     }
 
+    /// `ReplaceWithTarget(old, new)` of the entity list (entity.cpp:1488-1500): nothing without a `new`; every AI mob that had `old` on its
+    /// hate list takes it off (`RemoveFromHateList`, which moves its target) and adds `new` with `AddToHateList(new, 1, 0)`.
+    /// shortcut: only the NPCs and bots, where C++ walks every `IsAIControlled()` mob, a charmed or feared client too. Upgrade when
+    /// a client's hate list matters
+    pub(crate) fn replace_with_target(&mut self, old: u16, new: u16) {
+        if self.entity.mob_ref(new).is_none() {
+            return;
+        }
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for id in ids {
+            if self.npc_remove_from_hate_list(id, old) {
+                self.add_to_hate_list_ex(new, id, 1, 0, false, true);
+            }
+        }
+    }
+
     /// `Mob::AddToHateList(other, hate, 0, yell_for_help)` for an NPC drawn into a fight (not a
     /// swing): the initial aggro bonus, the primary or assist aggro flag, and the owner of a pet
     /// joining the list. The engaged event runs on the next AI pass.

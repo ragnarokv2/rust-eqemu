@@ -2433,22 +2433,21 @@ impl Server {
                     n.multiquest_items = (!items.is_empty()).then(|| items.into());
                 }
             }
-            HostAction::AddToHateList { npc, target, hate } => {
-                // (the refusals of `Mob::AddToHateList`: AggroImmunity and the rest, attack.cpp:3126-3150)
-                let refused = self.hate_refused(npc as u16, target as u16);
-                if !refused && let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
-                    n.combat.hate.add(target as u16, hate.max(1), 0);
-                }
+            // `NPC:AddToHateList(other, hate, damage, yell)` is `Mob::AddToHateList(other, hate, damage, yell, false, false)`: the whole add
+            // (attack.cpp:3054-3290: AddRampage and the refusals, the hate modifier, the initial bonus, ImprovedTaunt, the damage credit,
+            // the owner of a pet or merc, the pets of the NPC told)
+            // shortcut: frenzy and buff_tic (Lua args 5 and 6) are not read; read them when a script passes them.
+            HostAction::AddToHateList {
+                npc,
+                target,
+                hate,
+                damage,
+                yell,
+            } => {
+                self.add_to_hate_list_ex(target as u16, npc as u16, hate, damage, false, yell);
             }
             HostAction::RemoveFromHateList { npc, target } => {
-                // Mob::RemoveFromHateList: shortcut: the disengage of an emptied list is the AI's next pass
-                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
-                    n.combat.hate.remove(target as u16);
-                    if n.combat.target == Some(target as u16) {
-                        n.combat.target = n.combat.hate.target();
-                        n.try_depop_target_locked();
-                    }
-                }
+                self.npc_remove_from_hate_list(npc as u16, target as u16);
             }
             // Mob::WipeHateList
             HostAction::WipeHateList { npc } => {

@@ -2197,6 +2197,7 @@ fn hate_list_and_targets() {
         r#"function event_say(e)
   local me = e.self
   me:AddToHateList(e.other, 100)
+  me:AddToHateList(e.other, 5, 9, false)
   me:WipeHateList()
   e.self:Say(me:GetTarget():GetName() .. " " .. tostring(me:GetHateTop():GetID()) .. " " .. me:CountHateList() ..
     " " .. tostring(me:GetHateRandom():GetID()))
@@ -2221,7 +2222,16 @@ end"#,
             A::AddToHateList {
                 npc: 7,
                 target: 3,
-                hate: 100
+                hate: 100,
+                damage: 0,
+                yell: true
+            },
+            A::AddToHateList {
+                npc: 7,
+                target: 3,
+                hate: 5,
+                damage: 9,
+                yell: false
             },
             A::WipeHateList { npc: 7 },
             A::MovePc {

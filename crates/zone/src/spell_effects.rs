@@ -2103,6 +2103,20 @@ impl Server {
         damage: i64,
         buff_tic: bool,
     ) {
+        self.add_to_hate_list_ex(caster, target, hate, damage, buff_tic, true);
+    }
+
+    /// [`Self::add_to_hate_list_spell`] with `iYellForHelp` of `Mob::AddToHateList`: true sets the primary aggro flag, false the assist
+    /// aggro flag (attack.cpp:3076-3079).
+    pub(crate) fn add_to_hate_list_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        hate: i64,
+        damage: i64,
+        buff_tic: bool,
+        yell_for_help: bool,
+    ) {
         if caster == 0 || caster == target || self.entity.mob_ref(caster).is_none() {
             return;
         }
@@ -2121,8 +2135,12 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
-        // SetPrimaryAggro(true) (`iYellForHelp`), then AddRampage: both before any refusal (attack.cpp:3076-3087)
-        n.ai.primary_aggro = true;
+        // SetPrimaryAggro(true) (`iYellForHelp`) or SetAssistAggro(true), then AddRampage: both before any refusal (attack.cpp:3076-3087)
+        if yell_for_help {
+            n.ai.primary_aggro = true;
+        } else {
+            n.ai.assist_aggro = true;
+        }
         let on_list = n.combat.hate.contains(caster);
         // (the live ability, `GetSpecialAbility(Rampage)`)
         let rampage = n.ai.special[crate::special_attacks::spec::RAMPAGE] != 0;
@@ -6727,6 +6745,346 @@ end"#,
         assert!(s.entity.npcs[&pet].p_depop, "with one it goes");
     }
 
+    /// A quest's `AddToHateList` is the whole of `Mob::AddToHateList(other, hate, damage, yell)` (attack.cpp:3054-3290): the initial
+    /// aggro bonus on top of the hate for a mob not on the list, the damage credit, the assist flag for a call that does not yell,
+    /// `AddRampage` before the refusals, and the NPC's own pet told of the newcomer.
+    #[tokio::test]
+    async fn a_quests_add_to_hate_list_is_the_whole_add() {
+        use eq_quest_lua::HostAction;
+        let (mut s, client, _npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "100");
+        // (Rampage, and AggroImmunity)
+        let plain = hate_test_npc(&mut s, "", None);
+        let refusing = hate_test_npc(&mut s, "3,1,100,2^24,1", None);
+        let pet = hate_test_npc(&mut s, "", Some((plain, crate::pets::pet_type::NORMAL)));
+        for (npc, yell) in [(plain, false), (refusing, true)] {
+            s.quest_do(HostAction::AddToHateList {
+                npc: u32::from(npc),
+                target: u32::from(client),
+                hate: 0,
+                damage: 30,
+                yell,
+            })
+            .await;
+        }
+        let n = &s.entity.npcs[&plain];
+        assert_eq!(n.combat.hate.hate_of(client), 100, "the initial bonus");
+        assert_eq!(
+            n.combat.hate.entries().find(|e| e.0 == client).map(|e| e.1),
+            Some(30),
+            "the damage"
+        );
+        assert!(n.ai.assist_aggro && !n.ai.primary_aggro, "no yell");
+        assert!(
+            s.entity.npcs[&pet].combat.hate.contains(client),
+            "its pet hears of the client"
+        );
+        let r = &s.entity.npcs[&refusing];
+        assert!(!r.combat.hate.contains(client), "refused");
+        assert!(r.ai.primary_aggro, "the yell");
+        assert!(r.combat.rampage.contains(&client), "AddRampage came first");
+    }
+
+    /// A string of OP_FormattedMessage that a mob "says" (`Mob::SayString`): its arguments, the mob's name then the string id.
+    fn said_ids(s: &Server, client: u16) -> Vec<String> {
+        s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+            .filter_map(|(_, b)| {
+                let mut args = b.get(12..)?.split(|&c| c == 0);
+                args.next()?;
+                Some(String::from_utf8_lossy(args.next()?).into_owned())
+            })
+            .collect()
+    }
+
+    fn bystander(s: &mut Server, at: f32) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [0.0, at, 0.0, 0.0];
+        s.entity.add_client(c)
+    }
+
+    /// `NPC::Attack` that finds `IsAttackAllowed` false (attack.cpp:2222-2234): an owned NPC (a pet, a charmed one, a merc, but not a
+    /// swarm pet, which has no owner id) says NOT_LEGAL_TARGET to every client within 200, the target takes it off its extended
+    /// targets, and the NPC removes the target from its hate and rampage lists; nobody swings.
+    #[tokio::test]
+    async fn the_attack_that_is_not_allowed_is_told_dropped_and_removed() {
+        use crate::pets::pet_type;
+        let owned = |s: &mut Server, who: u8, foe: u16| -> u16 {
+            let (npc, owner) =
+                match who {
+                    0 => (hate_test_npc(s, "", Some((1, pet_type::NORMAL))), 1),
+                    1 => {
+                        // (a client's swarm pet has the pet link too, a type of its own: it has no owner id)
+                        let pet = locked_pet_on(s, foe, "");
+                        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(
+                            crate::pets::PetState::new(1, b"Owner".to_vec(), pet_type::SWARM, 0, 0),
+                        );
+                        (pet, 0)
+                    }
+                    _ => (hate_test_npc(s, "", None), 1),
+                };
+            if who == 2 {
+                s.entity.npcs.get_mut(&npc).unwrap().merc =
+                    Some(Box::new(crate::merc::MercState {
+                        owner,
+                        ..Default::default()
+                    }));
+            }
+            npc
+        };
+        for (who, told) in [(0, true), (1, false), (2, true)] {
+            let (mut s, _client, _npc) = zone_fixture();
+            // (HarmFromClientImmunity: nobody may harm it)
+            let foe = hate_test_npc(&mut s, "35,1", None);
+            let rival = hate_test_npc(&mut s, "", None);
+            let near = bystander(&mut s, 150.0);
+            let far = bystander(&mut s, 250.0);
+            let pet = owned(&mut s, who, foe);
+            {
+                let n = s.entity.npcs.get_mut(&pet).unwrap();
+                n.combat.hate.add(foe, 5, 0);
+                n.combat.hate.add(rival, 1, 0);
+                n.combat.target = Some(foe);
+                n.combat.rampage.push(foe);
+            }
+            s.melee_swing(pet, foe, eq_formulas::combat::SLOT_PRIMARY)
+                .await;
+            assert_eq!(
+                said_ids(&s, near).contains(&crate::pets::sid::NOT_LEGAL_TARGET.to_string()),
+                told,
+                "kind {who}: a bystander near it"
+            );
+            assert!(said_ids(&s, far).is_empty(), "kind {who}: one far away");
+            let n = &s.entity.npcs[&pet];
+            assert!(
+                !n.combat.hate.contains(foe),
+                "kind {who}: off its hate list"
+            );
+            assert!(!n.combat.rampage.contains(&foe), "kind {who}: and rampage");
+            if who != 1 {
+                assert_eq!(n.combat.target, Some(rival), "kind {who}: the next target");
+            } else {
+                assert!(n.p_depop, "a locked pet that lost its target leaves");
+            }
+        }
+    }
+
+    /// The start of `NPC::Attack` before the refusal: Divine Aura ends it with the lists untouched, and an NPC with no target takes
+    /// `other` for it (attack.cpp:2209-2213), which sends a swarm pet locked to another target away.
+    #[tokio::test]
+    async fn the_start_of_an_npc_attack_asks_divine_aura_then_takes_the_target() {
+        let (mut s, client, _npc) = zone_fixture();
+        let foe = hate_test_npc(&mut s, "35,1", None);
+        let npc = hate_test_npc(&mut s, "", None);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(foe, 5, 0);
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = true;
+        s.melee_swing(npc, foe, eq_formulas::combat::SLOT_PRIMARY)
+            .await;
+        assert!(s.entity.npcs[&npc].combat.hate.contains(foe), "divine aura");
+        assert_eq!(s.entity.npcs[&npc].combat.target, None, "before SetTarget");
+        // a locked pet with no target at the moment: it takes `foe`, which is not what it is locked to
+        let pet = locked_pet_on(&mut s, client, "");
+        s.entity.npcs.get_mut(&pet).unwrap().combat.target = None;
+        s.melee_swing(pet, foe, eq_formulas::combat::SLOT_PRIMARY)
+            .await;
+        assert!(s.entity.npcs[&pet].p_depop, "SetTarget(other) came first");
+    }
+
+    /// `IsAttackAllowed` has no check of the target's life, so a swing at a foe that is gone (its killing blow's later doubles, off hand
+    /// or multi swings) is no refusal: the pet says nothing, and its lists and target are as they were.
+    #[tokio::test]
+    async fn a_pet_swinging_at_a_dead_foe_says_nothing() {
+        let (mut s, client, _npc) = zone_fixture();
+        let foe = hate_test_npc(&mut s, "", None);
+        let near = bystander(&mut s, 150.0);
+        let pet = hate_test_npc(&mut s, "", Some((client, crate::pets::pet_type::NORMAL)));
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.combat.hate.add(foe, 5, 0);
+            n.combat.target = Some(foe);
+        }
+        // the foe has died (it leaves) and is gone from the zone
+        s.entity.npcs.get_mut(&foe).unwrap().p_depop = true;
+        for gone in [false, true] {
+            if gone {
+                s.entity.npcs.remove(&foe);
+            }
+            s.melee_swing(pet, foe, eq_formulas::combat::SLOT_PRIMARY)
+                .await;
+            assert!(said_ids(&s, near).is_empty(), "gone {gone}");
+            let n = &s.entity.npcs[&pet];
+            assert!(n.combat.hate.contains(foe), "gone {gone}: its list");
+            assert_eq!(n.combat.target, Some(foe), "gone {gone}: its target");
+        }
+    }
+
+    /// After the killing blow the death cleared the pet's target; the round's later swings at the id that is gone do not take it.
+    #[tokio::test]
+    async fn a_swing_at_a_foe_that_is_gone_does_not_make_it_the_target() {
+        let (mut s, client, _npc) = zone_fixture();
+        let foe = hate_test_npc(&mut s, "", None);
+        let pet = hate_test_npc(&mut s, "", Some((client, crate::pets::pet_type::NORMAL)));
+        s.entity.npcs.remove(&foe);
+        s.melee_swing(pet, foe, eq_formulas::combat::SLOT_PRIMARY)
+            .await;
+        assert_eq!(s.entity.npcs[&pet].combat.target, None);
+    }
+
+    /// `NPC::SetTarget` has nothing to do for the target the NPC has (npc.cpp:533-535): a locked swarm pet whose target is not its lock
+    /// goes only when it is given a target that is another one.
+    #[tokio::test]
+    async fn setting_the_target_an_npc_has_does_nothing() {
+        let (mut s, client, _npc) = zone_fixture();
+        let other = hate_test_npc(&mut s, "", None);
+        let pet = locked_pet_on(&mut s, client, "");
+        s.entity.npcs.get_mut(&pet).unwrap().combat.target = Some(other);
+        s.npc_set_target(pet, Some(other));
+        assert!(!s.entity.npcs[&pet].p_depop, "the same target");
+        s.npc_set_target(pet, None);
+        assert!(s.entity.npcs[&pet].p_depop, "another one");
+    }
+
+    /// A bot that is not allowed to attack goes the `Mob::Attack` way: it keeps its hate list; and a client that the NPC is not allowed
+    /// to attack lets go of it in its extended targets.
+    #[tokio::test]
+    async fn a_refused_attack_leaves_a_bots_hate_and_drops_the_pet_from_a_clients_xtargets() {
+        let (mut s, client, _npc) = zone_fixture();
+        let foe = hate_test_npc(&mut s, "35,1", None);
+        let bot = hate_test_bot(&mut s);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .combat
+            .hate
+            .add(foe, 5, 0);
+        s.melee_swing(bot, foe, eq_formulas::combat::SLOT_PRIMARY)
+            .await;
+        assert!(s.entity.npcs[&bot].combat.hate.contains(foe), "a bot");
+        // a pet of the client against another client that is not in PvP with it
+        let other = bystander(&mut s, 0.0);
+        let pet = hate_test_npc(&mut s, "", Some((client, crate::pets::pet_type::NORMAL)));
+        s.entity.clients.get_mut(&other).unwrap().xt.slots[0].id = pet;
+        assert!(s.entity.clients[&other].xt.has(pet));
+        s.melee_swing(pet, other, eq_formulas::combat::SLOT_PRIMARY)
+            .await;
+        assert!(!s.entity.clients[&other].xt.has(pet), "RemoveXTarget");
+    }
+
+    /// `ReplaceWithTarget(old, new)` of the entity list (entity.cpp:1488-1500) is `RemoveFromHateList(old)` of every AI mob and, for one that
+    /// had it, the whole `AddToHateList(new, 1, 0)`. The removal moves the target and runs the emptied list's `ResetAssistCap`, and a
+    /// locked swarm pet that had `old` leaves; the new mob does not put itself on its own list. The quest call, a client's charm
+    /// ending and an NPC's charm ending all go through it.
+    #[tokio::test]
+    async fn replace_with_target_removes_then_adds_the_whole_hate() {
+        use eq_quest_lua::ListOp;
+        for site in 0..3 {
+            let (mut s, client, _npc) = zone_fixture();
+            let owner_npc = hate_test_npc(&mut s, "", None);
+            let charmed = hate_test_npc(&mut s, "", None);
+            let (old, new) = match site {
+                0 => (client, owner_npc),
+                // a client that an NPC charmed
+                1 => {
+                    s.entity.clients.get_mut(&client).unwrap().charmed_by = Some(owner_npc);
+                    (client, owner_npc)
+                }
+                // an NPC that a client charmed
+                _ => {
+                    s.entity.npcs.get_mut(&charmed).unwrap().pet =
+                        Some(crate::pets::PetState::new(
+                            client,
+                            b"Owner".to_vec(),
+                            crate::pets::pet_type::CHARMED,
+                            0,
+                            0,
+                        ));
+                    (charmed, client)
+                }
+            };
+            let pet = locked_pet_on(&mut s, old, "");
+            let hater = hate_test_npc(&mut s, "", None);
+            for id in [hater, owner_npc] {
+                if id != old && id != new || id == new && id != old && site < 2 {
+                    let n = s.entity.npcs.get_mut(&id).unwrap();
+                    n.combat.hate.add(old, 7, 0);
+                    n.combat.target = Some(old);
+                    n.ai.assist_cap = 4;
+                }
+            }
+            // the ones that must not move with it: one that does not hate `old` gains no `new` (a `RemoveFromHateList` that finds nothing
+            // adds nothing), one that targets `old` without hating it takes its top hater, one that hates `old` and others but targets
+            // another mob keeps that target, and one whose list `old` empties keeps a target that is not `old`
+            let (top, low) = (
+                hate_test_npc(&mut s, "", None),
+                hate_test_npc(&mut s, "", None),
+            );
+            let (stranger, tracker, elsewhere, solo) = (
+                hate_test_npc(&mut s, "", None),
+                hate_test_npc(&mut s, "", None),
+                hate_test_npc(&mut s, "", None),
+                hate_test_npc(&mut s, "", None),
+            );
+            for (id, hates, target) in [
+                (stranger, vec![(top, 9)], None),
+                (tracker, vec![(top, 9)], Some(old)),
+                (elsewhere, vec![(old, 7), (top, 40), (low, 5)], Some(low)),
+                (solo, vec![(old, 7)], Some(low)),
+            ] {
+                let n = s.entity.npcs.get_mut(&id).unwrap();
+                for (who, amount) in hates {
+                    n.combat.hate.add(who, amount, 0);
+                }
+                n.combat.target = target;
+            }
+            s.rules.set("Aggro:InitialAggroBonus", "100");
+            match site {
+                0 => {
+                    s.quest_list_op(ListOp::ReplaceWithTarget {
+                        old: u32::from(old),
+                        new: u32::from(new),
+                    })
+                    .await
+                }
+                _ => s.charm_faded(old),
+            }
+            let n = &s.entity.npcs[&hater];
+            assert!(!n.combat.hate.contains(old), "site {site}: the old mob");
+            assert_eq!(n.combat.target, None, "site {site}: SetTarget moved");
+            assert_eq!(n.ai.assist_cap, 0, "site {site}: ResetAssistCap");
+            // (the one that is hated for: AddToHateList's hate and the initial aggro bonus)
+            assert_eq!(n.combat.hate.hate_of(new), 101, "site {site}: the new mob");
+            assert!(n.ai.primary_aggro, "site {site}: AddToHateList's yell");
+            assert!(s.entity.npcs[&pet].p_depop, "site {site}: its lock went");
+            let npc = |id: u16| &s.entity.npcs[&id];
+            assert!(!npc(stranger).combat.hate.contains(new), "site {site}");
+            assert_eq!(npc(tracker).combat.target, Some(top), "site {site}");
+            assert!(!npc(tracker).combat.hate.contains(new), "site {site}");
+            assert_eq!(npc(elsewhere).combat.target, Some(low), "site {site}");
+            assert!(npc(elsewhere).combat.hate.contains(new), "site {site}");
+            assert!(!npc(elsewhere).combat.hate.contains(old), "site {site}");
+            assert_eq!(
+                npc(solo).combat.target,
+                Some(low),
+                "site {site}: C++ keeps it"
+            );
+            if site < 2 {
+                let o = &s.entity.npcs[&owner_npc].combat.hate;
+                assert!(!o.contains(owner_npc) && !o.contains(old), "site {site}");
+            }
+        }
+    }
+
     /// A quest's `AddToHateList` has the refusals of `Mob::AddToHateList` (attack.cpp:3126): an NPC with AggroImmunity hates nobody.
     #[tokio::test]
     async fn a_quests_add_to_hate_list_honours_aggro_immunity() {
@@ -6739,6 +7097,8 @@ end"#,
                 npc: u32::from(npc),
                 target: u32::from(client),
                 hate: 50,
+                damage: 0,
+                yell: true,
             })
             .await;
         }

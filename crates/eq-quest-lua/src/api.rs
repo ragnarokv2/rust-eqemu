@@ -3913,12 +3913,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(())
     });
     m.add_method("AddToHateList", |_, e, args: Variadic<Value>| {
-        // AddToHateList(other, hate = 0, damage = 0, ...)
+        // AddToHateList(other, hate = 0, damage = 0, yell_for_help = true, ...) (lua_mob.cpp:1057-1080)
         if let (true, Some(Value::UserData(o))) = (e.r.kind == EntKind::Npc, args.first())
             && let Ok(o) = o.borrow::<Ent>()
             && o.r.kind != EntKind::Null
         {
-            let hate = match args.get(1) {
+            let num = |i: usize| match args.get(i) {
                 Some(Value::Integer(i)) => *i,
                 Some(Value::Number(n)) => *n as i64,
                 _ => 0,
@@ -3926,7 +3926,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.act(HostAction::AddToHateList {
                 npc: e.r.id,
                 target: o.r.id,
-                hate,
+                hate: num(1),
+                damage: num(2),
+                yell: !matches!(args.get(3), Some(Value::Boolean(false))),
             });
         }
         Ok(())

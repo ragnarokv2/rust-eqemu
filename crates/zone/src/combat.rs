@@ -2350,6 +2350,49 @@ impl Server {
         )
     }
 
+    /// The start of `NPC::Attack` (attack.cpp:2209-2234): a mob in Divine Aura does not swing, an NPC with no target takes `other`
+    /// for it, and an attack that is not allowed has the NPC (an owned one: a pet, a charmed NPC, a merc; not a swarm pet, which has
+    /// no owner id) say NOT_LEGAL_TARGET to everyone within 200, the target drop it from its extended targets, and the NPC take the
+    /// target off its hate list (`RemoveFromHateList`) and rampage list, and not swing. A bot goes the `Mob::Attack` way (no removal).
+    /// `IsAttackAllowed` has no check of anybody's life (a swing at a foe that has died is no refusal, and a swing like C++'s).
+    fn npc_attack_refused(&mut self, source: u16, target: u16) -> bool {
+        if !self
+            .entity
+            .npcs
+            .get(&source)
+            .is_some_and(|n| n.bot.is_none())
+        {
+            return false;
+        }
+        let n = &self.entity.npcs[&source];
+        if n.buffs.divine_aura {
+            return true;
+        }
+        let owned = n
+            .pet
+            .as_ref()
+            .is_some_and(|p| p.pet_type != crate::pets::pet_type::SWARM)
+            || n.merc.as_ref().is_some_and(|m| m.owner != 0);
+        // a foe that is gone (died earlier in the round) is not taken as the target: its id is stale
+        if n.combat.target.is_none() && self.entity.mob_ref(target).is_some() {
+            self.npc_set_target(source, Some(target));
+        }
+        if self.attack_allowed_rules(source, target) {
+            return false;
+        }
+        if owned {
+            self.pet_say_close(source, crate::pets::sid::NOT_LEGAL_TARGET, &[]);
+        }
+        if self.entity.clients.contains_key(&target) {
+            self.client_remove_xtarget(target, source);
+        }
+        self.npc_remove_from_hate_list(source, target);
+        if let Some(n) = self.entity.npcs.get_mut(&source) {
+            n.combat.rampage.retain(|&r| r != target);
+        }
+        true
+    }
+
     pub(crate) fn melee_swing(
         &mut self,
         source: u16,
@@ -2368,6 +2411,9 @@ impl Server {
         mut hand: i32,
         b_riposte: bool,
     ) {
+        if self.npc_attack_refused(source, target) {
+            return;
+        }
         let first = (source, target, hand);
         let mut pending = Vec::new();
         let mut skill_ripostes = Vec::new();
@@ -3363,39 +3409,64 @@ impl Server {
             .map(|(&nid, _)| nid)
             .collect();
         for nid in lost {
-            let Some(n) = self.entity.npcs.get_mut(&nid) else {
-                continue;
-            };
-            // `if (IsEngaged())` is asked before the removal: only a list that had somebody on it empties into
-            // `AI_Event_NoLongerEngaged` (EVENT_COMBAT 0), then `SetTarget(nullptr)`; any other list takes
-            // `GetMobWithMostHateOnList` (mob.cpp:4949-4963)
-            let engaged = !n.mob.combat.hate.is_empty();
-            n.mob.combat.hate.remove(id);
-            if engaged && n.mob.combat.hate.is_empty() {
-                self.ai_event_no_longer_engaged(nid);
-                // `if (IsNPC() && !RuleB(Aggro, AllowTickPulling)) ResetAssistCap()` (mob.cpp:4955-4957; not a bot)
-                if !self.rules.b("Aggro:AllowTickPulling")
-                    && let Some(n) = self.entity.npcs.get_mut(&nid).filter(|n| n.bot.is_none())
-                {
-                    n.ai.assist_cap = 0;
-                }
-            }
-            let next = self.mob_with_most_hate(nid);
-            let Some(n) = self.entity.npcs.get_mut(&nid) else {
-                continue;
-            };
-            n.mob.combat.target = next;
-            n.try_depop_target_locked();
-            let plain = n.bot.is_none() && n.merc.is_none();
-            if plain
-                && self
-                    .quests
-                    .as_ref()
-                    .is_some_and(|q| q.event_mentioned("target_change"))
+            self.npc_remove_from_hate_list(nid, id);
+        }
+    }
+
+    /// `Mob::RemoveFromHateList(who)` of the NPC `nid` (mob.cpp:4945-4963): the entry goes; a list that had somebody on it and is empty
+    /// now runs `AI_Event_NoLongerEngaged` (EVENT_COMBAT 0) and `ResetAssistCap`; a target that was `who` becomes the mob with the most
+    /// hate that is left (nobody when the list is empty). True when `who` was on the list of an engaged NPC.
+    pub(crate) fn npc_remove_from_hate_list(&mut self, nid: u16, who: u16) -> bool {
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
+            return false;
+        };
+        // `if (IsEngaged())` is asked before the removal: only a list that had somebody on it empties into
+        // `AI_Event_NoLongerEngaged`; any other list takes `GetMobWithMostHateOnList` (mob.cpp:4949-4963)
+        let engaged = !n.mob.combat.hate.is_empty();
+        let found = engaged && n.mob.combat.hate.contains(who);
+        n.mob.combat.hate.remove(who);
+        // (the Rust `AI_Event_NoLongerEngaged` clears the target itself, which C++ leaves to the `GetTarget() == mob` below)
+        let target = n.mob.combat.target;
+        if engaged && n.mob.combat.hate.is_empty() {
+            self.ai_event_no_longer_engaged(nid);
+            // `if (IsNPC() && !RuleB(Aggro, AllowTickPulling)) ResetAssistCap()` (mob.cpp:4955-4957; not a bot)
+            if !self.rules.b("Aggro:AllowTickPulling")
+                && let Some(n) = self.entity.npcs.get_mut(&nid).filter(|n| n.bot.is_none())
             {
-                let other = next.and_then(|t| self.mob_entref(t));
-                self.quest_event_npc(crate::quest::Event::TargetChange, nid, other, "", 0, &[]);
+                n.ai.assist_cap = 0;
             }
+            if let Some(n) = self.entity.npcs.get_mut(&nid) {
+                n.mob.combat.target = target;
+            }
+        }
+        if target == Some(who) {
+            let next = self.mob_with_most_hate(nid);
+            self.npc_set_target(nid, next);
+        }
+        found
+    }
+
+    /// `NPC::SetTarget(mob)` (npc.cpp:533-538, mob.cpp:5508-5523): nothing for the target it has; a swarm pet locked to another
+    /// target leaves; EVENT_TARGET_CHANGE (`other` is the new target) for an NPC whose type has the sub.
+    /// shortcut: not for a bot or a merc (EventBot, EventMerc), and a pet's owner's MyPetTarget extended target is not updated
+    pub(crate) fn npc_set_target(&mut self, nid: u16, next: Option<u16>) {
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
+            return;
+        };
+        if n.mob.combat.target == next {
+            return;
+        }
+        n.mob.combat.target = next;
+        n.try_depop_target_locked();
+        let plain = n.bot.is_none() && n.merc.is_none();
+        if plain
+            && self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("target_change"))
+        {
+            let other = next.and_then(|t| self.mob_entref(t));
+            self.quest_event_npc(crate::quest::Event::TargetChange, nid, other, "", 0, &[]);
         }
     }
 

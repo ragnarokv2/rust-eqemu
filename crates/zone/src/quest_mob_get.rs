@@ -902,12 +902,7 @@ impl Server {
                 self.remove_from_hate_lists(who as u16);
             }
             ListOp::ReplaceWithTarget { old, new } => {
-                for n in self.entity.npcs.values_mut() {
-                    if n.combat.hate.contains(old as u16) {
-                        n.combat.hate.remove(old as u16);
-                        n.combat.hate.add(new as u16, 1, 0);
-                    }
-                }
+                self.replace_with_target(old as u16, new as u16);
             }
             ListOp::DeleteNpcCorpses => {
                 for c in self
@@ -2882,12 +2877,22 @@ mod tests {
         s.quest_list_op(ListOp::HalveAggro(77)).await;
         assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(77), 20);
         assert!(!s.entity.npcs[&id2].combat.hate.contains(77));
+        // (the new mob has to be one: `if (!pNewTarget) return`)
         s.quest_list_op(ListOp::ReplaceWithTarget { old: 77, new: 90 })
             .await;
+        assert!(s.entity.npcs[&id].combat.hate.contains(77), "no such mob");
+        s.quest_list_op(ListOp::ReplaceWithTarget {
+            old: 77,
+            new: u32::from(id2),
+        })
+        .await;
         assert!(!s.entity.npcs[&id].combat.hate.contains(77));
-        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(90), 1);
-        s.quest_list_op(ListOp::RemoveFromHateLists(90)).await;
-        assert!(!s.entity.npcs[&id].combat.hate.contains(90));
+        // (`AddToHateList(new, 1, 0)`: the hate and the initial aggro bonus of a mob that was not on the list)
+        let bonus = i64::from(s.rules.i("Aggro:InitialAggroBonus"));
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(id2), 1 + bonus);
+        s.quest_list_op(ListOp::RemoveFromHateLists(u32::from(id2)))
+            .await;
+        assert!(!s.entity.npcs[&id].combat.hate.contains(id2));
         assert!(s.entity.npcs[&id2].combat.hate.contains(78));
     }
 

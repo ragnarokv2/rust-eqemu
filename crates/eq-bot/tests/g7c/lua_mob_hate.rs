@@ -23,7 +23,7 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         0,
         "e.self:AddToHateList(gm, 100); e.self:TarGlobal('g7ctg', 'v1', 'M5', 0, 0, 0)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateListCount() .. ',' .. e.self:GetHateListClientCount() .. ',' .. e.self:GetHateListNPCCount()",
-        "100,1,1,0",
+        "200,1,1,0",
     ),
     (
         0,
@@ -83,7 +83,7 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         0,
         "",
         "tostring(e.self:IsOnHatelist(gm)) .. ',' .. e.self:GetNPCHate(gm)",
-        "true,100",
+        "true,200",
     ),
     (
         1,

@@ -6634,23 +6634,25 @@ mod tests {
         assert!(!damage_packets(&mut s, c).is_empty(), "the arrow flew");
     }
 
-    /// `Mob::SetExtraHaste` calls no `SetAttackTimer` (mob.cpp:8521): its refresh leaves a disabled ranged timer off. An
-    /// AI controlled client's `/autoattack` on clears `auto_fire` too (client_packet.cpp:3536) and touches no timer.
+    /// Lua `SetExtraHaste` leaves a disabled ranged timer off (upstream `Mob::SetExtraHaste`, mob.cpp:8521, calls no
+    /// `SetAttackTimer`), while `Client::AI_Start` calls it (mob_ai.cpp:477) and switches it on. An AI controlled client's
+    /// `/autoattack` on clears `auto_fire` too (client_packet.cpp:3536).
     #[tokio::test]
-    async fn extra_haste_keeps_the_ranged_timer_off_and_a_controlled_auto_attack_clears_auto_fire()
-    {
+    async fn extra_haste_keeps_the_ranged_timer_off_and_ai_start_enables_it() {
         let mut s = server_with_zone(&[]);
         let c = archer(&mut s);
         s.handle_auto_attack(c, &[0, 0, 0, 0]);
         s.cl(c).unwrap().combat.ranged.start(3_000);
         s.cl(c).unwrap().combat.ranged.disable();
-        s.refresh_melee_attack_timers(c);
+        s.quest_mob_more_set(c, "SetExtraHaste", [40.0, 0.0, 0.0, 0.0])
+            .await;
         assert!(s.entity.clients[&c].combat.ranged.is_off());
         s.client_ai_start(c);
+        assert!(!s.entity.clients[&c].combat.ranged.is_off());
         s.cl(c).unwrap().combat.auto_fire = true;
         s.handle_auto_attack(c, &[1, 0, 0, 0]);
         let cb = &s.entity.clients[&c].combat;
-        assert!(cb.auto_attack && !cb.auto_fire && cb.ranged.is_off());
+        assert!(cb.auto_attack && !cb.auto_fire);
     }
 
     /// `Handle_OP_AutoAttack(1)` has no check for the dead (client_packet.cpp:3535-3541).

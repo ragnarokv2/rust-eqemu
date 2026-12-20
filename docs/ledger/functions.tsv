@@ -7388,7 +7388,7 @@ zone/mob.cpp Mob::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-
 zone/mob.cpp Mob::SetCanOpenDoors	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::SetDelta	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
 zone/mob.cpp Mob::SetFlyMode	present	crates/zone/src/quest_mob_ops.rs	-	

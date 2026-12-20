@@ -1553,7 +1553,8 @@ impl Server {
         self.refresh_melee_attack_timers(id);
     }
 
-    /// `refresh_client_attack_timers` without the range slot (`Mob::SetExtraHaste` calls no `SetAttackTimer`, mob.cpp:8521)
+    /// `refresh_client_attack_timers` without the range slot: the Lua `SetExtraHaste` keeps the refresh of the melee timers, but
+    /// upstream (mob.cpp:8521) calls no `SetAttackTimer`, so it does not switch a disabled ranged timer on
     pub(crate) fn refresh_melee_attack_timers(&mut self, id: u16) {
         let Some(c) = self
             .entity

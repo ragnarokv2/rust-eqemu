@@ -84,6 +84,8 @@ impl Server {
         }
         self.send_appearance(id, APPEARANCE_ANIMATION, ANIM_FREEZE, true);
         self.send_appearance(id, APPEARANCE_LINKDEAD, 1, true);
+        // mob_ai.cpp:477
+        self.refresh_client_attack_timers(id);
     }
 
     /// (Mob::AI_Stop: dropping `fear_run` drops the AI timers of the stand-in)

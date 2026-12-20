@@ -870,6 +870,28 @@ impl Server {
         Some((*base).clone())
     }
 
+    /// The first mark of a swarm pet that is not in the zone yet, `AddToHateList(target, hate, 1000)` (aa.cpp:149-163 and 482-496):
+    /// the refusals run after AddRampage, and its own owner is one of them (`GetOwner()` of a swarm pet is its swarm owner,
+    /// attack.cpp:3146). With `lock` (a sticky target, `Spells:SwarmPetTargetLock`) the pet keeps the target whatever the hate.
+    pub(crate) fn swarm_pet_first_mark(
+        &self,
+        npc: &mut Npc,
+        owner: u16,
+        target: u16,
+        hate: i64,
+        lock: bool,
+    ) {
+        let rampage = npc.rampage_ability();
+        if self.hate_refused_by(&npc.ai.special, Some(owner), target) {
+            npc.combat.add_rampage(target, rampage);
+        } else {
+            npc.combat.add_hate(target, hate, 1000, rampage);
+        }
+        if lock && let Some(s) = npc.swarm.as_mut() {
+            s.target = target;
+        }
+    }
+
     /// The copies of NPC type `npc_id` the swarm spells and the quest API make.
     #[allow(clippy::too_many_arguments)]
     async fn spawn_swarm(
@@ -908,18 +930,9 @@ impl Server {
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
             let mut npc = self.make_swarm_npc(&t, pos, owner, secs, followme).await;
             // give the pets somebody to "love"
-            if let Some(t) = targ.filter(|&t| t != owner) {
-                let rampage = npc.rampage_ability();
-                if self.hate_refused_by(&npc.ai.special, None, t) {
-                    npc.combat.add_rampage(t, rampage);
-                } else {
-                    npc.combat.add_hate(t, 1000, 1000, rampage);
-                }
-                if (self.rules.b("Spells:SwarmPetTargetLock") || sticktarg)
-                    && let Some(s) = npc.swarm.as_mut()
-                {
-                    s.target = t;
-                }
+            if let Some(t) = targ {
+                let lock = self.rules.b("Spells:SwarmPetTargetLock") || sticktarg;
+                self.swarm_pet_first_mark(&mut npc, owner, t, 1000, lock);
             }
             made.push(self.add_npc(npc));
             summon_count -= 1;

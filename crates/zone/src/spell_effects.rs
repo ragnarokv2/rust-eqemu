@@ -4833,7 +4833,7 @@ pub(crate) mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().pet = pet(false, crate::pets::pet_type::NORMAL);
         s.damage_credit(other, npc, 5, 4401, false, false);
         assert!(listed(&s, other), "a pet that is not held");
-        // a swarm pet's `GetOwner()` is its swarm owner, which it refuses as its own owner (attack.cpp:3142)
+        // a swarm pet's `GetOwner()` is its swarm owner, which it refuses as its own owner (attack.cpp:3146)
         reset(&mut s);
         s.entity.npcs.get_mut(&npc).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
             owner: client,
@@ -6263,8 +6263,7 @@ end"#,
         }
     }
 
-    /// A bot's `GetOwner()` is its owner client (bot.cpp:5654-5661): the bot refuses to hate it (attack.cpp:3142) and cannot
-    /// damage it as its own pet (aggro.cpp:763-770).
+    /// A bot's `GetOwner()` is its owner client (bot.cpp:5654-5661): the bot refuses to hate it (attack.cpp:3146).
     #[tokio::test]
     async fn a_bot_refuses_its_owner_client_as_a_foe() {
         let (mut s, client, npc) = zone_fixture();
@@ -6314,6 +6313,151 @@ end"#,
             .add(foe, 5, 0);
         s.pets_tick();
         assert!(s.entity.npcs[&owner].combat.hate.contains(foe), "the owner");
+    }
+
+    /// What a swarm pet tells its owner is one way: the owner's own haters reach the pet only through the swarm's own rule, which
+    /// has the pet's immunity to the kind of mob (entity.cpp:4351-4354). A client that hates the owner is not told to a pet with
+    /// ClientAggroImmunity, though the owned-pet rule has only its NPC immunity to go by.
+    #[tokio::test]
+    async fn the_owner_of_a_swarm_pet_does_not_tell_it_by_the_pet_rule() {
+        let (mut s, client, _npc) = zone_fixture();
+        let owner = hate_test_npc(&mut s, "", None);
+        let pet = hate_test_npc(&mut s, "49,1", None);
+        s.entity.npcs.get_mut(&pet).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.entity
+            .npcs
+            .get_mut(&owner)
+            .unwrap()
+            .combat
+            .hate
+            .add(client, 5, 0);
+        s.pets_tick();
+        assert!(!s.entity.npcs[&pet].combat.hate.contains(client));
+    }
+
+    fn hate_test_bot(s: &mut Server) -> u16 {
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        s.entity.npcs.get_mut(&bot).unwrap().current_hp = 100;
+        bot
+    }
+
+    /// A swarm pet tells its owner who it hates only where `AddToHateList` does (attack.cpp:3271-3285): not past the owner's
+    /// AggroImmunity, nor past the pet's own immunity to the kind of mob the owner is (BotAggroImmunity for a bot, NPCAggroImmunity
+    /// for an NPC; a bot is no `IsNPC()`), and with no hate. Before, the owner was told whatever they were, with hate 1.
+    #[tokio::test]
+    async fn a_swarm_pet_tells_its_owner_but_not_past_the_immunities() {
+        // (the owner is a bot, the owner's AggroImmunity, the pet's abilities) -> told
+        for (bot_owner, owner_immune, pet_abilities, told) in [
+            (false, false, "", true),
+            (false, true, "", false),
+            (false, false, "50,1", false),
+            (false, false, "56,1", true),
+            (true, false, "56,1", false),
+            (true, false, "50,1", true),
+            (true, true, "", false),
+        ] {
+            let (mut s, _client, _npc) = zone_fixture();
+            s.rules.set("Bots:Enabled", "true");
+            let owner = if bot_owner {
+                hate_test_bot(&mut s)
+            } else {
+                hate_test_npc(&mut s, "", None)
+            };
+            s.entity.npcs.get_mut(&owner).unwrap().ai.special[24] = i32::from(owner_immune);
+            let pet = hate_test_npc(&mut s, pet_abilities, None);
+            s.entity.npcs.get_mut(&pet).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            let foe = hate_test_npc(&mut s, "", None);
+            s.entity
+                .npcs
+                .get_mut(&pet)
+                .unwrap()
+                .combat
+                .hate
+                .add(foe, 5, 0);
+            s.pets_tick();
+            let case = format!("bot {bot_owner} owner immune {owner_immune} pet {pet_abilities:?}");
+            let l = &s.entity.npcs[&owner].combat.hate;
+            assert_eq!(l.contains(foe), told, "{case}");
+            if told {
+                assert_eq!(l.hate_of(foe), 0, "{case}: no hate");
+            }
+        }
+    }
+
+    /// `AddTempPetsToHateList` refuses by the kind of mob that is to hate: BotAggroImmunity for a bot, ClientAggroImmunity for a
+    /// client, NPCAggroImmunity for what is neither (entity.cpp:4351-4354; a bot is no `IsNPC()`).
+    #[tokio::test]
+    async fn a_swarm_pet_hears_of_a_bot_by_the_immunity_to_bots_only() {
+        for (abilities, bot_hears, npc_hears) in [
+            ("", true, true),
+            ("56,1", false, true),
+            ("50,1", true, false),
+            ("24,1", false, false),
+        ] {
+            let (mut s, _client, _npc) = zone_fixture();
+            s.rules.set("Bots:Enabled", "true");
+            let owner = hate_test_npc(&mut s, "", None);
+            let pet = hate_test_npc(&mut s, abilities, None);
+            s.entity.npcs.get_mut(&pet).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            let bot = hate_test_bot(&mut s);
+            let other = hate_test_npc(&mut s, "", None);
+            for who in [bot, other] {
+                s.entity
+                    .npcs
+                    .get_mut(&owner)
+                    .unwrap()
+                    .combat
+                    .hate
+                    .add(who, 5, 0);
+            }
+            s.pets_tick();
+            let l = &s.entity.npcs[&pet].combat.hate;
+            assert_eq!(l.contains(bot), bot_hears, "a bot, pet {abilities:?}");
+            assert_eq!(l.contains(other), npc_hears, "an NPC, pet {abilities:?}");
+        }
+    }
+
+    /// The first mark of a swarm pet on a target that is its own owner: the owner is refused (a swarm pet's `GetOwner()` is its
+    /// swarm owner, attack.cpp:3146), but AddRampage and the target lock still run (aa.cpp:149-163).
+    #[tokio::test]
+    async fn a_swarm_pet_cast_at_its_owner_still_marks_the_rampage_and_the_lock() {
+        let (mut s, client, _npc) = zone_fixture();
+        let made = hate_test_npc(&mut s, "3,1", None);
+        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: client,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.swarm_pet_first_mark(&mut npc, client, client, 1000, true);
+        assert!(npc.combat.rampage.contains(&client), "AddRampage");
+        assert!(!npc.combat.hate.contains(client), "no hate for the owner");
+        assert_eq!(npc.swarm.as_ref().unwrap().target, client, "the lock");
     }
 
     /// `AddToHateList` tells the target's own pet (a familiar and an immune one excepted), else its owner when it is a pet of an

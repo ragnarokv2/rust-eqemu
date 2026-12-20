@@ -2017,10 +2017,10 @@ impl Server {
     /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's. A swarm pet
     /// tells its NPC (or bot) owner only (`my_owner`, attack.cpp:3271-3285, its `GetOwner()` being the swarm owner); the owner tells
     /// the swarm pet in `npc_swarm_pets_share_hate`.
-    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed. It diverges from `AddToHateList`
-    /// (attack.cpp:3252-3290) in the immunities, which it does not read (the pet's AggroImmunity and its kind immunities, a
-    /// familiar, and for a bot the NPCAggroImmunity that refuses it, `Bot::IsNPC()` being false, bot.h:326): a hit through
-    /// `add_to_hate_list_spell` has them, through `add_hate_to_pets_of`.
+    /// The refusals are those of attack.cpp:3252-3285: the AggroImmunity of the one that is told, the pet's BotAggroImmunity when
+    /// the owner is a bot and its NPCAggroImmunity otherwise (`Bot::IsNPC()` is false, bot.h:326), and no familiar is told. Whoever
+    /// is told has no hate for it (`AddEntToHateList(other, 0, 0)`).
+    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed.
     fn npc_owned_pets_share_hate(&mut self) {
         let pairs: Vec<(u16, u16, bool)> = self
             .entity
@@ -2039,15 +2039,23 @@ impl Server {
             // attack.cpp:3255-3270: a bot's pet is told of its owner's enemies only when it is not a familiar and
             // the bot has it under control (`HasControllablePet(BotAnimEmpathy::Attack)`)
             let bot_pet_listens = self.entity.npcs.get(&owner).is_none_or(|n| n.bot.is_none())
-                || (self.bot_has_controllable_pet(owner, 2)
-                    && self
-                        .entity
-                        .npcs
-                        .get(&pet)
-                        .and_then(|p| p.pet.as_ref())
-                        .is_some_and(|p| p.pet_type != pet_type::FAMILIAR));
+                || self.bot_has_controllable_pet(owner, 2);
+            let (Some(o), Some(p)) = (self.entity.npcs.get(&owner), self.entity.npcs.get(&pet))
+            else {
+                continue;
+            };
+            let familiar = p.pet.as_ref().is_some_and(|p| p.is_familiar());
+            // (the immunity of the pet to the kind of mob its owner is: a bot's BotAggroImmunity, else NPCAggroImmunity)
+            let kind = if o.bot.is_some() { 56 } else { 50 };
+            let (owner_immune, pet_immune) = (
+                o.ai.special[24] != 0 || p.ai.special[kind] != 0,
+                p.ai.special[24] != 0 || p.ai.special[kind] != 0,
+            );
             for (from, to) in [(owner, pet), (pet, owner)] {
-                if from == owner && (swarm || !bot_pet_listens) {
+                if from == owner && (swarm || !bot_pet_listens || familiar || pet_immune) {
+                    continue;
+                }
+                if from == pet && owner_immune {
                     continue;
                 }
                 let Some(top) = self
@@ -2064,7 +2072,7 @@ impl Server {
                 if let Some(n) = self.entity.npcs.get_mut(&to)
                     && !n.combat.hate.contains(top)
                 {
-                    n.combat.hate.add(top, 1, 0);
+                    n.combat.hate.add(top, 0, 0);
                 }
             }
         }
@@ -2072,9 +2080,9 @@ impl Server {
 
     /// `EntityList::AddTempPetsToHateList`: whoever gets on an NPC's hate list gets on the lists of its swarm
     /// pets too (hate 0), unless the pet is immune to aggro from that kind of mob.
-    /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`. It checks AggroImmunity and
-    /// the client and NPC immunities, but not the bot immunity of `entity.cpp:4351-4354`; and a bot that is the haters is not
-    /// refused by NPCAggroImmunity (`Bot::IsNPC()` is false, bot.h:326), as it is here.
+    /// The refusals are those of entity.cpp:4351-4354: AggroImmunity, BotAggroImmunity for a bot, ClientAggroImmunity for a client
+    /// and NPCAggroImmunity for what is neither (a bot is no `IsNPC()`, bot.h:326).
+    /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`.
     fn npc_swarm_pets_share_hate(&mut self) {
         let pairs: Vec<(u16, u16)> = self
             .entity
@@ -2091,12 +2099,21 @@ impl Server {
                     continue;
                 }
                 let is_client = self.entity.clients.contains_key(&other);
+                let is_bot = self
+                    .entity
+                    .npcs
+                    .get(&other)
+                    .is_some_and(|o| o.bot.is_some());
                 let Some(n) = self.entity.npcs.get_mut(&pet) else {
                     continue;
                 };
-                // AggroImmunity, ClientAggroImmunity, NPCAggroImmunity
+                // AggroImmunity, BotAggroImmunity, ClientAggroImmunity, NPCAggroImmunity
                 let s = &n.ai.special;
-                if s[24] != 0 || (is_client && s[49] != 0) || (!is_client && s[50] != 0) {
+                if s[24] != 0
+                    || (is_bot && s[56] != 0)
+                    || (is_client && s[49] != 0)
+                    || (!is_client && !is_bot && s[50] != 0)
+                {
                     continue;
                 }
                 if !n.combat.hate.contains(other) {

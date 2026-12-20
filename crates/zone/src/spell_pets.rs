@@ -175,12 +175,7 @@ impl Server {
             let [dx, dy] = SWARM_PET_LOCATIONS[(summon - 1) as usize];
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
             let mut npc = self.make_swarm_npc(&t, pos, caster, secs, true).await;
-            let rampage = npc.rampage_ability();
-            if self.hate_refused_by(&npc.ai.special, None, target) {
-                npc.combat.add_rampage(target, rampage);
-            } else {
-                npc.combat.add_hate(target, 1000, 1000, rampage);
-            }
+            self.swarm_pet_first_mark(&mut npc, caster, target, 1000, false);
             let pet = self.add_npc(npc);
             // a little more hate than the caster has, then the target hates the pet
             // (target->AddToHateList: the target's own immunities apply)
@@ -283,12 +278,7 @@ impl Server {
             .await;
         // give the pets somebody to "love"
         if target != 0 && self.entity.npcs.contains_key(&target) {
-            let rampage = npc.rampage_ability();
-            if self.hate_refused_by(&npc.ai.special, None, target) {
-                npc.combat.add_rampage(target, rampage);
-            } else {
-                npc.combat.add_hate(target, 10000, 1000, rampage);
-            }
+            self.swarm_pet_first_mark(&mut npc, owner, target, 10000, false);
         }
         self.add_npc(npc);
         self.flush_spawn_now();

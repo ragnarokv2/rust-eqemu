@@ -158,31 +158,41 @@ impl Server {
         t.loottable_id = 0;
         let from = c.position;
         let secs = duration.max(0) as u32;
-        let (hate, damage) = self
-            .entity
+        self.summon_doppelgangers(&t, from, caster, target, secs, count)
+            .await;
+    }
+
+    /// What `who` has on the hate list of `npc` as (hate, damage): `HateList::entries` is (id, damage, hate).
+    pub(crate) fn hate_entry_of(&self, npc: u16, who: u16) -> (i64, i64) {
+        self.entity
             .npcs
-            .get(&target)
-            .map(|n| {
-                n.combat
-                    .hate
-                    .entries()
-                    .find(|e| e.0 == caster)
-                    .map_or((0, 0), |e| (e.1, e.2))
-            })
-            .unwrap_or((0, 0));
+            .get(&npc)
+            .and_then(|n| n.combat.hate.entries().find(|e| e.0 == who))
+            .map_or((0, 0), |e| (e.2, e.1))
+    }
+
+    /// The pets of `Client::Doppelganger` (client.cpp:7267-7275): each takes the target on (the swarm pet's first mark, before it is
+    /// spawned), and the target takes it on a little above what the caster has, as `AddToHateList` does (the initial bonus, tunnel
+    /// vision, damage at most its hit points, the caster joining with no hate, the target's pets told).
+    async fn summon_doppelgangers(
+        &mut self,
+        t: &NpcType,
+        from: [f32; 4],
+        caster: u16,
+        target: u16,
+        secs: u32,
+        count: i32,
+    ) {
+        let (hate, damage) = self.hate_entry_of(target, caster);
         let mut summon = count.min(MAX_SWARM_PETS);
         while summon > 0 {
             let [dx, dy] = SWARM_PET_LOCATIONS[(summon - 1) as usize];
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
-            let mut npc = self.make_swarm_npc(&t, pos, caster, secs, true).await;
+            let mut npc = self.make_swarm_npc(t, pos, caster, secs, true).await;
             self.swarm_pet_first_mark(&mut npc, caster, target, 1000, false);
             let pet = self.add_npc(npc);
-            // a little more hate than the caster has, then the target hates the pet
-            // (target->AddToHateList: the target's own immunities apply)
-            let refused = self.hate_refused(target, pet);
-            if !refused && let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.combat.hate.add(pet, hate + 100, damage + 100);
-            }
+            // (after the spawn: the target's list is keyed by the pet's id, which C++ keys by the pointer)
+            self.add_to_hate_list_spell(pet, target, hate + 100, damage + 100, false);
             summon -= 1;
         }
         self.flush_spawn_now();
@@ -378,5 +388,93 @@ mod tests {
         assert_eq!(w.npc_spells_id, 2);
         wake_the_dead_class(&mut w, 99);
         assert_eq!(w.npc_spells_id, 0);
+    }
+
+    /// The doppelgangers of a caster hate the target, and the target takes each on a little above what the caster has (client.cpp:7267-7275):
+    /// the hate and the damage read the right way round with the initial bonus, the caster joining with no hate when it is not on the
+    /// list yet, the target's pets told. Before, the hate and the damage were swapped and added raw.
+    #[tokio::test]
+    async fn doppelgangers_hate_the_target_and_are_taken_on_by_it_above_the_caster() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use std::sync::Arc;
+        // (the caster's (hate, damage) on the target) -> the pet's (hate, damage) there
+        for (listed, entry, pet_entry) in
+            [(true, (500, 40), (700, 140)), (false, (0, 0), (200, 100))]
+        {
+            crate::timer::set_for_test(0);
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.rules.set("Aggro:InitialAggroBonus", "100");
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Hero".to_vec();
+            let caster = s.entity.add_client(c);
+            let target_type = NpcType {
+                max_hp: 1000,
+                current_hp: 1000,
+                level: 10,
+                ..Default::default()
+            };
+            let target = s.add_npc(Npc::new(Arc::new(target_type), 0, [0.0; 4], None));
+            if listed {
+                s.entity
+                    .npcs
+                    .get_mut(&target)
+                    .unwrap()
+                    .combat
+                    .hate
+                    .add(caster, entry.0, entry.1);
+            }
+            assert_eq!(s.hate_entry_of(target, caster), entry, "(hate, damage)");
+            s.summon_doppelgangers(&NpcType::default(), [0.0; 4], caster, target, 60, 2)
+                .await;
+            let pets: Vec<u16> = s
+                .entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.swarm.as_ref().is_some_and(|w| w.owner == caster))
+                .map(|(&id, _)| id)
+                .collect();
+            assert_eq!(pets.len(), 2, "listed {listed}");
+            for pet in pets {
+                // (the real shape of a client's swarm pet)
+                assert!(
+                    s.entity.npcs[&pet]
+                        .pet
+                        .as_ref()
+                        .is_some_and(|p| p.pet_type == crate::pets::pet_type::SWARM),
+                    "listed {listed}: a swarm pet"
+                );
+                let e = s.entity.npcs[&target]
+                    .combat
+                    .hate
+                    .entries()
+                    .find(|e| e.0 == pet)
+                    .unwrap_or_else(|| panic!("listed {listed}: the target hates the pet"));
+                assert_eq!((e.2, e.1), pet_entry, "listed {listed}: (hate, damage)");
+                assert!(
+                    s.entity.npcs[&pet].combat.hate.contains(target),
+                    "listed {listed}: the pet hates the target"
+                );
+            }
+            let l = &s.entity.npcs[&target].combat.hate;
+            assert!(
+                l.contains(caster),
+                "listed {listed}: the caster is on the list"
+            );
+            assert_eq!(
+                l.hate_of(caster),
+                entry.0,
+                "listed {listed}: and with no hate added"
+            );
+        }
     }
 }

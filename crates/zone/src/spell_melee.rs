@@ -142,7 +142,8 @@ impl Server {
                     let mut m =
                         Box::new(crate::combat::client_mob(c, &self.combat_data, &self.rules));
                     let against = self.skill_target(t);
-                    Box::pin(self.client_attack_rounds(attacker, t, &mut m, &against)).await;
+                    Box::pin(self.client_attack_rounds_hand(attacker, t, &mut m, &against, slot))
+                        .await;
                 }
             }
             hits += 1;

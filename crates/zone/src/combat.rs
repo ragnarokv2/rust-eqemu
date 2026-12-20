@@ -1904,16 +1904,8 @@ impl Server {
                 .get(&id)
                 .and_then(|c| c.items.inv.get(SLOT_SECONDARY as i16).cloned());
             Box::pin(self.try_combat_procs(id, target, SLOT_SECONDARY, wpn)).await;
-            Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
-            if self.client_double_attack_round(id, &against, &mut m, true) {
-                Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
-                let (chance, atks) = extra_attacks(&m, 2);
-                if chance != 0 && self.roll_percent(i64::from(chance)) {
-                    for _ in 0..atks {
-                        Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
-                    }
-                }
-            }
+            Box::pin(self.client_attack_rounds_hand(id, target, &mut m, &against, SLOT_SECONDARY))
+                .await;
         }
     }
 
@@ -1945,17 +1937,40 @@ impl Server {
         m: &mut Mob,
         against: &SkillTarget,
     ) {
-        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-        if self.client_double_attack_round(id, against, m, false) {
-            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-            // ExtraAttackChance (a two hander) or ExtraAttackChancePrimary: a chance of more swings
-            let (chance, atks) = extra_attacks(m, if m.two_hander { 0 } else { 1 });
-            if chance != 0 && self.roll_percent(i64::from(chance)) {
-                for _ in 0..atks {
-                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+        Box::pin(self.client_attack_rounds_hand(id, target, m, against, SLOT_PRIMARY)).await;
+    }
+
+    /// `Client::DoAttackRounds(target, hand)` (attack.cpp:6772-6847): a swing with `hand`, the double attack (the off hand needs 150
+    /// skill or a GiveDoubleAttack bonus), then the extra attack chances of the hand; the triple attack and the flurry come with
+    /// the primary hand only.
+    pub(crate) async fn client_attack_rounds_hand(
+        &mut self,
+        id: u16,
+        target: u16,
+        m: &mut Mob,
+        against: &SkillTarget,
+        hand: i32,
+    ) {
+        Box::pin(self.melee_swing(id, target, hand)).await;
+        if self.client_double_attack_round(id, against, m, hand == SLOT_SECONDARY) {
+            Box::pin(self.melee_swing(id, target, hand)).await;
+            // ExtraAttackChance (a two hander), ExtraAttackChancePrimary or ExtraAttackChanceSecondary: a chance of more swings
+            let which = if hand == SLOT_SECONDARY {
+                Some(2)
+            } else if hand == SLOT_PRIMARY {
+                Some(if m.two_hander { 0 } else { 1 })
+            } else {
+                None
+            };
+            if let Some(which) = which {
+                let (chance, atks) = extra_attacks(m, which);
+                if chance != 0 && self.roll_percent(i64::from(chance)) {
+                    for _ in 0..atks {
+                        Box::pin(self.melee_swing(id, target, hand)).await;
+                    }
                 }
             }
-            if self.client_triple_attack_round(id, against, m) {
+            if hand == SLOT_PRIMARY && self.client_triple_attack_round(id, against, m) {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 // Flurry (SE 279): up to two more swings, each rolled on the chance
                 let flurry = m.spellbonuses.flurry_chance

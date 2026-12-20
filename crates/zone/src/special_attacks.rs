@@ -5286,6 +5286,30 @@ mod tests {
         assert!(!s.entity.npcs.contains_key(&n), "a hit");
     }
 
+    /// `AEAttack` runs `Client::DoAttackRounds(target, slot_id)` for a client that is no monk or ranger (effects.cpp:1327-1337): the rounds
+    /// are those of the hand the slot names. The off hand rounds try the Double Attack skill-up only with 150 skill (or a bonus): a
+    /// warrior at 100 raises it with the primary slot and not with the secondary one.
+    #[tokio::test]
+    async fn an_area_attack_runs_the_rounds_of_the_slot_it_was_given() {
+        use eq_formulas::mob::skill::DOUBLE_ATTACK;
+        for (slot, skill_value, raised) in [
+            (SLOT_PRIMARY, 100, true),
+            (eq_formulas::combat::SLOT_SECONDARY, 100, false),
+            (eq_formulas::combat::SLOT_SECONDARY, 150, true),
+        ] {
+            let mut s = server_with_zone(&[0.0; 64]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            give_skill(&mut s, c, DOUBLE_ATTACK, skill_value, 250);
+            add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            s.ae_attack(c, 40.0, slot, 0, false, 1).await;
+            assert_eq!(
+                skill_of(&s, c, DOUBLE_ATTACK) > skill_value,
+                raised,
+                "slot {slot} at {skill_value}"
+            );
+        }
+    }
+
     /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.
     #[tokio::test]
     async fn master_wu_adds_extra_monk_attacks() {

@@ -1947,6 +1947,21 @@ impl Server {
     pub(crate) fn pets_tick(&mut self) {
         self.npc_owned_pets_share_hate();
         self.npc_swarm_pets_share_hate();
+        // NPC::SetTarget -> TryDepopTargetLockedPets (npc.cpp:533-538, pets.cpp:319-331): a swarm pet locked to a target that goes
+        // for another one leaves. (The hate list taking the target off ends in the same call where the Rust code does it: feign
+        // death, `remove_from_hate_lists`, `npcs_lose_target`; a memory blur sets no target, and the pet stays.)
+        // shortcut: the switch is seen at this pass, not at the `SetTarget`; a switch and back within a pass is not seen.
+        for n in self.entity.npcs.values_mut() {
+            let lock = n.swarm_target_lock;
+            if lock == 0 || !n.swarm.as_ref().is_some_and(|s| s.target != 0) {
+                continue;
+            }
+            if n.combat.target == Some(lock) {
+                n.swarm_lock_engaged = true;
+            } else if n.combat.target.is_some() {
+                n.try_depop_target_locked();
+            }
+        }
         // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
         let npc_owners: std::collections::HashSet<u16> = self
             .entity
@@ -2051,11 +2066,13 @@ impl Server {
                 o.ai.special[24] != 0 || p.ai.special[kind] != 0,
                 p.ai.special[24] != 0 || p.ai.special[kind] != 0,
             );
+            // (`else if (my_owner)`: a pet that has a pet of its own tells it, not its owner, attack.cpp:3252-3271)
+            let pet_has_pet = self.pet_of(pet).is_some();
             for (from, to) in [(owner, pet), (pet, owner)] {
                 if from == owner && (swarm || !bot_pet_listens || familiar || pet_immune) {
                     continue;
                 }
-                if from == pet && owner_immune {
+                if from == pet && (owner_immune || pet_has_pet) {
                     continue;
                 }
                 let Some(top) = self
@@ -4053,6 +4070,8 @@ mod tests {
                     duration: crate::timer::Timer::new(60_000),
                     target: foe,
                 });
+                n.swarm_target_lock = foe;
+                n.combat.target = Some(foe);
             } else {
                 let mut p = PetState::new(owner, vec![], ty, 5, 0);
                 p.target_lock = foe;
@@ -4071,6 +4090,35 @@ mod tests {
         let n = &s.entity.npcs[&normal];
         assert!(!n.p_depop);
         assert_eq!(n.pet.as_ref().unwrap().target_lock, 0);
+    }
+
+    /// `TryDepopTargetLockedPets` needs the pet's lock id (npc.cpp:537): a swarm pet that was only sent after a target
+    /// (`SetSwarmTarget`) stays when that target goes; one that is locked leaves with its locked target, whatever its swarm target says now.
+    #[test]
+    fn only_a_locked_swarm_pet_leaves_with_its_target() {
+        let (mut s, owner, _other, _pet) = fixture();
+        let foe = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        let other = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        let mut add = |lock: u16, target: u16| {
+            let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner_bonus: Default::default(),
+                owner,
+                duration: crate::timer::Timer::new(60_000),
+                target,
+            });
+            n.swarm_target_lock = lock;
+            // (both have `foe` as their target)
+            n.combat.target = Some(foe);
+            s.add_npc(n)
+        };
+        let (unlocked, retargeted) = (add(0, foe), add(foe, other));
+        s.clear_combat_target(foe);
+        assert!(!s.entity.npcs[&unlocked].p_depop, "no lock, no depop");
+        assert!(
+            s.entity.npcs[&retargeted].p_depop,
+            "locked to the one that went"
+        );
     }
 
     /// `NPC::Process`: the per second regen (`hp_regen_per_second`) heals without a health update (`SetHP` sends nothing); the

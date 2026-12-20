@@ -145,6 +145,8 @@ impl Server {
             n.combat.rampage.retain(|&r| r != id);
             if n.combat.target == Some(id) {
                 n.combat.target = n.combat.hate.target();
+                // (`SetTarget(GetMobWithMostHateOnList)`, mob.cpp:4960-4963)
+                n.try_depop_target_locked();
             }
             if remember {
                 n.combat.add_feign_memory(id);

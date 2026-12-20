@@ -826,7 +826,7 @@ impl Server {
             "orig_name": n.map_or_else(String::new, |n| text(&n.orig_name)),
             "owner_id": pet.map(|p| p.owner).or_else(|| n.and_then(|n| n.swarm.as_ref().map(|s| s.owner))).unwrap_or(0),
             "pet_power": pet.map_or(0, |p| p.power),
-            "pet_tar_lock_id": pet.map_or(0, |p| p.target_lock),
+            "pet_tar_lock_id": pet.map_or(0, |p| p.target_lock).max(n.map_or(0, |n| n.swarm_target_lock)),
             "race": m.race,
             "see_hide": t.map_or(0, |t| t.see_hide),
             "see_improved_hide": t.map_or(0, |t| t.see_improved_hide),

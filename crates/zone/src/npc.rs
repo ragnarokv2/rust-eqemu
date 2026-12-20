@@ -209,6 +209,10 @@ pub struct Npc {
     pub spell_focus: (i32, i32),
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// `Mob::pet_targetlock_id` of a swarm pet that was locked to its target (`Spells:SwarmPetTargetLock`): 0 for none
+    pub swarm_target_lock: u16,
+    /// a locked swarm pet has had its locked target as its own (so losing it is `SetTarget(nullptr)`, not never having had one)
+    pub swarm_lock_engaged: bool,
     /// `Mob::IsHorse`: a rider's mount (horse.rs): never attackable, kept by a zone depop
     pub is_horse: bool,
     /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
@@ -480,6 +484,18 @@ impl Npc {
         Arc::make_mut(&mut self.npc_type).special_abilities = s;
     }
 
+    /// `NPC::TryDepopTargetLockedPets` after a `SetTarget` (pets.cpp:319-331): a swarm pet locked to a target leaves when the
+    /// target it has now is another one, or none.
+    pub fn try_depop_target_locked(&mut self) {
+        let lock = self.swarm_target_lock;
+        if lock != 0
+            && self.swarm.as_ref().is_some_and(|s| s.target != 0)
+            && self.combat.target != Some(lock)
+        {
+            self.p_depop = true;
+        }
+    }
+
     /// `GetSpecialAbility(SpecialAbility::Rampage)`: the rampage list only fills for these
     pub fn rampage_ability(&self) -> bool {
         crate::combat_data::ability(
@@ -595,6 +611,8 @@ impl Npc {
             taunting: false,
             spell_focus: (0, 0),
             swarm: None,
+            swarm_target_lock: 0,
+            swarm_lock_engaged: false,
             is_horse: false,
             regen_tic: crate::timer::Timer::new(6000),
             last_hp_percent: 0,

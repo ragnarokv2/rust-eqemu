@@ -144,6 +144,7 @@ impl Server {
             n.combat.hate.remove(id);
             if n.combat.target == Some(id) {
                 n.combat.target = None;
+                n.try_depop_target_locked();
             }
         }
     }
@@ -692,8 +693,8 @@ impl Server {
     /// `swarmPetLocations[count]`, one past the end for a count of 12: Fixed vs C++, memory safety); a
     /// client's swarm pet carries a `PetState` of type `SWARM` so the pet code (owner credit, no
     /// aggro on players, allies of the owner) applies, while `Server::pet_of` skips it; an NPC
-    /// owner's swarm is a plain NPC with the swarm link. `Spells:SwarmPetTargetLock` and the
-    /// untargetable flags are not ported.
+    /// owner's swarm is a plain NPC with the swarm link. The untargetable flags are not ported;
+    /// `Spells:SwarmPetTargetLock` is, in `swarm_pet_first_mark`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn temporary_pets(
         &mut self,
@@ -870,9 +871,12 @@ impl Server {
         Some((*base).clone())
     }
 
-    /// The first mark of a swarm pet that is not in the zone yet, `AddToHateList(target, hate, 1000)` (aa.cpp:149-163 and 482-496):
-    /// the refusals run after AddRampage, and its own owner is one of them (`GetOwner()` of a swarm pet is its swarm owner,
-    /// attack.cpp:3146). With `lock` (a sticky target, `Spells:SwarmPetTargetLock`) the pet keeps the target whatever the hate.
+    /// The first mark of a swarm pet that is not in the zone yet, `AddToHateList(target, hate, 1000)` (aa.cpp:149-167, 263-276 and
+    /// 482-496, client.cpp:7264-7270): the refusals run after AddRampage, and its own owner is one of them (`GetOwner()` of a swarm
+    /// pet is its swarm owner, attack.cpp:3146). A target that is not on the list yet adds `Aggro:InitialAggroBonus` (attack.cpp:3097-3101)
+    /// and the damage on the list is at most the pet's hit points (:3172-3173). With `lock` (a sticky target,
+    /// `Spells:SwarmPetTargetLock`) the pet is locked to it, `SetPetTargetLockID` and AggroImmunity: nobody else gets on its list, and
+    /// it leaves when it goes for another target (`TryDepopTargetLockedPets`, in `pets_tick`) or the target goes.
     pub(crate) fn swarm_pet_first_mark(
         &self,
         npc: &mut Npc,
@@ -885,10 +889,17 @@ impl Server {
         if self.hate_refused_by(&npc.ai.special, Some(owner), target) {
             npc.combat.add_rampage(target, rampage);
         } else {
-            npc.combat.add_hate(target, hate, 1000, rampage);
+            let hate = hate.saturating_add(crate::aggro::initial_aggro_bonus(&self.rules, npc));
+            let tunnel_mod = f64::from(self.rules.r("Aggro:TunnelVisionAggroMod"));
+            let hate = crate::aggro::tunnel_vision_hate(npc, target, hate, tunnel_mod);
+            let damage = npc.current_hp.min(1000);
+            npc.combat.add_hate(target, hate, damage, rampage);
         }
         if lock && let Some(s) = npc.swarm.as_mut() {
             s.target = target;
+            npc.swarm_target_lock = target;
+            npc.ai.special[crate::special_attacks::spec::AGGRO_IMMUNITY] = 1;
+            npc.sync_special_abilities();
         }
     }
 

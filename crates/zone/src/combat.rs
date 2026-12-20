@@ -3267,6 +3267,7 @@ impl Server {
                 continue;
             };
             n.mob.combat.target = next;
+            n.try_depop_target_locked();
             let plain = n.bot.is_none() && n.merc.is_none();
             if plain
                 && self
@@ -3296,12 +3297,18 @@ impl Server {
         self.ai_gates.remove(&id);
         let mut charmed = vec![];
         for n in self.entity.npcs.values_mut() {
+            // (`SetTarget` is only called for a pet that has the mob as its target: read before `detach_entity` clears it)
+            let had_target = n.combat.target == Some(id) || n.swarm_lock_engaged;
             n.mob.detach_entity(id);
             if n.trade_with == Some(id) {
                 n.trade_with = None;
             }
-            // NPC::TryDepopTargetLockedPets: a swarm pet that was locked to this target leaves with it
-            if n.swarm.as_ref().is_some_and(|s| s.target == id) {
+            // NPC::TryDepopTargetLockedPets: a swarm pet that was locked to this target and had it leaves with it (npc.cpp:537: no
+            // lock, no depop; a pet that never took it on idles)
+            if had_target
+                && n.swarm_target_lock == id
+                && n.swarm.as_ref().is_some_and(|s| s.target != 0)
+            {
                 n.p_depop = true;
             }
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void

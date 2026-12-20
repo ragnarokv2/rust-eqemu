@@ -6460,6 +6460,205 @@ end"#,
         assert_eq!(npc.swarm.as_ref().unwrap().target, client, "the lock");
     }
 
+    /// What an owner tells its pet is what `AddToHateList` tells it (attack.cpp:3252-3265): not past the pet's AggroImmunity, nor its
+    /// immunity to the kind of mob the owner is (BotAggroImmunity for a bot, NPCAggroImmunity for an NPC), and never a familiar.
+    #[tokio::test]
+    async fn an_owner_tells_its_pet_but_not_past_the_pets_immunities() {
+        use crate::pets::pet_type::{FAMILIAR, NORMAL};
+        // (the owner is a bot, the pet's kind and abilities) -> told
+        for (bot_owner, kind, abilities, told) in [
+            (false, NORMAL, "", true),
+            (false, NORMAL, "24,1", false),
+            (false, NORMAL, "50,1", false),
+            (false, NORMAL, "56,1", true),
+            (false, FAMILIAR, "", false),
+            (true, NORMAL, "", true),
+            (true, NORMAL, "56,1", false),
+            (true, NORMAL, "50,1", true),
+        ] {
+            let (mut s, _client, _npc) = zone_fixture();
+            s.rules.set("Bots:Enabled", "true");
+            let owner = if bot_owner {
+                hate_test_bot(&mut s)
+            } else {
+                hate_test_npc(&mut s, "", None)
+            };
+            let pet = hate_test_npc(&mut s, abilities, Some((owner, kind)));
+            let foe = hate_test_npc(&mut s, "", None);
+            s.entity
+                .npcs
+                .get_mut(&owner)
+                .unwrap()
+                .combat
+                .hate
+                .add(foe, 5, 0);
+            s.pets_tick();
+            assert_eq!(
+                s.entity.npcs[&pet].combat.hate.contains(foe),
+                told,
+                "bot owner {bot_owner} kind {kind} abilities {abilities:?}"
+            );
+        }
+    }
+
+    /// A pet tells its owner only when it has no pet of its own (`else if (my_owner)`, attack.cpp:3252-3271): then it tells that pet.
+    #[tokio::test]
+    async fn a_pet_with_a_pet_of_its_own_does_not_tell_its_owner() {
+        use crate::pets::pet_type::NORMAL;
+        for (has_pet, owner_told) in [(false, true), (true, false)] {
+            let (mut s, _client, _npc) = zone_fixture();
+            let owner = hate_test_npc(&mut s, "", None);
+            let pet = hate_test_npc(&mut s, "", Some((owner, NORMAL)));
+            let grand = has_pet.then(|| hate_test_npc(&mut s, "", Some((pet, NORMAL))));
+            let foe = hate_test_npc(&mut s, "", None);
+            s.entity
+                .npcs
+                .get_mut(&pet)
+                .unwrap()
+                .combat
+                .hate
+                .add(foe, 5, 0);
+            s.pets_tick();
+            assert_eq!(
+                s.entity.npcs[&owner].combat.hate.contains(foe),
+                owner_told,
+                "pet has a pet: {has_pet}"
+            );
+            if let Some(g) = grand {
+                assert!(s.entity.npcs[&g].combat.hate.contains(foe), "its pet");
+            }
+        }
+    }
+
+    /// A locked swarm pet (`Spells:SwarmPetTargetLock`, aa.cpp:164-167) takes AggroImmunity, and leaves when it goes for another
+    /// target (`NPC::SetTarget` -> `TryDepopTargetLockedPets`, npc.cpp:537, pets.cpp:319-331); one that is not locked does not.
+    #[tokio::test]
+    async fn a_locked_swarm_pet_is_immune_and_leaves_when_it_switches_targets() {
+        let (mut s, client, _npc) = zone_fixture();
+        let foe = hate_test_npc(&mut s, "", None);
+        let other = hate_test_npc(&mut s, "", None);
+        let make = |s: &mut Server, lock: bool| {
+            let made = hate_test_npc(s, "", None);
+            let mut npc = s.entity.npcs.remove(&made).unwrap();
+            npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: client,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            s.swarm_pet_first_mark(&mut npc, client, foe, 1000, lock);
+            s.add_npc(npc)
+        };
+        let (locked, free) = (make(&mut s, true), make(&mut s, false));
+        assert_eq!(s.entity.npcs[&locked].ai.special[24], 1, "AggroImmunity");
+        assert_eq!(s.entity.npcs[&free].ai.special[24], 0, "not locked");
+        for id in [locked, free] {
+            s.entity.npcs.get_mut(&id).unwrap().combat.target = Some(foe);
+        }
+        s.pets_tick();
+        assert!(!s.entity.npcs[&locked].p_depop, "its own target");
+        for id in [locked, free] {
+            s.entity.npcs.get_mut(&id).unwrap().combat.target = Some(other);
+        }
+        s.pets_tick();
+        assert!(s.entity.npcs[&locked].p_depop, "another target");
+        assert!(!s.entity.npcs[&free].p_depop, "not locked");
+    }
+
+    /// A locked swarm pet whose target is taken off its hate list (a feigning client: `SetTarget(nullptr)`, mob.cpp:4945-4963) leaves
+    /// (`TryDepopTargetLockedPets` for no target, npc.cpp:533-538); one whose first mark was refused never had a target, and stays,
+    /// whatever happens to the locked target. (The pets' targets are set by hand: the AI of a pass is not run.)
+    #[tokio::test]
+    async fn a_locked_swarm_pet_leaves_when_its_target_is_taken_off_its_list() {
+        let (mut s, client, _npc) = zone_fixture();
+        let other_owner = hate_test_npc(&mut s, "", None);
+        let make = |s: &mut Server, owner: u16| {
+            let made = hate_test_npc(s, "", None);
+            let mut npc = s.entity.npcs.remove(&made).unwrap();
+            npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            s.swarm_pet_first_mark(&mut npc, owner, client, 1000, true);
+            s.add_npc(npc)
+        };
+        // the one that took the client on, and the one whose owner the client is (refused: no hate)
+        let (engaged, idle) = (make(&mut s, other_owner), make(&mut s, client));
+        assert!(s.entity.npcs[&engaged].combat.hate.contains(client));
+        assert!(!s.entity.npcs[&idle].combat.hate.contains(client));
+        s.entity.npcs.get_mut(&engaged).unwrap().combat.target = Some(client);
+        s.pets_tick();
+        s.clear_feign_aggro(client);
+        assert_eq!(s.entity.npcs[&engaged].combat.target, None);
+        s.pets_tick();
+        assert!(
+            s.entity.npcs[&engaged].p_depop,
+            "it had the target, and lost it"
+        );
+        assert!(!s.entity.npcs[&idle].p_depop, "it never had one");
+        // the locked target going: `SetTarget` is only called for the pets that had it as their target
+        s.clear_combat_target(client);
+        assert!(!s.entity.npcs[&idle].p_depop, "it never had one, and stays");
+    }
+
+    /// A memory blur clears the hate list of a locked swarm pet (WipeHateList, mob.cpp:4968-4977) and sets no target: the pet stays,
+    /// as in C++ where it keeps fighting. The zone forgetting its target (`RemoveFromHateLists`) is a `SetTarget`, and it leaves.
+    #[tokio::test]
+    async fn a_memory_blurred_locked_swarm_pet_stays_and_one_forgotten_by_the_zone_leaves() {
+        let (mut s, client, _npc) = zone_fixture();
+        let make = |s: &mut Server| {
+            let made = hate_test_npc(s, "", None);
+            let mut npc = s.entity.npcs.remove(&made).unwrap();
+            npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: made,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            let other_owner = made.wrapping_add(1000);
+            s.swarm_pet_first_mark(&mut npc, other_owner, client, 1000, true);
+            npc.combat.target = Some(client);
+            s.add_npc(npc)
+        };
+        let (blurred, forgotten) = (make(&mut s), make(&mut s));
+        s.pets_tick();
+        let blur = spell(31_901, 63, 100, 0, true);
+        s.wipe_hate_effect(client, blurred, &blur, 100);
+        assert_eq!(s.entity.npcs[&blurred].combat.target, None, "it forgot");
+        s.pets_tick();
+        assert!(!s.entity.npcs[&blurred].p_depop, "a blur sets no target");
+        s.remove_from_hate_lists(client);
+        assert!(
+            s.entity.npcs[&forgotten].p_depop,
+            "the zone forgot its target"
+        );
+    }
+
+    /// The first mark of a swarm pet is an `AddToHateList` for a target not on its list: `Aggro:InitialAggroBonus` on top of the hate
+    /// (attack.cpp:3097-3101), and the damage is at most the pet's hit points (:3172-3173).
+    #[tokio::test]
+    async fn the_first_mark_of_a_swarm_pet_has_the_initial_bonus_and_caps_the_damage() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "100");
+        let foe = hate_test_npc(&mut s, "", None);
+        let made = hate_test_npc(&mut s, "", None);
+        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        npc.current_hp = 300;
+        npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: client,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.swarm_pet_first_mark(&mut npc, client, foe, 1000, false);
+        let e = npc.combat.hate.entries().find(|e| e.0 == foe).unwrap();
+        // (id, damage, hate)
+        assert_eq!(e.2, 1100, "hate with the bonus");
+        assert_eq!(e.1, 300, "damage capped at the pet's hit points");
+    }
+
     /// `AddToHateList` tells the target's own pet (a familiar and an immune one excepted), else its owner when it is a pet of an
     /// NPC, and its swarm pets (attack.cpp:3250-3290, entity.cpp:4340). Before, nobody was told.
     #[tokio::test]

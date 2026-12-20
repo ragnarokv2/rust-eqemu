@@ -881,7 +881,11 @@ impl Server {
             MobOp::SetTarget(target) => {
                 let t = u16::try_from(target).ok().filter(|&t| t != 0);
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.combat.target = t;
+                    // (`NPC::SetTarget`: nothing for the target it has already, npc.cpp:533-538)
+                    if n.combat.target != t {
+                        n.combat.target = t;
+                        n.try_depop_target_locked();
+                    }
                 } else if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.combat.target = t;
                 }

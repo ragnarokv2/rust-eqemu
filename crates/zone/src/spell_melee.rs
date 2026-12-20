@@ -320,6 +320,7 @@ impl Server {
             n.combat.rampage.retain(|&r| r != who);
             if n.combat.target == Some(who) {
                 n.combat.target = n.combat.hate.target();
+                n.try_depop_target_locked();
             }
             if had {
                 self.client_remove_xtarget(who, nid);

@@ -1948,15 +1948,14 @@ impl Server {
         self.npc_owned_pets_share_hate();
         self.npc_swarm_pets_share_hate();
         // NPC::SetTarget -> TryDepopTargetLockedPets (npc.cpp:533-538, pets.cpp:319-331): a swarm pet locked to a target that goes
-        // for another one leaves. (The hate list taking the target off ends in the same call where the Rust code does it: feign
-        // death, `remove_from_hate_lists`, `npcs_lose_target`; a memory blur sets no target, and the pet stays.)
+        // for another one leaves. The places that take a target off or set one call `Npc::try_depop_target_locked` themselves
+        // (feign death, the hate list removals of the zone, of a spell and of a quest, a quest's `SetTarget`, `HateSummon`); a
+        // memory blur keeps the pointer in C++ (the pet stays; Rust clears the target and keeps `swarm_lock_engaged`). What the AI sets is
+        // seen here.
         // shortcut: the switch is seen at this pass, not at the `SetTarget`; a switch and back within a pass is not seen.
         for n in self.entity.npcs.values_mut() {
             let lock = n.swarm_target_lock;
-            if lock == 0 || !n.swarm.as_ref().is_some_and(|s| s.target != 0) {
-                continue;
-            }
-            if n.combat.target == Some(lock) {
+            if lock != 0 && n.combat.target == Some(lock) {
                 n.swarm_lock_engaged = true;
             } else if n.combat.target.is_some() {
                 n.try_depop_target_locked();

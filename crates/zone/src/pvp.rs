@@ -102,12 +102,15 @@ impl Server {
             let Some(n) = self.entity.npcs.get_mut(&nid) else {
                 continue;
             };
-            let had = n.combat.hate.contains(who) || n.combat.feign_memory.contains(&who);
+            let on_list = n.combat.hate.contains(who);
+            let had = on_list || n.combat.feign_memory.contains(&who);
             n.combat.hate.remove(who);
             n.combat.rampage.retain(|&r| r != who);
             n.remove_feign_memory(who);
-            if n.combat.target == Some(who) {
+            // (`if (CheckAggro(targ)) RemoveFromHateList(targ)`, entity.cpp:3590-3593: a mob that is not on the list keeps its target)
+            if on_list && n.combat.target == Some(who) {
                 n.combat.target = n.combat.hate.target();
+                n.try_depop_target_locked();
             }
             if had {
                 self.client_remove_xtarget(who, nid);

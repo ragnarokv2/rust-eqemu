@@ -3374,9 +3374,15 @@ impl Server {
         }
         let Some(top) = n.combat.hate.target() else {
             n.combat.target = None;
+            n.try_depop_target_locked();
             return false;
         };
+        // (`SetTarget` does nothing for the target the mob has already, npc.cpp:534-535)
+        let changed = n.combat.target != Some(top);
         n.combat.target = Some(top);
+        if changed {
+            n.try_depop_target_locked();
+        }
         let (name, pos) = (clean_name(&n.name), n.position);
         // the summon immunity of a client (Combat:SummonImmunitySeconds): no second pull while it runs
         let immunity = self.hooks.summon_immunity_seconds(self);

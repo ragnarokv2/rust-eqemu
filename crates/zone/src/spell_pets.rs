@@ -477,4 +477,59 @@ mod tests {
             );
         }
     }
+
+    /// A doppelganger takes the target on before it is spawned (client.cpp:7267-7275: the marks, then `AddNPC`): the script that hears of its
+    /// spawn finds it engaged.
+    #[tokio::test]
+    async fn a_doppelganger_is_engaged_when_it_spawns() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use std::sync::Arc;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        let caster = s.entity.add_client(c);
+        let target = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_doppel_spawn_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_spawn(e) e.self:SetEntityVariable('engaged', tostring(e.self:IsEngaged())) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.summon_doppelgangers(&NpcType::default(), [0.0; 4], caster, target, 60, 1)
+            .await;
+        s.quest_flush().await;
+        let pet = s
+            .entity
+            .npcs
+            .iter()
+            .find(|(_, n)| n.swarm.is_some())
+            .map(|(&id, _)| id)
+            .unwrap();
+        let engaged = s.quest_prox.npc_vars.get(&(pet, "engaged".to_string()));
+        assert_eq!(engaged.map(String::as_str), Some("true"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

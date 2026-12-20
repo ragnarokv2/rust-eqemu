@@ -6565,6 +6565,156 @@ end"#,
         assert!(!s.entity.npcs[&free].p_depop, "not locked");
     }
 
+    /// A locked swarm pet engaged on `client`, its swarm owner a stand-in id that is no mob.
+    fn locked_pet_on(s: &mut Server, client: u16, abilities: &str) -> u16 {
+        let made = hate_test_npc(s, abilities, None);
+        let mut npc = s.entity.npcs.remove(&made).unwrap();
+        npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: made.wrapping_add(1000),
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        s.swarm_pet_first_mark(&mut npc, made.wrapping_add(1000), client, 1000, true);
+        npc.combat.target = Some(client);
+        s.add_npc(npc)
+    }
+
+    /// Every way of taking a locked swarm pet's target off it that is a `SetTarget` in C++ leaves the pet depopped
+    /// (`TryDepopTargetLockedPets`, pets.cpp:319-331): Fading Memories and Escape, the zone clearing a player's aggro, a player leaving the
+    /// water, a quest's `RemoveFromHateList` and `SetTarget`, and a `HateSummon` with nobody on the list.
+    #[tokio::test]
+    async fn the_paths_that_take_a_locked_pets_target_off_it_depop_it() {
+        use eq_quest_lua::{HostAction, MobOp};
+        for path in 0..6 {
+            let (mut s, client, _npc) = zone_fixture();
+            // (Summon level 1, hurt: a pet that pulls by HateSummon; underwater for the water path)
+            let pet = locked_pet_on(&mut s, client, "1,1");
+            {
+                let n = s.entity.npcs.get_mut(&pet).unwrap();
+                Arc::make_mut(&mut n.npc_type).underwater = true;
+                n.current_hp = 500;
+                n.max_hp = 1000;
+            }
+            match path {
+                0 => s.remove_from_targets(client, 0, false),
+                1 => s.clear_aggro(client),
+                2 => s.clear_water_aggro(client),
+                3 => {
+                    s.quest_do(HostAction::RemoveFromHateList {
+                        npc: u32::from(pet),
+                        target: u32::from(client),
+                    })
+                    .await
+                }
+                4 => s.quest_mob_op(pet, MobOp::SetTarget(0)),
+                _ => {
+                    // (the list emptied, the target still set)
+                    s.entity.npcs.get_mut(&pet).unwrap().combat.hate = Default::default();
+                    s.hate_summon(pet);
+                }
+            }
+            assert!(s.entity.npcs[&pet].p_depop, "path {path}");
+        }
+    }
+
+    /// Clearing a player's aggro, and clearing it for a player that leaves the water, take the player off a mob's list only for a mob
+    /// that has it there (`if (CheckAggro(targ))`, entity.cpp:3562-3567, :3590-3593): a locked pet whose first mark was refused (the player is its swarm
+    /// owner) and that a quest set on the lock keeps its target and stays.
+    #[tokio::test]
+    async fn clearing_a_players_aggro_leaves_a_pet_that_never_hated_it() {
+        use eq_quest_lua::MobOp;
+        for water in [false, true] {
+            let (mut s, client, _npc) = zone_fixture();
+            let made = hate_test_npc(&mut s, "", None);
+            let mut npc = s.entity.npcs.remove(&made).unwrap();
+            npc.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: client,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            Arc::make_mut(&mut npc.npc_type).underwater = true;
+            // (refused: the target is its own owner, but the pet is locked to it)
+            s.swarm_pet_first_mark(&mut npc, client, client, 1000, true);
+            let pet = s.add_npc(npc);
+            assert!(!s.entity.npcs[&pet].combat.hate.contains(client));
+            s.quest_mob_op(pet, MobOp::SetTarget(u32::from(client)));
+            assert_eq!(s.entity.npcs[&pet].combat.target, Some(client));
+            if water {
+                s.clear_water_aggro(client);
+            } else {
+                s.clear_aggro(client);
+            }
+            assert!(!s.entity.npcs[&pet].p_depop, "water {water}");
+            assert_eq!(
+                s.entity.npcs[&pet].combat.target,
+                Some(client),
+                "water {water}"
+            );
+        }
+    }
+
+    /// `HateSummon` sets the top of the list as the target, and a target the mob has already is no `SetTarget` (npc.cpp:534-535): a locked
+    /// pet that has its top mob as its target stays.
+    #[tokio::test]
+    async fn a_hate_summon_of_the_target_it_has_does_not_depop_a_locked_pet() {
+        let (mut s, client, _npc) = zone_fixture();
+        let other = hate_test_npc(&mut s, "", None);
+        let pet = locked_pet_on(&mut s, client, "1,1");
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.current_hp = 500;
+        n.max_hp = 1000;
+        n.combat.hate.add(other, 99_999, 0);
+        n.combat.target = Some(other);
+        s.hate_summon(pet);
+        assert_eq!(s.entity.npcs[&pet].combat.target, Some(other));
+        assert!(!s.entity.npcs[&pet].p_depop, "no SetTarget");
+    }
+
+    /// A locked pet whose swarm target is 0 (a quest's `SetSwarmTarget(0)`) does not leave when it goes for another target
+    /// (pets.cpp:324: `GetSwarmInfo()->target`).
+    #[tokio::test]
+    async fn a_locked_swarm_pet_without_a_swarm_target_stays() {
+        let (mut s, client, _npc) = zone_fixture();
+        let other = hate_test_npc(&mut s, "", None);
+        let pet = locked_pet_on(&mut s, client, "");
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.swarm.as_mut().unwrap().target = 0;
+        n.combat.target = Some(other);
+        s.pets_tick();
+        assert!(!s.entity.npcs[&pet].p_depop, "no swarm target");
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .swarm
+            .as_mut()
+            .unwrap()
+            .target = client;
+        s.pets_tick();
+        assert!(s.entity.npcs[&pet].p_depop, "with one it goes");
+    }
+
+    /// A quest's `AddToHateList` has the refusals of `Mob::AddToHateList` (attack.cpp:3126): an NPC with AggroImmunity hates nobody.
+    #[tokio::test]
+    async fn a_quests_add_to_hate_list_honours_aggro_immunity() {
+        use eq_quest_lua::HostAction;
+        let (mut s, client, _npc) = zone_fixture();
+        let plain = hate_test_npc(&mut s, "", None);
+        let immune = hate_test_npc(&mut s, "24,1", None);
+        for npc in [plain, immune] {
+            s.quest_do(HostAction::AddToHateList {
+                npc: u32::from(npc),
+                target: u32::from(client),
+                hate: 50,
+            })
+            .await;
+        }
+        assert!(s.entity.npcs[&plain].combat.hate.contains(client));
+        assert!(!s.entity.npcs[&immune].combat.hate.contains(client));
+    }
+
     /// A locked swarm pet whose target is taken off its hate list (a feigning client: `SetTarget(nullptr)`, mob.cpp:4945-4963) leaves
     /// (`TryDepopTargetLockedPets` for no target, npc.cpp:533-538); one whose first mark was refused never had a target, and stays,
     /// whatever happens to the locked target. (The pets' targets are set by hand: the AI of a pass is not run.)
@@ -6603,8 +6753,8 @@ end"#,
         assert!(!s.entity.npcs[&idle].p_depop, "it never had one, and stays");
     }
 
-    /// A memory blur clears the hate list of a locked swarm pet (WipeHateList, mob.cpp:4968-4977) and sets no target: the pet stays,
-    /// as in C++ where it keeps fighting. The zone forgetting its target (`RemoveFromHateLists`) is a `SetTarget`, and it leaves.
+    /// A memory blur clears the hate list of a locked swarm pet (WipeHateList, mob.cpp:4968-4977), which keeps its target but does not
+    /// fight: the pet stays. The zone forgetting its target (`RemoveFromHateLists`) is a `SetTarget`, and it leaves.
     #[tokio::test]
     async fn a_memory_blurred_locked_swarm_pet_stays_and_one_forgotten_by_the_zone_leaves() {
         let (mut s, client, _npc) = zone_fixture();
@@ -6633,6 +6783,12 @@ end"#,
         assert!(
             s.entity.npcs[&forgotten].p_depop,
             "the zone forgot its target"
+        );
+        // the target going leaves the blurred pet too: it had engaged it, and only forgot to fight
+        s.clear_combat_target(client);
+        assert!(
+            s.entity.npcs[&blurred].p_depop,
+            "it had the target all along"
         );
     }
 

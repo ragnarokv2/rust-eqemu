@@ -2434,7 +2434,9 @@ impl Server {
                 }
             }
             HostAction::AddToHateList { npc, target, hate } => {
-                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                // (the refusals of `Mob::AddToHateList`: AggroImmunity and the rest, attack.cpp:3126-3150)
+                let refused = self.hate_refused(npc as u16, target as u16);
+                if !refused && let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.combat.hate.add(target as u16, hate.max(1), 0);
                 }
             }
@@ -2444,6 +2446,7 @@ impl Server {
                     n.combat.hate.remove(target as u16);
                     if n.combat.target == Some(target as u16) {
                         n.combat.target = n.combat.hate.target();
+                        n.try_depop_target_locked();
                     }
                 }
             }

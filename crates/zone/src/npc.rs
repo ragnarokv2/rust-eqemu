@@ -484,8 +484,10 @@ impl Npc {
         Arc::make_mut(&mut self.npc_type).special_abilities = s;
     }
 
-    /// `NPC::TryDepopTargetLockedPets` after a `SetTarget` (pets.cpp:319-331): a swarm pet locked to a target leaves when the
-    /// target it has now is another one, or none.
+    /// `NPC::TryDepopTargetLockedPets` after a `SetTarget` that changed the target (npc.cpp:534-538, pets.cpp:319-331): a swarm pet
+    /// locked to a target leaves when the target it has now is another one, or none.
+    /// shortcut: not the `IsCorpse()` arm (pets.cpp:321): only a quest's `SetTarget` can give an NPC a corpse as its target
+    /// (`clear_combat_target` takes it off when the target dies), and there the pet stays where C++ depops it unless the corpse is the lock; and not the owner's `SetTempPetCount(-1)` (pets.cpp:325-328): Rust keeps no temp pet count.
     pub fn try_depop_target_locked(&mut self) {
         let lock = self.swarm_target_lock;
         if lock != 0

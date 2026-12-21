@@ -481,7 +481,10 @@ impl Server {
                 source,
             ))
             .await;
-            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+            // inside `if (damage > 0)` (attack.cpp:4086, :4173): a miss or an avoided swing is no success
+            if dealt > 0 {
+                self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+            }
         } else {
             // a spell's damage goes through ReduceAllDamage and the spell threshold too
             absorbed = self.reduce_all_damage(target, absorbed);

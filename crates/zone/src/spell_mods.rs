@@ -3564,8 +3564,19 @@ mod tests {
         s.spells.insert_for_test(b);
         buff_at(&mut s, client, 0, 950, |r| r.numhits = 2);
         buff_at(&mut s, client, 1, 951, |r| r.numhits = 1);
+        // `Mob::CommonDamage` (attack.cpp:4173) counts an incoming hit success inside `if (damage > 0)` only: a
+        // miss (0) or a dodge (-4) costs no counter
+        for missed in [0, -4] {
+            s.apply_melee_damage(npc, client, &hit(missed)).await;
+        }
+        let left = |s: &Server| {
+            s.entity.clients[&client].buffs.slots[0]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        assert_eq!(left(&s), Some(2), "no success, no counter");
         s.apply_melee_damage(npc, client, &hit(5)).await;
-        assert!(s.entity.clients[&client].buffs.slots[0].is_some());
+        assert_eq!(left(&s), Some(1));
         assert!(
             s.entity.clients[&client].buffs.slots[1].is_none(),
             "one damage hit"

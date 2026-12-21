@@ -190,10 +190,15 @@ jobs:
       - name: Merge
         env:
           EQBOT_FUZZ_MERGE: ${{ github.workspace }}/.acceptance/merge
+          # the shards of the matrix above: one that left no report is named and fails this step
+          EQBOT_FUZZ_SHARDS: ${{ github.event_name == 'push' && '[1]' || '[1, 2, 3]' }}
         run: |
-          cargo test -p eq-bot --test diff_cpp diff_fuzz_merge -- --nocapture --test-threads 1
-          cat .acceptance/merge/merged.md >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          cargo test -p eq-bot --test diff_cpp diff_fuzz_merge -- --nocapture --test-threads 1 || status=$?
+          [ ! -f .acceptance/merge/merged.md ] || cat .acceptance/merge/merged.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: fuzz-rates
           path: .acceptance/merge/merged.md

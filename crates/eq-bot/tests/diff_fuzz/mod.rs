@@ -1504,25 +1504,47 @@ fn current(run: &report::Run) {
 
 /// The shards of a night added up: every `tallies.json` under `EQBOT_FUZZ_MERGE` is summed and the rates and means are tested
 /// on the sums (a cell that is too thin in one shard may have enough in three). Writes `merged.md` into that folder.
+/// `EQBOT_FUZZ_SHARDS` ("[1, 2, 3]") names the shards that ran: it fails when one of them left no episodes.
 #[test]
 fn diff_fuzz_merge() {
     let Ok(dir) = std::env::var("EQBOT_FUZZ_MERGE") else {
         return;
     };
+    let shards: Vec<u64> = std::env::var("EQBOT_FUZZ_SHARDS").map_or(vec![], |s| {
+        serde_json::from_str(&s).expect("EQBOT_FUZZ_SHARDS: a list of shard numbers")
+    });
+    if let Err(e) = merge(std::path::Path::new(&dir), &shards) {
+        panic!("diff_fuzz: {e}");
+    }
+}
+
+fn merge(dir: &std::path::Path, shards: &[u64]) -> Result<(), String> {
+    let mut missing: std::collections::BTreeSet<u64> = shards.iter().copied().collect();
+    let mut reports = 0;
     // [still NPCs, live NPCs]: the two kinds of shard are different populations, summed apart
     let mut modes = [
         (analyze::Tallies::new(), analyze::Tallies::new(), 0),
         (analyze::Tallies::new(), analyze::Tallies::new(), 0),
     ];
-    let mut todo = vec![std::path::PathBuf::from(&dir)];
+    let mut todo = vec![dir.to_path_buf()];
     while let Some(d) = todo.pop() {
         for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let p = f.path();
             if p.is_dir() {
                 todo.push(p);
             } else if p.file_name().is_some_and(|n| n == "tallies.json") {
-                let j: serde_json::Value =
-                    serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+                let j: serde_json::Value = std::fs::read_to_string(&p)
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+                    .map_err(|e| format!("{}: {e}", p.display()))?;
+                // a shard that ran no episode has a file and nothing in it
+                if j["cpp"].as_object().is_none_or(serde_json::Map::is_empty) {
+                    continue;
+                }
+                reports += 1;
+                if let Some(s) = j["shard"].as_u64() {
+                    missing.remove(&s);
+                }
                 let mode = &mut modes[usize::from(j["live"].as_bool().unwrap_or(false))];
                 for (side, into) in [("cpp", &mut mode.0), ("rust", &mut mode.1)] {
                     let t: BTreeMap<String, analyze::Tally> =
@@ -1544,6 +1566,20 @@ fn diff_fuzz_merge() {
             .map_or(0, |t| t.n)
     };
     let (mut md, known) = (String::new(), known());
+    let no_report = if reports == 0 && missing.is_empty() {
+        Some(format!("no tallies.json under {}", dir.display()))
+    } else if missing.is_empty() {
+        None
+    } else {
+        let list: Vec<String> = missing.iter().map(u64::to_string).collect();
+        Some(format!(
+            "no report from shard {}: see that shard's job",
+            list.join(", ")
+        ))
+    };
+    if let Some(e) = &no_report {
+        md.push_str(&format!("**{e}**\n\n"));
+    }
     let mut known_hits = String::new();
     for (live, (a, b, shards)) in modes.iter().enumerate() {
         if *shards == 0 {
@@ -1568,8 +1604,12 @@ fn diff_fuzz_merge() {
     }
     md.push_str("## Known differences (not reported)\n\n");
     md.push_str(&known_hits);
-    std::fs::write(std::path::Path::new(&dir).join("merged.md"), &md).unwrap();
+    // (with no artifact to download the folder is not there)
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(dir.join("merged.md"), &md))
+        .map_err(|e| format!("{}: merged.md: {e}", dir.display()))?;
     eprintln!("{md}");
+    no_report.map_or(Ok(()), Err)
 }
 
 #[test]
@@ -1726,5 +1766,39 @@ mod tests {
         // the C++ rounds to f32: 164708600 and 616137000 in exact arithmetic are not what it has
         assert_eq!(super::exp_for_level(50), 164_708_608);
         assert_eq!(super::exp_for_level(60), 616_137_024);
+    }
+
+    #[test]
+    fn a_shard_without_a_report_is_named_and_the_rest_is_still_written() {
+        let dir = std::env::temp_dir().join(format!("eqbot-fuzz-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // nothing was downloaded: not even the folder is there
+        assert_eq!(
+            super::merge(&dir, &[1, 2, 3]),
+            Err("no report from shard 1, 2, 3: see that shard's job".into())
+        );
+        assert!(dir.join("merged.md").is_file());
+        let put = |shard: u64, cpp: &str| {
+            let d = dir.join(format!("fuzz-report-{shard}"));
+            std::fs::create_dir_all(&d).unwrap();
+            let json =
+                format!(r#"{{"shard": {shard}, "live": false, "cpp": {cpp}, "rust": {cpp}}}"#);
+            std::fs::write(d.join("tallies.json"), json).unwrap();
+        };
+        put(
+            2,
+            r#"{"episode:*\twindows": {"k": 0, "n": 7, "sum": 0.0, "sumsq": 0.0}}"#,
+        );
+        // shard 3 wrote its file but ran no episode
+        put(3, "{}");
+        assert_eq!(
+            super::merge(&dir, &[1, 2, 3]),
+            Err("no report from shard 1, 3: see that shard's job".into())
+        );
+        let md = std::fs::read_to_string(dir.join("merged.md")).unwrap();
+        assert!(md.contains("no report from shard 1, 3"), "{md}");
+        assert!(md.contains("7 episodes on the C++ stack"), "{md}");
+        assert_eq!(super::merge(&dir, &[2]), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

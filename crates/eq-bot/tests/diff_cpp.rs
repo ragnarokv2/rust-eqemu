@@ -2737,6 +2737,14 @@ async fn run(
             }
         }
     }
+    if kind == "aamelee" {
+        // no hit point regen. The 6 s tic has a phase of its own on each stack, and after a buff that raises the maximum
+        // (Infusion of the Faithful lands 3 s into its 6 s window) the tic that starts filling it falls inside the window
+        // on one stack and after it on the other: one OP_HPUpdate more on either side. Regen is compared by diff_stats
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:HPRegenMultiplier', '0')")
+            .await
+            .unwrap();
+    }
     if matches!(kind, "spfx" | "spst") {
         // the bot is a wizard: its innate spell crit (`Spells:WizCritLevel` and up, effects.cpp:60-86) is a roll on each
         // stack and multiplies the damage of a nuke (and adds crit lines) on the stack that rolled it. A level above any

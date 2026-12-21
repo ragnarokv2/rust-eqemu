@@ -91,7 +91,8 @@ a file with one episode>`. The test fails only when no batch could run; differen
 `fuzz.yml` runs 3 shards at the same time (a pushed smoke run: 1), seed ranges 20000 apart; each writes `tallies.json` next
 to its report. The `merge` job sums them (`EQBOT_FUZZ_MERGE=<folder with the shards' artifacts>`, test `diff_fuzz_merge`)
 and tests the rates on the sums into `merged.md` (artifact `fuzz-rates`): a cell with too few samples in one shard may have
-enough in three. Clusters of the packet compare are per shard.
+enough in three. Clusters of the packet compare are per shard. `EQBOT_FUZZ_SHARDS` (a list, "[1, 2, 3]") names the
+shards that ran: a shard of it with no episode in a `tallies.json` is named at the top of `merged.md` and fails the step.
 
 - `act trade <slot>` hands the carried item of that general slot to the first mate, or to the merchant when there is no mate
   (the fuzz NPC would not do: C++ answers a trade request of an engaged NPC with nothing, `Handle_OP_TradeRequest`

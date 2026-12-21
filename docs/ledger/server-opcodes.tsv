@@ -256,7 +256,7 @@ zone ServerOP_DzAddPlayer	present	crates/zone/src/dz.rs	-	0x0465 zone/dynamic_zo
 zone ServerOP_DzAddRemoveMember	present	crates/zone/src/worldserver.rs	-	0x0450 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzCharacterLockout	present	crates/zone/src/dz.rs	-	0x0464 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzCreated	present	crates/zone/src/worldserver.rs	-	0x045c zone/dynamic_zone.cpp zone/worldserver.cpp
-zone ServerOP_DzDeleted	present	crates/zone/src/worldserver.rs	-	0x045d zone/dynamic_zone.cpp zone/worldserver.cpp
+zone ServerOP_DzDeleted	present	crates/zone/src/dz.rs	-	0x045d zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzDurationUpdate	present	crates/zone/src/dz.rs	-	0x0453 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzExpireWarning	present	crates/zone/src/dz.rs	-	0x045b zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzGetBulkMemberStatuses	present	crates/zone/src/worldserver.rs	-	0x0469 zone/dynamic_zone.cpp zone/worldserver.cpp

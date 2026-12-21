@@ -247,6 +247,12 @@ impl Db {
     /// Every dynamic zone whose instance has not expired, with members and lockouts
     /// (DynamicZone::CacheAllFromDatabase). Member statuses are unknown until a zone says more.
     pub async fn dz_load_all(&self) -> Vec<Dz> {
+        self.dz_load_all_checked().await.unwrap_or_default()
+    }
+
+    /// `dz_load_all`, but None when a query failed: "no dynamic zones" and "could not read them" are different
+    /// answers for the cache (a failed read must not empty it).
+    pub async fn dz_load_all_checked(&self) -> Option<Vec<Dz>> {
         let r = async {
             let mut c = self.conn().await?;
             let dzs = self
@@ -261,79 +267,87 @@ impl Db {
             Ok::<_, mysql_async::Error>((dzs, members, lockouts))
         }
         .await;
-        let (dzs, members, lockouts) = ok(r.map(Some), "DzLoadAll").unwrap_or_default();
-        dzs.into_iter()
-            .map(|e| {
-                let mut dz = Dz {
-                    id: e.id,
-                    kind: e.r#type as u8,
-                    uuid: e.uuid,
-                    name: e.name.clone(),
-                    min_players: e.min_players as u32,
-                    max_players: e.max_players as u32,
-                    instance_id: e.instance_id as u32,
-                    zone_id: e.zone as u32,
-                    version: e.version as u32,
-                    start_time: i64::from(e.start_time),
-                    duration: e.duration as u32,
-                    never_expires: e.never_expires != 0,
-                    leader: DzMember {
-                        id: e.leader_id as u32,
+        let (dzs, members, lockouts) = ok(r.map(Some), "DzLoadAll")?;
+        Some(
+            dzs.into_iter()
+                .map(|e| {
+                    let mut dz = Dz {
+                        id: e.id,
+                        kind: e.r#type as u8,
+                        uuid: e.uuid,
+                        name: e.name.clone(),
+                        min_players: e.min_players as u32,
+                        max_players: e.max_players as u32,
+                        instance_id: e.instance_id as u32,
+                        zone_id: e.zone as u32,
+                        version: e.version as u32,
+                        start_time: i64::from(e.start_time),
+                        duration: e.duration as u32,
+                        never_expires: e.never_expires != 0,
+                        leader: DzMember {
+                            id: e.leader_id as u32,
+                            ..Default::default()
+                        },
+                        compass: DzLoc {
+                            zone_id: e.compass_zone_id as u32,
+                            x: e.compass_x,
+                            y: e.compass_y,
+                            z: e.compass_z,
+                            heading: 0.0,
+                        },
+                        safe_return: DzLoc {
+                            zone_id: e.safe_return_zone_id as u32,
+                            x: e.safe_return_x,
+                            y: e.safe_return_y,
+                            z: e.safe_return_z,
+                            heading: e.safe_return_heading,
+                        },
+                        zone_in: DzLoc {
+                            zone_id: 0,
+                            x: e.zone_in_x,
+                            y: e.zone_in_y,
+                            z: e.zone_in_z,
+                            heading: e.zone_in_heading,
+                        },
+                        has_zone_in: e.has_zone_in,
+                        switch_id: e.dz_switch_id,
+                        locked: e.is_locked != 0,
+                        replay_on_join: e.add_replay != 0,
                         ..Default::default()
-                    },
-                    compass: DzLoc {
-                        zone_id: e.compass_zone_id as u32,
-                        x: e.compass_x,
-                        y: e.compass_y,
-                        z: e.compass_z,
-                        heading: 0.0,
-                    },
-                    safe_return: DzLoc {
-                        zone_id: e.safe_return_zone_id as u32,
-                        x: e.safe_return_x,
-                        y: e.safe_return_y,
-                        z: e.safe_return_z,
-                        heading: e.safe_return_heading,
-                    },
-                    zone_in: DzLoc {
-                        zone_id: 0,
-                        x: e.zone_in_x,
-                        y: e.zone_in_y,
-                        z: e.zone_in_z,
-                        heading: e.zone_in_heading,
-                    },
-                    has_zone_in: e.has_zone_in,
-                    switch_id: e.dz_switch_id,
-                    locked: e.is_locked != 0,
-                    replay_on_join: e.add_replay != 0,
-                    ..Default::default()
-                };
-                for m in members.iter().filter(|m| m.dynamic_zone_id == dz.id) {
-                    if m.character_id == dz.leader.id {
-                        dz.leader.name = m.character_name.clone();
+                    };
+                    for m in members.iter().filter(|m| m.dynamic_zone_id == dz.id) {
+                        if m.character_id == dz.leader.id {
+                            dz.leader.name = m.character_name.clone();
+                        }
+                        dz.members.push(DzMember {
+                            id: m.character_id,
+                            name: m.character_name.clone(),
+                            status: status::UNKNOWN,
+                        });
                     }
-                    dz.members.push(DzMember {
-                        id: m.character_id,
-                        name: m.character_name.clone(),
-                        status: status::UNKNOWN,
-                    });
-                }
-                for l in lockouts.iter().filter(|l| l.dynamic_zone_id == dz.id) {
-                    dz.lockouts.push(DzLockout {
-                        expedition: e.name.clone(),
-                        event: l.event_name.clone(),
-                        expire_time: l.expire_time,
-                        duration: l.duration,
-                        uuid: l.from_expedition_uuid.clone(),
-                    });
-                }
-                dz
-            })
-            .collect()
+                    for l in lockouts.iter().filter(|l| l.dynamic_zone_id == dz.id) {
+                        dz.lockouts.push(DzLockout {
+                            expedition: e.name.clone(),
+                            event: l.event_name.clone(),
+                            expire_time: l.expire_time,
+                            duration: l.duration,
+                            uuid: l.from_expedition_uuid.clone(),
+                        });
+                    }
+                    dz
+                })
+                .collect(),
+        )
     }
 
     pub async fn dz_load(&self, dz_id: u32) -> Option<Dz> {
         self.dz_load_all().await.into_iter().find(|d| d.id == dz_id)
+    }
+
+    /// `dz_load` for the cache: None when the read failed, Some(None) when the dynamic zone is gone or expired.
+    pub async fn dz_load_checked(&self, dz_id: u32) -> Option<Option<Dz>> {
+        let all = self.dz_load_all_checked().await?;
+        Some(all.into_iter().find(|d| d.id == dz_id))
     }
 
     // ---- creating ----

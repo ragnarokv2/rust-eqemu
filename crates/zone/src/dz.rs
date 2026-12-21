@@ -60,6 +60,7 @@ pub const OP_DZ_CHARACTER_LOCKOUT: u16 = 0x0464;
 pub const OP_DZ_ADD_PLAYER: u16 = 0x0465;
 pub const OP_DZ_DURATION_UPDATE: u16 = 0x0453;
 pub const OP_DZ_EXPIRE_WARNING: u16 = 0x045b;
+pub const OP_DZ_DELETED: u16 = 0x045d;
 
 /// a client's invitation to an expedition (Client::SetPendingDzInvite)
 #[derive(Clone, Debug, Default)]
@@ -111,6 +112,7 @@ impl Server {
 
     /// Zone boot: every live dynamic zone (DynamicZone::CacheAllFromDatabase)
     pub async fn dz_cache_all(&mut self) {
+        // as AllWithInstanceNotExpired: a failed read is an empty list, and the cache is cleared
         let all = self.db.dz_load_all().await;
         log!(Info, "Loaded [{}] dynamic zone(s)", all.len());
         self.dzs = all.into_iter().map(|d| (d.id, d)).collect();
@@ -470,6 +472,22 @@ impl Server {
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
     /// in this zone it concerns (its old and new members).
     pub async fn dz_reload(&mut self, dz_id: u32) {
+        // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
+        // until the next message about it
+        let Some(loaded) = self.db.dz_load_checked(dz_id).await else {
+            return;
+        };
+        self.dz_apply(dz_id, loaded);
+    }
+
+    /// `ServerOP_DzDeleted` (dynamic_zone.cpp:673): world deleted the dynamic zone, so it leaves the cache and its members
+    /// here are cleared silently. No database read: world drops the rows right after it sends this.
+    pub(crate) fn dz_deleted(&mut self, dz_id: u32) {
+        self.dz_apply(dz_id, None);
+    }
+
+    /// The cache and the windows of this zone after a dynamic zone changed: `loaded` is its new state (None = gone).
+    fn dz_apply(&mut self, dz_id: u32, loaded: Option<Dz>) {
         let before = self.dzs.get(&dz_id).cloned();
         let old: Vec<u32> = before
             .as_ref()
@@ -479,7 +497,7 @@ impl Server {
             .as_ref()
             .map(|d| d.members.iter().map(|m| (m.id, m.status)).collect())
             .unwrap_or_default();
-        match self.db.dz_load(dz_id).await {
+        match loaded {
             Some(mut d) => {
                 for m in &mut d.members {
                     m.status = old_status.get(&m.id).copied().unwrap_or(status::UNKNOWN);
@@ -1984,6 +2002,7 @@ impl Server {
                     }
                 }
             }
+            OP_DZ_DELETED => self.dz_deleted(dz_id),
             OP_DZ_DURATION_UPDATE => {
                 // ServerDzSetDuration_Struct { dz_id, seconds }: the new duration from the original start time
                 let Some(seconds) = d
@@ -2898,5 +2917,55 @@ mod tests {
         crate::timer::set_for_test(20_000);
         s.process_dz_removal_timers();
         assert!(!s.entity.clients[&client].dz_removal_timer.enabled());
+    }
+    /// The expedition of the character, the way the map window's expedition button finds it.
+    fn expedition_of_client() -> (Server, u16) {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 2;
+        s.dzs.insert(
+            5,
+            Dz {
+                kind: DZ_TYPE_EXPEDITION,
+                ..dz()
+            },
+        );
+        assert!(s.dz_of_character(2).is_some());
+        (s, client)
+    }
+
+    /// A message about a dynamic zone from another zone reloads it from the database. A read that FAILED
+    /// (here: no database) is not "the dynamic zone is gone": the expedition stays, and the character keeps it.
+    /// Before, the failed read emptied the cache entry, silently clearing the expedition of every member in the zone
+    /// until the next message about it (the map's expedition button then did nothing).
+    #[tokio::test]
+    async fn a_failed_reload_keeps_the_cached_expedition() {
+        let (mut s, client) = expedition_of_client();
+        let (zone, inst) = s.dz_zone_ident();
+        let mut m = 5u32.to_le_bytes().to_vec();
+        m.extend((zone + 1).to_le_bytes());
+        m.extend(inst.to_le_bytes());
+        m.resize(200, 0);
+        s.cl(client).unwrap().outbox.clear();
+        s.world_handle_dz_message(OP_DZ_ADD_REMOVE_MEMBER, &m).await;
+        assert!(s.dz_of_character(2).is_some());
+        // no window was cleared either
+        assert!(s.cl(client).unwrap().outbox.is_empty());
+    }
+
+    /// ServerOP_DzDeleted (dynamic_zone.cpp:673): the dynamic zone leaves the cache at once and its members here are
+    /// cleared, with no database read (world drops the rows right after it sends the message).
+    #[tokio::test]
+    async fn a_deleted_dynamic_zone_leaves_the_cache() {
+        let (mut s, client) = expedition_of_client();
+        s.cl(client).unwrap().outbox.clear();
+        // world's ServerDzID_Struct: only the id is read
+        let mut m = 5u32.to_le_bytes().to_vec();
+        m.resize(14, 0);
+        s.world_handle_dz_message(OP_DZ_DELETED, &m).await;
+        assert!(s.dz_of_character(2).is_none());
+        assert!(s.dzs.is_empty());
+        let out = &s.cl(client).unwrap().outbox;
+        assert!(out.iter().any(|(op, _)| *op == OP_DzCompass));
+        assert!(out.iter().any(|(op, _)| *op == OP_DzExpeditionInfo));
     }
 }

@@ -3,8 +3,8 @@
 The scenario kind `aamelee` of `crates/eq-bot/tests/diff_cpp.rs` (module `tests/diff_aamelee`), one test per class
 (`cpp_and_rust_agree_on_the_activated_aas_of_a_<class>`). A level 70 character of the class owns every activatable AA of
 its class at the top rank (the last rank of an enabled `aa_ability` whose rank has a spell that exists and no rank
-effects; AAs whose spell leaves the zone, Origin and the like, are not activated). A `Dummy` NPC (taunt immune, nothing
-else in the zone) stands 4 units in front of it (a rogue stands behind it) and a second character is grouped with it.
+effects; AAs whose spell leaves the zone, Origin and the like, are not activated). A `Dummy` NPC (taunt immune, does not
+swing, nothing else in the zone) stands 4 units in front of it (a rogue stands behind it) and a second character is grouped with it.
 Each AA is activated with OP_AAAction (the id of its top rank) aimed at itself or at the Dummy by its spell's target
 type; the zone packets of the next `3 s + cast time` are kept, then a second activation inside the recast (for a recast
 of 10 s or more) is kept for one more second. Both stacks run the same script against the same database; each AA's window

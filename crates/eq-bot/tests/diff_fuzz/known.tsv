@@ -2,4 +2,24 @@
 # A signature is "det <action> <op> @<byte offset>", "det <action> <op> count", "det rows <table>" or
 # "stat <action> <metric>". The report lists what these hide, with their counts, so they stay visible.
 # Add a line only with the reason, and say where upstream does it.
+det * OP_LinkedReuse @*	the spell recast timer sends timestamps (end_time, start_time: LinkedSpellReuseTimer_Struct, spells.cpp:7179) from each server's own clock: they differ by the seconds between the two stacks' starts, and end - start (the recast time) is the same
 det zone OP_ExpUpdate @*	the fuzzer sets a level without the experience of it: the C++ zone reports the (negative) experience into the level, the Rust zone 0; seed the experience in `seed` to look at it
+det zone OP_PlayerProfile @944	the vitals of the zone-in after a camp (mana and hit points, just before the six stats) are whatever the fight and the regeneration left: dice and timing, not a field either server computes differently
+det zone OP_PlayerProfile @4800	the specialization skills (43-47) are not seeded: a cast rolls CheckSpecializeIncrease -> CheckIncreaseSkill (spells.cpp:945) on both servers, so one stack raising it to 1 and the other not is a dice outcome
+det zone OP_PlayerProfile @4804	the specialization skills (43-47) are not seeded: a cast rolls CheckSpecializeIncrease -> CheckIncreaseSkill (spells.cpp:945) on both servers, so one stack raising it to 1 and the other not is a dice outcome
+det zone OP_PlayerProfile @13313	thirst/hunger levels of the zone-in after a camp: each server's stamina timer (32 per tick) has run a different number of times by then: timing, not a computed field
+det zone OP_PlayerProfile @13317	thirst/hunger levels of the zone-in after a camp: each server's stamina timer (32 per tick) has run a different number of times by then: timing, not a computed field
+det * OP_PlayerProfile @15731	the character id: the two stacks insert their characters into separate tables, so the auto-increment ids differ
+det * OP_Death @24	the damage of the blow that killed (Death_Struct.damage): a roll, the rates judge the hits
+det cast OP_FormattedMessage @4	a summon-item spell names the item it rolled (and its message id follows the roll): dice
+det * OP_Action @18	hit_heading of the cast: the angle between the two actors, and the stacks' characters stand a fraction of a unit apart after their walk to the NPC
+det * OP_TargetBuffs @19	the ticks left on the target's first buff: a tick boundary between the casts of the two stacks
+det * OP_Charm @0	the pet's entity id (OP_Charm of a new pet): a pet that appears after the window closed has no label to unify by
+det * OP_BuffCreate @19	the ticks left on a buff of a list sent again later (a click effect, a cast in an earlier window): the time between the stacks' casts
+det * OP_PlayerProfile @14348	the character's birthday: the stacks create their characters minutes apart
+det * OP_PlayerProfile @14352	the character's birthday (second copy): the stacks create their characters minutes apart
+det * OP_PlayerProfile @14356	the character's last login: the stacks log in minutes apart
+det * OP_PlayerProfile @14360	the minutes played: the stacks' sessions are not as long
+det * OP_SomeItemPacketMaybe @48	the source of a projectile that is a pet (its id has no label when it appears after the window): the item type after it is the finding
+det * OP_TargetBuffs @0	the spawn id of the target of a buff list: the target is a pet or another character that has no label when it is not the NPC, the mates or the merchant
+det * OP_Buff @0	the spawn id the buff is on: the same

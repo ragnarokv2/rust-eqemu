@@ -200,7 +200,14 @@ impl Server {
                 if let Some(z) = self.zone.as_mut() {
                     z.spawns.spell_lists = Default::default();
                 }
-                let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+                // entity_list.GetNPCList: no bots or mercenaries, which have lists of their own
+                let ids: Vec<u16> = self
+                    .entity
+                    .npcs
+                    .iter()
+                    .filter(|(_, n)| n.bot.is_none() && n.merc.is_none())
+                    .map(|(id, _)| *id)
+                    .collect();
                 for id in ids {
                     if let Some(mut n) = self.entity.npcs.remove(&id) {
                         // NPC::ReloadSpells

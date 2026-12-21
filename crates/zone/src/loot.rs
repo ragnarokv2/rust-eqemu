@@ -729,7 +729,7 @@ impl Server {
         );
         let item_ids: Vec<u32> = rows.3.iter().map(|e| e.item_id as u32).collect();
         // Guard: without the items a cached table would drop nothing until a reload (the C++ has them in shared memory). Not cached,
-        // the next NPC that has the table reads it again.
+        // the next NPC that has the table reads it again (this one gets no coin either).
         let rules = self.rules.clone();
         if let Err(e) = self.items.source.load(&self.db, &rules, item_ids).await {
             crate::db::note_err(&e);

@@ -3746,7 +3746,15 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(spawn(&mut s).await, (1, 1));
         }
+        // an NPC in the zone reads both lists again (NPC::ReloadSpells): here there is nothing to read
+        let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
+        n.level = 50;
+        s.npc_add_spells(&mut n).await;
+        let standing = s.add_npc(n);
+        assert_eq!(s.entity.npcs[&standing].spell_effects.len(), 1);
         s.reload_type_rest(18).await;
+        let n = &s.entity.npcs[&standing];
+        assert!(n.spell_ai.is_none() && n.spell_effects.is_empty());
         assert_eq!(spawn(&mut s).await, (0, 0));
         fill(&mut s);
         s.zone_depop(false).await;

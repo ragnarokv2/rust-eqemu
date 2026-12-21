@@ -44,7 +44,8 @@ impl Server {
             n.wp.cur_wp = movement::WP_QUEST_CONTROL_NO_GRID;
         }
         let dest = eq_map::Vec3::new(position[0], position[1], position[2]);
-        let z = movement::get_fixed_z(&ctx, n, dest, 0);
+        // Mob::GetFixedZ(dest) takes its default z_find_offset of 5 (waypoints.cpp NPC::MoveTo)
+        let z = movement::get_fixed_z(&ctx, n, dest, 5);
         n.wp.current = [position[0], position[1], z, position[3]];
         if save_guard {
             let mut g = n.wp.current;
@@ -326,6 +327,54 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
+
+    /// NPC::MoveTo fixes the spot's z with GetFixedZ's default offset of 5. With 0 the probe for the ground
+    /// started below a spot that was already ground z (it is lowered by half the NPC's z offset), found
+    /// the floor under the floor and sank a quest-spawned NPC that walks to FindGroundZ into a lower level.
+    #[test]
+    fn move_to_a_ground_z_stays_on_that_floor() {
+        // a V1 map: two 100 x 100 floors, z = 0 and z = -15
+        let mut b = vec![];
+        b.extend(0x0100_0000u32.to_le_bytes());
+        b.extend(4u32.to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        for z in [0.0f32, -15.0] {
+            for f in [
+                [0., 0., z, 100., 0., z, 100., 100., z],
+                [0., 0., z, 100., 100., z, 0., 100., z],
+            ] {
+                for v in f.iter().chain(&[0., 0., 1., 0.]) {
+                    b.extend(v.to_le_bytes());
+                }
+            }
+        }
+        let map = eq_map::Map::from_bytes(&b).unwrap();
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut zone = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        zone.spawns.map = Some(map);
+        s.zone = Some(zone);
+        let mut n = Npc::new(
+            Arc::new(NpcType::default()),
+            0,
+            [50.0, 50.0, 10.0, 0.0],
+            None,
+        );
+        n.size = 12.0;
+        let offset = n.z_offset();
+        assert!(
+            offset > 2.0,
+            "the offset is what lowers the probe: {offset}"
+        );
+        let id = s.add_npc(n);
+        s.npc_move_to(id, [50.0, 50.0, 0.0, 0.0], false);
+        let z = s.entity.npcs[&id].wp.current[2];
+        assert!((z - offset).abs() < 0.01, "on the upper floor: {z}");
+    }
 
     /// NPC:MoveTo / eq.move_to (NPC::MoveTo): the NPC is sent walking to the spot under quest
     /// control, with the spot as the guard point when asked; a grid NPC keeps its waypoint to go

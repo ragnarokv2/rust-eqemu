@@ -25,8 +25,10 @@ if [ "${1:-}" = main ]; then
   sha=$(git rev-parse "origin/$DEV")
   green "$sha" || { echo "merge: origin/$DEV ($sha) is not green on CI and Acceptance; main stays"; exit 1; }
   if ! git merge-base --is-ancestor origin/main "$sha"; then
-    git merge -q --no-edit origin/main || { echo "merge: origin/main does not merge cleanly"; exit 1; }
-    $COMMIT commit -q --no-edit 2>/dev/null || true
+    git merge -q --no-edit origin/main || { git merge --abort; echo "merge: origin/main does not merge cleanly"; exit 1; }
+    # the merge keeps this side's ledger files: rewrite them from the merged source, or CI fails on the merge commit
+    cargo run -q -p eq-ledger -- write >/dev/null || { echo "merge: eq-ledger write refused"; exit 1; }
+    git diff --quiet docs/ledger || { git add docs/ledger && $COMMIT commit -q -m "Ledger after the merge"; }
     push origin "$DEV" || { echo "merge: push of $DEV failed; main stays"; exit 1; }
     echo "merge: merged origin/main into $DEV ($(git rev-parse HEAD)); main stays until CI and Acceptance are green on it: run this again then"
     exit 1

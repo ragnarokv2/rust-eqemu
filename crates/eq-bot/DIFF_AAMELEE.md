@@ -10,8 +10,9 @@ type; the zone packets of the next `3 s + cast time` are kept, then a second act
 of 10 s or more) is kept for one more second. Both stacks run the same script against the same database; each AA's window
 is compared per opcode with the masks of `diff_cpp.rs`. Left out as timing: movement, aggro meter and target info packets,
 regen tics (`OP_ManaUpdate`, `OP_EnduranceUpdate`, `OP_Mob*Update`, an `OP_ManaChange` of keepcasting 1 with no spell),
-food tics, the fade text of an earlier buff (hit point regen is off altogether, `Character:HPRegenMultiplier` 0: its tic
-would fill the headroom of a max HP buff inside one stack's window and not the other's); damage and health packets are compared by count only; the AA table
+food tics, the fade text of an earlier buff, the buff pass's `OP_Buff` refresh of the AA's own buff; hit point regen is off
+altogether (`Character:HPRegenMultiplier` 0: its tic would fill the headroom of a max HP buff inside one stack's window
+and not the other's); damage and health packets are compared by count only; the AA table
 (`OP_RespondAA`) as a set. Run: `EQBOT_AA_ONCE=1 cargo test -p eq-bot --test diff_cpp cpp_and_rust_agree_on_the_activated_aas_of_a_warrior -- --nocapture`
 (`AARESULT` lines, one per AA; `AADETAIL` lines show the packets that differ).
 

@@ -230,6 +230,18 @@ fn is_hit_buff_duration(e: &diff::Entry) -> bool {
     e.op == "OP_Buff" && b.len() == 100 && b[24..28] != [0; 4] && b[96..100] != 1u32.to_le_bytes()
 }
 
+/// The buff pass's refresh of the AA's own buff: a buff whose duration was lengthened is flagged `UpdateClient` as it is
+/// added (`Mob::AddBuff`, spells.cpp:3746-3753) and its OP_Buff goes out from the next 6 s `Mob::BuffProcess`
+/// (spell_effects.cpp:3875-3879), inside the window or after it by the tic's phase (AA 8081, `Summon Resupply Agent`).
+/// Only a refresh (not a fade) of the spell the AA cast is dropped.
+fn is_own_buff_refresh(e: &diff::Entry, spell: u32) -> bool {
+    let b = &e.body;
+    e.op == "OP_Buff"
+        && b.len() == 100
+        && b[12..16] == spell.to_le_bytes()
+        && b[96..100] != 1u32.to_le_bytes()
+}
+
 /// The caster's own regen report: `Client::CheckManaEndUpdate` after the 2 s mana tic sends OP_ManaChange with keepcasting
 /// 1 (carrying the spell being cast, if any). The 6 s tic that heals and ticks buffs falls in the same few seconds.
 fn is_regen_report(e: &diff::Entry) -> bool {
@@ -392,6 +404,7 @@ pub async fn step(
         let first = zone_rx(&diff::trace(&cap.lock().unwrap()[start..mid]), npc)
             .into_iter()
             .filter(|e| !(wait > TIC_FREE_MS && is_regen_report(e)))
+            .filter(|e| !is_own_buff_refresh(e, r.spell))
             .collect::<Vec<_>>();
         let second = if r.recast >= 10 {
             bot.aa_activate(r.rank_id, t);
@@ -624,7 +637,7 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
 
 #[cfg(test)]
 mod tests {
-    use super::{blank_buff_tics, is_hit_buff_duration};
+    use super::{blank_buff_tics, is_hit_buff_duration, is_own_buff_refresh};
     use crate::diff;
 
     #[test]
@@ -653,6 +666,24 @@ mod tests {
         let mut short = vec![0u8; 12];
         short[9] = 3;
         blank_buff_tics(&mut short);
+    }
+
+    #[test]
+    fn only_a_refresh_of_the_aas_own_buff_is_timing() {
+        let op_buff = |spell: u32, fade: u32| {
+            let mut body = vec![0u8; 100];
+            body[12..16].copy_from_slice(&spell.to_le_bytes());
+            body[96..100].copy_from_slice(&fade.to_le_bytes());
+            diff::Entry {
+                link: "zone",
+                sent: false,
+                op: "OP_Buff".into(),
+                body,
+            }
+        };
+        assert!(is_own_buff_refresh(&op_buff(16995, 2), 16995));
+        assert!(!is_own_buff_refresh(&op_buff(16995, 1), 16995));
+        assert!(!is_own_buff_refresh(&op_buff(6881, 2), 16995));
     }
 
     #[test]

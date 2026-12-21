@@ -13,7 +13,7 @@ rel="${f#"${CLAUDE_PROJECT_DIR:-$PWD}"/}"
 case "$rel" in
   docs/ledger/evidence.tsv) ;;
   docs/ledger/*)
-    echo "docs/ledger is generated: run 'cargo run -p eq-ledger -- write' (only evidence.tsv is edited by hand; see CLAUDE.md)." >&2
+    echo "docs/ledger is generated: run 'cargo run -p eq-ledger -- write' (only evidence.tsv is edited by hand; see AGENTS.md)." >&2
     exit 2 ;;
 esac
 exit 0

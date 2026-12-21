@@ -62,7 +62,7 @@ Then push: GitHub's CI and Acceptance run the whole suite on every push. The ful
 `.claude/skills/port-fix/scripts/gate.sh` (about 10 minutes), is optional: run it only when a batch changes something wide
 (a hook, a shared function, a Lua binding) and set `$OVERLAY_CHECK` for it then. It runs, and stops at the first failure:
 
-1. the four CI commands of `CLAUDE.md`;
+1. the four CI commands of `AGENTS.md`;
 2. `cargo run -p eq-ledger -- write`, then `check`;
 3. the database tests of rust-zone (`scripts/db-up.sh` starts MariaDB first; the script fails if the database is not
    reachable instead of letting the tests skip);
@@ -80,7 +80,7 @@ It ends with one line of counts. A failure in a test from `reference.md`'s flaky
 
 ## 6. Report
 
-Counted, short: what changed for a player, before and after; test counts of each gate step; what was not checked. A red Acceptance run after a zone change is first a question about the scenario's assumption (`CLAUDE.md`).
+Counted, short: what changed for a player, before and after; test counts of each gate step; what was not checked. A red Acceptance run after a zone change is first a question about the scenario's assumption (`AGENTS.md`).
 A bot scenario must not race a server timer: make `eq-bot` answer the packet the real client answers (for example
 `OP_ZonePlayerToBind` after a death) and wait for the resulting event. The database job can abort the whole rust-zone
 test binary (a stack overflow), so a red database job hides every test after the one that failed.

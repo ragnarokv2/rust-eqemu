@@ -34,7 +34,7 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 ## Checks
 
 Run the `fmt`, `clippy`, `test` and `eq-ledger -- check` commands from [Build and test](README.md#build-and-test) before opening a
-pull request; CI runs the same (see [CLAUDE.md](CLAUDE.md) for ledger rules).
+pull request; CI runs the same (see [AGENTS.md](AGENTS.md) for ledger rules).
 
 Building the zone needs the MSVC build tools (its Lua engine compiles a vendored LuaJIT); see "Build and
 test" in the README.

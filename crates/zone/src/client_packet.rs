@@ -1132,6 +1132,7 @@ impl Server {
         c.combat.factions = factions;
         c.extra_aa = extra_aa;
 
+        self.prime_zone_in_vitals(id);
         // CalcSpellBonuses reads the buffs LoadBuffs filled: the buff bonuses come first
         self.recalculate_buffs(id);
         // CalcBonuses' CalcAABonuses: an owned SpellEffect::ForageSkill rank gives a client without Forage one

@@ -846,6 +846,16 @@ impl Client {
 }
 
 impl crate::Server {
+    /// The zone-in's maximums come from the worn items and their worn effects before the saved hit points are set, as
+    /// upstream's one `CalcBonuses` (client_packet.cpp:1655-1656, after `GetInventory` at :1360, before `SetHP` at :1667):
+    /// the worn effects were resolved only after `set_hp`, which clamped saved hit points to the maximum without them.
+    pub(crate) fn prime_zone_in_vitals(&mut self, id: u16) {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.vitals.item = ItemBonuses::calc(c, &self.rules);
+        }
+        self.refresh_worn_fx(id);
+    }
+
     /// What Client::SetEXP and Client::SetLevel do once the experience of a client is set, whatever set it
     /// (a kill alone, in a group or a raid, a script, a death, a resurrection): for a new level
     /// `client_level_changed` and EVENT_LEVEL_UP / EVENT_LEVEL_DOWN with the number of levels, then

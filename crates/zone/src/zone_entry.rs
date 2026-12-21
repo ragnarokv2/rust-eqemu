@@ -779,6 +779,103 @@ mod tests {
         assert!(c.outbox.is_empty(), "nothing was sent to it");
     }
 
+    /// A `calc_max_hp` formula that scales the hit points with a rising maximum, on the stock one: the hit points follow a maximum that rises.
+    struct RaisesWithMax;
+
+    impl eq_formulas::Formulas for RaisesWithMax {
+        type M = eq_formulas::Mob;
+        type R = eq_formulas::Rules;
+
+        fn calc_max_hp(
+            &self,
+            m: &eq_formulas::Mob,
+            r: &eq_formulas::Rules,
+            rows: &[eq_formulas::stats::BaseData],
+        ) -> eq_formulas::stats::Pool {
+            let mut p = eq_formulas::vanilla_formulas().calc_max_hp(m, r, rows);
+            if m.max_hp > 0 && p.max > m.max_hp {
+                p.current = (p.max as f64 * m.current_hp as f64 / m.max_hp as f64) as i64;
+            }
+            p
+        }
+    }
+
+    /// A zone-in of a level 20 warrior wearing 1000 hit points on the head and 1000 and a worn SE_TotalHP 180 on the chest,
+    /// saved at `cur_hp`: the (hit points, maximum) it comes in with.
+    async fn zone_in_with_worn_hp(raises_with_max: bool, cur_hp: u32) -> (i64, i64) {
+        use eq_db_repos::tables::{inventory::Inventory, items::Items};
+        let (mut s, id, _) = waiting_client().await;
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        if raises_with_max {
+            s.rules.formulas = crate::rules::FormulaHandle(std::sync::Arc::new(RaisesWithMax));
+            std::sync::Arc::make_mut(&mut s.combat_data).formulas = s.rules.formulas.clone();
+        }
+        let mut reads = read_zone_entry(job).await;
+        reads.refused = None;
+        // SE_TotalHP 180 as a worn effect, 1000 hit points on the head and the chest
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(422, 69, 180, 0, false));
+        let item = |id: i32, slot_bit: i32, fx: i32| Items {
+            id,
+            Name: format!("hp{id}"),
+            slots: slot_bit,
+            classes: 0xffff,
+            races: 0xffff,
+            hp: 1000,
+            worneffect: fx,
+            worntype: if fx != 0 { 2 } else { 0 },
+            wornlevel: 10,
+            ..Items::default()
+        };
+        reads.item_rows = vec![item(9001, 4, 0), item(9002, 131_072, 422)];
+        reads.inventory = Ok(crate::inventory_db::InventoryRaw {
+            rows: [(2, 9001), (17, 9002)]
+                .into_iter()
+                .map(|(slot, item)| Inventory {
+                    character_id: 7,
+                    slot_id: slot,
+                    item_id: item,
+                    charges: 1,
+                    ..Inventory::default()
+                })
+                .collect(),
+            evolving: vec![],
+            timestamps: Default::default(),
+            bank_account: 1,
+            bank_rows: vec![],
+        });
+        reads.pp.level = 20;
+        reads.pp.class_ = 1;
+        reads.pp.race = 1;
+        reads.pp.cur_hp = cur_hp;
+        reads.pp.lastlogin = crate::unix_now() as u32;
+        s.cl(id).unwrap().character_id = 7;
+        Box::pin(s.finish_zone_entry(id, reads)).await;
+        let c = s.cl(id).unwrap();
+        assert_eq!(c.vitals.worn_fx.len(), 1, "the worn effect is resolved");
+        (c.combat_hp(), c.max_hp)
+    }
+
+    /// `Client::CalcBonuses` at the zone-in (client_packet.cpp:1655-1656) is one calculation with the worn items and their
+    /// worn effects, after `GetInventory` (:1360) and before `SetHP` (:1667): saved hit points between the maximum without
+    /// the worn effects and the full one come back as they were. The worn effects used to be resolved after `set_hp`, which
+    /// clamped them 180 short.
+    #[tokio::test]
+    async fn the_zone_in_keeps_the_saved_hit_points_with_worn_effects_on_the_maximum() {
+        let (_, max) = zone_in_with_worn_hp(false, 100_000).await;
+        let (hp, _) = zone_in_with_worn_hp(false, (max - 90) as u32).await;
+        assert_eq!(hp, max - 90, "the saved hit points come back as they were");
+        // a `calc_max_hp` formula whose hit points follow a rising maximum is not moved by a later calculation either
+        assert_eq!(zone_in_with_worn_hp(true, 1500).await.0, 1500);
+    }
+
     /// What `why_refused` goes by, one cause at a time.
     #[tokio::test]
     async fn the_refusal_names_its_cause() {

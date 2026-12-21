@@ -141,6 +141,33 @@ fn hp_update_takes_off_the_hp_of_what_is_worn_now() {
     );
 }
 
+/// The zone-in's first maximum has the worn items: upstream loads the inventory (client_packet.cpp:1360) before its one
+/// `CalcBonuses` (:1655-1656), so the maximum is the final one at once and the saved HP stays.
+#[test]
+fn the_zone_in_maximum_is_not_calculated_from_a_partial_sum() {
+    let (mut c, mut s) = client(10, 1);
+    c.items.inv.put_item(17, item(|i| i.HP = 9000));
+    c.current_hp = 5000;
+    s.entity.clients.insert(7, c);
+    let (d, r) = (&s.combat_data.clone(), &s.rules.clone());
+    // what a full recalculation gives
+    let mut full = s.entity.clients.remove(&7).unwrap();
+    full.calc_bonuses(d, r);
+    let bare = full.max_hp - 9000;
+    full.current_hp = 5000;
+    s.entity.clients.insert(7, full);
+    // a zone-in that starts from nothing: no item bonuses yet
+    let c = s.entity.clients.get_mut(&7).unwrap();
+    c.vitals.item = Default::default();
+    c.vitals.item_hp = 0;
+    c.max_hp = 0;
+    s.prime_zone_in_vitals(7);
+    s.recalculate_buffs(7);
+    let c = &s.entity.clients[&7];
+    assert_eq!(c.max_hp, bare + 9000, "the maximum has the gear's HP");
+    assert_eq!(c.hp(), 5000, "the saved HP is neither clamped nor raised");
+}
+
 #[test]
 fn hp_update_packets_and_percent_gate() {
     let (mut c, _s) = client(1, 1);

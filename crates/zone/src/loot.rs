@@ -7,6 +7,7 @@
 //! PORTING_STATUS.md): NPC light, the NPC's own inventory profile.
 
 use crate::npc_types::NpcType;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use eq_db_repos::tables::global_loot::GlobalLoot;
@@ -141,6 +142,20 @@ impl LootCache {
         if table_entries.is_empty() {
             return;
         }
+        // a zone's boot merges the rows of all its tables at once: indexed, not scanned per row
+        let mut drops: HashMap<u32, Lootdrop> = HashMap::new();
+        for g in lootdrops {
+            drops.entry(g.id).or_insert(g);
+        }
+        let mut items: HashMap<u32, Vec<LootdropEntries>> = HashMap::new();
+        for h in drop_entries {
+            items.entry(h.lootdrop_id).or_default().push(h);
+        }
+        let mut have: HashSet<(u32, i32)> = self
+            .drop_entries
+            .iter()
+            .map(|i| (i.lootdrop_id, i.item_id))
+            .collect();
         for e in loottables {
             if self.tables.iter().any(|l| l.id == e.id) {
                 continue;
@@ -155,18 +170,16 @@ impl LootCache {
                 {
                     self.table_entries.push(f.clone());
                 }
-                for g in lootdrops.iter().filter(|g| g.id == f.lootdrop_id) {
-                    if !self.drops.iter().any(|h| h.id == g.id) {
-                        self.drops.push(g.clone());
-                    }
-                    for h in drop_entries.iter().filter(|h| h.lootdrop_id == g.id) {
-                        if !self
-                            .drop_entries
-                            .iter()
-                            .any(|i| i.lootdrop_id == h.lootdrop_id && i.item_id == h.item_id)
-                        {
-                            self.drop_entries.push(h.clone());
-                        }
+                // taken out: a drop that a second table names is in the cache already
+                let Some(g) = drops.remove(&f.lootdrop_id) else {
+                    continue;
+                };
+                if !self.drops.iter().any(|h| h.id == g.id) {
+                    self.drops.push(g);
+                }
+                for h in items.remove(&f.lootdrop_id).unwrap_or_default() {
+                    if have.insert((h.lootdrop_id, h.item_id)) {
+                        self.drop_entries.push(h);
                     }
                 }
             }
@@ -664,20 +677,23 @@ impl Server {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        for id in ids {
-            self.load_loot_table(id).await;
-        }
+        self.load_loot_tables(&ids).await;
     }
 
-    /// Zone::LoadLootTable(loottable_id) into the zone cache.
-    async fn load_loot_table(&mut self, id: u32) {
-        if id == 0 {
-            return;
-        }
+    /// Zone::LoadLootTables(loottable_ids) into the zone cache: the ones it does not have, in one set of queries. With one id it is
+    /// Zone::LoadLootTable(loottable_id).
+    pub(crate) async fn load_loot_tables(&mut self, ids: &[u32]) {
         let Some(z) = self.zone.as_ref() else { return };
-        if z.spawns.loot.table(id).is_some() {
+        let join = |ids: &[u32]| ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let missing: Vec<u32> = ids
+            .iter()
+            .copied()
+            .filter(|&id| id != 0 && z.spawns.loot.table(id).is_none())
+            .collect();
+        if missing.is_empty() {
             return;
         }
+        let id = join(&missing);
         let db = self.db.clone();
         let rows = ok(
             async {
@@ -690,17 +706,14 @@ impl Server {
                     .repo::<LoottableEntries>()
                     .get_where(&mut c, &format!("loottable_id IN ({id})"))
                     .await?;
-                let mut ids: Vec<u32> = vec![];
-                for e in &entries {
-                    if !ids.contains(&e.lootdrop_id) {
-                        ids.push(e.lootdrop_id);
-                    }
-                }
+                let mut ids: Vec<u32> = entries.iter().map(|e| e.lootdrop_id).collect();
+                ids.sort_unstable();
+                ids.dedup();
                 if ids.is_empty() {
                     log!(Loot, "No lootdrops to load for loottable(s) [{id}]");
                     return Ok((tables, entries, vec![], vec![]));
                 }
-                let list = ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+                let list = join(&ids);
                 let drops = db
                     .repo::<Lootdrop>()
                     .get_where(&mut c, &format!("id IN ({list})"))
@@ -753,7 +766,7 @@ impl Server {
     }
 
     pub(crate) async fn roll_loot_table(&mut self, n: &mut Npc, id: u32, is_global: bool) {
-        self.load_loot_table(id).await;
+        self.load_loot_tables(&[id]).await;
         // the items a fork may swap a drop for have to be known before the roll
         let candidates: Vec<u32> = {
             let hooks = self.npc_hooks.clone();
@@ -926,6 +939,89 @@ mod tests {
             d,
         );
         c
+    }
+
+    /// A zone's boot merges the rows of all its loot tables at once (`Zone::LoadLootTables`): the cache is what one merge per table
+    /// gives, with a drop two tables share, one whose row is missing, an entry listed twice and a table without entries.
+    /// Before, the boot read each table by itself.
+    #[test]
+    fn all_the_tables_at_once_give_what_one_at_a_time_gives() {
+        let table = |id| Loottable {
+            id,
+            ..Loottable::default()
+        };
+        let entry = |loottable_id, lootdrop_id| LoottableEntries {
+            loottable_id,
+            lootdrop_id,
+            ..lte(1, 0, 0, 100.0)
+        };
+        let drop = |id| Lootdrop {
+            id,
+            ..Lootdrop::default()
+        };
+        let item = |lootdrop_id, item_id, chance| LootdropEntries {
+            lootdrop_id,
+            ..lde(item_id, chance, 1)
+        };
+        let entries = [
+            entry(1, 10),
+            entry(1, 11),
+            entry(2, 11),
+            entry(2, 12),
+            entry(2, 13),
+        ];
+        let drops = [10, 11, 12].map(drop);
+        let items = [
+            item(10, 1001, 5.0),
+            item(11, 1002, 6.0),
+            item(11, 1001, 7.0),
+            item(11, 1002, 8.0),
+            item(12, 2001, 9.0),
+            item(13, 2002, 10.0),
+        ];
+        let mut one = LootCache::default();
+        for id in 1..=3 {
+            let e: Vec<_> = entries
+                .iter()
+                .filter(|e| e.loottable_id == id)
+                .cloned()
+                .collect();
+            let has = |d: u32| e.iter().any(|e| e.lootdrop_id == d);
+            one.merge(
+                vec![table(id)],
+                e.clone(),
+                drops.iter().filter(|d| has(d.id)).cloned().collect(),
+                items
+                    .iter()
+                    .filter(|i| has(i.lootdrop_id))
+                    .cloned()
+                    .collect(),
+            );
+        }
+        let mut all = LootCache::default();
+        all.merge(
+            (1..=3).map(table).collect(),
+            entries.to_vec(),
+            drops.to_vec(),
+            items.to_vec(),
+        );
+        for id in 1..=2 {
+            assert!(all.table(id).is_some() && one.table(id).is_some());
+            assert_eq!(all.table_entries(id).len(), id as usize + 1);
+            assert_eq!(
+                format!("{:?}", all.table_entries(id)),
+                format!("{:?}", one.table_entries(id))
+            );
+        }
+        for id in 10..=13 {
+            assert_eq!(all.drop(id).is_some(), id != 13);
+            assert_eq!(
+                format!("{:?}", all.drop_entries(id)),
+                format!("{:?}", one.drop_entries(id))
+            );
+        }
+        assert_eq!(all.drop_entries(11).len(), 2, "the entry listed twice");
+        assert!(all.drop_entries(13).is_empty(), "no lootdrop row");
     }
 
     fn roll(n: &mut Npc, c: &LootCache, mult: u32, script: &[f64]) -> Scripted {

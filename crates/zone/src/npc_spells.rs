@@ -1,8 +1,8 @@
 //! NPC spell casting (zone/mob_ai.cpp: AI_AddNPCSpells, AICastSpell, AIDoSpellCast, AI_EngagedCastCheck,
 //! AI_PursueCastCheck, AI_IdleCastCheck, AI_Event_SpellCastFinished; ZoneDatabase::GetNPCSpells).
 //!
-//! An NPC's `npc_spells_id` list (npc_spells + npc_spells_entries, one parent list deep) is loaded when
-//! it spawns; the AI then picks a spell by type every time its autocast timer fires: heals, buffs, nukes,
+//! An NPC's `npc_spells_id` list (npc_spells + npc_spells_entries, one parent list deep) is read when
+//! the first NPC that has it spawns, and kept until a repop or `#reload npc_spells`; the AI then picks a spell by type every time its autocast timer fires: heals, buffs, nukes,
 //! DoTs, roots, snares, slows, debuffs, lifetaps, mez and charm on the hate list, with upstream's chances,
 //! recast delays, `min_hp` / `max_hp` windows and the "don't X me before" gates. A cast takes the
 //! spell's cast time, then lands through `land_spell` (resists, buffs, damage).
@@ -12,11 +12,17 @@
 //!
 //! Not ported: the cure and resurrect types (mercenaries and bots use them upstream).
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use eq_db_repos::tables::npc_spells::NpcSpells;
+use eq_db_repos::tables::npc_spells_effects::NpcSpellsEffects;
+use eq_db_repos::tables::npc_spells_effects_entries::NpcSpellsEffectsEntries;
 use eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries;
 
 use crate::Server;
 use crate::ai::spec;
+use crate::db::R;
 use crate::npc::Npc;
 use crate::spell_data::SpellData;
 use crate::timer::{self, Timer};
@@ -127,6 +133,15 @@ struct DbList {
     entries: Vec<NpcSpellsEntries>,
 }
 
+/// `npc_spells_cache` and `npc_spellseffects_cache` of ZoneDatabase, for one zone. `None`: the table has no such list, not asked
+/// again (`npc_spells_loadtried`). Guard: a query that failed is not remembered; the C++ gives the list up until a reload.
+#[derive(Default)]
+pub struct SpellListCache {
+    lists: HashMap<u32, Option<Arc<DbList>>>,
+    /// a list's own rows and its parent's
+    effects: HashMap<u32, Option<Arc<[Vec<NpcSpellsEffectsEntries>; 2]>>>,
+}
+
 impl Server {
     /// `AISpellVar` as the NPC constructor leaves it (npc.cpp:316-327): the rules' values
     fn default_ai_vars(&self) -> AiVars {
@@ -147,23 +162,37 @@ impl Server {
         }
     }
 
-    async fn load_npc_spell_list(&self, id: u32) -> Option<DbList> {
+    /// ZoneDatabase::GetNPCSpells
+    async fn load_npc_spell_list(&mut self, id: u32) -> Option<Arc<DbList>> {
         if id == 0 {
             return None;
         }
         #[cfg(test)]
         if let Some((header, entries)) = TEST_SPELL_LISTS.with(|m| m.borrow().get(&id).cloned()) {
-            return Some(DbList { header, entries });
+            return Some(Arc::new(DbList { header, entries }));
         }
-        let mut c = self.db.conn().await.ok()?;
-        let header = self
+        if let Some(z) = &self.zone
+            && let Some(l) = z.spawns.spell_lists.lists.get(&id)
+        {
+            return l.clone();
+        }
+        let list = self.read_npc_spell_list(id).await.ok()?.map(Arc::new);
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spell_lists.lists.insert(id, list.clone());
+        }
+        list
+    }
+
+    async fn read_npc_spell_list(&self, id: u32) -> R<Option<DbList>> {
+        let mut c = self.db.conn().await?;
+        let rows = self
             .db
             .repo::<NpcSpells>()
             .get_where(&mut c, &format!("id = {id}"))
-            .await
-            .ok()?
-            .into_iter()
-            .next()?;
+            .await?;
+        let Some(header) = rows.into_iter().next() else {
+            return Ok(None);
+        };
         let entries = self
             .db
             .repo::<NpcSpellsEntries>()
@@ -174,9 +203,8 @@ impl Server {
                     self.content.filter_criteria()
                 ),
             )
-            .await
-            .unwrap_or_default();
-        Some(DbList { header, entries })
+            .await?;
+        Ok(Some(DbList { header, entries }))
     }
 
     /// NPC::AI_AddNPCSpells for a freshly spawned NPC (the list, its parent list, the casting variables).
@@ -355,44 +383,64 @@ impl Server {
         }));
     }
 
-    /// (the loading of ZoneDatabase::GetNPCSpellsEffects: header row, then entries ORDER BY minlevel, uncached)
+    /// ZoneDatabase::GetNPCSpellsEffects of the list and of its parent: header row, then entries ORDER BY minlevel
+    async fn load_npc_spell_effects(
+        &mut self,
+        id: u32,
+    ) -> Option<Arc<[Vec<NpcSpellsEffectsEntries>; 2]>> {
+        if let Some(z) = &self.zone
+            && let Some(l) = z.spawns.spell_lists.effects.get(&id)
+        {
+            return l.clone();
+        }
+        let list = self.read_npc_spell_effects(id).await.ok()?.map(Arc::new);
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spell_lists.effects.insert(id, list.clone());
+        }
+        list
+    }
+
+    async fn read_npc_spell_effects(
+        &self,
+        id: u32,
+    ) -> R<Option<[Vec<NpcSpellsEffectsEntries>; 2]>> {
+        let mut c = self.db.conn().await?;
+        let header = self
+            .db
+            .repo::<NpcSpellsEffects>()
+            .get_where(&mut c, &format!("id = {id}"))
+            .await?;
+        let Some(header) = header.first() else {
+            return Ok(None);
+        };
+        let mut out = [vec![], vec![]];
+        for (rows, list) in out.iter_mut().zip([id, header.parent_list]) {
+            if list != 0 {
+                *rows = self
+                    .db
+                    .repo::<NpcSpellsEffectsEntries>()
+                    .get_where(
+                        &mut c,
+                        &format!("npc_spells_effects_id = {list} ORDER BY minlevel"),
+                    )
+                    .await?;
+            }
+        }
+        Ok(Some(out))
+    }
+
     /// NPC::AI_AddNPCSpellsEffects: the effect rows of the NPC's `npc_spells_effects_id` list and its parent
     /// list (parent rows the child list also has are skipped), filtered by level.
     pub(crate) async fn npc_add_spell_effects(&mut self, n: &mut Npc) {
-        use eq_db_repos::tables::npc_spells_effects::NpcSpellsEffects;
-        use eq_db_repos::tables::npc_spells_effects_entries::NpcSpellsEffectsEntries;
         let id = n.npc_type.npc_spells_effects_id;
         n.spell_effects.clear();
         if id == 0 {
             return;
         }
-        let Ok(mut c) = self.db.conn().await else {
+        let Some(lists) = self.load_npc_spell_effects(id).await else {
             return;
         };
-        let header = self
-            .db
-            .repo::<NpcSpellsEffects>()
-            .get_where(&mut c, &format!("id = {id}"))
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .next();
-        let Some(header) = header else { return };
-        let mut load = async |list: u32| {
-            if list == 0 {
-                return vec![];
-            }
-            self.db
-                .repo::<NpcSpellsEffectsEntries>()
-                .get_where(
-                    &mut c,
-                    &format!("npc_spells_effects_id = {list} ORDER BY minlevel"),
-                )
-                .await
-                .unwrap_or_default()
-        };
-        let own = load(id).await;
-        let parent = load(header.parent_list).await;
+        let [own, parent] = &*lists;
         let level = i32::from(n.level);
         let ok = |e: &NpcSpellsEffectsEntries| {
             (i32::from(e.minlevel)..=i32::from(e.maxlevel)).contains(&level)
@@ -3634,5 +3682,74 @@ mod tests {
             .map(|b| b.row.caster_name.clone())
             .collect();
         assert_eq!(names, vec!["a rodent".to_string()]);
+    }
+
+    /// `ZoneDatabase::GetNPCSpells` and `GetNPCSpellsEffects` read a list once (npc_spells_cache). Before, every NPC that spawned read
+    /// its lists again: two queries and more for each caster of a zone's boot, and at every respawn. A read that failed is tried
+    /// again, and `#reload npc_spells` and a repop drop the lists.
+    #[tokio::test]
+    async fn the_spell_lists_are_read_once_until_a_reload_or_repop() {
+        // no database: what is not in the cache cannot be read
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.spells.insert_for_test(nuke(900));
+        let t = NpcType {
+            npc_id: 5,
+            level: 50,
+            npc_spells_id: 77,
+            npc_spells_effects_id: 78,
+            ..NpcType::default()
+        };
+        let spawn = async |s: &mut Server| {
+            let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
+            n.level = 50;
+            s.npc_add_spells(&mut n).await;
+            (
+                n.spell_ai.map_or(0, |a| a.spells.len()),
+                n.spell_effects.len(),
+            )
+        };
+        let fill = |s: &mut Server| {
+            let list = DbList {
+                header: NpcSpells {
+                    id: 77,
+                    ..Default::default()
+                },
+                entries: vec![NpcSpellsEntries {
+                    spellid: 900,
+                    r#type: NUKE,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    ..Default::default()
+                }],
+            };
+            let effect = NpcSpellsEffectsEntries {
+                spell_effect_id: 1,
+                minlevel: 1,
+                maxlevel: 255,
+                ..Default::default()
+            };
+            let c = &mut s.zone.as_mut().unwrap().spawns.spell_lists;
+            c.lists.insert(77, Some(Arc::new(list)));
+            c.effects.insert(78, Some(Arc::new([vec![effect], vec![]])));
+        };
+        assert_eq!(spawn(&mut s).await, (0, 0));
+        let c = &s.zone.as_ref().unwrap().spawns.spell_lists;
+        assert!(c.lists.is_empty() && c.effects.is_empty(), "a failed read");
+        fill(&mut s);
+        for _ in 0..3 {
+            assert_eq!(spawn(&mut s).await, (1, 1));
+        }
+        s.reload_type_rest(18).await;
+        assert_eq!(spawn(&mut s).await, (0, 0));
+        fill(&mut s);
+        s.zone_depop(false).await;
+        assert_eq!(spawn(&mut s).await, (0, 0));
     }
 }

@@ -534,3 +534,79 @@ async fn the_real_global_loot_rows_pick_tables_by_zone_and_level() {
     })
     .await;
 }
+
+/// On the real tables of a big zone: the loot and armor tints the zone's boot reads in one go are the ones each NPC's own
+/// read gives, in the same order (the rolls follow it). Before, the boot read them NPC by NPC.
+#[tokio::test]
+async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
+    const ZONE: &str = "gukbottom";
+    let types = format!(
+        "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = '{ZONE}'))"
+    );
+    let zone = format!("zone = '{ZONE}'");
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.retain(|t| !["npc_types", "npc_types_tint", "spawn2", "spawnentry"].contains(&t.0));
+    tables.extend([
+        ("npc_types", types.as_str()),
+        ("npc_types_tint", "*"),
+        ("spawn2", zone.as_str()),
+        ("spawnentry", "*"),
+        ("items", ""),
+        ("loottable", "*"),
+        ("loottable_entries", "*"),
+        ("lootdrop", "*"),
+        ("lootdrop_entries", "*"),
+    ]);
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        // two tints for the types of the zone: the dump may have none there
+        let (types, tints) = (db.t("npc_types"), db.t("npc_types_tint"));
+        for sql in [
+            format!("REPLACE INTO {tints} (id, red1h, grn4b, blu9x) VALUES (9001, 1, 2, 3), (9002, 4, 5, 6)"),
+            format!("UPDATE {types} SET armortint_id = ELT(1 + id % 4, 0, 9001, 9002, 9003)"),
+        ] {
+            assert!(db.raw_ok(&sql).await.is_some());
+        }
+        let zone = || {
+            let (mut s, _) = server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s
+        };
+        let mut all = crate::npc_types::NpcTable::new();
+        db.load_npc_types_data(&mut all, 0, Some((ZONE, 0)), false).await;
+        assert!(all.len() > 50, "{} NPC types", all.len());
+        for (id, t) in &all {
+            let mut own = crate::npc_types::NpcTable::new();
+            let o = db.load_npc_types_data(&mut own, *id, None, false).await;
+            assert_eq!(o.unwrap().armor_tint, t.armor_tint, "NPC {id}");
+        }
+        let mut ids: Vec<u32> = all.values().map(|t| t.loottable_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let (mut a, mut b) = (zone(), zone());
+        a.load_loot_tables(&ids).await;
+        for id in &ids {
+            b.load_loot_tables(&[*id]).await;
+        }
+        let a = &a.zone.as_ref().unwrap().spawns.loot;
+        let b = &b.zone.as_ref().unwrap().spawns.loot;
+        let mut seen = 0;
+        for e in &b.table_entries {
+            assert_eq!(
+                format!("{:?}", a.table_entries(e.loottable_id)),
+                format!("{:?}", b.table_entries(e.loottable_id))
+            );
+            let d = a.drop_entries(e.lootdrop_id);
+            seen += d.len();
+            assert_eq!(
+                format!("{d:?}"),
+                format!("{:?}", b.drop_entries(e.lootdrop_id))
+            );
+        }
+        assert!(seen > 100, "{seen} drops");
+        assert_eq!(a.drops.len(), b.drops.len());
+        assert_eq!(a.drop_entries.len(), b.drop_entries.len());
+    })
+    .await;
+}

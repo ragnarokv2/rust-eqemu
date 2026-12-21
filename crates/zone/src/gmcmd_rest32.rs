@@ -196,6 +196,10 @@ impl Server {
                 done("Merchants")
             }
             18 => {
+                // ZoneDatabase::ClearNPCSpells
+                if let Some(z) = self.zone.as_mut() {
+                    z.spawns.spell_lists = Default::default();
+                }
                 let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
                 for id in ids {
                     if let Some(mut n) = self.entity.npcs.remove(&id) {

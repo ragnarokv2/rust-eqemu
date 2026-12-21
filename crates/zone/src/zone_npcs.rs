@@ -39,6 +39,8 @@ pub struct ZoneSpawns {
     pub spawn_group_list: SpawnGroupList,
     pub conditions: SpawnConditionManager,
     pub npctable: NpcTable,
+    /// ZoneDatabase::npc_spells_cache, npc_spellseffects_cache
+    pub spell_lists: crate::npc_spells::SpellListCache,
     pub grids: Vec<Grid>,
     pub grid_entries: Vec<GridEntries>,
     pub initgrids_timer: Timer,
@@ -72,6 +74,7 @@ impl Default for ZoneSpawns {
             spawn_group_list: SpawnGroupList::new(),
             conditions: SpawnConditionManager::default(),
             npctable: NpcTable::new(),
+            spell_lists: Default::default(),
             grids: vec![],
             grid_entries: vec![],
             initgrids_timer: Timer::new(10000),
@@ -237,12 +240,14 @@ impl Server {
     /// Zone::Init from LoadGrids to PopulateZoneSpawnList (map loading happens before, in
     /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
     pub async fn zone_init_npcs(&mut self) -> bool {
+        let mut tm = crate::zone_entry::StepTimer::new("NPC boot");
         // Zone variables are loaded first so scripts (encounter_load) see them
         if self.rules.b("Zone:StateSavingOnShutdown") {
             self.load_zone_variables_state().await;
         }
         self.quests_start();
         self.load_level_exp_mods().await;
+        tm.step("quests");
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
             return true;
@@ -266,7 +271,10 @@ impl Server {
             log!(Error, "Loading spawn groups failed");
             return false;
         }
+        tm.step("grids, global loot and spawn groups");
         self.populate_zone_spawn_list().await;
+        tm.step("NPC types, loot and spawns");
+        log!(Info, "{}", tm.line());
         if let Some(z) = self.zone.as_mut() {
             z.spawns.save_state = true;
         }
@@ -575,9 +583,14 @@ impl Server {
             self.db
                 .load_npc_types_data(&mut t, 0, Some((&short, version)), disable_last)
                 .await;
+            // the end of the bulk LoadNPCTypesData: zone->LoadLootTables(loottable_ids)
+            let mut loot: Vec<u32> = t.values().map(|n| n.loottable_id).collect();
+            loot.sort_unstable();
+            loot.dedup();
             if let Some(z) = self.zone.as_mut() {
                 z.spawns.npctable = t;
             }
+            self.load_loot_tables(&loot).await;
         }
         let db = self.db.clone();
         let crit = self.content.filter_criteria();
@@ -1908,6 +1921,9 @@ impl Server {
         self.update_all_traps(false, false).await;
         if let Some(z) = self.zone.as_mut() {
             z.spawns.npctable.clear();
+            // The C++ clears the cache of `database` here, while the lists are in the one of `content_db`: a repop there keeps the old
+            // spells. Not kept: a repop is what a GM uses to see an edit, and it shows it here since the lists were never cached.
+            z.spawns.spell_lists = Default::default();
             z.spawns.spawn_group_list.clear();
         }
         // SpawnGroupList::ReloadSpawnGroups

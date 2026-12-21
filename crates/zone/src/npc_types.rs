@@ -345,22 +345,31 @@ impl Db {
             .await,
             "LoadNPCTypesData",
         );
+        // the C++ asks for the tint of each type by itself; one query for all of them here
+        let mut tint_ids: Vec<i32> = rows.iter().map(|n| n.armortint_id as i32).collect();
+        tint_ids.retain(|&id| id != 0);
+        tint_ids.sort_unstable();
+        tint_ids.dedup();
+        let mut tints: HashMap<i32, Vec<Option<Vec<u8>>>> = HashMap::new();
+        if !tint_ids.is_empty() {
+            let ids: Vec<String> = tint_ids.iter().map(i32::to_string).collect();
+            let r = self
+                .raw(&format!(
+                    "SELECT red1h, grn1h, blu1h, red2c, grn2c, blu2c, red3a, grn3a, blu3a, red4b, grn4b, blu4b, red5g, grn5g, blu5g, red6l, grn6l, blu6l, red7f, grn7f, blu7f, red8x, grn8x, blu8x, red9x, grn9x, blu9x, id FROM {} WHERE id IN ({})",
+                    self.t("npc_types_tint"),
+                    ids.join(",")
+                ))
+                .await;
+            for row in r {
+                let id = cell(&row, 27).map_or(0, |v| to_int(&v));
+                tints.entry(id).or_insert(row);
+            }
+        }
         let mut npc = None;
         for n in &rows {
             let mut t = NpcType::from_row(n, disable_last_names);
-            let tint_id = n.armortint_id;
-            let tint = if tint_id != 0 {
-                self.raw_ok(&format!(
-                    "SELECT red1h, grn1h, blu1h, red2c, grn2c, blu2c, red3a, grn3a, blu3a, red4b, grn4b, blu4b, red5g, grn5g, blu5g, red6l, grn6l, blu6l, red7f, grn7f, blu7f, red8x, grn8x, blu8x, red9x, grn9x, blu9x FROM {} WHERE id = {}",
-                    self.t("npc_types_tint"),
-                    tint_id as i32
-                ))
-                .await
-                .and_then(|r| r.into_iter().next())
-            } else {
-                None
-            };
-            t.apply_tint(tint.as_deref());
+            let tint = tints.get(&(n.armortint_id as i32));
+            t.apply_tint(tint.map(Vec::as_slice));
             if table.contains_key(&t.npc_id) {
                 log!(Error, "Error loading duplicate NPC {}", t.npc_id);
                 return None;

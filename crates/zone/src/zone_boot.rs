@@ -339,6 +339,7 @@ impl Server {
 
     /// Zone::Init (the loads this port has; see PORTING_STATUS.md for the rest).
     pub async fn zone_init(&mut self, is_static: bool) -> bool {
+        let mut tm = crate::zone_entry::StepTimer::new("Zone boot");
         let (short, file, version) = {
             let Some(z) = self.zone.as_mut() else {
                 return false;
@@ -377,6 +378,7 @@ impl Server {
             log!(Error, "No map name found for zone [{short}]");
             return false;
         }
+        tm.step("config and rules");
         // Map::LoadMapFile, WaterMap::LoadWaterMapfile, IPathfinder::Load
         if let Some(z) = self.zone.as_mut() {
             let name = z.map_name.clone().unwrap_or_default();
@@ -397,6 +399,7 @@ impl Server {
             z.spawns.water = w;
             z.spawns.pathing = p;
         }
+        tm.step("map, water and navmesh");
         log!(Info, "Loading timezone data");
         let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let tz = self.zone_timezone(zone_id, version as u32).await;
@@ -427,15 +430,18 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.aa = aa;
         }
+        tm.step("zone points and AAs");
         if !self.zone_init_npcs().await {
             return false;
         }
+        tm.step("NPCs");
         self.load_merchants().await;
         self.load_temp_merchants().await;
         if self.rules.b("Mercs:AllowMercs") {
             self.load_mercenary_templates().await;
             self.load_mercenary_spells().await;
         }
+        tm.step("merchants and mercenaries");
         self.load_ldon_traps().await;
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
@@ -446,6 +452,7 @@ impl Server {
         self.load_zone_doors().await;
         self.load_zone_blocked_spells().await;
         self.load_traps().await;
+        tm.step("objects, doors and traps");
         self.load_npc_scale_data().await;
         self.load_character_corpses().await;
         if self.rules.b("TaskSystem:EnableTaskSystem") {
@@ -453,6 +460,8 @@ impl Server {
             let _ = self.tasks.load_tasks(&self.db).await;
             self.task_reward_links().await;
         }
+        tm.step("corpses and tasks");
+        log!(Info, "{}", tm.line());
         let Some(z) = self.zone.as_mut() else {
             return false;
         };

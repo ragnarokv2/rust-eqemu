@@ -509,21 +509,24 @@ impl StepTimer {
     }
 
     pub fn finish(self) {
-        let total = self.t0.elapsed().as_micros();
-        if total >= 10_000 {
-            let steps: Vec<String> = self
-                .steps
-                .iter()
-                .map(|(l, us)| format!("{l} {:.1} ms", *us as f64 / 1000.0))
-                .collect();
-            log!(
-                Warning,
-                "{} took {:.1} ms: {}",
-                self.name,
-                total as f64 / 1000.0,
-                steps.join(", ")
-            );
+        if self.t0.elapsed().as_millis() >= 10 {
+            log!(Warning, "{}", self.line());
         }
+    }
+
+    /// The whole and its steps, for the log
+    pub fn line(&self) -> String {
+        let steps: Vec<String> = self
+            .steps
+            .iter()
+            .map(|(l, us)| format!("{l} {:.1} ms", *us as f64 / 1000.0))
+            .collect();
+        format!(
+            "{} took {:.1} ms: {}",
+            self.name,
+            self.t0.elapsed().as_micros() as f64 / 1000.0,
+            steps.join(", ")
+        )
     }
 }
 

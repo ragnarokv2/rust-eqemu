@@ -18,7 +18,9 @@ Check, in order:
    messages, packets, rows written. List each difference the tests would not catch.
 3. What tests miss: error paths, despawned entities (an id that no longer resolves), integer width
    and signedness against the C++ types, float rounding, item or coin writes (REVIEW.md).
-4. Scope: public main is vanilla upstream; behaviour of a fork goes behind a hook, not into the
+4. For the risky rows of REVIEW.md, try to break it: malformed input, a crash between two writes, a repeat, a
+   missing row. Name the test that covers each case, or say there is none.
+5. Scope: public main is vanilla upstream; behaviour of a fork goes behind a hook, not into the
    public crates. Guards against data loss, crashes and security holes stay even where C++ lacks them.
 
 You may run `git diff`, `cargo test` on the touched crates and `cargo run -p eq-ledger -- check`.

@@ -16,7 +16,7 @@ doors, objects) keyed by the same entity id the client sees; code refers to anot
 - A reference to another entity is a `u16` id, looked up when needed; never a borrowed reference or an
   `Rc` held across a call. A lookup can fail (the entity despawned) and the caller handles `None`.
 - A change to two entities reads what it needs from one, then takes the other mutably.
-- The rule for CLAUDE.md: "Another entity is its u16 id into `EntityList`; never hold a reference to it".
+- The rule for AGENTS.md: "Another entity is its u16 id into `EntityList`; never hold a reference to it".
 
 ## Rejected
 - Trait objects mirroring the C++ tree (`Rc<RefCell<dyn Mob>>`): runtime borrow panics and RefCell everywhere.

@@ -14,5 +14,6 @@ For every unsafe block: is there a `// SAFETY:` comment, does every caller uphol
 names, and could safe code do the job? For packet structs: explicit layout, no reliance on Rust's
 struct layout, sizes asserted. For threads and async: shared state, lock order, blocking calls inside
 async tasks, a lock or database connection held across an await, and anything that makes a zone's
-tick order nondeterministic. Report Blocking or Note with file:line,
+tick order nondeterministic. Try to break it as REVIEW.md asks, and name the test that covers each case
+or say there is none. Report Blocking or Note with file:line,
 and end with the commit you audited and a "Not checked" list.

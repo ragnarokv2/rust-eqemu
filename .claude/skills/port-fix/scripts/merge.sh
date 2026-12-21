@@ -4,7 +4,8 @@
 #   ledger, run the quick gate on the crates CI tests, then push once the previous head's CI and Acceptance have
 #   finished (a push cancels the run in progress).
 # merge.sh main: fast-forward origin/main to the newest development head whose CI and Acceptance are both green
-#   (merges origin/main into the development branch first if main has commits it lacks; never forces).
+#   (if main has commits it lacks, merges origin/main into the development branch, pushes that and stops: the merge
+#   commit needs a green run of its own first; never forces).
 # WORKERS: the worker branches (default: every origin/ccr-port-*). DEV: the development branch (default: current).
 # COMMIT: the git command line for commits (author/committer identity).
 set -uo pipefail
@@ -26,8 +27,9 @@ if [ "${1:-}" = main ]; then
   if ! git merge-base --is-ancestor origin/main "$sha"; then
     git merge -q --no-edit origin/main || { echo "merge: origin/main does not merge cleanly"; exit 1; }
     $COMMIT commit -q --no-edit 2>/dev/null || true
-    push origin "$DEV" && sha=$(git rev-parse HEAD)
-    echo "merge: merged origin/main into $DEV ($sha)"
+    push origin "$DEV" || { echo "merge: push of $DEV failed; main stays"; exit 1; }
+    echo "merge: merged origin/main into $DEV ($(git rev-parse HEAD)); main stays until CI and Acceptance are green on it: run this again then"
+    exit 1
   fi
   push origin "$sha:main" && echo "merge: main -> $sha"
   exit

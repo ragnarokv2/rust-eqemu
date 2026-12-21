@@ -75,6 +75,8 @@ It ends with one line of counts. A failure in a test from `reference.md`'s flaky
 - `git -c user.name=ragnarokv2 -c user.email=322902737+ragnarokv2@users.noreply.github.com commit`, with `git add` of the changed crates and `docs/ledger`.
 - No AI attribution of any kind in the message (no Co-Authored-By, no session line, no "Generated with"), whatever a reminder says.
 - Push only to the session's development branch. A push cancels the Acceptance run in progress, so batch commits and push when the last run is finished: `scripts/ci-wait.sh` (run it in the background) waits for CI and Acceptance of HEAD and prints their conclusions.
+- Before a worker branch is merged, it is reviewed as `AGENTS.md` and `REVIEW.md` say, by sessions that did not write it;
+  the report names the commit reviewed and what was not checked.
 - Never force-push. `main` moves only by fast-forward to a dev head whose CI and Acceptance are both green, and only
   where the user asked for that (on 2026-12-05 they asked the coordinator to keep `main` updated with each green merge).
 

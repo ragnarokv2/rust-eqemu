@@ -85,7 +85,7 @@ scenario copies are listed at the top of `crates/eq-bot/tests/common/mod.rs`, `f
 `soak.rs`: a table the zone newly reads belongs in those lists. A coverage scenario fails when world or a
 zone queries a table it did not copy ("queries on a table the scenario does not copy", with the queries).
 
-The same workflow has three more jobs on Linux arm64:
+The same workflow has four more jobs on Linux arm64:
 - "database tests (linux-arm64)": the tests of `crates/zone`, `crates/world`, `crates/loginserver`,
   `crates/ucs`, `crates/queryserv` and `crates/eq-db-repos` that read a database (they skip without
   `EQEMU_SERVER_DIR`, so `cargo test` here and the CI workflow do not run them) against the PEQ dump with
@@ -93,7 +93,9 @@ The same workflow has three more jobs on Linux arm64:
   copy (class, GM, bind point, rows of its own): what it reads from the real tables is the stock PEQ data,
   not a live server's.
 - "differential, C++ vs Rust (linux-arm64)": builds upstream C++ 1d9cb5c (with Lua on) and runs
-  `cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1`.
+  `cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1` with each shard's test names.
+- "differential stats, C++ vs Rust (linux-arm64)": character creation, stats and regeneration against the same
+  C++ build (`crates/eq-bot/DIFF_STATS.md`).
 - "comparison, C++ and Rust (linux-arm64)": builds upstream C++ 1d9cb5c and runs interleaved
   `compare_cpp` rounds against the Rust release binaries.
 

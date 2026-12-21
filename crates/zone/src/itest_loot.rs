@@ -561,7 +561,7 @@ async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
         // two tints for the types of the zone: the dump may have none there
         let (types, tints) = (db.t("npc_types"), db.t("npc_types_tint"));
         for sql in [
-            format!("REPLACE INTO {tints} (id, red1h, grn4b, blu9x) VALUES (9001, 1, 2, 3), (9002, 4, 5, 6)"),
+            format!("REPLACE INTO {tints} (id, tint_set_name, red1h, grn4b, blu9x) VALUES (9001, '', 1, 2, 3), (9002, '', 4, 5, 6)"),
             format!("UPDATE {types} SET armortint_id = ELT(1 + id % 4, 0, 9001, 9002, 9003)"),
         ] {
             assert!(db.raw_ok(&sql).await.is_some());
@@ -581,6 +581,8 @@ async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
             let o = db.load_npc_types_data(&mut own, *id, None, false).await;
             assert_eq!(o.unwrap().armor_tint, t.armor_tint, "NPC {id}");
         }
+        let blue = |id: u32| all.values().filter(|t| t.npc_id % 4 == id).all(|t| t.armor_tint[8] & 0xFF == id * 3);
+        assert!(blue(1) && blue(2), "the rows of tints 9001 and 9002");
         let mut ids: Vec<u32> = all.values().map(|t| t.loottable_id).collect();
         ids.sort_unstable();
         ids.dedup();

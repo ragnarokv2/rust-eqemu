@@ -280,6 +280,10 @@ pub fn dummy_sql(short: &str) -> Vec<String> {
         format!("UPDATE zone SET cancombat = 1 WHERE short_name = '{short}'"),
         "UPDATE npc_types SET special_abilities = '39,1', hp = 100000000 WHERE id = 99990001"
             .into(),
+        // no base hit point regen: after a buff that raises the maximum, the 6 s tic (a phase of its own on each stack)
+        // puts the wizard's 9 points into the headroom inside one stack's window and not the other's (Verse of Vesagran,
+        // Major Shielding: one OP_HPUpdate of 2571 + 9 on one side). Regen a buff itself gives stays
+        format!("UPDATE base_data SET hp_regen = 0 WHERE class = {CLASS}"),
     ]);
     v
 }

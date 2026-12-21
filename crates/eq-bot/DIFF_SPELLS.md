@@ -41,6 +41,7 @@ that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`
 
 ## Masks of this module (each is timing or a rounding, not behaviour)
 
+- the wizard's base hit point regen is 0 (`base_data.hp_regen`): its 6 s tic would fill the headroom of a max HP buff inside one stack's window and not the other's;
 - DoT tic lines (`YOUR_HIT_DOT` 9072, `OTHER_HIT_DOT` 13327): the buff timer of a mob runs on its own 6 s clock, so whether a first tic falls in a 2.5 s window is a roll of the phase;
 - in the stats window `OP_HPUpdate`, `OP_Damage`, `OP_ManaUpdate`, `OP_EnduranceUpdate` (regen and DoT tics) and the current HP, mana and endurance in the popup (`blank_vitals`: `cur / max` becomes `V / max`);
 - `[CombatRecord] [Stop]` (the combat record's timer runs out);

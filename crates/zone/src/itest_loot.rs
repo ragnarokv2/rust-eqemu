@@ -609,6 +609,69 @@ async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
         assert!(seen > 100, "{seen} drops");
         assert_eq!(a.drops.len(), b.drops.len());
         assert_eq!(a.drop_entries.len(), b.drop_entries.len());
+
+        // the item query fails: no table is kept without its items, and the next read has them all
+        let mut c = zone();
+        let (items, away) = (db.t("items"), db.t("lootdrop_away"));
+        let rename = async |from: &str, to: &str| {
+            let sql = format!("RENAME TABLE {from} TO {to}");
+            assert!(db.raw_ok(&sql).await.is_some());
+        };
+        rename(&items, &away).await;
+        c.load_loot_tables(&ids).await;
+        assert!(c.zone.as_ref().unwrap().spawns.loot.tables.is_empty());
+        rename(&away, &items).await;
+        c.load_loot_tables(&ids).await;
+        let c = &c.zone.as_ref().unwrap().spawns.loot;
+        assert_eq!(c.drop_entries.len(), a.drop_entries.len());
+    })
+    .await;
+}
+
+/// A spell list that was read is kept, and so is the answer that there is none: neither asks the database again
+/// (`npc_spells_cache`, `npc_spells_loadtried`). Before, every NPC read its list when it spawned.
+#[tokio::test]
+async fn a_spell_list_is_read_from_the_tables_once() {
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.extend([("npc_spells", ""), ("npc_spells_entries", "")]);
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let (lists, entries) = (db.t("npc_spells"), db.t("npc_spells_entries"));
+        let (mut s, _) = server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut spell = crate::spell_data::SpellData::from_row(Default::default(), 900);
+        spell.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(spell);
+        let spells = async |s: &mut crate::Server, id: u32| {
+            let t = crate::npc_types::NpcType {
+                npc_id: 5,
+                level: 50,
+                npc_spells_id: id,
+                ..Default::default()
+            };
+            let mut n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+            s.npc_load_spell_list(&mut n).await;
+            n.spell_ai.map_or(0, |a| a.spells.len())
+        };
+        let sql = async |q: String| assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        let add = async |id: u32| {
+            sql(format!("INSERT INTO {lists} (id) VALUES ({id})")).await;
+            sql(format!(
+                "INSERT INTO {entries} (npc_spells_id, spellid, type, minlevel, maxlevel) VALUES ({id}, 900, 1, 1, 255)"
+            ))
+            .await;
+        };
+        add(77).await;
+        assert_eq!(spells(&mut s, 77).await, 1);
+        assert_eq!(spells(&mut s, 78).await, 0);
+        sql(format!("DELETE FROM {entries}")).await;
+        sql(format!("DELETE FROM {lists}")).await;
+        add(78).await;
+        assert_eq!((spells(&mut s, 77).await, spells(&mut s, 78).await), (1, 0));
+        // #reload npc_spells shows what the tables hold now
+        s.reload_type_rest(18).await;
+        assert_eq!((spells(&mut s, 77).await, spells(&mut s, 78).await), (0, 1));
     })
     .await;
 }

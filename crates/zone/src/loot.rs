@@ -728,7 +728,14 @@ impl Server {
             "LoadLootTables",
         );
         let item_ids: Vec<u32> = rows.3.iter().map(|e| e.item_id as u32).collect();
-        self.load_items(item_ids).await;
+        // Guard: without the items a cached table would drop nothing until a reload (the C++ has them in shared memory). Not cached,
+        // the next NPC that has the table reads it again.
+        let rules = self.rules.clone();
+        if let Err(e) = self.items.source.load(&self.db, &rules, item_ids).await {
+            crate::db::note_err(&e);
+            log!(Error, "MySQL query failed (LoadLootTables, items): {e}");
+            return;
+        }
         if let Some(z) = self.zone.as_mut() {
             z.spawns.loot.merge(rows.0, rows.1, rows.2, rows.3);
         }
@@ -942,7 +949,8 @@ mod tests {
     }
 
     /// A zone's boot merges the rows of all its loot tables at once (`Zone::LoadLootTables`): the cache is what one merge per table
-    /// gives, with a drop two tables share, one whose row is missing, an entry listed twice and a table without entries.
+    /// gives, with a drop two tables share, one whose row is missing and an entry listed twice. One difference, the C++'s own: a
+    /// table without entries is cached (its coin is rolled) only when another table of the load has some.
     /// Before, the boot read each table by itself.
     #[test]
     fn all_the_tables_at_once_give_what_one_at_a_time_gives() {
@@ -1005,6 +1013,7 @@ mod tests {
             drops.to_vec(),
             items.to_vec(),
         );
+        assert!(all.table(3).is_some() && one.table(3).is_none());
         for id in 1..=2 {
             assert!(all.table(id).is_some() && one.table(id).is_some());
             assert_eq!(all.table_entries(id).len(), id as usize + 1);

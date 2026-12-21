@@ -196,13 +196,15 @@ impl Server {
                 done("Merchants")
             }
             18 => {
-                // ZoneDatabase::ClearNPCSpells
+                // ZoneDatabase::ClearNPCSpells, and the effect lists (the C++ keeps those until the zone process ends)
                 if let Some(z) = self.zone.as_mut() {
                     z.spawns.spell_lists = Default::default();
                 }
                 let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
                 for id in ids {
                     if let Some(mut n) = self.entity.npcs.remove(&id) {
+                        // NPC::ReloadSpells
+                        self.npc_add_spell_effects(&mut n).await;
                         self.npc_load_spell_list(&mut n).await;
                         self.entity.npcs.insert(id, n);
                     }

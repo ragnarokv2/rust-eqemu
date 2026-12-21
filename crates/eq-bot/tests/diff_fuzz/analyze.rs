@@ -26,6 +26,10 @@ pub const MIN_MEAN_GAP: f64 = 0.05;
 
 /// Ops whose number per window is a roll or a timer: the deterministic compare does not count them.
 const COUNT_FREE: &[&str] = &[
+    // the buff list goes out again whenever a buff lands, fades or ticks into a new list (an NPC's debuff, a fade a tick apart)
+    "OP_BuffCreate",
+    // sent as the aggro count and the rest timer change (client.cpp:5435-5494): when the NPC drops us depends on its rolls
+    "OP_RestState",
     "OP_Damage",
     "OP_Animation",
     "OP_HPUpdate",
@@ -38,6 +42,8 @@ const COUNT_FREE: &[&str] = &[
     "OP_SpecialMesg",
     "OP_DeleteSpawn",
     "OP_Death",
+    // (an NPC's stun ability is a roll: how many reach the character)
+    "OP_Stun",
     "OP_SpawnAppearance",
 ];
 
@@ -77,9 +83,9 @@ pub struct Pair {
 }
 
 impl Pair {
-    /// both stacks ran it without a harness error (a character that died has the windows up to its death)
+    /// both stacks ran it without a harness error (a character that died has the windows up to its death; the first zone-in is a window too)
     pub fn ok(&self) -> bool {
-        let done = |r: &EpRes| r.err.is_none() && (r.died || r.wins.len() == self.ep.actions.len());
+        let done = |r: &EpRes| r.err.is_none() && (r.died || r.wins.len() >= self.ep.actions.len());
         done(&self.cpp) && done(&self.rust)
     }
 }
@@ -117,10 +123,7 @@ fn normalized(b: &[u8]) -> String {
 
 /// Episodes whose rows were left out of the compare because a roll took the stacks different ways (a death, a level-up...).
 pub fn rows_skipped(pairs: &[Pair]) -> usize {
-    pairs
-        .iter()
-        .filter(|p| p.ok() && dice(&p.cpp) != dice(&p.rust))
-        .count()
+    pairs.iter().filter(|p| p.ok() && !same_dice(p)).count()
 }
 
 /// What a mate (another character of the group) saw in the window: its tokens go into the leader's `mate_tokens`.
@@ -230,6 +233,15 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             _ => {}
         }
     }
+    // a character that dies is put at its bind point by a zone-in of its own (the profile again, in a window that is not one
+    // of the harness's zone-ins): a death like any other, and the window is the dice's, not a byte compare's
+    // (the burst can straddle two windows: the cancel-trade pair that opens it counts too)
+    if !matches!(action, Action::Zone | Action::Enter)
+        && (w.tokens.contains("op:OP_PlayerProfile")
+            || (w.tokens.contains("op:OP_CancelTrade") && !matches!(action, Action::Trade(_))))
+    {
+        w.tokens.insert("respawn".into());
+    }
     w.entries = entries;
     w
 }
@@ -263,33 +275,45 @@ pub type Tallies = BTreeMap<(String, String), Tally>;
 /// The dice-driven outcomes of a whole episode that make the state it leaves (gems, corpses, experience, buffs) not comparable:
 /// a death, a level-up, a kill, a fizzle, a cast cut short.
 pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
-    let mut d = BTreeSet::new();
+    let mut d: BTreeSet<&'static str> = r.wins.iter().flat_map(window_dice).collect();
     if r.died {
         d.insert("died");
     }
-    for w in &r.wins {
-        for (tok, name) in [
-            ("op:OP_LevelUpdate", "levelled up"),
-            ("op:OP_Death", "a kill"),
-            ("msg:173", "fizzled"),
-            ("msg:180", "fizzled"),
-            ("op:OP_InterruptCast", "interrupted"),
-            ("died", "died"),
-        ] {
-            if w.tokens.contains(tok) {
-                d.insert(name);
-            }
-        }
-        // what the NPC does of its own accord: its casts (an NPC debuff lands in the buffs, even while the character camps) and
-        // its swings, which a live NPC starts when it aggros
-        if w.tokens.iter().any(|t| t.starts_with("npccast:")) {
-            d.insert("the NPC cast");
-        }
-        if w.tokens.iter().any(|t| t.starts_with("theirs:")) {
-            d.insert("the NPC swung");
+    d
+}
+
+/// The dice of one window (see `dice`).
+fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
+    let mut d = BTreeSet::new();
+    for (tok, name) in [
+        ("op:OP_LevelUpdate", "levelled up"),
+        ("op:OP_Death", "a kill"),
+        ("msg:173", "fizzled"),
+        ("msg:180", "fizzled"),
+        ("op:OP_InterruptCast", "interrupted"),
+        ("died", "died"),
+        ("respawn", "died"),
+    ] {
+        if w.tokens.contains(tok) {
+            d.insert(name);
         }
     }
+    // what the NPC does of its own accord: its casts (an NPC debuff lands in the buffs, even while the character camps) and
+    // its swings, which a live NPC starts when it aggros
+    if w.tokens.iter().any(|t| t.starts_with("npccast:")) {
+        d.insert("the NPC cast");
+    }
+    if w.tokens.iter().any(|t| t.starts_with("theirs:")) {
+        d.insert("the NPC swung");
+    }
     d
+}
+
+/// Did the dice go the same way on both stacks, window by window (a fizzle of the first cast on one and of the third on the
+/// other leaves other buffs and gems, though both "fizzled")? Only then is the state the episode leaves compared.
+pub fn same_dice(p: &Pair) -> bool {
+    let seq = |r: &EpRes| r.wins.iter().map(window_dice).collect::<Vec<_>>();
+    p.cpp.died == p.rust.died && seq(&p.cpp) == seq(&p.rust)
 }
 
 fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
@@ -542,9 +566,11 @@ pub struct Det {
 }
 
 fn hex(b: &[u8], from: usize) -> String {
+    // EQBOT_FUZZ_WIDE=1: the whole packet (to place a difference in a long one)
+    let wide = std::env::var_os("EQBOT_FUZZ_WIDE").is_some();
     b.iter()
-        .skip(from.saturating_sub(8))
-        .take(40)
+        .skip(if wide { 0 } else { from.saturating_sub(8) })
+        .take(if wide { usize::MAX } else { 40 })
         .map(|x| format!("{x:02x}"))
         .collect()
 }
@@ -560,6 +586,20 @@ pub fn fold_numbers(e: &mut Entry) {
         _ => return,
     };
     if e.body.len() <= from {
+        return;
+    }
+    // a merchant's greeting ("%1 says '%T2'", string 554) names a handy item of its list at random (client_process.cpp:998)
+    if e.op == "OP_FormattedMessage" && e.body[4..8] == 554u32.to_le_bytes() {
+        e.body.truncate(from);
+        return;
+    }
+    // "Your %1 flickers with a pale light" ... "grows dim" (1230-1238): a worn item's message, which of the six and of the items
+    // is a roll
+    if e.op == "OP_FormattedMessage"
+        && (1230..=1238).contains(&u32::from_le_bytes(e.body[4..8].try_into().unwrap()))
+    {
+        e.body.truncate(from);
+        e.body[4..8].copy_from_slice(&1230u32.to_le_bytes());
         return;
     }
     let mut out = e.body[..from].to_vec();
@@ -581,6 +621,10 @@ pub fn fold_numbers(e: &mut Entry) {
 pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for ea in a.iter_mut() {
+        // (an item list is text and serial numbers: a pair of bytes in it that looks like an id is none)
+        if ea.op == "OP_CharInventory" {
+            continue;
+        }
         let n = seen.entry(ea.op.clone()).or_default();
         let k = *n;
         *n += 1;
@@ -608,13 +652,92 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
     }
 }
 
+/// The ops of a group or a raid: no roll makes one, so a window of a group or raid action has the same of them on both stacks
+/// whatever the dice said (the window's other ops, hits and messages, are the dice's).
+const SOCIAL_OPS: &[&str] = &[
+    "OP_RaidUpdate",
+    "OP_RaidDelegateAbility",
+    "OP_MarkRaidNPC",
+    "OP_MarkNPC",
+    "OP_SetGroupTarget",
+    "OP_GroupRoles",
+    "OP_GroupAcknowledge",
+    "OP_GroupFollow",
+    "OP_GroupDisbandYou",
+    "OP_GroupDisbandOther",
+    "OP_GroupLeaderChange",
+    "OP_RaidClearNPCMarks",
+    "OP_ShopRequest",
+    "OP_ShopPlayerBuy",
+    "OP_ShopPlayerSell",
+    "OP_ShopDelItem",
+    "OP_ShopEnd",
+    "OP_ShopEndConfirm",
+    "OP_MoneyUpdate",
+    "OP_TradeRequest",
+    "OP_TradeRequestAck",
+    "OP_FinishTrade",
+    "OP_CancelTrade",
+    "OP_TradeAcceptClick",
+    "OP_TradeMoneyUpdate",
+];
+
+/// A group or raid op one stack sent in the window and the other did not, or a different number of them: the packets of the
+/// window in order (op and its first word, a raid's action) are the evidence.
+fn social_diffs(a: &WinRec, b: &WinRec, out: &mut Vec<Det>) {
+    let seq = |w: &WinRec| -> Vec<(String, u32)> {
+        w.entries
+            .iter()
+            .filter(|e| SOCIAL_OPS.contains(&e.op.as_str()))
+            .map(|e| {
+                let word = e
+                    .body
+                    .get(..4)
+                    .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+                (e.op.clone(), word)
+            })
+            .collect()
+    };
+    let (sa, sb) = (seq(a), seq(b));
+    for op in SOCIAL_OPS {
+        let n = |s: &[(String, u32)]| s.iter().filter(|(o, _)| o == op).count();
+        if n(&sa) != n(&sb) {
+            let show = |s: &[(String, u32)]| {
+                let v: Vec<String> = s
+                    .iter()
+                    .map(|(o, w)| format!("{}:{w}", o.trim_start_matches("OP_")))
+                    .collect();
+                v.join(" ")
+            };
+            out.push(Det {
+                sig: format!("{} {op} count", a.kind),
+                cpp: show(&sa),
+                rust: show(&sb),
+            });
+        }
+    }
+}
+
 /// The differences of one pair that hold whatever the dice said.
 pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     let mut out = vec![];
     if !p.ok() {
         return out;
     }
+    // a stack whose character died and came back (its buffs gone, another id, the zone-in of its own) is not the other stack's:
+    // what follows is another life, the rates of `died` judge the death
+    let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
+        if other_life {
+            continue;
+        }
+        if matches!(
+            a.kind,
+            "group" | "disband" | "raid" | "lead" | "shop" | "trade"
+        ) {
+            social_diffs(a, b, &mut out);
+        }
         if a.tokens != b.tokens {
             // another branch of the dice: the rates of (b) judge that
             continue;
@@ -659,7 +782,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     }
     // the rows the character left: not when a roll took the two stacks different ways (a death unmemorizes the gems and
     // leaves a corpse, a level-up moves the experience, a fizzle moves the mana): `stats` has those as rates
-    if dice(&p.cpp) != dice(&p.rust) {
+    if !same_dice(p) {
         return out;
     }
     let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
@@ -839,8 +962,10 @@ mod tests {
             class: 1,
             level: 10,
             gear: vec![],
+            store: vec![],
             npc: 5,
             mates: vec![],
+            mate_spells: vec![],
             actions,
         }
     }
@@ -1210,6 +1335,70 @@ mod tests {
     }
 
     #[test]
+    fn a_group_op_one_stack_does_not_send_is_a_difference_whatever_else_the_window_holds() {
+        let a = Action::Group;
+        let mk = |toks: &[&str], raid: &[u32]| {
+            let mut w = win(&a, toks, &[]);
+            w.entries = raid
+                .iter()
+                .map(|x| entry("OP_RaidUpdate", &x.to_le_bytes()))
+                .collect();
+            EpRes {
+                wins: vec![w],
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: mk(&["op:OP_RaidUpdate", "theirs:hit"], &[1, 0, 30]),
+            rust: mk(&["theirs:hit"], &[]),
+        };
+        let d = det_diffs(&p, &[], &[]);
+        assert_eq!(d[0].sig, "group OP_RaidUpdate count");
+        assert_eq!(d[0].cpp, "RaidUpdate:1 RaidUpdate:0 RaidUpdate:30");
+        // a window of a spell cast is not one: its group packets are the dice's
+        let c = Action::Cast(5);
+        let q = Pair {
+            ep: ep(1, vec![c.clone()]),
+            cpp: EpRes {
+                wins: vec![win(&c, &["op:OP_GroupUpdate"], &[])],
+                ..EpRes::default()
+            },
+            rust: EpRes {
+                wins: vec![win(&c, &[], &[])],
+                ..EpRes::default()
+            },
+        };
+        assert!(det_diffs(&q, &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_respawn_in_a_window_is_a_death_and_not_a_difference() {
+        let a = Action::Raid;
+        let mk = |profile: bool| {
+            let entries = if profile {
+                vec![
+                    entry("OP_PlayerProfile", &[1, 2, 3, 4]),
+                    entry("OP_RaidUpdate", &10u32.to_le_bytes()),
+                ]
+            } else {
+                vec![]
+            };
+            EpRes {
+                wins: vec![record(&a, 1, entries)],
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: mk(false),
+            rust: mk(true),
+        };
+        assert!(p.rust.wins[0].tokens.contains("respawn"));
+        assert!(det_diffs(&p, &[], &[]).is_empty());
+    }
+
+    #[test]
     fn a_mate_that_saw_something_else_does_not_switch_off_the_byte_compare() {
         let a = Action::Buff(9);
         let mk = |tail: u8, mate: &[&str]| {
@@ -1270,6 +1459,42 @@ mod tests {
             ..EpRes::default()
         };
         assert!(dice(&swing).contains("the NPC swung"));
+    }
+
+    #[test]
+    fn a_fizzle_of_another_cast_is_another_roll() {
+        let (a, b) = (Action::Cast(1), Action::Cast(2));
+        let ep2 = ep(1, vec![a.clone(), b.clone()]);
+        let side = |first: bool| EpRes {
+            wins: vec![
+                win(&a, if first { &["msg:173"] } else { &[] }, &[]),
+                win(&b, if first { &[] } else { &["msg:173"] }, &[]),
+            ],
+            rows: vec!["character_buffs:0,5,10".into()],
+            ..EpRes::default()
+        };
+        // both stacks "fizzled" once, but not the same cast: the buffs they leave are not comparable
+        let mut p = Pair {
+            ep: ep2.clone(),
+            cpp: side(true),
+            rust: side(false),
+        };
+        p.rust.rows.clear();
+        assert_eq!(dice(&p.cpp), dice(&p.rust));
+        assert!(!same_dice(&p) && det_diffs(&p, &[], &[]).is_empty() && rows_skipped(&[p]) == 1);
+        // the same cast: compared
+        let mut p = Pair {
+            ep: ep2,
+            cpp: side(true),
+            rust: side(true),
+        };
+        p.rust.rows.clear();
+        assert!(
+            same_dice(&p)
+                && det_diffs(&p, &[], &[])
+                    .iter()
+                    .any(|d| d.sig == "rows character_buffs")
+        );
     }
 
     #[test]

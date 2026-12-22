@@ -3851,6 +3851,63 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
     }
 
+    /// SpellOnTarget (spells.cpp:3915-3924) asks all of `IsAttackAllowed`: a player's nuke on their own bot (aggro.cpp:766,
+    /// `Bot::IsBotAttackAllowed`) or on a mount (:759) says SPELL_NO_HOLD, sends no cast action, lands nothing and still takes
+    /// the mana. Before, only the PVP matrix, the damage immunities and the own pet were asked: the nuke hit the bot.
+    #[tokio::test]
+    async fn a_detrimental_spell_on_an_own_bot_or_a_mount_does_not_take_hold() {
+        for mount in [false, true] {
+            let (mut s, client, npc) = world(5);
+            let mut nuke = spell(717, -100, 0, true);
+            nuke.formula.mana = 5;
+            s.spells.insert_for_test(nuke);
+            let victim = if mount {
+                s.entity.npcs.get_mut(&npc).unwrap().is_horse = true;
+                npc
+            } else {
+                let row = eq_db_repos::tables::bot_data::BotData {
+                    name: "Ownbot".into(),
+                    race: 1,
+                    class_: 1,
+                    level: 20,
+                    hp: 500,
+                    ..Default::default()
+                };
+                let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+                let n = s.entity.npcs.get_mut(&bot).unwrap();
+                n.bot.as_mut().unwrap().owner = Some(client);
+                n.position = [1.0, 1.0, 0.0, 0.0];
+                bot
+            };
+            let hp = s.entity.npcs[&victim].current_hp;
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.gm = 0;
+            c.pp.mem_spells[0] = 717;
+            c.max_mana = 100;
+            c.mana = 100;
+            c.outbox.clear();
+            s.zone.as_mut().unwrap().spawns.random =
+                Box::new(crate::random::Scripted::new(&[100.0; 64]));
+            s.handle_cast_spell(client, &gem_cast(0, 717, victim)).await;
+            let c = &s.entity.clients[&client];
+            let has = |op, first: Option<u32>| {
+                c.outbox
+                    .iter()
+                    .any(|(o, b)| *o == op && first.is_none_or(|f| b[..4] == f.to_le_bytes()))
+            };
+            assert!(
+                has(eq_rof2::ops::OP_SimpleMessage, Some(263)),
+                "SPELL_NO_HOLD, mount {mount}"
+            );
+            assert!(
+                !has(eq_rof2::ops::OP_Action, None),
+                "no cast action, mount {mount}"
+            );
+            assert_eq!(c.mana, 95, "the mana is taken, mount {mount}");
+            assert_eq!(s.entity.npcs[&victim].current_hp, hp, "mount {mount}");
+        }
+    }
+
     /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why
     /// (ONLY_ONE_PET) and `StopCastSpell(spell_id, true)` frees the spell bar: no OP_InterruptCast and no "Your spell is
     /// interrupted". Before, the interrupt went out too.

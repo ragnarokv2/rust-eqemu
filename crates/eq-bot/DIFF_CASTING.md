@@ -92,6 +92,11 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
     number is used (range and mana in `SpellFinished`, duration in `AddBuff`). The first read now speaks only for the
     cast time foci (`with_focus_messages`). Test: `a_focus_message_goes_out_when_its_number_is_used`.
 
+11. **A player's detrimental spell landed on their own bot and on a mount.** `SpellOnTarget` asks all of `IsAttackAllowed`
+    (spells.cpp:3915-3924) and says "Your spell did not take hold." for a target the caster may not attack; the Rust zone asked
+    only the PVP matrix, the damage immunities and the own pet. Test:
+    `a_detrimental_spell_on_an_own_bot_or_a_mount_does_not_take_hold`.
+
 ## Result (linux x86_64 build of 1d9cb5c, PEQ dump of 2026-12-14, 4 core container)
 
 | test | windows or rates | verdict |
@@ -116,8 +121,6 @@ line by line, so the rates agree by construction and the statistics only guard t
 
 - **`cfocus`, order only**: upstream sends the mana focus line after the damage message (`SpellFinished` spends the mana
   after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`.
-- A detrimental single-target spell of a player on its own side (own bot, a player outside PvP) is dropped by the target
-  list without the "did not take hold" line (`IsAttackAllowed` is only in part in `land_spell`).
 - A cast refused for another reason (stun, mez, silence, level, recency) can still print a cast-time focus's "feels alive
   with power" line: the focus values are read before those refusals, upstream reads them in `DoCastSpell` after them
   (found by the parity review).

@@ -103,7 +103,6 @@ Real or probably real:
 - **Feign Death (74), Test1 (194)**: the member's `OP_XTargetResponse` has the NPC's name in C++ and none in Rust (the extended target slot's name after the target stops fighting).
 - **Fire of Solusek Ro (430)**: a message in the stats window in Rust only.
 - **Unflinching Will Discipline then Sanctification Discipline (stacking)**: an extra `OP_Buff` in C++ (a buff fading inside the window: see timing).
-- **Bind Affinity, Shrink and Swiftness on the Dummy** now agree (fix 8); the real cast path (`finish_client_spell`) still does not send the cast action and SPELL_NO_HOLD for a beneficial spell on an enemy (found in review; only `SpellFinished` has it).
 
 Timing (a buff or DoT tic, a fade, or a regen tic falling in or out of the 2.5 s window; the masks above take the common ones out):
 Rapid Kick (a discipline that fades in the window in C++: "You lose the rapport with your weapons."; perhaps the endurance of fix 12, not checked again),

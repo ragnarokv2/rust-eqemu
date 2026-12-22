@@ -180,7 +180,15 @@ impl Server {
                 .await
         }
         .await;
-        let rows = crate::db::ok(r, "GuildBankRepository::GetWhere");
+        // a failed read is not an empty bank: nothing is cached, the next use reads again
+        let rows = match r {
+            Ok(rows) => rows,
+            Err(e) => {
+                crate::db::note_err(&e);
+                log!(Error, "MySQL query failed (guild bank [{gid}]): {e}");
+                return;
+            }
+        };
         // The window shows the rows of an area compacted in order; the table keeps their old slot numbers, and a
         // new row would then be offered a slot the table already uses. Write the compacted numbers back (a row
         // only ever moves down, so no row lands on another's slot).
@@ -219,7 +227,10 @@ impl Server {
             ]);
         }
         ids.retain(|&i| i != 0);
-        self.load_items(ids).await;
+        // without an augment's item a withdrawal hands out the item bare and deletes the row
+        if crate::db::unread(self.load_items(ids)).await.1 {
+            return;
+        }
         self.guilds.banks.insert(gid, Bank::from_rows(rows));
     }
 
@@ -1320,6 +1331,16 @@ mod tests {
             c.items.inv.get(invslot::slotCursor).is_none(),
             "nothing was handed out"
         );
+    }
+
+    /// A bank that could not be read is not cached as empty: it would look emptied until the zone
+    /// restarts.
+    #[tokio::test]
+    async fn a_bank_that_cannot_be_read_is_not_cached_as_empty() {
+        let (mut s, _) = fixture(GUILDHALL, 1);
+        s.guilds.banks.clear();
+        s.bank_load(GID).await;
+        assert!(!s.guilds.banks.contains_key(&GID));
     }
 
     #[tokio::test]

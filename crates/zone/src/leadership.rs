@@ -418,7 +418,9 @@ impl Server {
                         m.pp.group_leadership_points < max_banked_group_points(m.level)
                     })
                 })
-                .map(|m| (m, percent))
+                // a share of the exp: outside 0..=100 it would take more than there is (from the client
+                // or the database)
+                .map(|m| (m, percent.clamp(0, 100)))
         };
         if let Some(g) = self.groups.get_group_by_client_name(&name)
             && g.is_leader(&name)

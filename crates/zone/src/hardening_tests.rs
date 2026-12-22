@@ -230,3 +230,30 @@ async fn a_petition_is_removed_by_its_owner_or_a_gm() {
     })
     .await;
 }
+
+/// The mentor share is a percentage: a number above 100 or below 0 is not taken as one.
+#[tokio::test]
+async fn the_mentor_share_is_a_percentage() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let leader = connected(&mut s, b"Lead", 1);
+    let mut group = crate::groups::Group::new(9, "Lead".into());
+    for (i, n) in ["Lead", "Two", "Three"].into_iter().enumerate() {
+        if i > 0 {
+            connected(&mut s, n.as_bytes(), i as u32 + 1);
+        }
+        group.add_member(n.into(), i as u32 + 1, false);
+    }
+    s.groups.groups.insert(9, group);
+    for c in s.entity.clients.values_mut() {
+        c.level = 50;
+    }
+    s.cl(leader).unwrap().pp.leadAAActive = 1;
+    for (sent, share) in [(i32::MAX, 100), (25, 25)] {
+        let mut p: crate::leadership::GroupMentor_Struct = crate::pod::zeroed();
+        p.percent = sent;
+        crate::pod::strcpy(&mut p.name, b"Two");
+        s.handle_group_mentor(leader, crate::pod::bytes(&p)).await;
+        let ctx = s.leadership_exp_ctx(leader).unwrap();
+        assert_eq!(ctx.mentor.map(|m| m.1), Some(share));
+    }
+}

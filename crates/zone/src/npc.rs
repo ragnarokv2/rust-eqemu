@@ -322,6 +322,8 @@ pub struct Npc {
     /// `Mob::pseudo_rooted`: stands its ground (no walk or run speed); set by the NPCChaseDistance band of
     /// CombatRange or a script's SetPseudoRoot
     pub pseudo_rooted: bool,
+    /// the movement stand-in of a feared or charmed client (client_fear.rs): `IsClient()` to the speed formulas
+    pub client_stand_in: bool,
     /// `Mob::aa_ranks` a script gave it (`SetAA`): ability id -> (rank value, charges)
     /// (read by `GetAA` and the AA effect lookups); `aa.bonuses` is its `CalcAABonuses`
     /// (boxed and only there once a script sets a rank: an `Npc` is moved by value on deep paths)
@@ -712,6 +714,7 @@ impl Npc {
             time_until_can_move: 0,
             last_fighting_delay_zero: false,
             pseudo_rooted: false,
+            client_stand_in: false,
             aa: None,
             loot_items: vec![],
             loot_coin: Default::default(),
@@ -774,7 +777,7 @@ impl Npc {
         let movemod = self.mob.buffs.speed.max(-85);
         (self.base_walkspeed + self.base_runspeed * movemod / 100).max(0)
     }
-    /// `Mob::_GetRunSpeed`: a bot scales by the percent; an NPC loses half the percent
+    /// `Mob::_GetRunSpeed`: a client or a bot scales by the percent; an NPC loses half the percent
     /// (not below 8), or gains its walk speed and 3 or 7 more.
     pub fn runspeed_int(&self) -> i32 {
         if self.immobile() {
@@ -783,7 +786,7 @@ impl Npc {
         let movemod = self.mob.buffs.speed.max(-85);
         let mut speed = self.base_runspeed;
         if movemod != 0 {
-            if self.bot.is_some() {
+            if self.bot.is_some() || self.client_stand_in {
                 speed += speed * movemod / 100;
             } else if movemod < 0 {
                 speed += 50 * movemod / 100;

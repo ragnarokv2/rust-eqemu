@@ -345,3 +345,74 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
     })
     .await;
 }
+
+/// Runs a statement as the spawn list is about to be populated (after the zone variables' read).
+struct Repair(Db, String);
+
+impl crate::npc_hooks::NpcHooks for Repair {
+    fn before_populate<'a>(&'a self, _s: &'a mut Server) -> crate::npc_hooks::HookFuture<'a> {
+        Box::pin(sql(&self.0, self.1.clone()))
+    }
+}
+
+/// A state that could not be read stays unrestored for the whole run, also once the database
+/// answers again: restored then, it would be neither cleared nor saved over, and the same loot
+/// would be there at every repop and boot.
+#[tokio::test]
+async fn a_kept_zone_state_is_not_restored_once_it_can_be_read_again() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let mut c = db.conn().await.unwrap();
+        let item_id: u32 = c
+            .query_first(format!("SELECT id FROM {PREFIX_Z}items LIMIT 1"))
+            .await
+            .unwrap()
+            .expect("an item");
+        drop(c);
+        let mut s = boot(&db).await;
+        let n = s
+            .entity
+            .npcs
+            .values_mut()
+            .find(|n| n.spawn2_id != 0 && n.npc_type.npc_id >= 100)
+            .expect("a spawned NPC");
+        let spawn2_id = n.spawn2_id;
+        n.loot_items.clear();
+        n.loot_items.push(LootItem::new(item_id));
+        s.zone_shutdown(false).await;
+
+        let t = format!("{PREFIX_Z}zone_state_spawns");
+        let broken = format!("ALTER TABLE {t} RENAME COLUMN entity_variables TO gone");
+        let repair = format!("ALTER TABLE {t} RENAME COLUMN gone TO entity_variables");
+        let restored = |s: &Server| {
+            spawned(s, spawn2_id)
+                .expect("populated")
+                .loot_items
+                .iter()
+                .any(|i| i.item_id == item_id)
+        };
+        // readable again between the variables' read and the populate, and before a repop
+        for between in [true, false] {
+            sql(&db, broken.clone()).await;
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+            assert!(s.startup().await);
+            s.rules.set("Zone:StateSavingOnShutdown", "true");
+            s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+            if between {
+                s.npc_hooks = std::sync::Arc::new(Repair(db.clone(), repair.clone()));
+            }
+            assert!(s.zone_bootup(ZONE.0, 0, false).await);
+            if !between {
+                sql(&db, repair.clone()).await;
+                s.zone_repop(false).await;
+            }
+            assert!(!restored(&s), "restored (between: {between})");
+            s.zone_shutdown(false).await;
+        }
+        assert!(restored(&boot(&db).await), "the next boot reads it");
+    })
+    .await;
+}

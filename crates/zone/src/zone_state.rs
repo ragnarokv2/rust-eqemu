@@ -661,6 +661,11 @@ impl Server {
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let short = self.here().0;
+        // kept after a failed read: restored later in the run it would be neither cleared nor saved
+        // over, and the same loot would be there at every repop and boot
+        if self.zone.as_ref().is_some_and(|z| z.spawns.state_kept) {
+            return false;
+        }
         // Guard: restored from what could be read, the next save drops the rest (an NPC whose items
         // did not load loses its saved loot for good)
         let ((rows, spawn2s, zone_spawns), whole) = crate::db::read_whole!(self.read_zone_state());

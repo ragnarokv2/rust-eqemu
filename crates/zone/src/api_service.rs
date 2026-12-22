@@ -95,9 +95,7 @@ struct LoginStatus {
 // the lines a thread logs go to the zone that runs on it (a zone of `rust-server` is one thread).
 thread_local!(static ZONE_EVENTS: RefCell<Option<LogEvents>> = const { RefCell::new(None) });
 
-/// `rust-zone`: the process is the one zone, so its other threads (the scripts) log to it too.
-/// shortcut: in `rust-server` the script thread's lines reach no subscriber, until that thread is given its
-/// zone's `LogEvents`
+/// `rust-zone`: the process is the one zone, so its other threads log to it too.
 static PROCESS_EVENTS: OnceLock<LogEvents> = OnceLock::new();
 
 /// `RegisterApiLogEvent`: every console line becomes a SubscriptionEventLog event for status 50 and up. The
@@ -124,6 +122,16 @@ pub fn register_api_log_event() {
             }
         }));
     });
+}
+
+/// Where this thread's lines go, to give to a thread a zone starts (`join_zone_log_events`).
+pub(crate) fn zone_log_events() -> Option<LogEvents> {
+    ZONE_EVENTS.with_borrow(Clone::clone)
+}
+
+/// Sends this thread's lines to the zone that `events` came from.
+pub(crate) fn join_zone_log_events(events: Option<LogEvents>) {
+    ZONE_EVENTS.set(events);
 }
 
 /// `WebsocketServer::DispatchEvent`'s frame
@@ -309,7 +317,7 @@ impl Server {
                 return;
             }
         };
-        self.follow_log();
+        register_api_log_event();
         if self.hosted.is_none() {
             let _ = PROCESS_EVENTS.set(self.api.events.clone());
         }
@@ -333,8 +341,9 @@ impl Server {
         });
     }
 
-    /// The log lines of this thread go to this zone's subscribers from now on.
-    fn follow_log(&self) {
+    /// The log lines of this thread go to this zone's subscribers from now on: before the zone boots, so
+    /// that the script thread the boot starts is given them.
+    pub(crate) fn follow_log(&self) {
         register_api_log_event();
         ZONE_EVENTS.set(Some(self.api.events.clone()));
     }
@@ -1357,5 +1366,19 @@ mod tests {
         let (a, b) = (a.join().unwrap(), b.join().unwrap());
         assert!(a.len() == 1 && a[0].contains("a-zone line"), "{a:?}");
         assert!(b.len() == 1 && b[0].contains("b-zone line"), "{b:?}");
+    }
+
+    /// A static zone boots before its websocket listens: the lines of that boot are the zone's already.
+    #[tokio::test]
+    async fn serve_follows_the_log_before_the_zone_boots() {
+        let (s, rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        let mut lines = s.api.events.subscribe();
+        let zone = tokio::spawn(crate::serve(s, rx, "nozone".into(), 0));
+        let heard = tokio::time::timeout(Duration::from_secs(5), async {
+            while !lines.recv().await.unwrap().1.contains("Zone Bootup failed") {}
+        })
+        .await;
+        zone.abort();
+        assert!(heard.is_ok());
     }
 }

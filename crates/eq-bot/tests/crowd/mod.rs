@@ -347,7 +347,6 @@ fn crowd_in_one_zone() {
         let mut tasks = Vec::new();
         for &n in &steps {
             let first = bots.len();
-            // one at a time: the loginserver's auto-create numbers accounts MAX + 1, and two at once collide
             let mut made = Vec::new();
             for i in first..n {
                 made.push((i, create(&cfg, &spec, &db, i, i == 0).await));

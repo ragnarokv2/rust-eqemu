@@ -717,7 +717,7 @@ impl Server {
                 c.items
                     .inv
                     .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
-            self.return_trade_item(id, slot, free, inst).await;
+            self.return_trade_item(id, slot, free, inst, true).await;
         }
     }
 
@@ -729,13 +729,15 @@ impl Server {
         from: i16,
         to: i16,
         inst: ItemInstance,
+        client_update: bool,
     ) {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
         self.hold_inventory_saves();
         // ResetTrade / FinishTrade(this) show each item where it went (`SendItemPacket`, trading.cpp:309)
-        self.put_item_in_inventory(id, to, inst, true).await;
+        self.put_item_in_inventory(id, to, inst, client_update)
+            .await;
         self.inv_save(id, Save::Clear(from)).await;
         let ops = self.take_held_saves(true);
         self.submit_held_saves(cid, ops).await;
@@ -1485,6 +1487,22 @@ end"#,
             .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
         let before = s.writer.submitted(9);
         s.trade_return_items(cid).await;
+        assert_eq!(s.writer.submitted(9) - before, 1);
+    }
+
+    /// The login recovery of an unfinished trade (`BulkSendInventoryItems`) is that one save too.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_unfinished_trade_is_recovered_in_one_save() {
+        let (mut s, cid, _) = setup("function event_trade(e) end");
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        c.items.loaded = true;
+        c.character_id = 9;
+        c.items
+            .inv
+            .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
+        s.zone_in_no_rent.insert(cid, false);
+        let before = s.writer.submitted(9);
+        s.bulk_send_inventory_items(cid).await;
         assert_eq!(s.writer.submitted(9) - before, 1);
     }
 

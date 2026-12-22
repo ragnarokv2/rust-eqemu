@@ -624,7 +624,7 @@ impl Server {
                     .get_mut(&client)
                     .and_then(|c| c.items.inv.pop_item(r.from_bot_slot));
                 if let Some(inst) = popped {
-                    self.return_trade_item(client, r.from_bot_slot, r.to_client_slot, inst)
+                    self.return_trade_item(client, r.from_bot_slot, r.to_client_slot, inst, true)
                         .await;
                 }
             } else {

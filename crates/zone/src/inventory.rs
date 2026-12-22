@@ -566,8 +566,8 @@ impl Server {
                 "Incomplete Trade Transaction: Moving [{}] from slot [{slot}] to [{free}]",
                 inst.item.name()
             );
-            self.put_item_in_inventory(id, free, inst, false).await;
-            self.inv_save(id, Save::Clear(slot)).await;
+            // the bulk send below shows it
+            self.return_trade_item(id, slot, free, inst, false).await;
         }
         tm.step("trade slots");
         let name = self.cl(id).map(|c| c.name.clone()).unwrap_or_default();

@@ -1406,6 +1406,7 @@ impl Server {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.item_key = key;
                 n.item_bonuses = bonuses;
+                n.combat.timers.timed_for = None;
                 if n.bot.is_some() {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);

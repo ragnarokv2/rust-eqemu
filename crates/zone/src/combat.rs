@@ -36,6 +36,8 @@ pub struct AttackTimers {
     pub(crate) primary: Timer,
     pub(crate) secondary: Timer,
     pub(crate) animation: Timer,
+    /// The target an NPC's running swing times were made for; `None`: made again before its next round
+    pub(crate) timed_for: Option<u16>,
 }
 impl Default for AttackTimers {
     fn default() -> Self {
@@ -48,6 +50,7 @@ impl Default for AttackTimers {
             primary: Timer::new(2000).off(),
             secondary: Timer::new(2000).off(),
             animation: Timer::new(100),
+            timed_for: None,
         }
     }
 }
@@ -1224,9 +1227,9 @@ pub(crate) fn hundred_hands_delay(units: i32, ms: u32, hh: i32, revamp: bool) ->
         return ms;
     }
     if revamp {
-        (ms as f32 + (hh as f32 / 1000.0) * ms as f32) as i32 as u32
+        (ms as f32 + (hh as f32 / 1000.0) * ms as f32).max(0.0) as u32
     } else {
-        (ms as f32 + (hh as f32 / 100.0) * units as f32) as i32 as u32
+        (ms as f32 + (hh as f32 / 100.0) * units as f32).max(0.0) as u32
     }
 }
 
@@ -1562,9 +1565,10 @@ impl Server {
     }
 
     /// `NPC::SetAttackTimer` (attack.cpp:6727) of an NPC whose hands already run: a haste or slow that lands or fades
-    /// (`Mob::CalcBonuses`, bonuses.cpp:37) and a new target (npc.cpp:541) change the round that is running and the ones
-    /// after it, without restarting the clock. A hand that has not run yet takes its delay in `npc_melee_tick`; bots and
-    /// mercs have their own.
+    /// (`Mob::CalcBonuses`, bonuses.cpp:37) changes the round that is running and the ones after it, without restarting the
+    /// clock. A new target (npc.cpp:541), a charm that starts or ends, an item put on and `ModifyNPCStat` do so before the
+    /// next round (`AttackTimers::timed_for`). A hand that has not run yet takes its delay in `npc_melee_tick`; bots and mercs
+    /// have their own.
     pub(crate) fn refresh_npc_attack_timers(&mut self, id: u16) {
         let Some(n) =
             self.entity.npcs.get(&id).filter(|n| {
@@ -2206,6 +2210,12 @@ impl Server {
                 n.combat.target = n.combat.hate.target();
             }
             return;
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && let Some(target) = n.combat.target
+            && n.combat.timers.timed_for.replace(target) != Some(target)
+        {
+            self.refresh_npc_attack_timers(id);
         }
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
@@ -3577,9 +3587,6 @@ impl Server {
         }
         n.mob.combat.target = next;
         n.try_depop_target_locked();
-        if next.is_some() {
-            self.refresh_npc_attack_timers(nid);
-        }
         let Some(n) = self.entity.npcs.get(&nid) else {
             return;
         };
@@ -4700,6 +4707,53 @@ mod tests {
             s.fade_spell_buff(npc, slot);
             assert_eq!(hands(&s), normal, "{value} has faded");
         }
+    }
+
+    /// The same call from a charm that starts and ends (ModifyStatsOnCharm, then CalcBonuses), `ModifyNPCStat` and a new
+    /// target (npc.cpp:541): the swing time is the new one before the next round.
+    #[tokio::test]
+    async fn a_charm_a_changed_stat_and_a_new_target_change_the_swing_time() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, client, npc) = zone_fixture();
+        let at = s.entity.clients[&client].position;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.combat.attack_delay = 3000;
+        t.combat.charm_attack_delay = 6000;
+        n.spawn_type = std::sync::Arc::new(t.clone());
+        n.npc_type = std::sync::Arc::new(t);
+        n.position = at;
+        n.combat.target = Some(client);
+        let delay = |s: &Server| s.entity.npcs[&npc].combat.timers.primary.at_trigger();
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 3000);
+        for (remove, want) in [(false, 6000), (true, 3000)] {
+            s.modify_stats_on_charm(npc, remove);
+            s.npc_melee_tick(npc).await;
+            assert_eq!(delay(&s), want, "charm over: {remove}");
+        }
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.modify_stat("attack_delay", "40");
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000);
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 100;
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000, "nothing asked for a new time");
+        let mut other = s.entity.npcs[&npc].npc_type.as_ref().clone();
+        other.npc_id += 1;
+        let mut other = Npc::new(std::sync::Arc::new(other), 0, [0.0; 4], None);
+        other.position = at;
+        let other = s.add_npc(other);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(other);
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 2000);
+    }
+
+    /// A Hundred Hands bonus larger than the delay gives the least delay, not a wrapped one (`int speed`, attack.cpp:6727)
+    #[test]
+    fn hundred_hands_never_wraps() {
+        assert_eq!(hundred_hands_delay(1000, 500, -200, false), 0);
+        assert_eq!(hundred_hands_delay(1000, 500, -2000, true), 0);
     }
 
     /// Mob::GetHaste (mob.cpp:5463-5473): what a pet gains from haste is capped by its level and its owner's, not by

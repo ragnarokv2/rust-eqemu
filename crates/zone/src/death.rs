@@ -869,8 +869,11 @@ impl Server {
         for slot in slots {
             self.fade_spell_buff(id, slot);
         }
-        // the blow that killed is on the list after the wipe (AddEntToHateList), so its faction hits reach the striker
+        // the blow that killed is on the list after the wipe (AddEntToHateList: not a dead client), so its faction hits
+        // reach the striker
+        let dead = |c: &crate::client::Client| c.combat.dead;
         if source != 0
+            && !self.entity.clients.get(&source).is_some_and(dead)
             && let Some(n) = self.entity.npcs.get_mut(&id)
         {
             n.combat.hate.add(source, hit.damage_done, 0);

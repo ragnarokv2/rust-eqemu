@@ -593,7 +593,8 @@ impl Server {
 
     /// Client::Handle_OP_PickPocket
     pub(crate) async fn handle_pick_pocket(&mut self, id: u16, d: &[u8]) {
-        if d.len() != 92 {
+        // sizeof(PickPocket_Struct); upstream only logs a mismatch too
+        if d.len() != 18 {
             crate::log!(Error, "Size mismatch for Pick Pocket packet");
         }
         if !self.has_skill(id, SKILL_PICK_POCKETS) {
@@ -2139,7 +2140,7 @@ mod tests {
 
     fn pickpocket_packet(to: u16) -> Vec<u8> {
         let mut d = u32::from(to).to_le_bytes().to_vec();
-        d.extend([0u8; 88]);
+        d.extend([0u8; 14]);
         d
     }
 

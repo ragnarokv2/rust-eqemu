@@ -125,7 +125,8 @@ impl Server {
         let Some(name) = self.cl(id).map(|c| c.name.clone()) else {
             return;
         };
-        let end = d.iter().position(|&b| b == 0).unwrap_or(d.len());
+        // world answers name by name: no more than a friends list (100 names of 64 bytes) holds
+        let end = d.iter().position(|&b| b == 0).unwrap_or(d.len()).min(6500);
         let mut p = vec![0u8; 68];
         p[0..4].copy_from_slice(&(id as u32).to_le_bytes());
         let n = name.len().min(63);

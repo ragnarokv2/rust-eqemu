@@ -311,3 +311,16 @@ async fn an_accept_from_another_zone_does_not_overfill_a_group() {
         "{sent:?}"
     );
 }
+
+/// `OP_FriendsWho`: world is asked about at most as many names as a friends list holds.
+#[tokio::test]
+async fn a_friends_who_is_as_long_as_a_friends_list() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let (link, mut rx) = crate::servertalk::test_link();
+    s.world = link;
+    let id = connected(&mut s, b"Lonely", 1);
+    s.handle_connected(id, eq_rof2::ops::OP_FriendsWho, &b"Lonely,".repeat(100_000))
+        .await;
+    let sent = rx.try_recv().expect("the request");
+    assert!(sent.len() < 8192, "{}", sent.len());
+}

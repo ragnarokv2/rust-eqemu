@@ -64,7 +64,7 @@ const START: &[(i32, u32, i32)] = &[
     (2000, 1005, 0),
 ];
 
-fn mv(from: u32, to: u32, n: u32) -> Vec<u8> {
+pub(crate) fn mv(from: u32, to: u32, n: u32) -> Vec<u8> {
     let m = rof2::MoveItem_Struct {
         from_slot: server_to_rof2_slot(from),
         to_slot: server_to_rof2_slot(to),

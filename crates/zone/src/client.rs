@@ -282,6 +282,8 @@ pub struct Client {
     pub zoning: bool,
     pub lock_save_position: bool,
     pub zone_request: ZoneRequest,
+    /// Clicks handled on arrival since the last tick (`CLICKS_PER_TICK`).
+    pub early_taken: u8,
     /// the first OP_ClientUpdate after the zone-in was logged
     pub first_update_logged: bool,
     pub instalog: bool,
@@ -578,6 +580,7 @@ impl Client {
             zoning: false,
             lock_save_position: false,
             zone_request: ZoneRequest::Idle,
+            early_taken: 0,
             first_update_logged: false,
             instalog: false,
             logout_saved: false,

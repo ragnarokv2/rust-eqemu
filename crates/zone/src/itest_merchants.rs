@@ -3,6 +3,9 @@
 //! item added to inventory table), sells the item back (OP_ShopPlayerSell: currency restored,
 //! item removed from inventory, item added to merchantlist_temp), and closes the shop (OP_ShopEnd).
 
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use eq_rof2::ops;
 use eq_rof2::slots::server_to_rof2_typeless_slot;
 use eq_rof2::structs::rof2;
@@ -12,6 +15,7 @@ use tokio::net::{TcpListener, UdpSocket};
 use crate::db::Db;
 use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
 use crate::itest_client::FakeClient;
+use crate::loop_stats::LoopStats;
 use crate::merchant::{MERCHANT_OPEN, MerchantClick_Struct};
 use crate::pod;
 use crate::serve;
@@ -26,16 +30,29 @@ const BAG_ITEM_ID: u32 = 1002;
 
 #[tokio::test]
 pub(crate) async fn merchant_open_buy_sell_temp_list_lifecycle() {
-    merchant_case(false).await;
+    merchant_case(Case::Lifecycle).await;
 }
 
 /// A purchase that cannot be delivered must not take the coin (the C++ takes it first, with no refund).
 #[tokio::test]
 async fn merchant_buy_with_full_inventory_keeps_the_coin() {
-    merchant_case(true).await;
+    merchant_case(Case::FullInventory).await;
 }
 
-async fn merchant_case(full: bool) {
+/// Clicks are handled between the ticks without moving them: under a flood of them the tick keeps its
+/// 32 ms, and each one is answered.
+#[tokio::test]
+async fn a_flood_of_clicks_leaves_the_tick_rate() {
+    merchant_case(Case::Flood).await;
+}
+
+enum Case {
+    Lifecycle,
+    FullInventory,
+    Flood,
+}
+
+async fn merchant_case(case: Case) {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool
         .get_conn()
@@ -92,13 +109,46 @@ async fn merchant_case(full: bool) {
 
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
         seed(&db, id).await;
-        if full {
-            run_full(db, id, name, account).await;
-        } else {
-            run(db, id, name, account).await;
+        match case {
+            Case::Lifecycle => run(db, id, name, account).await,
+            Case::FullInventory => run_full(db, id, name, account).await,
+            Case::Flood => run_flood(db, id, name, account).await,
         }
     })
     .await;
+}
+
+async fn run_flood(db: Db, id: u32, name: String, account: u32) {
+    let stats = Arc::new(Mutex::new(LoopStats::default()));
+    let (mut client, npc, _world, _task) =
+        enter(&db, id, &name, account, Some(stats.clone())).await;
+    client.pump(500).await;
+    client.got.clear();
+    let ticks = || stats.lock().unwrap().tick_lag_us.summary().0;
+    let (before, start, mut sent) = (ticks(), Instant::now(), 0);
+    while start.elapsed() < Duration::from_secs(1) {
+        for _ in 0..20 {
+            client.send(ops::OP_ShopEnd, &[]);
+            sent += 1;
+        }
+        client.pump(5).await;
+    }
+    let (ran, due) = (ticks() - before, start.elapsed().as_millis() as usize / 32);
+    // some slack for a loaded test machine: a starved tick would run a fraction of these
+    assert!(ran * 4 >= due * 3, "{ran} ticks of {due}");
+    assert!(ran <= due + 1, "{ran} ticks of {due}");
+    let click = MerchantClick_Struct {
+        npc_id: npc,
+        player_id: 0,
+        command: MERCHANT_OPEN,
+        rate: 1.0,
+        tab_display: 0,
+        unknown020: 0,
+    };
+    client.send(ops::OP_ShopRequest, pod::bytes(&click));
+    let (answers, _) = client.wait_for(ops::OP_ShopRequest).await;
+    let confirmed = answers.iter().filter(|o| **o == ops::OP_ShopEndConfirm);
+    assert_eq!(confirmed.count(), sent);
 }
 
 async fn run_full(db: Db, id: u32, name: String, account: u32) {
@@ -114,7 +164,7 @@ async fn run_full(db: Db, id: u32, name: String, account: u32) {
         .await
         .unwrap();
     }
-    let (mut client, npc, _world, _task) = enter(&db, id, &name, account).await;
+    let (mut client, npc, _world, _task) = enter(&db, id, &name, account, None).await;
     let buy = rof2::Merchant_Sell_Struct {
         npcid: npc,
         playerid: 0,
@@ -210,9 +260,11 @@ async fn enter(
     id: u32,
     name: &str,
     account: u32,
+    stats: Option<Arc<Mutex<LoopStats>>>,
 ) -> (FakeClient, u32, FakeWorld, tokio::task::JoinHandle<i32>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    zone.loop_stats = stats;
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     zone.rules.set("Merchant:UsePriceMod", "false"); // simplifies price checks (1000 copper = 1 plat)
@@ -270,7 +322,8 @@ async fn enter(
 }
 
 async fn run(db: Db, id: u32, name: String, account: u32) {
-    let (mut client, merchant_entity_id, _world, _task) = enter(&db, id, &name, account).await;
+    let (mut client, merchant_entity_id, _world, _task) =
+        enter(&db, id, &name, account, None).await;
 
     // 1. Open merchant shop
     let click = MerchantClick_Struct {

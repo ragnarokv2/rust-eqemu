@@ -1096,9 +1096,7 @@ async fn the_zone_controller_tells_the_killed_npc_from_its_corpse() {
     std::fs::write(
         dir.join("testzone/zone_controller.lua"),
         r#"function event_death_zone(e)
-  for c in eq.get_entity_list():GetClientList().entries do
-    c:Message(15, "killed " .. e.killed:GetName() .. " corpse " .. e.corpse:GetName())
-  end
+  e.other:Message(15, "self " .. e.self:GetName() .. " killed " .. e.killed:GetName() .. " corpse " .. e.corpse:GetName())
 end"#,
     )
     .unwrap();
@@ -1129,13 +1127,17 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
+    crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(0));
     s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(
-        text.contains("killed Bench_Tester corpse Bench_Tester`s_corpse1000"),
+        text.contains("self zone_controller")
+            && text.contains("killed Bench_Tester corpse Bench_Tester`s_corpse1000"),
         "{text}"
     );
+    // the event brings the controller with it: the zone is not asked for all of its entities
+    assert_eq!(crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.get()), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

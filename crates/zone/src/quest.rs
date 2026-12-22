@@ -2456,7 +2456,8 @@ impl Server {
             return 0;
         };
         let mut snap = self.snap_begin();
-        if known.is_none() {
+        // (`known` can be another NPC than the event's: the zone controller hears of a dying one)
+        if known.is_none_or(|(n, _)| n.id != npc) {
             self.snap_add(&mut snap, npc as u32);
         }
         if let Some(i) = init {
@@ -4050,4 +4051,10 @@ thread_local! {
     /// The events `quest_event_spell` was called with on this thread (tests run on their own thread).
     pub(crate) static RAISED_SPELL_EVENTS: std::cell::RefCell<Vec<Event>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a script made the zone send all of its entities (`snap_all`), on this test's thread.
+    pub(crate) static WHOLE_ZONE_SNAPSHOTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }

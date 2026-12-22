@@ -593,6 +593,8 @@ impl Server {
     /// Every NPC, client and corpse as scripts see them: what the script thread fetches when a
     /// script looks beyond the entities its event named (an entity list call, another mob's id).
     pub(crate) fn snap_all(&self) -> Snapshot {
+        #[cfg(test)]
+        crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(c.get() + 1));
         let mut snap = Snapshot::new();
         for n in self.entity.npcs.values() {
             snap.insert(u32::from(n.id), self.npc_info(n));

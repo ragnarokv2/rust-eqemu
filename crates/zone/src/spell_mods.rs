@@ -2939,6 +2939,54 @@ mod tests {
         assert_eq!(m.focus[focus::MANA_COST], 10);
     }
 
+    /// DoCastSpell reads the cast time's focus after the refusals (spells.cpp:196-228): a stunned caster's press of a
+    /// gem says no "feels alive with power" line. Before, the focus was read and named before the refusal.
+    #[tokio::test]
+    async fn a_refused_cast_names_no_focus() {
+        let (mut s, client, npc) = world();
+        let mut haste = sp(620);
+        haste.formula.effect_id[0] = INCREASE_SPELL_HASTE;
+        haste.formula.base_value[0] = 20;
+        s.spells.insert_for_test(haste);
+        let mut nuke = sp(12);
+        nuke.formula.detrimental = true;
+        nuke.formula.classes = [10; 16];
+        nuke.formula.classes[7] = 255; // not a bard song
+        nuke.formula.cast_time = 3000;
+        nuke.formula.target_type = 5;
+        s.spells.insert_for_test(nuke);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9003;
+        d.Slots = 0x7f_ffff;
+        d.Focus.Effect = 620;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 12;
+        c.pp.gm = 1;
+        c.items.inv.put_item(
+            2,
+            ItemInstance::new(Arc::new(d), 0, &mut Serials::default()),
+        );
+        let mut press: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        press.spell_id = 12;
+        press.inventoryslot = 0xFFFF;
+        press.target_id = u32::from(npc);
+        let press = eq_rof2::pod::to_vec(&press);
+        for stunned in [true, false] {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.combat.stun.disable();
+            if stunned {
+                c.combat.stun.start(5000);
+            }
+            c.outbox.clear();
+            s.handle_cast_spell(client, &press).await;
+            let named = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
+            assert_eq!(named, !stunned, "stunned {stunned}");
+        }
+    }
+
     /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.
     #[test]
     fn an_npcs_focus_item_counts_under_the_rule() {

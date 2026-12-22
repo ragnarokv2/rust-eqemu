@@ -1221,12 +1221,8 @@ impl Server {
         };
         let requested_target = u16::try_from(request.target_id).unwrap_or(0);
         let entry = self.project_illusion_spell(id, requested_target, entry);
-        // the cast time's focus says so now (DoCastSpell); the others when their number is used, as the cast finishes
-        let Some(mob) =
-            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
-                self.spell_mob_for(id, &entry)
-            })
-        else {
+        // no focus is read yet: a cast the checks below refuse says nothing of one and costs it no hit
+        let Some(mob) = self.spell_mob(id) else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1484,6 +1480,15 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
+        // the cast time's focus says so here (DoCastSpell, after the refusals, the fizzle and the mana); the others when
+        // their number is used, as the cast finishes
+        let Some(mob) =
+            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, &entry)
+            })
+        else {
+            return;
+        };
         let duration = self
             .rules
             .f()

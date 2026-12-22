@@ -140,19 +140,8 @@ pub struct SpellListCache {
     lists: HashMap<u32, Option<Arc<DbList>>>,
     /// a list's own rows and its parent's
     effects: HashMap<u32, Option<Arc<[Vec<NpcSpellsEffectsEntries>; 2]>>>,
-}
-
-impl SpellListCache {
-    /// The last read of one of these lists, or of the first one's parent, failed: a list that was read is remembered, also one
-    /// the table does not have.
-    pub(crate) fn unread(&self, list: u32, effects: u32) -> bool {
-        let read = |id: u32| id == 0 || self.lists.contains_key(&id);
-        let parent = match self.lists.get(&list) {
-            Some(Some(l)) => l.header.parent_list,
-            _ => 0,
-        };
-        !read(list) || !read(parent) || (effects != 0 && !self.effects.contains_key(&effects))
-    }
+    /// a read of any list failed since the cache was started
+    pub(crate) failed: bool,
 }
 
 impl Server {
@@ -193,6 +182,9 @@ impl Server {
             Ok(l) => l.map(Arc::new),
             Err(e) => {
                 crate::log!(Error, "NPC spell list [{id}] could not be read: {e}");
+                self.zone
+                    .iter_mut()
+                    .for_each(|z| z.spawns.spell_lists.failed = true);
                 return None;
             }
         };
@@ -427,6 +419,9 @@ impl Server {
                     Error,
                     "NPC spell effects list [{id}] could not be read: {e}"
                 );
+                self.zone
+                    .iter_mut()
+                    .for_each(|z| z.spawns.spell_lists.failed = true);
                 return None;
             }
         };
@@ -3786,7 +3781,8 @@ mod tests {
         };
         for (id, want) in [(id, &[900, 901][..]), (pet, &[900][..])] {
             assert_eq!(spells(&s, id), want);
-            s.reload_type_rest(18).await;
+            let said = s.reload_type_rest(18).await;
+            assert!(!said[0].contains("could not be read"), "{said:?}");
             assert_eq!(spells(&s, id), want, "#reload npc_spells");
             s.quest_act_npc(id, eq_quest_lua::NpcOp::ReloadSpells).await;
             assert_eq!(spells(&s, id), want, "ReloadSpells");
@@ -3803,6 +3799,12 @@ mod tests {
                 .await;
             assert_eq!(spells(&s, id), want, "#ai spells");
         }
+        // the extra list cannot be read (no database here): the NPC keeps its spells and the GM is told
+        let before = spells(&s, id);
+        TEST_SPELL_LISTS.with(|m| m.borrow_mut().remove(&9002));
+        let said = s.reload_type_rest(18).await;
+        assert!(said[0].contains("could not be read"), "{said:?}");
+        assert_eq!(spells(&s, id), before);
         TEST_SPELL_LISTS.with(|m| m.borrow_mut().clear());
     }
 
@@ -3888,21 +3890,6 @@ mod tests {
         assert!(said[0].contains("could not be read"), "{said:?}");
         assert_eq!((has(&s, npc), has(&s, merc)), ((true, 1), (true, 1)));
         assert_eq!(spawn(&mut s).await, (1, 1), "the lists are kept too");
-        // the list was read, its parent was not
-        let c = &mut s.zone.as_mut().unwrap().spawns.spell_lists;
-        assert!(!c.unread(77, 78));
-        let child = DbList {
-            header: NpcSpells {
-                id: 79,
-                parent_list: 80,
-                ..Default::default()
-            },
-            entries: vec![],
-        };
-        c.lists.insert(79, Some(Arc::new(child)));
-        assert!(c.unread(79, 0));
-        c.lists.insert(80, None);
-        assert!(!c.unread(79, 0));
         fill(&mut s);
         s.zone_depop(false).await;
         assert_eq!(spawn(&mut s).await, (0, 0));

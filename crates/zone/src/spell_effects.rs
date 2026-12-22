@@ -3249,6 +3249,45 @@ pub(crate) mod tests {
         assert_eq!(duration(&s), 1, "once");
     }
 
+    /// `Mob::AddBuff` (spells.cpp:3751) also sets `UpdateClient` on a buff that lasts more than a tic longer than the
+    /// spell's own formula gives (a focus lengthened it); one of the normal length is not sent again.
+    #[tokio::test]
+    async fn only_a_lengthened_buff_is_sent_its_duration_at_the_next_buff_pass() {
+        // formula 11 at level 30: (30 + 3) * 30, capped by the spell's 100 tics
+        for (tics, sent) in [(100, vec![]), (101, vec![]), (102, vec![101])] {
+            let (mut s, caster, _npc) = zone_fixture();
+            let mut sp = spell(995, 1, 5, 100, false);
+            sp.formula.buff_duration_formula = 11;
+            sp.formula.buff_duration = 100;
+            s.spells.insert_for_test(sp.clone());
+            let buff = crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 995,
+                    caster_level: 30,
+                    ticsremaining: tics,
+                    ..Default::default()
+                },
+                caster,
+            };
+            s.add_spell_buff(caster, &sp, buff).unwrap();
+            s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+            for pass in [6001, 12002] {
+                crate::timer::set_for_test(pass);
+                s.process_spell_ticks().await;
+            }
+            let durations: Vec<i32> = s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_Buff)
+                .filter_map(|(_, p)| {
+                    pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p).ok()
+                })
+                .map(|b| b.buff.duration)
+                .collect();
+            assert_eq!(durations, sent, "{tics} tics");
+        }
+    }
+
     /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by
     /// sending the caster's own buff of it again (`Client::SendBuffNumHitPacket`, a one entry OP_BuffCreate): the hit
     /// count shows in the buff window. Before, only a hit that used one up sent it.

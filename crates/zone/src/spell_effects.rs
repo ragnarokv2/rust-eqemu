@@ -1136,6 +1136,9 @@ impl Server {
             if (entry.push_back != 0.0 || entry.push_up != 0.0)
                 && self.rules.b("Spells:NPCSpellPush")
                 && let Some(n) = self.entity.npcs.get_mut(&target)
+                // SpellOnTarget (spells.cpp:4653-4659): a stationary mob (run speed 0) or one standing to shoot is not pushed
+                && !n.perma_rooted
+                && !n.pseudo_rooted
                 && n.forced_movement == 0
             {
                 let h = from.pos[3] * std::f32::consts::TAU / 512.0;
@@ -7578,6 +7581,25 @@ end"#,
             .as_ref()
             .map(|b| b.row.ticsremaining);
         assert_eq!(left, Some(4));
+    }
+
+    /// `IsPermaRooted` / `IsPseudoRooted` (spells.cpp:4656-4657): an NPC with no run speed, or one that stands off to
+    /// shoot, is not pushed. Before, every nuke with a pushback moved it, and a stationary NPC, which never walks back,
+    /// drifted out of its attacker's reach.
+    #[tokio::test]
+    async fn a_pushing_spell_leaves_a_rooted_npc_where_it_stands() {
+        for perma in [true, false] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mob = s.spell_mob(caster).unwrap();
+            let mut push = spell(343, 0, 0, 0, false);
+            push.push_back = 2.0;
+            s.spells.insert_for_test(push.clone());
+            s.rules.set("Spells:NPCSpellPush", "true");
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            (n.perma_rooted, n.pseudo_rooted) = (perma, !perma);
+            s.land_spell(caster, npc, &mob, &push).await;
+            assert_eq!(s.entity.npcs[&npc].forced_movement, 0, "perma {perma}");
+        }
     }
 
     /// A spell with `pushback` / `pushup` shoves an NPC when `Spells:NPCSpellPush` is on (ForcedMovement 6) and

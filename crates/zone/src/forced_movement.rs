@@ -1,7 +1,7 @@
 //! `Mob::ProcessForcedMovement` for an NPC: a push (a spell with `pushback` / `pushup` under
 //! `Spells:NPCSpellPush`, a melee hit's force) moves the NPC by `m_Delta` on its movement timer, sliding along
-//! a wall it would hit for `ForcedMovement` passes. Not ported: `IsPermaRooted` / `IsPseudoRooted` (no such
-//! state: a pushed NPC is always moved).
+//! a wall it would hit for `ForcedMovement` passes. Who is not pushed (a rooted NPC) is decided where the
+//! push is made.
 
 use eq_map::Vec3;
 

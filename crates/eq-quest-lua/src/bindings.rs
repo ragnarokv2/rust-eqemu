@@ -686,7 +686,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                     let inn = i(&format!("register_{kind}_event"))?;
                     let (name, evt, npc, func) = match &args[..] {
                         [Value::String(n), e, p, f] => (n.to_str()?.to_string(), num(e), num(p), f),
-                        [e, p, f] => (inn.running_encounter(), num(e), num(p), f),
+                        // a string first is the encounter's name: the handler is missing, no overload
+                        [e, p, f] if !matches!(e, Value::String(_)) => {
+                            (inn.running_encounter(), num(e), num(p), f)
+                        }
                         _ => {
                             return Err(mlua::Error::runtime(format!(
                                 "register_{kind}_event: no matching overload"
@@ -725,7 +728,9 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 let inn = i("register_player_event")?;
                 let (name, evt, func) = match &args[..] {
                     [Value::String(n), e, f] => (n.to_str()?.to_string(), num(e), f),
-                    [e, f] => (inn.running_encounter(), num(e), f),
+                    [e, f] if !matches!(e, Value::String(_)) => {
+                        (inn.running_encounter(), num(e), f)
+                    }
                     _ => {
                         return Err(mlua::Error::runtime(
                             "register_player_event: no matching overload",

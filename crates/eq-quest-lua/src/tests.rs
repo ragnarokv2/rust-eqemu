@@ -1331,6 +1331,25 @@ end"#,
     q.event_npc(Event::Spawn, 8, None, "", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(h.calls().contains(&"emote 8 still here".to_string()));
+    // a handler left out altogether is still no overload
+    for call in [
+        "eq.register_npc_event('boss', Event.say, 100)",
+        "eq.register_player_event('boss', Event.say)",
+    ] {
+        d.put(
+            "global/encounters/boss.lua",
+            &format!("function event_encounter_load(e) {call} end"),
+        );
+        q.reload_quests(false);
+        q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+        assert!(
+            q.errors()
+                .iter()
+                .any(|e| e.contains("no matching overload")),
+            "{call}: {:?}",
+            q.errors()
+        );
+    }
 }
 
 #[test]

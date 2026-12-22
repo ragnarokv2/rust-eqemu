@@ -616,6 +616,36 @@ mod tests {
         }
     }
 
+    /// `ItemInstance::IsClassEquipable` / `IsRaceEquipable` (item_instance.cpp:236-252): an item with no slot is
+    /// neither, so it cancels the whole trade. Before, the rest of the window was equipped and it came back.
+    #[tokio::test]
+    async fn an_item_with_no_slot_cancels_the_trade() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5001, 1 << invslot::slotPrimary, 0));
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5001, 5020]).await;
+        for (slot, id) in [
+            (invslot::TRADE_BEGIN, 5001),
+            (invslot::TRADE_BEGIN + 1, 5020),
+        ] {
+            let item = s.get_item(id).unwrap();
+            let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+            s.cl(owner).unwrap().items.inv.put_item(slot, inst);
+        }
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert!(inv.has_item(5001, 0, !0) != -1 && inv.has_item(5020, 0, !0) != -1);
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

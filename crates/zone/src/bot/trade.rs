@@ -333,11 +333,13 @@ impl Server {
                 self.trade_cancel_for(client, true).await;
                 return;
             }
-            let class_ok = u32::from(crate::item_data::player_class_bit(u16::from(class)))
-                & inst.item.Classes
-                != 0;
-            let race_ok =
-                u32::from(crate::item_data::player_race_bit(base_race)) & inst.item.Races != 0;
+            // ItemInstance::IsClassEquipable / IsRaceEquipable: never for an item with no slot
+            let class_ok = inst.item.Slots != 0
+                && u32::from(crate::item_data::player_class_bit(u16::from(class)))
+                    & inst.item.Classes
+                    != 0;
+            let race_ok = inst.item.Slots != 0
+                && u32::from(crate::item_data::player_race_bit(base_race)) & inst.item.Races != 0;
             if (!class_ok && !any_class_gear)
                 || level < inst.item.ReqLevel
                 || (!race_ok && !any_race_gear)

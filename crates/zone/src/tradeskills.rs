@@ -660,8 +660,10 @@ impl Server {
             "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id} AND recipe_id = {recipe_id}",
             self.db.t("char_recipe_list")
         );
-        if let Some(r) = self.db.raw_ok(&q).await
-            && let Some(r) = r.first()
+        let Some(learnt) = self.db.raw_ok(&q).await else {
+            return Err(false);
+        };
+        if let Some(r) = learnt.first()
             && num(cell(r, 0)) != 0
         {
             spec.has_learnt = true;
@@ -698,11 +700,19 @@ impl Server {
             return Err(false);
         }
         spec.onsuccess = on_success;
-        spec.onfail = pull(&self.db, "failcount").await.unwrap_or_default();
+        // a list that could not be read is not an empty one: the combine would consume the
+        // components and give back nothing
+        let Some(on_fail) = pull(&self.db, "failcount").await else {
+            return Err(false);
+        };
+        spec.onfail = on_fail;
         if spec.nofail {
             return Ok(spec);
         }
-        spec.salvage = pull(&self.db, "salvagecount").await.unwrap_or_default();
+        let Some(salvage) = pull(&self.db, "salvagecount").await else {
+            return Err(false);
+        };
+        spec.salvage = salvage;
         Ok(spec)
     }
 
@@ -2079,6 +2089,36 @@ mod tests {
         assert_eq!(skillup_modifier(skill::POTTERY, &r), 4.0);
         assert_eq!(skillup_modifier(skill::RESEARCH, &r), 1.0);
         assert_eq!(skillup_modifier(skill::REMOVE_TRAPS, &r), 2.0);
+    }
+
+    /// A recipe whose fail list cannot be read is not combined with an empty one.
+    #[tokio::test]
+    async fn a_recipe_that_cannot_be_read_whole_is_refused() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("tradeskill_recipe", ""),
+            ("tradeskill_recipe_entries", ""),
+            ("char_recipe_list", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let (recipe, entries) = (db.t("tradeskill_recipe"), db.t("tradeskill_recipe_entries"));
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {recipe} (id, name, enabled) VALUES (1, 'zz', 1)"),
+                format!("INSERT INTO {entries} (recipe_id, item_id, successcount, failcount, componentcount, iscontainer) VALUES (1, 9, 0, 0, 0, 1), (1, 1001, 1, 1, 1, 0)"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            assert!(s.get_trade_recipe_by_id(id, 1, 9, 0).await.is_ok());
+            c.query_drop(format!("ALTER TABLE {entries} RENAME COLUMN failcount TO gone")).await.unwrap();
+            assert!(s.get_trade_recipe_by_id(id, 1, 9, 0).await.is_err());
+        })
+        .await;
     }
 }
 

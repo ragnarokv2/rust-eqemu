@@ -162,6 +162,12 @@ impl Server {
             crate::zonedb::Spells::load_in_lanes(&self.db, lanes),
             crate::combat_data::CombatData::load(&self.db)
         );
+        // `if (!database.LoadSpells(..)) return 1` (zone/main.cpp:362). Going on without some of them deletes
+        // players' buffs: those of a missing spell are dropped at zone-in and the next save writes the rest.
+        if spells.failed_reads > 0 {
+            log!(Error, "Loading spells failed!");
+            return false;
+        }
         self.spells = spells;
         combat_data.formulas = self.rules.formulas.clone();
         self.combat_data = std::sync::Arc::new(combat_data);

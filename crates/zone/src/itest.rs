@@ -604,6 +604,8 @@ pub const BOOT_TABLES: &[(&str, &str)] = &[
     ("respawn_times", ""),
     ("grid", ""),
     ("grid_entries", ""),
+    // read by startup, which fails without it (empty: no spells)
+    ("spells_new", ""),
 ];
 
 #[tokio::test]
@@ -681,6 +683,31 @@ async fn startup_keeps_the_zone_version_hook() {
         let zid = s.store.zone_id("qeynos2");
         s.store.zone_with_fallback(&s.rules, zid, 77);
         assert_eq!(seen.load(Ordering::Relaxed), 77, "the hook saw the lookup");
+    })
+    .await;
+}
+
+/// zone/main.cpp:362: a zone whose spells cannot be read does not start; with some missing it would drop players' buffs.
+#[tokio::test]
+async fn a_zone_does_not_start_without_its_spells() {
+    with_scratch(BOOT_TABLES, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let t = db.t("spells_new");
+        assert!(t.contains("zz_rust"), "{t}");
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!("DROP TABLE IF EXISTS {t}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {t} (id INT PRIMARY KEY)"))
+            .await
+            .unwrap();
+        c.query_drop(format!("INSERT INTO {t} VALUES (3000)"))
+            .await
+            .unwrap();
+        let (mut s, _rx) = server(0, db, vec![]);
+        let started = s.startup().await;
+        c.query_drop(format!("DROP TABLE {t}")).await.unwrap();
+        assert!(!started);
     })
     .await;
 }

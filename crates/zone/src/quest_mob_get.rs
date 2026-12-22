@@ -559,6 +559,12 @@ impl Server {
             "GetFlurryChance" => b(fm()?.special_param[5][0]),
             "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
             "GetResist" => b(f.get_resist(&*fm()?, args[0] as i64 as u8)),
+            // Client::GetMR is the total of CalcResists, Mob::GetMR the base and the bonuses (mob.h:625)
+            "GetMR" => b(fm()?.mr),
+            "GetFR" => b(fm()?.fr),
+            "GetCR" => b(fm()?.cr),
+            "GetPR" => b(fm()?.pr),
+            "GetDR" => b(fm()?.dr),
             "GetPhR" => b(fm()?.phr),
             "GetCorruption" => b(fm()?.corrup),
             "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),

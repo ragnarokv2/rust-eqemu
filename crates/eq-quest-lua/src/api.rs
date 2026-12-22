@@ -1306,7 +1306,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
-    // GetMR .. GetDR: an NPC's resists (shortcut: a client's are not computed, 0)
+    // GetMR .. GetDR: the totals the resist checks use; a dying NPC is gone from the zone and keeps its own
     for (name, key) in [
         ("GetMR", "mr"),
         ("GetFR", "fr"),
@@ -1315,7 +1315,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("GetDR", "dr"),
     ] {
         m.add_method(name, move |_, e, ()| {
-            Ok(info(e).map_or(0, |i| npc_stat(&i, key) as i32))
+            Ok(info(e).map_or(0, |i| {
+                e.host
+                    .mob_get(e.r.id, name, [0.0; 2])
+                    .map_or_else(|| npc_stat(&i, key) as i32, |v| v as i32)
+            }))
         });
     }
     read!("GetTexture", 0i32, |i| i32::from(i.texture));

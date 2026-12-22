@@ -1006,3 +1006,27 @@ end"#,
         "{text}"
     );
 }
+
+/// `Mob:GetMR()` and the other resists are `Client::GetMR` (the total of `CalcResists`) for a player and `Mob::GetMR`
+/// (base and buffs, mob.h:625) for an NPC. Before, a player's read 0 and an NPC's buffs did not count.
+#[tokio::test(flavor = "current_thread")]
+async fn resist_getters_answer_the_totals_the_zone_uses() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local c, n = e.other, e.self
+  c:Message(15, "client " .. c:GetMR() .. " " .. c:GetFR() .. " " .. c:GetCR() .. " " .. c:GetPR() .. " " .. c:GetDR()
+    .. " npc " .. n:GetMR())
+end"#,
+        1,
+        1,
+    );
+    s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mr = 30;
+    let m = s.fighter(cid).unwrap();
+    assert!(m.mr > 0 && m.cr > 0, "{} {}", m.mr, m.cr);
+    let init = Some(EntRef::client(u32::from(cid)));
+    s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let want = format!("client {} {} {} {} {} npc 30", m.mr, m.fr, m.cr, m.pr, m.dr);
+    assert!(text.contains(&want), "want {want}: {text}");
+}

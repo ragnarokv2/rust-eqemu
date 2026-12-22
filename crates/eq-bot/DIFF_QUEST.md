@@ -121,8 +121,8 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
 8. **`Mob` getters of a client or NPC** (`qapi` `api mob`): `GetActSpell*`, `GetActDoTDamage`, `CanBuffStack`,
    `CheckHealAggroAmount`, `GetLevelCon(a, b)`, `IsImmuneToSpell(spell, caster)` give 0 / -1 / false / 6 where C++ gives 1 /
    0 / 12 / 10 / true for the probe's arguments (spell 1, level 1: spell and level formulas not ported for these getters);
-   `GetMR` / `GetCR` / `GetFR` / `GetPR` / `GetDR` of a client are 0 (C++ 35 / 25 / 25 / 15 / 15: the resist totals),
-   `GetWalkspeed` / `IsTrackable` of a client 0 / false (12 / true).
+   `GetWalkspeed` / `IsTrackable` of a client 0 / false (12 / true). Fixed since: `GetMR` .. `GetDR` answer the totals the
+   resist checks use (a client's were 0; `quest_snap_tests::resist_getters_answer_the_totals_the_zone_uses`).
 9. **`Client:GetRawSkill(0)`** 10 (Rust) against 125 (C++, after the zone-in's skill pass); **`Client:GetPotionBeltItemName(23)`** is
    an error in C++ (a slot out of range) and "" in Rust (kept: a guard).
 10. **Rust bindings upstream 1d9cb5c does not have**: `Client:Ding`, `Client:Faction` (PEQ's `client_ext.lua` defines both),

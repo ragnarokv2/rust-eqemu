@@ -248,7 +248,8 @@ impl Server {
         self.interrupt_active_spell(initiator16);
     }
 
-    /// `Handle_OP_DuelDecline`: DuelResponse_Struct {target_id, entity_id, unknown}: both are free again
+    /// `Handle_OP_DuelDecline`: DuelResponse_Struct {target_id, entity_id, unknown}: the sender is free again,
+    /// and the other player when their duel is with the sender
     pub(crate) fn handle_duel_decline(&mut self, id: u16, d: &[u8]) {
         if d.len() != 12 {
             return;
@@ -260,28 +261,30 @@ impl Server {
         let (Ok(target16), Ok(entity16)) = (u16::try_from(target), u16::try_from(entity)) else {
             return;
         };
-        // only one of the two ends their duel (upstream takes it from anyone)
+        // only one of the two named ends a duel (upstream takes it from anyone)
         let other = match id {
             _ if id == target16 => entity16,
             _ if id == entity16 => target16,
             _ => return,
         };
-        if self.cl(id).is_none_or(|c| c.duel_target != other)
-            || self.cl(other).is_none_or(|c| c.duel_target != id)
-        {
-            return;
-        }
         // the target is the entity of the second field of the C++ (GetID(target_id), GetID(entity_id))
         if !self.entity.clients.contains_key(&target16)
             || !self.entity.clients.contains_key(&entity16)
         {
             return;
         }
-        for who in [target16, entity16] {
+        // the sender's side always, as upstream (the other may have died to someone else meanwhile); the
+        // other's only when it points back
+        let points_back = self.cl(other).is_some_and(|c| c.duel_target == id);
+        let free = [Some(id), points_back.then_some(other)];
+        for who in free.into_iter().flatten() {
             if let Some(c) = self.cl(who) {
                 c.duel_target = 0;
                 c.dueling = false;
             }
+        }
+        if !points_back {
+            return;
         }
         // "X has declined your challenge": to the target when the initiator declines, else to the initiator
         let (to, name) = if id == entity16 {
@@ -734,6 +737,19 @@ mod tests {
         s.handle_duel_accept(b, &le(&[0, 0]));
         s.handle_request_duel(a, &le(&[0, 0]));
         s.handle_duel_decline(a, &[0u8; 4]);
+        // a dies to a third player (their side ends); b surrenders and is free, and a's new duel is left alone
+        s.handle_request_duel(a, &le(&[u32::from(b), u32::from(a)]));
+        s.handle_duel_accept(b, &le(&[u32::from(a), u32::from(b)]));
+        (s.cl(a).unwrap().dueling, s.cl(a).unwrap().duel_target) = (true, c);
+        s.handle_duel_decline(b, &le(&[u32::from(a), u32::from(b), 0]));
+        assert_eq!(
+            (s.cl(b).unwrap().dueling, s.cl(b).unwrap().duel_target),
+            (false, 0)
+        );
+        assert_eq!(
+            (s.cl(a).unwrap().dueling, s.cl(a).unwrap().duel_target),
+            (true, c)
+        );
     }
 
     fn mv(from: (i16, i16, i16), to: (i16, i16, i16), stack: u32) -> Vec<u8> {

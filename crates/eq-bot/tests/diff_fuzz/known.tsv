@@ -13,6 +13,7 @@ det * OP_PlayerProfile @15731	the character id: the two stacks insert their char
 det * OP_Death @24	the damage of the blow that killed (Death_Struct.damage): a roll, the rates judge the hits
 det cast OP_FormattedMessage @4	a summon-item spell names the item it rolled (and its message id follows the roll): dice
 det * OP_Action @18	hit_heading of the cast: the angle between the two actors, and the stacks' characters stand a fraction of a unit apart after their walk to the NPC
+det * OP_Action @20	hit_heading again (the float at 18..22 of ActionAlt_Struct, rof2_structs.h): 35.0 against 36.5 differs first in its third byte
 det * OP_TargetBuffs @19	the ticks left on the target's first buff: a tick boundary between the casts of the two stacks
 det * OP_Charm @0	the pet's entity id (OP_Charm of a new pet): a pet that appears after the window closed has no label to unify by
 det * OP_BuffCreate @19	the ticks left on a buff of a list sent again later (a click effect, a cast in an earlier window): the time between the stacks' casts

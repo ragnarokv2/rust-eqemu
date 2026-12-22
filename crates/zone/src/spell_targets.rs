@@ -800,14 +800,11 @@ impl Server {
                 return affect_caster && detrimental && can_combat && !caster_first;
             }
             // the area loops skip in silence what may not be attacked, before the target cap, a GM's too (effects.cpp:1198,
-            // spells.cpp:7037, :7129)
+            // spells.cpp:7037, :7129), and a beneficial one skips what may be (effects.cpp:1220), an NPC's caster too
             if area && harmful {
                 return self.attack_allowed_rules(caster, m);
             }
-            // a beneficial one leaves out a player the caster may attack (effects.cpp, after :1198; spells.cpp:7037)
-            // shortcut: upstream asks IsAttackAllowed of an NPC too, so an NPC's beneficial area reaches no other NPC
-            // there; here it does
-            if area && can_combat && self.pvp_spell_allowed(caster, m, true) == Some(true) {
+            if area && self.attack_allowed_rules(caster, m) {
                 return false;
             }
             (action == CastAction::Single
@@ -906,8 +903,7 @@ impl Server {
             } else if detrimental {
                 self.attack_allowed_rules(caster, m)
             } else {
-                self.spell_affects(caster, m, false)
-                    && !(can_combat && self.pvp_spell_allowed(caster, m, true) == Some(true))
+                self.spell_affects(caster, m, false) && !self.attack_allowed_rules(caster, m)
             }
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1306,6 +1302,39 @@ mod tests {
         assert!(s.spell_target_list(pet, npc, &bolt).is_empty(), "its owner");
     }
 
+    /// `AESpell` asks `IsAttackAllowed` of a beneficial spell's targets whoever casts (effects.cpp:1220), and two NPCs may
+    /// attack each other: an NPC's area heal reaches its own pet, and other amiable NPCs only where no combat is done.
+    #[tokio::test]
+    async fn an_npcs_area_heal_reaches_amiable_npcs_only_without_combat() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(5, 7);
+        let friend = mob(&mut s, 4.0);
+        let pet = mob(&mut s, 6.0);
+        for id in [npc, friend, pet] {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            std::sync::Arc::make_mut(&mut n.npc_type).combat.faction = 5;
+        }
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let heal = nova(4123, st::AE_CASTER, false);
+        for (can_combat, reached) in [(true, false), (false, true)] {
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            let list = s.spell_target_list(npc, npc, &heal);
+            let wave = s.beacon_wave_targets(npc, &heal, [0.0; 4], false, None);
+            for hit in [list, wave] {
+                assert!(hit.contains(&pet), "its pet, combat {can_combat}: {hit:?}");
+                assert_eq!(
+                    hit.contains(&friend),
+                    reached,
+                    "combat {can_combat}: {hit:?}"
+                );
+            }
+        }
+    }
+
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):
     /// an NPC caster, a pet too, gives a beneficial single target spell to an NPC that is not on its side; its detrimental one at its
     /// owner is still dropped (`IsAttackAllowed`). Before, a pet's beneficial spell was dropped by `spell_affects`.
@@ -1492,7 +1521,8 @@ mod tests {
             !list.contains(&boss),
             "the NPC caster is left out of the loop: {list:?}"
         );
-        assert!(list.contains(&friend));
+        // two NPCs may attack each other, so `AESpell` leaves the friend out too (aggro.cpp:882, effects.cpp:1220)
+        assert!(!list.contains(&friend), "{list:?}");
     }
 
     #[test]

@@ -490,7 +490,7 @@ mod tests {
         assert!(t0.elapsed() >= slow, "waited for: {:?}", t0.elapsed());
     }
 
-/// With a process for each zone nothing but this wait keeps a late save from landing after the next
+    /// With a process for each zone nothing but this wait keeps a late save from landing after the next
     /// zone read the character: it is waited out, also past `patience`.
     #[tokio::test]
     async fn the_hand_over_of_an_own_queue_waits_for_every_job() {
@@ -514,7 +514,7 @@ mod tests {
         assert!(!flush.await);
     }
 
-        #[tokio::test]
+    #[tokio::test]
     async fn jobs_of_one_character_run_in_order_and_flush_waits() {
         let w = DbWriter::new(Db::none());
         let log = Arc::new(Mutex::new(vec![]));

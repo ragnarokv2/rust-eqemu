@@ -14,7 +14,7 @@ use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
 use crate::{log, pod};
 
 /// `MobInfo::state` of a mob: the bits scripts read with `Mob:IsRooted()` and friends.
-fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged: bool) -> u32 {
+fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged: bool) -> u32 {
     use eq_quest_lua::{
         STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED,
         STATE_SILENCED, STATE_STUNNED,
@@ -22,7 +22,8 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged:
     [
         (b.rooted, STATE_ROOTED),
         (stunned, STATE_STUNNED),
-        (feared, STATE_FEARED),
+        // Mob::IsFeared: `spellbonuses.IsFeared || flee_mode`
+        (b.feared || fleeing, STATE_FEARED),
         (b.mezzed, STATE_MEZZED),
         (b.silenced, STATE_SILENCED),
         (b.amnesiac, STATE_AMNESIAC),
@@ -2838,6 +2839,23 @@ mod mutator_tests {
             .inv
             .get(slot)
             .map(|i| i32::from(i.charges))
+    }
+
+    /// `Mob:IsFeared()` is true for the fear of a spell, not only for the flee at low HP (`Mob::IsFeared`).
+    #[tokio::test]
+    async fn a_mob_feared_by_a_spell_is_feared_to_a_script() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let feared = |s: &crate::Server| {
+            [
+                s.npc_info(&s.entity.npcs[&npc]).state,
+                s.client_info(&s.entity.clients[&client]).state,
+            ]
+            .map(|b| b & eq_quest_lua::STATE_FEARED != 0)
+        };
+        assert_eq!(feared(&s), [false, false]);
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.feared = true;
+        s.entity.clients.get_mut(&client).unwrap().buffs.feared = true;
+        assert_eq!(feared(&s), [true, true]);
     }
 
     /// `Client::DecreaseByID`: false when the possessions and bags hold too few (nothing is taken); otherwise the

@@ -1021,7 +1021,7 @@ impl Server {
                 200.0,
                 10,
                 1032,
-                "You're here to save me? I couldn't possibly risk leaving yet. There are far too many of                  those horrid things out there waiting to recapture me! Please get rid of some more of                  those vermin and then we can try to leave.",
+                "You're here to save me? I couldn't possibly risk leaving yet. There are far too many of those horrid things out there waiting to recapture me! Please get rid of some more of those vermin and then we can try to leave.",
             );
             return;
         }
@@ -1053,7 +1053,7 @@ impl Server {
             200.0,
             10,
             1032,
-            "Wonderful! Someone to set me free! I feared for my life for so long, never knowing when they              might choose to end my life. Now that you're here though I can rest easy. Please help me find              my way out of here as soon as you can I'll stay close behind you!",
+            "Wonderful! Someone to set me free! I feared for my life for so long, never knowing when they might choose to end my life. Now that you're here though I can rest easy. Please help me find my way out of here as soon as you can I'll stay close behind you!",
         );
     }
 
@@ -1107,7 +1107,7 @@ impl Server {
             200.0,
             10,
             1032,
-            "You don't know what this means to me. Thank you so much for finding and saving me from this              wretched place. I'll find my way from here.",
+            "You don't know what this means to me. Thank you so much for finding and saving me from this wretched place. I'll find my way from here.",
         );
         if let Some(n) = self.entity.npcs.get_mut(&npc) {
             n.p_depop = true;
@@ -1624,22 +1624,37 @@ mod tests {
         };
         let captive = spawn(&mut s, 77, [0.0, 0.0, 0.0, 0.0]);
         let guard = spawn(&mut s, 5, [10.0, 0.0, 0.0, 0.0]);
+        let says = |s: &mut Server, line: &str| {
+            let out = &s.cl(a).unwrap().outbox;
+            out.iter()
+                .any(|(_, p)| p.windows(line.len()).any(|w| w == line.as_bytes()))
+        };
         s.check_ldon_hail(a, captive);
         assert!(s.pet_of(a).is_none(), "a guard is close");
+        assert!(says(
+            &mut s,
+            "far too many of those horrid things out there waiting to recapture me! Please get rid of some more of those vermin"
+        ));
         s.check_ldon_hail(a, guard);
         assert!(s.pet_of(a).is_none(), "only the adventure's NPC type");
         s.remove_npc(guard);
         s.check_ldon_hail(a, captive);
+        assert!(says(
+            &mut s,
+            "when they might choose to end my life. Now that you're here though I can rest easy. Please help me find my way"
+        ));
         assert_eq!(s.pet_of(a), Some(captive));
         // far from the exit: nothing
         s.rescue_npc_tic(captive);
         assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 0);
         s.entity.npcs.get_mut(&captive).unwrap().position = [499.0, 0.0, 0.0, 0.0];
+        s.cl(a).unwrap().position = [499.0, 0.0, 0.0, 0.0];
         s.rescue_npc_tic(captive);
         assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 1);
         assert!(s.entity.npcs[&captive].p_depop);
         let got = sent(&mut rx);
         assert!(got.iter().any(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
+        assert!(says(&mut s, "saving me from this wretched place."));
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

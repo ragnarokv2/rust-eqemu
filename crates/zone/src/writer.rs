@@ -139,6 +139,25 @@ impl DbWriter {
         F: Fn(Db) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
+        self.queue(character_id, job, true).await
+    }
+
+    /// `submit` for a write that is right however late it runs (a delete by id): it is made also when
+    /// the character has entered a zone since.
+    pub async fn submit_always<F, Fut>(&self, character_id: u32, job: F)
+    where
+        F: Fn(Db) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.queue(character_id, job, false).await
+    }
+
+    /// `guard`: the job is a character's state, which a zone entered since makes out of date (`LATE_SECS`).
+    async fn queue<F, Fut>(&self, character_id: u32, job: F, guard: bool)
+    where
+        F: Fn(Db) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
         if self
             .locked
             .lock()
@@ -211,7 +230,7 @@ impl DbWriter {
             }
         }
         let shard = character_id as usize % SHARDS;
-        let queued_at = (!self.is_shared()).then(eq_db_repos::now);
+        let queued_at = (guard && !self.is_shared()).then(eq_db_repos::now);
         let _ = shards[shard].send((
             character_id,
             job,
@@ -614,6 +633,40 @@ mod tests {
             assert_eq!(ran.load(Ordering::SeqCst), 0, "queued before the entry: dropped");
             run_with_retry(&db, 8, &job, Some(now - 60)).await;
             assert_eq!(ran.load(Ordering::SeqCst), 1);
+        })
+        .await;
+    }
+
+    /// Behind a job that holds the queue for longer than `LATE_SECS`: a character's state is dropped when
+    /// the character has entered a zone since, a delete by id is made all the same.
+    #[tokio::test]
+    async fn a_late_delete_by_id_is_made_wherever_the_character_is() {
+        crate::itest::with_scratch(&[("character_data", "")], |db| async move {
+            let t = db.t("character_data");
+            db.raw(&format!(
+                "INSERT INTO {t} (id, account_id, name, last_login) VALUES (7, 1, 'a', {})",
+                eq_db_repos::now() + 60
+            ))
+            .await;
+            let w = DbWriter::new(db.clone());
+            let (state, delete) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+            w.submit(7, |_| {
+                tokio::time::sleep(std::time::Duration::from_secs(LATE_SECS as u64 + 2))
+            })
+            .await;
+            let job = |n: Arc<AtomicU32>| {
+                move |_| {
+                    let n = n.clone();
+                    async move {
+                        n.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            };
+            w.submit(7, job(state.clone())).await;
+            w.submit_always(7, job(delete.clone())).await;
+            w.flush(7).await;
+            assert_eq!(state.load(Ordering::SeqCst), 0);
+            assert_eq!(delete.load(Ordering::SeqCst), 1);
         })
         .await;
     }

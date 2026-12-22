@@ -1265,8 +1265,9 @@ impl Server {
         );
         log!(Error, "Commit failed, {what} is queued: {e}");
         drop(claim);
+        // however late: the parcel is paid, wherever the character is by then
         self.writer
-            .submit(cid, move |db| {
+            .submit_always(cid, move |db| {
                 let what = what.clone();
                 async move {
                     let r = async {

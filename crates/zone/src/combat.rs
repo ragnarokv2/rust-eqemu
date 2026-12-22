@@ -706,6 +706,26 @@ pub(crate) fn bot_slot_units(n: &Npc, m: &Mob, rules: &Rules, slot: usize) -> i3
     100 * w.map_or(hth, |w| i32::from(w.Delay))
 }
 
+/// `HasTwoHanderEquipped` in `NPC::SetAttackTimer` (attack.cpp:6727), which the quadruple attack overrides. `Bot::SetAttackTimer`
+/// (bot.cpp:5794) has no such override.
+fn two_hander_blocks_off_hand(n: &Npc) -> bool {
+    let quad = crate::special_attacks::spec::QUADRUPLE_ATTACK;
+    n.has_two_hander()
+        && (n.bot.is_some()
+            || crate::combat_data::ability(&n.npc_type.special_abilities, quad).0 == 0)
+}
+
+/// An NPC (no bot) whose swing timers run and are not due swings nothing this pass, so it needs no formula snapshot: the
+/// delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
+fn npc_swings_nothing(n: &mut Npc, data: &CombatData) -> bool {
+    if n.bot.is_some() || !n.combat.timers.primary.waiting() {
+        return false;
+    }
+    let dual = (n.level > 3 || data.cap(n.class_, n.level, skill::DUAL_WIELD) > 0)
+        && !two_hander_blocks_off_hand(n);
+    !dual || n.combat.timers.secondary.waiting()
+}
+
 /// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
 /// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
@@ -2307,14 +2327,10 @@ impl Server {
         }
         // An NPC whose swing timers run and are not due swings nothing this pass, so it needs no snapshot: its
         // delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
-        if n.bot.is_none() && n.combat.timers.primary.waiting() {
-            let dual =
-                n.level > 3 || self.combat_data.cap(n.class_, n.level, skill::DUAL_WIELD) > 0;
-            if !dual || n.combat.timers.secondary.waiting() {
-                self.npc_engaged_start(id);
-                Box::pin(self.npc_class_attacks(id, target)).await;
-                return;
-            }
+        if npc_swings_nothing(n, &self.combat_data) {
+            self.npc_engaged_start(id);
+            Box::pin(self.npc_class_attacks(id, target)).await;
+            return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
         // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
@@ -2361,16 +2377,9 @@ impl Server {
             n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
-        // NPC::SetAttackTimer (attack.cpp:6727): the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`) and no
-        // two hander (`HasTwoHanderEquipped`), which the quadruple attack overrides. `Bot::SetAttackTimer` (bot.cpp:5794) has no
-        // such override, and it needs no item in the off hand
-        let two_hander = n
-            .equipment
-            .get(SLOT_PRIMARY as usize)
-            .and_then(|e| e.as_ref())
-            .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35))
-            && (is_bot || m.special[crate::special_attacks::spec::QUADRUPLE_ATTACK] == 0);
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !two_hander;
+        // NPC::SetAttackTimer (attack.cpp:6727): the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`) that no
+        // two hander blocks
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !two_hander_blocks_off_hand(n);
         if dual && !n.combat.timers.secondary.enabled() {
             if is_bot {
                 n.combat.timers.secondary.start(delay2);
@@ -5110,6 +5119,24 @@ mod tests {
             let got = s.entity.clients[&id].combat.timers.primary.at_trigger();
             assert_eq!(got, delay, "type {item_type}");
         }
+    }
+
+    /// The off hand timer of a two handed NPC is never started, so it must not count as a swing that is due. Before, such an NPC
+    /// built the formula snapshot on every pass in reach.
+    #[test]
+    fn a_two_handed_npc_between_swings_needs_no_snapshot() {
+        crate::timer::set_for_test(1000);
+        let data = CombatData::default();
+        let t = crate::npc_types::NpcType {
+            level: 50,
+            ..Default::default()
+        };
+        let mut n = Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+        n.level = 50;
+        n.combat.timers.primary.start(5000);
+        assert!(!npc_swings_nothing(&mut n, &data), "an off hand to start");
+        n.equipment[13] = Some(crate::item_instance::test_item(1, |d| d.ItemType = 1));
+        assert!(npc_swings_nothing(&mut n, &data));
     }
 
     /// `Client::Handle_OP_AutoAttack` + `Client::SetAttackTimer` (client_packet.cpp:3537, attack.cpp:6625): `Timer::SetAtTrigger`

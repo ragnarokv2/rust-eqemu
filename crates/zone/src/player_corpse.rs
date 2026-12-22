@@ -737,51 +737,67 @@ impl Server {
         };
         let corpses = db.repo::<CharacterCorpses>();
         let new_id = if row.id == 0 {
-            // the death's inventory and coin writes go in the corpse's transaction
-            let mut failed = false;
-            if let Some(ds) = &death_save {
-                let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
-                crate::db::ok(tx.map(|_| ()), "TransactionBegin");
-                for op in &ds.inv {
-                    let r = match op {
-                        crate::inventory::InvOp::Slot(s, inst) => {
-                            db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
-                                .await
-                        }
-                        crate::inventory::InvOp::Cursor(cur) => {
-                            db.save_cursor(&mut conn, owner_character, cur).await
-                        }
-                    };
-                    failed |= r.is_err();
-                    crate::db::ok(r, "SaveInventory");
-                }
-                let v = ds.coin.map(|c| c.max(0));
-                let r = eq_db_repos::repo::query_affected(
-                    &mut conn,
-                    &format!(
-                        "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
-                        db.t("character_currency"),
-                        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
-                    ),
-                )
-                .await;
-                failed |= r.is_err();
-                crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
-            }
+            // the death's inventory and coin writes go in the corpse's transaction. Nothing is sent after the first
+            // failure (the C++ goes on and commits): a deadlock has already rolled InnoDB's transaction back, and
+            // each later statement would stand on its own
             // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
             // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
             let row = CharacterCorpses {
                 entity_variables: String::new(),
                 ..row
             };
-            let r = crate::db::ok(
-                corpses.insert_one(&mut conn, row).await,
-                "SaveCharacterCorpse",
-            );
-            if r.id == 0 {
+            let written: crate::db::R<u32> = async {
+                if let Some(ds) = &death_save {
+                    eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await?;
+                    for op in &ds.inv {
+                        match op {
+                            crate::inventory::InvOp::Slot(s, inst) => {
+                                db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
+                                    .await?
+                            }
+                            crate::inventory::InvOp::Cursor(cur) => {
+                                db.save_cursor(&mut conn, owner_character, cur).await?
+                            }
+                        };
+                    }
+                    let v = ds.coin.map(|c| c.max(0));
+                    eq_db_repos::repo::query_affected(
+                        &mut conn,
+                        &format!(
+                            "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
+                            db.t("character_currency"),
+                            v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
+                        ),
+                    )
+                    .await?;
+                }
+                let new = corpses.insert_one(&mut conn, row).await?.id;
+                let mut items = items;
+                for i in &mut items {
+                    i.corpse_id = new;
+                }
+                if new != 0 && !items.is_empty() {
+                    let w = db
+                        .repo::<CharacterCorpseItems>()
+                        .replace_many(&mut conn, &items)
+                        .await;
+                    // without a transaction the corpse row is in: its id is kept, as before
+                    if death_save.is_some() {
+                        w?;
+                    } else {
+                        crate::db::ok(w, "SaveCharacterCorpse items");
+                    }
+                }
+                if death_save.is_some() && new != 0 {
+                    eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await?;
+                }
+                Ok(new)
+            }
+            .await;
+            let new = crate::db::ok(written, "SaveCharacterCorpse");
+            if new == 0 {
                 if death_save.is_some() {
-                    // nothing of the death is written: the character keeps it in the database, and the next
-                    // save of the corpse tries again
+                    // nothing of the death is written: the character keeps it in the database
                     let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
                     if let Some(p) = self
                         .entity
@@ -794,40 +810,7 @@ impl Server {
                 }
                 return;
             }
-            let mut items = items;
-            for i in &mut items {
-                i.corpse_id = r.id;
-            }
-            if !items.is_empty() {
-                let w = db
-                    .repo::<CharacterCorpseItems>()
-                    .replace_many(&mut conn, &items)
-                    .await;
-                failed |= w.is_err();
-                crate::db::ok(w, "SaveCharacterCorpse items");
-            }
-            if death_save.is_some() {
-                // one failed statement undoes all of it (the C++ commits what did go through): the next
-                // save of the corpse tries again
-                if !failed {
-                    let w = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
-                    failed = w.is_err();
-                    crate::db::ok(w.map(|_| ()), "TransactionCommit");
-                }
-                if failed {
-                    let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
-                    if let Some(p) = self
-                        .entity
-                        .corpses
-                        .get_mut(&id)
-                        .and_then(|c| c.player.as_mut())
-                    {
-                        p.death_save = death_save;
-                    }
-                    return;
-                }
-            }
-            r.id
+            new
         } else {
             // UpdateCharacterCorpse changes the columns it lists and keeps the rest
             let id = row.id;
@@ -2516,6 +2499,56 @@ mod tests {
             assert_eq!(corpses, Some(0));
             let p = s.entity.corpses[&id].player.as_ref().unwrap();
             assert!(p.death_save.is_some(), "tried again with the next save");
+        })
+        .await;
+    }
+
+    /// Nothing is sent after the first statement that fails: a deadlock takes InnoDB's whole transaction with it
+    /// and leaves the session in autocommit, where each later statement would stand. The currency table is made
+    /// one that cannot roll back, so a later write would show.
+    #[tokio::test]
+    async fn a_death_save_stops_at_its_first_failed_statement() {
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            let (inv, coin) = (db.t("inventory"), db.t("character_currency"));
+            for sql in [
+                format!("ALTER TABLE {coin} ENGINE=MyISAM"),
+                format!("INSERT INTO {coin} (id, platinum) VALUES (990002, 7)"),
+                format!("INSERT INTO {inv} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (990002, 23, 1001, 1, '', 0)"),
+                format!("CREATE TRIGGER {inv}_no_delete BEFORE DELETE ON {inv} FOR EACH ROW SIGNAL SQLSTATE '45000'"),
+            ] {
+                conn.query_drop(sql).await.unwrap();
+            }
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            let inst = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            {
+                let cl = s.cl(c).unwrap();
+                cl.character_id = 990002;
+                cl.items.loaded = true;
+                cl.items.inv.put_item(23, inst);
+            }
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            s.save_player_corpse(id).await;
+            let platinum: Option<u32> = conn
+                .query_first(format!("SELECT platinum FROM {coin} WHERE id = 990002"))
+                .await
+                .unwrap();
+            assert_eq!(platinum, Some(7), "no statement after the failed one");
         })
         .await;
     }

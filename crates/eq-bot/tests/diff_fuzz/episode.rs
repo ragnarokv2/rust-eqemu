@@ -64,6 +64,8 @@ pub struct ClassCat {
     pub discs: Vec<SpellRow>,
     /// combat ability skills with the first level the class has them at
     pub skills: Vec<(u32, u32)>,
+    /// the first level the class has Feign Death at
+    pub feign: Option<u32>,
     pub gear: Vec<ItemRow>,
 }
 
@@ -717,8 +719,8 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             Action::Shop(1 + r.below(8) as u32),
         );
     }
-    // a window cut short, last (drawn last: the draws before it do not move). A feign wants the skill: only a shadow
-    // knight, a monk and a necromancer have it
+    // a window cut short, last (drawn last: the draws before it do not move). A feign wants the skill at the level
+    // (client_packet.cpp:6418): without it OP_FeignDeath is dropped
     if cat.cut_all || r.chance(10) {
         let mut whats = vec![CUT_SHOP];
         if actions.iter().any(|a| a.spell().is_some()) {
@@ -728,7 +730,7 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             whats.push(CUT_TRADE);
         }
         let mut hows = vec![CUT_DIE, CUT_CAMP];
-        if [5, 7, 11].contains(&cc.class) {
+        if cc.feign.is_some_and(|l| l <= level) {
             hows.push(CUT_FEIGN);
         }
         let what = whats[r.below(whats.len())];
@@ -768,6 +770,7 @@ pub fn test_catalog() -> Catalog {
             spell(400 + class, 4, 6, true, true),
         ],
         skills: vec![(10, 1), (30, 5)],
+        feign: (class == 11).then_some(17),
         gear: (0..20)
             .map(|i| ItemRow {
                 fx: if i % 4 == 0 { FX_CLICK } else { 0 },
@@ -789,6 +792,23 @@ pub fn test_catalog() -> Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_character_with_the_skill_feigns() {
+        let mut cat = test_catalog();
+        cat.cut_all = true;
+        let mut feigned = std::collections::BTreeSet::new();
+        for seed in 0..3000 {
+            let Some(ep) = generate(seed, &cat) else {
+                continue;
+            };
+            if matches!(ep.actions.last(), Some(Action::Cut(n)) if n % 10 == CUT_FEIGN) {
+                assert!(ep.class == 11 && ep.level >= 17, "{ep:?}");
+                feigned.insert(ep.class);
+            }
+        }
+        assert_eq!(feigned, std::collections::BTreeSet::from([11]));
+    }
 
     #[test]
     fn only_a_discipline_is_kept_out_of_the_gems() {

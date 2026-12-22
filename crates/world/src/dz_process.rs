@@ -160,7 +160,7 @@ impl World {
                 self.dz_check_expire_warning(key, expire_at - now, never)
                     .await;
                 if members > 1 {
-                    self.dz_check_leader(key, leader as u32, false).await;
+                    self.dz_check_leader(key, leader as u32).await;
                 }
             }
         }
@@ -220,15 +220,13 @@ impl World {
         let Some(r) = rows.first() else { return };
         let (kind, leader, members) = (num(r, 0), num(r, 1) as u32, num(r, 2));
         if kind == DZ_TYPE_EXPEDITION && members > 1 {
-            let leader_gone = character_id == leader && status == OFFLINE;
-            self.dz_check_leader(dz_id, leader, leader_gone).await;
+            self.dz_check_leader(dz_id, leader).await;
         }
     }
 
-    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game (`leader_gone`: a
-    /// zone said so).
-    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32, leader_gone: bool) {
-        if !leader_gone && self.dz_in_game(leader) {
+    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game
+    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32) {
+        if self.dz_in_game(leader) {
             return;
         }
         let cooldown = self.rules.i("Expedition:ChooseLeaderCooldownTime").max(0) as u64;
@@ -261,9 +259,11 @@ impl World {
 
     /// A member counts as in the game with a character list entry, or while between zones: the old zone's leave
     /// takes the entry's character away, and upstream's cached status stays online because a zoning client is not
-    /// reported offline.
+    /// reported offline. One a zone reported offline is out, entry or not.
     fn dz_in_game(&self, char_id: u32) -> bool {
-        self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id)
+        const OFFLINE: u8 = 2;
+        self.dz_away.get(&char_id) != Some(&OFFLINE)
+            && (self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id))
     }
 
     fn dz_cle(&self, char_id: u32) -> Option<&Cle> {
@@ -505,12 +505,18 @@ mod tests {
             w.dz_member_status_changed(2, 22, 4).await;
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 21, "22 is linkdead");
-            w.dz_member_status_changed(2, 22, 1).await;
+            // 21 is still out, so 22 takes the lead at the first report that finds 22 in a zone
             w.cles[1].online = Status::Zoning;
+            w.dz_member_status_changed(2, 22, 1).await;
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 21, "22 is zoning");
             w.cles[1].online = Status::InZone;
+            // refused by the cooldown, the next pass still moves the lead, though 21's list entry is there
+            w.dz_proc.entry(2).or_default().leader_ok_at = u64::MAX;
             w.dz_member_status_changed(2, 21, 2).await;
+            assert_eq!(leader(&w).await, 21, "cooldown");
+            w.dz_proc.entry(2).or_default().leader_ok_at = 0;
+            w.dz_check_leader(2, 21).await;
             assert_eq!(leader(&w).await, 22);
             // a member between zones has no character list entry and is still in the game, until a zone says offline
             w.dz_member_status_changed(2, 22, 1).await;

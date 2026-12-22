@@ -35,6 +35,7 @@ impl Server {
     }
 
     /// `Bot::GetBotItemSlots()`: slot to item id.
+    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
     pub(crate) fn bot_item_slots(&self, bot: u16) -> BTreeMap<u16, u32> {
         self.bot_state_worn(bot)
             .iter()
@@ -48,6 +49,7 @@ impl Server {
     }
 
     /// `Bot::CountBotItem(item_id)`: the equipment slots that hold the item.
+    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
     pub(crate) fn bot_count_item(&self, bot: u16, item_id: u32) -> u32 {
         self.bot_state_worn(bot)
             .iter()

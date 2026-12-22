@@ -2466,6 +2466,9 @@ pub struct SqlReply {
 }
 
 pub trait QuestHost {
+    /// A handler may have appeared (registration, reload, a script defining an `event_*` function):
+    /// cached `HasQuestSub` answers of "none" are stale.
+    fn handlers_changed(&self) {}
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     /// The ids of the doors of the zone, in id order (`EntityList:GetDoorsList`).
     fn door_ids(&self) -> Vec<u32> {

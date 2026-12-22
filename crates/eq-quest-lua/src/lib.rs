@@ -719,6 +719,9 @@ pub(crate) struct State {
     pub mods: Vec<String>,
 }
 
+/// The registry name of the scripts' `__newindex` (see `Inner::watch_handlers`)
+const HANDLER_WATCH: &str = "eq_handler_watch";
+
 pub(crate) struct Inner {
     me: Weak<Inner>,
     pub host: Rc<dyn QuestHost>,
@@ -826,6 +829,7 @@ impl QuestEngine {
     /// instead of upstream's Lua conversion
     pub fn set_own_event_names(&self, on: bool) {
         self.0.own_event_names.set(on);
+        self.0.host.handlers_changed();
     }
 
     fn converted(&self, event: Event) -> Option<Event> {
@@ -1099,6 +1103,27 @@ impl QuestEngine {
             || self.0.has_encounter_sub("player", event)
     }
 
+    /// The files `player_has_sub` did not find: upstream looks for them again at every check
+    /// (`PlayerHasQuestSubLocal` leaves `QuestUnloaded`), so whoever remembers a "no" has to.
+    pub fn missing_player_scripts(&self) -> Vec<PathBuf> {
+        let (local, global) = {
+            let st = self.0.st.borrow();
+            (st.player.is_none(), st.global_player.is_none())
+        };
+        let mut names = if local {
+            self.0.player_candidates()
+        } else {
+            vec![]
+        };
+        if global {
+            names.extend(self.0.dirs().map(|d| format!("{d}/global/global_player")));
+        }
+        names
+            .into_iter()
+            .map(|n| format!("{n}.lua").into())
+            .collect()
+    }
+
     /// `QuestParserCollection::EventEncounter`; `info` is the string `eq.load_encounter_with_data` passes
     /// (the `e.data` of event_encounter_load/unload).
     pub fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
@@ -1319,6 +1344,10 @@ impl Inner {
         }
         self.set_module_paths(&lua);
         bindings::install(&lua, self.me.clone());
+        if let Err(e) = self.watch_handlers(&lua) {
+            self.add_error(e.to_string());
+        }
+        self.host.handlers_changed();
         if let Some(ext) = &self.ext {
             ext(&lua, &self.host);
         }
@@ -1326,7 +1355,28 @@ impl Inner {
         self.load_mods();
     }
 
+    /// A script that defines `event_*` while running, in its own environment or in `_G`, is reported.
+    /// shortcut: not through `rawset`, over a key that already holds a non-function, or after a script
+    /// gives the table a metatable of its own; `#reload quests` covers those.
+    fn watch_handlers(&self, lua: &Lua) -> mlua::Result<()> {
+        let host = self.host.clone();
+        let watch = lua.create_function(move |_, (t, k, v): (Table, Value, Value)| {
+            let event = matches!(&k, Value::String(s) if s.as_bytes().starts_with(b"event_"));
+            t.raw_set(k, v)?;
+            if event {
+                host.handlers_changed();
+            }
+            Ok(())
+        })?;
+        lua.set_named_registry_value(HANDLER_WATCH, watch.clone())?;
+        let meta = lua.create_table()?;
+        meta.set("__newindex", watch)?;
+        lua.globals().set_metatable(Some(meta));
+        Ok(())
+    }
+
     fn reload_file(&self, file: &std::path::Path) -> Vec<String> {
+        self.host.handlers_changed();
         let canon =
             |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         let want = canon(file);
@@ -1477,24 +1527,26 @@ impl Inner {
         None
     }
 
+    fn player_candidates(&self) -> Vec<String> {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        self.dirs()
+            .flat_map(|dir| {
+                [
+                    format!("{dir}/{zone}/v{ver}/player"),
+                    format!("{dir}/{zone}/player_v{ver}"),
+                    format!("{dir}/{zone}/player"),
+                    format!("{dir}/global/player"),
+                ]
+            })
+            .collect()
+    }
+
     fn find_player_script(&self) -> Option<PathBuf> {
         if !self.host.zone_loaded() {
             return None;
         }
-        let zone = self.host.zone_short_name();
-        let ver = self.host.instance_version();
-        for dir in self.dirs() {
-            let c = [
-                format!("{dir}/{zone}/v{ver}/player"),
-                format!("{dir}/{zone}/player_v{ver}"),
-                format!("{dir}/{zone}/player"),
-                format!("{dir}/global/player"),
-            ];
-            if let Some(p) = first_existing(&c) {
-                return Some(p);
-            }
-        }
-        None
+        first_existing(&self.player_candidates())
     }
 
     fn find_global(&self, file: &str) -> Option<PathBuf> {
@@ -1559,6 +1611,10 @@ impl Inner {
             let env = lua.create_table()?;
             let meta = lua.create_table()?;
             meta.set("__index", lua.globals())?;
+            meta.set(
+                "__newindex",
+                lua.named_registry_value::<Function>(HANDLER_WATCH)?,
+            )?;
             env.set_metatable(Some(meta));
             lua.set_named_registry_value(package, env.clone())?;
             lua.load(src)

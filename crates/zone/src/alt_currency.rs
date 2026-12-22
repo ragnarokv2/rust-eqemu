@@ -1588,6 +1588,13 @@ mod tests {
                 "removed" => s.alt_currency_list = Some(vec![]),
                 _ => s.cl(id).unwrap().alt_currency_loaded = false,
             }
+            // a reclaim of the currency's own items would take them for nothing
+            let token = s.get_item(CURRENCY_ITEM).unwrap();
+            let token = ItemInstance::create_base(token, 3, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.inv.insert(24, token);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+                .await;
+            assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 3, "{case}: reclaimed");
             buy(&mut s, id, npc).await;
             assert_eq!(count_of(&mut s, id, WARES), 1, "{case}: bought");
             sell(&mut s, id, npc).await;

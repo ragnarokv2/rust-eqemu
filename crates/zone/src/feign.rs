@@ -80,6 +80,8 @@ impl Server {
             if self.rules.b("Character:FeignKillsPet") {
                 self.depop_pet_of(id);
             }
+            // CastToClient()->SetHorseId(0) (mob.cpp:8072)
+            self.set_horse_id(id, 0);
             self.clear_feign_aggro(id);
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.combat.forget = Some(crate::timer::Timer::new(FEIGN_MEMORY_DURATION as u32));
@@ -307,6 +309,19 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
+
+    /// `Mob::SetFeigned(true)` dismounts (`SetHorseId(0)`, mob.cpp:8072). Before, a feigned rider stayed mounted.
+    #[test]
+    fn feigning_dismounts() {
+        let (mut s, client, npc) = world(10);
+        s.entity.clients.get_mut(&client).unwrap().horse_id = npc;
+        s.set_feigned(client, true);
+        assert_eq!(s.entity.clients[&client].horse_id, 0);
+        assert!(
+            s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+            "the mount goes"
+        );
+    }
 
     fn world(npc_level: u8) -> (Server, u16, u16) {
         crate::timer::set_for_test(10_000);

@@ -159,22 +159,18 @@ end
         st.enter(&mut bot, "Corgm").await;
         let mut second = st.new_character("corbotb", "Corbotb").await;
         st.enter(&mut second, "Corbotb").await;
-        let known: std::collections::HashSet<u16> =
-            bot.with_model(|m| m.spawns.keys().copied().collect());
         bot.say(&format!("#npctypespawn {TYPE}"));
-        bot.wait_until(
-            |m| m.spawns.keys().any(|k| !known.contains(k)),
-            Duration::from_secs(10),
-        )
-        .await
-        .expect("the NPC spawns");
-        let npc = bot.with_model(|m| {
+        // by name: the second client's own spawn may still be on its way to this one
+        let npc_id = |m: &eq_bot::model::Model| {
             m.spawns
-                .keys()
-                .copied()
-                .find(|k| !known.contains(k))
-                .unwrap()
-        });
+                .iter()
+                .find(|(_, s)| s.info.name.starts_with("Corpse_Npc"))
+                .map(|(id, _)| *id)
+        };
+        bot.wait_until(|m| npc_id(m).is_some(), Duration::from_secs(10))
+            .await
+            .expect("the NPC spawns");
+        let npc = bot.with_model(npc_id).unwrap();
         bot.target_id(npc);
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let deaths = bot.op_count(eq_rof2::ops::OP_Death);

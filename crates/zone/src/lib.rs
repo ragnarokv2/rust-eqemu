@@ -625,6 +625,9 @@ pub struct Server {
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
     /// the coin a hand-in gave back to each client (the NPC_HANDIN player event)
     pub handin_coin_back: HashMap<u16, [u32; 4]>,
+    /// `Client::m_external_handin_money_returned` for coin the zone gives (`Client::AddMoneyToPP`: a task reward, a money
+    /// split, a pickpocket): the clients whose last such call was not zero. `FinishTrade` clears it before EVENT_TRADE.
+    pub handin_money_noted: std::collections::HashSet<u16>,
     /// the item ids already in `discovered_items` (discovery.rs)
     pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
@@ -807,6 +810,7 @@ impl Server {
             quest_pending: vec![],
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
+            handin_money_noted: Default::default(),
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
             pending_task_selectors: Vec::new(),

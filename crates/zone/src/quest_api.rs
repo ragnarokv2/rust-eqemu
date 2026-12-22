@@ -2324,15 +2324,16 @@ impl Server {
                 .await;
             }
             HostAction::ReturnHandin {
+                npc,
                 client,
                 items,
                 copper,
                 silver,
                 gold,
                 platinum,
-                ..
             } => {
                 self.handin_return(
+                    npc as u16,
                     client as u16,
                     items,
                     Coin {

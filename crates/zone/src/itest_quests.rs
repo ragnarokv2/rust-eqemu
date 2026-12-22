@@ -2,7 +2,8 @@
 //! the quest directory is a temp dir with tiny original scripts, and a fake RoF2 client zones in,
 //! targets Merchant_Tyslin and hails her. Checks EVENT_SPAWN, EVENT_TIMER (eq.set_timer),
 //! EVENT_ENTER_ZONE (player.lua), EVENT_SAY (e.self:Say, AddEXP, SummonItem) and that a Lua error
-//! in a handler does not stop the zone.
+//! in a handler does not stop the zone. EVENT_CONNECT and the guild member list come at a login
+//! (`character_data.ingame`), not at a zone change.
 
 use std::time::{Duration, Instant};
 
@@ -36,6 +37,41 @@ fn has(got: &[(eq_rof2::EmuOp, Vec<u8>)], op: eq_rof2::EmuOp, needle: &str) -> b
         .any(|(o, d)| *o == op && d.windows(needle.len()).any(|w| w == needle.as_bytes()))
 }
 
+fn count(got: &[(eq_rof2::EmuOp, Vec<u8>)], needle: &str) -> usize {
+    got.iter()
+        .filter(|g| has(std::slice::from_ref(*g), ops::OP_SpecialMesg, needle))
+        .count()
+}
+
+/// World's admission, then a zone-in up to OP_ClientReady.
+async fn enter(w: &mut FakeWorld, ch: &(u32, String, u32), port: u16) -> FakeClient {
+    w.send(OP_ZONE_INC_CLIENT, &incoming(ch)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut a = FakeClient::connect(port).await;
+    a.zone_entry(ch.1.as_bytes());
+    a.wait_for(ops::OP_NewZone).await;
+    a.send(ops::OP_ReqClientSpawn, &[]);
+    a.wait_for(ops::OP_WorldObjectsSent).await;
+    a.send(ops::OP_WorldObjectsSent, &[]);
+    a.wait_for(ops::OP_SpawnAppearance).await;
+    a.got.clear();
+    a.send(ops::OP_ClientReady, &[]);
+    a.pump(1000).await;
+    a
+}
+
+fn incoming(ch: &(u32, String, u32)) -> Vec<u8> {
+    let mut inc: ServerZoneIncomingClient_Struct = pod::zeroed();
+    inc.zoneid = ZONE;
+    inc.accid = ch.2;
+    inc.charid = ch.0;
+    inc.lsid = 1000;
+    inc.wid = 50;
+    pod::strn0cpy(&mut inc.charname, ch.1.as_bytes());
+    pod::strn0cpy(&mut inc.lskey, b"lskey");
+    pod::to_vec(&inc)
+}
+
 #[tokio::test]
 async fn lua_quests_spawn_timer_enter_zone_say_and_errors() {
     let Some(pool) = db_pool().await else { return };
@@ -56,6 +92,9 @@ async fn lua_quests_spawn_timer_enter_zone_say_and_errors() {
         ("account", format!("id = {}", ch.2)),
         ("character_data", w_char.clone()),
         ("guild_members", format!("char_id = {}", ch.0)),
+        ("guilds", String::new()),
+        ("guild_ranks", ".".into()),
+        ("guild_permissions", String::new()),
         ("character_currency", w_char.clone()),
         ("character_bind", w_char.clone()),
         ("character_skills", w_char.clone()),
@@ -127,12 +166,27 @@ async fn run(db: Db, ch: (u32, String, u32)) {
         .unwrap()
         .expect("spawn2 8820");
     c.query_drop(format!(
-        "UPDATE {PREFIX}character_data SET zone_id = {ZONE}, x = {}, y = {}, z = {sz}, heading = 0, exp = 1000, e_percent_to_aa = 0",
+        "UPDATE {PREFIX}character_data SET zone_id = {ZONE}, x = {}, y = {}, z = {sz}, heading = 0, exp = 1000, e_percent_to_aa = 0, ingame = 1",
         sx + 3.0,
         sy
     ))
     .await
     .unwrap();
+
+    // a guild of its own, for the member list a login gets
+    for q in [
+        format!("DELETE FROM {PREFIX}guild_members"),
+        format!(
+            "INSERT INTO {PREFIX}guilds (id, name, leader, motd, motd_setter, channel, url) VALUES (1, 'Testers', {}, '', '', '', '')",
+            ch.0
+        ),
+        format!(
+            "INSERT INTO {PREFIX}guild_members (char_id, guild_id, `rank`, public_note) VALUES ({}, 1, 1, '')",
+            ch.0
+        ),
+    ] {
+        c.query_drop(q).await.unwrap();
+    }
 
     // original quest scripts in a temp dir (a spawn log file, a repeating timer, hail, an error)
     let dir = std::env::temp_dir().join(format!("zz_rustquests_{}", std::process::id()));
@@ -157,6 +211,8 @@ end
 function event_say(e)
   if e.message:findi("boom") then
     error("deliberate test error")
+  elseif e.message == "move" then
+    e.other:MovePC(61, 0, 0, 0, 0)
   elseif e.message == "the quest" then
     e.self:Say("Quest accepted")
   elseif e.message:findi("links") then
@@ -183,7 +239,8 @@ end
     .unwrap();
     std::fs::write(
         zdir.join("player.lua"),
-        "function event_enter_zone(e) e.self:Message(15, 'Welcome to the test, ' .. e.self:GetName()) end\n",
+        "function event_enter_zone(e) e.self:Message(15, 'Welcome to the test, ' .. e.self:GetName()) end
+function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName()) end\n",
     )
     .unwrap();
 
@@ -205,15 +262,7 @@ end
     let mut sci: ServerConnectInfo = pod::zeroed();
     sci.port = port;
     w.send(OP_SET_CONNECT_INFO, pod::bytes(&sci)).await;
-    let mut inc: ServerZoneIncomingClient_Struct = pod::zeroed();
-    inc.zoneid = ZONE;
-    inc.accid = ch.2;
-    inc.charid = ch.0;
-    inc.lsid = 1000;
-    inc.wid = 50;
-    pod::strn0cpy(&mut inc.charname, ch.1.as_bytes());
-    pod::strn0cpy(&mut inc.lskey, b"lskey");
-    w.send(OP_ZONE_INC_CLIENT, pod::bytes(&inc)).await;
+    w.send(OP_ZONE_INC_CLIENT, &incoming(&ch)).await;
     loop {
         let (op, d) = w.msg().await;
         if op == OP_SET_ZONE && d[2] != 0 {
@@ -255,6 +304,10 @@ end
 
     // EVENT_ENTER_ZONE: player.lua's Message
     let welcome = format!("Welcome to the test, {}", ch.1);
+    // a login (world set `ingame`): EVENT_CONNECT once, and the guild member list
+    let connected = format!("Connected, {}", ch.1);
+    assert_eq!(count(&a.got, &connected), 1, "event_connect at login");
+    assert!(a.got.iter().any(|g| g.0 == ops::OP_GuildMemberList));
     assert!(
         has(&a.got, ops::OP_SpecialMesg, &welcome),
         "enter_zone message; got {:?}",
@@ -367,6 +420,42 @@ end
         "still answers after a Lua error"
     );
 
+    // ---- zoning: the leaving zone writes `ingame` = 0, so the next zone-in is no login
+    let ingame = format!(
+        "SELECT ingame FROM {PREFIX}character_data WHERE id = {}",
+        ch.0
+    );
+    a.say(8, b"", b"move");
+    a.wait_for(ops::OP_RequestClientZoneChange).await;
+    let mut zc: eq_rof2::structs::rof2::ZoneChange_Struct = eq_rof2::pod::zeroed();
+    pod::strn0cpy(&mut zc.char_name, ch.1.as_bytes());
+    zc.zoneID = 61;
+    a.got.clear();
+    a.send(ops::OP_ZoneChange, eq_rof2::pod::bytes(&zc));
+    a.pump(500).await;
+    let mut ztz: ZoneToZone_Struct =
+        pod::read(&w.expect_any(OP_ZONE_TO_ZONE_REQUEST).await).unwrap();
+    ztz.response = 1;
+    w.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz)).await;
+    a.wait_for(ops::OP_ZoneChange).await;
+    assert_eq!(c.query_first::<u8, _>(&ingame).await.unwrap(), Some(0));
+    drop(a);
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET zone_id = {ZONE} WHERE id = {}",
+        ch.0
+    ))
+    .await
+    .unwrap();
+    let mut a = enter(&mut w, &ch, port).await;
+    assert!(has(&a.got, ops::OP_SpecialMesg, &welcome), "enter_zone");
+    assert_eq!(
+        count(&a.got, &connected),
+        0,
+        "no event_connect at a zone change"
+    );
+    assert!(!a.got.iter().any(|g| g.0 == ops::OP_GuildMemberList));
+    a.got.clear();
+
     // ---- the experience and the items reach the database (logout saves the character)
     a.send(ops::OP_Logout, &[]);
     let t0 = Instant::now();
@@ -396,6 +485,23 @@ end
     // AddEXP goes through the kill-experience path (race/class/level modifiers and caps apply)
     assert!(exp > 1000, "AddEXP raised the saved experience: {exp}");
     assert_eq!(items, 2, "two swords summoned");
+
+    // ---- camp and log in again: world sets `ingame`, EVENT_CONNECT fires again
+    assert_eq!(c.query_first::<u8, _>(&ingame).await.unwrap(), Some(0));
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET ingame = 1 WHERE id = {}",
+        ch.0
+    ))
+    .await
+    .unwrap();
+    drop(a);
+    let a = enter(&mut w, &ch, port).await;
+    assert_eq!(
+        count(&a.got, &connected),
+        1,
+        "event_connect at the next login"
+    );
+    assert!(a.got.iter().any(|g| g.0 == ops::OP_GuildMemberList));
     drop(c);
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
     let _ = tokio::time::timeout(Duration::from_secs(10), task).await;

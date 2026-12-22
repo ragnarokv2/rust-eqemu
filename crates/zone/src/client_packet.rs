@@ -76,6 +76,20 @@ impl Server {
         }
     }
 
+    /// `database.SetIngame(cid, 0)` (client_process.cpp:729; world writes the 1 at character select), queued once a
+    /// session: a second one, from the disconnect after a logout or zone-out, could land after the next login's 1
+    pub(crate) async fn write_offline(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        // no account: never zoned in, nothing to write (as SaveCharacterData)
+        if c.account_id == 0 || std::mem::replace(&mut c.ingame_cleared, true) {
+            return;
+        }
+        let cid = c.character_id;
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+            .await;
+    }
+
     /// The client goes to character select on OP_LogoutReply and world reads the rows there: the C++ has saved by then
     /// (synchronously), so the reply (`event`: "logout" or "camp") waits for the queued saves, without holding the loop
     /// (the writer reports back through the event)
@@ -86,9 +100,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.logout_saved = true;
         let cid = c.character_id;
-        self.writer
-            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
-            .await;
+        self.write_offline(id).await;
         if self.writer.is_sync() {
             self.reply_after_saves(event, id, cid);
         } else {
@@ -799,6 +811,8 @@ impl Server {
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {
+                // the ghost's disconnect must not write 0 over world's 1 before this session reads it
+                c.ingame_cleared = true;
                 c.disconnect();
             }
         }
@@ -964,9 +978,6 @@ impl Server {
                 c.ingame = i;
             }
         }
-        self.writer
-            .submit(cid, move |db| async move { db.set_ingame(cid, 1).await })
-            .await;
         // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory: built from the rows read
         tm.step("account and entry rows");
         let loaditems = self.apply_zone_in_inventory(id, inventory, item_rows).await;
@@ -1039,9 +1050,8 @@ impl Server {
         let rules = self.rules.clone();
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
-        // (`character_data.ingame` as it was read: the restored pet's taunt button depends on it)
-        let was_ingame = c.ingame;
-        c.ingame = true;
+        // (`character_data.ingame` as it was read, true at a login only: the restored pet's taunt button)
+        let ingame = c.ingame;
         (c.data_loaded, c.currency_loaded, c.binds_loaded) =
             (loaded, currency_loaded, binds_loaded);
         if !loaded {
@@ -1230,8 +1240,7 @@ impl Server {
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner) and the suspended minion: `restore_pet`
         tm.step("profile, buffs, bonuses");
-        self.restore_pet(id, pet, Some(suspended_pet), was_ingame)
-            .await;
+        self.restore_pet(id, pet, Some(suspended_pet), ingame).await;
         tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
@@ -1834,7 +1843,8 @@ impl Server {
         self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        self.send_guild_zone_in_packets(id).await;
+        let ingame = self.cl(id).is_some_and(|c| c.ingame);
+        self.send_guild_zone_in_packets(id, ingame).await;
         self.phase("cc: guild", t);
         // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState); the sizes
         self.send_zone_appearance(id);
@@ -2129,7 +2139,8 @@ pub fn race_size(race: u16) -> f32 {
 }
 
 impl Server {
-    pub async fn send_guild_zone_in_packets(&mut self, id: u16) {
+    /// `member_list`: at a zone-in only for a login (client_packet.cpp:885), always for a new or joining member
+    pub async fn send_guild_zone_in_packets(&mut self, id: u16, member_list: bool) {
         let Some((char_id, guild_id, c_name, in_guild)) = self.cl(id).map(|c| {
             (
                 c.character_id,
@@ -2174,7 +2185,9 @@ impl Server {
             // Send OP_GuildMemberList
             let name_str = String::from_utf8_lossy(&c_name).to_string();
             // no flush: a member list a few ms behind the other characters' saves is what the C++ can show too
-            if self.writer.is_sync() || self.db.pool.is_none() {
+            if !member_list {
+                // a zone change: no list
+            } else if self.writer.is_sync() || self.db.pool.is_none() {
                 if let Some(buf) =
                     crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str)
                         .await
@@ -2484,7 +2497,7 @@ impl Server {
                     true,
                 );
                 crate::guilds::GuildManager::send_to_world_send_guild_list(&self.world);
-                self.send_guild_zone_in_packets(id).await;
+                self.send_guild_zone_in_packets(id, true).await;
             }
             Err(e) => {
                 if let Some(c) = self.cl(id) {
@@ -2645,7 +2658,7 @@ impl Server {
                 inv.message(chat::YELLOW, &format!("{name} has joined the guild!"));
             }
         }
-        self.send_guild_zone_in_packets(id).await;
+        self.send_guild_zone_in_packets(id, true).await;
     }
 
     pub async fn handle_guild_promote(&mut self, id: u16, d: &[u8]) {

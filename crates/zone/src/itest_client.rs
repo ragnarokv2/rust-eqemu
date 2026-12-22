@@ -294,7 +294,7 @@ async fn run_zone_in(
     {
         let mut c = db.conn().await.unwrap();
         c.query_drop(format!(
-            "UPDATE {PREFIX}character_data SET x = 1, y = 2, z = 3, heading = 0"
+            "UPDATE {PREFIX}character_data SET x = 1, y = 2, z = 3, heading = 0, ingame = 1"
         ))
         .await
         .unwrap();
@@ -440,7 +440,11 @@ async fn run_zone_in(
         ))
         .await
         .unwrap();
-    assert_eq!(ingame, Some(1), "SetIngame(1) on zone-in");
+    assert_eq!(
+        ingame,
+        Some(1),
+        "world's ingame stays while the client is in"
+    );
 
     // ---- client B zones in and gets A's spawn; A gets B's OP_NewSpawn
     let mut b = FakeClient::connect(port).await;

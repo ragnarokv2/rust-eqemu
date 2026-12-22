@@ -1000,10 +1000,18 @@ impl Server {
         if !self.entity.clients.contains_key(&id) {
             return;
         }
+        // removing the client drops what is queued for it: that is done first, and again after the hook. Either
+        // can kill the client, which leaves this id to its corpse; a later pass of the client removes it
+        self.run_script_actions().await;
+        if !self.entity.clients.contains_key(&id) {
+            return;
+        }
         let hooks = self.hooks.clone();
         hooks.client_dropped(self, id).await;
-        // removing the client drops what is queued for it: it is done first
         self.run_script_actions().await;
+        if !self.entity.clients.contains_key(&id) {
+            return;
+        }
         if let Some(c) = self.cl(id)
             && c.conn_state != ConnState::ClientConnectFinished
         {

@@ -510,3 +510,40 @@ async fn trade_items_waiting_to_return_come_back_before_the_next_packet() {
     assert!(s.entity.clients[&cid].items.inv.get(slot).is_none());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Hooks that see whether the script's actions were done when the client is dropped, and queue one themselves.
+struct Dropped(std::sync::atomic::AtomicBool);
+
+impl crate::hooks::ZoneHooks for Dropped {
+    fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> crate::hooks::Fut<'a, ()> {
+        let gone = z.entity.clients[&client].items.inv.get(23).is_none();
+        self.0.store(gone, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test]
+async fn the_dropped_hook_sees_the_waiting_actions_done() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    let hook = std::sync::Arc::new(Dropped(Default::default()));
+    s.hooks = hook.clone();
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(hook.0.load(std::sync::atomic::Ordering::Relaxed));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A death run while the client is removed gives it a new id and the old one to its corpse: the corpse stays.
+#[tokio::test]
+async fn a_death_while_the_client_is_removed_leaves_its_corpse() {
+    let (mut s, cid, dir) =
+        carrying("function event_say(e) e.self:Damage(e.self, 100000, 0, 4) end");
+    s.cl(cid).unwrap().level = 20;
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(
+        s.entity.corpses.contains_key(&cid),
+        "the corpse was taken away"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -900,6 +900,17 @@ async fn a_trade_does_not_queue_a_filled_bag_behind_the_cursor() {
     assert_eq!(slot_item(&mut s, a, 24), Some((BAG, 0)));
     assert!(s.cl(b).unwrap().items.inv.cursor.is_empty());
     assert_eq!(totals(&s, &v), before);
+    // and both are told why
+    for id in [a, b] {
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, p)| p.windows(20).any(|w| w == b"free inventory slot ")),
+            "{id}"
+        );
+    }
 }
 
 /// A coin move whose result a purse counter cannot hold moves nothing (the C++ takes the coin and adds nothing).
@@ -947,4 +958,39 @@ async fn nothing_moves_into_a_bag_slot_that_is_not_there() {
             assert_eq!(totals(&s, &v), before, "to {bag}/{sub}, count {n}");
         }
     }
+}
+
+/// The filled bag takes the free slot before an empty one that was offered first.
+#[tokio::test(flavor = "current_thread")]
+async fn a_filled_bag_gets_the_free_slot_before_an_empty_one() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(BAG, 0));
+    put(&mut s, a, 24, inst(BAG, 0));
+    s.cl(a)
+        .unwrap()
+        .items
+        .inv
+        .get_mut(24)
+        .unwrap()
+        .contents
+        .insert(1, inst(GEM, 4));
+    let free = invslot::GENERAL_BEGIN;
+    for slot in free + 1..=invslot::GENERAL_END {
+        put(&mut s, b, slot, inst(SWORD, 0));
+    }
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(count(&mut s, b, OP_FinishTrade), 1);
+    let got = s
+        .cl(b)
+        .unwrap()
+        .items
+        .inv
+        .get(free)
+        .map(|i| i.contents.len());
+    assert_eq!(got, Some(1), "the filled bag is in the general slot");
 }

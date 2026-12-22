@@ -402,6 +402,12 @@ impl Server {
             for i in [id, other] {
                 if let Some(c) = self.cl(i) {
                     c.message_string(chat_color::RED, string);
+                    if no_room {
+                        c.message(
+                            chat_color::RED,
+                            "The receiver needs a free inventory slot for each bag with items in it.",
+                        );
+                    }
                 }
             }
             self.trade_return_both(id, other).await;
@@ -602,13 +608,15 @@ impl Server {
         let same = giver == with;
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
-        // step 1: bags
-        for slot in range.clone() {
-            let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
-                continue;
-            };
-            if inst.is_class_bag() {
-                self.trade_give(giver, with, slot, inst, allow).await;
+        // step 1: bags, those with something in them first: they need the general slots
+        for filled in [true, false] {
+            for slot in range.clone() {
+                let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                    continue;
+                };
+                if inst.is_class_bag() && inst.contents.is_empty() != filled {
+                    self.trade_give(giver, with, slot, inst, allow).await;
+                }
             }
         }
         // step 2a: stackables into the partial stacks of the receiver

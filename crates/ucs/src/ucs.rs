@@ -2175,6 +2175,8 @@ impl Ucs {
         if let Some(c) = self.cm(id) {
             c.chars = chars;
             c.account_id = account;
+            // a second login is another list of characters: the mailbox number of the first means nothing
+            c.mailbox = 0;
         }
         self.get_account_status(id).await;
         if self

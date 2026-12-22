@@ -1435,7 +1435,9 @@ impl Server {
             CMD_SET_MOTD => {
                 let Some(rid) = my_raid else { return };
                 let at = core::mem::size_of::<RaidGeneral_Struct>();
-                let motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                let mut motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                // char motd[1024] of RaidMOTD_Struct
+                motd.truncate(1023);
                 let motd = String::from_utf8_lossy(&motd).to_string();
                 if let Some(r) = self.raids.raids.get_mut(&rid) {
                     r.motd = motd;
@@ -3404,5 +3406,18 @@ mod tests {
         s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider1", 0))
             .await;
         assert!(s.raids.by_member("Raider1").is_none());
+    }
+
+    /// The raid's message of the day is as long as the packet that shows it holds (char motd[1024]).
+    #[tokio::test]
+    async fn a_raid_motd_is_cut_to_what_its_packet_holds() {
+        let (mut s, ids) = fixture(2);
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let mut p = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
+        p.extend([b'a'; 5000]);
+        s.handle_raid_command(ids[0], &p).await;
+        assert_eq!(s.raids.by_member("Raider0").unwrap().motd.len(), 1023);
     }
 }

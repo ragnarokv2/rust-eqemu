@@ -34,6 +34,11 @@ tokio::task_local! {
 }
 
 tokio::task_local! {
+    /// Set around a write-behind job that runs late: when it was queued, in unix seconds (writer.rs).
+    pub static LATE_SINCE: i64;
+}
+
+tokio::task_local! {
     /// Failed queries of the running zone entry read task (zone_entry.rs): a count of its own, so a
     /// query that fails elsewhere in the zone while it reads is not laid at its door. A query on a
     /// table that does not exist is not counted (`note_err`).

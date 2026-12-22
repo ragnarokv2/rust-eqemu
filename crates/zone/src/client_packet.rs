@@ -1874,9 +1874,10 @@ impl Server {
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
+            let at = eq_db_repos::now() as u32;
             self.writer
                 .submit(cid, move |db| async move {
-                    let (_, _, first) = db.update_login_times(cid).await;
+                    let (_, _, first) = db.update_login_times(cid, at).await;
                     if first {
                         // TraderRepository::DeleteWhere(char_id) on the first login
                         let _ = db

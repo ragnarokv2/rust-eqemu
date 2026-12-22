@@ -8,6 +8,7 @@ use std::time::Duration;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::inventory::Inventory;
 use eq_db_repos::tables::raid_members::RaidMembers;
+use eq_db_repos::tables::sharedbank::Sharedbank;
 
 use crate::client::Client;
 use crate::db::Db;
@@ -164,6 +165,48 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
             .await
             .unwrap();
         assert_eq!(left, Some(0));
+    })
+    .await;
+}
+
+/// The shared bank's rows are the account's: a save that waited leaves them as they are when the account
+/// has entered a zone since it was queued.
+#[tokio::test]
+async fn a_late_save_leaves_the_shared_bank_of_an_account_that_moved_on() {
+    use mysql_async::prelude::Queryable;
+    let tables: &[(&str, &str)] = &[("sharedbank", ""), ("character_data", "")];
+    with_scratch(tables, |db| async move {
+        let now = eq_db_repos::now();
+        let (bank, chars) = (db.t("sharedbank"), db.t("character_data"));
+        let mut c = db.conn().await.unwrap();
+        for sql in [
+            // 8, of the same account as 7, entered a zone 10 s ago
+            format!(
+                "INSERT INTO {chars} (id, account_id, name, last_login) VALUES (7, 1, 'a', {}), (8, 1, 'b', {})",
+                now - 120,
+                now - 10
+            ),
+        ] {
+            c.query_drop(sql).await.unwrap();
+        }
+        db.repo::<Sharedbank>()
+            .insert_one(
+                &mut c,
+                Sharedbank {
+                    account_id: 1,
+                    slot_id: 2500,
+                    item_id: 1001,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let left = format!("SELECT COUNT(*) FROM {bank}");
+        let late = crate::db::LATE_SINCE.scope(now - 60, db.save_inventory(&mut c, 7, None, 2500));
+        assert!(late.await.unwrap());
+        assert_eq!(c.query_first::<u32, _>(&left).await.unwrap(), Some(1));
+        db.save_inventory(&mut c, 7, None, 2500).await.unwrap();
+        assert_eq!(c.query_first::<u32, _>(&left).await.unwrap(), Some(0));
     })
     .await;
 }

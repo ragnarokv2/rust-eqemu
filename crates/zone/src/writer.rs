@@ -28,13 +28,14 @@ use crate::db::Db;
 
 type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
-/// A queued job: the character, the save, and the submitting zone's latency histogram and websocket log
-/// channel (a shared queue serves several zones).
+/// A queued job: the character, the save, the submitting zone's latency histogram and websocket log
+/// channel (a shared queue serves several zones), and when it was queued (`None` in a shared queue).
 type Queued = (
     u32,
     Job,
     Option<Arc<eq_metrics::Histogram>>,
     Option<LogEvents>,
+    Option<i64>,
 );
 type Shard = mpsc::UnboundedSender<Queued>;
 
@@ -173,13 +174,13 @@ impl DbWriter {
                 let (tx, mut rx) = mpsc::unbounded_channel::<Queued>();
                 let (db, pending) = (self.db.clone(), self.pending.clone());
                 let shard = async move {
-                    while let Some((cid, job, latency, events)) = rx.recv().await {
+                    while let Some((cid, job, latency, events, queued_at)) = rx.recv().await {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
                         let t0 = latency.is_some().then(std::time::Instant::now);
                         let run = tokio::spawn(with_zone_log_events(events.clone(), async move {
-                            run_with_retry(&db2, cid, &job).await
+                            run_with_retry(&db2, cid, &job, queued_at).await
                         }));
                         if let Err(e) = run.await {
                             with_zone_log_events(events, async {
@@ -210,7 +211,14 @@ impl DbWriter {
             }
         }
         let shard = character_id as usize % SHARDS;
-        let _ = shards[shard].send((character_id, job, self.latency.clone(), zone_log_events()));
+        let queued_at = (!self.is_shared()).then(eq_db_repos::now);
+        let _ = shards[shard].send((
+            character_id,
+            job,
+            self.latency.clone(),
+            zone_log_events(),
+            queued_at,
+        ));
     }
 
     /// Wait until every job submitted so far for `character_id` has finished.
@@ -378,6 +386,10 @@ impl DbWriter {
 const TRIES: u32 = 5;
 const BACKOFF_MS: u64 = 200;
 const BACKOFF_MAX_MS: u64 = 5000;
+/// A job of a zone process this many seconds late (an outage, a queue far behind) first asks whether its
+/// character has entered a zone since it was queued: in another zone process by then, its rows are newer.
+/// (The zones of one process share the queue, which keeps a character's saves in order.)
+const LATE_SECS: i64 = 5;
 
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait, also
 /// when only the reply to a COMMIT was lost. So every job must be safe to run twice: replace,
@@ -385,24 +397,43 @@ const BACKOFF_MAX_MS: u64 = 5000;
 /// cannot be reached
 /// the job waits for it, however long; a job that still fails `TRIES` times with the database there
 /// is logged at error level with the character id, and its data is then lost.
-async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry(db: &Db, cid: u32, job: &Job, queued_at: Option<i64>) {
     let t0 = std::time::Instant::now();
-    run_with_retry_inner(db, cid, job).await;
+    run_with_retry_inner(db, cid, job, queued_at).await;
     let ms = t0.elapsed().as_millis();
     if ms >= 300 {
         crate::log!(Warning, "queued save for character [{cid}] took {ms} ms");
     }
 }
 
-async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job, queued_at: Option<i64>) {
     let (mut attempt, mut wait) = (0, BACKOFF_MS);
     loop {
+        let since =
+            queued_at.filter(|&q| cid < FIRST_OTHER_KEY && eq_db_repos::now() > q + LATE_SECS);
+        let mut moved = false;
         let fails = crate::db::WRITE_FAILS
             .scope(std::cell::Cell::new(0), async {
-                job(db.clone()).await;
+                match since {
+                    None => job(db.clone()).await,
+                    Some(since) => match entered_since(db, cid, since).await {
+                        Ok(false) => crate::db::LATE_SINCE.scope(since, job(db.clone())).await,
+                        Ok(true) => moved = true,
+                        // no such table: nothing to ask (a test's scratch tables)
+                        Err(e) if crate::db::is_missing_table(&e) => job(db.clone()).await,
+                        Err(e) => crate::db::ok::<()>(Err(e), "a late save's last login"),
+                    },
+                }
                 crate::db::WRITE_FAILS.with(|c| c.get())
             })
             .await;
+        if moved {
+            crate::log!(
+                Error,
+                "queued save for character [{cid}] is dropped: it waited, and the character has entered a zone since"
+            );
+            return;
+        }
         if fails == 0 {
             return;
         }
@@ -429,6 +460,11 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
         wait = (wait * 2).min(BACKOFF_MAX_MS);
     }
+}
+
+async fn entered_since(db: &Db, cid: u32, since: i64) -> crate::db::R<bool> {
+    let mut c = db.conn().await?;
+    db.entered_a_zone_since(&mut c, cid, since, false).await
 }
 
 /// SaveCharacterCurrency, queued (the profile is copied).
@@ -471,7 +507,8 @@ mod tests {
             name: "none".into(),
             ..Default::default()
         });
-        let w = DbWriter::new(db);
+        // a shared queue: its jobs ask nothing about a character before a late run
+        let w = DbWriter::shared(db, tokio::runtime::Handle::current());
         let (runs, saved) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
         let (r, s) = (runs.clone(), saved.clone());
         // fails for two runs more than a job is given, then the database is back
@@ -549,6 +586,36 @@ mod tests {
         stop.send(true).unwrap();
         let code = tokio::time::timeout(std::time::Duration::from_secs(10), zone).await;
         assert_eq!(code.expect("the zone ends").unwrap(), 0);
+    }
+
+    /// A save of a zone process that waited does not land over a character that has entered a zone
+    /// since (another process's rows are newer by then); one that did not is written.
+    #[tokio::test]
+    async fn a_late_save_is_dropped_when_the_character_has_entered_a_zone_since() {
+        crate::itest::with_scratch(&[("character_data", "")], |db| async move {
+            let now = eq_db_repos::now();
+            let t = db.t("character_data");
+            // 7 entered a zone 10 s ago, 8 not for two minutes
+            db.raw(&format!(
+                "INSERT INTO {t} (id, account_id, name, last_login) VALUES (7, 1, 'a', {}), (8, 2, 'b', {})",
+                now - 10,
+                now - 120
+            ))
+            .await;
+            let ran = Arc::new(AtomicU32::new(0));
+            let r = ran.clone();
+            let job: Job = Box::new(move |_| {
+                let r = r.clone();
+                Box::pin(async move {
+                    r.fetch_add(1, Ordering::SeqCst);
+                })
+            });
+            run_with_retry(&db, 7, &job, Some(now - 60)).await;
+            assert_eq!(ran.load(Ordering::SeqCst), 0, "queued before the entry: dropped");
+            run_with_retry(&db, 8, &job, Some(now - 60)).await;
+            assert_eq!(ran.load(Ordering::SeqCst), 1);
+        })
+        .await;
     }
 
     #[tokio::test]

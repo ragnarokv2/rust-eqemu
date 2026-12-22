@@ -517,6 +517,17 @@ impl Db {
                 return Ok(true);
             }
             if in_shared_bank(slot) {
+                // the rows are the account's: a late save does not land over what another character of
+                // it has done since
+                if let Ok(since) = crate::db::LATE_SINCE.try_with(|s| *s)
+                    && self.entered_a_zone_since(c, char_id, since, true).await?
+                {
+                    log!(
+                        Error,
+                        "Shared bank slot {slot} of character [{char_id}] is not written: its save waited, and the account has entered a zone since"
+                    );
+                    return Ok(true);
+                }
                 let Some(inst) = inst else {
                     return self.delete_shared_bank_slot(c, char_id, slot).await;
                 };

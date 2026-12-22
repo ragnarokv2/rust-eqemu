@@ -943,8 +943,32 @@ impl Db {
         tx.commit().await
     }
 
-    /// CompleteConnect's first-login / last_login update of character_data.
-    pub async fn update_login_times(&self, cid: u32) -> (u32, u32, bool) {
+    /// Whether the character (`account`: any character of its account) has entered a zone after `at` (unix
+    /// seconds). `last_login` says so: a zone writes it at CompleteConnect and with every character save,
+    /// each with the time the save was queued.
+    pub async fn entered_a_zone_since(
+        &self,
+        c: &mut mysql_async::Conn,
+        cid: u32,
+        at: i64,
+        account: bool,
+    ) -> R<bool> {
+        let t = self.t("character_data");
+        let whose = if account {
+            format!("`account_id` = (SELECT `account_id` FROM `{t}` WHERE `id` = {cid})")
+        } else {
+            format!("`id` = {cid}")
+        };
+        let n: Option<u32> = mysql_async::prelude::Queryable::query_first(
+            c,
+            format!("SELECT COUNT(*) FROM `{t}` WHERE {whose} AND `last_login` > {at}"),
+        )
+        .await?;
+        Ok(n.unwrap_or(0) > 0)
+    }
+
+    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.
+    pub async fn update_login_times(&self, cid: u32, at: u32) -> (u32, u32, bool) {
         let r: R<(u32, u32, bool)> = async {
             let mut c = self.conn().await?;
             let repo = self.rp::<CharacterData>();
@@ -952,9 +976,9 @@ impl Db {
             let first = e.first_login == 0;
             let last = e.last_login;
             if first {
-                e.first_login = now() as u32;
+                e.first_login = at;
             }
-            e.last_login = now() as u32;
+            e.last_login = at;
             let n = repo.update_one(&mut c, &e).await?;
             if n == 0 {
                 log!(

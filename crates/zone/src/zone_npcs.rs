@@ -65,6 +65,8 @@ pub struct ZoneSpawns {
     pub fixed_frame_time: Option<f64>,
     /// Zone::m_save_zone_state: set once the zone is up, cleared by process shutdown
     pub save_state: bool,
+    /// the saved state could not be read: its rows are left alone (`keep_zone_state`)
+    pub state_kept: bool,
 }
 
 impl Default for ZoneSpawns {
@@ -93,6 +95,7 @@ impl Default for ZoneSpawns {
             frame_time: 0.0,
             fixed_frame_time: None,
             save_state: false,
+            state_kept: false,
         }
     }
 }
@@ -242,13 +245,17 @@ impl Server {
     pub async fn zone_init_npcs(&mut self) -> bool {
         let mut tm = crate::zone_entry::StepTimer::new("NPC boot");
         // Zone variables are loaded first so scripts (encounter_load) see them
-        if self.rules.b("Zone:StateSavingOnShutdown")
-            && crate::db::unread(self.load_zone_variables_state()).await.1
+        if self.rules.b("Zone:StateSavingOnShutdown") {
+            let how = crate::db::read_whole!(self.load_zone_variables_state()).1;
             // (no database at all, as in the host tests: there is nothing to read)
-            && !self.db.is_none()
-        {
-            log!(Error, "The saved zone variables could not be read");
-            return false;
+            if how == crate::db::Reads::Passing && !self.db.is_none() {
+                log!(Error, "The saved zone variables could not be read");
+                return false;
+            }
+            if how == crate::db::Reads::Unreadable {
+                let (short, inst) = self.here();
+                self.keep_zone_state(&short, inst);
+            }
         }
         self.quests_start();
         self.load_level_exp_mods().await;
@@ -283,7 +290,7 @@ impl Server {
         tm.step("NPC types, loot and spawns");
         log!(Info, "{}", tm.line());
         if let Some(z) = self.zone.as_mut() {
-            z.spawns.save_state = true;
+            z.spawns.save_state = !z.spawns.state_kept;
         }
         true
     }
@@ -1982,7 +1989,9 @@ impl Server {
             log!(Error, "Loading spawn groups failed");
         }
         self.load_spawn_conditions().await;
-        if self.rules.b("Zone:StateSavingOnShutdown") {
+        if self.rules.b("Zone:StateSavingOnShutdown")
+            && self.zone.as_ref().is_some_and(|z| !z.spawns.state_kept)
+        {
             let (zid, inst) = self
                 .zone
                 .as_ref()

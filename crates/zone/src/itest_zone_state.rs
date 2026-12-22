@@ -241,9 +241,9 @@ async fn sql(db: &Db, q: String) {
     db.conn().await.unwrap().query_drop(q).await.unwrap();
 }
 
-/// A read that fails while the state is restored refuses the boot and keeps the rows: restored
-/// without its items an NPC would have its saved loot saved over with none. And a save that fails
-/// keeps the previous rows.
+/// A state that cannot be read is kept: a passing failure refuses the boot, a table that cannot
+/// be read boots the zone without it and nothing writes over it. And a save that fails keeps the
+/// previous rows.
 #[tokio::test]
 async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
     if db_pool().await.is_none() {
@@ -281,28 +281,52 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         let saved = loot(&state_rows(&db).await);
         assert!(!saved.is_empty());
 
-        // every read the restore depends on: items, the zone variables' row
-        for (table, column) in [("items", "Name"), ("zone_state_spawns", "entity_variables")] {
-            let t = format!("{PREFIX_Z}{table}");
-            sql(
-                &db,
-                format!("ALTER TABLE {t} RENAME COLUMN `{column}` TO gone"),
-            )
-            .await;
+        let start = async || {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
             assert!(s.startup().await);
             s.rules.set("Zone:StateSavingOnShutdown", "true");
-            assert!(
-                !s.zone_bootup(ZONE.0, 0, false).await,
-                "booted without {table}"
-            );
-            s.zone_shutdown(true).await;
-            sql(
-                &db,
-                format!("ALTER TABLE {t} RENAME COLUMN gone TO `{column}`"),
-            )
-            .await;
+            s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+            let up = s.zone_bootup(ZONE.0, 0, false).await;
+            (s, up)
+        };
+
+        // a passing failure (every read of the items times out on a lock): no zone, three tries
+        let t = format!("{PREFIX_Z}items");
+        let f = format!("{PREFIX_Z}lock_wait");
+        for q in [
+            format!("DROP FUNCTION IF EXISTS {f}"),
+            format!(
+                "CREATE FUNCTION {f}() RETURNS INT BEGIN SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO = 1205; RETURN 1; END"
+            ),
+            format!("RENAME TABLE {t} TO {t}_t"),
+            format!("CREATE VIEW {t} AS SELECT * FROM {t}_t WHERE {f}() = 1"),
+        ] {
+            sql(&db, q).await;
+        }
+        let (mut s, up) = start().await;
+        s.zone_shutdown(true).await;
+        for q in [
+            format!("DROP VIEW {t}"),
+            format!("RENAME TABLE {t}_t TO {t}"),
+            format!("DROP FUNCTION {f}"),
+        ] {
+            sql(&db, q).await;
+        }
+        assert!(!up, "booted through a passing failure");
+        assert_eq!(loot(&state_rows(&db).await), saved, "the rows stay");
+
+        // a table that cannot be read: the zone comes up without the state and leaves the rows,
+        // through a repop and a shutdown
+        for (table, column) in [("items", "Name"), ("zone_state_spawns", "entity_variables")] {
+            let t = format!("{PREFIX_Z}{table}");
+            sql(&db, format!("ALTER TABLE {t} RENAME COLUMN `{column}` TO gone")).await;
+            let (mut s, up) = start().await;
+            assert!(up, "kept down by {table}");
+            assert!(spawned(&s, spawn2_id).is_some(), "populated");
+            s.zone_repop(false).await;
+            s.zone_shutdown(false).await;
+            sql(&db, format!("ALTER TABLE {t} RENAME COLUMN gone TO `{column}`")).await;
             assert_eq!(loot(&state_rows(&db).await), saved, "the rows stay");
         }
 
@@ -314,9 +338,7 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         let t = format!("{PREFIX_Z}zone_state_spawns");
         sql(
             &db,
-            format!(
-                "ALTER TABLE {t} ADD CONSTRAINT no_boom CHECK (entity_variables NOT LIKE '%boom%')"
-            ),
+            format!("ALTER TABLE {t} ADD CONSTRAINT no_boom CHECK (entity_variables NOT LIKE '%boom%')"),
         )
         .await;
         s.quest_prox.zone_vars.insert("boom".into(), "1".into());

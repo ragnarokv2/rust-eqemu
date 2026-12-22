@@ -142,6 +142,20 @@ impl Server {
         format!("zone_id = {zid} AND instance_id = {inst} AND {tail}")
     }
 
+    /// The saved state cannot be read and will not be at the next try: this boot runs without
+    /// it and neither saves over it nor clears it.
+    pub(crate) fn keep_zone_state(&mut self, short: &str, instance_id: u32) {
+        log!(
+            Error,
+            "Zone state of zone [{short}] instance [{instance_id}]: a table of it is missing or cannot \
+             be read. The saved rows are kept and the zone starts without them"
+        );
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.state_kept = true;
+            z.spawns.save_state = false;
+        }
+    }
+
     /// Zone::ClearZoneState
     pub async fn clear_zone_state(&mut self, zone_id: u32, instance_id: u32) {
         let db = self.db.clone();
@@ -635,7 +649,9 @@ impl Server {
     }
 
     /// Zone::LoadZoneState: true when a saved state was restored (the normal populate is skipped).
-    /// None when a read of it failed: nothing is spawned and the saved rows are left as they are.
+    /// None when a read of it failed for a passing reason: nothing is spawned and the saved rows are
+    /// left as they are. With a table that cannot be read they are left too and the zone starts
+    /// without them (`state_kept`).
     pub async fn load_zone_state(
         &mut self,
         spawn_times: &BTreeMap<u32, u32>,
@@ -648,14 +664,23 @@ impl Server {
         let short = self.here().0;
         // Guard: restored from what could be read, the next save drops the rest (an NPC whose items
         // did not load loses its saved loot for good)
-        let ((rows, spawn2s, zone_spawns), unread) =
-            crate::db::unread(self.read_zone_state()).await;
-        if unread && !self.db.is_none() {
-            log!(
-                Error,
-                "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"
-            );
-            return None;
+        let ((rows, spawn2s, zone_spawns), how) = crate::db::read_whole!(self.read_zone_state());
+        match how {
+            // (no database at all, as in the host tests: there is nothing to read)
+            _ if self.db.is_none() => {}
+            crate::db::Reads::Whole => {}
+            crate::db::Reads::Passing => {
+                log!(
+                    Error,
+                    "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"
+                );
+                return None;
+            }
+            // one bad or old table must not keep the zone down
+            crate::db::Reads::Unreadable => {
+                self.keep_zone_state(&short, inst);
+                return Some(false);
+            }
         }
         if rows.is_empty() {
             log!(

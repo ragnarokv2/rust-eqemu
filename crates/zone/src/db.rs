@@ -39,6 +39,85 @@ tokio::task_local! {
     pub static ENTRY_FAILS: std::cell::Cell<u32>;
 }
 
+tokio::task_local! {
+    /// The failures of the reads `reads` runs: (passing, lasting).
+    static READ_FAILS: std::cell::Cell<(u32, u32)>;
+}
+
+/// How a set of reads went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reads {
+    Whole,
+    /// a query failed for a reason that passes: try again
+    Passing,
+    /// a table is missing or cannot be read: the next try fails the same way
+    Unreadable,
+}
+
+/// A failure that passes: the connection, a deadlock or lock wait, a server that is busy or going
+/// down. What else the server says about a query (no such table or column, a crashed or denied
+/// table) is there at the next try too.
+pub fn is_passing(e: &mysql_async::Error) -> bool {
+    match e {
+        mysql_async::Error::Server(s) => matches!(
+            s.code,
+            1021 | 1037
+                | 1038
+                | 1040
+                | 1041
+                | 1053
+                | 1203
+                | 1205
+                | 1213
+                | 1226
+                | 1317
+                | 1927
+                | 1969
+                | 3024
+        ),
+        _ => true,
+    }
+}
+
+fn note_read(passing: bool) {
+    let _ = READ_FAILS.try_with(|c| {
+        let (p, l) = c.get();
+        c.set(if passing { (p + 1, l) } else { (p, l + 1) });
+    });
+}
+
+/// Runs `read` and says how its queries went (a missing table counts as lasting).
+pub async fn reads<T>(read: impl std::future::Future<Output = T>) -> (T, Reads) {
+    READ_FAILS
+        .scope(std::cell::Cell::new((0, 0)), async {
+            let v = read.await;
+            let how = match READ_FAILS.with(|c| c.get()) {
+                (0, 0) => Reads::Whole,
+                (0, _) => Reads::Unreadable,
+                _ => Reads::Passing,
+            };
+            (v, how)
+        })
+        .await
+}
+
+/// `read_whole!(op)`: `reads` of `op` (made anew for each try), up to three tries while it fails
+/// for a passing reason.
+macro_rules! read_whole {
+    ($op:expr) => {{
+        let mut attempt = 1;
+        loop {
+            let r = $crate::db::reads($op).await;
+            if r.1 != $crate::db::Reads::Passing || attempt == 3 {
+                break r;
+            }
+            attempt += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+    }};
+}
+pub(crate) use read_whole;
+
 /// MySQL's ER_NO_SUCH_TABLE.
 const NO_SUCH_TABLE: u16 = 1146;
 
@@ -58,6 +137,7 @@ pub fn is_missing_table_text(e: &str) -> bool {
 /// queue run the job again: the table is not there at the next try either, and the tries (3 s of
 /// them) hold back the saves of that character that wait behind the job.
 pub fn note_err(e: &mysql_async::Error) {
+    note_read(!is_missing_table(e) && is_passing(e));
     if is_missing_table(e) {
         QUERY_FAILS.with(|c| c.set(c.get() + 1));
     } else {
@@ -81,6 +161,7 @@ pub fn note_fail() {
 /// A connection that could not be had: counted like a failed query, but not for a write-behind job
 /// (whose own queries say whether it failed).
 fn note_no_conn() {
+    note_read(true);
     let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
     QUERY_FAILS.with(|c| c.set(c.get() + 1));
 }

@@ -482,7 +482,6 @@ impl Spells {
     /// thread of the blocking pool, so what failed goes back to the caller: the reads that failed for
     /// good, the thread's count of failed queries and the lines for the log (which is the caller's).
     async fn load_blocks(db: &Db, starts: &[u32], k: usize, lanes: usize) -> Lane {
-        let before = crate::db::query_fails();
         let repo = db.repo::<SpellsNew>();
         let mut conn = None;
         let mut lane = Lane::default();
@@ -522,7 +521,6 @@ impl Spells {
                 SpellData::from_row(r, id)
             }));
         }
-        lane.query_fails = crate::db::query_fails() - before;
         lane
     }
 
@@ -578,17 +576,19 @@ impl Spells {
         // One reader runs where the caller is (a zone that stops during a `#reload` drops it there).
         let mut done = Vec::new();
         if lanes == 1 {
-            let mut lane = Self::load_blocks(db, &starts, 0, 1).await;
-            // counted on this thread already
-            lane.query_fails = 0;
-            done.push(lane);
+            // its failures are counted where it runs: no `query_fails` to add
+            done.push(Self::load_blocks(db, &starts, 0, 1).await);
         } else {
             let readers: Vec<_> = (0..lanes)
                 .map(|k| {
                     let (db, starts) = (db.clone(), starts.clone());
                     let rt = tokio::runtime::Handle::current();
                     tokio::task::spawn_blocking(move || {
-                        rt.block_on(Self::load_blocks(&db, &starts, k, lanes))
+                        // the count is per thread: only `block_on`, which stays on one, can take a delta
+                        let before = crate::db::query_fails();
+                        let mut lane = rt.block_on(Self::load_blocks(&db, &starts, k, lanes));
+                        lane.query_fails = crate::db::query_fails() - before;
+                        lane
                     })
                 })
                 .collect();
@@ -755,5 +755,33 @@ mod lane_tests {
             );
         })
         .await;
+    }
+
+    /// One lane runs on the caller's task, which a multi-thread runtime may resume on another worker, whose count of
+    /// failed queries is lower than the one it started on.
+    #[test]
+    fn a_read_may_finish_on_another_thread() {
+        use std::future::Future;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // accepts nothing: the read waits for the server's greeting until the listener goes
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let _guard = rt.enter();
+        let db = crate::db::Db::connect(&crate::config::DbCfg {
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            user: "u".into(),
+            pass: "p".into(),
+            name: "d".into(),
+            ..Default::default()
+        });
+        let mut read = Box::pin(Spells::load_blocks(&db, &[2], 0, 1));
+        crate::db::add_query_fails(100);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(read.as_mut().poll(&mut cx).is_pending());
+        drop(listener);
+        std::thread::scope(|s| {
+            let lane = s.spawn(|| rt.block_on(read)).join().unwrap();
+            assert_eq!(lane.failed_reads, 1);
+        });
     }
 }

@@ -855,7 +855,7 @@ async fn a_zone_that_takes_the_shared_content_gets_the_evolving_items() {
         ))
         .await
         .unwrap();
-        let cache = crate::host::ContentCache::new();
+        let cache = crate::host::ContentCache::with_recheck(std::time::Duration::from_secs(3600));
         let hosted = |cache: std::sync::Arc<crate::host::ContentCache>| crate::host::Hosted {
             shutdown: tokio::sync::watch::channel(false).1,
             world_link: None,
@@ -868,7 +868,8 @@ async fn a_zone_that_takes_the_shared_content_gets_the_evolving_items() {
         first.hosted = Some(hosted(cache.clone()));
         assert!(first.startup().await);
         assert_eq!(crate::evolving_items::required_amount(9_100_001), 1000);
-        // gone from the table: within the cache's recheck time the next zone still takes what was read
+        // gone from the table: within the cache's recheck time (an hour here) the next zone still takes what
+        // was read
         c.query_drop(format!("DELETE FROM {table}")).await.unwrap();
         let prefix = db.t("");
         let second = hosted(cache);

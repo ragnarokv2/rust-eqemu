@@ -308,7 +308,38 @@ pub(crate) async fn move_item(
             };
     }
     let end = if ok { "COMMIT" } else { "ROLLBACK" };
-    eq_db_repos::repo::query_affected(&mut c, end).await.is_ok() && ok
+    let answered = eq_db_repos::repo::query_affected(&mut c, end).await.is_ok();
+    #[cfg(test)]
+    let answered = answered && !LOSE_REPLY.get();
+    // no reply to a COMMIT says nothing about it: the bot's row does (the owner's side is in the same
+    // transaction). shortcut: when that read fails too the move counts as not made, and an item whose COMMIT
+    // was applied is then on both sides until the zone reads them again (never on neither)
+    ok && (answered || row_holds(db, bot_id, slot_id, inst).await)
+}
+
+/// Whether the bot's slot holds what was to be written; false when it cannot be read.
+async fn row_holds(
+    db: &Db,
+    bot_id: u32,
+    slot_id: u32,
+    inst: Option<&crate::item_instance::ItemInstance>,
+) -> bool {
+    let Ok(mut c) = db.conn().await else {
+        return false;
+    };
+    db.repo::<BotInventories>()
+        .get_where(
+            &mut c,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+        )
+        .await
+        .is_ok_and(|rows| rows.first().map(|r| r.item_id) == inst.map(|i| i.id()))
+}
+
+// A unit test's lost reply: the COMMIT is applied and the server's answer never arrives.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LOSE_REPLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// `BotDatabase::SaveEquipmentColor` (bot_database.cpp:1196): the colour of one equipment slot of a bot, or of

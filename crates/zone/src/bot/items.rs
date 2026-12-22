@@ -903,6 +903,13 @@ mod tests {
                 ItemInstance::create_base(s.get_item(5002).unwrap(), 0, &mut s.items.serials);
             assert!(!db::save_item_by_slot(&db, 7, 13, Some(&shield)).await);
             assert_eq!(slot_item(7, 13).await, Some(5001));
+            // a COMMIT whose reply is lost has moved the item all the same: the rows say so (before, it counted
+            // as not moved, and the owner kept the item the bot's row now held too)
+            db::LOSE_REPLY.set(true);
+            assert!(db::move_item(&db, 7, 15, Some(&inst), None).await, "written");
+            assert!(db::move_item(&db, 7, 15, None, None).await, "deleted");
+            db::LOSE_REPLY.set(false);
+            assert_eq!(slot_item(7, 15).await, Some(0));
             // colors: one slot, then the armor slots (-2), a bad slot refused
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);

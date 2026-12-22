@@ -2771,6 +2771,38 @@ mod tests {
         assert_eq!(s.dzs[&5].members[1].status, status::OFFLINE);
     }
 
+    /// What world is left with for a member whose link drops: a link that dies under Client::Process is
+    /// LinkDead() then OnDisconnect(true), so Offline is the last word (client_process.cpp:671-673); so is
+    /// the end of the linkdead time (:159-176). World keeps anything else "in the game".
+    #[tokio::test]
+    async fn a_lost_link_ends_offline_for_the_dynamic_zone() {
+        use crate::servertalk::LinkEvent;
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut told = || {
+            let mut v = vec![];
+            while let Ok(f) = rx.try_recv() {
+                if let Some((op, b)) = eq_servertalk::parse_message(&f[5..])
+                    && op == OP_DZ_UPDATE_MEMBER_STATUS
+                {
+                    v.push(b[10]);
+                }
+            }
+            v
+        };
+        s.entity.clients.get_mut(&client).unwrap().character_id = 1;
+        s.dzs.insert(5, dz());
+        let addr = s.cl(client).unwrap().addr;
+        s.cl(client).unwrap().client_state = crate::client::ClientState::Error;
+        assert!(s.client_after_packets(client, addr).await, "linkdead");
+        assert_eq!(told(), [status::LINKDEAD, status::OFFLINE]);
+        s.cl(client).unwrap().linkdead_timer.start(1);
+        crate::timer::set_for_test(crate::timer::current_time() + 10);
+        assert!(!s.client_process(client).await, "the linkdead time ends it");
+        assert_eq!(told(), [status::OFFLINE]);
+    }
+
     /// A member's status change: world hears it (ServerOP_DzUpdateMemberStatus), the expedition's members here
     /// get OP_DzMemberListStatus; another zone's change lands the same way, this zone's own echo does not;
     /// world's statuses reply fills the list and resends the window.

@@ -481,6 +481,9 @@ pub(crate) fn engaged_step(
             );
         }
     }
+    if n.mob.buffs.divine_aura {
+        return true;
+    }
     chase_distance_pseudo_root(n, from, to, los, hitbox);
     if in_range(from, to, hitbox, los) {
         if n.moving {
@@ -1384,6 +1387,17 @@ mod tests {
         assert_eq!(fear_speed(39, 18, 50, 100, 0, true), 0);
         assert_eq!(base_fear_speed(1.25, 50), 39);
         assert_eq!(base_fear_speed(0.7, 28), 25);
+    }
+
+    /// `Mob::AI_Process` returns under divine aura before it pursues (mob_ai.cpp:1115). Before, the NPC chased.
+    #[test]
+    fn divine_aura_stops_the_pursuit() {
+        let mut n = npc("");
+        n.ai_movement_timer.trigger();
+        n.ai.combat_event = true;
+        n.buffs.divine_aura = true;
+        let (engaged, _) = step(&mut n, Some((body(100.0, 0.0), true)), 1000);
+        assert!(engaged && n.mv.commands.is_empty(), "{:?}", n.mv.commands);
     }
 
     #[test]

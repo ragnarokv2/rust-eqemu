@@ -4074,6 +4074,28 @@ impl Server {
         if n.combat.hate.is_empty() {
             return;
         }
+        // a runner returns before the engaged code unless it is rooted, or blind with its foe in reach
+        // (mob_ai.cpp:992-1018). shortcut: the foe is the current target and its sight is not asked
+        if n.ai.currently_fleeing && !n.is_rooted() && self.rules.b("Combat:EnableFearPathing") {
+            let blind = n.mob.buffs.stats.more.is_blind;
+            let (from, foe) = (crate::combat::Body::from(&*n), n.combat.target);
+            let to = foe.and_then(|t| {
+                self.entity
+                    .clients
+                    .get(&t)
+                    .map(crate::combat::Body::from)
+                    .or_else(|| self.entity.npcs.get(&t).map(crate::combat::Body::from))
+            });
+            let hitbox = self.rules.r("Combat:HitBoxMod");
+            let blind_in_reach =
+                blind && to.is_some_and(|to| crate::combat::in_range(from, to, hitbox, true));
+            if !blind_in_reach {
+                return;
+            }
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         let (tether, tether_param) =
             crate::combat_data::ability(&n.npc_type.special_abilities, spec::TETHER);
         let (leash, leash_param) =
@@ -4127,6 +4149,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // `if (DivineAura()) return;` (mob_ai.cpp:1115), before the tether
+        if n.buffs.divine_aura {
+            return;
+        }
         let aggro_range = n.aggro_range();
         let spawn = n.spawn_point;
         let pos = n.position;
@@ -4347,6 +4373,34 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::AI_Process` returns before the tether and the leash while the NPC runs (mob_ai.cpp:992-1018), and
+    /// under divine aura (mob_ai.cpp:1115). Before, a fleeing leashed NPC snapped home and healed.
+    #[tokio::test]
+    async fn a_fleeing_or_divine_aura_npc_is_not_leashed() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).special_abilities = "32,1,10".into();
+        n.combat.hate.add(client, 10, 0);
+        n.combat.target = Some(client);
+        n.position = [100.0, 100.0, 1.0, 0.0];
+        n.ai.currently_fleeing = true;
+        let here = |s: &crate::Server| s.entity.npcs[&npc].position[0];
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 100.0, "running");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.ai.currently_fleeing = false;
+        n.buffs.divine_aura = true;
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 100.0, "divine aura");
+        // a rooted runner is still in the engaged code
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.buffs.divine_aura = false;
+        n.ai.currently_fleeing = true;
+        n.buffs.rooted = true;
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 1.0);
+    }
 
     fn rules() -> Rules {
         Rules::default()

@@ -73,6 +73,8 @@ pub struct EpRes {
     pub rows: Vec<String>,
     /// the character died: the actions after it were not done
     pub died: bool,
+    /// a spell of the episode uses a reagent or makes an item: what it carries is left to the dice too
+    pub items_roll: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -235,10 +237,12 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
     }
     // a character that dies is put at its bind point by a zone-in of its own (the profile again, in a window that is not one
     // of the harness's zone-ins): a death like any other, and the window is the dice's, not a byte compare's
-    // (the burst can straddle two windows: the cancel-trade pair that opens it counts too)
+    // (the burst can straddle two windows: the pair that opens it, `Client::SendLogoutPackets`, client.cpp:884, counts too;
+    // an OP_CancelTrade alone is a difference to report)
     if !matches!(action, Action::Zone | Action::Enter)
         && (w.tokens.contains("op:OP_PlayerProfile")
-            || (w.tokens.contains("op:OP_CancelTrade") && !matches!(action, Action::Trade(_))))
+            || (w.tokens.contains("op:OP_CancelTrade")
+                && w.tokens.contains("op:OP_PreLogoutReply")))
     {
         w.tokens.insert("respawn".into());
     }
@@ -654,6 +658,83 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
     }
 }
 
+/// Seconds-scale noise of a buff's time left: the stacks cast at different moments.
+const TICK_SLACK: i32 = 2;
+
+/// Where each entry's ticks are in an OP_BuffCreate or OP_TargetBuffs (rof2.cpp `ENCODE(OP_BuffCreate)`): 11 bytes of
+/// header, then per entry slot, spell, ticks, hits and the caster's name.
+fn buff_ticks(b: &[u8]) -> Vec<usize> {
+    let count = b.get(9..11).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]));
+    let (mut at, mut out) = (11, vec![]);
+    for _ in 0..count {
+        let Some(n) = b
+            .get(at + 16..)
+            .and_then(|r| r.iter().position(|&c| c == 0))
+        else {
+            break;
+        };
+        out.push(at + 8);
+        at += 16 + n + 1;
+    }
+    out
+}
+
+/// What the n-th packets of an op may differ in that a mask of one body cannot tell: a tick or two of a buff's time left,
+/// and an id that neither stack has a name for (a pet that came after the window). `b` takes `a`'s bytes there.
+fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for ea in a {
+        let n = seen.entry(ea.op.as_str()).or_default();
+        let k = *n;
+        *n += 1;
+        let Some(eb) = b
+            .iter_mut()
+            .filter(|e| e.op == ea.op && e.link == ea.link && e.sent == ea.sent)
+            .nth(k)
+        else {
+            continue;
+        };
+        if ea.body.len() != eb.body.len() {
+            continue;
+        }
+        let ids: &[usize] = match ea.op.as_str() {
+            "OP_TargetBuffs" | "OP_Buff" => &[0],
+            "OP_Charm" => &[0, 4],
+            "OP_SomeItemPacketMaybe" => &[48],
+            _ => &[],
+        };
+        for &o in ids {
+            let unnamed = |body: &[u8], named: &[(u8, u16)]| {
+                body.len() >= o + 4 && {
+                    let v = u32_at(body, o);
+                    v != 0 && !named.iter().any(|(_, id)| u32::from(*id) == v)
+                }
+            };
+            if unnamed(&ea.body, ia) && unnamed(&eb.body, ib) {
+                eb.body[o..o + 4].copy_from_slice(&ea.body[o..o + 4]);
+            }
+        }
+        if matches!(ea.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
+            for (x, y) in buff_ticks(&ea.body).into_iter().zip(buff_ticks(&eb.body)) {
+                if x != y || eb.body.len() < y + 4 {
+                    break;
+                }
+                let (ta, tb) = (u32_at(&ea.body, x) as i32, u32_at(&eb.body, y) as i32);
+                // (-1 is a permanent buff, not a time)
+                if ta >= 0 && tb >= 0 && (ta - tb).abs() <= TICK_SLACK {
+                    eb.body[y..y + 4].copy_from_slice(&ea.body[x..x + 4]);
+                }
+            }
+        }
+    }
+}
+
+/// Profile fields that only a fight and a camp leave to chance (vitals, skill-ups, thirst and hunger): the first zone-in
+/// (`enter`) has had neither, so there they are compared.
+fn after_camp_only(m: &Mask) -> bool {
+    m.op == "OP_PlayerProfile" && matches!(m.from, 944 | 4616 | 13313)
+}
+
 /// The ops of a group or a raid: no roll makes one, so a window of a group or raid action has the same of them on both stacks
 /// whatever the dice said (the window's other ops, hits and messages, are the dice's).
 const SOCIAL_OPS: &[&str] = &[
@@ -749,11 +830,17 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         let mut ea: Vec<Entry> = a.entries.iter().filter(|e| keep(e)).cloned().collect();
         let mut eb: Vec<Entry> = b.entries.iter().filter(|e| keep(e)).cloned().collect();
         unify(&mut ea, &mut eb, &a.ids, &b.ids);
+        settle(&ea, &mut eb, &a.ids, &b.ids);
         ea.iter_mut().chain(eb.iter_mut()).for_each(fold_numbers);
-        let rep = diff::compare(&ea, &eb, masks, unordered);
+        let masks: Vec<Mask> = masks
+            .iter()
+            .copied()
+            .filter(|m| a.kind != "enter" || !after_camp_only(m))
+            .collect();
+        let rep = diff::compare(&ea, &eb, &masks, unordered);
         for (key, od) in &rep.ops {
             let op = key.rsplit(' ').next().unwrap_or(key);
-            if let Some((n, off, ..)) = od.unexplained.first() {
+            if let Some((n, off, _, _, ha, hb)) = od.unexplained.first() {
                 let at = |t: &[Entry]| {
                     t.iter()
                         .filter(|e| {
@@ -764,14 +851,16 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
                         .map(|e| hex(&e.body, off.unwrap_or(0)))
                         .unwrap_or_default()
                 };
+                // (an unordered op's `n` counts the leftovers of the match, not the packets: its own bytes then)
+                let sorted = unordered.contains(&op);
                 out.push(Det {
                     sig: format!(
                         "{} {op} @{}",
                         a.kind,
                         off.map_or("len".to_string(), |o| o.to_string())
                     ),
-                    cpp: at(&ea),
-                    rust: at(&eb),
+                    cpp: if sorted { ha.clone() } else { at(&ea) },
+                    rust: if sorted { hb.clone() } else { at(&eb) },
                 });
             } else if od.count_a != od.count_b && !COUNT_FREE.contains(&op) {
                 out.push(Det {
@@ -782,15 +871,28 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             }
         }
     }
-    // the rows the character left: not when a roll took the two stacks different ways (a death unmemorizes the gems and
-    // leaves a corpse, a level-up moves the experience, a fizzle moves the mana): `stats` has those as rates
-    if !same_dice(p) {
-        return out;
-    }
+    // the rows the character left. When a roll took the two stacks different ways its buffs, gems and corpse are not
+    // compared (`stats` has the rolls as rates); what it carries and its coin only when something died or a spell of the
+    // episode eats or makes items
+    let rolled = !same_dice(p);
+    let items_rolled = rolled
+        && (p.cpp.items_roll
+            || p.rust.items_roll
+            || [&p.cpp, &p.rust]
+                .iter()
+                .any(|r| dice(r).contains("died") || dice(r).contains("a kill")));
     let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
         (p.cpp.rows.iter().collect(), p.rust.rows.iter().collect());
     for r in ca.symmetric_difference(&cb) {
         let table = r.split(':').next().unwrap_or("?");
+        let skip = match table {
+            "character_buffs" | "character_memmed_spells" | "character_corpses" => rolled,
+            "inventory" | "character_currency" => items_rolled,
+            _ => false,
+        };
+        if skip {
+            continue;
+        }
         out.push(Det {
             sig: format!("rows {table}"),
             cpp: if ca.contains(r) {
@@ -1090,8 +1192,9 @@ mod tests {
         let a = Action::Buff(9);
         let mut cw = win(&a, &["op:OP_Buff"], &[]);
         let mut rw = cw.clone();
-        cw.entries = vec![entry("OP_Buff", &[1, 2, 3, 4])];
-        rw.entries = vec![entry("OP_Buff", &[1, 2, 9, 4])];
+        // (the first four bytes of an OP_Buff are the spawn id it is on)
+        cw.entries = vec![entry("OP_Buff", &[1, 2, 3, 4, 5, 6])];
+        rw.entries = vec![entry("OP_Buff", &[1, 2, 3, 4, 9, 6])];
         let p = Pair {
             ep: ep(7, vec![a.clone()]),
             cpp: EpRes {
@@ -1106,7 +1209,7 @@ mod tests {
         };
         let d = det_diffs(&p, &[], &[]);
         let sigs: Vec<&str> = d.iter().map(|d| d.sig.as_str()).collect();
-        assert!(sigs.contains(&"buff OP_Buff @2"), "{sigs:?}");
+        assert!(sigs.contains(&"buff OP_Buff @4"), "{sigs:?}");
         assert!(sigs.contains(&"rows character_buffs"), "{sigs:?}");
         // another branch of the dice is not compared by bytes
         let mut p2 = p.clone();
@@ -1405,7 +1508,7 @@ mod tests {
         let a = Action::Buff(9);
         let mk = |tail: u8, mate: &[&str]| {
             let mut w = win(&a, &["op:OP_Buff"], &[]);
-            w.entries = vec![entry("OP_Buff", &[1, 2, 3, tail])];
+            w.entries = vec![entry("OP_Buff", &[1, 2, 3, 4, tail])];
             w.mate_tokens = mate.iter().map(|s| s.to_string()).collect();
             EpRes {
                 wins: vec![w],
@@ -1417,7 +1520,7 @@ mod tests {
             cpp: mk(4, &["op:OP_Buff"]),
             rust: mk(5, &[]),
         };
-        assert_eq!(det_diffs(&p, &[], &[])[0].sig, "buff OP_Buff @3");
+        assert_eq!(det_diffs(&p, &[], &[])[0].sig, "buff OP_Buff @4");
         // and the mates' tokens are rates: the cell has them as `window has mate:...`
         let pairs: Vec<Pair> = (0..40)
             .map(|i| Pair {
@@ -1538,6 +1641,194 @@ mod tests {
         for t in ["swing:dodge", "spelldmg:292", "msg:173", "op:OP_Damage"] {
             assert!(w.tokens.contains(t), "{t}");
         }
+    }
+
+    /// The signatures a made-up pair of one window gives that no known.tsv line hides, with the fuzzer's own masks.
+    fn found(a: &Action, cpp: Vec<Entry>, rust: Vec<Entry>) -> Vec<String> {
+        let ids = vec![(0u8, 7u16), (1, 9)];
+        let side = |entries: Vec<Entry>| {
+            let mut w = win(a, &[], &[]);
+            w.entries = entries;
+            w.ids = ids.clone();
+            EpRes {
+                wins: vec![w],
+                ..EpRes::default()
+            }
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(cpp),
+            rust: side(rust),
+        };
+        let cs = clusters(&[p], &super::super::masks(), &[]);
+        split_known(cs, &super::super::known())
+            .0
+            .into_iter()
+            .map(|c| c.sig)
+            .filter(|s| s.starts_with("det "))
+            .collect()
+    }
+
+    fn with(len: usize, fields: &[(usize, u32)]) -> Vec<u8> {
+        let mut b = vec![0u8; len];
+        for &(o, v) in fields {
+            b[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        b
+    }
+
+    #[test]
+    fn what_may_differ_hides_nothing_after_it() {
+        let a = Action::Cast(1);
+        let one = |op: &str, c: &[u8], r: &[u8]| found(&a, vec![entry(op, c)], vec![entry(op, r)]);
+        let none: Vec<String> = vec![];
+
+        // timer id, end, start
+        let reuse = |id: u32, end: u32, start: u32| with(12, &[(0, id), (4, end), (8, start)]);
+        let l = "OP_LinkedReuse";
+        assert_eq!(one(l, &reuse(3, 1060, 1000), &reuse(3, 1075, 1015)), none);
+        assert_eq!(
+            one(l, &reuse(3, 1060, 1000), &reuse(4, 1060, 1000)).len(),
+            1
+        );
+        assert_eq!(
+            one(l, &reuse(3, 1060, 1000), &reuse(3, 1600, 1000)).len(),
+            1
+        );
+        assert_eq!(
+            one(l, &reuse(3, 1060, 1000), &reuse(3, 1060, 1000)[..8]).len(),
+            1
+        );
+
+        // a buff list with one entry: count at 9, ticks at 19, the caster's name from 27
+        let buffs = |ticks: u32, num_hits: u32| {
+            let mut b = with(30, &[(15, 278), (19, ticks), (23, num_hits)]);
+            b[9] = 1;
+            b[27] = b'x';
+            b
+        };
+        for op in ["OP_BuffCreate", "OP_TargetBuffs"] {
+            assert_eq!(one(op, &buffs(60, 0), &buffs(62, 0)), none);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(600, 0)).len(), 1);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 5)).len(), 1);
+        }
+
+        let act = |heading: u32, spell: u32| with(56, &[(18, heading), (33, spell)]);
+        assert_eq!(one("OP_Action", &act(35, 93), &act(36, 93)), none);
+        assert_eq!(
+            one("OP_Action", &act(35, 93), &act(36, 94)),
+            ["det cast OP_Action @33"]
+        );
+
+        // mana, thirst, minutes played and the character id may differ; the platinum between them may not
+        let profile = |noise: u32, platinum: u32| {
+            with(
+                16000,
+                &[
+                    (944, noise),
+                    (13269, platinum),
+                    (13313, noise),
+                    (14360, noise),
+                    (15731, noise),
+                ],
+            )
+        };
+        let p = "OP_PlayerProfile";
+        let zone = |c: &[u8], r: &[u8]| found(&Action::Zone, vec![entry(p, c)], vec![entry(p, r)]);
+        assert_eq!(zone(&profile(1, 120), &profile(2, 120)), none);
+        assert_eq!(
+            zone(&profile(1, 120), &profile(2, 999)),
+            ["det zone OP_PlayerProfile @13269"]
+        );
+
+        // an id nothing has a name for may differ; the NPC (9) for the character (7) may not
+        let on = |id: u32| with(30, &[(0, id)]);
+        for op in ["OP_TargetBuffs", "OP_Buff"] {
+            assert_eq!(one(op, &on(501), &on(502)), none);
+            assert_eq!(one(op, &on(9), &on(7)).len(), 1);
+            assert_eq!(one(op, &on(9), &on(502)).len(), 1);
+        }
+        let shot = |source: u32, item: u32| with(68, &[(48, source), (56, item)]);
+        let s = "OP_SomeItemPacketMaybe";
+        assert_eq!(one(s, &shot(501, 8005), &shot(502, 8005)), none);
+        assert_eq!(one(s, &shot(501, 8005), &shot(502, 8006)).len(), 1);
+    }
+
+    #[test]
+    fn skills_and_vitals_are_compared_at_the_first_zone_in() {
+        let p = "OP_PlayerProfile";
+        for at in [944, 4620, 13313] {
+            let pair = |a: &Action| {
+                found(
+                    a,
+                    vec![entry(p, &with(16000, &[]))],
+                    vec![entry(p, &with(16000, &[(at, 5)]))],
+                )
+            };
+            assert_eq!(pair(&Action::Zone), Vec::<String>::new());
+            assert_eq!(pair(&Action::Enter), [format!("det enter {p} @{at}")]);
+        }
+    }
+
+    #[test]
+    fn a_roll_does_not_hide_a_lost_item_or_coin() {
+        let a = Action::Cast(1);
+        let rows = |n: u32| {
+            [
+                "inventory",
+                "character_currency",
+                "character_spells",
+                "character_buffs",
+                "character_memmed_spells",
+                "character_corpses",
+            ]
+            .map(|t| format!("{t}:{n}"))
+            .to_vec()
+        };
+        let tables = |toks: &[&str], items_roll: bool| -> BTreeSet<String> {
+            let side = |toks: &[&str], n: u32| EpRes {
+                wins: vec![win(&a, toks, &[])],
+                rows: rows(n),
+                items_roll,
+                ..EpRes::default()
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(toks, 120),
+                rust: side(&[], 999),
+            };
+            det_diffs(&p, &[], &[])
+                .into_iter()
+                .map(|d| d.sig.trim_start_matches("rows ").to_string())
+                .collect()
+        };
+        let set = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let kept = set(&["inventory", "character_currency", "character_spells"]);
+        assert_eq!(tables(&["fmsg:425"], false), kept);
+        for (toks, items_roll) in [("fmsg:425", true), ("died", false), ("op:OP_Death", false)] {
+            assert_eq!(
+                tables(&[toks], items_roll),
+                set(&["character_spells"]),
+                "{toks}"
+            );
+        }
+        assert_eq!(tables(&[], false).len(), 6, "the same dice: everything");
+    }
+
+    #[test]
+    fn a_cancel_trade_alone_is_not_a_respawn() {
+        let cancel = entry("OP_CancelTrade", &[0; 8]);
+        let out = entry("OP_PreLogoutReply", &[]);
+        let respawn = |e: Vec<Entry>| record(&Action::Group, 1, e).tokens.contains("respawn");
+        assert!(!respawn(vec![cancel.clone()]));
+        assert!(!respawn(vec![out.clone()]));
+        assert!(respawn(vec![cancel.clone(), out]));
+        // and one that only one stack sends is reported
+        let d = found(&Action::Group, vec![], vec![cancel]);
+        assert!(
+            d.contains(&"det group OP_CancelTrade count".to_string()),
+            "{d:?}"
+        );
     }
 
     #[test]

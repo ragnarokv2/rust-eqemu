@@ -1011,7 +1011,7 @@ impl Server {
         if !stackable {
             quantity = if charges > 0 { charges } else { 1 };
         }
-        // the item is only taken when the table still lists it. Fixed vs C++: a list that could not
+        // the item is only taken when the table still lists it. Guard: a list that could not
         // be read does not say it is gone (the customer has the item already: the trader must not keep it)
         let listed = self.trader_listing(char_id).await;
         if listed

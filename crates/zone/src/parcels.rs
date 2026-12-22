@@ -978,7 +978,7 @@ impl Server {
                 self.send_parcel_retrieve_ack(id);
                 return;
             }
-            // Fixed vs C++: an augment or a bag's contents that could not be read are not there when
+            // Guard: an augment or a bag's contents that could not be read are not there when
             // the row is deleted, so a failed read refuses the parcel
             let (inst, unread) = crate::db::unread(self.parcel_instance(&p)).await;
             let Some(mut inst) = inst.filter(|_| !unread) else {

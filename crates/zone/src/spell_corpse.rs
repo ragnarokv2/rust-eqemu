@@ -258,7 +258,7 @@ impl Server {
             let Some(mut corpse) = self.corpse_from_row(&cc).await else {
                 continue;
             };
-            // Fixed vs C++: put up with its row still elsewhere, the corpse would come up there too
+            // Guard: put up with its row still elsewhere, the corpse would come up there too
             let moved = crate::db::retry!("SummonAllCharacterCorpses", async {
                 let mut conn = db.conn().await?;
                 db.repo::<CharacterCorpses>()

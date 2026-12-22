@@ -349,7 +349,7 @@ async fn write_corpse(
     use eq_db_repos::repo::query_affected;
     let mut conn = db.conn().await?;
     query_affected(&mut conn, "START TRANSACTION").await?;
-    // Fixed vs C++: a statement that fails takes the whole transaction with it. Committed without
+    // Guard: a statement that fails takes the whole transaction with it. Committed without
     // one, the items are gone (no corpse rows) or in both places (still in the inventory)
     let w: crate::db::R<u32> = async {
         let corpses = db.repo::<CharacterCorpses>();
@@ -942,7 +942,7 @@ impl Server {
                 continue;
             };
             corpse.decay = Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
-            // Fixed vs C++ (which puts it up first): a corpse whose row stays buried could be
+            // Guard: the row first, a corpse whose row stays buried could be
             // summoned a second time
             let unburied = crate::db::retry!("UnburyCharacterCorpse", async {
                 let mut conn = db.conn().await?;
@@ -1946,7 +1946,7 @@ impl Server {
                     .resurrect_corpse(&mut conn, db_id)
                     .await
             });
-            // Fixed vs C++: an unmarked corpse can be resurrected again, for the experience again
+            // Guard: an unmarked corpse can be resurrected again, for the experience again
             // (without a row, or without experience to give, there is nothing to get twice)
             if marked.is_none() && db_id != 0 && pending > 0 {
                 if let Some(c) = self.cl(id) {

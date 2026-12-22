@@ -281,8 +281,8 @@ impl Server {
             spawns.clear();
         }
         let n = spawns.len();
-        // Fixed vs C++: the old rows are replaced in one transaction (the C++ deletes them first, and
-        // loses the saved corpses and loot when the insert then fails)
+        // Guard: the old rows are replaced in one transaction: deleted first, a failed insert loses
+        // the saved corpses and loot
         let saved = crate::db::retry!(
             "SaveZoneState: not saved, the previous state stays",
             async { self.replace_zone_state(zone_id, instance_id, &spawns).await }
@@ -646,8 +646,8 @@ impl Server {
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let short = self.here().0;
-        // Fixed vs C++: it restores what it could read, and the next save then drops the rest
-        // (an NPC whose items did not load loses its saved loot for good)
+        // Guard: restored from what could be read, the next save drops the rest (an NPC whose items
+        // did not load loses its saved loot for good)
         let ((rows, spawn2s, zone_spawns), unread) =
             crate::db::unread(self.read_zone_state()).await;
         if unread && !self.db.is_none() {

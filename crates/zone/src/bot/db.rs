@@ -124,21 +124,24 @@ pub async fn update_bot(db: &Db, e: &BotData) -> bool {
 }
 
 /// `BotDatabase::LoadItems` (bot_database.cpp): the `bot_inventories` rows of the equipment slots
-/// (0..=22), ordered by slot; rows outside the equipment range are skipped as in the C++.
-pub async fn load_item_rows(db: &Db, bot_id: u32) -> Vec<BotInventories> {
+/// (0..=22), ordered by slot; rows outside the equipment range are skipped as in the C++. None when
+/// they could not be read, which is not "no items".
+pub async fn load_item_rows(db: &Db, bot_id: u32) -> Option<Vec<BotInventories>> {
     if bot_id == 0 {
-        return vec![];
+        return Some(vec![]);
     }
-    let Ok(mut c) = db.conn().await else {
-        return vec![];
-    };
-    db.repo::<BotInventories>()
-        .get_where(&mut c, &format!("`bot_id` = {bot_id} ORDER BY `slot_id`"))
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|e| e.slot_id <= 22)
-        .collect()
+    let rows = crate::db::ok(
+        async {
+            let mut c = db.conn().await?;
+            db.repo::<BotInventories>()
+                .get_where(&mut c, &format!("`bot_id` = {bot_id} ORDER BY `slot_id`"))
+                .await
+                .map(Some)
+        }
+        .await,
+        "BotDatabase::LoadItems",
+    )?;
+    Some(rows.into_iter().filter(|e| e.slot_id <= 22).collect())
 }
 
 /// `EQ::invslot::EQUIPMENT_END`
@@ -632,12 +635,12 @@ mod clone_tests {
             // a bot with no items clones to true with nothing inserted
             assert!(create_clone_bot_inventory(&db, clone, 99).await);
             assert!(create_clone_bot_inventory(&db, 11, clone).await);
-            let items = load_item_rows(&db, clone).await;
+            let items = load_item_rows(&db, clone).await.unwrap();
             assert_eq!(
                 items.iter().map(|i| (i.slot_id, i.item_id)).collect::<Vec<_>>(),
                 [(0, 1001), (13, 1002)]
             );
-            assert_eq!(load_item_rows(&db, 11).await.len(), 2);
+            assert_eq!(load_item_rows(&db, 11).await.unwrap().len(), 2);
         })
         .await;
     }

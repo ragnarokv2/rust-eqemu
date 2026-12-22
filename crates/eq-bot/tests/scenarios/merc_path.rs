@@ -20,13 +20,17 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
          (1, 'Mercs:UpkeepIntervalMS', '4000')",
     ]);
     crate::common::run_with(t, |st| async move {
-        let (gm, _, name) = hire_prepared(
+        let (gm, merc, name) = hire_prepared(
             &st,
             "mercpath",
             "Mercpath",
             3,
             20,
-            &["REPLACE INTO {p}character_currency (id, platinum) VALUES ({id}, 100)"],
+            &[
+                "REPLACE INTO {p}character_currency (id, platinum) VALUES ({id}, 100)",
+                "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1001",
+                "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) VALUES ({id}, 23, 1001, 1)",
+            ],
         )
         .await;
         let mut c = st.conn().await;
@@ -48,8 +52,37 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
         tokio::time::sleep(Duration::from_millis(5_000)).await;
         let later: u64 = c.query_first(&purse).await.unwrap().unwrap();
         assert!(
-            later < saved && (saved - later) % 3_100 == 0,
+            later < saved && (saved - later).is_multiple_of(3_100),
             "the upkeep is taken and saved: {saved} then {later}"
+        );
+
+        // a mercenary takes no gear: a Cloth Cap handed to it through the trade window comes back
+        gm.move_item_slot(23, 33, 0);
+        let acks = gm.op_count(ops::OP_TradeRequestAck);
+        gm.trade_request(u32::from(merc));
+        assert!(
+            gm.wait_op(ops::OP_TradeRequestAck, acks, Duration::from_secs(5))
+                .await,
+            "the merc acks the trade request"
+        );
+        gm.move_item_slot(33, 3000, 0);
+        let done = gm.op_count(ops::OP_FinishTrade);
+        gm.trade_accept(u32::from(merc));
+        assert!(
+            gm.wait_op(ops::OP_FinishTrade, done, Duration::from_secs(5))
+                .await,
+            "the trade ends"
+        );
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let caps: Vec<u32> = c
+            .query(format!(
+                "SELECT slot_id FROM {p}inventory WHERE item_id = 1001"
+            ))
+            .await
+            .unwrap();
+        assert!(
+            caps.len() == 1 && !(3000..=3007).contains(&caps[0]),
+            "the owner still has the cap, once: {caps:?}"
         );
 
         // no camp: the client is gone, and logs in again

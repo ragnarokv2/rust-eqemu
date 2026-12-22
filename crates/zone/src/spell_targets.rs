@@ -798,6 +798,12 @@ impl Server {
             if area && detrimental {
                 return self.attack_allowed_rules(caster, m);
             }
+            // a beneficial one leaves out a player the caster may attack (effects.cpp, after :1198; spells.cpp:7037)
+            // shortcut: upstream asks IsAttackAllowed of an NPC too, so an NPC's beneficial area reaches no other NPC
+            // there; here it does
+            if area && can_combat && self.pvp_spell_allowed(caster, m, true) == Some(true) {
+                return false;
+            }
             (action == CastAction::Single
                 && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
                 || self.spell_affects(caster, m, detrimental)
@@ -888,6 +894,7 @@ impl Server {
                 self.attack_allowed_rules(caster, m)
             } else {
                 self.spell_affects(caster, m, false)
+                    && !(can_combat && self.pvp_spell_allowed(caster, m, true) == Some(true))
             }
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1202,6 +1209,22 @@ mod tests {
         let mut hit = s.spell_target_list(npc, hated[0], &wrath);
         hit.sort_unstable();
         assert_eq!(hit, hated, "bystander {bystander}");
+    }
+
+    /// A beneficial area spell leaves out whom the caster may attack: a player in PvP, to a caster in PvP (effects.cpp,
+    /// `AESpell`). Before, the two counted as one side.
+    #[tokio::test]
+    async fn a_beneficial_area_leaves_out_an_opponent_in_pvp() {
+        let (mut s, caster, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.position = [0.0; 4];
+        c.pp.pvp = 1;
+        let foe = player(&mut s, 14, 1);
+        let heal = nova(4114, st::AE_CASTER, false);
+        assert!(!s.spell_target_list(caster, caster, &heal).contains(&foe));
+        let hit = s.beacon_wave_targets(caster, &heal, [0.0; 4], true, None);
+        assert!(!hit.contains(&foe), "{hit:?}");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

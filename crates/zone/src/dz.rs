@@ -462,10 +462,17 @@ impl Server {
 
     /// Tell the other zones a dynamic zone changed (they reload it from the database)
     pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+        self.dz_announce_member(op, dz_id, (0, status::UNKNOWN));
+    }
+
+    /// `dz_announce` with the (character id, status) of the member it is about
+    fn dz_announce_member(&mut self, op: u16, dz_id: u32, member: (u32, u8)) {
         let (zone, inst) = self.dz_zone_ident();
         let mut b = dz_id.to_le_bytes().to_vec();
         b.extend(zone.to_le_bytes());
         b.extend(inst.to_le_bytes());
+        b.extend(member.0.to_le_bytes());
+        b.push(member.1);
         b.resize(200, 0);
         self.world.send(op, &b);
     }
@@ -473,12 +480,16 @@ impl Server {
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
     /// in this zone it concerns (its old and new members).
     pub async fn dz_reload(&mut self, dz_id: u32) {
+        self.dz_reload_with(dz_id, None).await;
+    }
+
+    async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>) {
         // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
         // until the next message about it
         let Some(loaded) = self.db.dz_load_checked(dz_id).await else {
             return;
         };
-        self.dz_apply(dz_id, loaded);
+        self.dz_apply_with(dz_id, loaded, member);
     }
 
     /// `ServerOP_DzDeleted` (dynamic_zone.cpp:673): world deleted the dynamic zone, so it leaves the cache and its members
@@ -489,15 +500,21 @@ impl Server {
 
     /// The cache and the windows of this zone after a dynamic zone changed: `loaded` is its new state (None = gone).
     fn dz_apply(&mut self, dz_id: u32, loaded: Option<Dz>) {
+        self.dz_apply_with(dz_id, loaded, None);
+    }
+
+    /// `member`: the (character id, status) the message about the change came with
+    fn dz_apply_with(&mut self, dz_id: u32, loaded: Option<Dz>, member: Option<(u32, u8)>) {
         let before = self.dzs.get(&dz_id).cloned();
         let old: Vec<u32> = before
             .as_ref()
             .map(|d| d.members.iter().map(|m| m.id).collect())
             .unwrap_or_default();
-        let old_status: HashMap<u32, u8> = before
+        let mut old_status: HashMap<u32, u8> = before
             .as_ref()
             .map(|d| d.members.iter().map(|m| (m.id, m.status)).collect())
             .unwrap_or_default();
+        old_status.extend(member);
         match loaded {
             Some(mut d) => {
                 // one first seen that is not here: its status is world's to say
@@ -1128,7 +1145,13 @@ impl Server {
             return false;
         }
         self.db.dz_add_member(&dz, add.id).await;
-        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
+        // ServerDzMember_Struct carries the status, so the other zones list the member with it
+        let status = if self.dz_client_by_char(add.id).is_some() {
+            status::ONLINE
+        } else {
+            add.status
+        };
+        self.dz_announce_member(OP_DZ_ADD_REMOVE_MEMBER, dz_id, (add.id, status));
         self.dz_reload(dz_id).await;
         // a member added back does not get sent out
         if let Some(id) = self.dz_client_by_char(add.id) {
@@ -2098,7 +2121,11 @@ impl Server {
                 if sz == zone && si == inst {
                     return;
                 }
-                self.dz_reload(dz_id).await;
+                let member = d
+                    .get(10..15)
+                    .filter(|b| op == OP_DZ_ADD_REMOVE_MEMBER && b[4] != status::UNKNOWN)
+                    .map(|b| (u32::from_le_bytes([b[0], b[1], b[2], b[3]]), b[4]));
+                self.dz_reload_with(dz_id, member).await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
                     let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
                     for id in ids {
@@ -3062,6 +3089,30 @@ mod tests {
         s.dz_apply(5, Some(new));
         let out = &s.cl(client).unwrap().outbox;
         assert!(out.iter().any(|(op, _)| *op == OP_DzSetLeaderName));
+    }
+
+    /// `ServerOP_DzAddRemoveMember` carries the member's status: the list is sent once with it
+    /// (dynamic_zone.cpp:1255), not again after asking world.
+    #[test]
+    fn a_member_added_elsewhere_is_listed_once() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut new = s.dzs[&5].clone();
+        new.members.push(DzMember {
+            id: 3,
+            name: "Three".into(),
+            status: status::UNKNOWN,
+        });
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_apply_with(5, Some(new), Some((3, status::ONLINE)));
+        assert!(rx.try_recv().is_err(), "nothing to ask world");
+        assert_eq!(s.dzs[&5].members.last().unwrap().status, status::ONLINE);
+        let out = &s.cl(client).unwrap().outbox;
+        assert_eq!(
+            out.iter().filter(|(op, _)| *op == OP_DzMemberList).count(),
+            1
+        );
     }
 
     /// `DynamicZone::UpdateMembers` (dynamic_zone.cpp:1297): a member first seen from another zone has its status

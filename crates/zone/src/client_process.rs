@@ -586,11 +586,10 @@ impl Server {
             if fast_gm {
                 c.camp_timer.start(100);
             } else {
-                self.on_disconnect(id, true).await;
-                // Client::OnDisconnect ends in Disconnect(): the end of this Process saves the GM
-                if let Some(c) = self.cl(id) {
-                    c.disconnect();
-                }
+                // Client::OnDisconnect(true), which ends in Disconnect(): the GM is saved, and as after OP_Logout the
+                // reply waits for the save
+                Box::pin(self.disconnect_cleanup(id, true)).await;
+                crate::client_packet::heap(|| self.save_then_reply(id, "camp")).await;
             }
         } else {
             c.camp_timer.start(29000);
@@ -606,6 +605,16 @@ impl Server {
 
     /// Client::OnDisconnect
     pub async fn on_disconnect(&mut self, id: u16, hard: bool) {
+        Box::pin(self.disconnect_cleanup(id, hard)).await;
+        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
+        // here held the loop 12 s in 3 minutes)
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LogoutReply, vec![]);
+        }
+    }
+
+    /// `Client::OnDisconnect` without its OP_LogoutReply (a GM's /camp sends that once the saves are written)
+    async fn disconnect_cleanup(&mut self, id: u16, hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // only a hard disconnect leaves the group: a client that zones keeps it
         if hard && self.hooks.leave_group_on_disconnect() {
@@ -655,11 +664,6 @@ impl Server {
             Box::pin(self.client_save(id, 0)).await;
         }
         self.record_stats(id).await;
-        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
-        // here held the loop 12 s in 3 minutes)
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_LogoutReply, vec![]);
-        }
     }
 
     /// The OP_MobHealth part of Mob::SendHPUpdate: whoever targets this client
@@ -1407,6 +1411,31 @@ mod flush_tests {
     use std::time::Duration;
 
     use crate::itest::{dead_db, server};
+
+    /// A GM's /camp too answers once the character is written: world reads the rows at character select, and another zone
+    /// process could load old ones. Before, OP_LogoutReply went out before the save was queued.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gms_reply_waits_for_the_saves() {
+        use eq_rof2::ops::OP_LogoutReply;
+        let (mut s, mut rx) = server(0, dead_db(), vec![]);
+        s.writer.set_sync(false);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        (c.character_id, c.pp.gm) = (77, 1);
+        c.client_state = crate::client::ClientState::Connected;
+        let replied = |s: &mut crate::Server| {
+            let c = s.cl(id).unwrap();
+            c.outbox.iter().any(|(op, _)| *op == OP_LogoutReply)
+        };
+        s.writer
+            .submit(77, |_| tokio::time::sleep(Duration::from_millis(60)))
+            .await;
+        s.handle_camp(id).await;
+        assert!(!replied(&mut s), "the save is still queued");
+        let (name, e) = rx.recv().await.unwrap();
+        s.on_link_event(name, e);
+        assert!(replied(&mut s));
+    }
 
     /// A slow writer: OP_Logout answers (and disconnects) only once the character's queued saves
     /// are written, without holding the loop; a drop afterwards does not wait.

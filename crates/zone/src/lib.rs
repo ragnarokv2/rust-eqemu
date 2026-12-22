@@ -956,11 +956,12 @@ impl Server {
                     self.defer(worldserver::Deferred::ZoneEntry(d));
                 }
             }
-            "logout" => {
+            "logout" | "camp" => {
                 if let LinkEvent::Message(_, d) = e
                     && let Ok(b) = <[u8; 6]>::try_from(d.as_slice())
                 {
-                    self.logout_reply(
+                    self.reply_after_saves(
+                        name,
                         u16::from_le_bytes([b[0], b[1]]),
                         u32::from_le_bytes([b[2], b[3], b[4], b[5]]),
                     );

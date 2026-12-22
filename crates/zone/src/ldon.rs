@@ -233,7 +233,7 @@ impl Server {
         let skill_value = need_skill.map(|(s, _)| c.skill_value(s, &self.rules) as i32);
         let far = dist2_no_z(&c.position, &npc.position)
             > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32;
-        let name = String::from_utf8_lossy(&crate::npc::remove_numbers(&npc.name)).to_string();
+        let name = String::from_utf8_lossy(&crate::chat::clean_mob_name(&npc.name)).to_string();
         if let Some((s, what)) = need_skill {
             if !self.has_skill(id, s) {
                 if let Some(c) = self.cl(id) {
@@ -258,7 +258,7 @@ impl Server {
         self.entity
             .npcs
             .get(&chest)
-            .map(|n| crate::npc::remove_numbers(&n.name))
+            .map(|n| crate::chat::clean_mob_name(&n.name))
             .unwrap_or_default()
     }
 
@@ -999,6 +999,22 @@ mod tests {
         s.handle_ldon_open(id).await;
         assert!(!s.entity.npcs.contains_key(&npc), "opened");
         assert_eq!({ s.cl(id).unwrap().pp.exp }, base);
+    }
+
+    /// The messages name the chest as GetCleanName does (client.cpp:5747): spaces, no spawn number.
+    #[tokio::test]
+    async fn a_chest_is_named_clean_in_its_messages() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, false, 1);
+        s.entity.npcs.get_mut(&npc).unwrap().name = b"a_rotting_barrel001".to_vec();
+        s.cl(id).unwrap().outbox.clear();
+        s.ldon_sense_traps(id, npc, 100, 1);
+        let out = &s.cl(id).unwrap().outbox;
+        assert!(
+            out.iter()
+                .any(|(_, d)| d.windows(17).any(|w| w == b"a rotting barrel\0")),
+            "{out:?}"
+        );
     }
 
     /// A chest out of range does not open.

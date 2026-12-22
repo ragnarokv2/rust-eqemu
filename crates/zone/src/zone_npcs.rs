@@ -295,24 +295,26 @@ impl Server {
     }
 
     /// Zone::LoadLevelEXPMods (only read with `Zone:LevelBasedEXPMods`, as at upstream's boot)
-    pub(crate) async fn load_level_exp_mods(&mut self) {
+    /// False: the read failed, and what the zone had stays.
+    pub(crate) async fn load_level_exp_mods(&mut self) -> bool {
         let db = self.db.clone();
-        let rows: Vec<eq_db_repos::tables::level_exp_mods::LevelExpMods> = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
-                    .all(&mut c)
-                    .await
-            }
-            .await,
-            "LoadLevelEXPMods",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
+                .all(&mut c)
+                .await
+        }
+        .await;
+        let Some(rows) = ok(r.map(Some), "LoadLevelEXPMods") else {
+            return false;
+        };
         if let Some(z) = self.zone.as_mut() {
             z.level_exp_mod = rows
                 .iter()
                 .map(|e| (e.level as u8, (e.exp_mod, e.aa_exp_mod)))
                 .collect();
         }
+        true
     }
 
     /// Zone::LoadGrids

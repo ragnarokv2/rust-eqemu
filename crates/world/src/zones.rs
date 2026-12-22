@@ -177,6 +177,34 @@ impl World {
 
     // ---- sending ----
 
+    /// The answer to a parcel purchase, to the buyer's zone. A refusal (`marker` 2) carries coin: with the
+    /// buyer between zones it is held until they are in one.
+    fn bazaar_answer_buyer(&mut self, buyer: u32, marker: u32, message: &[u8]) {
+        let at = self
+            .find_cle_by_character_id(buyer)
+            .and_then(|c| self.cle(c))
+            .map(|c| (c.zone, c.instance as u32));
+        let sent = at.is_some_and(|(zone, instance)| {
+            zone != 0
+                && self.zones_send_to_zone_instance(zone, instance, ops::BazaarPurchase, message)
+        });
+        if !sent && marker == 2 {
+            self.bazaar_held.push((buyer, message.to_vec()));
+        }
+    }
+
+    /// A character is in a zone: what was held for them goes there.
+    pub(crate) fn bazaar_deliver_held(&mut self, buyer: u32) {
+        let held: Vec<Vec<u8>> = self
+            .bazaar_held
+            .extract_if(.., |(cid, _)| *cid == buyer)
+            .map(|(_, m)| m)
+            .collect();
+        for m in held {
+            self.bazaar_answer_buyer(buyer, 2, &m);
+        }
+    }
+
     pub fn zone_send(&self, id: u32, op: u16, data: &[u8]) {
         if let Some(z) = self.zone(id) {
             self.conn_send(z.conn, op, data);
@@ -1599,11 +1627,7 @@ impl World {
                 let (marker, buyer) = ({ s.trader_buy_struct.already_sold }, { s.buyer_id });
                 if marker != 0 {
                     // the trader's zone answered: it goes to the buyer's zone
-                    if let Some(c) = self.find_cle_by_character_id(buyer)
-                        && let Some(c) = self.cle(c)
-                    {
-                        self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p);
-                    }
+                    self.bazaar_answer_buyer(buyer, marker, p);
                     return;
                 }
                 if trader == 0 {
@@ -1621,11 +1645,7 @@ impl World {
                     if m.len() >= 276 {
                         m[272..276].copy_from_slice(&2u32.to_le_bytes());
                     }
-                    if let Some(c) = self.find_cle_by_character_id(buyer)
-                        && let Some(c) = self.cle(c)
-                    {
-                        self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, &m);
-                    }
+                    self.bazaar_answer_buyer(buyer, 2, &m);
                 }
             }
             ops::BuyerMessaging => {
@@ -2024,6 +2044,55 @@ mod barter_route_tests {
         p[12..16].copy_from_slice(&7u32.to_le_bytes());
         p[108..108 + seller.len()].copy_from_slice(seller.as_bytes());
         p
+    }
+
+    /// A refused bazaar parcel purchase carries the buyer's coin: while the buyer is between zones it waits,
+    /// and reaches the zone they arrive in.
+    #[tokio::test]
+    async fn a_refusal_for_a_zoning_buyer_is_delivered_on_arrival() {
+        let mut w = world();
+        let mut old = add_zone(&mut w, 1, 10, 0);
+        let mut new = add_zone(&mut w, 2, 20, 0);
+        let mut c = Cle::blank(1);
+        c.char_id = 9;
+        c.online = Status::Zoning;
+        w.cles.push(c);
+        let mut m = vec![0u8; 320];
+        m[272..276].copy_from_slice(&2u32.to_le_bytes());
+        m[308..312].copy_from_slice(&9u32.to_le_bytes());
+        w.zone_handle_message(1, ops::BazaarPurchase, &m).await;
+        assert_eq!((got(&mut old), got(&mut new)), (0, 0));
+        let mut scl: ServerClientList_Struct = zeroed();
+        scl.wid = 1;
+        scl.charid = 9;
+        scl.zone = 20;
+        w.cl_client_update(2, &scl);
+        assert_eq!(got(&mut new), 1);
+        // once
+        w.cl_client_update(2, &scl);
+        assert_eq!(got(&mut new), 0);
+    }
+
+    /// The buyer is listed in a zone that no zone server serves (it just went away): the coin waits.
+    #[tokio::test]
+    async fn a_refusal_for_a_zone_that_is_gone_is_held() {
+        let mut w = world();
+        let mut new = add_zone(&mut w, 2, 20, 0);
+        let mut c = Cle::blank(1);
+        c.char_id = 9;
+        c.zone = 30;
+        c.online = Status::InZone;
+        w.cles.push(c);
+        let mut m = vec![0u8; 320];
+        m[272..276].copy_from_slice(&2u32.to_le_bytes());
+        m[308..312].copy_from_slice(&9u32.to_le_bytes());
+        w.zone_handle_message(1, ops::BazaarPurchase, &m).await;
+        let mut scl: ServerClientList_Struct = zeroed();
+        scl.wid = 1;
+        scl.charid = 9;
+        scl.zone = 20;
+        w.cl_client_update(2, &scl);
+        assert_eq!(got(&mut new), 1);
     }
 
     /// ZoneServer::HandleMessage's tell to a console user (`*name`): shown on a console that accepts messages,

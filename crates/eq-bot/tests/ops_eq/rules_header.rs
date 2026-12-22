@@ -13,10 +13,12 @@ fn rules_and_zone_wide_calls() {
         let prelude = "local bad = ''\nlocal function ck(name, f) local ok, err = pcall(f) if not ok then bad = bad .. name .. ': ' .. tostring(err) .. ' ' end end";
         let setup = [
             "eq.set_data('oe:rule0', eq.get_rule('Zone:FishingChance'))",
-            "eq.set_rule('Zone:FishingChance', '777')",
             "eq.set_rule('Nosuch:Rule', '1')",
             "ck('header', function() eq.update_zone_header('ztype', '1') eq.update_zone_header('fog_red', '9') eq.update_zone_header('nosuchfield', '1') end)",
             "ck('reload', function() eq.reloadzonestaticdata() end)",
+            // after the reload: it loads the "default" rule set again (Zone::ReloadStaticData ->
+            // WorldContentService::SetExpansionContext -> RuleManager::LoadRules, zone.cpp:1234)
+            "eq.set_rule('Zone:FishingChance', '777')",
             "ck('idle', function() eq.process_mobs_while_zone_empty(true) eq.process_mobs_while_zone_empty(false) end)",
             "ck('npctype', function() eq.clear_npctype_cache(0) end)",
             "eq.set_data('oe:cerr', bad)",

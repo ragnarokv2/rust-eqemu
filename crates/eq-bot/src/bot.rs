@@ -165,6 +165,7 @@ enum Cmd {
     Camp(Duration),
     Logout,
     ZoneTo(u16, u16),
+    HoldZoneChange(u32),
     Shutdown,
 }
 
@@ -419,6 +420,7 @@ impl Bot {
             zeros: 0,
             zoning_zeros: None,
             zoning_to: 0,
+            zone_change_hold: None,
             ready_at: None,
         };
         self.task = Some(tokio::spawn(task.run()));
@@ -439,6 +441,12 @@ impl Bot {
         if let Some(t) = &self.cmd {
             let _ = t.send(c);
         }
+    }
+
+    /// Keep the reply to the next zone request back until an OP_FormattedMessage with this string id has arrived:
+    /// for a message the zone being left sends on its own tick, which a prompt reply can beat.
+    pub fn hold_zone_change(&self, string_id: u32) {
+        self.cmd(Cmd::HoldZoneChange(string_id));
     }
 
     /// Send any client packet (emu opcode, RoF2 body).
@@ -833,6 +841,8 @@ struct ZoneTask {
     zoning_zeros: Option<u32>,
     /// the zone the pending OP_ZoneChange asked for
     zoning_to: u16,
+    /// `hold_zone_change`: the string id waited for and the OP_ZoneChange kept back
+    zone_change_hold: Option<(u32, Option<Vec<u8>>)>,
     ready_at: Option<tokio::time::Instant>,
 }
 
@@ -958,12 +968,21 @@ impl ZoneTask {
                         self.zoning_zeros = Some(self.zeros);
                         self.zoning_to = z;
                         let n = self.name();
-                        send(
-                            &self.zone,
-                            ops::OP_ZoneChange,
-                            &wire::zone_change(&n, z, i, ry, rx, zz),
-                        );
+                        let body = wire::zone_change(&n, z, i, ry, rx, zz);
+                        match &mut self.zone_change_hold {
+                            Some((_, held)) => *held = Some(body),
+                            None => send(&self.zone, ops::OP_ZoneChange, &body),
+                        }
                     }
+                }
+            }
+            ops::OP_FormattedMessage => {
+                // FormattedMessage_Struct: the string id is at 4
+                if let Some((id, _)) = self.zone_change_hold
+                    && d.get(4..8) == Some(&id.to_le_bytes()[..])
+                    && let Some((_, Some(body))) = self.zone_change_hold.take()
+                {
+                    send(&self.zone, ops::OP_ZoneChange, &body);
                 }
             }
             // the zone sends a dead player home (Client::Death without hover): the client asks to zone to its
@@ -1086,6 +1105,7 @@ impl ZoneTask {
                     &wire::zone_change(&n, z, i, me.y, me.x, me.z),
                 );
             }
+            Cmd::HoldZoneChange(id) => self.zone_change_hold = Some((id, None)),
             Cmd::Shutdown => {}
         }
     }

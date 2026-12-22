@@ -16,7 +16,8 @@ use crate::inventory_profile::{INV_WHERE_PERSONAL, INV_WHERE_WORN};
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
-const INTERRUPTED: u32 = 439;
+/// `InterruptSpell()` with no message: the spell picks it ("Your song ends abruptly." for a bard song)
+const INTERRUPTED: u32 = 0;
 /// TARGET_NO_MANA: "Your target has no mana to affect"
 const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
@@ -2770,6 +2771,18 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.song = None;
         }
+        let message = match message {
+            INTERRUPTED
+                if self
+                    .spells
+                    .get(spell_id)
+                    .is_some_and(|s| crate::bard::is_bard_song(s)) =>
+            {
+                12686 // SONG_ENDS_ABRUPTLY
+            }
+            INTERRUPTED => 439, // INTERRUPT_SPELL
+            m => m,
+        };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -2848,12 +2861,7 @@ impl Server {
             self.interrupt_active_spell(id);
             return;
         };
-        let message = if crate::bard::is_bard_song(&s) {
-            12686 // SONG_ENDS_ABRUPTLY
-        } else {
-            INTERRUPTED
-        };
-        self.send_cast_interrupt(id, s.id, cast.slot, message);
+        self.send_cast_interrupt(id, s.id, cast.slot, INTERRUPTED);
         if cast.aa_rank != 0 {
             self.aa_cast_failed(id, cast.aa_rank);
         }
@@ -5037,6 +5045,17 @@ mod knight_tests {
                     && b[..4] == 406u32.to_le_bytes()
                     && b[4..8] == 13u32.to_le_bytes())
         );
+        // without one a bard's song ends as a song does (spells.cpp:1299-1300), not as a spell
+        let mut bard = (*song).clone();
+        bard.formula.classes = [255; 16];
+        bard.formula.classes[7] = 1;
+        s.spells.insert_for_test(bard.clone());
+        let c = reagent_cast(&s, client, &Arc::new(bard), -1);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        assert!(s.entity.clients[&client].outbox.iter().any(|(o, b)| {
+            *o == eq_rof2::ops::OP_InterruptCast && b.get(4..8) == Some(&12686u32.to_le_bytes())
+        }));
         // a wind instrument that is not the Wooden Flute, in the secondary slot
         let pipes = reagent_item(5003, "Pipes", |d| {
             d.Stackable = 0;

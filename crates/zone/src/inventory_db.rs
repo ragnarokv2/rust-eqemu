@@ -64,31 +64,42 @@ pub fn inventory_row(char_id: u32, inst: &ItemInstance, slot: i16) -> Inventory 
     }
 }
 
-/// The `inventory` rows of a whole cursor queue, as `save_cursor` would write them (the first item in the cursor
-/// slot, the next ones in the cursor bag slots, a bag's contents after it), for a writer that puts them in its own
-/// transaction after deleting the cursor rows.
+/// The `inventory` rows of a whole cursor queue: the first item in the cursor slot, the next ones in the cursor
+/// bag slots, and what is in the bags in the cursor bag slots nothing else took. A load puts every cursor bag row
+/// back as an item of the queue, so the contents survive, out of their bags. For `save_cursor` and for a writer
+/// that puts the rows in its own transaction after deleting the cursor rows.
+///
+/// SaveCursor writes a front bag's contents where the queued items go (they overwrite each other) and no queued
+/// bag's contents at all. A front bag's item keeps its upstream slot when no queued item has it.
 pub fn cursor_rows(char_id: u32, cursor: &VecDeque<ItemInstance>) -> Vec<Inventory> {
     let mut rows = vec![];
-    for (i, inst) in (invbag::CURSOR_BAG_BEGIN..).zip(cursor.iter()) {
-        if i > invbag::CURSOR_BAG_END {
-            break;
-        }
+    let mut taken = std::collections::HashSet::new();
+    for (i, inst) in (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).zip(cursor.iter()) {
         let slot = if i == invbag::CURSOR_BAG_BEGIN {
             invslot::slotCursor
         } else {
+            taken.insert(i);
             i
         };
         rows.push(inventory_row(char_id, inst, slot));
-        if inst.is_class_bag() && InventoryProfile::supports_containers(slot) {
-            for b in 0..inst.item.BagSlots.min(invbag::SLOT_END as u8 + 1) {
-                if let Some(sub) = inst.get(b) {
-                    rows.push(inventory_row(
-                        char_id,
-                        sub,
-                        InventoryProfile::calc_slot_id2(slot, b),
-                    ));
+    }
+    let mut free = invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END;
+    for (n, inst) in cursor.iter().enumerate() {
+        if !inst.is_class_bag() {
+            continue;
+        }
+        for b in 0..inst.item.BagSlots.min(invbag::SLOT_END as u8 + 1) {
+            let Some(sub) = inst.get(b) else { continue };
+            let own = InventoryProfile::calc_slot_id2(invslot::slotCursor, b);
+            let slot = if n == 0 && taken.insert(own) {
+                own
+            } else {
+                match free.find(|s| taken.insert(*s)) {
+                    Some(s) => s,
+                    None => return rows,
                 }
-            }
+            };
+            rows.push(inventory_row(char_id, sub, slot));
         }
     }
     rows
@@ -708,21 +719,9 @@ impl Db {
                 ),
             )
             .await?;
-        for (i, inst) in (invbag::CURSOR_BAG_BEGIN..).zip(cursor.iter()) {
-            if i > invbag::CURSOR_BAG_END {
-                break;
-            }
-            let use_slot = if i == invbag::CURSOR_BAG_BEGIN {
-                invslot::slotCursor
-            } else {
-                i
-            };
-            if !self
-                .save_inventory(c, char_id, Some(inst), use_slot)
-                .await?
-            {
-                return Ok(false);
-            }
+        let rows = cursor_rows(char_id, cursor);
+        if !rows.is_empty() {
+            self.repo::<Inventory>().replace_many(c, &rows).await?;
         }
         Ok(true)
     }

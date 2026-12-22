@@ -1659,3 +1659,74 @@ event_entity_variable_update = event_entity_variable_set"#,
     s.quest_flush().await;
     assert!(s.quest_pending.is_empty(), "{}", s.quest_pending.len());
 }
+
+/// A killed NPC's corpse is what `Corpse::Corpse(NPC*)` makes (zone/corpse.cpp): the NPC's race (not its
+/// model), textures and size, always humanoid; and the loot events read its NPC type.
+#[tokio::test(flavor = "current_thread")]
+async fn a_killed_npcs_corpse_is_looted_with_its_type() {
+    use crate::item_data::{Fut, ItemData, ItemSource};
+    struct One(Arc<ItemData>);
+    impl ItemSource for One {
+        fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+            (id == self.0.ID).then(|| self.0.clone())
+        }
+        fn load<'a>(
+            &'a mut self,
+            _: &'a crate::db::Db,
+            _: &'a crate::rules::Rules,
+            _: Vec<u32>,
+        ) -> Fut<'a> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    let (mut s, cid, nid) = populated_with_zone(
+        "",
+        r#"function event_loot_zone(e)
+  e.other:Message(15, "looted type " .. e.corpse:GetNPCTypeID())
+end"#,
+        1,
+        1,
+    );
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    s.items.source = Box::new(One(Arc::new(d)));
+    {
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        (n.race, n.use_model, n.bodytype, n.size) = (5, 60, 7, 6.5);
+        (n.texture, n.helmtexture) = (2, 3);
+        n.combat.add_hate(cid, 100, 50, false);
+    }
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 100,
+        ..Default::default()
+    };
+    crate::timer::set_for_test(1_000);
+    s.npc_death(nid, cid, &hit, None, None).await;
+    let c = &s.entity.corpses[&nid];
+    assert_eq!({ c.spawn.spawn.bodytype }, 1);
+    let i = s.corpse_info(c);
+    assert_eq!((i.race, i.base_race, i.bodytype), (5, 5, 1));
+    assert_eq!((i.texture, i.helmtexture), (2, 3));
+    let get = |key| s.quest_mob_get(nid, key, [0.0, 0.0]);
+    assert_eq!(get("GetBaseSize"), Some(6.5));
+    assert_eq!(get("GetOrigBodyType"), Some(1.0));
+
+    let c = s.entity.corpses.get_mut(&nid).unwrap();
+    c.loot.being_looted_by = Some(cid);
+    c.loot.request_type = crate::corpse::LootRequestType::SelfLoot;
+    c.loot.items.push(crate::loot::LootItem {
+        item_id: 1001,
+        lootslot: 23,
+        charges: 1,
+        ..Default::default()
+    });
+    s.entity.clients.get_mut(&cid).unwrap().items.loaded = true;
+    let mut p = [0u8; 16];
+    p[0..2].copy_from_slice(&nid.to_le_bytes());
+    p[8..10].copy_from_slice(&23u16.to_le_bytes());
+    crate::timer::set_for_test(2_000);
+    s.handle_loot_item(cid, &p).await;
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("looted type 100"), "{text}");
+}

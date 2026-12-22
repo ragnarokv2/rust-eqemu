@@ -893,7 +893,7 @@ impl UserData for ItemInst {
         });
         crate::item_inst_api::add_methods(m);
         crate::item_inst_api::add_setters(m);
-        m.add_method("IsClassCommon", |_, _, ()| Ok(true));
+
         m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
         m.add_method("SetExp", |_, i, exp: u32| {
             i.exp.set(exp);
@@ -2095,7 +2095,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(true)
         },
     );
-    // Charmed(): charm pets are not ported, nothing is charmed
     m.add_method("SetHeading", |_, e, h: f32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {
@@ -2521,8 +2520,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsResumedFromZoneSuspend", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.resumed_from_suspend))
     });
-    // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
-    m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
+    // Mob::SetOOCRegen(percent): the NPC's out-of-combat regen, in place of NPC:OOCRegen
+    m.add_method("SetOOCRegen", |_, e, percent: f64| {
+        e.host.act(crate::host::HostAction::MobOp {
+            id: e.r.id,
+            op: crate::MobOp::Set {
+                key: "SetOOCRegen",
+                args: [percent, 0.0, 0.0, 0.0],
+            },
+        });
+        Ok(())
+    });
     // Mob::SetPseudoRoot(on): the mob stands its ground (no walk or run speed) until it is turned off
     m.add_method("SetPseudoRoot", |_, e, on: bool| {
         e.host.act(crate::host::HostAction::MobOp {
@@ -2560,7 +2568,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::SendSound { client: e.r.id });
         Ok(())
     });
-    m.add_method("Charmed", |_, _, ()| Ok(false));
     m.add_method("ProcessSpecialAbilities", |_, e, s: String| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {

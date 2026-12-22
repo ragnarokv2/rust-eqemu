@@ -163,6 +163,9 @@ async fn run(
         return Err(format!("the offer is {} bytes", answer.len()));
     }
     answer[224..228].copy_from_slice(&1u32.to_le_bytes());
+    // a resurrected warrior is at low health: the zone being left says it goes berserk (BERSERK_START) on its next
+    // tick, so the answer to the zone request waits for that or whether the message is sent is a race
+    bot.hold_zone_change(1027);
     bot.send_raw(ops::OP_RezzAnswer, answer);
     let home = b.with_model(|m| m.me.zone_id);
     in_zone(bot, home, 0, 60).await?;

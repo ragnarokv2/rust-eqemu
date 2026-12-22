@@ -1,4 +1,4 @@
-//! EVENT_FEIGN_DEATH: a bot with the Feign Death skill (255: the roll cannot fail) fights an NPC that lives
+//! EVENT_FEIGN_DEATH: a monk bot with the Feign Death skill (255: the roll cannot fail) fights an NPC that lives
 //! through it, then feigns (OP_FeignDeath): every NPC that hates it is asked whether to forget it
 //! (EntityList::ClearFeignAggro: the player's script and the NPC's get the event). The scripts record who
 //! heard it. Runs a real stack (scratch tables); skips without `EQEMU_SERVER_DIR`.
@@ -40,6 +40,12 @@ fn group7_feign_death_event() {
         let mut c = st.conn().await;
         c.query_drop(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 25, 255 FROM {p}character_data WHERE name = 'Feigngm'"
+        ))
+        .await
+        .unwrap();
+        // a monk: Client::HasSkill wants a class with a cap for feign death
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET class = 7 WHERE name = 'Feigngm'"
         ))
         .await
         .unwrap();

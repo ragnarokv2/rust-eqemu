@@ -1043,7 +1043,8 @@ impl QuestHost for ThreadHost {
         self.get(
             entity_id,
             |e| {
-                if e.kind == Some(EntKind::Npc) {
+                // Mob::GetNPCTypeID: an NPC's corpse keeps it (zone/corpse.cpp)
+                if matches!(e.kind, Some(EntKind::Npc | EntKind::Corpse)) {
                     e.npc_type_id
                 } else {
                     0
@@ -1325,6 +1326,21 @@ impl QuestHost for ThreadHost {
             .cloned()
     }
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
+        // Client::GetAlternateCurrencyValue reads the client, whose balance may not be written yet
+        if let eq_quest_lua::DataCall::AltCurrencyValue {
+            char_id,
+            currency_id,
+        } = call
+            && let Some(Some(v)) = self.ask(move |s| {
+                s.entity
+                    .clients
+                    .values()
+                    .find(|c| c.character_id == char_id && c.alt_currency_loaded)
+                    .map(|c| c.alt_currency.get(&currency_id).copied().unwrap_or(0))
+            })
+        {
+            return Some(v.to_string());
+        }
         self.instances.data(call)
     }
     fn bot_row(&self, bot_id: u32) -> Option<eq_quest_lua::BotRow> {
@@ -1537,7 +1553,15 @@ impl QuestHost for ThreadHost {
             .flatten()
     }
     fn expedition_call(&self, call: eq_quest_lua::ExpCall) -> eq_quest_lua::ExpReply {
-        let (reply, actions) = self.instances.expedition(call);
+        let party = match &call {
+            eq_quest_lua::ExpCall::Create { character_name, .. }
+            | eq_quest_lua::ExpCall::CreateFromTemplate { character_name, .. } => {
+                let name = character_name.clone();
+                self.ask(move |s| s.dz_party(&name))
+            }
+            _ => None,
+        };
+        let (reply, actions) = self.instances.expedition(call, party);
         for a in actions {
             self.act(a);
         }

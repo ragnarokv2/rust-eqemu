@@ -791,7 +791,10 @@ impl Server {
                 "Ghosting client: Character:[{}]",
                 String::from_utf8_lossy(&char_name)
             );
-            // before the new session reads the inventory
+            // what the old client has in a trade or parcel window is in no save, and ~Client closes its
+            // container: all of it goes back here, before the new session reads
+            self.trade_cancel_for(g, false).await;
+            self.do_parcel_cancel(g).await;
             self.close_object_of(g).await;
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);

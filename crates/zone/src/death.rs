@@ -1198,6 +1198,7 @@ impl Server {
         if makes_corpse {
             let mut spawn = n.create_spawn_packet(&self.rules);
             spawn.spawn.NPC = 2;
+            spawn.spawn.bodytype = 1; // a corpse is BodyType::Humanoid (corpse.cpp:82)
             spawn.spawn.max_hp = 120;
             spawn.spawn.curHp = 0;
             pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));

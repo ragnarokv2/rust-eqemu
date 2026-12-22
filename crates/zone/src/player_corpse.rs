@@ -450,6 +450,9 @@ impl Server {
         }
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
+        (loot.race, loot.gender, loot.size) = (c.race, c.gender, c.size);
+        // a Client's texture and helm texture are 0xFF
+        (loot.texture, loot.helmtexture) = (0xFF, 0xFF);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
         p.changed = true;
         if self.zone.as_ref().is_some_and(|z| z.graveyard_id != 0.0) {
@@ -970,13 +973,7 @@ impl Server {
         }) else {
             return false;
         };
-        for op in &mut death.inv {
-            match op {
-                crate::inventory::InvOp::Slot(s, inst) => *inst = c.items.inv.get(*s).cloned(),
-                crate::inventory::InvOp::Cursor(cur) => *cur = c.items.inv.cursor.clone(),
-                crate::inventory::InvOp::Sql(_) => {}
-            }
-        }
+        crate::inventory::as_it_stands(&mut death.inv, &c.items.inv);
         death.coin = purse(&c.pp);
         true
     }
@@ -1215,6 +1212,9 @@ impl Server {
             cc.level as u8,
             self.rules.i("NPC:CorpseUnlockTimer").max(0) as u32,
         );
+        (loot.race, loot.gender) = (cc.race as u16, cc.gender as u8);
+        (loot.texture, loot.helmtexture) = (cc.texture as u8, cc.helm_texture as u8);
+        loot.size = cc.size as f32;
         loot.coin = Coin {
             copper: cc.copper,
             silver: cc.silver,
@@ -2377,13 +2377,7 @@ async fn write_new_corpse(
     query_affected(&mut c, "START TRANSACTION").await?;
     let made: crate::db::R<u32> = async {
         for op in &death.inv {
-            match op {
-                crate::inventory::InvOp::Slot(s, inst) => {
-                    db.save_inventory(&mut c, owner, inst.as_ref(), *s).await?
-                }
-                crate::inventory::InvOp::Cursor(cur) => db.save_cursor(&mut c, owner, cur).await?,
-                crate::inventory::InvOp::Sql(sql) => query_affected(&mut c, sql).await.map(|_| true)?,
-            };
+            crate::inventory::write_op(db, &mut c, owner, op).await?;
         }
         let v = death.coin.map(|c| c.max(0));
         query_affected(

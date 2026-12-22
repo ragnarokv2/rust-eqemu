@@ -334,8 +334,12 @@ impl Server {
             }
         }
         self.tradeskills.objects.remove(&id);
-        self.quest_pending
-            .retain(|a| !a.names_client(u32::from(id)));
+        let client = r.client.is_some();
+        self.quest_pending.retain(|a| {
+            !a.names_client(u32::from(id))
+                && !matches!(a, crate::quest::Action::Do(h)
+                    if client && crate::quest_api::acts_on(h, u32::from(id)))
+        });
         #[cfg(debug_assertions)]
         self.assert_scrubbed(id);
         r

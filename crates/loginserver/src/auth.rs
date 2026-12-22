@@ -60,7 +60,13 @@ pub async fn password_login(
     .flatten();
     let account = match found {
         Some(a) => {
-            if !verify_and_update_login_hash(db, o, user, pass, &a).await {
+            // With LSPX the external loginserver is asked at every login, as upstream does in the default mode, where
+            // the stored SCrypt hash never matches: the password may have been changed there since
+            let ask_lspx = o.lspx.is_some()
+                && loginserver == "eqemu"
+                && o.mode != MODE_SCRYPT
+                && a.account_password.starts_with("$7$");
+            if ask_lspx || !verify_and_update_login_hash(db, o, user, pass, &a).await {
                 // LSPX: a password changed at the external loginserver is learned from it
                 match (&o.lspx, loginserver) {
                     (Some(addr), "eqemu") => {

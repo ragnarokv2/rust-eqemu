@@ -2132,6 +2132,16 @@ mod barter_route_tests {
         old.name = b"Alice".to_vec();
         old.tell_queue = vec![b"a queued tell".to_vec()];
         w.cles.push(old);
+        // somebody else on the way into a zone, and the same character's entry in a zone, are left alone
+        for (n, account, char_id, online) in
+            [(50, 20, 200, Status::Zoning), (51, 10, 100, Status::InZone)]
+        {
+            let mut c = Cle::blank(n);
+            (c.account_id, c.char_id, c.online) = (account, char_id, online);
+            c.name = b"Other".to_vec();
+            c.tell_queue = vec![b"kept".to_vec()];
+            w.cles.push(c);
+        }
         let id = w.add_test_client(1, 10);
         let c = w.client_mut(id).unwrap();
         (c.zone_id, c.charid, c.char_name) = (10, 100, b"Alice".to_vec());
@@ -2139,6 +2149,10 @@ mod barter_route_tests {
         w.client_enter_world(id, false).await;
         assert_eq!(w.find_character(b"Alice"), Some(cle));
         assert_eq!(w.cle(cle).unwrap().tell_queue, [b"a queued tell".to_vec()]);
+        for (n, online) in [(50, Status::Zoning), (51, Status::InZone)] {
+            let c = w.cle(n).unwrap();
+            assert_eq!((c.online, c.tell_queue.len()), (online, 1), "{n}");
+        }
     }
 
     /// The answer of a barter sale goes to the zone and instance that asked, not to wherever the seller has

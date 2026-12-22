@@ -174,9 +174,12 @@ where
     let pass = pass.as_ref();
     // Fixed vs C++: new and changed account passwords are SCrypt whatever `security.mode` says, but
     // were checked in that mode: under the default (13, Argon2) an account logged in once and never
-    // again. A SCrypt string says what it is.
+    // again. A world admin stored as Argon2 (every upgraded hash is one) was locked out the same way in modes
+    // 1 to 12. Both strings say what they are.
     let mode = if pwhash.starts_with("$7$") {
         MODE_SCRYPT
+    } else if pwhash.starts_with("$argon2") {
+        MODE_ARGON2
     } else {
         mode
     };
@@ -241,6 +244,20 @@ mod tests {
         assert_eq!(&dec[..plain.len()], plain);
         assert!(dec[plain.len()..].iter().all(|&b| b == 0));
         assert!(des_decrypt(&enc[..7]).is_none());
+    }
+
+    /// A stored SCrypt or Argon2 string is checked as what it is in every `security.mode`, a legacy one in the mode asked
+    #[test]
+    fn a_stored_hash_says_how_it_is_checked() {
+        for stored in [MODE_ARGON2, MODE_SCRYPT] {
+            let h = hash("u", "pw", stored);
+            for mode in [1, 9, MODE_ARGON2, MODE_SCRYPT] {
+                assert!(verify("u", "pw", &h, mode), "{stored} in {mode}");
+                assert!(!verify("u", "bad", &h, mode), "{stored} in {mode}");
+            }
+        }
+        assert!(verify("u", "pw", &hash("u", "pw", 1), 1));
+        assert!(!verify("u", "pw", &hash("u", "pw", 1), MODE_ARGON2));
     }
 
     #[test]

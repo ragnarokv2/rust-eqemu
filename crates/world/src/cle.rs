@@ -659,5 +659,9 @@ mod tests {
         let bob = w.find_character(b"Bob").and_then(|c| w.cle(c));
         assert_eq!(alice.map(|c| (c.account_id, c.server)), Some((10, Some(1))));
         assert_eq!(bob.map(|c| (c.account_id, c.server)), Some((20, Some(2))));
+        // a report with this world's id and the right account updates that entry
+        let (bob, n) = (bob.unwrap().id, w.cles.len());
+        w.cl_client_update(3, &report(bob, 20, 200, b"Bob"));
+        assert_eq!((w.cle(bob).unwrap().server, w.cles.len()), (Some(3), n));
     }
 }

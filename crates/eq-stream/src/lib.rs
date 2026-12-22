@@ -1127,6 +1127,25 @@ mod tests {
         let c2 = Connection::new_server(&session_request(1, 300), 1, now, Opts::default()).unwrap();
         assert_eq!(c2.max_packet_size, 300);
     }
+    /// The session's times are `Instant`s: a u32 ms clock would wrap after 49.7 days, this must not notice.
+    #[test]
+    fn a_session_survives_the_u32_millisecond_wrap() {
+        let start = Instant::now();
+        let mut c = server(start);
+        let at = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let before = u64::from(u32::MAX) - 100;
+        c.process_packet(&pkt(0, &[0x01, 0x00, 9, 9]), at(before));
+        c.queue_packet(&[0x02, 0x00, 9, 9], at(before));
+        assert!(c.tick(at(before)));
+        // unacked: sent again after the wrap, and the session is neither stale nor timed out
+        assert!(c.tick(at(before + 2_000)));
+        assert!(c.stats().resent_packets > 0);
+        c.outgoing.clear();
+        c.process_packet(&pkt(1, &[0x01, 0x00, 9, 9]), at(before + 3_000));
+        assert!(c.tick(at(before + 3_000)));
+        assert!(!c.outgoing.is_empty(), "the ack went out");
+    }
+
     #[test]
     fn stats_count_bytes_packets_and_pings() {
         let now = Instant::now();

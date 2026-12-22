@@ -1885,6 +1885,10 @@ impl Ucs {
 
     fn change_mailbox(&mut self, id: u64, n: i32) {
         let Some(c) = self.cm(id) else { return };
+        // Fixed vs C++: a number with no mailbox behind it left the sender of mail without a name
+        if n as usize >= c.chars.len() {
+            return;
+        }
         c.mailbox = n as u32;
         eq_log::info!("[client] New mailbox is [{}]", latin1(&c.mailbox_name()));
         c.send(OP_MAILBOX_CHANGE, pkt_mailbox_change(n));
@@ -2800,9 +2804,12 @@ mod tests {
             texts(&mut u, a),
             ["You will no longer receive channel invitations."]
         );
-        u.process_command(a, b"selectmailbox 2", false).await;
-        assert_eq!(drain(&mut u, a), vec![(OP_MAILBOX_CHANGE, b"2\0".to_vec())]);
-        assert_eq!(u.client(a).unwrap().mailbox_name(), b"");
+        u.process_command(a, b"selectmailbox 0", false).await;
+        assert_eq!(drain(&mut u, a), vec![(OP_MAILBOX_CHANGE, b"0\0".to_vec())]);
+        // there is one character, so no second mailbox: the choice stays
+        u.process_command(a, b"selectmailbox 1", false).await;
+        assert!(drain(&mut u, a).is_empty());
+        assert_eq!(u.client(a).unwrap().mailbox_name(), b"Alice");
         u.process_command(a, b"selectmailbox none", false).await;
         assert!(drain(&mut u, a).is_empty());
         u.process_command(a, b"buddy -O'Neil", false).await;

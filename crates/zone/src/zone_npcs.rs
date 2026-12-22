@@ -225,6 +225,17 @@ impl Server {
             .unwrap_or(pod::zeroed())
     }
 
+    /// The zone part of `ai::FearArea`.
+    pub(crate) fn fear_area(&self) -> crate::ai::FearArea {
+        self.zone
+            .as_ref()
+            .map_or_else(Default::default, |z| crate::ai::FearArea {
+                zone_id: z.zone_id,
+                open_outdoor: !z.can_castoutdoor && !z.is_city,
+                target_moving: false,
+            })
+    }
+
     pub(crate) fn here(&self) -> (String, u32) {
         self.zone.as_ref().map_or((String::new(), 0), |z| {
             (z.short_name.clone(), z.instance_id)
@@ -1505,6 +1516,22 @@ impl Server {
         for (bot, target) in shots {
             Box::pin(self.bot_ranged_volley(bot, target)).await;
         }
+        let area = self.fear_area();
+        // the blind run at a moving target: which targets move
+        let moving: std::collections::HashSet<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.animation != 0)
+            .map(|(&id, _)| id)
+            .chain(
+                self.entity
+                    .npcs
+                    .iter()
+                    .filter(|(_, n)| n.moving)
+                    .map(|(&id, _)| id),
+            )
+            .collect();
         {
             let Some(z) = self.zone.as_mut() else { return };
             let (idle_when_empty, secs_idle) = (z.idle_when_empty, z.seconds_before_idle);
@@ -1584,7 +1611,11 @@ impl Server {
                     if n.moving && n.ai_scan_door_timer.check() {
                         n.wp.scan_doors = true;
                     }
-                    if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target) {
+                    let area = crate::ai::FearArea {
+                        target_moving: n.combat.target.is_some_and(|t| moving.contains(&t)),
+                        ..area
+                    };
+                    if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target, area) {
                         continue;
                     }
                 }

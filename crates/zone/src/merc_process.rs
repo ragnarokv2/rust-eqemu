@@ -553,9 +553,10 @@ impl Server {
                         m.ai.lost_confidence = true;
                     }
                     if self.rules.b("Combat:EnableFearPathing") {
+                        let area = self.fear_area();
                         let fled = self
                             .merc_move(id, |ctx, n, rng| {
-                                crate::ai::calculate_new_fearpoint(ctx, n, rng);
+                                crate::ai::calculate_new_fearpoint(ctx, n, rng, area, None);
                                 n.ai.currently_fleeing
                             })
                             .unwrap_or(false);

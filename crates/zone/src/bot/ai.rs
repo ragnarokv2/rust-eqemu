@@ -15,6 +15,8 @@ use crate::random::ZoneRandom;
 /// clients and the groups, which the loop does not hold).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
+    /// the zone part of the fear point choice (`ai::FearArea`)
+    pub area: crate::ai::FearArea,
     /// the bot is a member of a group (`!bot_group && !raid` makes `IsAIProcessValid` false)
     pub in_group: bool,
     /// the bot is in a raid but in none of its groups (`raid && r_group == RAID_GROUPLESS`): it only follows, as if held
@@ -942,7 +944,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
                 let here = [n.position[0], n.position[1], n.position[2]];
                 if crate::ai::dist_no_z(here, n.ai.fear_target) <= 5.0 {
                     movement::stop_navigation(n);
-                    crate::ai::calculate_new_fearpoint(ctx, n, rng);
+                    crate::ai::calculate_new_fearpoint(ctx, n, rng, plan.area, None);
                 }
                 let t = n.ai.fear_target;
                 run_to(ctx, n, t[0], t[1], t[2]);
@@ -1592,6 +1594,7 @@ impl crate::Server {
                 })
             });
             let mut plan = Plan {
+                area: self.fear_area(),
                 in_group,
                 raid_groupless,
                 follow_pos,
@@ -1648,6 +1651,7 @@ mod tests {
 
     fn plan(in_group: bool, follow: [f32; 4]) -> Plan {
         Plan {
+            area: Default::default(),
             in_group,
             raid_groupless: false,
             follow_pos: follow,

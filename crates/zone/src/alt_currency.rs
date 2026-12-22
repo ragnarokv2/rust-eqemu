@@ -140,8 +140,8 @@ impl Server {
     /// `ZoneDatabase::UpdateAltCurrencyValue`. A job of the save queue, behind the character's queued saves and
     /// retried like them: an item sold or reclaimed for currency is gone from the database before the currency
     /// is (upstream deletes the item synchronously, then adds the value), so a crash can not leave both. The item
-    /// and the balance are still two jobs: an outage that outlasts the retries of the first (about three seconds)
-    /// and ends within those of the second keeps one without the other.
+    /// and the balance are still two jobs: an outage holds both (the queue waits for the database), a process
+    /// that ends between them keeps one without the other.
     async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
         let row = CharacterAltCurrency {
             char_id: cid,

@@ -340,7 +340,7 @@ impl Server {
                     pathing: sp.pathing.as_mut(),
                     rules: &self.rules,
                     frame_time: sp.frame_time,
-                    now: crate::timer::current_time(),
+                    now: crate::timer::current_time64(),
                     out: &mut updates,
                 };
                 if let Some(n) = self.entity.npcs.get_mut(&id) {

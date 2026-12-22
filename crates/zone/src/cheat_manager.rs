@@ -13,7 +13,7 @@
 //! `OP_UnderWorld` and boat movement checks.
 
 use crate::Server;
-use crate::timer::current_time;
+use crate::timer::{current_time, current_time64};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exempt {
@@ -44,7 +44,7 @@ pub struct CheatManager {
     time_since_last_position_check: u32,
     time_since_last_memorization: u32,
     /// `m_time_since_last_warp_detection`: no big-warp report before this time (ms)
-    warp_quiet_until: u32,
+    warp_quiet_until: u64,
     pub warp_counter: u32,
 }
 
@@ -106,7 +106,7 @@ impl Server {
     /// `CheatDetected`
     pub fn cheat_detected(&mut self, id: u16, t: Cheat, p1: [f32; 3], p2: [f32; 3]) {
         let rule = |s: &Self, r: &str| s.rules.b(r);
-        let now = current_time();
+        let now = current_time64();
         let (msg, enabled): (String, bool) = match t {
             Cheat::Warp => {
                 let quiet = self
@@ -506,5 +506,21 @@ mod tests {
         // the same ms again: reported
         s.cheat_check_mem_timer(id);
         assert!(hacks(&mut rx)[0].contains("/MQFastMem"));
+    }
+
+    /// The quiet time after a warp report ends also when it runs over the u32 clock's wrap.
+    #[tokio::test]
+    async fn the_warp_quiet_time_ends_after_the_clock_wrap() {
+        let (mut s, id, mut rx) = setup();
+        let start = u64::from(u32::MAX) - 1_000;
+        crate::timer::set_for_test64(start);
+        s.cheat_detected(id, Cheat::WarpAbsolute, [0.0; 3], [0.0; 3]);
+        hacks(&mut rx);
+        // quiet for 2.5 s, over the wrap
+        for (at, reports) in [(start + 2000, 0), (start + 60_000, 1)] {
+            crate::timer::set_for_test64(at);
+            s.cheat_detected(id, Cheat::Warp, [0.0; 3], [0.0; 3]);
+            assert_eq!(hacks(&mut rx).len(), reports, "at {at}");
+        }
     }
 }

@@ -1709,7 +1709,7 @@ mod tests {
             pathing: &mut pf,
             rules: &rules,
             frame_time: 0.05,
-            now,
+            now: u64::from(now),
             out: &mut out,
         };
         let mut rng = crate::random::StdRandom::default();

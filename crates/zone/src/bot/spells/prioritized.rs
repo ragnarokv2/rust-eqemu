@@ -297,7 +297,7 @@ impl Server {
         else {
             return result;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         for e in list.iter().rev() {
             let id = e.spell.spellid;
             let Some(spell) = self.spells.get(id).cloned() else {

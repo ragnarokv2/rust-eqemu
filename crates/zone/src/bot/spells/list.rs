@@ -67,7 +67,7 @@ pub struct BotSpell {
     pub manacost: i16,
     pub recast_delay: i32,
     /// `time_cancast`: the time (ms) it may be cast again
-    pub time_cancast: u32,
+    pub time_cancast: u64,
     pub resist_adjust: i32,
     pub minlevel: u8,
     pub maxlevel: u8,

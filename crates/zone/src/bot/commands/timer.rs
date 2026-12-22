@@ -32,7 +32,7 @@ impl Server {
 
     /// `Clear{Discipline,Item,Spell}...Timer(id)`
     fn bot_clear_timer(&mut self, bot: u16, kind: Timer, id: u32) {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         match kind {
             Timer::Item => {
                 let item = self.get_item(id);
@@ -80,7 +80,7 @@ impl Server {
 
     /// `Set...Timer(id, value)`
     fn bot_set_timer(&mut self, bot: u16, kind: Timer, id: u32, value: u32) {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         match kind {
             Timer::Item => {
                 let Some(item) = self.get_item(id) else {
@@ -134,7 +134,7 @@ impl Server {
 
     /// `Check...Timer` false and `Get...RemainingTime` in ms: Some(remaining) when the timer is running
     fn bot_timer_remaining(&mut self, bot: u16, kind: Timer, id: u32) -> Option<u32> {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         match kind {
             Timer::Item => {
                 let item = self.get_item(id);

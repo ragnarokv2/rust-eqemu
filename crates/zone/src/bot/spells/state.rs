@@ -27,7 +27,7 @@ pub struct BotSpellAi {
     /// `casting_spell_AIindex`: the entry of `AIBot_spells` the AI is casting (None: `AIBot_spells.size()`)
     pub casting_index: Option<usize>,
     /// `AIautocastspell_timer`: when it fires (ms), whether it runs, and `GetSetAtTrigger` (500, 1000 without spells)
-    pub autocast_at: u32,
+    pub autocast_at: u64,
     pub autocast_enabled: bool,
     pub autocast_trigger: u32,
     /// `SetCastedSpellType` / `SetTempSpellType` (u16::MAX: none)
@@ -48,9 +48,9 @@ pub struct BotSpellAi {
     /// `bot_timers`
     pub timers: super::timers::BotTimers,
     /// `m_bot_spell_settings[type].recast_timer`: the time (ms) each spell type may be cast again
-    pub type_recast_ready: Vec<u32>,
+    pub type_recast_ready: Vec<u64>,
     /// `m_bot_spell_settings[type].ai_delay`: the time (ms) the AI may try the type again
-    pub type_ai_ready: Vec<u32>,
+    pub type_ai_ready: Vec<u64>,
 }
 
 impl BotSpellAi {
@@ -70,42 +70,46 @@ impl BotSpellAi {
     }
 
     /// `Bot::SetSpellTypeRecastTimer` (bot.h:635): the type may be cast again `ms` from `now`.
-    pub fn set_spell_type_recast_timer(&mut self, spell_type: u16, ms: u32, now: u32) {
+    pub fn set_spell_type_recast_timer(&mut self, spell_type: u16, ms: u32, now: u64) {
         set_ready(
             &mut self.type_recast_ready,
             spell_type,
-            now.wrapping_add(ms),
+            now.wrapping_add(u64::from(ms)),
         );
     }
 
     /// `Bot::SpellTypeRecastCheck` (bot.h:634): no time left on the type's recast timer.
-    pub fn spell_type_recast_check(&self, spell_type: u16, now: u32) -> bool {
+    pub fn spell_type_recast_check(&self, spell_type: u16, now: u64) -> bool {
         self.type_recast_ready
             .get(usize::from(spell_type))
             .is_none_or(|&ready| ready <= now)
     }
 
     /// `Bot::SetSpellTypeAITimer` (bot.h:637)
-    pub fn set_spell_type_ai_timer(&mut self, spell_type: u16, ms: u32, now: u32) {
-        set_ready(&mut self.type_ai_ready, spell_type, now.wrapping_add(ms));
+    pub fn set_spell_type_ai_timer(&mut self, spell_type: u16, ms: u32, now: u64) {
+        set_ready(
+            &mut self.type_ai_ready,
+            spell_type,
+            now.wrapping_add(u64::from(ms)),
+        );
     }
 
     /// `Bot::SpellTypeAIDelayCheck` (bot.h:636)
-    pub fn spell_type_ai_delay_check(&self, spell_type: u16, now: u32) -> bool {
+    pub fn spell_type_ai_delay_check(&self, spell_type: u16, now: u64) -> bool {
         self.type_ai_ready
             .get(usize::from(spell_type))
             .is_none_or(|&ready| ready <= now)
     }
 
     /// `AIautocastspell_timer->Start(ms, false)`
-    pub fn start_autocast(&mut self, ms: u32, now: u32) {
-        self.autocast_at = now.wrapping_add(ms);
+    pub fn start_autocast(&mut self, ms: u32, now: u64) {
+        self.autocast_at = now.wrapping_add(u64::from(ms));
         self.autocast_enabled = true;
     }
 
     /// `AIautocastspell_timer->Check(false)`: enabled and due.
-    pub fn autocast_due(&self, now: u32) -> bool {
-        self.autocast_enabled && now.wrapping_sub(self.autocast_at) < u32::MAX / 2
+    pub fn autocast_due(&self, now: u64) -> bool {
+        self.autocast_enabled && now.wrapping_sub(self.autocast_at) < u64::MAX / 2
     }
 
     /// `Bot::AI_Bot_Event_SpellCastFinished` (botspellsai.cpp:2679) for the AI's own cast (gem slot 2): the list
@@ -115,7 +119,7 @@ impl BotSpellAi {
         ok: bool,
         spell_recovery: u32,
         spell_recast: u32,
-        now: u32,
+        now: u64,
     ) {
         let index = self.casting_index.take();
         let Some(lists) = self.lists.as_mut() else {
@@ -129,10 +133,10 @@ impl BotSpellAi {
         if let Some(s) = index.and_then(|i| lists.spells.get_mut(i)) {
             if s.recast_delay >= 0 {
                 if s.recast_delay < 10000 {
-                    s.time_cancast = now.wrapping_add(s.recast_delay as u32 * 1000);
+                    s.time_cancast = now.wrapping_add(u64::from(s.recast_delay as u32 * 1000));
                 }
             } else {
-                s.time_cancast = now.wrapping_add(spell_recast);
+                s.time_cancast = now.wrapping_add(u64::from(spell_recast));
             }
         }
         let recovery = spell_recovery.max(self.autocast_trigger);
@@ -254,7 +258,7 @@ impl crate::bot::BotState {
     }
 }
 
-fn set_ready(v: &mut Vec<u32>, spell_type: u16, at: u32) {
+fn set_ready(v: &mut Vec<u64>, spell_type: u16, at: u64) {
     let i = usize::from(spell_type);
     if v.len() <= i {
         v.resize(i + 1, 0);
@@ -330,7 +334,7 @@ impl Server {
         let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
         // Bot::Bot: LoadTimers (kept while the timers table has rows)
         let loaded_timers =
-            super::timers::load_timers(&self.db, bot_id, crate::timer::current_time()).await;
+            super::timers::load_timers(&self.db, bot_id, crate::timer::current_time64()).await;
         let defaults = Defaults {
             class,
             rules: &self.rules,
@@ -492,7 +496,7 @@ impl Server {
             .zone
             .as_mut()
             .map_or(0, |z| z.spawns.random.int(0, 300) as u32);
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         // AI_AddBotSpells: AddProcToWeapon, AddRangedProc (+100) and AddDefensiveProc (+100) for a valid spell
         let procs = innate_procs(&lists.procs, &|id| self.spells.is_valid(id));
         if let Some(n) = self.entity.npcs.get_mut(&bot) {

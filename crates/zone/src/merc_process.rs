@@ -11,7 +11,6 @@ use crate::merc_ai::{CASTERDPS, HEALER};
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::{EA_DEAD, EA_STANDING, Npc};
 use crate::quest_merc::max_melee_range;
-use crate::timer::current_time;
 
 /// `Class::Warrior`, `Paladin`, `ShadowKnight`, `Rogue`
 const WARRIOR: u8 = 1;
@@ -148,7 +147,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: current_time(),
+                now: crate::timer::current_time64(),
                 out: &mut updates,
             };
             f(&mut ctx, n, sp.random.as_mut())

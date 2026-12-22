@@ -29,7 +29,7 @@ use crate::random::{StdRandom, ZoneRandom};
 use crate::spawn2::{CondAction, CondEffect, Spawn2, SpawnConditionManager, condition_action};
 use crate::spawngroup::{LimitList, SpawnGroupList};
 use crate::structs::emu::{NewSpawn_Struct, SpawnAppearance_Struct, TimeOfDay_Struct};
-use crate::timer::{Timer, current_time};
+use crate::timer::{Timer, current_time, current_time64};
 use crate::{Server, log, unix_now};
 
 /// The NPC half of Zone and EntityList.
@@ -1140,7 +1140,7 @@ impl Server {
         self.ai_gates.insert(
             id,
             crate::npc_spells::AiGates {
-                buff: crate::timer::current_time().wrapping_add(400),
+                buff: crate::timer::current_time64().wrapping_add(400),
                 ..Default::default()
             },
         );
@@ -1625,7 +1625,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: current_time(),
+                now: current_time64(),
                 out: &mut updates,
             };
             for (id, plan) in bot_plans.iter_mut() {
@@ -1670,7 +1670,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: current_time(),
+                now: current_time64(),
                 out: &mut updates,
             };
             for id in ids {
@@ -1953,7 +1953,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: current_time(),
+                now: current_time64(),
                 out: &mut updates,
             };
             for n in self.entity.npcs.values_mut() {

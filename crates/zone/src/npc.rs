@@ -317,7 +317,7 @@ pub struct Npc {
     pub ai_scan_door_timer: Timer,
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
-    pub time_until_can_move: u32,
+    pub time_until_can_move: u64,
     /// `minLastFightingDelayMoving = maxLastFightingDelayMoving = 0`: `NPC:SmartLastFightingDelayMoving` found
     /// feigned death hate on it when it started to go home, so it does not wait again next time
     pub last_fighting_delay_zero: bool,

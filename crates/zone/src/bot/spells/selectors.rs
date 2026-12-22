@@ -37,7 +37,7 @@ impl Server {
             return false;
         };
         let timer_id = spell.extra.ints.endur_timer_index as u32;
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         self.entity
             .npcs
             .get_mut(&bot)

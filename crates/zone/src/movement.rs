@@ -172,7 +172,7 @@ pub struct Ctx<'a> {
     /// main.cpp frame_time: seconds since the previous loop pass
     pub frame_time: f64,
     /// Timer::GetCurrentTime
-    pub now: u32,
+    pub now: u64,
     pub out: &'a mut Vec<Update>,
 }
 
@@ -523,7 +523,7 @@ pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.clear();
     push_teleport(n, x, y, z, heading);
     if n.follow_id != 0 || n.bot.is_some() || n.pet.is_some() {
-        let now_s = crate::timer::current_time() as f64 / 1000.0;
+        let now_s = crate::timer::current_time64() as f64 / 1000.0;
         n.mv.nav = [x as f64, y as f64, z as f64, 0.0, now_s];
     }
 }
@@ -1505,7 +1505,7 @@ pub fn handle_roambox(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRandom) {
     };
     if n.wp.cur_wp == WP_ROAMBOX_PAUSE && !n.moving {
         let t = delay_bounds(rng);
-        n.time_until_can_move = ctx.now.wrapping_add(t);
+        n.time_until_can_move = ctx.now.wrapping_add(u64::from(t));
         n.wp.cur_wp = 0;
         return;
     }
@@ -1569,7 +1569,7 @@ pub fn handle_roambox(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRandom) {
         return;
     }
     let t = delay_bounds(rng);
-    n.time_until_can_move = ctx.now.wrapping_add(t);
+    n.time_until_can_move = ctx.now.wrapping_add(u64::from(t));
 }
 
 /// EQ::Clamp(value, min, max): min when below, max when above (no panic on min > max).
@@ -1802,7 +1802,7 @@ mod tests {
             pathing: pf,
             rules,
             frame_time: ft,
-            now,
+            now: u64::from(now),
             out,
         }
     }

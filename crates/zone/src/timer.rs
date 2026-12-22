@@ -6,22 +6,33 @@ use std::time::Instant;
 
 // Per thread: rust-zone runs on one current_thread runtime, and each #[tokio::test] zone (its own
 // thread) keeps its own clock instead of moving the others' back and forth.
-thread_local!(static CURRENT: Cell<u32> = const { Cell::new(0) });
+// u64 so a time stored for later never wraps (u32 ms does after 49.7 days). `Timer` and the packets keep the C++
+// u32; anything that stores an absolute time and compares it with `<` / `>` takes `current_time64`.
+thread_local!(static CURRENT: Cell<u64> = const { Cell::new(0) });
 
 /// Timer::SetCurrentTime: elapsed ms since `start` (the C++ starts at 0 on the first call).
 pub fn set_current_time(start: Instant) -> u32 {
-    let t = start.elapsed().as_millis() as u32;
-    CURRENT.set(t);
-    t
+    CURRENT.set(start.elapsed().as_millis() as u64);
+    current_time()
 }
 
 /// Timer::GetCurrentTime
 pub fn current_time() -> u32 {
+    CURRENT.get() as u32
+}
+
+/// The same clock unwrapped: for a deadline that is kept and compared.
+pub fn current_time64() -> u64 {
     CURRENT.get()
 }
 
 #[cfg(test)]
 pub fn set_for_test(t: u32) {
+    set_for_test64(u64::from(t));
+}
+
+#[cfg(test)]
+pub fn set_for_test64(t: u64) {
     CURRENT.set(t);
 }
 

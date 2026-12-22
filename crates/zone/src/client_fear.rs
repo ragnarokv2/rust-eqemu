@@ -13,7 +13,6 @@ use crate::Server;
 use crate::movement::{self, Ctx};
 use crate::npc::Npc;
 use crate::npc_types::NpcType;
-use crate::timer::current_time;
 
 const PLAYER_REGAIN: u32 = 1394;
 pub(crate) const NOT_IN_CONTROL: u32 = 12368;
@@ -134,7 +133,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: current_time(),
+                now: crate::timer::current_time64(),
                 out: &mut updates,
             };
             for id in ids {

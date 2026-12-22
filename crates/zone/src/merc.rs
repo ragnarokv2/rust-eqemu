@@ -145,7 +145,7 @@ pub struct MercSpell {
     pub slot: i16,
     pub proc_chance: u16,
     /// when the merc can cast it next
-    pub time_cancast: u32,
+    pub time_cancast: u64,
 }
 
 impl MercTemplates {

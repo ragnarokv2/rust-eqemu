@@ -784,6 +784,20 @@ fn a_thread_scope_logs_as_its_own_program() {
                 Category::Spells,
                 &format!("cast in {name}"),
             );
+            // a thread that works for this one (the zone's quests) logs as it: same handler, same file
+            let own = sys.thread_scope();
+            let helper = sys.clone();
+            std::thread::spawn(move || {
+                helper.join_thread_scope(own);
+                out(
+                    &helper,
+                    Level::General,
+                    Category::Spells,
+                    &format!("script in {name}"),
+                );
+            })
+            .join()
+            .unwrap();
             let heard = heard.lock().unwrap().clone();
             // leaving the scope closes the thread's file and gives the thread the process's identity back
             sys.leave_thread_scope();
@@ -797,8 +811,8 @@ fn a_thread_scope_logs_as_its_own_program() {
     sys.close_file_logs();
 
     // each zone's handler heard its own line only; the process's heard world's
-    assert_eq!(heard_a, ["cast in qeynos2"]);
-    assert_eq!(heard_b, ["cast in freportw"]);
+    assert_eq!(heard_a, ["cast in qeynos2", "script in qeynos2"]);
+    assert_eq!(heard_b, ["cast in freportw", "script in freportw"]);
     assert_eq!(*process_gmsay.lock().unwrap(), ["cast in world"]);
 
     // one file per program, each with its own lines and its own platform name
@@ -819,15 +833,17 @@ fn a_thread_scope_logs_as_its_own_program() {
     assert!(
         qeynos
             .trim_end()
-            .ends_with("[Zone] [Spells] cast in qeynos2")
-            && qeynos.lines().count() == 1,
+            .ends_with("[Zone] [Spells] script in qeynos2")
+            && qeynos.contains("[Zone] [Spells] cast in qeynos2\n")
+            && qeynos.lines().count() == 2,
         "{qeynos}"
     );
     assert!(
         freeport
             .trim_end()
-            .ends_with("[Zone] [Spells] cast in freportw")
-            && freeport.lines().count() == 1,
+            .ends_with("[Zone] [Spells] script in freportw")
+            && freeport.contains("[Zone] [Spells] cast in freportw\n")
+            && freeport.lines().count() == 2,
         "{freeport}"
     );
 

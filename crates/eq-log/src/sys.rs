@@ -177,16 +177,19 @@ struct Scope {
     gmsay: Option<GmsayHook>,
 }
 
+/// A thread's scope, to give to a thread that works for it (`thread_scope`, `join_thread_scope`): both log as the same program.
+#[derive(Clone)]
+pub struct ThreadScope(Arc<Mutex<Scope>>);
+
 thread_local! {
-    static SCOPE: std::cell::RefCell<Option<Scope>> = const { std::cell::RefCell::new(None) };
+    static SCOPE: std::cell::RefCell<Option<ThreadScope>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Runs `f` on this thread's scope; `None` when the thread has none (every program that is its own process).
+/// `f` must not log: the scope is locked.
 fn scope<R>(f: impl FnOnce(&mut Scope) -> R) -> Option<R> {
-    SCOPE
-        .try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.as_mut().map(f)))
-        .ok()
-        .flatten()
+    let own = SCOPE.try_with(|s| s.borrow().clone()).ok().flatten()?;
+    Some(f(&mut lock(&own.0)))
 }
 
 /// `[%m-%d-%Y %H:%M:%S]` in local time (UTC off Windows: no time-zone lookup without a dependency).
@@ -366,14 +369,24 @@ impl LogSys {
     /// a second call starts the thread's scope afresh.
     pub fn enter_thread_scope(&self, platform: Platform) {
         let _ = SCOPE.try_with(|s| {
-            *s.borrow_mut() = Some(Scope {
+            *s.borrow_mut() = Some(ThreadScope(Arc::new(Mutex::new(Scope {
                 platform,
                 platform_file_name: platform.file_name().to_string(),
                 origination: OriginationInfo::default(),
                 file: None,
                 gmsay: None,
-            })
+            }))))
         });
+    }
+
+    /// This thread's scope, `None` when it has none.
+    pub fn thread_scope(&self) -> Option<ThreadScope> {
+        SCOPE.try_with(|s| s.borrow().clone()).ok().flatten()
+    }
+
+    /// Logs from this thread as the thread that `scope` came from does.
+    pub fn join_thread_scope(&self, scope: Option<ThreadScope>) {
+        let _ = SCOPE.try_with(|s| *s.borrow_mut() = scope);
     }
 
     /// Ends `enter_thread_scope` (closes the thread's log file): the thread logs as the process again.
@@ -446,8 +459,12 @@ impl LogSys {
     }
 
     /// Test hook: collect console lines (uncolored, without the newline) instead of printing them.
-    pub fn capture_console(&self, sink: Option<Arc<Mutex<Vec<String>>>>) {
-        lock(&self.state).capture = sink;
+    /// Returns the sink that was there.
+    pub fn capture_console(
+        &self,
+        sink: Option<Arc<Mutex<Vec<String>>>>,
+    ) -> Option<Arc<Mutex<Vec<String>>>> {
+        std::mem::replace(&mut lock(&self.state).capture, sink)
     }
 
     /// Test hook: drop the console lines (the file, GM and hook outputs go on); a capture sink still gets them.

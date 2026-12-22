@@ -16,6 +16,7 @@ pub mod api_list;
 mod bindings;
 mod bot_api;
 mod buff_api;
+pub mod check;
 mod constants;
 mod create_npc_api;
 pub mod cz_api;
@@ -1216,7 +1217,10 @@ impl Inner {
         self.host.log_quest_error(&error);
         let mut st = self.st.borrow_mut();
         st.errors.push_back(error);
-        if st.errors.len() > MAX_QUEST_ERRORS {
+        // QuestInterface::AddError (quest_interface.h:377)
+        let max = self.host.rule("World:MaximumQuestErrors");
+        let max = max.and_then(|v| v.parse().ok()).unwrap_or(MAX_QUEST_ERRORS);
+        while st.errors.len() > max {
             st.errors.pop_front();
         }
     }

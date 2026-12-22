@@ -140,6 +140,8 @@ pub struct SpellListCache {
     lists: HashMap<u32, Option<Arc<DbList>>>,
     /// a list's own rows and its parent's
     effects: HashMap<u32, Option<Arc<[Vec<NpcSpellsEffectsEntries>; 2]>>>,
+    /// a read of any list failed since the cache was started
+    pub(crate) failed: bool,
 }
 
 impl Server {
@@ -176,7 +178,16 @@ impl Server {
         {
             return l.clone();
         }
-        let list = self.read_npc_spell_list(id).await.ok()?.map(Arc::new);
+        let list = match self.read_npc_spell_list(id).await {
+            Ok(l) => l.map(Arc::new),
+            Err(e) => {
+                crate::log!(Error, "NPC spell list [{id}] could not be read: {e}");
+                self.zone
+                    .iter_mut()
+                    .for_each(|z| z.spawns.spell_lists.failed = true);
+                return None;
+            }
+        };
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spell_lists.lists.insert(id, list.clone());
         }
@@ -220,8 +231,16 @@ impl Server {
         self.npc_load_spell_list(n).await;
     }
 
-    /// NPC::AI_AddNPCSpells(npc_spells_id): the list and its parent become the NPC's casting list
+    /// NPC::AI_AddNPCSpells(npc_spells_id): the list and its parent become the NPC's casting list. A reload keeps the extra
+    /// lists of an NPC that got them at its spawn.
     pub(crate) async fn npc_load_spell_list(&mut self, n: &mut Npc) {
+        self.npc_load_own_spell_list(n).await;
+        if n.gets_extra_spells {
+            self.npc_add_extra_spells(n).await;
+        }
+    }
+
+    async fn npc_load_own_spell_list(&mut self, n: &mut Npc) {
         let id = n.npc_type.npc_spells_id;
         n.spell_ai = None;
         let Some(list) = self.load_npc_spell_list(id).await else {
@@ -393,7 +412,19 @@ impl Server {
         {
             return l.clone();
         }
-        let list = self.read_npc_spell_effects(id).await.ok()?.map(Arc::new);
+        let list = match self.read_npc_spell_effects(id).await {
+            Ok(l) => l.map(Arc::new),
+            Err(e) => {
+                crate::log!(
+                    Error,
+                    "NPC spell effects list [{id}] could not be read: {e}"
+                );
+                self.zone
+                    .iter_mut()
+                    .for_each(|z| z.spawns.spell_lists.failed = true);
+                return None;
+            }
+        };
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spell_lists.effects.insert(id, list.clone());
         }
@@ -528,6 +559,7 @@ impl Server {
 
     /// The spell lists `NpcHooks::extra_spell_lists` asks for, added to the NPC's own (stock: none).
     pub(crate) async fn npc_add_extra_spells(&mut self, n: &mut Npc) {
+        n.gets_extra_spells = true;
         let extra = self.npc_hooks.extra_spell_lists(&n.npc_type);
         if extra.is_empty() {
             return;
@@ -3684,6 +3716,98 @@ mod tests {
         assert_eq!(names, vec!["a rodent".to_string()]);
     }
 
+    /// A spell list read again (`#reload npc_spells`, a script's `ReloadSpells` or `ScaleNPC`, `#ai spells`) keeps what
+    /// `NpcHooks::extra_spell_lists` added at the spawn. Before, a standing NPC lost the extra spells until it respawned.
+    #[tokio::test]
+    async fn a_reloaded_spell_list_keeps_the_extra_lists() {
+        use crate::npc_hooks::{ExtraSpellList, NpcHooks};
+        struct Extra;
+        impl NpcHooks for Extra {
+            fn extra_spell_lists(&self, _t: &NpcType) -> Vec<ExtraSpellList> {
+                vec![ExtraSpellList {
+                    list_id: 9002,
+                    best_of_type: None,
+                }]
+            }
+        }
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.npc_hooks = Arc::new(Extra);
+        for (list, spell) in [(9001, 900), (9002, 901)] {
+            s.spells.insert_for_test(nuke(spell));
+            TEST_SPELL_LISTS.with(|m| {
+                let header = NpcSpells {
+                    id: list,
+                    ..Default::default()
+                };
+                let entry = NpcSpellsEntries {
+                    spellid: spell,
+                    r#type: NUKE,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    ..Default::default()
+                };
+                m.borrow_mut().insert(list, (header, vec![entry]));
+            });
+        }
+        let t = NpcType {
+            npc_id: 5,
+            level: 50,
+            npc_spells_id: 9001,
+            ..NpcType::default()
+        };
+        let mut pet = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
+        pet.level = 50;
+        // a pet's spawn gives it its own list only
+        s.npc_add_spells(&mut pet).await;
+        let pet = s.add_npc(pet);
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.level = 50;
+        s.npc_add_spells(&mut n).await;
+        s.npc_add_extra_spells(&mut n).await;
+        let id = s.add_npc(n);
+        let spells = |s: &Server, id: u16| {
+            let ai = s.entity.npcs[&id].spell_ai.as_ref();
+            let mut v: Vec<u16> =
+                ai.map_or(vec![], |a| a.spells.iter().map(|x| x.spell_id).collect());
+            v.sort_unstable();
+            v
+        };
+        for (id, want) in [(id, &[900, 901][..]), (pet, &[900][..])] {
+            assert_eq!(spells(&s, id), want);
+            let said = s.reload_type_rest(18).await;
+            assert!(!said[0].contains("could not be read"), "{said:?}");
+            assert_eq!(spells(&s, id), want, "#reload npc_spells");
+            s.quest_act_npc(id, eq_quest_lua::NpcOp::ReloadSpells).await;
+            assert_eq!(spells(&s, id), want, "ReloadSpells");
+            s.quest_act_npc(
+                id,
+                eq_quest_lua::NpcOp::ScaleNpc {
+                    level: 51,
+                    override_special_abilities: false,
+                },
+            )
+            .await;
+            assert_eq!(spells(&s, id), want, "ScaleNPC");
+            s.ai_spells(0, id, &crate::gmcmd::Sep::new(b"#ai spells 9001"))
+                .await;
+            assert_eq!(spells(&s, id), want, "#ai spells");
+        }
+        // the extra list cannot be read (no database here): the NPC keeps its spells and the GM is told
+        let before = spells(&s, id);
+        TEST_SPELL_LISTS.with(|m| m.borrow_mut().remove(&9002));
+        let said = s.reload_type_rest(18).await;
+        assert!(said[0].contains("could not be read"), "{said:?}");
+        assert_eq!(spells(&s, id), before);
+        TEST_SPELL_LISTS.with(|m| m.borrow_mut().clear());
+    }
+
     /// `ZoneDatabase::GetNPCSpells` and `GetNPCSpellsEffects` read a list once (npc_spells_cache). Before, every NPC that spawned read
     /// its lists again: two queries and more for each caster of a zone's boot, and at every respawn. A read that failed is tried
     /// again, and `#reload npc_spells` and a repop drop the lists.
@@ -3746,16 +3870,26 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(spawn(&mut s).await, (1, 1));
         }
-        // an NPC in the zone reads both lists again (NPC::ReloadSpells): here there is nothing to read
-        let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
-        n.level = 50;
-        s.npc_add_spells(&mut n).await;
-        let standing = s.add_npc(n);
-        assert_eq!(s.entity.npcs[&standing].spell_effects.len(), 1);
-        s.reload_type_rest(18).await;
-        let n = &s.entity.npcs[&standing];
-        assert!(n.spell_ai.is_none() && n.spell_effects.is_empty());
-        assert_eq!(spawn(&mut s).await, (0, 0));
+        // the NPCs in the zone read both lists again (NPC::ReloadSpells). The read fails here: they keep what they have
+        // and the GM is told; a mercenary is not in GetNPCList and is left alone
+        let stand = async |s: &mut Server, merc: bool| {
+            let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
+            n.level = 50;
+            s.npc_add_spells(&mut n).await;
+            if merc {
+                n.merc = Some(Default::default());
+            }
+            s.add_npc(n)
+        };
+        let (npc, merc) = (stand(&mut s, false).await, stand(&mut s, true).await);
+        let has = |s: &Server, id: u16| {
+            let n = &s.entity.npcs[&id];
+            (n.spell_ai.is_some(), n.spell_effects.len())
+        };
+        let said = s.reload_type_rest(18).await;
+        assert!(said[0].contains("could not be read"), "{said:?}");
+        assert_eq!((has(&s, npc), has(&s, merc)), ((true, 1), (true, 1)));
+        assert_eq!(spawn(&mut s).await, (1, 1), "the lists are kept too");
         fill(&mut s);
         s.zone_depop(false).await;
         assert_eq!(spawn(&mut s).await, (0, 0));

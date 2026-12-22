@@ -99,7 +99,7 @@ impl Server {
             lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&n.lastname)).into_owned(),
             bot_id: n.bot.as_deref().map_or(0, |b| b.bot_id),
             bot_owner_character_id: n.bot.as_deref().map_or(0, |b| b.owner_character_id),
-            bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| b.expansion_bitmask),
+            bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| self.bot_expansions(b)),
             // a bot's worn items as `Bot::GetInv()` holds them (the Lua `Inventory` reads of a bot)
             slot_items: n.bot.as_deref().map_or_else(Vec::new, |b| {
                 b.worn
@@ -2917,21 +2917,22 @@ mod weather_tests {
     /// Before, eq.reloadzonestaticdata did not exist.
     #[tokio::test]
     async fn reloadzonestaticdata_reloads_the_static_data() {
-        let (mut s, _) = crate::itest::server(
-            0,
-            crate::itest::dead_db(),
-            vec![crate::itest::test_zone_row()],
-        );
-        s.zone = Some(crate::zone::Zone::new(
-            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
-        ));
-        s.vet_rewards = Some(vec![]);
-        s.quest_do(HostAction::ZoneSet {
-            key: "reload_static_data",
-            value: 0,
+        // it needs a connection; the static tables it has no copy of just read as failed
+        crate::itest::with_scratch(&[("veteran_reward_templates", "1=0")], |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.vet_rewards = Some(vec![]);
+            s.quest_do(HostAction::ZoneSet {
+                key: "reload_static_data",
+                value: 0,
+            })
+            .await;
+            assert!(s.vet_rewards.is_none());
         })
         .await;
-        assert!(s.vet_rewards.is_none());
     }
 
     /// lua_add_spawn_point / lua_remove_spawn_point: a new point replaces the one with its id (one point,

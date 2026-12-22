@@ -3199,7 +3199,10 @@ impl Server {
         } else {
             self.rules.i("Combat:MinRangedAttackDist") as f32
         };
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
+        let haste = self
+            .rules
+            .f()
+            .haste(&m, &self.rules.formula, self.haste_owner_level(id));
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
@@ -3307,6 +3310,18 @@ impl Server {
     // NPC special abilities (mob_ai.cpp)
     // ---------------------------------------------------------------------------------------
 
+    fn enrages_live_like(&self, id: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return false;
+        };
+        let pet = n.pet.as_ref();
+        let pet = pet.filter(|p| p.pet_type != crate::pets::pet_type::CHARMED);
+        pet.is_some_and(|p| self.is_of_client_bot(p.owner))
+            || n.swarm
+                .as_ref()
+                .is_some_and(|s| self.is_of_client_bot(s.owner))
+    }
+
     /// `Mob::StartEnrage`
     fn start_enrage(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
@@ -3328,10 +3343,14 @@ impl Server {
         if hp_ratio(n.current_hp, n.max_hp) > ratio as f32 {
             return;
         }
-        // LiveLikeEnrage: only a client's pet enrages
-        if self.rules.b("NPC:LiveLikeEnrage") && n.pet.is_none() {
+        // NPC:LiveLikeEnrage (mob_ai.cpp:1945): only the pet (not charmed) or the swarm pet of a
+        // client or bot enrages
+        if self.rules.b("NPC:LiveLikeEnrage") && !self.enrages_live_like(id) {
             return;
         }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         // a running timer (enraged cooldown) blocks it
         if n.combat.enrage.active() {
             return;
@@ -3517,8 +3536,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // `Mob::GMMove` only places and tells: a queued run goes on from here (mob.cpp:3621)
         n.position = to;
-        crate::movement::teleport(n, to[0], to[1], to[2], to[3]);
         let p = crate::zone_npcs::npc_position_update(n);
         self.entity
             .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&p));
@@ -3780,10 +3799,19 @@ impl Server {
     /// The special attacks an NPC makes after its main hand round (once per round): flurry, then
     /// rampage, then area rampage.
     pub(crate) async fn npc_special_round(&mut self, id: u16, target: u16) {
-        let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        // three abilities of the type, as `npc_mob` reads them: no formula snapshot for them
+        let ability = |a| crate::combat_data::ability(&n.npc_type.special_abilities, a);
+        let (flurry, rampage, area) = (
+            ability(spec::FLURRY),
+            ability(spec::RAMPAGE),
+            ability(spec::AREA_RAMPAGE),
+        );
         let mut specialed = false;
-        if m.special[spec::FLURRY] != 0 {
-            let p = m.special_param[spec::FLURRY];
+        if flurry.0 != 0 {
+            let p = flurry.1;
             let chance = if p[0] > 0 {
                 p[0]
             } else {
@@ -3815,16 +3843,16 @@ impl Server {
                 Box::pin(self.npc_rampage(id, [0; 9])).await;
             }
         }
-        if m.special[spec::RAMPAGE] != 0 && !specialed {
-            let p = m.special_param[spec::RAMPAGE];
+        if rampage.0 != 0 && !specialed {
+            let p = rampage.1;
             let chance = if p[0] > 0 { p[0] } else { 20 };
             if self.roll(chance) {
                 Box::pin(self.npc_rampage(id, p)).await;
                 specialed = true;
             }
         }
-        if m.special[spec::AREA_RAMPAGE] != 0 && !specialed {
-            let mut p = m.special_param[spec::AREA_RAMPAGE];
+        if area.0 != 0 && !specialed {
+            let mut p = area.1;
             // SPA 465 on a client's pet: its damage modifier counts when it is the larger
             if self.pet_bonus_owner(id).is_some() {
                 p[2] = p[2].max(self.pc_pet_ae_rampage(id).1);
@@ -3924,7 +3952,11 @@ impl Server {
         if !self.attack_allowed(id, target) {
             return;
         }
-        let haste_mod = self.rules.f().haste(&m, &self.rules.formula, None) as f32 * 0.01;
+        let haste_mod =
+            self.rules
+                .f()
+                .haste(&m, &self.rules.formula, self.haste_owner_level(id)) as f32
+                * 0.01;
         let level = i32::from(m.level);
         let min = self
             .entity
@@ -4070,6 +4102,28 @@ impl Server {
         if n.combat.hate.is_empty() {
             return;
         }
+        // a runner returns before the engaged code unless it is rooted, or blind with its foe in reach
+        // (mob_ai.cpp:992-1018). shortcut: the foe is the current target and its sight is not asked
+        if n.ai.currently_fleeing && !n.is_rooted() && self.rules.b("Combat:EnableFearPathing") {
+            let blind = n.mob.buffs.stats.more.is_blind;
+            let (from, foe) = (crate::combat::Body::from(&*n), n.combat.target);
+            let to = foe.and_then(|t| {
+                self.entity
+                    .clients
+                    .get(&t)
+                    .map(crate::combat::Body::from)
+                    .or_else(|| self.entity.npcs.get(&t).map(crate::combat::Body::from))
+            });
+            let hitbox = self.rules.r("Combat:HitBoxMod");
+            let blind_in_reach =
+                blind && to.is_some_and(|to| crate::combat::in_range(from, to, hitbox, true));
+            if !blind_in_reach {
+                return;
+            }
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         let (tether, tether_param) =
             crate::combat_data::ability(&n.npc_type.special_abilities, spec::TETHER);
         let (leash, leash_param) =
@@ -4123,6 +4177,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // `if (DivineAura()) return;` (mob_ai.cpp:1115), before the tether
+        if n.buffs.divine_aura {
+            return;
+        }
         let aggro_range = n.aggro_range();
         let spawn = n.spawn_point;
         let pos = n.position;
@@ -4151,15 +4209,36 @@ impl Server {
             if let Some(h) = health {
                 self.queue_mob_health(id, &h);
             }
-            let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
-            for slot in 0..slots {
-                self.fade_spell_buff(id, slot);
-            }
-            if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.combat.hate.clear();
-                n.combat.rampage.clear();
-                n.combat.target = None;
-            }
+            self.fade_all_buffs(id);
+            self.wipe_npc_hate(id);
+        }
+    }
+
+    /// `EvadeCombatCommand::Process`: BuffFadeAll, WipeHateList, RestoreHealth.
+    pub(crate) fn npc_evade_combat(&mut self, id: u16) {
+        self.fade_all_buffs(id);
+        self.wipe_npc_hate(id);
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && n.current_hp != n.max_hp
+        {
+            n.current_hp = n.max_hp;
+            let h = crate::combat::mob_health(id, n.current_hp, n.max_hp);
+            self.queue_mob_health(id, &h);
+        }
+    }
+
+    fn fade_all_buffs(&mut self, id: u16) {
+        let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
+        for slot in 0..slots {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
+    fn wipe_npc_hate(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.hate.clear();
+            n.combat.rampage.clear();
+            n.combat.target = None;
         }
     }
 
@@ -4343,6 +4422,34 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::AI_Process` returns before the tether and the leash while the NPC runs (mob_ai.cpp:992-1018), and
+    /// under divine aura (mob_ai.cpp:1115). Before, a fleeing leashed NPC snapped home and healed.
+    #[tokio::test]
+    async fn a_fleeing_or_divine_aura_npc_is_not_leashed() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).special_abilities = "32,1,10".into();
+        n.combat.hate.add(client, 10, 0);
+        n.combat.target = Some(client);
+        n.position = [100.0, 100.0, 1.0, 0.0];
+        n.ai.currently_fleeing = true;
+        let here = |s: &crate::Server| s.entity.npcs[&npc].position[0];
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 100.0, "running");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.ai.currently_fleeing = false;
+        n.buffs.divine_aura = true;
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 100.0, "divine aura");
+        // a rooted runner is still in the engaged code
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.buffs.divine_aura = false;
+        n.ai.currently_fleeing = true;
+        n.buffs.rooted = true;
+        s.npc_engaged_upkeep(npc);
+        assert_eq!(here(&s), 1.0);
+    }
 
     fn rules() -> Rules {
         Rules::default()
@@ -8089,6 +8196,54 @@ mod tests {
         crate::timer::set_for_test(10_000 + 5_100 + 20_100);
         s.npc_engaged_start(n);
         assert!(s.entity.npcs[&n].combat.enraged);
+    }
+
+    /// mob_ai.cpp:1945: with NPC:LiveLikeEnrage only a client's or bot's pet (not a charmed one) or
+    /// swarm pet enrages. Before, a charmed pet and an NPC's pet enraged too and a swarm pet did not.
+    #[tokio::test]
+    async fn live_like_enrage_is_for_the_pets_of_players() {
+        use crate::pets::pet_type;
+        let cases = [
+            ("no owner", false),
+            ("client pet", true),
+            ("charmed", false),
+            ("npc pet", false),
+            ("swarm", true),
+            ("bot pet", true),
+        ];
+        for (who, enrages) in cases {
+            let mut s = server_with_zone(&[]);
+            s.rules.set("NPC:LiveLikeEnrage", "true");
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let other = add_npc(&mut s, 50, 100, "", npc_at(9.0, 0.0));
+            let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(2.0, 128.0));
+            hate(&mut s, n, c, 10);
+            let m = s.entity.npcs.get_mut(&n).unwrap();
+            m.current_hp = 40;
+            let pet = |owner, kind| Some(crate::pets::PetState::new(owner, vec![], kind, 0, 0));
+            match who {
+                "client pet" => m.pet = pet(c, pet_type::NORMAL),
+                "charmed" => m.pet = pet(c, pet_type::CHARMED),
+                "npc pet" => m.pet = pet(other, pet_type::NORMAL),
+                "bot pet" => {
+                    m.pet = pet(other, pet_type::NORMAL);
+                    let row = eq_db_repos::tables::bot_data::BotData::default();
+                    let bot = crate::bot::spawn::bot_from_data(&row, None).bot;
+                    s.entity.npcs.get_mut(&other).unwrap().bot = bot;
+                }
+                "swarm" => {
+                    m.swarm = Some(crate::pet_kinds::SwarmInfo {
+                        owner: c,
+                        owner_bonus: Default::default(),
+                        duration: crate::timer::Timer::disabled(),
+                        target: 0,
+                    })
+                }
+                _ => {}
+            }
+            s.npc_engaged_start(n);
+            assert_eq!(s.entity.npcs[&n].combat.enraged, enrages, "{who}");
+        }
     }
 
     #[tokio::test]

@@ -136,16 +136,17 @@ pub fn process_emote_text(
 
 impl Server {
     /// `Zone::LoadNPCEmotes`
-    pub(crate) async fn load_npc_emotes(&mut self) {
+    /// False: the read failed, and what the zone had stays.
+    pub(crate) async fn load_npc_emotes(&mut self) -> bool {
         let db = self.db.clone();
-        let rows: Vec<NpcEmotes> = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<NpcEmotes>().get_where(&mut c, "1 = 1").await
-            }
-            .await,
-            "LoadNPCEmotes",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<NpcEmotes>().get_where(&mut c, "1 = 1").await
+        }
+        .await;
+        let Some(rows) = ok(r.map(Some), "LoadNPCEmotes") else {
+            return false;
+        };
         log!(
             Info,
             "Loaded [{}] NPC Emote{}",
@@ -163,6 +164,7 @@ impl Server {
                 })
                 .collect();
         }
+        true
     }
 
     /// `NPC::GetNPCEmote`: one of the rows of the emote and event, at random.

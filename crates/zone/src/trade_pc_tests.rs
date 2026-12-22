@@ -1058,3 +1058,34 @@ async fn a_saved_cursor_keeps_the_contents_of_every_bag() {
     })
     .await;
 }
+
+/// A second login of the same character over a live session with a trade open: the window goes back before the
+/// old client is saved, so what the new one reads has the coin.
+#[tokio::test(flavor = "current_thread")]
+async fn a_second_login_returns_the_open_trade_first() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone
+        .as_mut()
+        .unwrap()
+        .client_auth_list
+        .push(crate::zone::ClientAuth {
+            charid: 100,
+            charname: b"Trader0".to_vec(),
+            ..Default::default()
+        });
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    let again = s
+        .entity
+        .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+    let mut d = vec![0u8; 68];
+    d[4..11].copy_from_slice(b"Trader0");
+    s.connect_zone_entry(again, &d).await;
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+    assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
+}

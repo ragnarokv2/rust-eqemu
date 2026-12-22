@@ -285,7 +285,7 @@ World:StartZoneSameAsBindOnCreation	present	crates/world/src/charcreate.rs	-	boo
 World:EnforceCharacterLimitAtLogin	present	crates/world/src/login.rs	-	bool
 World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool
 World:EnableChecksumVerification	present	crates/world/src/client.rs	-	bool
-World:MaximumQuestErrors	present	crates/zone/src/gmcmd_sub_gap.rs	-	int
+World:MaximumQuestErrors	present	crates/eq-quest-lua/src/lib.rs	-	int
 World:BootHour	present	crates/world/src/lib.rs	-	int
 World:UseItemLinksForKeyRing	present	crates/eq-quest-lua/src/api.rs	-	bool
 World:UseOldShadowKnightClassExport	present	crates/zone/src/npc_emotes.rs	-	bool
@@ -322,8 +322,8 @@ Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
 Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
 Zone:ForageChance	present	crates/zone/src/fishing.rs	-	int
 Zone:FishingChance	present	crates/zone/src/fishing.rs	-	int
-Zone:AllowCrossZoneSpellsOnBots	excluded	S1 bots: the cross zone spell packets that name a bot	-	evidence.tsv
-Zone:AllowCrossZoneSpellsOnMercs	excluded	S2 mercenaries: the cross zone spell packets that name a merc	-	evidence.tsv
+Zone:AllowCrossZoneSpellsOnBots	present	crates/zone/src/czww.rs	-	bool
+Zone:AllowCrossZoneSpellsOnMercs	present	crates/zone/src/czww.rs	-	bool
 Zone:AllowCrossZoneSpellsOnPets	present	crates/zone/src/czww.rs	-	bool
 Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
 Zone:StateSaveEntityVariables	present	crates/zone/src/zone_state.rs	-	bool
@@ -651,7 +651,7 @@ Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
-Aggro:AggroBotPets	excluded	S1 bots: read only for bot pets	-	evidence.tsv
+Aggro:AggroBotPets	present	crates/zone/src/aggro.rs	-	bool
 TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool

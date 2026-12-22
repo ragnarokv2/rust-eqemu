@@ -363,6 +363,11 @@ async fn flow(pool: mysql_async::Pool) {
     assert!(common > 0, "every player race speaks some Common");
 
     // ---- enter world: world boots the start zone on the free zone process ----
+    // a new name is approved, and then a character enters the world instead of creating it
+    let mut unused = na;
+    set_cstr(&mut unused.name, b"Rustworldtwo");
+    cl.send(op::OP_ApproveName, &to_vec(&unused)).await;
+    assert_eq!(cl.expect(op::OP_ApproveName).await, vec![1]);
     let mut ew: EnterWorld_Struct = zeroed();
     set_cstr(&mut ew.name, name.as_bytes());
     cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;

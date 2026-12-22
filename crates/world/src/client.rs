@@ -995,6 +995,8 @@ impl World {
         let name = cpy(&cstr(&ew.name), 64);
         if let Some(c) = self.client_mut(id) {
             c.char_name = name.clone();
+            // a name approved before is not created from within the world
+            c.approved_name.clear();
         }
         let sname = lossy(&name);
         let Some(e) = self.db.character_by_name(&sname).await else {

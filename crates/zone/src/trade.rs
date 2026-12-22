@@ -513,13 +513,11 @@ impl Server {
 
     fn say_no_need(&mut self, npc: u16, id: u16) {
         let name = self.mob_clean_name(id);
-        self.mob_message_close(
-            npc,
-            200.0,
-            10,
-            1032,
-            &format!("I have no need for this {name}, you can have it back."),
-        );
+        // Mob::Say (mob.cpp:5027): a dialogue window with Chat:QuestDialogueUsesDialogueWindow
+        self.quest_apply(vec![crate::quest::Action::Say(
+            u32::from(npc),
+            format!("I have no need for this {name}, you can have it back."),
+        )]);
     }
 
     /// `HostAction::ReturnHandin`: the kept trade slot items onto the cursor (a stackable one
@@ -1141,6 +1139,23 @@ end"#,
             hand_platinum(&mut s, cid, nid, 3).await;
             assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         }
+    }
+
+    /// Mob::Say (mob.cpp:5027). Before, the line for coin given back stayed in chat with the dialogue window on.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_coin_return_line_uses_the_dialogue_window() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.rules.set("Chat:QuestDialogueUsesDialogueWindow", "true");
+        let c = s.cl(cid).unwrap();
+        c.data_loaded = true;
+        c.combat.target = Some(nid);
+        hand_platinum(&mut s, cid, nid, 3).await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        );
     }
 
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the

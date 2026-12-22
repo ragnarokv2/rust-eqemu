@@ -130,7 +130,14 @@ impl Server {
         };
         let (cid, op) = (c.character_id, owner(&c.items.inv));
         self.writer.flush_at(cid, "bot_move_item").await;
-        db::move_item(&self.db, bot_id, bot_slot as u32, bot_item, cid, &op).await
+        db::move_item(
+            &self.db,
+            bot_id,
+            bot_slot as u32,
+            bot_item,
+            Some((cid, &op)),
+        )
+        .await
     }
 
     fn client_msg(&mut self, client: u16, color: u32, text: &str) {

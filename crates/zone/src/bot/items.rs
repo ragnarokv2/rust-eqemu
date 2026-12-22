@@ -631,6 +631,16 @@ mod tests {
                 ),
                 (i16::MAX as u16, 0x112233, 1, 5002)
             );
+            // an insert that fails keeps the row that was there (before, the slot was left empty)
+            db.raw_ok(&format!(
+                "ALTER TABLE `{prefix}bot_inventories` ADD CONSTRAINT `{prefix}no_shield` CHECK (item_id <> 5002)"
+            ))
+            .await
+            .expect("the constraint");
+            let shield =
+                ItemInstance::create_base(s.get_item(5002).unwrap(), 0, &mut s.items.serials);
+            assert!(!db::save_item_by_slot(&db, 7, 13, Some(&shield)).await);
+            assert_eq!(slot_item(7, 13).await, Some(5001));
             // colors: one slot, then the armor slots (-2), a bad slot refused
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);

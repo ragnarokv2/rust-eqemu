@@ -209,7 +209,8 @@ pub async fn delete_item_by_slot(db: &Db, bot_id: u32, slot_id: u32) -> bool {
 }
 
 /// `BotDatabase::SaveItemBySlot` (bot_database.cpp:1126): the row of an item in a slot (the slot's row
-/// before it is deleted); true without an item, false for no bot or a slot past the equipment.
+/// before it is deleted); true without an item, false for no bot or a slot past the equipment. The delete and
+/// the insert are one transaction: a failed insert keeps the slot's row (the C++ has lost it then).
 pub async fn save_item_by_slot(
     db: &Db,
     bot_id: u32,
@@ -222,15 +223,7 @@ pub async fn save_item_by_slot(
     let Some(inst) = inst.filter(|i| i.id() != 0) else {
         return true;
     };
-    delete_item_by_slot(db, bot_id, slot_id).await;
-    let e = item_row(bot_id, slot_id, inst);
-    let Ok(mut c) = db.conn().await else {
-        return false;
-    };
-    db.repo::<BotInventories>()
-        .insert_one(&mut c, e)
-        .await
-        .is_ok_and(|e| e.inventories_index != 0)
+    move_item(db, bot_id, slot_id, Some(inst), None).await
 }
 
 fn item_row(
@@ -264,17 +257,16 @@ fn item_row(
     }
 }
 
-/// An item moves between a bot's slot and its owner's inventory: the bot's row (`Some` replaces it, `None`
-/// deletes it) and the save of the owner's slot or cursor are one transaction. A crash or a failed write
-/// leaves both tables as they were, so the item is never in both or in neither. (The C++ writes them one by
+/// The bot's row of a slot is replaced (`Some`) or deleted (`None`) and, with `owner` (character id, save),
+/// the owner's inventory slot or cursor is written, all in one transaction. A crash or a failed write leaves
+/// both tables as they were, so an item that moves is never in both or in neither. (The C++ writes them one by
 /// one, and takes the item from the client also when the bot's row did not save.)
 pub(crate) async fn move_item(
     db: &Db,
     bot_id: u32,
     slot_id: u32,
     inst: Option<&crate::item_instance::ItemInstance>,
-    char_id: u32,
-    owner: &crate::inventory::InvOp,
+    owner: Option<(u32, &crate::inventory::InvOp)>,
 ) -> bool {
     if bot_id == 0 || slot_id > EQUIPMENT_END {
         return false;
@@ -303,16 +295,18 @@ pub(crate) async fn move_item(
                 .await
                 .is_ok_and(|e| e.inventories_index != 0);
     }
-    ok = ok
-        && match owner {
-            crate::inventory::InvOp::Slot(s, i) => db
-                .save_inventory(&mut c, char_id, i.as_ref(), *s)
-                .await
-                .is_ok(),
-            crate::inventory::InvOp::Cursor(cur) => {
-                db.save_cursor(&mut c, char_id, cur).await.is_ok()
-            }
-        };
+    if let Some((char_id, op)) = owner {
+        ok = ok
+            && match op {
+                crate::inventory::InvOp::Slot(s, i) => db
+                    .save_inventory(&mut c, char_id, i.as_ref(), *s)
+                    .await
+                    .is_ok(),
+                crate::inventory::InvOp::Cursor(cur) => {
+                    db.save_cursor(&mut c, char_id, cur).await.is_ok()
+                }
+            };
+    }
     let end = if ok { "COMMIT" } else { "ROLLBACK" };
     eq_db_repos::repo::query_affected(&mut c, end).await.is_ok() && ok
 }

@@ -584,6 +584,23 @@ impl Server {
         let (Some(cpos), Some(apos)) = (self.mob_pos(caster), self.mob_pos(aim)) else {
             return vec![];
         };
+        // ST_AETargetHateList with a range: the caster's hate list around the aim (`HateList::SpellCast`, spells.cpp:2627,
+        // hate_list.cpp:803), no bystander and no cap
+        if f.target_type == AE_TARGET_HATE_LIST && action == CastAction::AeTarget {
+            let range = spell.aoe_range * spell.aoe_range;
+            let min_range = spell.min_range * spell.min_range;
+            let hated = self.entity.npcs.get(&caster);
+            return hated
+                .into_iter()
+                .flat_map(|n| n.combat.hate.ids())
+                .filter(|&t| {
+                    self.mob_pos(t).is_some_and(|p| {
+                        let d = d2(apos, p);
+                        range <= 0.0 || (d <= range && d >= min_range)
+                    })
+                })
+                .collect();
+        }
         let detrimental = f.detrimental;
         let mut out: Vec<u16> = match action {
             CastAction::Single => {
@@ -1151,6 +1168,40 @@ mod tests {
         );
         let bolt = nova(4112, st::TARGET, true);
         assert_eq!(s.spell_target_list(pet, caster, &bolt), vec![caster]);
+    }
+
+    fn player(s: &mut Server, port: u16, pvp: u8) -> u16 {
+        let addr = format!("127.0.0.1:{port}").parse().unwrap();
+        let mut c = crate::client::Client::new(addr, 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.position = [0.0, 3.0, 0.0, 0.0];
+        c.pp.pvp = pvp;
+        s.entity.add_client(c)
+    }
+
+    /// ST_AETargetHateList with a range hits the caster's hate list around the target and no bystander, however many
+    /// (spells.cpp:2627, hate_list.cpp:803). Before, it was an ordinary targeted area spell with its cap.
+    #[tokio::test]
+    async fn a_ranged_hate_list_area_hits_the_hate_list_only() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let hated = [player(&mut s, 11, 0), player(&mut s, 12, 0)];
+        let bystander = player(&mut s, 13, 0);
+        for id in hated {
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .combat
+                .hate
+                .add(id, 1, 0);
+        }
+        let mut wrath = nova(4113, st::AE_TARGET_HATE_LIST, true);
+        wrath.ae_max_targets = 1;
+        let mut hit = s.spell_target_list(npc, hated[0], &wrath);
+        hit.sort_unstable();
+        assert_eq!(hit, hated, "bystander {bystander}");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

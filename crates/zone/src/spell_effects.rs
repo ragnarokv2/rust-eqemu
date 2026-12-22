@@ -1101,11 +1101,23 @@ impl Server {
                 caster,
             };
             self.init_buff_runes(&mut buff, entry, defender, caster);
+            // `AddBuff` sends the window before the SE_NegateAttacks case writes the rune's hit count (spell_effects.cpp:1951):
+            // the icon gets its counter with the first hit it takes
+            let rune_hits = entry
+                .formula
+                .effect_id
+                .contains(&163)
+                .then(|| std::mem::replace(&mut buff.row.numhits, entry.numhits.max(0) as u32));
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let holder = self.buff_holder(caster, target, entry);
             let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
                 return false;
             };
+            if let Some(hits) = rune_hits
+                && let Some(b) = self.buffs_mut(holder).and_then(|b| b.slots[slot].as_mut())
+            {
+                b.row.numhits = hits;
+            }
             buff_slot = slot as i32;
             self.start_virus(holder, slot, entry);
             if entry.formula.effect_id.contains(&ROOT) {
@@ -5298,6 +5310,35 @@ pub(crate) mod tests {
             let landed = s.land_spell(caster, caster, &mob, &buff).await;
             assert_eq!(landed, lands, "sitting {sitting}, horse {horse}");
         }
+    }
+
+    /// A NegateAttacks rune's first buff window has no hit count, as `AddBuff` sends it before the effect's case sets
+    /// `hit_number` (spells.cpp:3736, spell_effects.cpp:1951); the buff has it. Before, the icon showed the count at once.
+    #[tokio::test]
+    async fn a_negate_attacks_buff_is_announced_before_its_hit_count() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut buff = spell(964, 163, 2, 100, false);
+        buff.formula.detrimental = false;
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        s.spells.insert_for_test(buff.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        assert!(s.land_spell(caster, caster, &mob, &buff).await);
+        let c = &s.entity.clients[&caster];
+        let slot = c.buffs.slots.iter().flatten().next().unwrap();
+        assert_eq!(slot.row.numhits, 2);
+        let (_, window) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_BuffCreate)
+            .expect("the buff window");
+        // the entry: spell, tics, hit count
+        let at = window
+            .windows(4)
+            .position(|w| w == 964u32.to_le_bytes())
+            .expect("the spell's entry");
+        assert_eq!(window[at + 8..at + 12], 0u32.to_le_bytes(), "{window:?}");
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

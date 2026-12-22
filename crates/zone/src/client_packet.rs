@@ -2529,11 +2529,9 @@ impl Server {
             return;
         }
 
-        // a member of another guild leaves it first (the invitation may be older than the membership)
-        if self
-            .cl(id)
-            .is_some_and(|c| c.is_in_a_guild() && c.guild_id != gid)
-        {
+        // a member leaves its guild first: the invitation is older than the membership (upstream takes one for
+        // the same guild, which sets the rank it was invited at again)
+        if self.cl(id).is_some_and(|c| c.is_in_a_guild()) {
             self.guilds.verify_and_clear_invite(char_id, gid);
             if let Some(c) = self.cl(id) {
                 c.message(

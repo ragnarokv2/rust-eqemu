@@ -959,6 +959,8 @@ impl GuildManager {
 
     /// Puts a character into a guild with a specified rank.
     pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
+        // an invitation from before a change of membership is void
+        self.pending_invites.remove(&char_id);
         let banker = if rank == GUILD_LEADER { 1 } else { 0 };
         db.raw(&format!(
             "REPLACE INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES ({char_id}, {guild_id}, {rank}, 0, 0, 0, {banker}, '', 0, 1)",
@@ -980,6 +982,7 @@ impl GuildManager {
 
     /// Removes a member from their guild.
     pub async fn remove_member(&mut self, db: &Db, char_id: u32) -> bool {
+        self.pending_invites.remove(&char_id);
         db.raw(&format!(
             "DELETE FROM {} WHERE `char_id` = {char_id}",
             db.t("guild_members")

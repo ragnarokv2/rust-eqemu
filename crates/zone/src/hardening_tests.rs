@@ -526,3 +526,28 @@ async fn a_guild_is_not_deleted_when_its_bank_cannot_be_read() {
     assert!(!guilds.delete_guild(&db, 7).await);
     assert!(guilds.guild_exists(7));
 }
+/// An invitation ends with the next change of the character's membership, and a member accepts none.
+#[tokio::test]
+async fn an_invitation_does_not_outlive_a_membership() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, cid, _) = guild_zone(&db, 5).await;
+        let accept = |guild: u32| {
+            let mut p: crate::guilds::GuildInviteAccept_Struct = crate::pod::zeroed();
+            (p.guild_id, p.response) = (guild, 3);
+            crate::pod::bytes(&p).to_vec()
+        };
+        // for the guild it is in: the invitation is from before it joined
+        s.guilds.record_invite(cid, 7, 3);
+        s.handle_guild_invite_accept(id, &accept(7)).await;
+        let rank = column(&db, "guild_members", "rank", &format!("char_id = {cid}")).await;
+        assert_eq!(rank, ["5"]);
+        // invited, then removed: the old invitation does not bring it back
+        s.guilds.record_invite(cid, 7, 3);
+        s.guilds.remove_member(&db, cid).await;
+        s.cl(id).unwrap().guild_id = crate::guilds::GUILD_NONE;
+        s.handle_guild_invite_accept(id, &accept(7)).await;
+        let got = column(&db, "guild_members", "rank", &format!("char_id = {cid}")).await;
+        assert!(got.is_empty(), "{got:?}");
+    })
+    .await;
+}

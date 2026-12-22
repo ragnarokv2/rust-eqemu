@@ -701,6 +701,8 @@ impl Server {
                     .chain(self.entity.npcs.keys())
                     .copied()
                     .filter(|&m| m != caster && self.pc_npc_ok(m, spell))
+                    // an NPC's beam or cone is harmful to another NPC whatever the spell (spells.cpp:6985, :7069)
+                    .filter(|&m| self.npc_ae_faction_ok(caster, m, spell, true))
                     .filter(|&m| {
                         let Some(p) = self.mob_pos(m) else {
                             return false;
@@ -785,6 +787,10 @@ impl Server {
             action,
             CastAction::AeCaster | CastAction::AeTarget | CastAction::Beam | CastAction::Cone
         );
+        // only a client's beam or cone has beneficial targets (spells.cpp:6992, :7076)
+        let harmful = detrimental
+            || (matches!(action, CastAction::Beam | CastAction::Cone)
+                && !self.entity.clients.contains_key(&caster));
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
             if area && m == caster {
@@ -795,7 +801,7 @@ impl Server {
             }
             // the area loops skip in silence what may not be attacked, before the target cap, a GM's too (effects.cpp:1198,
             // spells.cpp:7037, :7129)
-            if area && detrimental {
+            if area && harmful {
                 return self.attack_allowed_rules(caster, m);
             }
             // a beneficial one leaves out a player the caster may attack (effects.cpp, after :1198; spells.cpp:7037)
@@ -847,7 +853,7 @@ impl Server {
             .filter(|&m| !(Some(m) == center && skip_center))
             .filter(|&m| !self.no_players_pets_skip(spell, m))
             .filter(|&m| self.pc_npc_ok(m, spell))
-            .filter(|&m| self.npc_ae_faction_ok(caster, m, spell))
+            .filter(|&m| self.npc_ae_faction_ok(caster, m, spell, spell.formula.detrimental))
             .filter_map(|m| {
                 let p = self.mob_pos(m)?;
                 let d = d2(cp, p);
@@ -945,14 +951,15 @@ impl Server {
     /// `EntityList::AESpell`: an NPC's area spell reaches another NPC (unless it is an NPC only area spell) only by
     /// faction: a detrimental one the caster has aggro on or that scowls or threatens it, a beneficial one an
     /// amiable or better.
-    fn npc_ae_faction_ok(&self, caster: u16, m: u16, spell: &SpellData) -> bool {
+    fn npc_ae_faction_ok(&self, caster: u16, m: u16, spell: &SpellData, harmful: bool) -> bool {
         use eq_formulas::faction::value::{AMIABLY, SCOWLS, THREATENINGLY};
-        let is_npc = |id| self.entity.npcs.contains_key(&id);
+        // `Bot::IsNPC()` is false
+        let is_npc = |id| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_none());
         if !is_npc(caster) || !is_npc(m) || spell.formula.target_type == st::AREA_NPC_ONLY {
             return true;
         }
         let con = self.reverse_faction_con(m, caster);
-        if spell.formula.detrimental {
+        if harmful {
             self.entity.npcs[&caster].combat.hate.contains(m)
                 || matches!(con, THREATENINGLY | SCOWLS)
         } else {
@@ -1225,6 +1232,56 @@ mod tests {
         assert!(!s.spell_target_list(caster, caster, &heal).contains(&foe));
         let hit = s.beacon_wave_targets(caster, &heal, [0.0; 4], true, None);
         assert!(!hit.contains(&foe), "{hit:?}");
+    }
+
+    /// `BeamDirectional` / `ConeDirectional` (spells.cpp:6985, :7069): an NPC's beam or cone takes another NPC only when it
+    /// hates it or looks at it threateningly, a beneficial spell too (`beneficial_targets` is a client's); a bot is no NPC
+    /// there. Before, an NPC's frontal breath hit its own adds and guards.
+    #[tokio::test]
+    async fn an_npcs_beam_and_cone_spare_the_npcs_it_does_not_hate() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let hated = mob(&mut s, 4.0);
+        let other = mob(&mut s, 6.0);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(hated, 1, 0);
+        for (target_type, detrimental) in [
+            (st::BEAM, true),
+            (st::DIRECTIONAL, true),
+            (st::BEAM, false),
+            (st::DIRECTIONAL, false),
+        ] {
+            let mut breath = nova(4120, target_type, detrimental);
+            breath.cone_start = 300;
+            breath.cone_stop = 60;
+            let mut hit = s.spell_target_list(npc, npc, &breath);
+            hit.sort_unstable();
+            let mut want = vec![caster, hated];
+            want.sort_unstable();
+            assert_eq!(hit, want, "type {target_type}, detrimental {detrimental}");
+        }
+        let row = eq_db_repos::tables::bot_data::BotData {
+            name: "Ownbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.bot.as_mut().unwrap().owner = Some(caster);
+        n.position = [0.0; 4];
+        let breath = nova(4121, st::BEAM, true);
+        let hit = s.spell_target_list(bot, bot, &breath);
+        assert!(hit.contains(&other), "a bot is no NPC: {hit:?}");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):
@@ -1868,8 +1925,8 @@ mod tests {
         let hurt = spell(st::AE_CASTER, true);
         let help = spell(st::AE_CASTER, false);
         // two NPCs with no faction are indifferent to each other
-        assert!(!s.npc_ae_faction_ok(caster, other, &hurt));
-        assert!(!s.npc_ae_faction_ok(caster, other, &help));
+        assert!(!s.npc_ae_faction_ok(caster, other, &hurt, true));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help, false));
         assert!(!s.spell_target_list(caster, caster, &hurt).contains(&other));
         s.entity
             .npcs
@@ -1878,8 +1935,8 @@ mod tests {
             .combat
             .hate
             .add(other, 5, 0);
-        assert!(s.npc_ae_faction_ok(caster, other, &hurt));
-        assert!(!s.npc_ae_faction_ok(caster, other, &help));
+        assert!(s.npc_ae_faction_ok(caster, other, &hurt, true));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help, false));
     }
 
     #[test]

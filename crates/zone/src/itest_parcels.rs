@@ -28,6 +28,8 @@ const NPC_ID: u32 = 1900101;
 const SWORD_ID: u32 = 1201;
 const MONEY_ITEM_ID: u32 = 99990;
 
+/// Also: a retrieve pays only for a row it deletes. Before, a delete that failed, or found no row, was logged after the
+/// coin or item had been handed out, and the parcel could be taken again.
 #[tokio::test]
 async fn parcels_are_sent_delivered_and_retrieved() {
     let Some(pool) = db_pool().await else { return };
@@ -181,6 +183,50 @@ async fn settle(c: &mut FakeClient, expect: &[eq_rof2::EmuOp]) {
         assert!(t0.elapsed() < Duration::from_secs(30), "no {expect:?}");
     }
     c.pump(250).await;
+}
+
+/// How many of `item` the character's saved inventory holds
+async fn owned(db: &Db, cid: u32, item: u32) -> u32 {
+    let sql = format!(
+        "SELECT COUNT(*) FROM {} WHERE character_id = {cid} AND item_id = {item}",
+        db.t("inventory")
+    );
+    db.conn()
+        .await
+        .unwrap()
+        .query_first(sql)
+        .await
+        .unwrap()
+        .unwrap_or(0)
+}
+
+async fn platinum(db: &Db, cid: u32) -> u32 {
+    let sql = format!(
+        "SELECT platinum FROM {} WHERE id = {cid}",
+        db.t("character_currency")
+    );
+    db.conn()
+        .await
+        .unwrap()
+        .query_first(sql)
+        .await
+        .unwrap()
+        .unwrap_or(0)
+}
+
+/// Sends `retrieve` while every delete of a parcel row fails, and waits for the answer and the saves
+async fn refused_while_the_delete_fails(db: &Db, c: &mut FakeClient, retrieve: &[u8]) {
+    let table = db.t("character_parcels");
+    let run = |sql: String| async move { db.conn().await.unwrap().query_drop(sql).await.unwrap() };
+    run(format!(
+        "CREATE TRIGGER {table}_kept BEFORE DELETE ON {table} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+    ))
+    .await;
+    c.got.clear();
+    c.send(ops::OP_ShopRetrieveParcel, retrieve);
+    settle(c, &[ops::OP_ShopRetrieveParcel]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    run(format!("DROP TRIGGER {table}_kept")).await;
 }
 
 async fn until<F, Fut>(what: &str, mut f: F)
@@ -418,6 +464,11 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     for v in [merchant, b_id, 1, SWORD_ID] {
         retrieve.extend(v.to_le_bytes());
     }
+    // a row that cannot be deleted pays nothing
+    refused_while_the_delete_fails(&db, &mut b, &retrieve).await;
+    assert_eq!(owned(&db, cids[1], SWORD_ID).await, 0, "no sword");
+    assert_eq!(parcels(&db).await.len(), 1, "the parcel waits");
+
     b.send(ops::OP_ShopRetrieveParcel, &retrieve);
     settle(
         &mut b,
@@ -496,6 +547,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     for v in [merchant, b_id, 1, MONEY_ITEM_ID] {
         retrieve.extend(v.to_le_bytes());
     }
+    refused_while_the_delete_fails(&db, &mut b, &retrieve).await;
+    assert_eq!(platinum(&db, cids[1]).await, 0, "no coin");
+    assert_eq!(parcels(&db).await.len(), 1, "the parcel waits");
+
     b.send(ops::OP_ShopRetrieveParcel, &retrieve);
     settle(&mut b, &[ops::OP_ShopDeleteParcel]).await;
     until("the coin is B's", || async {
@@ -511,4 +566,42 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         p == Some(5) && parcels(&db).await.is_empty()
     })
     .await;
+
+    // ---- the row is gone behind the open window (pruned, or taken by another session) ----
+    let slot = 1;
+    db.conn()
+        .await
+        .unwrap()
+        .query_drop(format!(
+            "INSERT INTO {} (char_id, item_id, slot_id, quantity, from_name, note, sent_date) VALUES ({}, {MONEY_ITEM_ID}, {slot}, 1000, '{}', 'again', NOW())",
+            db.t("character_parcels"),
+            cids[1],
+            names[0]
+        ))
+        .await
+        .unwrap();
+    b.got.clear();
+    world
+        .send(OP_PARCEL_DELIVERY, &delivery(slot, &names[1]))
+        .await;
+    settle(&mut b, &[ops::OP_ItemPacket]).await;
+    db.conn()
+        .await
+        .unwrap()
+        .query_drop(format!("DELETE FROM {}", db.t("character_parcels")))
+        .await
+        .unwrap();
+    let mut gone = Vec::new();
+    for v in [merchant, b_id, slot, MONEY_ITEM_ID] {
+        gone.extend(v.to_le_bytes());
+    }
+    b.got.clear();
+    b.send(ops::OP_ShopRetrieveParcel, &gone);
+    settle(&mut b, &[ops::OP_ShopRetrieveParcel]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        platinum(&db, cids[1]).await,
+        5,
+        "a parcel that is not there pays nothing"
+    );
 }

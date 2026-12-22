@@ -122,6 +122,7 @@ impl Server {
         }
         let proximity = self.rules.b("Character:ProcessFearedProximity");
         let fearing = ids.clone();
+        let area = self.fear_area();
         let mut updates = vec![];
         {
             let Some(z) = self.zone.as_mut() else { return };
@@ -151,7 +152,7 @@ impl Server {
                     && !c.combat.dead
                     && n.ai_think_timer.check()
                 {
-                    crate::ai::engaged_step(&mut ctx, &mut n, sp.random.as_mut(), None);
+                    crate::ai::engaged_step(&mut ctx, &mut n, sp.random.as_mut(), None, area);
                 }
                 movement::process(&mut ctx, &mut n);
                 c.moving = n.moving;

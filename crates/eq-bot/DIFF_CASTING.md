@@ -98,7 +98,7 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
     `a_detrimental_spell_on_an_own_bot_or_a_mount_does_not_take_hold`.
 
 12. **A refused cast still named a cast-time focus**: the focus was read when the cast began, before the refusals (stun,
-    silence, level, the target's restriction); upstream asks in `DoCastSpell`, after them, the fizzle and the mana. Test:
+    silence, level, the target's restriction); upstream asks in `DoCastSpell`, after them and the fizzle and before the mana check. Test:
     `a_refused_cast_names_no_focus`.
 
 ## Result (linux x86_64 build of 1d9cb5c, PEQ dump of 2026-12-14, 4 core container)

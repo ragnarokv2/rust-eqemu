@@ -2564,7 +2564,7 @@ mod tests {
         d.ID = 1001;
         let d = std::sync::Arc::new(d);
         let mut src = crate::item_data::DbItems::default();
-        src.insert((*d).clone());
+        src.insert(*d);
         s.items.source = Box::new(src);
         let inst = crate::item_instance::ItemInstance::new(
             d,

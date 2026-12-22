@@ -577,6 +577,54 @@ async fn improved_taunt_locks_the_npc_on_the_caster() {
     assert_eq!(s.entity.npcs[&npc].combat.target, Some(strong));
 }
 
+/// With no client in the zone an NPC still takes its target from the NPCs: one it hates, or the pet whose
+/// ImprovedTaunt is on it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_npc_fights_npcs_in_a_zone_without_clients() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let (mut s, _, _) = populated_with("function event_say(e) end", 2, 0);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let (npc, pet) = (1000, 1001);
+    for n in s.entity.npcs.values_mut() {
+        n.spawned = true;
+        n.perma_rooted = false;
+        n.level = 10;
+    }
+    s.npc_add_to_hate_list(npc, pet, 10, false);
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(pet), "hated");
+
+    // the taunt alone, nothing hated by anybody
+    s.entity.npcs.get_mut(&npc).unwrap().combat = Default::default();
+    s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+        999,
+        b"Owner".to_vec(),
+        crate::pets::pet_type::NORMAL,
+        1,
+        0,
+    ));
+    let mut sp = crate::spell_effects::tests::spell(960, 444, 20, 100, true);
+    sp.limit_value[0] = 50;
+    s.spells.insert_for_test(sp);
+    let row = CharacterBuffs {
+        spell_id: 960,
+        caster_level: 30,
+        ticsremaining: 50,
+        ..Default::default()
+    };
+    let b = s.buffs_mut(npc).unwrap();
+    b.slots.resize_with(4, || None);
+    b.slots[1] = Some(Buff { row, caster: pet });
+    s.recalculate_buffs(npc);
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(pet), "taunted");
+    assert!(s.entity.npcs[&npc].buffs.slots[1].is_some());
+}
+
 /// `Mob::AI_Process`: a rooted NPC fights the closest entity of its hate list whatever the hate, unless it has
 /// `SpecialAbility::IgnoreRootAggroRules` (42); a blind one does too.
 #[tokio::test(flavor = "current_thread")]

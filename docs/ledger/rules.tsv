@@ -678,7 +678,7 @@ Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
 Range:MobCloseScanDistance	present	crates/eq-quest-lua/src/entity_list_api.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	present	crates/world/src/db.rs	-	bool
-Bots:BotExpansionSettings	present	crates/zone/src/bot/commands/manage.rs	-	int
+Bots:BotExpansionSettings	present	crates/zone/src/bot/aas.rs	-	int
 Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/db.rs	-	bool
 Bots:CommandSpellRank	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv

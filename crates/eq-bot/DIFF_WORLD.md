@@ -168,3 +168,16 @@ a pick pocket and a beggar's silver, and the message ids of every outcome.
   idle (the casters of southkarana); without them Rust looked as if it never summoned.
 - With a few dozen bots the debug-build Rust zone sometimes answers late: three attempts in a row without any answer
   make the bot log in again, and a group with a fifth of its attempts silent on one stack only is a finding.
+
+## Skills outside combat, read against the C++ (2026-12-22)
+
+Fixed, each with a unit test in `crates/zone`: an untrained Hide / Sneak did something; item skill modifiers
+(`GetSkill`) did not count for pick lock, hide, sneak, traps, tracking, bind wound, meditate, begging or alcohol
+tolerance; a GM under `#hideme` was tracked.
+
+Left open (read, not run):
+
+- With `Skills:TrainSenseHeading` false (the default) the C++ still raises `EVENT_USE_SKILL` for sense heading
+  (client_packet.cpp:13799); Rust raises nothing.
+- The C++ keeps the hide, sneak and fishing reuse timers in `p_timers` (saved with the character); Rust holds them
+  in memory, so a zone change probably resets them (at most some seconds).

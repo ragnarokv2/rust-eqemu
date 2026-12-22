@@ -279,7 +279,7 @@ impl Server {
             return 0.0;
         };
         let base = self.hooks.tracking_base_skill(self, id);
-        let skill = c.pp.skills[SKILL_TRACKING] as i32;
+        let skill = c.skill_value(SKILL_TRACKING, &self.rules) as i32;
         let mut distance = 0.0f32;
         for class in (1..=16u8).filter(|class| c.has_class(*class)) {
             let mult = tracking_multiplier(self, class);
@@ -338,8 +338,9 @@ impl Server {
             list.push((n.id, d));
         }
         for o in self.entity.clients.values() {
-            // a mob the tracker cannot see (invisible, hidden) is not on the list
-            if o.id == id || self.is_invisible_to(o.id, id) {
+            // a mob the tracker cannot see (invisible, hidden) is not on the list, nor a GM under
+            // #hideme (`IsTrackable`)
+            if o.id == id || o.gm_hide_me || self.is_invisible_to(o.id, id) {
                 continue;
             }
             let d = dist_no_z(o.position, my_pos);
@@ -469,7 +470,8 @@ impl Server {
             return;
         }
         let target = c.combat.target;
-        let (my_level, skill) = (c.level, c.pp.skills[SKILL_BEGGING] as i32);
+        let my_level = c.level;
+        let skill = self.entity.clients[&id].skill_value(SKILL_BEGGING, &self.rules) as i32;
         let Some(t) = target else { return };
         if !self.has_skill(id, SKILL_BEGGING) {
             return;
@@ -571,8 +573,10 @@ impl Server {
         mut ty: u32,
         item: &str,
     ) {
-        let Some(c) = self.cl(thief) else { return };
-        let skill = c.pp.skills[SKILL_PICK_POCKETS];
+        let Some(c) = self.entity.clients.get_mut(&thief) else {
+            return;
+        };
+        let skill = c.skill_value(SKILL_PICK_POCKETS, &self.rules);
         if (1..=4).contains(&ty) && amount == 0 {
             ty = PP_FAILED;
         }
@@ -682,7 +686,7 @@ impl Server {
             .entity
             .clients
             .get(&thief)
-            .map_or(0, |c| c.pp.skills[SKILL_PICK_POCKETS] as i32);
+            .map_or(0, |c| c.skill_value(SKILL_PICK_POCKETS, &self.rules) as i32);
         let steal_chance = steal_skill * 100 / (5 * over_level + 5);
         let coin = self.entity.npcs[&npc].loot_coin;
         // platinum, gold, silver, copper: the rich coin only for a skilled thief
@@ -1514,6 +1518,7 @@ impl Server {
             let old = id;
             if let Some(new_id) = self.entity.rekey_client(old) {
                 id = new_id;
+                self.container_rekey(old, new_id);
                 // deviation: `Client::Sacrifice` has no `RemoveFromTargets`, so upstream does not touch the targets of
                 // whoever had the sacrificed player targeted (no EVENT_TARGET_CHANGE, no raid assist refresh); here the
                 // common removal path does both
@@ -1601,6 +1606,39 @@ mod tests {
 
     fn has(m: &[Vec<u8>], what: &[u8]) -> bool {
         m.iter().any(|b| b.windows(what.len()).any(|w| w == what))
+    }
+
+    /// `EntityList::MakeTrackPacket` reads `GetSkill`: a worn Tracking modifier widens the range. Before,
+    /// it changed nothing.
+    #[test]
+    fn a_tracking_modifier_widens_the_range() {
+        let (mut s, a) = setup();
+        let c = s.cl(a).unwrap();
+        c.class_ = 4; // ranger
+        c.level = 50;
+        c.pp.skills[SKILL_TRACKING] = 100;
+        let before = s.tracking_distance(a);
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_TRACKING, 50);
+        assert_eq!(s.tracking_distance(a), before * 1.5);
+    }
+
+    /// `Client::SetHideMe` clears `trackable`: a GM under #hideme is on nobody's tracking list. Before, the
+    /// name was listed.
+    #[tokio::test]
+    async fn a_hidden_gm_is_not_tracked() {
+        let (mut s, a) = setup();
+        let c = s.cl(a).unwrap();
+        c.class_ = 4; // ranger
+        c.level = 50;
+        c.pp.skills[SKILL_TRACKING] = 100;
+        let gm = s.client_new("127.0.0.1:2".parse().unwrap());
+        s.cl(gm).unwrap().client_state = ClientState::Connected;
+        s.cl(gm).unwrap().name = b"Hidden".to_vec();
+        s.handle_track(a).await;
+        assert!(has(&sent(&mut s, a, OP_Track), b"Hidden"), "seen");
+        s.cl(gm).unwrap().gm_hide_me = true;
+        s.handle_track(a).await;
+        assert!(!has(&sent(&mut s, a, OP_Track), b"Hidden"));
     }
 
     /// `NPC::PickPocket`: stolen coin goes through `AddMoneyToPP`, which saves the thief's currency. Before, the
@@ -2047,6 +2085,29 @@ mod tests {
         s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
+    }
+
+    /// `Handle_OP_Begging` reads `GetSkill`: a modifier that lifts the skill to 50 begs silver. Before, the
+    /// trained value kept it at copper.
+    #[tokio::test]
+    async fn a_begging_modifier_begs_silver() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().pp.skills[SKILL_BEGGING] = 40;
+        s.cl(a).unwrap().level = 50;
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_BEGGING, 100);
+        let rat = npc(&mut s, "a_rat", 1, true, [0.0; 4]);
+        s.cl(a).unwrap().combat.target = Some(rat);
+        for _ in 0..400 {
+            s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+            s.handle_begging(a).await;
+            let r = sent(&mut s, a, OP_Begging);
+            let result = u32::from_le_bytes(r[0][12..16].try_into().unwrap());
+            if result != 0 {
+                assert_eq!(result, 3, "silver");
+                return;
+            }
+        }
+        panic!("never begged anything");
     }
 
     /// An NPC far above the beggar always takes offence (ChanceToAttack 195..200): it swings once
@@ -2640,6 +2701,28 @@ mod tests {
         assert!(
             exp.is_some_and(|e| e <= 5_000_000 - 1_666_000),
             "the experience is lost: {exp:?}"
+        );
+    }
+
+    /// `GetSkill`: a worn skill modifier counts, in the reply and in what may be stolen.
+    #[tokio::test]
+    async fn a_pick_pocket_modifier_counts() {
+        let (mut s, a) = setup();
+        let orc = npc(&mut s, "an_orc", 1, true, [0.0; 4]);
+        s.cl(a).unwrap().level = 30;
+        s.cl(a).unwrap().pp.skills[SKILL_PICK_POCKETS] = 100;
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_PICK_POCKETS, 50);
+        sent(&mut s, a, OP_PickPocket);
+        let mut got = vec![];
+        for _ in 0..40 {
+            s.entity.npcs.get_mut(&orc).unwrap().loot_coin.platinum = 1000;
+            s.npc_pick_pocket(orc, a).await;
+            got.extend(sent(&mut s, a, OP_PickPocket));
+        }
+        assert!(got.iter().all(|r| r[8..12] == 150u32.to_le_bytes()));
+        assert!(
+            got.iter().any(|r| r[12..16] == 1u32.to_le_bytes()),
+            "platinum from a skill of 125 up"
         );
     }
 }

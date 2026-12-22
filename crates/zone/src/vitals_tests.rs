@@ -843,6 +843,28 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// `Client::CalcManaRegen` and `CalcBaseManaRegen` read `GetSkill(SkillMeditate)`: a worn modifier counts.
+/// Before, it did not.
+#[test]
+fn a_meditate_modifier_raises_the_mana_regen() {
+    let (mut c, mut s) = client(60, 11);
+    let max = s.rules.i("Character:MaxLevel") as u8;
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .caps
+        .insert((11, max, 31), 250);
+    c.pp.skills[31] = 150;
+    c.pp.hunger_level = 6000;
+    c.pp.thirst_level = 6000;
+    c.combat.sitting = true;
+    let plain = (
+        c.calc_mana_regen(&s.rules, false),
+        c.calc_base_mana_regen(&s.combat_data, &s.rules),
+    );
+    c.vitals.item.skillmod.insert(31, 100);
+    assert!(c.calc_mana_regen(&s.rules, false) > plain.0);
+    assert!(c.calc_base_mana_regen(&s.combat_data, &s.rules) > plain.1);
+}
+
 /// `Client::CanMedOnHorse`: on a horse that stands still, and not attacking, the meditation regen is the
 /// sitter's. Before, only sitting counted, so a rider never meditated.
 #[test]

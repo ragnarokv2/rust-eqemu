@@ -597,7 +597,10 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
-        let (at, uskill) = (c.position, c.pp.skills[SKILL_SENSE_TRAPS] as i32);
+        let (at, uskill) = (
+            c.position,
+            c.skill_value(SKILL_SENSE_TRAPS, &self.rules) as i32,
+        );
         let Some((i, _)) = self.find_nearby_trap(at, 800.0, false) else {
             return false;
         };
@@ -655,7 +658,10 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (at, uskill) = (c.position, c.pp.skills[SKILL_DISARM_TRAPS] as i32);
+        let (at, uskill) = (
+            c.position,
+            c.skill_value(SKILL_DISARM_TRAPS, &self.rules) as i32,
+        );
         let Some((i, curdist)) = self.find_nearby_trap(at, 250.0, true) else {
             if let Some(c) = self.cl(id) {
                 c.message_string(CHAT_SKILLS, LDON_SENSE_TRAP2);

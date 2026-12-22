@@ -90,7 +90,7 @@ impl Server {
         if c.combat.feigned || self.is_feigned(target) {
             return;
         }
-        let own_skill = c.pp.skills[SKILL_DISARM];
+        let own_skill = c.skill_value(SKILL_DISARM, &self.rules);
         let p_level = i32::from(c.level.max(1));
         if skill != own_skill || !self.attack_allowed(id, target) {
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -381,5 +381,14 @@ mod tests {
         s.entity.clients.get_mut(&client).unwrap().combat.feigned = true;
         s.handle_disarm(client, &packet(client, npc, 100));
         assert!(!s.entity.npcs[&npc].combat.hate.contains(client));
+    }
+
+    /// `GetSkill`: the client sends the skill with its worn modifiers.
+    #[test]
+    fn a_disarm_modifier_counts() {
+        let (mut s, client, npc) = world(30);
+        crate::bonuses::wear_skill_mod(&mut s, client, SKILL_DISARM, 50);
+        s.handle_disarm(client, &packet(client, npc, 150));
+        assert!(s.entity.npcs[&npc].combat.hate.contains(client));
     }
 }

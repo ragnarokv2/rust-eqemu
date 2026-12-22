@@ -674,6 +674,7 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.kick(why);
             }
+            self.close_object_of(id).await;
             self.client_save(id, 0).await;
         }
     }
@@ -682,6 +683,8 @@ impl Server {
     pub async fn save_and_world_kick_all(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
+            // (the C++ closes an open container in ~Client; here its writes go with the save)
+            self.close_object_of(id).await;
             self.client_save(id, 0).await;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.world_kick();

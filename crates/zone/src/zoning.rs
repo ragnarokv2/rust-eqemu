@@ -659,6 +659,8 @@ impl Server {
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let sync = self.writer.is_sync();
+        // (the C++ closes it in ~Client; here its writes go before the save the next zone reads)
+        self.close_object_of(id).await;
         let Some(c) = self.cl(id) else { return };
         // the client goes to world on these: with the async writer they wait for the character row
         // (the new zone) to be written and world asked, or world would send it back here

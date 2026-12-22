@@ -486,6 +486,38 @@ impl Client {
     pub fn item_atk_cap(&self, rules: &Rules) -> i32 {
         rules.i("Character:ItemATKCap") + atk_cap_extra(self)
     }
+
+    /// `Client::GetSkill` for a caller outside combat: the trained value raised by the item skill modifier
+    pub fn skill_value(&self, skill: usize, rules: &Rules) -> u32 {
+        ItemBonuses::calc(self, rules).modded_skill(skill, self.pp.skills[skill])
+    }
+}
+
+/// A worn item that raises `skill` by `pct` percent, for tests.
+#[cfg(test)]
+pub(crate) fn wear_skill_mod(s: &mut crate::Server, id: u16, skill: usize, pct: i32) {
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 9000;
+    d.SkillModType = skill as u32;
+    d.SkillModValue = pct;
+    d.Slots = 0xffff_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    let inst = crate::item_instance::ItemInstance::create_base(
+        std::sync::Arc::new(d),
+        1,
+        &mut s.items.serials,
+    );
+    let inv = &mut s.entity.clients.get_mut(&id).unwrap().items.inv;
+    inv.pop_item(13);
+    inv.put_item(13, inst);
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    // an item of "all races and classes" still needs the wearer to have one of each
+    c.pp.race = c.pp.race.max(1);
+    c.class_ = c.class_.max(1);
+    c.calc_bonuses(&s.combat_data, &s.rules);
+    // the class may be new: its caps, as `Client::HasSkill` wants them
+    crate::player_skills::cap_every_skill(s, id);
 }
 
 impl ItemBonuses {

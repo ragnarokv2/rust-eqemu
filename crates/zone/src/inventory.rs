@@ -57,6 +57,9 @@ pub struct Items {
     /// collected and written as one transaction by the write-behind queue.
     tx_ops: Vec<InvOp>,
     tx_open: bool,
+    /// what each transaction held when it was submitted
+    #[cfg(test)]
+    pub(crate) batches: Vec<Vec<String>>,
 }
 
 /// One queued inventory write.
@@ -65,6 +68,8 @@ pub(crate) enum InvOp {
     Slot(i16, Option<ItemInstance>),
     /// SaveCursor
     Cursor(std::collections::VecDeque<ItemInstance>),
+    /// A statement that commits with the saves beside it (the world container's rows)
+    Sql(String),
 }
 
 impl Default for Items {
@@ -74,6 +79,8 @@ impl Default for Items {
             serials: Serials::default(),
             tx_ops: vec![],
             tx_open: false,
+            #[cfg(test)]
+            batches: vec![],
         }
     }
 }
@@ -376,6 +383,17 @@ impl Server {
         }
         let cid = cl.character_id;
         let inv = &cl.items.inv;
+        #[cfg(test)]
+        {
+            let saved = match &what {
+                Save::Inst(i, _) => Some(*i),
+                Save::Slot(s) => inv.get(*s),
+                _ => None,
+            };
+            if saved.is_some_and(|i| i.id() == 2002) {
+                self.writer.journal.lock().unwrap().push("flour saved");
+            }
+        }
         let op = match what {
             Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
             Save::Clear(s) => InvOp::Slot(s, None),
@@ -1303,12 +1321,32 @@ impl Server {
         if ops.is_empty() {
             return;
         }
+        #[cfg(test)]
+        self.items.batches.push(
+            ops.iter()
+                .map(|op| match op {
+                    InvOp::Slot(s, _) => format!("slot {s}"),
+                    InvOp::Cursor(_) => "cursor".to_string(),
+                    InvOp::Sql(sql) => sql.clone(),
+                })
+                .collect(),
+        );
         self.writer
             .submit(cid, {
                 let ops = std::sync::Arc::new(ops);
                 move |db| write_inventory(db, cid, ops.clone(), true)
             })
             .await;
+    }
+
+    /// `ops` of character `cid` join the held saves if a transaction is open, else they are one of
+    /// their own.
+    pub(crate) async fn save_in_transaction(&mut self, cid: u32, ops: Vec<InvOp>) {
+        if self.items.tx_open {
+            self.items.tx_ops.extend(ops);
+        } else {
+            self.submit_held_saves(cid, ops).await;
+        }
     }
 
     /// TransactionCommit: the collected saves go out as one transaction.
@@ -1318,14 +1356,7 @@ impl Server {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        if !ops.is_empty() {
-            self.writer
-                .submit(cid, {
-                    let ops = std::sync::Arc::new(ops);
-                    move |db| write_inventory(db, cid, ops.clone(), true)
-                })
-                .await;
-        }
+        self.submit_held_saves(cid, ops).await;
     }
 
     /// Handle_OP_DeleteItem (destroying an item from the inventory window; drinking alcohol)
@@ -1719,6 +1750,12 @@ impl Server {
         if let Some(r) = self.swap_world_container(id, src, dst, dstitemid).await {
             return r;
         }
+        // the client's window can outlive the container (closed by the server): the inventory has no
+        // such slot and `put_item` would drop the item
+        let world = invslot::WORLD_BEGIN..=invslot::WORLD_END;
+        if world.contains(&src) || world.contains(&dst) {
+            return false;
+        }
         // Step 4: entity trade
         if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst) {
             if src != invslot::slotCursor {
@@ -1751,8 +1788,7 @@ impl Server {
         }
         let mut all_to_stack = false;
         let Some(src_i) = src_inst else {
-            // fixed: a world container slot with no container open; the C++ swaps and then
-            // dereferences the missing source item
+            // the C++ swaps and then dereferences the missing source item
             return false;
         };
         let (race, class, deity, level) = {
@@ -1961,6 +1997,17 @@ impl Server {
             let s16 = slot as i16;
             let parent = InventoryProfile::calc_slot_id(s16);
             let resync = if parent == INVALID_INDEX { s16 } else { parent };
+            // a world container slot is numbered inside the possessions range: what is still in
+            // it is shown again, the delete below would empty it on the client
+            if (invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&s16)
+                && let Some(it) = self
+                    .world_inst(id)
+                    .and_then(|i| i.get(InventoryProfile::calc_bag_idx(s16)))
+                    .cloned()
+            {
+                self.send_item_packet(id, s16, &it, packet_type::WORLD_CONTAINER);
+                continue;
+            }
             let Some(cl) = self.cl(id) else { return };
             let valid =
                 is_valid_slot(&cl.items.inv, resync as i32 as u32) && resync != INVALID_INDEX;
@@ -2101,6 +2148,9 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
         let r = match op {
             InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
             InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
+            InvOp::Sql(sql) => eq_db_repos::repo::query_affected(&mut c, sql)
+                .await
+                .map(|_| true),
         };
         failed |= r.is_err();
         crate::db::ok(r, "SaveInventory");
@@ -2117,7 +2167,7 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
-        InvOp::Cursor(_) => true,
+        InvOp::Cursor(_) | InvOp::Sql(_) => true,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }
 }

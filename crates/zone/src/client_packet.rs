@@ -80,6 +80,8 @@ impl Server {
     /// (synchronously), so the reply (`event`: "logout" or "camp") waits for the queued saves, without holding the loop
     /// (the writer reports back through the event)
     pub(crate) async fn save_then_reply(&mut self, id: u16, event: &'static str) {
+        // the C++ closes an open container in ~Client; here its writes go before the flush
+        self.close_object_of(id).await;
         self.client_save(id, 0).await;
         let Some(c) = self.cl(id) else { return };
         c.logout_saved = true;
@@ -786,6 +788,8 @@ impl Server {
                 "Ghosting client: Character:[{}]",
                 String::from_utf8_lossy(&char_name)
             );
+            // before the new session reads the inventory
+            self.close_object_of(g).await;
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {

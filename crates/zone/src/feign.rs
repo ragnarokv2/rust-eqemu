@@ -46,7 +46,7 @@ impl Server {
         // reuse time less the bonus skill reuse (SE_ReduceSkillTimer), at least a second
         let reuse = (FEIGN_DEATH_REUSE - reduction).max(1);
         c.combat.feign.start((reuse - 1) * 1000);
-        let skill = c.pp.skills[SKILL_FEIGN_DEATH];
+        let skill = c.skill_value(SKILL_FEIGN_DEATH, &self.rules);
         let (primary, secondary) = if skill > 100 {
             (100, (skill - 100) / 2)
         } else {
@@ -592,5 +592,15 @@ mod tests {
         assert!(s.entity.npcs[&npc].combat.hate.contains(client));
         s.break_feign_death_when_cast_on(client, false);
         assert!(!s.is_feigned(client), "the spell hit: standing");
+    }
+
+    /// `GetSkill`: a worn skill modifier counts.
+    #[test]
+    fn a_feign_modifier_counts() {
+        let (mut s, client, _npc) = world(20);
+        s.entity.clients.get_mut(&client).unwrap().pp.skills[SKILL_FEIGN_DEATH] = 1;
+        crate::bonuses::wear_skill_mod(&mut s, client, SKILL_FEIGN_DEATH, 100_000);
+        s.handle_feign_death(client);
+        assert!(s.is_feigned(client), "a total of 550 cannot fail");
     }
 }

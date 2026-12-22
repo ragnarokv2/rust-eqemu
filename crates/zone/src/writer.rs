@@ -53,6 +53,9 @@ struct Pending {
 
 #[derive(Clone)]
 pub struct DbWriter {
+    /// which saves were queued, in order (tests)
+    #[cfg(test)]
+    pub journal: Arc<Mutex<Vec<&'static str>>>,
     db: Db,
     sync: bool,
     shards: Arc<Mutex<Vec<Shard>>>,
@@ -68,6 +71,8 @@ pub struct DbWriter {
 impl DbWriter {
     pub fn new(db: Db) -> DbWriter {
         DbWriter {
+            #[cfg(test)]
+            journal: Default::default(),
             db,
             sync: false,
             shards: Arc::default(),

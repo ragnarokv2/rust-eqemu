@@ -230,10 +230,7 @@ impl Server {
         let target = self.entity.clients.get(&id)?.combat.target?;
         let c = self.entity.clients.get(&id)?;
         let npc = self.entity.npcs.get(&target)?;
-        let skill_value = need_skill.map(|(s, _)| {
-            let skills = c.pp.skills;
-            skills.get(s).copied().unwrap_or(0) as i32
-        });
+        let skill_value = need_skill.map(|(s, _)| c.skill_value(s, &self.rules) as i32);
         let far = dist2_no_z(&c.position, &npc.position)
             > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32;
         let name = String::from_utf8_lossy(&crate::npc::remove_numbers(&npc.name)).to_string();
@@ -1245,5 +1242,16 @@ mod tests {
         s.cl(id).unwrap().pp.ldon_points_available = 5;
         assert!(s.update_ldon_points(id, theme::UNUSED, -5));
         assert!({ s.cl(id).unwrap().pp.ldon_points_mmc } <= 0);
+    }
+
+    /// `GetSkill`: a worn skill modifier counts.
+    #[test]
+    fn a_skill_modifier_counts_on_a_chest() {
+        let (mut s, id, npc) = world();
+        skill(&mut s, id, SKILL_PICK_LOCK, 100);
+        crate::bonuses::wear_skill_mod(&mut s, id, SKILL_PICK_LOCK, 50);
+        s.cl(id).unwrap().combat.target = Some(npc);
+        let got = s.ldon_target(id, Some((SKILL_PICK_LOCK, "pick locks")));
+        assert_eq!(got, Some((npc, 150)));
     }
 }

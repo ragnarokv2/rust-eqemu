@@ -90,8 +90,6 @@ pub struct WorldContainer {
     pub entity: u16,
 }
 
-type Rows = Vec<Vec<Option<Vec<u8>>>>;
-
 /// Tradeskill state on the [`Server`].
 #[derive(Default)]
 pub struct State {
@@ -99,8 +97,6 @@ pub struct State {
     pub objects: HashMap<u16, WorldContainer>,
     /// Test hook: when set, the tradeskill rolls draw from this instead of `zone->random`.
     pub rng: Option<Box<dyn ZoneRandom>>,
-    /// Recipe and component queries (content tables, unchanged while the zone runs) by SQL text.
-    pub content: std::sync::Mutex<HashMap<String, Rows>>,
     /// (character, recipe) -> made count of the writes still queued or just written: the reads of
     /// `char_recipe_list` see them without waiting for the write-behind queue.
     pub made: std::sync::Mutex<HashMap<(u32, u32), u32>>,
@@ -472,27 +468,6 @@ impl Server {
         self.queue_sql(char_id, sql).await;
     }
 
-    /// A read of the recipe tables, answered from memory after the first time (the C++ asks the
-    /// database every time; the tables only change by hand, and a zone restart reloads them).
-    pub(crate) async fn content_raw_ok(&self, sql: &str) -> Option<Vec<Vec<Option<Vec<u8>>>>> {
-        if let Some(r) = self
-            .tradeskills
-            .content
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(sql)
-        {
-            return Some(r.clone());
-        }
-        let r = self.db.raw_ok(sql).await?;
-        self.tradeskills
-            .content
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(sql.to_string(), r.clone());
-        Some(r)
-    }
-
     /// A write nobody reads back, queued behind the character's earlier saves.
     pub(crate) async fn queue_sql(&self, cid: u32, sql: String) {
         self.writer
@@ -546,7 +521,7 @@ impl Server {
              GROUP BY tre.recipe_id HAVING SUM(tre.componentcount) = {count} \
              AND SUM(tre.item_id * tre.componentcount) = {sum}"
         );
-        let Some(mut results) = self.content_raw_ok(&query).await else {
+        let Some(mut results) = self.db.raw_ok(&query).await else {
             return Err(false);
         };
         if results.len() > 1 {
@@ -570,7 +545,7 @@ impl Server {
                  WHERE tre.recipe_id IN ({buf2}) GROUP BY tre.recipe_id HAVING sum(tre.componentcount) = {count} \
                  AND sum(tre.item_id * tre.componentcount) = {sum}"
             );
-            let Some(r) = self.content_raw_ok(&query).await else {
+            let Some(r) = self.db.raw_ok(&query).await else {
                 return Err(false);
             };
             results = r;
@@ -590,7 +565,7 @@ impl Server {
             let query = format!(
                 "SELECT tre.recipe_id FROM {t_tre} AS tre WHERE tre.recipe_id IN ({buf2}) AND tre.item_id = {container_item_id}"
             );
-            let Some(r) = self.content_raw_ok(&query).await else {
+            let Some(r) = self.db.raw_ok(&query).await else {
                 return Err(false);
             };
             results = r;
@@ -611,7 +586,7 @@ impl Server {
         let query = format!(
             "SELECT item_id, componentcount FROM {t_tre} WHERE componentcount > 0 AND recipe_id = {recipe_id}"
         );
-        let comps = self.content_raw_ok(&query).await;
+        let comps = self.db.raw_ok(&query).await;
         let Some(comps) = comps.filter(|c| !c.is_empty()) else {
             return self
                 .get_trade_recipe_by_id(id, recipe_id, c_type, some_id)
@@ -663,7 +638,7 @@ impl Server {
              WHERE {t_tr}.id = {recipe_id} AND {t_tre}.item_id {filter} AND {t_tr}.enabled \
              GROUP BY {t_tr}.id"
         );
-        let Some(rows) = self.content_raw_ok(&query).await else {
+        let Some(rows) = self.db.raw_ok(&query).await else {
             return Err(false);
         };
         let Some(row) = rows.first() else {
@@ -1261,8 +1236,12 @@ impl Server {
             self.ts_reply(id);
             return;
         }
+        let skill_now = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.skill_value(spec.tradeskill as usize, &self.rules));
         let Some(c) = self.cl(id) else { return };
-        let skill_now = skill_of(c, spec.tradeskill as usize);
         if spec.skill_needed > 0 && (skill_now as i64) < i64::from(spec.skill_needed) {
             c.message(LIGHT_BLUE, "You are not skilled enough.");
             self.ts_reply(id);
@@ -1415,8 +1394,12 @@ impl Server {
             queue(self, fail);
             return;
         }
+        let skill_now = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.skill_value(spec.tradeskill as usize, &self.rules));
         let Some(c) = self.cl(id) else { return };
-        let skill_now = skill_of(c, spec.tradeskill as usize);
         if spec.skill_needed > 0 && (skill_now as i64) < i64::from(spec.skill_needed) {
             c.message(RED, "You are not skilled enough.");
             queue(self, fail);
@@ -1437,7 +1420,7 @@ impl Server {
             "SELECT item_id, componentcount FROM {} WHERE componentcount > 0 AND recipe_id = {recipe_id}",
             self.db.t("tradeskill_recipe_entries")
         );
-        let Some(rows) = self.content_raw_ok(&query).await else {
+        let Some(rows) = self.db.raw_ok(&query).await else {
             queue(self, fail);
             return;
         };
@@ -1574,7 +1557,7 @@ impl Server {
         objtype: u32,
         someid: u32,
     ) {
-        let Some(rows) = self.content_raw_ok(query).await else {
+        let Some(rows) = self.db.raw_ok(query).await else {
             return;
         };
         if rows.is_empty() {
@@ -1617,7 +1600,10 @@ impl Server {
             let tradeskill = num(cell(row, 4)) as u16;
             let must_learn = num(cell(row, 5)) as u16;
             let learned_entry = learned.get(&recipe_id);
-            let skill_now = self.cl(id).map_or(0, |c| skill_of(c, tradeskill as usize));
+            let skill_now = self.entity.clients.get(&id).map_or(0, |c| {
+                let raw = c.pp.skills[tradeskill as usize];
+                c.vitals.item.modded_skill(tradeskill as usize, raw)
+            });
             // recipes that exceed the skill difference are skipped unless made before
             if limit
                 && (trivial as i32).wrapping_sub(skill_now as i32) > max_diff
@@ -1769,7 +1755,7 @@ impl Server {
             self.db.t("tradeskill_recipe_entries"),
             self.db.t("items")
         );
-        let Some(rows) = self.content_raw_ok(&query).await else {
+        let Some(rows) = self.db.raw_ok(&query).await else {
             return;
         };
         if rows.is_empty() {

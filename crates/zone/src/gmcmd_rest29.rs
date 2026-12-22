@@ -658,6 +658,7 @@ impl Server {
         let db_id = self.entity.objects[&eid].db_id;
         match sub.as_str() {
             "delete" => {
+                self.close_object_user(eid).await;
                 self.object_despawn(eid);
                 self.entity.objects.remove(&eid);
                 let zone = self
@@ -1168,6 +1169,7 @@ impl Server {
         self.gm_msg(id, &format!("Object ID {object_id} has been saved."));
         if kind == OBJ_STATIC_LOCKED {
             // a locked static object is a door from now on
+            self.close_object_user(eid).await;
             self.object_despawn(eid);
             self.entity.objects.remove(&eid);
             let mut opentype = d.solid_type as i16;
@@ -1210,6 +1212,7 @@ impl Server {
             self.gm_msg(id, TEMP_NOTE);
             return;
         }
+        self.close_object_user(eid).await;
         self.object_despawn(eid);
         self.entity.objects.remove(&eid);
         let rows = self

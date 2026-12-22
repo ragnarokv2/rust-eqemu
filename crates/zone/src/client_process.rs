@@ -1034,6 +1034,8 @@ impl Server {
             );
         }
         self.client_update_who(id, 2);
+        // ~Client: m_tradeskill_object->Close(), before the last save
+        self.close_object_of(id).await;
         // ~Client: the parcel window's coin goes back
         self.do_parcel_cancel(id).await;
         // ~Client: a trader stops trading

@@ -487,7 +487,7 @@ impl Client {
             // no sitting or meditation regen
         } else if self.is_medding() {
             if self.class_ != 8 {
-                let skill = i64::from(self.pp.skills[MEDITATE]);
+                let skill = self.meditate_skill();
                 if skill > 0 {
                     regen += 1;
                     if skill > 1 {
@@ -533,10 +533,16 @@ impl Client {
             .adjust_mana_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
+    /// `GetSkill(SkillMeditate)`
+    fn meditate_skill(&self) -> i64 {
+        let raw = self.pp.skills[MEDITATE];
+        i64::from(self.vitals.item.modded_skill(MEDITATE, raw))
+    }
+
     /// `Client::CalcBaseManaRegen`: sitting (or mounted) with the meditate skill is worth more than 2
     pub fn calc_base_mana_regen(&self, data: &CombatData, rules: &Rules) -> i64 {
         let level = i64::from(self.level);
-        let skill = i64::from(self.pp.skills[MEDITATE]);
+        let skill = self.meditate_skill();
         if (self.is_sitting() || self.horse_id != 0) && self.has_skill(data, rules, MEDITATE) {
             ((skill / 10 + (level - level / 4)) / 4) + 4
         } else {

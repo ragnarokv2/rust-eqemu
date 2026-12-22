@@ -256,6 +256,8 @@ impl Server {
                 }
                 Some(bag)
                     if bag.is_class_bag()
+                        // Fixed vs C++: a slot of a bag saves no contents, a filled bag would come back empty
+                        && !(item.is_class_bag() && !item.contents.is_empty())
                         && InventoryProfile::can_item_fit_in_container(&item.item, &bag.item) =>
                 {
                     let base = InventoryProfile::calc_slot_id2(i, invbag::SLOT_BEGIN as u8);

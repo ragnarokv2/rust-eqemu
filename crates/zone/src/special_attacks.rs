@@ -2545,7 +2545,7 @@ impl Server {
         };
         // `!HasSkill(x) && GetSkill(x) == 0` (client_packet.cpp:8885, 14712): a skill of 0 is refused whatever the cap,
         // a trained one goes on even without a cap
-        let have = c.pp.skills[s];
+        let have = c.skill_value(s, &self.rules);
         if have == 0 {
             return;
         }
@@ -2590,7 +2590,7 @@ impl Server {
             } else {
                 self.check_increase_skill(id, s, None, 5);
             }
-            let skillv = self.entity.clients[&id].pp.skills[s] as f32;
+            let skillv = self.entity.clients[&id].skill_value(s, &self.rules) as f32;
             let hidechance = if self.rules.b("Character:SneakAlwaysSucceedOver100") {
                 skillv.max(10.0)
             } else {
@@ -8903,6 +8903,21 @@ mod tests {
         s.entity.clients.get_mut(&rogue).unwrap().combat.auto_attack = true;
         s.handle_hide_sneak(rogue, false, &[]).await;
         assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(rogue), 1000);
+    }
+
+    /// `Handle_OP_Hide` and `Handle_OP_Sneak`: a skill of 0 does nothing, whatever the class cap. Before, a
+    /// class that could have the skill hid and sneaked untrained, and skilled up from 0.
+    #[tokio::test]
+    async fn an_untrained_rogue_cannot_hide_or_sneak() {
+        let mut s = server_with_zone(&[]);
+        let rogue = add_client(&mut s, class::ROGUE, 50, NEAR);
+        give_skill(&mut s, rogue, sk::HIDE, 0, 200);
+        give_skill(&mut s, rogue, sk::SNEAK, 0, 200);
+        s.handle_hide_sneak(rogue, false, &[]).await;
+        s.handle_hide_sneak(rogue, true, &[]).await;
+        let c = &s.entity.clients[&rogue];
+        assert!(!c.combat.hidden && !c.combat.sneaking);
+        assert!(c.outbox.is_empty(), "{:?}", c.outbox);
     }
 
     #[test]

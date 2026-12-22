@@ -442,6 +442,10 @@ impl Server {
         if self.db.conn().await.is_err() {
             return false;
         }
+        let open: Vec<u16> = self.entity.objects.keys().copied().collect();
+        for oid in open {
+            self.close_object_user(oid).await;
+        }
         self.entity.objects.clear();
         self.entity.doors.clear();
         self.reload_type_rest(35).await;

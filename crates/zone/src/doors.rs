@@ -949,7 +949,7 @@ impl Server {
             c.items.inv.has_item(required_key, 1, 0xFF) != -1
         };
         let mut player_key = if player_has_key { required_key } else { 0 };
-        let pick_skill = c.pp.skills[SKILL_PICK_LOCK] as i32;
+        let pick_skill = c.skill_value(SKILL_PICK_LOCK, &self.rules) as i32;
 
         // KeyRingCheck is asked only when nothing is held to open the door with
         let on_ring = !player_has_key
@@ -1420,7 +1420,8 @@ impl Server {
             return;
         };
         // a dead or zoning client uses nothing
-        if c.combat.dead || c.zoning {
+        // (nor one whose logout save is made: nothing would close the container before world's read)
+        if c.combat.dead || c.zoning || c.logout_saved {
             return;
         }
         let (dx, dy, dz) = (
@@ -2085,6 +2086,27 @@ mod tests {
             &vec![7, CLOSE_DOOR]
         );
         assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 51);
+    }
+
+    /// `Doors::HandleClick` reads `GetSkill`: a worn Pick Lock modifier opens a harder lock. Before, the door
+    /// stayed shut.
+    #[tokio::test]
+    async fn a_pick_lock_modifier_opens_a_harder_door() {
+        let (mut s, id) = zone_server();
+        crate::timer::set_for_test(5000);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13010;
+        d.ItemType = 12;
+        let pick = ItemInstance::create_base(std::sync::Arc::new(d), 0, &mut s.items.serials);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 9;
+        c.level = 20;
+        c.pp.skills[35] = 50;
+        c.items.inv.cursor.push_back(pick);
+        crate::bonuses::wear_skill_mod(&mut s, id, 35, 20);
+        s.add_door(Door::new(row(|r| r.lockpick = 60)));
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
     }
 
     #[tokio::test]

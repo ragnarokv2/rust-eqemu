@@ -141,6 +141,7 @@ impl Server {
                 }
             }
             ObjectOp::Depop => {
+                self.close_object_user(id).await;
                 let drop_id = self.entity.objects.get(&id).map_or(0, |o| o.data.drop_id);
                 self.entity.queue_clients(
                     None,

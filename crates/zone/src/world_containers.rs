@@ -5,8 +5,8 @@
 //! The object's `item` is the container instance (an `ItemInstWorldContainer` for a plain object); the
 //! client's `m_tradeskill_object` is `tradeskills.objects`. Not ported: `Object::Save()` after each put
 //! (it rewrites the unchanged object row; only `object_contents` is saved).
-use crate::inventory::packet_type;
-use crate::inventory_profile::{InventoryProfile, invslot};
+use crate::inventory::{InvOp, packet_type};
+use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invslot};
 use crate::item_data::item;
 use crate::item_instance::{ByFlag, ItemInstance};
 use crate::tradeskills::WorldContainer;
@@ -141,23 +141,21 @@ impl Server {
                 a[5] as i32
             ));
         }
+        #[cfg(test)]
+        self.writer.journal.lock().unwrap().push("container");
         let t = self.db.t("object_contents");
         let cid = self.cl(client).map_or(0, |c| c.character_id);
-        self.queue_sql(
-            cid,
-            format!("DELETE FROM {t} WHERE parentid = {parent} AND zoneid = {zone_id}"),
-        )
-        .await;
+        let mut ops = vec![InvOp::Sql(format!(
+            "DELETE FROM {t} WHERE parentid = {parent} AND zoneid = {zone_id}"
+        ))];
         if !rows.is_empty() {
-            self.queue_sql(
-                cid,
-                format!(
-                    "REPLACE INTO {t} (zoneid, parentid, bagidx, itemid, charges, droptime, augslot1, augslot2, augslot3, augslot4, augslot5, augslot6) VALUES {}",
-                    rows.join(",")
-                ),
-            )
-            .await;
+            ops.push(InvOp::Sql(format!(
+                "REPLACE INTO {t} (zoneid, parentid, bagidx, itemid, charges, droptime, augslot1, augslot2, augslot3, augslot4, augslot5, augslot6) VALUES {}",
+                rows.join(",")
+            )));
         }
+        // during a move the rows commit in the inventory's transaction: a crash keeps both or neither
+        self.save_in_transaction(cid, ops).await;
     }
 
     /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
@@ -227,6 +225,29 @@ impl Server {
         Box::pin(self.close_object_of_body(id))
     }
 
+    /// `m_tradeskill_object` is a member of the client: it goes with the client to the id its death gives it.
+    pub(crate) fn container_rekey(&mut self, old: u16, new: u16) {
+        if let Some(w) = self.tradeskills.objects.remove(&old) {
+            self.tradeskills.objects.insert(new, w);
+        }
+        for o in self.entity.objects.values_mut() {
+            if o.user == Some(old) {
+                o.user = Some(new);
+            }
+            if o.last_user == Some(old) {
+                o.last_user = Some(new);
+            }
+        }
+    }
+
+    /// Closes the container for whoever has it open, before the object is removed (the C++ drops it
+    /// with what is inside).
+    pub(crate) async fn close_object_user(&mut self, oid: u16) {
+        if let Some(user) = self.entity.objects.get(&oid).and_then(|o| o.user) {
+            self.close_object_of(user).await;
+        }
+    }
+
     /// Object::Close for the container this client is using: what is left inside goes back into the
     /// client's inventory, OP_ClearObject goes to the client.
     async fn close_object_of_body(&mut self, id: u16) {
@@ -246,13 +267,14 @@ impl Server {
             .as_mut()
             .map(|i| std::mem::take(&mut i.contents).into_values().collect())
             .unwrap_or_default();
-        if !left.is_empty() {
-            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
-            // come back after a zone restart)
-            self.save_world_container(oid, id).await;
-        }
+        let returned = !left.is_empty();
         for it in left {
             self.move_item_to_inventory(id, it, true).await;
+        }
+        if returned {
+            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
+            // come back after a zone restart). After the inventory: a crash between must not lose them.
+            self.save_world_container(oid, id).await;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             // ClearObject_Struct {Clear, Unknown001[7]}: 8 bytes (object.cpp:452)
@@ -287,6 +309,20 @@ impl Server {
         if world.contains(&src) {
             // picking up an item from the world container
             let idx = InventoryProfile::calc_bag_idx(src);
+            // Fixed vs C++: a destination that cannot hold the item destroyed it (a crafted packet)
+            let filled = self
+                .world_inst(id)
+                .and_then(|i| i.get(idx))
+                .is_some_and(|i| i.is_class_bag() && !i.contents.is_empty());
+            let holds = self
+                .cl(id)
+                .is_some_and(|c| can_receive(&c.items.inv, dst, filled));
+            if !holds {
+                if let Some(it) = self.world_inst(id).and_then(|i| i.get(idx)).cloned() {
+                    self.send_item_packet(id, src, &it, packet_type::WORLD_CONTAINER);
+                }
+                return Some(false);
+            }
             let popped = self
                 .entity
                 .objects
@@ -294,10 +330,10 @@ impl Server {
                 .item
                 .as_mut()?
                 .pop(idx);
-            self.save_world_container(w.entity, id).await;
             if let Some(it) = popped {
                 self.put_item_in_inventory(id, dst, it, false).await;
             }
+            self.save_world_container(w.entity, id).await;
             return Some(true);
         }
         if !world.contains(&dst) {
@@ -318,6 +354,7 @@ impl Server {
             return Some(false);
         };
         let mut stacked = None;
+        let mut took_out = false;
         if let Some(mut wi) = world_inst {
             if wi.id() == src_inst.id() && src_inst.is_stackable() {
                 // same stackable item: fill the stack, what does not fit stays on the source
@@ -337,7 +374,18 @@ impl Server {
                     return Some(false);
                 };
                 let inv_inst = c.items.inv.pop_item(src);
-                c.items.inv.put_item(src, wi);
+                let filled = wi.is_class_bag() && !wi.contents.is_empty();
+                if !can_receive(&c.items.inv, src, filled) {
+                    // Fixed vs C++: as above, the other way round
+                    if let Some(x) = inv_inst {
+                        c.items.inv.put_back(src, x);
+                    }
+                    self.put_world_item(w.entity, idx, wi);
+                    return Some(false);
+                }
+                // fixed vs C++: PutItem destroys up to two items queued behind the cursor
+                c.items.inv.put_back(src, wi);
+                took_out = true;
                 if let Some(x) = inv_inst {
                     self.put_world_item(w.entity, idx, x);
                 }
@@ -361,7 +409,10 @@ impl Server {
             }
             None => {}
         }
-        self.save_world_container(w.entity, id).await;
+        // whichever side receives an item is saved first
+        if !took_out {
+            self.save_world_container(w.entity, id).await;
+        }
         if src == invslot::slotCursor {
             if dstitemid == 0 {
                 self.send_cursor_buffer(id).await;
@@ -369,6 +420,9 @@ impl Server {
             self.inv_save(id, crate::inventory::Save::Cursor).await;
         } else {
             self.inv_save(id, crate::inventory::Save::Slot(src)).await;
+        }
+        if took_out {
+            self.save_world_container(w.entity, id).await;
         }
         log!(
             Inventory,
@@ -388,4 +442,31 @@ impl Server {
             i.put(idx, it);
         }
     }
+}
+
+/// Whether an item taken out of the container can go to `slot` without anything being lost
+/// (`filled`: it is a bag with something in it). Tribute slots are never saved.
+fn can_receive(inv: &InventoryProfile, slot: i16, filled: bool) -> bool {
+    use invslot::*;
+    if slot == slotCursor {
+        return true;
+    }
+    if !inv.slot_enabled(slot) || inv.get(slot).is_some() {
+        return false;
+    }
+    let parent = InventoryProfile::calc_slot_id(slot);
+    if parent != INVALID_INDEX {
+        return !filled
+            && inv.get(parent).is_some_and(|b| {
+                b.is_class_bag() && InventoryProfile::calc_bag_idx(slot) < b.item.BagSlots
+            });
+    }
+    [
+        POSSESSIONS_BEGIN..=POSSESSIONS_END,
+        BANK_BEGIN..=BANK_END,
+        SHARED_BANK_BEGIN..=SHARED_BANK_END,
+        TRADE_BEGIN..=TRADE_END,
+    ]
+    .iter()
+    .any(|r| r.contains(&slot))
 }

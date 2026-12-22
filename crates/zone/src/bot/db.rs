@@ -315,6 +315,9 @@ pub(crate) async fn move_item(
                 crate::inventory::InvOp::Cursor(cur) => {
                     matches!(db.save_cursor(&mut c, char_id, cur).await, Ok(true))
                 }
+                crate::inventory::InvOp::Sql(sql) => {
+                    eq_db_repos::repo::query_affected(&mut c, sql).await.is_ok()
+                }
             };
     }
     let end = if ok { "COMMIT" } else { "ROLLBACK" };

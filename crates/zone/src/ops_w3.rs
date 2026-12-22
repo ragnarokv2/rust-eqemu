@@ -253,7 +253,7 @@ impl Server {
             "SELECT item_id FROM {t} WHERE `recipe_id` = {recipe_id} AND `componentcount` = 0 \
              AND `successcount` > 0 ORDER BY `id` ASC LIMIT 1"
         );
-        let Some(rows) = self.content_raw_ok(&q).await else {
+        let Some(rows) = self.db.raw_ok(&q).await else {
             return;
         };
         let Some(item_id) = rows

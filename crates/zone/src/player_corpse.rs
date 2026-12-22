@@ -779,6 +779,11 @@ impl Server {
                         crate::inventory::InvOp::Cursor(cur) => {
                             db.save_cursor(&mut conn, owner_character, cur).await
                         }
+                        crate::inventory::InvOp::Sql(sql) => {
+                            eq_db_repos::repo::query_affected(&mut conn, sql)
+                                .await
+                                .map(|_| true)
+                        }
                     };
                     crate::db::ok(r, "SaveInventory");
                 }

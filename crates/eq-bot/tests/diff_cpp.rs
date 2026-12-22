@@ -2270,6 +2270,9 @@ async fn start_rust(
         "guild_members",
         "guilds",
         "guild_tributes",
+        // a guild is not deleted while its bank holds anything: without the table the check fails and so does
+        // `#guild delete`
+        "guild_bank",
         "tribute_levels",
         "character_pet_name",
         "account_ip",

@@ -60,12 +60,13 @@ pub async fn password_login(
     .flatten();
     let account = match found {
         Some(a) => {
-            // With LSPX the external loginserver is asked at every login, as upstream does in the default mode, where
-            // the stored SCrypt hash never matches: the password may have been changed there since
+            // With LSPX the external loginserver is asked where upstream's `security.mode` does not read the stored hash
+            // (SCrypt under the default mode): the password may have been changed there since. By the row, not by
+            // the name typed: the table finds "EQEMU" too
             let ask_lspx = o.lspx.is_some()
-                && loginserver == "eqemu"
-                && o.mode != MODE_SCRYPT
-                && a.account_password.starts_with("$7$");
+                && a.source_loginserver.eq_ignore_ascii_case("eqemu")
+                && ((o.mode != MODE_SCRYPT && a.account_password.starts_with("$7$"))
+                    || (o.mode != MODE_ARGON2 && a.account_password.starts_with("$argon2")));
             if ask_lspx || !verify_and_update_login_hash(db, o, user, pass, &a).await {
                 // LSPX: a password changed at the external loginserver is learned from it
                 match (&o.lspx, loginserver) {
@@ -495,6 +496,42 @@ mod tests {
                 password_login(&db, &o, "bob", b"pw", "other", ip).await,
                 LoginOutcome::Failed
             );
+        })
+        .await
+    }
+
+    /// LSPX in a mode that does not read the stored hash upstream: the external loginserver decides, whatever case the
+    /// loginserver's name is typed in, and a cached old password is refused.
+    #[tokio::test]
+    async fn lspx_asks_the_external_server_when_the_mode_is_not_the_hashs() {
+        with_scratch(|db| async move {
+            let ip = "1.2.3.4";
+            let yes = crate::lspx::tests::fake_external(101, 777).await;
+            let no = crate::lspx::tests::fake_external(102, 0).await;
+            for (mode, stored) in [(13, MODE_SCRYPT), (1, MODE_SCRYPT), (14, MODE_ARGON2)] {
+                let lspx = |ext: std::net::SocketAddr| Opts {
+                    mode,
+                    lspx: Some(ext.to_string()),
+                    ..opts()
+                };
+                let first = password_login(&db, &lspx(yes), "alice", b"pw", "eqemu", ip).await;
+                let LoginOutcome::Success(mut a) = first else {
+                    panic!("{first:?}")
+                };
+                a.account_password = crypto::hash(b"alice", b"pw", stored);
+                db.update_account(&a).await.unwrap();
+                for typed in ["eqemu", "EQEMU"] {
+                    assert_eq!(
+                        password_login(&db, &lspx(no), "alice", b"pw", typed, ip).await,
+                        LoginOutcome::Failed,
+                        "mode {mode}, {typed}"
+                    );
+                }
+                assert!(matches!(
+                    password_login(&db, &lspx(yes), "alice", b"pw", "eqemu", ip).await,
+                    LoginOutcome::Success(_)
+                ));
+            }
         })
         .await
     }

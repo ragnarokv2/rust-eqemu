@@ -71,7 +71,9 @@ const KINDS: &[&str] = &[
 /// The buff of `m_hit_counter`: Full Weakening, counted in successful incoming hits (`numhitstype` 6), and the hits the
 /// character's row starts with
 const COUNTED_SPELL: u32 = 6396;
-const COUNTED_HITS: u32 = 4;
+/// Eight: about one swing in six or fewer does damage here, so a run with no miss among them (the check needs one) does
+/// not happen, and the counter is out long before the step gives up
+const COUNTED_HITS: u32 = 8;
 
 /// The opcodes whose count and bytes (after `masks`) must agree.
 pub const WATCHED: &[&str] = &[
@@ -527,7 +529,8 @@ pub async fn prepare(c: &mut mysql_async::Conn, kind: &str, short: &str, spec: &
     .await;
     if matches!(d.act, Act::Counted) {
         let q = format!(
-            "UPDATE npc_types SET special_abilities = '', level = 40, mindmg = 1, maxdmg = 2 WHERE id = {FIRST_ID}"
+            "UPDATE npc_types SET special_abilities = '', level = 40, mindmg = 1, maxdmg = 2, attack_delay = 10 \
+             WHERE id = {FIRST_ID}"
         );
         c.query_drop(&q)
             .await
@@ -638,7 +641,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
             let start = cap.lock().unwrap().len();
             super::walk_to_npc(bot, NPC_NAME, 2.0).await?;
             bot.auto_attack(true);
-            let mut got = Err("no packets".to_string());
+            let mut got: Result<u32, String> = Err("no packets".to_string());
             for _ in 0..180 {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let t = diff::trace(&cap.lock().unwrap()[start..]);
@@ -648,7 +651,7 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
                 }
             }
             bot.auto_attack(false);
-            got?;
+            eprintln!("diff_cpp {kind}: {} swings did no damage", got?);
         }
         Act::Swings(k) => {
             super::walk_to_npc(bot, NPC_NAME, 2.0).await?;
@@ -759,16 +762,17 @@ pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String
 
 /// `Mob::CommonDamage` counts an incoming hit success inside `if (damage > 0)` (attack.cpp:4086, :4173): each damaging
 /// swing of the NPC, and no miss or avoided one, takes one hit off the buff (`SendBuffNumHitPacket`, a one entry
-/// OP_BuffCreate, sent before the swing's OP_Damage) until the buff fades. So from the first counter on the trace reads
-/// 3, hit, 2, hit, 1, hit, fade, hit, whatever the dice and the swing timers did. A swing that did no damage has to be
+/// OP_BuffCreate, sent before the swing's OP_Damage) until the buff fades. So the trace reads 7, hit, 6, hit, ..., 1,
+/// hit, fade, hit, whatever the dice and the swing timers did; a damaging swing before the first counter is one too. A swing that did no damage has to be
 /// among them, or the run says nothing about it.
-fn check_counter(t: &[diff::Entry], me: u16, npc: u16) -> Result<(), String> {
+fn check_counter(t: &[diff::Entry], me: u16, npc: u16) -> Result<u32, String> {
     let u16_at = |b: &[u8], i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
     let u32_at = |b: &[u8], i: usize| {
         b.get(i..i + 4)
             .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
     };
-    let (mut seen, mut no_damage) = (vec![], false);
+    // `missed`: the swings before the fade that did no damage
+    let (mut seen, mut missed) = (vec![], 0);
     for e in t.iter().filter(|e| e.link == "zone" && !e.sent) {
         let b = &e.body;
         match e.op.as_str() {
@@ -787,10 +791,10 @@ fn check_counter(t: &[diff::Entry], me: u16, npc: u16) -> Result<(), String> {
             // CombatDamage_Struct: target, source, type u8, spell u32, damage
             "OP_Damage" if u16_at(b, 0) == Some(me) && u16_at(b, 2) == Some(npc) => {
                 let damaging = u32_at(b, 9).is_some_and(|d| d as i32 > 0);
-                if damaging && !seen.is_empty() {
+                if damaging {
                     seen.push("hit".into());
-                } else if !damaging && !seen.iter().any(|x| x == "fade") {
-                    no_damage = true;
+                } else if !seen.iter().any(|x| x == "fade") {
+                    missed += 1;
                 }
             }
             _ => {}
@@ -807,12 +811,12 @@ fn check_counter(t: &[diff::Entry], me: u16, npc: u16) -> Result<(), String> {
     if seen != want {
         return Err(format!("the hit counter went {seen:?}, upstream {want:?}"));
     }
-    if !no_damage {
+    if missed == 0 {
         return Err(
             "every swing did damage: the run does not show that a miss costs nothing".into(),
         );
     }
-    Ok(())
+    Ok(missed)
 }
 
 /// `d` units from (x, y) on the side the NPC (heading `HEADING`) faces (`side` 1) or away from it (-1):
@@ -837,4 +841,68 @@ pub fn heard(bot: &Bot, id: u16) -> String {
             m.texts.iter().rev().take(3).collect::<Vec<_>>()
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COUNTED_HITS, COUNTED_SPELL, check_counter};
+    use eq_bot::diff::Entry;
+
+    fn entry(op: &str, len: usize, put: &[(usize, &[u8])]) -> Entry {
+        let mut body = vec![0u8; len];
+        for (at, bytes) in put {
+            body[*at..*at + bytes.len()].copy_from_slice(bytes);
+        }
+        Entry {
+            link: "zone",
+            sent: false,
+            op: op.into(),
+            body,
+        }
+    }
+
+    #[test]
+    fn every_damaging_swing_takes_one_hit_off_the_counter_and_a_miss_none() {
+        let (me, npc) = (5u16, 7u16);
+        let swing = |damage: u32| {
+            let put: [(usize, &[u8]); 3] = [
+                (0, &me.to_le_bytes()),
+                (2, &npc.to_le_bytes()),
+                (9, &damage.to_le_bytes()),
+            ];
+            entry("OP_Damage", 27, &put)
+        };
+        let count = |left: u32| {
+            let put: [(usize, &[u8]); 3] = [
+                (0, &u32::from(me).to_le_bytes()),
+                (15, &COUNTED_SPELL.to_le_bytes()),
+                (23, &left.to_le_bytes()),
+            ];
+            entry("OP_BuffCreate", 30, &put)
+        };
+        let fade = entry(
+            "OP_Buff",
+            100,
+            &[
+                (12, &COUNTED_SPELL.to_le_bytes()),
+                (96, &1u32.to_le_bytes()),
+            ],
+        );
+        let mut right = vec![swing(0)];
+        for left in (1..COUNTED_HITS).rev() {
+            right.extend([count(left), swing(2)]);
+        }
+        right.extend([fade, swing(2)]);
+        assert_eq!(check_counter(&right, me, npc), Ok(1));
+        // a first hit the counter did not see
+        let mut late = right.clone();
+        late.insert(0, swing(2));
+        assert!(check_counter(&late, me, npc).is_err());
+        // a miss that took one off
+        let mut eager = right.clone();
+        eager.remove(2);
+        assert!(check_counter(&eager, me, npc).is_err());
+        // no miss: nothing shown
+        assert!(check_counter(&right[1..], me, npc).is_err());
+    }
 }

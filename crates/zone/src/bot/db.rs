@@ -303,7 +303,7 @@ pub(crate) async fn move_item(
                     .await
                     .is_ok(),
                 crate::inventory::InvOp::Cursor(cur) => {
-                    db.save_cursor(&mut c, char_id, cur).await.is_ok()
+                    matches!(db.save_cursor(&mut c, char_id, cur).await, Ok(true))
                 }
             };
     }

@@ -497,8 +497,10 @@ impl Server {
         }
     }
 
-    /// A corpse as scripts see it: its name, position, and whose it is.
+    /// A corpse as scripts see it: its name, position, whose it is, and what Mob keeps of the dead.
     pub(crate) fn corpse_info(&self, c: &crate::death::Corpse) -> EntInfo {
+        let sp = &c.spawn.spawn;
+        let (race, gender) = ({ sp.race } as u16, sp.gender);
         EntInfo {
             kind: Some(EntKind::Corpse),
             name: String::from_utf8_lossy(&crate::pod::cstr(&c.spawn.spawn.name)).into_owned(),
@@ -512,6 +514,16 @@ impl Server {
                 c.loot.coin.gold,
                 c.loot.coin.platinum,
             ],
+            npc_type_id: c.loot.npc_type_id,
+            level: i32::from(c.loot.level),
+            race,
+            base_race: race,
+            class: sp.class_,
+            gender,
+            base_gender: gender,
+            bodytype: sp.bodytype,
+            size: sp.size,
+            deity: u32::from({ sp.deity }),
             ..Default::default()
         }
     }

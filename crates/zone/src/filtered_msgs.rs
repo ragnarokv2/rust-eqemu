@@ -631,6 +631,32 @@ mod tests {
         assert_eq!(count(&mut s, owner, OP_Damage), 1);
     }
 
+    #[tokio::test]
+    async fn a_group_only_filter_passes_a_client_of_the_group() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (a, b) = (client(&mut s, "Aaa"), client(&mut s, "Bbb"));
+        let mut g = crate::groups::Group::new(9, "Aaa".into());
+        g.add_member("Aaa".into(), 1, false);
+        g.add_member("Bbb".into(), 2, false);
+        s.groups.groups.insert(9, g);
+        s.entity.clients.get_mut(&b).unwrap().filters[F_PC_SPELLS] = SHOW_GROUP_ONLY;
+        s.queue_close_filtered(a, OP_Damage, &[0], true, 200.0, None, F_PC_SPELLS);
+        assert_eq!(count(&mut s, b, OP_Damage), 1);
+    }
+
+    #[tokio::test]
+    async fn an_npc_interrupt_line_is_under_the_npc_spells_filter() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = client(&mut s, "Aaa");
+        let npc = s.add_npc(crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None));
+        for (mode, lines) in [(SHOW, 1), (HIDE, 0)] {
+            s.entity.clients.get_mut(&a).unwrap().filters[F_NPC_SPELLS] = mode;
+            count(&mut s, a, eq_rof2::ops::OP_InterruptCast);
+            s.send_npc_interrupt_line(npc);
+            assert_eq!(count(&mut s, a, eq_rof2::ops::OP_InterruptCast), lines);
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn the_filter_modes_decide_who_sees_a_message() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

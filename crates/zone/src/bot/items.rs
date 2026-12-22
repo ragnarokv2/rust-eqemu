@@ -838,7 +838,7 @@ mod tests {
     /// equipment refused, a replaced slot, the colors, deletion by bot id.
     #[tokio::test]
     async fn the_item_rows_of_a_bot() {
-        let tables: &[(&str, &str)] = &[];
+        let tables: &[(&str, &str)] = &[("inventory", "character_id = 77")];
         crate::itest::with_scratch(tables, |db| async move {
             let prefix = db.t("");
             for t in eq_db_repos::bot_scratch::tables() {
@@ -920,6 +920,15 @@ mod tests {
             assert!(db::move_item(&db, 7, 15, None, None).await, "deleted");
             db::LOSE_REPLY.set(false);
             assert_eq!(slot_item(7, 15).await, Some(0));
+            // taking an item off a bot that has none there is refused and writes nothing on the owner's side
+            // either (before, a second holder of the same bot could give the owner the item once more)
+            let item = ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let op = crate::inventory::InvOp::Slot(23, Some(item));
+            assert!(!db::move_item(&db, 7, 3, None, Some((77, &op))).await);
+            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77");
+            use mysql_async::prelude::Queryable;
+            let n: Option<u32> = db.conn().await.unwrap().query_first(owned).await.unwrap();
+            assert_eq!(n, Some(0));
             // colors: one slot, then the armor slots (-2), a bad slot refused
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);

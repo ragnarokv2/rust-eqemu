@@ -281,13 +281,14 @@ pub(crate) async fn move_item(
         return false;
     }
     let repo = db.repo::<BotInventories>();
+    // taking an item off the bot takes exactly its one row: a row already gone means the item was taken before
     let mut ok = repo
         .delete_where(
             &mut c,
             &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
         )
         .await
-        .is_ok();
+        .is_ok_and(|rows| inst.is_some() || rows == 1);
     if let Some(inst) = inst {
         ok = ok
             && repo

@@ -3253,6 +3253,16 @@ impl Server {
     async fn quest_flush_once(&mut self) {
         for a in std::mem::take(&mut self.quest_pending) {
             if let Action::Do(h) = a {
+                // upstream runs an event raised by an earlier action at once (EVENT_TASK_COMPLETE, a signal): the coin
+                // it gives counts for the hand-in's note, so it is done before what was not used goes back
+                if matches!(h, eq_quest_lua::HostAction::ReturnHandin { .. }) {
+                    for _ in 0..8 {
+                        if self.quest_pending.is_empty() {
+                            break;
+                        }
+                        Box::pin(self.quest_flush_once()).await;
+                    }
+                }
                 Box::pin(self.quest_do(h)).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;

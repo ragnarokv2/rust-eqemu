@@ -2708,7 +2708,15 @@ impl Server {
             }
             return;
         }
-        let new_rank = demote.rank as u8;
+        let Some(new_rank) = crate::guilds::demoted_rank(gci.rank, demote.rank) else {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!("{target_str} cannot be demoted any further!"),
+                );
+            }
+            return;
+        };
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
             .await;

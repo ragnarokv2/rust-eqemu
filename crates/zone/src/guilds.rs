@@ -24,6 +24,12 @@ pub fn may_set_rank(actor: u8, target_current: u8, new: u8) -> bool {
     (GUILD_LEADER..=GUILD_RECRUIT).contains(&new) && new > actor && target_current > actor
 }
 
+/// The rank of a demotion packet: a real one below the rank the member has (upstream only refuses one past Recruit)
+pub fn demoted_rank(current: u8, new: u32) -> Option<u8> {
+    let new = u8::try_from(new).ok()?;
+    (new > current && new <= GUILD_RECRUIT).then_some(new)
+}
+
 pub const GUILD_RANK_NONE: u8 = 0;
 pub const GUILD_LEADER: u8 = 1;
 pub const GUILD_SENIOR_OFFICER: u8 = 2;
@@ -2419,6 +2425,18 @@ mod tests {
         // not a rank at all
         assert!(!may_set_rank(GUILD_LEADER, GUILD_RECRUIT, 0));
         assert!(!may_set_rank(GUILD_LEADER, GUILD_RECRUIT, 9));
+    }
+
+    #[test]
+    fn a_demotion_only_goes_down() {
+        assert_eq!(
+            demoted_rank(GUILD_OFFICER, u32::from(GUILD_MEMBER)),
+            Some(GUILD_MEMBER)
+        );
+        // the leader's rank, the rank held, past Recruit, and values that a cast turns into 0 and 1
+        for new in [1, 3, 9, 256, 257] {
+            assert_eq!(demoted_rank(GUILD_OFFICER, new), None, "{new}");
+        }
     }
 
     #[test]

@@ -1332,13 +1332,7 @@ impl Server {
             && !entry.cast_not_standing)
             || c.buffs.feared
         {
-            // Divine Aura alone is refused with InterruptSpell, which ends a pulsing song without a word
-            // (spells.cpp:565); stun, mez, fear and silence are refused first and leave it
-            if c.buffs.divine_aura
-                && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared || c.buffs.silenced)
-            {
-                self.end_song(id, false);
-            }
+            self.divine_aura_ends_song(id);
             self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
@@ -2479,7 +2473,7 @@ impl Server {
 
     /// Mob::DoCastingChecksOnCaster for an AA's spell: stun, mez, Divine Aura, fear, silence (and the mute
     /// focus), amnesia, the caster requirement. The caster hears why.
-    fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
+    pub(crate) fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
         // Mob::DoCastingChecksOnCaster
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         let muted = !disc && {
@@ -2493,6 +2487,7 @@ impl Server {
             && !entry.cast_not_standing)
             || c.buffs.feared
         {
+            self.divine_aura_ends_song(id);
             return true;
         }
         // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE

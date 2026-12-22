@@ -1030,3 +1030,32 @@ end"#,
     let want = format!("client {} {} {} {} {} npc 30", m.mr, m.fr, m.cr, m.pr, m.dr);
     assert!(text.contains(&want), "want {want}: {text}");
 }
+
+/// `Mob:GetLevelCon(my, other)` compares the two levels given (lua_mob.cpp:252), `GetLevelCon(other)` the mob's own with
+/// the one given, and a player is trackable (`Mob::trackable`). Before, the two-argument form took its first level as the
+/// other's and a player read as not trackable.
+#[tokio::test(flavor = "current_thread")]
+async fn level_con_of_two_levels_and_a_trackable_player() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  e.other:Message(15, "con " .. e.self:GetLevelCon(1, 1) .. " " .. e.self:GetLevelCon(50, 1) .. " " .. e.self:GetLevelCon(1)
+    .. " tracked " .. tostring(e.other:IsTrackable()))
+end"#,
+        1,
+        1,
+    );
+    s.entity.npcs.get_mut(&nid).unwrap().level = 50;
+    let init = Some(EntRef::client(u32::from(cid)));
+    s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let con = |my, other| s.rules.f().level_con(&s.rules.formula, my, other);
+    assert_ne!(con(1, 1), con(50, 1), "the two forms tell apart");
+    let want = format!(
+        "con {} {} {} tracked true",
+        con(1, 1),
+        con(50, 1),
+        con(50, 1)
+    );
+    assert!(text.contains(&want), "want {want}: {text}");
+}

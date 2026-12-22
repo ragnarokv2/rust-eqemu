@@ -1,8 +1,8 @@
 //! `Mob::_GetRunSpeed` (mob.cpp) for a client: the speed the server believes the
 //! player moves at (warp detection), with SE_BaseMovementSpeed (271), SE_IncreaseRunSpeedCap (290),
 //! the AA and item movement speed and the `Character:BaseRunSpeedCap` rule.
-//! Kept apart from C++: a mount's speed is its NPC's `base_runspeed`, and
-//! `_GetWalkSpeed` (only the movement engine and `SendStatsWindow` read it for a client, neither is ported) is not ported.
+//! Kept apart from C++: a mount's speed is its NPC's `base_runspeed`. `_GetWalkSpeed` is read by scripts
+//! (`GetWalkspeed`); the movement engine and `SendStatsWindow` do not ask for a client's.
 
 use eq_formulas::mob::Mob;
 
@@ -54,7 +54,35 @@ pub(crate) fn client_run_speed(m: &Mob, s: &SpeedIn) -> i32 {
     speed.min(run_cap(m, s))
 }
 
+/// `Mob::_GetWalkSpeed` of a client (mob.cpp:748): the walk, plus the movement modifier's share of the run
+pub(crate) fn client_walk_speed(m: &Mob, s: &SpeedIn) -> i32 {
+    if s.immobile {
+        return 0;
+    }
+    if s.horse {
+        return s.base_run;
+    }
+    // Mob::Mob: a run of 28 (in_runspeed 0.7) walks at 12, any other at 100 / 265 of it
+    let mut speed = if s.base_run == 28 {
+        12
+    } else {
+        s.base_run * 100 / 265
+    };
+    let aa = i32::from(m.aabonuses.more.base_movement_speed);
+    speed += s.base_run * move_mod(m, s, aa) / 100;
+    if speed < 1 {
+        return 0;
+    }
+    speed.min(run_cap(m, s))
+}
+
 impl Server {
+    /// `Client::GetWalkspeed()`
+    pub(crate) fn client_walk_speed(&self, id: u16) -> Option<i32> {
+        self.client_speed_in(id)
+            .map(|(m, s)| client_walk_speed(&m, &s))
+    }
+
     pub(crate) fn client_speed_in(&self, id: u16) -> Option<(Mob, SpeedIn)> {
         let c = self.entity.clients.get(&id)?;
         let own = if c.runspeed == 0.7 {
@@ -103,6 +131,24 @@ mod tests {
             horse: false,
             rule_cap: 158,
         }
+    }
+
+    /// `_GetWalkSpeed`: 12, plus the run's share of a buff or snare; a mount's run speed as it is
+    #[test]
+    fn walk_speed_follows_mob_cpp() {
+        let m = Mob::default();
+        let mut s = input();
+        assert_eq!(client_walk_speed(&m, &s), 12);
+        s.buff_speed = 48;
+        assert_eq!(client_walk_speed(&m, &s), 12 + 28 * 48 / 100);
+        s.buff_speed = -50;
+        assert_eq!(client_walk_speed(&m, &s), 0);
+        s = input();
+        s.horse = true;
+        s.base_run = 80;
+        assert_eq!(client_walk_speed(&m, &s), 80);
+        s.immobile = true;
+        assert_eq!(client_walk_speed(&m, &s), 0);
     }
 
     #[test]

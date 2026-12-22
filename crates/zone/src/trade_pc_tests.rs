@@ -839,3 +839,15 @@ async fn a_coin_move_that_does_not_fit_takes_nothing() {
     let pp = &s.entity.clients[&a].pp;
     assert_eq!(({ pp.platinum }, { pp.copper }), (5_000_000, 0));
 }
+
+/// The kick of a zone shutdown returns what is in a trade window before the save: the purse is saved without it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_shutdown_returns_the_coin_of_an_open_trade() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    s.save_and_world_kick_all().await;
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+}

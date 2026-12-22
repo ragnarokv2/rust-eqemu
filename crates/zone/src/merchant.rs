@@ -825,6 +825,13 @@ impl Server {
             }
             action = MERCHANT_CLOSE;
         }
+        // (upstream also asks IsInvisible() without a viewer, which is never true)
+        if self.is_feigned(id) {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::WHITE, "You cannot use a merchant right now.");
+            }
+            action = MERCHANT_CLOSE;
+        }
 
         // Faction check
         let primary_faction = self
@@ -865,6 +872,17 @@ impl Server {
                 u16::try_from(mc.npc_id).unwrap_or(u16::MAX),
                 primary_faction,
             );
+            action = MERCHANT_CLOSE;
+        }
+
+        // tmp->Charmed()
+        if self
+            .entity
+            .npcs
+            .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        {
             action = MERCHANT_CLOSE;
         }
 

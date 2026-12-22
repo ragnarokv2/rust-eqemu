@@ -377,3 +377,59 @@ async fn an_evolving_item_is_switched_by_its_owner() {
     })
     .await;
 }
+
+/// `Handle_OP_ShopRequest`: a feigned player and a charmed merchant get a closed window.
+#[tokio::test]
+async fn no_shop_while_feigned_or_at_a_charmed_merchant() {
+    use crate::merchant::MerchantClick_Struct;
+    crate::timer::set_for_test(0);
+    let (mut s, _) = server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let id = connected(&mut s, b"Buyer", 1);
+    let merchant = s.add_npc(crate::npc::Npc::new(
+        std::sync::Arc::new(crate::npc_types::NpcType {
+            name: "Seller".into(),
+            class_: 41,
+            merchanttype: 77,
+            level: 30,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        }),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let mut p: MerchantClick_Struct = crate::pod::zeroed();
+    (p.npc_id, p.player_id) = (u32::from(merchant), u32::from(id));
+    let answer = async |s: &mut Server| {
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_shop_request(id, crate::pod::bytes(&p)).await;
+        let c = s.cl(id).unwrap();
+        let sent = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_ShopRequest)
+            .expect("an answer");
+        // MerchantClick_Struct.command: 1 opens the window
+        u32::from_le_bytes(sent.1[8..12].try_into().unwrap())
+    };
+    assert_eq!(answer(&mut s).await, 1);
+    s.cl(id).unwrap().combat.feigned = true;
+    assert_eq!(answer(&mut s).await, 0, "feigned");
+    s.cl(id).unwrap().combat.feigned = false;
+    s.entity.npcs.get_mut(&merchant).unwrap().pet = Some(crate::pets::PetState::new(
+        id,
+        b"Buyer".to_vec(),
+        crate::pets::pet_type::CHARMED,
+        0,
+        0,
+    ));
+    assert_eq!(answer(&mut s).await, 0, "charmed");
+}

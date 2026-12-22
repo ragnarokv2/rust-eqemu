@@ -1524,6 +1524,8 @@ impl crate::Server {
                 };
                 let gid = s.guild_id;
                 let old_gid = s.old_guild_id;
+                // the change of membership was made elsewhere: its open invitations here are void too
+                self.guilds.pending_invites.remove(&{ s.char_id });
                 let mut hall_bank = None;
                 self.guilds.refresh_guild(&self.db, gid).await;
                 if let Some(id) = self.entity.by_char_id(s.char_id) {

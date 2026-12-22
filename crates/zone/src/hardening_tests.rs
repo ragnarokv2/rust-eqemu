@@ -548,6 +548,16 @@ async fn an_invitation_does_not_outlive_a_membership() {
         s.handle_guild_invite_accept(id, &accept(7)).await;
         let got = column(&db, "guild_members", "rank", &format!("char_id = {cid}")).await;
         assert!(got.is_empty(), "{got:?}");
+        // a change made in another zone reaches this one through world
+        s.guilds.record_invite(cid, 7, 3);
+        let mut m: crate::guilds::ServerGuildCharRefresh_Struct = crate::pod::zeroed();
+        (m.guild_id, m.char_id) = (crate::guilds::GUILD_NONE, cid);
+        s.world_handle_guild_message(
+            crate::servertalk::OP_GUILD_CHAR_REFRESH,
+            crate::pod::bytes(&m),
+        )
+        .await;
+        assert!(s.guilds.pending_invites.is_empty());
     })
     .await;
 }

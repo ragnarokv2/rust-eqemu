@@ -156,6 +156,17 @@ impl Server {
         let take = u64::try_from(have).unwrap_or(0).min(amount as u64);
         let add = take * value[t1] / value[t2];
         let take = add * value[t2] / value[t1];
+        // the destination has to take all of it, else nothing moves (-1 destroys, as the client asked)
+        if to != -1 {
+            let held = match to {
+                3 if trader.is_some() => Some(i64::from(c.trade.coin[t2])),
+                _ => coin_get(&c.pp, to, t2).map(i64::from),
+            };
+            if held.is_none_or(|h| i128::from(h) + i128::from(add) > i128::from(i32::MAX)) {
+                c.send_money_update();
+                return;
+            }
+        }
         coin_set(&mut c.pp, from, t1, have - take as i32);
         let (cid, account) = (c.character_id, c.account_id);
         match to {

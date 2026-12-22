@@ -823,3 +823,19 @@ async fn a_trade_does_not_queue_a_filled_bag_behind_the_cursor() {
     assert!(s.cl(b).unwrap().items.inv.cursor.is_empty());
     assert_eq!(totals(&s, &v), before);
 }
+
+/// A coin move whose result a purse counter cannot hold moves nothing (the C++ takes the coin and adds nothing).
+#[tokio::test(flavor = "current_thread")]
+async fn a_coin_move_that_does_not_fit_takes_nothing() {
+    let (mut s, v) = world(1);
+    let a = v[0];
+    s.cl(a).unwrap().pp.platinum = 5_000_000;
+    // purse platinum to purse copper
+    let d: Vec<u8> = [1i32, 1, 3, 0, 3_000_000]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    s.handle_move_coin(a, &d).await;
+    let pp = &s.entity.clients[&a].pp;
+    assert_eq!(({ pp.platinum }, { pp.copper }), (5_000_000, 0));
+}

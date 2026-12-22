@@ -3016,9 +3016,13 @@ impl Server {
                 }
                 return;
             }
-            if d.len() >= 8 {
-                let rank = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-                let rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+            // GuildUpdateUCPStruct: action, 76 unused bytes, then the payload {rank, rank_name[76]}
+            if d.len() >= 84 {
+                let rank = u32::from_le_bytes([d[80], d[81], d[82], d[83]]);
+                let rank_name_bytes = crate::pod::cstr_u8(&d[84..d.len().min(160)]);
+                if rank > u32::from(crate::guilds::GUILD_MAX_RANK) || rank_name_bytes.is_empty() {
+                    return;
+                }
                 let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()

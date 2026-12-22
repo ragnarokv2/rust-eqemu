@@ -2159,6 +2159,32 @@ mod tests {
         .await;
     }
 
+    /// `GuildUpdateRanks` (client_packet.cpp:8819): the rank and its name are in the payload at offset 80, like the
+    /// permissions. Before, they were read from the unused bytes before it, and renaming a rank did not work.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_renamed_rank_is_read_from_the_payload() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut g = Guild {
+            id: 5,
+            ..Default::default()
+        };
+        g.permissions[GUILD_ACTION_RANKS_CHANGE_RANK_NAMES as usize] = 0xFF;
+        s.guilds.guilds.insert(5, g);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        c.guildrank = GUILD_LEADER;
+        let id = s.entity.add_client(c);
+        let mut p = vec![0u8; 160];
+        p[..4].copy_from_slice(&GUILD_UPDATE_RANKS.to_le_bytes());
+        p[80..84].copy_from_slice(&3u32.to_le_bytes());
+        p[84..91].copy_from_slice(b"Keepers");
+        s.handle_guild_update(id, &p).await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().rank_names[3], "Keepers");
+    }
+
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told
     /// (ServerOP_RefreshGuild, ServerOP_GuildURL); world's ServerOP_GuildURL then sends it to the
     /// guild's clients (EntityList::SendGuildURL). Before, the change was dropped.

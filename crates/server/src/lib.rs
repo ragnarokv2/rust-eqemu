@@ -253,7 +253,7 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     let _ = world_events.send(rust_world::Ev::Shutdown);
     let end = std::time::Instant::now() + SHUTDOWN_WAIT;
     while !world.is_finished() && std::time::Instant::now() < end {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
     if !world.is_finished() {
         eq_log::error!("[host] World did not end in {SHUTDOWN_WAIT:?}");

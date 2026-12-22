@@ -1935,6 +1935,28 @@ mod tests {
         (owner, m)
     }
 
+    /// The mercenary goes with its owner: it is saved and depopped when world says yes to the zone request
+    /// (zone/worldserver.cpp:426), not when it says no; and it does not outlive its owner's client
+    /// (zone/client.cpp:729). Before, it stayed standing in the zone its owner had left.
+    #[tokio::test]
+    async fn the_merc_leaves_the_zone_with_its_owner() {
+        let gone = |s: &Server, m: u16| s.entity.npcs.get(&m).is_none_or(|n| n.p_depop);
+        for yes in [true, false] {
+            let mut s = server();
+            let (owner, merc) = owner_with_merc(&mut s).await;
+            let mut reply: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
+            crate::pod::strn0cpy(&mut reply.name, &s.cl(owner).unwrap().name.clone());
+            reply.response = i8::from(yes);
+            reply.requested_zone_id = 1;
+            s.zone_to_zone_reply(&reply).await;
+            assert_eq!(gone(&s, merc), yes, "world said {yes}");
+        }
+        let mut s = server();
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        s.client_destroy(owner).await;
+        assert!(gone(&s, merc));
+    }
+
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
     #[tokio::test]
     async fn a_client_with_only_its_merc_has_no_group() {

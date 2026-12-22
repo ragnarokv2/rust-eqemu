@@ -544,6 +544,10 @@ impl Server {
             );
         } else {
             self.client_update_who(id, 1);
+            // Merc::ProcessClientZoneChange: the merc zones with its owner, saved before the client is told
+            if let Some(m) = self.get_merc(id) {
+                self.merc_process_client_zone_change(m, Some(id)).await;
+            }
             // the next zone waits for the last save made here (client_destroy), when it is a zone of
             // this process
             if let (Some(h), Some(c)) = (&self.handoffs, self.entity.clients.get(&id)) {

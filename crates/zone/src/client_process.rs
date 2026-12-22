@@ -1021,6 +1021,10 @@ impl Server {
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider
         self.set_horse_id(id, 0);
+        // ~Client: and the mercenary with its owner (camp and linkdead have saved it already)
+        if let Some(m) = self.get_merc(id) {
+            self.merc_depop(m).await;
+        }
         // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once
         let Some(c) = self.remove_entity(id, Some(1)).client else {
             return;

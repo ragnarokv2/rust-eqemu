@@ -308,10 +308,12 @@ impl ZoneMetrics {
             _ => false,
         };
         if !same {
+            // only the tick just done is the new state's: the others were another zone's, or the sleeping thread's
+            let last = w.queue.pop_back();
+            w.queue.clear();
+            w.us = last.map_or(0, |l| l.1);
+            w.queue.extend(last);
             if let Some((name, id, _)) = w.zone.take() {
-                // the ticks in the window were that zone's
-                w.queue.clear();
-                w.us = 0;
                 let id = id.to_string();
                 self.registry
                     .remove(WORST_TICK, &[("zone", &name), ("instance", &id)]);
@@ -457,6 +459,12 @@ mod tests {
         assert_eq!(worst_tick(&mut q, at(62), 800), 800);
 
         let m = ZoneMetrics::new();
+        // a spike while asleep does not reach the zone booted next
+        m.tick_done(Duration::from_micros(9_000), Duration::ZERO);
+        m.tick_done(Duration::from_micros(10), Duration::ZERO);
+        m.update_worst(Some(("qeynos", 3)));
+        let t = m.registry.render();
+        assert!(t.contains("instance=\"3\"} 10\n"), "{t}");
         m.tick_done(Duration::from_micros(4_200), Duration::ZERO);
         m.tick_done(Duration::from_micros(10), Duration::ZERO);
         m.update_worst(Some(("qeynos", 3)));
@@ -472,7 +480,7 @@ mod tests {
         let t = m.registry.render();
         assert!(!t.contains("zone=\"qeynos\""), "{t}");
         assert!(
-            t.contains("zone_tick_worst_microseconds{zone=\"qeynos2\",instance=\"0\"} 0\n"),
+            t.contains("zone_tick_worst_microseconds{zone=\"qeynos2\",instance=\"0\"} 10\n"),
             "{t}"
         );
         m.update_worst(None);

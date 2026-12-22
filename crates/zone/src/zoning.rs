@@ -1046,4 +1046,32 @@ mod wake_tests {
             assert_eq!((cl.zoning, cl.lock_save_position), (open, open));
         }
     }
+
+    /// What a world message queued for a zoning client is on the wire at once; another client's packets
+    /// wait for the tick.
+    #[tokio::test]
+    async fn pump_zoning_sends_to_zoning_clients_only() {
+        let (mut s, _c, _addr) = streamed().await;
+        let mut ends = vec![];
+        for zoning in [true, false] {
+            let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            sock.set_read_timeout(Some(std::time::Duration::from_millis(200)))
+                .unwrap();
+            let addr = sock.local_addr().unwrap();
+            let mut c = eq_stream::Connection::new_client(3, Instant::now());
+            exchange(&mut s, &mut c, addr);
+            let id = s.client_new(addr);
+            let cl = s.cl(id).unwrap();
+            cl.client_state = ClientState::Connected;
+            cl.zoning = zoning;
+            cl.queue(OP_ZoneChange, vec![0; size_of::<ZoneChange_Struct>()]);
+            ends.push((id, sock));
+        }
+        s.net.as_ref().unwrap().sock.writable().await.unwrap();
+        s.pump_zoning();
+        let mut buf = [0u8; 2048];
+        assert!(ends[0].1.recv(&mut buf).is_ok(), "sent without a tick");
+        assert!(ends[1].1.recv(&mut buf).is_err());
+        assert_eq!(s.cl(ends[1].0).unwrap().outbox.len(), 1);
+    }
 }

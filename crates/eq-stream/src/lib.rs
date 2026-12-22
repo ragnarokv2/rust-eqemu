@@ -1482,6 +1482,17 @@ mod tests {
     }
 
     #[test]
+    fn flush_held_sends_what_waits_for_the_tick() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.outgoing.clear();
+        c.queue_packet(&[1, 0, 2, 3], now);
+        assert!(c.outgoing.is_empty(), "held to be combined");
+        c.flush_held(now);
+        assert_eq!(unwrap_out(&mut c).len(), 1);
+    }
+
+    #[test]
     fn small_packets_are_combined_on_flush() {
         let now = Instant::now();
         let mut c = server(now);

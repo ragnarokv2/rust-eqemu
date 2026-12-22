@@ -1590,6 +1590,32 @@ impl World {
 mod udp_queue_tests {
     use super::*;
 
+    /// A client's packet is handled when its datagram is, not at the next process tick.
+    #[tokio::test]
+    async fn a_clients_packet_is_handled_when_its_datagram_arrives() {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+            "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+            "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let rules = crate::rules::Rules::default();
+        let mut w = World::new(cfg, rules, crate::db::Db::offline(), tx);
+        w.attach_client_socket(Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap()));
+        // not logged in: any packet but the login info ends it
+        let id = w.add_test_client(1, 0);
+        let addr: SocketAddr = ([127, 0, 0, 1], 40001).into();
+        let p = w.net.as_mut().unwrap().peers.get_mut(&addr).unwrap();
+        assert_eq!(p.conn.status, NetStatus::Connected);
+        let wire = eq_rof2::opcodes().emu_to_eq(op::OP_EnterWorld);
+        p.conn.incoming.push_back(wire.to_le_bytes().to_vec());
+        let data = vec![0, eq_stream::OP_KEEPALIVE];
+        w.on_event(Ev::Udp { addr, data }).await;
+        assert!(w.client(id).is_none());
+    }
+
     #[tokio::test]
     async fn udp_flood_is_dropped_when_the_queue_is_full() {
         let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());

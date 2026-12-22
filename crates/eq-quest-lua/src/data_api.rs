@@ -7,6 +7,7 @@
 //! and zone variables live here, for the life of the mob and of the zone, as upstream's do.
 
 use crate::Inner;
+use crate::api::{CORPSE_VAR, dying_corpse_name};
 use crate::bindings::Ent;
 use crate::host::{BucketScope, DataCall, DoorInfo, DoorOp, EntKind, HostAction, QuestHost};
 use mlua::{Lua, UserData, UserDataMethods, Value};
@@ -81,6 +82,22 @@ fn delete(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String) -> bool {
 }
 
 /// The bucket value a script passes: a string or a number
+/// The stored name of an entity variable (see `CORPSE_VAR`)
+fn var_key(e: &Ent, name: String) -> String {
+    match dying_corpse_name(e) {
+        Some(_) => format!("{CORPSE_VAR}{name}"),
+        None => name,
+    }
+}
+
+/// The stored names of the variables this side of the id has
+fn var_names(e: &Ent) -> Vec<String> {
+    let corpse = dying_corpse_name(e).is_some();
+    let mut names = e.host.entity_var_names(e.r.id);
+    names.retain(|n| n.starts_with(CORPSE_VAR) == corpse);
+    names
+}
+
 fn text(v: Value) -> String {
     match v {
         Value::String(s) => s.to_string_lossy().to_string(),
@@ -762,6 +779,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         "SetEntityVariable",
         |lua, e, (name, value): (String, Value)| {
             if e.r.kind != EntKind::Null && !name.is_empty() {
+                let name = var_key(e, name);
                 let value = text(value);
                 let q = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade());
                 if let Some(q) = q {
@@ -785,14 +803,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     // Mob::GetEntityVariable
     m.add_method("GetEntityVariable", |_, e, name: String| {
+        let name = var_key(e, name);
         Ok(e.host.entity_var(e.r.id, &name).unwrap_or_default())
     });
     // Mob::EntityVariableExists
     m.add_method("EntityVariableExists", |_, e, name: String| {
+        let name = var_key(e, name);
         Ok(e.host.entity_var(e.r.id, &name).is_some())
     });
     // Mob::DeleteEntityVariable
     m.add_method("DeleteEntityVariable", |lua, e, name: String| {
+        let name = var_key(e, name);
         if let Some(old) = e.host.entity_var(e.r.id, &name)
             && let Some(q) = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade())
         {
@@ -801,25 +822,30 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(e.host.delete_entity_var(e.r.id, &name))
     });
     m.add_method("GetEntityVariables", |lua, e, ()| {
-        lua.create_sequence_from(e.host.entity_var_names(e.r.id))
+        let skip = var_key(e, String::new()).len();
+        lua.create_sequence_from(var_names(e).into_iter().map(|n| n[skip..].to_string()))
     });
     // Mob::ClearEntityVariables: EVENT_ENTITY_VARIABLE_DELETE for each, then they go
     m.add_method("ClearEntityVariables", |lua, e, ()| {
         if e.r.kind == EntKind::Null {
             return Ok(false);
         }
+        let names = var_names(e);
         let q = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade());
         if let Some(q) = q {
-            for name in e.host.entity_var_names(e.r.id) {
-                if let Some(old) = e.host.entity_var(e.r.id, &name) {
-                    q.entity_variable_event(
-                        e.r,
-                        crate::Event::EntityVariableDelete,
-                        &[&name, &old],
-                    );
+            for name in &names {
+                if let Some(old) = e.host.entity_var(e.r.id, name) {
+                    q.entity_variable_event(e.r, crate::Event::EntityVariableDelete, &[name, &old]);
                 }
             }
         }
-        Ok(e.host.clear_entity_vars(e.r.id))
+        // the other side's variables of this id (a dying NPC and its corpse) stay
+        if names.len() == e.host.entity_var_names(e.r.id).len() {
+            return Ok(e.host.clear_entity_vars(e.r.id));
+        }
+        for name in &names {
+            e.host.delete_entity_var(e.r.id, name);
+        }
+        Ok(!names.is_empty())
     });
 }

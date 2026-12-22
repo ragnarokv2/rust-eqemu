@@ -957,6 +957,10 @@ pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     }
 }
 
+/// In a death event `e.corpse` has the dying NPC's id: its entity variables are kept apart under
+/// this prefix until the NPC's own are gone
+pub const CORPSE_VAR: &str = "\u{1}corpse:";
+
 /// The name `e.corpse` of a death event answers to (the corpse and the dying NPC have one entity id)
 pub(crate) fn dying_corpse_name(e: &Ent) -> Option<String> {
     (e.r.kind == EntKind::Corpse)

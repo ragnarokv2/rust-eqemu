@@ -1681,8 +1681,9 @@ async fn a_killed_npcs_corpse_is_looted_with_its_type() {
     }
     let (mut s, cid, nid) = populated_with_zone(
         "",
-        r#"function event_loot_zone(e)
-  e.other:Message(15, "looted type " .. e.corpse:GetNPCTypeID())
+        r#"function event_death_zone(e) e.corpse:SetEntityVariable("mark", "x") end
+function event_loot_zone(e)
+  e.other:Message(15, "looted type " .. e.corpse:GetNPCTypeID() .. " " .. e.corpse:GetEntityVariable("mark"))
 end"#,
         1,
         1,
@@ -1728,5 +1729,5 @@ end"#,
     s.handle_loot_item(cid, &p).await;
     s.quest_flush().await;
     let text = said(&mut s, cid);
-    assert!(text.contains("looted type 100"), "{text}");
+    assert!(text.contains("looted type 100 x"), "{text}");
 }

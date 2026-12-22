@@ -55,6 +55,7 @@ mod task_api;
 mod zone_events;
 
 pub use act_api::{ActOp, AttackOptions, NpcOp};
+pub use api::CORPSE_VAR;
 pub use create_npc_api::NpcSpec;
 pub use host::ExpModScope;
 pub use host::{BagItem, BotRow, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};

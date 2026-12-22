@@ -19,10 +19,10 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths};
 pub use eq_quest_lua::{
     EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
 };
-use eq_quest_lua::{QuestEngine, QuestHost, QuestPaths};
 
 use crate::npc::Npc;
 use crate::{Server, log};
@@ -3774,8 +3774,19 @@ impl Server {
             },
             Some((n, corpse.is_some())),
         );
-        // timers a script set on the dying NPC end with it (its id goes back to the pool)
+        // the dying NPC's variables and timers end with it; what scripts set on `e.corpse` is the
+        // corpse's, which has the same id
+        let of_corpse: Vec<_> = self
+            .quest_prox
+            .npc_vars
+            .iter()
+            .filter(|((id, _), _)| *id == n.id)
+            .filter_map(|((_, k), v)| Some((k.strip_prefix(CORPSE_VAR)?.to_string(), v.clone())))
+            .collect();
         self.quest_mob_removed(n.id);
+        for (k, v) in of_corpse {
+            self.quest_prox.npc_vars.insert((n.id, k), v);
+        }
     }
 }
 

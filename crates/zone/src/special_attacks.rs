@@ -3894,7 +3894,7 @@ impl Server {
         if !n.combat.knightattack.check_reset(false) {
             return;
         }
-        let class = n.class_;
+        let class = player_class(n.class_);
         if !matches!(class, class::SHADOW_KNIGHT | class::PALADIN)
             || !self.attack_allowed(id, target)
         {
@@ -4014,7 +4014,7 @@ impl Server {
         let mut reuse = TAUNT_REUSE * 1000;
         let bash_kick = self.rules.i("Combat:NPCBashKickLevel");
         let weapon_ok = |s: &Self| s.slot_weapon_damage(id, target, None) > 0;
-        match m.class {
+        match player_class(m.class) {
             class::ROGUE if level >= 10 => {
                 reuse = BACKSTAB_REUSE * 1000;
                 Box::pin(self.try_backstab(id, target, reuse)).await;
@@ -4464,6 +4464,14 @@ impl Server {
             self.check_increase_skill(source, sk::THROWING, against, 0);
             Box::pin(self.flush_skill_saves()).await;
         }
+    }
+}
+
+/// The class a guildmaster class (`Class::WarriorGM` 20 to `BerserkerGM` 35) shares its `switch` cases with
+fn player_class(class_: u8) -> u8 {
+    match class_ {
+        20..=35 => class_ - 19,
+        c => c,
     }
 }
 
@@ -8765,6 +8773,43 @@ mod tests {
                 .count();
         }
         assert_eq!(swings[1], swings[0] + 1, "{swings:?}");
+    }
+
+    /// `Class::WarriorGM` (20) shares the warrior's case in `NPC::DoClassAttacks` (special_attacks.cpp:1948). Before, a
+    /// guildmaster made no class attack.
+    #[tokio::test]
+    async fn a_guildmaster_warrior_kicks_or_bashes() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().class_ = 20;
+        crate::timer::set_for_test(10_000 + 1_100);
+        s.npc_class_attacks(n, c).await;
+        assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
+    }
+
+    /// `AreaRampage` reaches the off hand too (`ProcessAttackRounds`), where a secondary weapon opens it. Before, only the
+    /// DualWield ability did.
+    #[tokio::test]
+    async fn an_npcs_area_rampage_swings_its_off_hand_weapon() {
+        let mut swings = [0; 2];
+        for (i, armed) in [false, true].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.combat.hate.add(c, 10, 0);
+            npc.combat.target = Some(c);
+            if armed {
+                npc.equipment[14] = Some(test_item(1, |d| d.Damage = 1));
+            }
+            s.npc_area_rampage(n, [0; 9]).await;
+            swings[i] = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+        }
+        assert!(swings[1] > swings[0], "{swings:?}");
     }
 
     #[tokio::test]

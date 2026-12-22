@@ -1707,18 +1707,20 @@ impl Server {
         if replay_added {
             self.dz_send_lockout_timers(id).await;
         }
-        if !swap.is_empty()
-            && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
-        {
-            self.dz_remove_member(dz.id, old).await;
-        }
         let add = DzMember {
             id: char_id,
             name: name.clone(),
             status: status::ONLINE,
         };
         // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED
-        if self.dz_add_member(dz.id, add).await {
+        let added = self.dz_add_member(dz.id, add).await;
+        // the new member first (dynamic_zone_manager.cpp:349): a leader who leaves hands on to it
+        if added && !swap.is_empty()
+            && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
+        {
+            self.dz_remove_member(dz.id, old).await;
+        }
+        if added {
             tell(self, YELLOW, str_id::DZ_ADDED, &[&name, &dz.name]);
         }
     }

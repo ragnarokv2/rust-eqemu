@@ -1031,11 +1031,13 @@ impl Server {
         let Some(me) = self.combat_body(caster) else {
             return false;
         };
+        // the close mob list holds the caster too (`EntityList::ScanCloseMobs` walks all of mob_list), so it gets a
+        // second try on itself
         let mut close: Vec<u16> = self
             .entity
             .npcs
             .values()
-            .filter(|m| m.id != caster && !m.p_depop && m.current_hp > 0)
+            .filter(|m| !m.p_depop && m.current_hp > 0)
             .filter(|m| {
                 let d = (m.position[0] - me.pos[0]).powi(2)
                     + (m.position[1] - me.pos[1]).powi(2)
@@ -1045,6 +1047,8 @@ impl Server {
             .map(|m| m.id)
             .collect();
         close.sort_unstable();
+        // narrowed to heals by the first other mob, for every mob after it (`spell_types`, npc.cpp:3469)
+        let mut types = types;
         for mob in close {
             let Some(body) = self.combat_body(mob) else {
                 continue;
@@ -1055,8 +1059,7 @@ impl Server {
             if self.reverse_faction_con(mob, caster) >= eq_formulas::faction::value::KINDLY {
                 continue;
             }
-            let mut types = types;
-            if types & BUFF != 0 && !self.rules.b("NPC:BuffFriends") {
+            if types & BUFF != 0 && mob != caster && !self.rules.b("NPC:BuffFriends") {
                 types = HEAL;
             }
             if self.npc_ai_cast(caster, mob, 100, types, false) {
@@ -3334,6 +3337,17 @@ mod tests {
         timer::set_for_test(20_000);
         let id = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
         assert_eq!(s.ai_gates[&id].buff, 20_400);
+    }
+
+    /// `AICheckCloseBeneficialSpells` walks a close mob list that holds the caster: a hurt healer with nobody else near
+    /// heals itself from it. Before, the caster was left out.
+    #[tokio::test]
+    async fn the_close_beneficial_check_tries_the_caster_too() {
+        let (mut s, healer, ally) = healer_fixture().await;
+        s.entity.npcs.get_mut(&ally).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&healer).unwrap().current_hp = 100;
+        assert!(s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL));
+        assert!(s.ai_gates[&healer].heal > 0);
     }
 
     /// a caster pet of the client, fighting `foe` (the fixture's hostile NPC)

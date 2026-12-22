@@ -166,6 +166,7 @@ jobs:
         shell: bash
         run: |
           cargo test -p rust-zone -p rust-world -p rust-login -p rust-ucs -p rust-queryserv -p eq-db-repos --no-fail-fast -- --nocapture 2>&1 | tee .acceptance/db-tests.log
+          cargo test -p eq-devtools --test content_audit -- --nocapture 2>&1 | tee -a .acceptance/db-tests.log
           if grep -a "skipping" .acceptance/db-tests.log | grep -v "maps/base\|EQEMU_CPP_DIR"; then
             echo "a database test skipped"
             exit 1

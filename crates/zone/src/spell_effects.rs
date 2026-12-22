@@ -506,12 +506,16 @@ impl Server {
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
+        // (a zone that does no combat is asked before "you can attack yourself", aggro.cpp:730, :739)
         if entry.formula.detrimental
-            && caster != target
             && !gm_caster
             && !bind_sight
             && !self.is_resurrection_effects(entry.id)
-            && !self.attack_allowed_rules(caster, target)
+            && if caster == target {
+                self.zone.as_ref().is_some_and(|z| !z.can_combat)
+            } else {
+                !self.attack_allowed_rules(caster, target)
+            }
         {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD

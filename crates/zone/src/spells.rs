@@ -3913,6 +3913,80 @@ mod knight_tests {
         }
     }
 
+    /// A bot's pet answers through its bot, which is no NPC to `IsAttackAllowed`'s matrix (bot.h:326,
+    /// `Bot::IsBotAttackAllowed` bot.cpp:5663): no player, and no bot, may attack it, nor it them, without the PVP flags; an
+    /// NPC may. Before, the pet counted as its own owner: a player's nuke and melee hit it, and its spells the player.
+    #[test]
+    fn a_bots_pet_is_attacked_as_its_bot_is() {
+        let (mut s, client, npc) = world(5);
+        let row = |name: &str| eq_db_repos::tables::bot_data::BotData {
+            name: name.into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let [bot, other] = ["Ownbot", "Otherbot"].map(|name| {
+            let id = s.add_bot(crate::bot::spawn::bot_from_data(&row(name), None));
+            s.entity
+                .npcs
+                .get_mut(&id)
+                .unwrap()
+                .bot
+                .as_mut()
+                .unwrap()
+                .owner = Some(client);
+            id
+        });
+        let pet = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(bot, Vec::new(), 0, 0, 0));
+        assert!(!s.attack_allowed_rules(client, pet), "a player on the pet");
+        assert!(!s.attack_allowed_rules(pet, client), "the pet on a player");
+        assert!(!s.attack_allowed_rules(other, pet), "a bot on the pet");
+        assert!(s.attack_allowed_rules(npc, pet), "an NPC on the pet");
+        assert!(s.attack_allowed_rules(pet, npc), "the pet on an NPC");
+        s.entity.clients.get_mut(&client).unwrap().pp.pvp = 1;
+        assert!(s.attack_allowed_rules(client, pet), "both flagged");
+    }
+
+    /// aggro.cpp:730 asks the zone before :739's "you can attack yourself": where no combat is done, a detrimental spell on
+    /// oneself does not take hold either, nor does an NPC's on a player (`SpellOnTarget` asks every caster). Before, both
+    /// landed.
+    #[tokio::test]
+    async fn a_detrimental_spell_on_oneself_needs_a_combat_zone() {
+        for can_combat in [false, true] {
+            let (mut s, client, npc) = world(5);
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+            let nuke = spell(719, -100, 0, true);
+            s.spells.insert_for_test(nuke.clone());
+            let mob = s.spell_mob(client).unwrap();
+            assert_eq!(
+                s.land_spell(client, client, &mob, &nuke).await,
+                can_combat,
+                "combat {can_combat}"
+            );
+            let mob = s.spell_mob(npc).unwrap();
+            assert_eq!(
+                s.land_spell(npc, client, &mob, &nuke).await,
+                can_combat,
+                "an NPC, combat {can_combat}"
+            );
+        }
+    }
+
     /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why
     /// (ONLY_ONE_PET) and `StopCastSpell(spell_id, true)` frees the spell bar: no OP_InterruptCast and no "Your spell is
     /// interrupted". Before, the interrupt went out too.

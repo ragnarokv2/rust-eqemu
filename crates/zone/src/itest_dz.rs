@@ -38,12 +38,10 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
         ("dynamic_zone_members", ""),
         ("dynamic_zone_lockouts", ""),
         ("character_expedition_lockouts", ""),
+        ("group_leaders", "1 = 0"),
         ("character_corpses", ""),
         ("data_buckets", ""),
         ("zone_state_spawns", ""),
-        ("group_id", ""),
-        ("group_leaders", ""),
-        ("raid_members", ""),
     ];
     let (a, b) = (chars[0].clone(), chars[1].clone());
     with_scratch(&tables, move |db| async move {
@@ -59,35 +57,66 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             ..Default::default()
         };
 
+        let alone = crate::dz_db::Party::solo(&a.1);
         // a lone character does not meet the minimum of two
-        let req = db.dz_request(&template(), a.0, &a.1, false, now).await;
+        let req = db
+            .dz_request(&template(), a.0, &a.1, false, now, alone.clone())
+            .await;
         assert!(!req.allowed && req.members.len() == 1);
         // ... unless a GM
-        assert!(db.dz_request(&template(), a.0, &a.1, true, now).await.allowed);
+        assert!(
+            db.dz_request(&template(), a.0, &a.1, true, now, alone)
+                .await
+                .allowed
+        );
 
         // a group of two: the leader first
-        let mut c = db.conn().await.unwrap();
+        let group = crate::dz_db::Party {
+            is_raid: false,
+            leader: b.1.clone(),
+            names: vec![b.1.clone(), a.1.clone()],
+            leader_group: None,
+        };
+        let req = db
+            .dz_request(&template(), a.0, &a.1, false, now, group.clone())
+            .await;
+        assert!(req.allowed, "{:?}", req.messages);
+        assert_eq!(req.leader_name, b.1);
+        assert_eq!(
+            req.members.iter().map(|m| m.id).collect::<Vec<_>>(),
+            vec![b.0, a.0]
+        );
+
+        // a leader who is not in the zone is the one the database names; the zone's name may be old
+        let mut c = db.pool.as_ref().unwrap().get_conn().await.unwrap();
         c.query_drop(format!(
-            "INSERT INTO {} (group_id, character_id, name, bot_id, merc_id) VALUES (9, {}, '{}', 0, 0), (9, {}, '{}', 0, 0)",
-            db.t("group_id"), a.0, a.1, b.0, b.1
-        ))
-        .await
-        .unwrap();
-        c.query_drop(format!(
-            "INSERT INTO {} SET gid = 9, leadername = '{}', marknpc = '', leadershipaa = '', maintank = '', assist = '', puller = '', mentoree = '', mentor_percent = 0",
-            db.t("group_leaders"), b.1
+            "INSERT INTO {} (gid, leadername, marknpc, maintank, assist, puller, mentoree) VALUES (3, '{}', '', '', '', '', '')",
+            db.t("group_leaders"),
+            a.1
         ))
         .await
         .unwrap();
         drop(c);
-        let req = db.dz_request(&template(), a.0, &a.1, false, now).await;
-        assert!(req.allowed, "{:?}", req.messages);
-        assert_eq!(req.leader_name, b.1);
-        assert_eq!(req.members.iter().map(|m| m.id).collect::<Vec<_>>(), vec![b.0, a.0]);
+        let stale = crate::dz_db::Party {
+            leader_group: Some(3),
+            ..group.clone()
+        };
+        let got = db
+            .dz_request(&template(), a.0, &a.1, false, now, stale)
+            .await;
+        assert_eq!((got.leader_id, got.leader_name), (a.0, a.1.clone()));
+        assert_eq!(
+            got.members.iter().map(|m| m.id).collect::<Vec<_>>(),
+            vec![a.0, b.0]
+        );
 
         // create it
         let mut dz = template();
-        dz.leader = DzMember { id: req.leader_id, name: req.leader_name.clone(), status: status::ONLINE };
+        dz.leader = DzMember {
+            id: req.leader_id,
+            name: req.leader_name.clone(),
+            status: status::ONLINE,
+        };
         let id = db.dz_create(&mut dz, &rules).await;
         assert!(id > 0 && dz.instance_id > 0);
         for m in &req.members {
@@ -100,19 +129,27 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             duration: 600,
             uuid: dz.uuid.clone(),
         };
-        db.dz_save_lockouts(id, std::slice::from_ref(&lockout)).await;
+        db.dz_save_lockouts(id, std::slice::from_ref(&lockout))
+            .await;
         let loaded = db.dz_load(id).await.expect("the new dynamic zone");
         assert_eq!(loaded.name, "Test Expedition");
         assert_eq!(loaded.leader.name, b.1);
         assert_eq!(loaded.members.len(), 2);
         assert!(loaded.has_lockout("Boss", now));
-        assert!(db.check_instance_by_char_id(dz.instance_id as u16, a.0).await);
+        assert!(
+            db.check_instance_by_char_id(dz.instance_id as u16, a.0)
+                .await
+        );
         assert!(loaded.seconds_remaining(now) > 3500);
 
         // both belong to an expedition now: a second request is refused
-        let again = db.dz_request(&template(), a.0, &a.1, false, now).await;
+        let again = db
+            .dz_request(&template(), a.0, &a.1, false, now, group.clone())
+            .await;
         assert!(!again.allowed);
-        assert!(again.messages.iter().any(|m| matches!(m, crate::dz_db::RequestMessage::Text(t) if t.contains("already belongs"))));
+        assert!(again.messages.iter().any(
+            |m| matches!(m, crate::dz_db::RequestMessage::Text(t) if t.contains("already belongs"))
+        ));
 
         // settings
         db.dz_set_locked(id, true).await;
@@ -135,9 +172,14 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             },
         )
         .await;
-        let blocked = db.dz_request(&template(), a.0, &a.1, false, now).await;
+        let blocked = db
+            .dz_request(&template(), a.0, &a.1, false, now, group.clone())
+            .await;
         assert!(!blocked.allowed);
-        assert!(blocked.messages.iter().any(|m| matches!(m, crate::dz_db::RequestMessage::Str(3504, _) | crate::dz_db::RequestMessage::Str(3501, _))));
+        assert!(blocked.messages.iter().any(|m| matches!(
+            m,
+            crate::dz_db::RequestMessage::Str(3504, _) | crate::dz_db::RequestMessage::Str(3501, _)
+        )));
         let own = db.dz_character_lockouts(a.0).await;
         assert_eq!(own.len(), 1);
         assert!(own[0].is_replay());

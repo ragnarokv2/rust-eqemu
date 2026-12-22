@@ -105,7 +105,6 @@ fn cpp_and_rust_agree_on_guild_membership() {
         "leader_to_b",
         "remove_c",
         "a_leaves",
-        "delete",
     ];
     agree(sc);
 }

@@ -1032,13 +1032,17 @@ impl QuestHost for ThreadHost {
             enforce_level_requirement,
         });
     }
+    /// `QuestInterface::AddError` (quest_interface.h:370-373): in both categories. Quests is off by default, QuestErrors goes to
+    /// the console and to the GMs' chat.
     fn log_quest_error(&self, msg: &str) {
-        log!(Quests, "{}", msg.trim());
+        log!(Quests, "{msg}");
+        log!(QuestErrors, "{}", msg.trim());
     }
     fn log_line(&self, category: &str, msg: &str) {
         match category {
             "combat" => log!(Combat, "{}", msg.trim()),
             "spells" => log!(Spells, "{}", msg.trim()),
+            "quest_debug" => log!(QuestDebug, "{msg}"),
             _ => log!(Quests, "{}", msg.trim()),
         }
     }
@@ -3696,6 +3700,24 @@ end"#,
         assert_eq!(r.ret, 0);
         let r = npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
         assert_eq!(r.actions.len(), 1, "still alive");
+        // the error is on the console with the default log settings (QuestInterface::AddError, quest_interface.h:373). The capture
+        // is the process's: a fuzz test that sets its own meanwhile costs a try
+        let shown = (0..5).any(|_| {
+            let sink = Arc::new(Mutex::new(Vec::<String>::new()));
+            eq_log::instance().capture_console(Some(sink.clone()));
+            npc_event(
+                &q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            );
+            eq_log::instance().capture_console(None);
+            let lines = sink.lock().unwrap();
+            lines
+                .iter()
+                .any(|l| l.contains("QuestError") && l.contains("nope"))
+        });
+        assert!(shown, "the script's error is on the console");
         drop(q);
         let _ = std::fs::remove_dir_all(dir);
     }

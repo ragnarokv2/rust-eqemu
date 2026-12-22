@@ -26,6 +26,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::{Notify, mpsc};
@@ -82,6 +83,9 @@ impl Mark {
 
 const SHARDS: usize = 16;
 
+/// From this many characters' counts on, the counts of those with nothing waiting are dropped.
+const MAX_IDLE: usize = 1024;
+
 #[derive(Default)]
 struct Pending {
     /// character id -> (jobs submitted, jobs finished)
@@ -98,6 +102,11 @@ struct Pending {
     /// set when the process goes down (`close`): no flush waits past it
     deadline: Mutex<Option<tokio::time::Instant>>,
     outage: Mutex<Outage>,
+    /// no count that was dropped was higher: a character's numbering goes on from here, so that a
+    /// `Mark` taken before the drop still holds
+    floor: AtomicU64,
+    /// drop idle counts when there are this many (0: `MAX_IDLE`)
+    prune_at: AtomicU64,
 }
 
 #[derive(Default)]
@@ -143,6 +152,27 @@ impl Pending {
         let seq = self.running(cid);
         let mut l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
         l.entry(cid).or_default().0.push(seq);
+    }
+
+    /// The (submitted, done) counts of `cid`, to count a new job in.
+    fn count<'a>(&self, c: &'a mut HashMap<u32, (u64, u64)>, cid: u32) -> &'a mut (u64, u64) {
+        if c.len() >= (self.prune_at.load(Relaxed) as usize).max(MAX_IDLE) {
+            let mut floor = self.floor.load(Relaxed);
+            c.retain(|_, (submitted, done)| {
+                let busy = done < submitted;
+                if !busy {
+                    floor = floor.max(*submitted);
+                }
+                busy
+            });
+            let mut flushes = self.flushes.lock().unwrap_or_else(|e| e.into_inner());
+            flushes.retain(|k, _| c.contains_key(k));
+            self.floor.store(floor, Relaxed);
+            // not again before as many more: a queue full of busy ones is not walked each time
+            self.prune_at.store(2 * c.len() as u64, Relaxed);
+        }
+        let floor = self.floor.load(Relaxed);
+        c.entry(cid).or_insert((floor, floor))
     }
 
     /// The number of the job of `cid` that runs now.
@@ -477,7 +507,7 @@ impl DbWriter {
                 .counts
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            let e = c.entry(character_id).or_default();
+            let e = self.pending.count(&mut c, character_id);
             (e.0, e.1) = (e.0 + 1, e.1 + 1);
             return;
         }
@@ -559,7 +589,7 @@ impl DbWriter {
                 .counts
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            c.entry(character_id).or_default().0 += 1;
+            self.pending.count(&mut c, character_id).0 += 1;
         }
         let _ = shards[shard].send((
             character_id,
@@ -794,7 +824,7 @@ impl DbWriter {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&character_id)
-            .map_or(0, |c| c.0)
+            .map_or(self.pending.floor.load(Relaxed), |c| c.0)
     }
 
     /// Jobs not finished yet, over all characters (the soak report shows it).
@@ -1897,5 +1927,29 @@ mod tests {
         .await;
         let _ = w.hold_at(7, "test").await;
         assert_eq!(w.outage(), None);
+    }
+
+    /// The counts of characters with nothing waiting are not kept for ever, and dropping them does not
+    /// hide a later loss from a `Mark` taken before.
+    #[tokio::test]
+    async fn the_counts_of_characters_long_gone_are_dropped() {
+        let mut w = DbWriter::new(Db::none());
+        w.set_sync(true);
+        for _ in 0..3 {
+            w.submit(1, |_| async {}).await;
+        }
+        let mark = w.mark(1);
+        for cid in 2..10_000 {
+            w.submit(cid, |_| async {}).await;
+            w.hold_at(cid, "test").await.unwrap();
+        }
+        let kept = w.pending.counts.lock().unwrap().len();
+        assert!(kept <= MAX_IDLE, "{kept}");
+        assert!(w.pending.flushes.lock().unwrap().len() <= MAX_IDLE);
+        assert!(!w.pending.counts.lock().unwrap().contains_key(&1));
+        w.set_sync(false);
+        w.submit(1, failing).await;
+        w.hold_at(1, "test").await.unwrap();
+        assert!(mark.lost());
     }
 }

@@ -182,3 +182,99 @@ fn bots_of_every_class_group_zone_survive_a_disconnect_and_a_death() {
         assert!(!spawned(&owner).contains(&"Pathwar"));
     });
 }
+
+/// A player that is no GM, of level 10, dies and leaves a corpse, which takes its entity id: the bot is still its
+/// own, gives its item back once, and leaves the zone with it (a second player, who stays, sees it go). Before,
+/// the bot kept the corpse's id as its owner and stayed there with its gear.
+#[test]
+fn a_bot_stays_its_owners_through_a_death_with_a_corpse() {
+    const CAP: u32 = 1001;
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    tweaks.push(
+        "INSERT INTO {p}zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+         SELECT '{short}', 90, y, x, z, 0, 3, 10, 10, 3, 0, 4294967295 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    );
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let mut owner = st.new_character("mortal", "Mortal").await;
+        give(&st, "Mortal", 33, CAP, 1).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 10 WHERE name = 'Mortal'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut owner, "Mortal").await;
+        let mut gm = st.new_gm("reaper", "Reaper").await;
+        st.enter(&mut gm, "Reaper").await;
+        owner.say("^create Pathwar 1 1 male");
+        heard(&owner, "Bot Created | Name: Pathwar ").await;
+        spawn(&owner, "Pathwar").await;
+        owner.say("^inventorygive byname Pathwar");
+        heard(&owner, "I have accepted").await;
+
+        let id = owner.with_model(|m| m.me.id);
+        gm.wait_until(
+            |m| m.spawn_by_name("Mortal").is_some(),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the reaper sees its target");
+        let target = gm.with_model(|m| m.spawn_by_name("Mortal").unwrap().info.id);
+        gm.target_id(target as _);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        gm.say("#kill");
+        owner
+            .wait_until(|m| m.me.id != id && m.zoned_in(), Duration::from_secs(30))
+            .await
+            .expect("the owner died, left a corpse and is back with another id");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let bots = |b: &eq_bot::Bot| {
+            b.with_model(|m| {
+                m.spawns
+                    .values()
+                    .filter(|s| s.info.name.starts_with("Pathwar"))
+                    .count()
+            })
+        };
+        // this client comes back through a zone change, which camps an ungrouped bot: none is left behind
+        assert_eq!(bots(&gm), 0, "no Pathwar stays at the corpse");
+        spawn(&owner, "Pathwar").await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(bots(&gm), 1, "one Pathwar in the zone");
+
+        owner.say("^inventoryremove 2 byname Pathwar");
+        heard(&owner, "I have unequipped").await;
+        owner.say("^inventoryremove 2 byname Pathwar");
+        heard(&owner, "already unequipped").await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let caps: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}inventory WHERE item_id = {CAP}"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(caps, Some(1), "the cap once");
+
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(bots(&gm), 0, "the bot left with its owner");
+    });
+}

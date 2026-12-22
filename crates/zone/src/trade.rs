@@ -1248,6 +1248,40 @@ end"#,
         }
     }
 
+    /// The script thread can panic serving anything, not only an event: here a reload. Before, the zone did not
+    /// notice, and the next hand-in lost its items and coin.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_thread_lost_in_a_reload_returns_the_next_hand_in() {
+        let (mut s, cid, nid, dir) = setup_in("function event_trade(e) end");
+        let loaded = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = loaded.clone();
+        s.quests = Some(Quests::start_with(
+            vec![dir],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            HashMap::new(),
+            (1, 0, "Test".into()),
+            Some(Arc::new(move |_: &eq_quest_lua::mlua::Lua, _: &_| {
+                assert!(
+                    !seen.swap(true, std::sync::atomic::Ordering::SeqCst),
+                    "reload"
+                );
+            })),
+            None,
+        ));
+        let q = s.quests.as_ref().unwrap();
+        q.reload(false);
+        // the thread is still unwinding when the reply channel closes: let it finish
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!({ c.pp.platinum }, 10);
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+    }
+
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the
     /// accepted trade runs the new script and the items are returned as usual.
     #[tokio::test(flavor = "current_thread")]

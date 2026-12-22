@@ -1528,7 +1528,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             let r = crate::bot_api::client_of(&e.host, i.bot_owner_character_id);
             return mk(lua, &e.host, r);
         }
-        let t = info(e).map_or(0, |i| i.owner);
+        let mut t = info(e).map_or(0, |i| i.owner);
+        if t == 0 {
+            // a swarm pet has no owner id; its swarm info has the owner (`Mob::GetOwner`)
+            t = (e.host.mob_get(e.r.id, "GetSwarmOwner", [0.0; 2])).map_or(0, |v| v as u32);
+        }
         mk(
             lua,
             &e.host,

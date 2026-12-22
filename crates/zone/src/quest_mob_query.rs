@@ -959,6 +959,93 @@ mod event_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `Mob::GetOwnerID` is `ownerid`, which every pet and charmed mob has; a swarm pet has none, and
+    /// `Mob::GetOwner` finds its owner in its swarm info. An owner who is gone is no owner. Before, only a
+    /// merc had an owner, and an NPC pet's `GetUltimateOwner` was itself.
+    #[tokio::test]
+    async fn a_script_sees_the_owner_of_every_kind_of_pet() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_owner_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "local function see(m)\n\
+               m:SetEntityVariable('o', m:GetOwnerID() .. ':' .. m:GetOwner():GetID() .. ':' .. tostring(m:HasOwner()) .. ':' .. m:GetUltimateOwner():GetID())\n\
+             end\n\
+             function event_say(e)\n\
+               see(e.self)\n\
+               for n in eq.get_entity_list():GetNPCList().entries do see(n) end\n\
+             end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let player = s.entity.add_client(c);
+        let npc = || crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+        let boss = s.add_npc(npc());
+        let mut pet = |owner: u16, ty: u8| {
+            let mut n = npc();
+            n.pet = Some(crate::pets::PetState::new(owner, vec![], ty, 0, 0));
+            s.add_npc(n)
+        };
+        let boss_pet = pet(boss, crate::pets::pet_type::NORMAL);
+        let player_pet = pet(player, crate::pets::pet_type::NORMAL);
+        let charmed = pet(player, crate::pets::pet_type::CHARMED);
+        let mut n = npc();
+        n.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner_bonus: Default::default(),
+            owner: player,
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        let swarm = s.add_npc(n);
+        let see = async |s: &mut crate::Server, id: u16| {
+            s.quest_prox.npc_vars.clear();
+            s.quest_event_player(crate::quest::Event::Say, player, "owners");
+            s.quest_flush().await;
+            s.quest_prox.npc_vars[&(id, "o".to_string())].clone()
+        };
+        let owned = |o: u16| format!("{o}:{o}:true:{o}");
+
+        assert_eq!(see(&mut s, boss).await, format!("0:0:false:{boss}"));
+        assert_eq!(see(&mut s, player).await, format!("0:0:false:{player}"));
+        assert_eq!(see(&mut s, boss_pet).await, owned(boss));
+        assert_eq!(see(&mut s, player_pet).await, owned(player));
+        assert_eq!(see(&mut s, charmed).await, owned(player));
+        assert_eq!(
+            see(&mut s, swarm).await,
+            format!("0:{player}:false:{player}")
+        );
+        // a client an NPC charmed
+        s.entity.clients.get_mut(&player).unwrap().charmed_by = Some(boss);
+        assert_eq!(see(&mut s, player).await, owned(boss));
+        s.entity.npcs.remove(&boss);
+        assert_eq!(see(&mut s, boss_pet).await, format!("0:0:false:{boss_pet}"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// `Mob::RemoveFromHateList` (mob.cpp:4949-4963): the NPC's next target is `GetMobWithMostHateOnList`, which skips a mezzed
     /// entry for any ordinary one, not the plain hate top; and an NPC whose list empties runs `AI_Event_NoLongerEngaged`
     /// (EVENT_COMBAT 0) before the `SetTarget` that raises EVENT_TARGET_CHANGE.

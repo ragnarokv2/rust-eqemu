@@ -632,7 +632,7 @@ impl Server {
                     .unwrap_or(255)
             })),
             "GetPet" => b(self.pet_of(id).unwrap_or(0)),
-            "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            "GetUltimateOwner" => b(self.cpp_ultimate_owner(id)),
             // Mob::GetMobTypeIdentifier: a client's character id, an NPC's type id
             "GetMobTypeIdentifier" => match (c, t) {
                 (Some(c), _) => b(c.character_id),

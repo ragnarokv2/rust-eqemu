@@ -165,14 +165,19 @@ impl Server {
                 0
             },
             appearance: n.appearance,
-            // a merc's owner (Merc::GetOwner) and its group (Lua_Merc::GetGroup)
+            // `Mob::GetOwnerID` (`ownerid`): a pet's, charmed NPC's or merc's owner, while it is there. A swarm
+            // pet has none (`GetOwner` asks its swarm info).
             owner: n
-                .merc
-                .as_deref()
-                .filter(|m| self.entity.clients.contains_key(&m.owner))
-                .map_or(0, |m| u32::from(m.owner)),
+                .pet
+                .as_ref()
+                .filter(|_| !n.is_swarm_pet())
+                .map(|p| p.owner)
+                .or_else(|| n.merc.as_deref().map(|m| m.owner))
+                .filter(|&o| self.mob_exists(o))
+                .map_or(0, u32::from),
             // (`Bot::IsPet()` is false, bot.h:325)
             is_pet: self.mob_has_owner(n.id) && n.merc.is_none() && n.bot.is_none(),
+            // a merc's group (Lua_Merc::GetGroup)
             group_id: (n.merc.is_some() || n.bot.is_some())
                 .then_some(())
                 .map_or(0, |()| {
@@ -318,6 +323,11 @@ impl Server {
             deity: c.pp.deity,
             base_race: c.pp.race as u16,
             target: u32::from(c.combat.target.unwrap_or(0)),
+            // the NPC that charmed the player
+            owner: c
+                .charmed_by
+                .filter(|&o| self.mob_exists(o))
+                .map_or(0, u32::from),
             account_id: c.account_id,
             account_name: String::from_utf8_lossy(&crate::pod::cstr_u8(&c.account_name))
                 .into_owned(),

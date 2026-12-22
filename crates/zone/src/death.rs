@@ -209,7 +209,7 @@ impl Server {
         m
     }
 
-    fn mob_exists(&self, id: u16) -> bool {
+    pub(crate) fn mob_exists(&self, id: u16) -> bool {
         self.entity.clients.contains_key(&id) || self.entity.npcs.contains_key(&id)
     }
 

@@ -628,3 +628,124 @@ end
     })
     .await;
 }
+
+/// DynamicZone::HandleLockoutUpdate / HandleLockoutDuration (zone/dynamic_zone.cpp:1543-1610): in the dz's own
+/// instance an added or longer lockout reaches the players who are no members too, never a removal; whether the
+/// change was made here or in another zone.
+#[tokio::test]
+async fn lockouts_reach_non_members_inside_the_instance() {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_quest_lua::DzOpKind::*;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    // no members row for these two: one stands in the instance, the other outside
+    const INSIDE: u32 = 990_001;
+    const OUTSIDE: u32 = 990_002;
+    with_scratch(&tables, move |db| async move {
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        assert!(id > 0 && dz.instance_id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let zone = async |instance: u32, ids: &[u32]| {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.instance_id = instance as _;
+            s.zone = Some(z);
+            s.dz_reload(id).await;
+            for &char_id in ids {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.character_id = char_id;
+                s.entity.add_client(c);
+            }
+            let (link, to_world) = crate::servertalk::test_link();
+            s.world = link;
+            (s, to_world)
+        };
+        let (mut inside, _w) = zone(dz.instance_id, &[a.0, INSIDE]).await;
+        let (mut outside, mut to_world) = zone(0, &[OUTSIDE]).await;
+
+        let mut c = db.conn().await.unwrap();
+        let sql = format!(
+            "SELECT character_id, duration FROM {} WHERE event_name = ? ORDER BY character_id",
+            db.t("character_expedition_lockouts")
+        );
+        let mut rows = async |event: &str| -> Vec<(u32, u32)> {
+            c.exec(sql.as_str(), (event,)).await.unwrap()
+        };
+        let longer = |event: &str| AddLockoutDuration {
+            event: event.into(),
+            seconds: 1000,
+            members_only: false,
+        };
+        let add = |event: &str| AddLockout {
+            event: event.into(),
+            seconds: 600,
+        };
+
+        // the change is made in the instance
+        inside.dz_apply_op(id, add("Boss")).await;
+        assert_eq!(rows("Boss").await, [(a.0, 600), (INSIDE, 600)]);
+        inside.dz_apply_op(id, longer("Boss")).await;
+        assert_eq!(rows("Boss").await, [(a.0, 1600), (INSIDE, 1600)]);
+        inside.dz_apply_op(id, RemoveLockout("Boss".into())).await;
+        assert_eq!(rows("Boss").await, [(INSIDE, 1600)]);
+
+        // the change is made in another zone, and the instance hears of it from world
+        let mut relay = async |outside: &mut crate::Server, op| {
+            outside.dz_apply_op(id, op).await;
+            while let Ok(m) = to_world.try_recv() {
+                if let Some((op, d)) = eq_servertalk::parse_message(&m[5..]) {
+                    inside.world_handle_dz_message(op, d).await;
+                }
+            }
+        };
+        relay(&mut outside, add("Trash")).await;
+        assert_eq!(rows("Trash").await, [(a.0, 600), (INSIDE, 600)]);
+        relay(&mut outside, longer("Trash")).await;
+        assert_eq!(rows("Trash").await, [(a.0, 1600), (INSIDE, 1600)]);
+        let update = UpdateLockoutDuration {
+            event: "Trash".into(),
+            seconds: 100,
+            members_only: true,
+        };
+        relay(&mut outside, update).await;
+        assert_eq!(rows("Trash").await, [(a.0, 100), (INSIDE, 100)]);
+        relay(&mut outside, RemoveLockout("Trash".into())).await;
+        assert_eq!(rows("Trash").await, [(INSIDE, 100)]);
+    })
+    .await;
+}

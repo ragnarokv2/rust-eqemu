@@ -2428,7 +2428,6 @@ functions	zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	present	crates
 functions	zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
 functions	zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
 functions	zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
-functions	zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	present	crates/zone/src/dz.rs	if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {

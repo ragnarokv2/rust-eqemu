@@ -97,6 +97,33 @@ fn dz_next_leader(dz: &Dz) -> Option<u32> {
         .map(|m| m.id)
 }
 
+/// The lockout a change gives (None: not a lockout change, a removal, or an update of an event without one)
+fn dz_op_lockout(dz: &Dz, mult: f32, op: &eq_quest_lua::DzOpKind) -> Option<DzLockout> {
+    use eq_quest_lua::DzOpKind::*;
+    let new = |event: &str, seconds: u32| {
+        let now = unix_now() as i64;
+        DzLockout::create(&dz.name, event, seconds, &dz.uuid, mult, now)
+    };
+    match op {
+        AddLockout { event, seconds } => Some(new(event, *seconds)),
+        AddLockoutDuration { event, seconds, .. } => Some(new(event, (*seconds).max(0) as u32)),
+        // DynamicZone::UpdateLockoutDuration: an existing lockout keeps its start and lasts `seconds`
+        // (times the duration multiplier)
+        UpdateLockoutDuration { event, seconds, .. } => {
+            let old = dz.lockouts.iter().find(|l| l.event == *event)?;
+            let seconds = (*seconds as f32 * mult) as u32;
+            Some(DzLockout {
+                expedition: dz.name.clone(),
+                event: event.clone(),
+                expire_time: old.expire_time - i64::from(old.duration) + i64::from(seconds),
+                duration: seconds,
+                uuid: dz.uuid.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// The rows of one change (`dz`: as it was before; `zone_id`: see `Server::dz_op_zone`); false: nothing
 /// to write.
 pub(crate) async fn dz_write(
@@ -111,9 +138,10 @@ pub(crate) async fn dz_write(
     let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
     match op {
         // DynamicZone::AddLockout: an event lockout for the expedition and every member
-        AddLockout { event, seconds } => {
-            let now = unix_now() as i64;
-            let l = DzLockout::create(&dz.name, event, *seconds, &dz.uuid, mult, now);
+        AddLockout { .. } => {
+            let Some(l) = dz_op_lockout(dz, mult, op) else {
+                return false;
+            };
             db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
             db.dz_add_character_lockout(&ids, &l).await;
         }
@@ -124,8 +152,9 @@ pub(crate) async fn dz_write(
             seconds,
             members_only,
         } => {
-            let secs = (*seconds).max(0) as u32;
-            let fresh = DzLockout::create(&dz.name, event, secs, &dz.uuid, mult, unix_now() as i64);
+            let Some(fresh) = dz_op_lockout(dz, mult, op) else {
+                return false;
+            };
             db.dz_add_character_lockout_duration(&ids, &fresh, (*seconds as f32 * mult) as i32)
                 .await;
             if !members_only {
@@ -147,23 +176,10 @@ pub(crate) async fn dz_write(
                 db.dz_remove_character_lockouts(id, &dz.name, event).await;
             }
         }
-        // DynamicZone::UpdateLockoutDuration: an existing lockout keeps its start and lasts `seconds`
-        // (times the duration multiplier); nothing happens for an event without a lockout
-        UpdateLockoutDuration {
-            event,
-            seconds,
-            members_only,
-        } => {
-            let Some(old) = dz.lockouts.iter().find(|l| l.event == *event) else {
+        // DynamicZone::UpdateLockoutDuration: nothing happens for an event without a lockout
+        UpdateLockoutDuration { members_only, .. } => {
+            let Some(l) = dz_op_lockout(dz, mult, op) else {
                 return false;
-            };
-            let seconds = (*seconds as f32 * mult) as u32;
-            let l = DzLockout {
-                expedition: dz.name.clone(),
-                event: event.clone(),
-                expire_time: old.expire_time - i64::from(old.duration) + i64::from(seconds),
-                duration: seconds,
-                uuid: dz.uuid.clone(),
             };
             if !members_only {
                 db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
@@ -583,13 +599,18 @@ impl Server {
 
     /// `dz_announce` with the (character id, status) of the member it is about
     fn dz_announce_member(&mut self, op: u16, dz_id: u32, member: (u32, u8)) {
+        self.dz_announce_with(op, dz_id, member, &[]);
+    }
+
+    fn dz_announce_with(&mut self, op: u16, dz_id: u32, member: (u32, u8), tail: &[u8]) {
         let (zone, inst) = self.dz_zone_ident();
         let mut b = dz_id.to_le_bytes().to_vec();
         b.extend(zone.to_le_bytes());
         b.extend(inst.to_le_bytes());
         b.extend(member.0.to_le_bytes());
         b.push(member.1);
-        b.resize(200, 0);
+        b.extend(tail);
+        b.resize(b.len().max(200), 0);
         self.world.send(op, &b);
     }
 
@@ -1089,7 +1110,24 @@ impl Server {
             RemoveAllMembers => OP_DZ_REMOVE_ALL_MEMBERS,
             SetDuration(_) | SetLootEvent { .. } => return,
         };
-        self.dz_announce(code, dz.id);
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        let lockout = dz_op_lockout(dz, mult, op);
+        let longer = match op {
+            AddLockoutDuration { seconds, .. } => Some(*seconds),
+            _ => None,
+        };
+        // ServerDzLockout_Struct: the other zones need the lockout for those in the instance who are no members
+        match &lockout {
+            Some(l) => {
+                let mut tail = vec![1];
+                tail.extend(longer.unwrap_or(0).to_le_bytes());
+                tail.extend(l.expire_time.to_le_bytes());
+                tail.extend(l.duration.to_le_bytes());
+                tail.extend(l.event.as_bytes());
+                self.dz_announce_with(code, dz.id, (0, status::UNKNOWN), &tail);
+            }
+            None => self.dz_announce(code, dz.id),
+        }
         self.dz_reload(dz.id).await;
         match op {
             AddLockout { .. }
@@ -1101,6 +1139,11 @@ impl Server {
                         self.dz_send_lockout_timers(cid).await;
                     }
                 }
+                if let Some(l) = &lockout {
+                    for cid in self.dz_lockout_non_members(dz, l, longer).await {
+                        self.dz_send_lockout_timers(cid).await;
+                    }
+                }
             }
             RemoveAllMembers => {
                 for m in &dz.members {
@@ -1109,6 +1152,39 @@ impl Server {
             }
             _ => {}
         }
+    }
+
+    /// The non-member half of DynamicZone::HandleLockoutUpdate / HandleLockoutDuration: in the dz's own instance an
+    /// added lockout (or `longer` seconds on one) goes to everybody, so that quitting before the kick does not
+    /// avoid it. The clients written.
+    async fn dz_lockout_non_members(
+        &mut self,
+        dz: &Dz,
+        l: &DzLockout,
+        longer: Option<i32>,
+    ) -> Vec<u16> {
+        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        if instance == 0 || dz.instance_id != instance {
+            return vec![];
+        }
+        let (ids, chars): (Vec<u16>, Vec<u32>) = self
+            .entity
+            .clients
+            .iter()
+            .map(|(&id, c)| (id, c.character_id))
+            .filter(|&(_, cid)| cid != 0 && !dz.members.iter().any(|m| m.id == cid))
+            .unzip();
+        match longer {
+            Some(seconds) => {
+                let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+                let secs = (seconds as f32 * mult) as i32;
+                self.db
+                    .dz_add_character_lockout_duration(&chars, l, secs)
+                    .await;
+            }
+            None => self.db.dz_add_character_lockout(&chars, l).await,
+        }
+        ids
     }
 
     /// DynamicZone::IsCurrentZoneDz: this zone is an instance and the dz's
@@ -2098,6 +2174,12 @@ impl Server {
                 }
                 self.dz_reload_with(dz_id, announced_member(op, d)).await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
+                    if let Some(dz) = self.dzs.get(&dz_id).cloned()
+                        && let Some((l, seconds)) = announced_lockout(&dz, d)
+                    {
+                        let longer = (op == OP_DZ_LOCKOUT_DURATION).then_some(seconds);
+                        self.dz_lockout_non_members(&dz, &l, longer).await;
+                    }
                     let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
                     for id in ids {
                         self.dz_send_lockout_timers(id).await;
@@ -2106,6 +2188,20 @@ impl Server {
             }
         }
     }
+}
+
+/// The lockout `dz_written` wrote into the message and the seconds of a duration change (None: a removal). The
+/// event name ends at the first NUL of the padding.
+fn announced_lockout(dz: &Dz, d: &[u8]) -> Option<(DzLockout, i32)> {
+    let b = d.get(15..).filter(|b| b.first() == Some(&1))?;
+    let l = DzLockout {
+        expedition: dz.name.clone(),
+        event: String::from_utf8_lossy(&pod::cstr_u8(b.get(17..)?)).into_owned(),
+        expire_time: i64::from_le_bytes(b.get(5..13)?.try_into().ok()?),
+        duration: u32::from_le_bytes(b.get(13..17)?.try_into().ok()?),
+        uuid: dz.uuid.clone(),
+    };
+    Some((l, i32::from_le_bytes(b.get(1..5)?.try_into().ok()?)))
 }
 
 /// The member `dz_announce_member` wrote into the message

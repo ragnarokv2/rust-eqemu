@@ -2410,6 +2410,27 @@ mod tests {
         assert!(s.cl(a).unwrap().tracking.translocate.is_none());
     }
 
+    /// client.cpp:4372-4380: only a victim within Spells:SacrificeMinLevel..=SacrificeMaxLevel is asked.
+    #[tokio::test]
+    async fn the_sacrifice_level_rules_bound_the_victim() {
+        for (min, max, asked) in [
+            ("46", "69", true),
+            ("50", "50", true),
+            ("51", "69", false),
+            ("46", "49", false),
+        ] {
+            let (mut s, a) = setup();
+            let caster = npc(&mut s, "a_necro", 60, true, [0.0; 4]);
+            s.rules.set("Spells:SacrificeMinLevel", min);
+            s.rules.set("Spells:SacrificeMaxLevel", max);
+            s.cl(a).unwrap().level = 50;
+            s.cl(a).unwrap().outbox.clear();
+            s.sacrifice_confirm(a, caster);
+            let got = !sent(&mut s, a, OP_Sacrifice).is_empty();
+            assert_eq!(got, asked, "{min}..={max}");
+        }
+    }
+
     #[tokio::test]
     async fn sacrifice_needs_a_level_in_range_and_the_victims_yes() {
         let (mut s, a) = setup();

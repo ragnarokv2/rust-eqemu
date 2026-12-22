@@ -290,7 +290,7 @@ impl Server {
         e.poison = b.base.pr as i16;
         e.disease = b.base.dr as i16;
         e.corruption = b.base.corrup as i16;
-        e.expansion_bitmask = b.expansion_bitmask;
+        e.expansion_bitmask = self.bot_expansions(b);
         // UpdateOne counts matched rows (CLIENT_FOUND_ROWS): false for no row
         let saved = {
             let Ok(mut c) = self.db.conn().await else {

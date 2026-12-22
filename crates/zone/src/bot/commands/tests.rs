@@ -640,6 +640,42 @@ async fn caret_chat_is_a_bot_command_or_an_error() {
     assert!(said(&mut s, id).is_empty());
 }
 
+/// bot_cast.cpp:183-295: with its `Bots:Allow*` rule off a commanded cast is refused.
+#[tokio::test]
+async fn commanded_casts_obey_their_rules() {
+    use crate::bot::spells::types as t;
+    const OFF: &str = "This commanded type is currently disabled.";
+    for (rule, line) in [
+        ("Bots:AllowCastAAs", "^cast aa 1".to_string()),
+        (
+            "Bots:AllowForcedCastsBySpellID",
+            "^cast spellid 5".to_string(),
+        ),
+        ("Bots:AllowCommandedCharm", format!("^cast {}", t::CHARM)),
+        ("Bots:AllowCommandedMez", format!("^cast {}", t::MEZ)),
+        (
+            "Bots:AllowCommandedResurrect",
+            format!("^cast {}", t::RESURRECT),
+        ),
+        ("Bots:AllowCommandedLull", format!("^cast {}", t::LULL)),
+        (
+            "Bots:AllowCommandedSummonCorpse",
+            format!("^cast {}", t::SUMMON_CORPSE),
+        ),
+    ] {
+        let (mut s, id) = server();
+        for on in [true, false] {
+            s.rules.set(rule, if on { "true" } else { "false" });
+            let heard = run(&mut s, id, &line).await.1;
+            assert_eq!(
+                heard.iter().any(|m| m == OFF),
+                !on,
+                "{rule} {on}: {heard:?}"
+            );
+        }
+    }
+}
+
 /// bot_bot.cpp:1439 `bot_command_summon`: each bot forgets its hate and target and is teleported to the owner;
 /// one bot is named, more are counted.
 #[tokio::test]

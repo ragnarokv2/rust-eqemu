@@ -438,17 +438,24 @@ impl Db {
         .map(|r| r.1)
     }
 
-    pub async fn set_message_status(&self, msg_id: i32, status: i32) {
+    /// Fixed vs C++ (which takes the message id alone, so any client could delete or mark every
+    /// character's mail by counting ids): only mail of the given characters changes.
+    pub async fn set_message_status(&self, chars: &[i32], msg_id: i32, status: i32) {
         eq_log::info!("[db] SetMessageStatus [{msg_id}] [{status}]");
+        if chars.is_empty() {
+            return;
+        }
+        let ids: Vec<String> = chars.iter().map(i32::to_string).collect();
+        let owned = format!("`msgid` = ? AND `charid` IN ({})", ids.join(","));
         if status == 0 {
             self.exec(
-                format!("DELETE FROM {} WHERE `msgid` = ?", self.t("mail")),
+                format!("DELETE FROM {} WHERE {owned}", self.t("mail")),
                 (msg_id,).into(),
             )
             .await;
             return;
         }
-        let sql = format!("UPDATE {} SET `status` = ? WHERE `msgid`=?", self.t("mail"));
+        let sql = format!("UPDATE {} SET `status` = ? WHERE {owned}", self.t("mail"));
         self.exec(sql, (status, msg_id).into()).await;
     }
 

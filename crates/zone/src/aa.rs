@@ -818,7 +818,7 @@ impl Server {
                 // Mob::CanUseAlternateAdvancementRank: a bot's expansions and its own race
                 Some(b) => Subject {
                     base_race: b.base_race,
-                    ..Subject::of_npc(n, b.expansion_bitmask as u32)
+                    ..Subject::of_npc(n, self.bot_expansions(b) as u32)
                 },
                 None => Subject::of_npc(n, self.rules.i("World:ExpansionSettings") as u32),
             }),

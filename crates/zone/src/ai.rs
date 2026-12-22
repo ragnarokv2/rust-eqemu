@@ -271,19 +271,58 @@ pub(crate) fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
-/// `Mob::CalculateNewFearpoint`: a pathable random place to run to (the blind branch is not
-/// ported). Returns false when none was found (`currently_fleeing` false).
-pub fn calculate_new_fearpoint(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRandom) {
+/// What `CalculateNewFearpoint` asks of the zone and the target beyond `Ctx`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FearArea {
+    pub zone_id: u32,
+    /// `!CanCastOutdoor() && !IsCity()`
+    pub open_outdoor: bool,
+    /// the target's `GetCurrentSpeed() > 0.1f`, or a client's `animation != 0`
+    pub target_moving: bool,
+}
+
+impl FearArea {
+    /// `Zone::IsWaterZone`: Kedge Keep, and the Plane of Water below 0.
+    fn is_water_zone(&self, z: f32) -> bool {
+        self.zone_id == 64 || (self.zone_id == 216 && z < 0.0)
+    }
+}
+
+/// `Mob::CalculateNewFearpoint`: a random place to run to; `target` is where the mob's target stands.
+/// Leaves `currently_fleeing` false when none was found. Not ported: a levitating client's straight run.
+pub fn calculate_new_fearpoint(
+    ctx: &mut Ctx,
+    n: &mut Npc,
+    rng: &mut dyn ZoneRandom,
+    area: FearArea,
+    target: Option<[f32; 3]>,
+) {
     use eq_map::pathfinder::{PATHING_NOT_DISABLED, PATHING_ZONE_LINE};
     let me = n.position;
     let offset = n.z_offset();
+    // the blind run at their target, most of the time when it moves
+    if n.mob.buffs.stats.more.is_blind
+        && !n.mob.buffs.feared
+        && !n.ai.flee_mode // IsFeared (mob.h:1238)
+        && let Some(t) = target
+        && rng.int(0, 99) < if area.target_moving { 80 } else { 20 }
+    {
+        n.ai.fear_target = t;
+        n.ai.currently_fleeing = true;
+        return;
+    }
+    let underwater = n.npc_type.underwater;
     if ctx.rules.b("Pathing:Fear") {
         let flags = PATHING_NOT_DISABLED ^ PATHING_ZONE_LINE;
         let mut real = || rng.real(0.0, 1.0) as f32;
-        // upstream passes GetZOffset() where the z belongs (kept)
-        let mut node =
+        // upstream passes GetZOffset() where the z belongs (kept); an underwater-only NPC gets no
+        // navmesh place outside a water zone
+        let mut node = if underwater && !area.is_water_zone(offset) {
+            Vec3::new(0.0, 0.0, 0.0)
+        } else {
             ctx.pathing
-                .get_random_location(&Vec3::new(me[0], me[1], offset), flags, &mut real);
+                .get_random_location(&Vec3::new(me[0], me[1], offset), flags, &mut real)
+        };
         if node.x != 0.0 || node.y != 0.0 || node.z != 0.0 {
             node.z = movement::get_fixed_z(ctx, n, node, 5);
             let opts = PathfinderOptions {
@@ -355,10 +394,21 @@ pub fn calculate_new_fearpoint(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRan
         ceil
     };
     let (mut rx, mut ry, mut rz) = (0.0f32, 0.0f32, BEST_Z_INVALID);
+    let inliquid = ctx.water.is_some_and(|w| w.in_liquid(&myloc)) || area.is_water_zone(me[2]);
     for lp in 0..100 {
         let ran = 250 - lp * 2;
-        rx = me[0] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
-        ry = me[1] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
+        // outdoors a distant place is tried first
+        if area.open_outdoor && lp < 19 {
+            let (dx, dy) = (rng.int(0, ran), rng.int(0, ran));
+            if dx + dy < 200 {
+                continue;
+            }
+            rx = me[0] + if rng.int(0, 1) == 1 { dx } else { -dx } as f32;
+            ry = me[1] + if rng.int(0, 1) == 1 { dy } else { -dy } as f32;
+        } else {
+            rx = me[0] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
+            ry = me[1] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
+        }
         let Some(map) = ctx.map else {
             // no map (the C++ dereferences it): any place at the current height will do
             rz = me[2];
@@ -374,6 +424,16 @@ pub fn calculate_new_fearpoint(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRan
                 me[2]
             },
         );
+        // a fish stays in the water, and so does anything after 50 tries: its own z, in line of sight
+        if inliquid && (underwater || lp >= 50) {
+            if map.check_los(myloc, newloc) {
+                rz = me[2];
+                n.ai.currently_fleeing = true;
+                break;
+            }
+            rz = BEST_Z_INVALID;
+            continue;
+        }
         rz = if ceiling != BEST_Z_INVALID {
             map.find_ground(&newloc, Some(&mut myceil))
         } else {
@@ -414,6 +474,7 @@ pub(crate) fn engaged_step(
     n: &mut Npc,
     rng: &mut dyn ZoneRandom,
     target: Option<(Body, bool)>,
+    area: FearArea,
 ) -> bool {
     let rooted = n.is_rooted();
     let mut engaged = target.is_some();
@@ -439,7 +500,8 @@ pub(crate) fn engaged_step(
                 let here = [n.position[0], n.position[1], n.position[2]];
                 if dist_no_z(here, n.ai.fear_target) <= 5.0 {
                     movement::stop_navigation(n);
-                    calculate_new_fearpoint(ctx, n, rng);
+                    let at = target.map(|(to, _)| [to.pos[0], to.pos[1], to.pos[2]]);
+                    calculate_new_fearpoint(ctx, n, rng, area, at);
                 }
                 let t = n.ai.fear_target;
                 movement::navigate_to(ctx, n, t[0], t[1], t[2], Mode::Running);
@@ -455,7 +517,9 @@ pub(crate) fn engaged_step(
     // NPCs in a z clip next to their target get put on the ground there
     if n.ai.z_clip.check() && n.moving && !rooted {
         let self_z = n.position[2] - n.z_offset();
-        let target_z = to.pos[2] - 0.2 * to.size;
+        // `t->GetPosition().z - t->GetZOffset()`
+        let target_z = to.pos[2]
+            - (0.2 * f64::from(to.size) * f64::from(crate::npc::z_offset_factor(to.race))) as f32;
         let near = dist_no_z(
             [n.position[0], n.position[1], 0.0],
             [to.pos[0], to.pos[1], 0.0],
@@ -480,6 +544,9 @@ pub(crate) fn engaged_step(
                 Mode::Running,
             );
         }
+    }
+    if n.mob.buffs.divine_aura {
+        return true;
     }
     chase_distance_pseudo_root(n, from, to, los, hitbox);
     if in_range(from, to, hitbox, los) {
@@ -583,11 +650,11 @@ impl Server {
             b.extend(AGGRESSIVE.to_le_bytes());
             self.entity.queue_clients(None, false, op, &b);
         }
-        // the tic timer: ProcessFlee while in flee mode (a fleeing NPC whose hate list emptied still stops; a
-        // paused one starts again)
+        // the tic timer: `if (currently_fleeing) ProcessFlee();` (npc.cpp:631; a fleeing NPC whose hate list
+        // emptied still stops)
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && n.ai.tic.check()
-            && n.ai.flee_mode
+            && n.ai.currently_fleeing
         {
             self.process_flee(id);
         }
@@ -962,11 +1029,13 @@ impl Server {
             }
             return;
         }
-        // StopFleeing (no spell fear or blindness here)
+        // StopFleeing: a spell fear or blindness keeps it running
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.ai.flee_mode = false;
-            n.ai.currently_fleeing = false;
-            movement::stop_navigation(n);
+            if !n.mob.buffs.feared && !n.mob.buffs.stats.more.is_blind {
+                n.ai.currently_fleeing = false;
+                movement::stop_navigation(n);
+            }
         }
     }
 
@@ -1208,6 +1277,21 @@ mod tests {
         );
     }
 
+    /// `Mob::StopFleeing` leaves a spell-feared mob running (fearpath.cpp:179). Before, healing it above its
+    /// flee ratio ended the fear run.
+    #[tokio::test]
+    async fn a_heal_does_not_end_a_spell_fear() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.hate.add(client, 10, 0);
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = true;
+        n.buffs.feared = true;
+        s.process_flee(npc);
+        let n = &s.entity.npcs[&npc];
+        assert!(!n.ai.flee_mode && n.ai.currently_fleeing);
+    }
+
     /// `Mob::ProcessFlee`: a mob in flee mode whose run stopped (no fear point, an immunity that faded) starts
     /// again while it is still below its flee ratio.
     #[tokio::test]
@@ -1224,6 +1308,23 @@ mod tests {
         n.ai.currently_fleeing = false;
         s.process_flee(npc);
         assert!(s.entity.npcs[&npc].ai.currently_fleeing);
+    }
+
+    /// `NPC::Process` calls ProcessFlee on the tic only while `currently_fleeing` (npc.cpp:631): a flee that
+    /// stopped for want of a fear point stays stopped until new damage. Before, the next tic ran again.
+    #[tokio::test]
+    async fn the_tic_does_not_restart_a_stopped_flee() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.spawned = true;
+        n.combat.hate.add(client, 10, 0);
+        n.current_hp = 1;
+        n.ai.last_hp = 1;
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = false;
+        n.ai.tic.trigger();
+        s.ai_pass(npc);
+        assert!(!s.entity.npcs[&npc].ai.currently_fleeing);
     }
 
     /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages
@@ -1386,6 +1487,92 @@ mod tests {
         assert_eq!(base_fear_speed(0.7, 28), 25);
     }
 
+    /// `Mob::AI_Process` returns under divine aura before it pursues (mob_ai.cpp:1115). Before, the NPC chased.
+    #[test]
+    fn divine_aura_stops_the_pursuit() {
+        let mut n = npc("");
+        n.ai_movement_timer.trigger();
+        n.ai.combat_event = true;
+        n.buffs.divine_aura = true;
+        let (engaged, _) = step(&mut n, Some((body(100.0, 0.0), true)), 1000);
+        assert!(engaged && n.mv.commands.is_empty(), "{:?}", n.mv.commands);
+    }
+
+    /// The blind, fish and outdoor branches of `CalculateNewFearpoint` (fearpath.cpp:259, 360, 380). Before,
+    /// all of them took a random place on the ground within 250 units.
+    #[test]
+    fn a_fear_point_for_the_blind_the_fish_and_the_outdoors() {
+        // one floor at z -20, under a mob at z 0
+        let mut m = 0x0100_0000u32.to_le_bytes().to_vec();
+        m.extend(2u32.to_le_bytes());
+        m.extend([0; 6]);
+        for f in [
+            [-999f32, -999., -20., 999., -999., -20., 999., 999., -20.],
+            [-999., -999., -20., 999., 999., -20., -999., 999., -20.],
+        ] {
+            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                m.extend(v.to_le_bytes());
+            }
+        }
+        let map = eq_map::Map::from_bytes(&m).unwrap();
+        let point = |n: &mut Npc, rng: &[f64], area: FearArea, target| {
+            let mut rules = Rules::default();
+            rules.set("Pathing:Fear", "false");
+            let (mut pf, mut out) = (PathfinderNull, vec![]);
+            let mut ctx = Ctx {
+                map: Some(&map),
+                water: None,
+                pathing: &mut pf,
+                rules: &rules,
+                frame_time: 0.05,
+                now: 1000,
+                out: &mut out,
+            };
+            n.position = [0.0; 4];
+            let mut rng = crate::random::Scripted::new(rng);
+            calculate_new_fearpoint(&mut ctx, n, &mut rng, area, target);
+            assert!(n.ai.currently_fleeing);
+            n.ai.fear_target
+        };
+        let mut blind = npc("");
+        blind.mob.buffs.stats.more.is_blind = true;
+        let moving = FearArea {
+            target_moving: true,
+            ..Default::default()
+        };
+        let at = Some([7.0, 8.0, 9.0]);
+        assert_eq!(point(&mut blind, &[79.0], moving, at), [7.0, 8.0, 9.0]);
+        assert_ne!(
+            point(&mut blind, &[20.0], FearArea::default(), at),
+            [7.0, 8.0, 9.0]
+        );
+        // one that flees at low hit points (IsFeared, mob.h:1238) runs away, not at its target
+        blind.ai.flee_mode = true;
+        assert_ne!(point(&mut blind, &[20.0], moving, at), [7.0, 8.0, 9.0]);
+        let mut fish = npc("");
+        std::sync::Arc::make_mut(&mut fish.npc_type).underwater = true;
+        let kedge = FearArea {
+            zone_id: 64,
+            ..Default::default()
+        };
+        assert_eq!(
+            point(&mut fish, &[90.0, 0.0, 30.0, 0.0], kedge, None),
+            [90.0, 30.0, 0.0]
+        );
+        // outdoors: 100 + 50 is too near, 150 + 100 is taken
+        let out = FearArea {
+            open_outdoor: true,
+            ..Default::default()
+        };
+        let p = point(
+            &mut npc(""),
+            &[100.0, 50.0, 150.0, 100.0, 1.0, 0.0],
+            out,
+            None,
+        );
+        assert_eq!([p[0], p[1]], [150.0, -100.0]);
+    }
+
     #[test]
     fn special_ability_lookup_reads_value_and_params() {
         let s = AiState::new("32,1,400^21,1^37,1,35");
@@ -1463,8 +1650,41 @@ mod tests {
             out: &mut out,
         };
         let mut rng = crate::random::Scripted::new(&[150.0, 10.0, 40.0, 90.0]);
-        let r = engaged_step(&mut ctx, n, &mut rng, target);
+        let r = engaged_step(&mut ctx, n, &mut rng, target, FearArea::default());
         (r, out)
+    }
+
+    /// The z clip compares the target's `GetZOffset()` (0.2 size times the model factor, 3.125 by default),
+    /// not 0.2 size (mob_ai.cpp:1034). Before, this NPC was not moved onto its target.
+    #[test]
+    fn the_z_clip_uses_the_targets_z_offset() {
+        let rules = Rules::default();
+        let mut pf = eq_map::pathfinder::PathfinderNavmesh::from_mesh(None);
+        let mut out = vec![];
+        let mut ctx = Ctx {
+            map: None,
+            water: None,
+            pathing: &mut pf,
+            rules: &rules,
+            frame_time: 0.05,
+            now: 1000,
+            out: &mut out,
+        };
+        let mut n = npc("");
+        n.position = [0.0; 4];
+        n.moving = true;
+        n.ai.z_clip.trigger();
+        let mut to = body(50.0, 0.0);
+        to.pos[2] = -(22.5 + n.z_offset());
+        let mut rng = crate::random::Scripted::default();
+        engaged_step(
+            &mut ctx,
+            &mut n,
+            &mut rng,
+            Some((to, true)),
+            FearArea::default(),
+        );
+        assert_eq!(n.position[0], 50.0);
     }
 
     #[test]

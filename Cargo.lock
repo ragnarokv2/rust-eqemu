@@ -416,6 +416,7 @@ name = "eq-devtools"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-map",
  "mysql_async",
  "rand 0.9.5",
  "regex",

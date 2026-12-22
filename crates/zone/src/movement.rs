@@ -142,6 +142,8 @@ pub struct Movement {
     pub commands: VecDeque<Cmd>,
     /// NavigateTo: x, y, z, heading, last_set_time
     pub nav: [f64; 5],
+    /// EvadeCombatCommand ran: the server wipes the NPC's fight (`movement_process`)
+    pub evade: bool,
 }
 
 /// One SendCommandToClients call: the packet (FillCommandStruct at call time), the range
@@ -628,8 +630,8 @@ fn adjust_route(ctx: &Ctx, route: &mut [eq_map::pathfinder::PathNode], offset: f
     };
     for node in route.iter_mut() {
         if !ctx.in_liquid(node.pos) {
-            let mut p = node.pos;
-            let best_z = map.find_best_z(&mut p, None);
+            // by reference, as the C++: a node with no floor keeps the height adjust
+            let best_z = map.find_best_z(&mut node.pos, None);
             if best_z != BEST_Z_INVALID {
                 node.pos.z = best_z + offset;
             }
@@ -848,19 +850,13 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
                     n.base_runspeed,
                     i32::from(n.hp_ratio()),
                     n.buffs.speed,
-                    n.buffs.rooted,
+                    n.held(),
                 )
             } else if *mode == Mode::Running {
                 n.runspeed_int()
             } else {
                 n.walkspeed_int()
             };
-            let multiplier = if feared {
-                100
-            } else {
-                (100i64 + i64::from(n.buffs.speed)).clamp(0, 300)
-            };
-            let current_speed = (i64::from(current_speed) * multiplier / 100) as i32;
             let fixz = ctx.rules.b("Map:FixZWhenPathing");
             if !*started {
                 *started = true;
@@ -938,8 +934,8 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
             n.position[2] = z_at_pos as f32;
             if *kind == MoveKind::Move && fixz {
                 *moved_since_correction += distance_moved;
-                // IsEngaged() is always false here (no hate list)
-                if *moved_since_correction > 10.0 {
+                let every = if n.combat.hate.is_empty() { 10.0 } else { 1.0 };
+                if *moved_since_correction > every {
                     *moved_since_correction = 0.0;
                     fix_z(ctx, n);
                 }
@@ -969,8 +965,7 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
                 set_moving(n, false);
                 send(ctx, n, 0.0, 0, RANGE_CLOSE_MEDIUM);
             }
-            // BuffFadeAll / WipeHateList / RestoreHealth: no buffs or hate here
-            n.current_hp = n.max_hp;
+            n.mv.evade = true;
             false
         }
     }
@@ -1730,6 +1725,47 @@ mod tests {
         assert!(wiped(&g));
     }
 
+    /// A 100 x 100 floor at z = 0.
+    fn floor() -> Map {
+        let mut m = 0x0100_0000u32.to_le_bytes().to_vec();
+        m.extend(2u32.to_le_bytes());
+        m.extend([0; 6]);
+        for f in [
+            [0f32, 0., 0., 100., 0., 0., 100., 100., 0.],
+            [0., 0., 0., 100., 100., 0., 0., 100., 0.],
+        ] {
+            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                m.extend(v.to_le_bytes());
+            }
+        }
+        Map::from_bytes(&m).unwrap()
+    }
+
+    /// `FixZ` every unit moved for an engaged mob, every ten otherwise (mob_movement_manager.cpp:252).
+    /// Before, a chasing NPC was put on the ground only every ten units.
+    #[test]
+    fn an_engaged_npc_is_put_on_the_ground_every_unit() {
+        let map = floor();
+        let rules = Rules::default();
+        let z = |engaged: bool| {
+            let (mut pf, mut out) = (PathfinderNull, vec![]);
+            let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+            c.map = Some(&map);
+            let mut n = npc();
+            n.position = [10.0, 10.0, n.z_offset(), 0.0];
+            if engaged {
+                n.combat.hate.add(9, 1, 0);
+            }
+            push_move(&mut n, MoveKind::Move, 90.0, 10.0, 40.0, Mode::Running);
+            for _ in 0..6 {
+                process(&mut c, &mut n);
+            }
+            n.position[2] - n.z_offset()
+        };
+        assert!(z(true).abs() < 0.01, "{}", z(true));
+        assert!(z(false) > 1.0, "{}", z(false));
+    }
+
     /// Mob::CheckLosFN sees everything when the zone has no map (LOS_DEFAULT_CAN_SEE).
     #[test]
     fn check_los_fn_is_true_without_a_map() {
@@ -1768,6 +1804,46 @@ mod tests {
             frame_time: ft,
             now,
             out,
+        }
+    }
+
+    /// A snared NPC's run is the NPC formula of `_GetRunSpeed`, applied once.
+    #[test]
+    fn a_snared_npc_moves_at_its_snared_speed() {
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        let mut n = npc();
+        n.mob.buffs.speed = -55;
+        push_move(&mut n, MoveKind::Move, 90.0, 0.0, 0.0, Mode::Running);
+        process(&mut c, &mut n);
+        // run 50 - 27 = 23
+        let want = 0.032 * 23.0 * 0.58;
+        assert!(
+            (n.position[0] - want).abs() < 0.001,
+            "{} {want}",
+            n.position[0]
+        );
+    }
+
+    /// A pseudo root stops the run, not the flight (`_GetFearSpeed`, mob.cpp:892-896); a root stops both.
+    #[test]
+    fn a_pseudo_rooted_npc_still_flees() {
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        for (feared, rooted, moves) in [
+            (false, false, false),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            let mut n = npc();
+            n.pseudo_rooted = true;
+            n.mob.buffs.feared = feared;
+            n.mob.buffs.rooted = rooted;
+            push_move(&mut n, MoveKind::Move, 90.0, 0.0, 0.0, Mode::Running);
+            process(&mut c, &mut n);
+            assert_eq!(n.position[0] > 0.0, moves, "{feared} {rooted}");
         }
     }
 
@@ -1885,6 +1961,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `AdjustRoute` hands the node to `FindBestZ` by reference, so a node with no floor keeps the height
+    /// adjust it added (mob_movement_manager.cpp:676). Before, it kept its z.
+    #[test]
+    fn a_route_node_over_a_hole_keeps_the_height_adjust() {
+        let map = floor();
+        let mut w = b"EQEMUWATER".to_vec();
+        for v in [1u32, 1, 1] {
+            w.extend(v.to_le_bytes());
+        }
+        w.extend([0; 32]);
+        let water = WaterMap::from_bytes(&w).unwrap();
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        c.map = Some(&map);
+        c.water = Some(&water);
+        let mut route = [eq_map::pathfinder::PathNode::at(Vec3::new(
+            500.0, 500.0, 7.0,
+        ))];
+        adjust_route(&c, &mut route, 2.0);
+        assert_eq!(route[0].pos.z, 8.0);
     }
 
     #[test]

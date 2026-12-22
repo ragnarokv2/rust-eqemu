@@ -370,6 +370,8 @@ async fn an_expedition_change_is_read_back_in_the_same_event() {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         s.dz_reload(id).await;
+        let (link, mut to_world) = crate::servertalk::test_link();
+        s.world = link;
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
@@ -419,7 +421,8 @@ function event_signal(e)
   x:SetLocked(true)
   say('locked', x:IsLocked())
   x:SetSecondsRemaining(100)
-  say('seconds', x:GetSecondsRemaining() <= 100)
+  -- only world shortens an instance (zone/dynamic_zone.cpp:242): the old time until it answers
+  say('seconds', x:GetSecondsRemaining() > 3000 and x:GetSecondsRemaining() <= 3600)
   x:RemoveAllMembers()
   say('members', x:GetMemberCount())
   eq.signal(77, 2)
@@ -519,6 +522,15 @@ end
                 "later: true Boss,Replay Timer",
             ]
         );
+        let sent: Vec<Vec<u8>> = std::iter::from_fn(|| to_world.try_recv().ok())
+            .filter_map(|m| match eq_servertalk::parse_message(&m[5..]) {
+                Some((crate::dz::OP_DZ_SET_SECONDS_REMAINING, d)) => Some(d.to_vec()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, [[id.to_le_bytes(), 100u32.to_le_bytes()].concat()]);
+        let instance = db.dz_load(id).await.unwrap().duration;
+        assert_eq!(instance, 3600, "the zone does not write the instance");
         // carried out once: one row of each, the character's own rows too
         let zone = s.dzs.get(&id).unwrap();
         assert_eq!(zone.lockouts.len(), 2);

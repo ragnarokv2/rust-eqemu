@@ -415,7 +415,7 @@ impl Bot {
             walk: None,
             attacking: false,
             logout_at: None,
-            logout_sent: false,
+            logout_zeros: None,
             zeros: 0,
             zoning_zeros: None,
             zoning_to: 0,
@@ -825,7 +825,8 @@ struct ZoneTask {
     walk: Option<Walk>,
     attacking: bool,
     logout_at: Option<tokio::time::Instant>,
-    logout_sent: bool,
+    /// `zeros` when OP_Logout was sent: its two replies are the next two (zoning brought earlier ones)
+    logout_zeros: Option<u32>,
     zeros: u32,
     /// `zeros` when a zone change was requested: the real client sends OP_DeleteSpawn on the
     /// OP_PreLogoutReply and goes to world on the OP_LogoutReply (both wire opcode 0)
@@ -867,7 +868,8 @@ impl ZoneTask {
                 },
                 _ = tick.tick() => self.on_tick(),
             }
-            if self.stage == Stage::InZone && self.logout_sent && self.zeros >= 2 {
+            if self.stage == Stage::InZone && self.logout_zeros.is_some_and(|z| self.zeros >= z + 2)
+            {
                 break;
             }
         }
@@ -1090,7 +1092,7 @@ impl ZoneTask {
 
     fn send_logout(&mut self) {
         send(&self.zone, ops::OP_Logout, &[]);
-        self.logout_sent = true;
+        self.logout_zeros = Some(self.zeros);
         self.logout_at = None;
     }
 

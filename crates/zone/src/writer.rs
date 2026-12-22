@@ -320,8 +320,8 @@ impl DbWriter {
 }
 
 /// Attempts of one queued job, and the wait before the next one (doubling).
-const TRIES: u32 = 5;
-const BACKOFF_MS: u64 = 200;
+pub(crate) const TRIES: u32 = 5;
+pub(crate) const BACKOFF_MS: u64 = 200;
 
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
 /// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged

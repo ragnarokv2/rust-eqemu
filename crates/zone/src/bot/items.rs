@@ -916,17 +916,45 @@ mod tests {
             // a COMMIT whose reply is lost has moved the item all the same: the rows say so (before, it counted
             // as not moved, and the owner kept the item the bot's row now held too)
             db::LOSE_REPLY.set(true);
-            assert!(db::move_item(&db, 7, 15, Some(&inst), None).await, "written");
-            assert!(db::move_item(&db, 7, 15, None, None).await, "deleted");
+            assert_eq!(db::move_item(&db, 7, 15, Some(&inst), None).await, db::Moved::Yes);
+            assert_eq!(db::move_item(&db, 7, 15, None, None).await, db::Moved::Yes);
             db::LOSE_REPLY.set(false);
             assert_eq!(slot_item(7, 15).await, Some(0));
+            // the owner's side is in the same transaction: written too when the reply is lost
+            let mine = ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let op = crate::inventory::InvOp::Slot(24, Some(mine));
+            db::LOSE_REPLY.set(true);
+            assert_eq!(
+                db::move_item(&db, 7, 18, Some(&inst), Some((77, &op))).await,
+                db::Moved::Yes
+            );
+            db::LOSE_REPLY.set(false);
+            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77 AND slot_id = 24");
+            use mysql_async::prelude::Queryable;
+            let n: Option<u32> = db.conn().await.unwrap().query_first(owned).await.unwrap();
+            assert_eq!(n, Some(1));
+            // a lost reply and rows that cannot be read: where the item is, nobody knows, so the bot's slot is
+            // closed until the bot is loaded again (before, the next trade wrote over it)
+            s.cl(_owner).unwrap().items.loaded = true;
+            db::LOSE_REPLY.set(true);
+            db::FAIL_READ.set(true);
+            let take = |_: &crate::inventory_profile::InventoryProfile| {
+                crate::inventory::InvOp::Slot(25, None)
+            };
+            assert!(!s.bot_move_item(_owner, 7, 16, Some(&inst), take).await);
+            db::LOSE_REPLY.set(false);
+            db::FAIL_READ.set(false);
+            assert!(!s.bot_move_item(_owner, 7, 16, Some(&inst), take).await, "closed");
+            assert!(s.bot_move_item(_owner, 7, 17, Some(&inst), take).await, "only that slot");
             // taking an item off a bot that has none there is refused and writes nothing on the owner's side
             // either (before, a second holder of the same bot could give the owner the item once more)
             let item = ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
             let op = crate::inventory::InvOp::Slot(23, Some(item));
-            assert!(!db::move_item(&db, 7, 3, None, Some((77, &op))).await);
-            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77");
-            use mysql_async::prelude::Queryable;
+            assert_eq!(
+                db::move_item(&db, 7, 3, None, Some((77, &op))).await,
+                db::Moved::No
+            );
+            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77 AND slot_id = 23");
             let n: Option<u32> = db.conn().await.unwrap().query_first(owned).await.unwrap();
             assert_eq!(n, Some(0));
             // colors: one slot, then the armor slots (-2), a bad slot refused

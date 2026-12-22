@@ -139,6 +139,14 @@ impl Server {
         bot_item: Option<&ItemInstance>,
         owner: impl FnOnce(&InventoryProfile) -> InvOp,
     ) -> bool {
+        let entity = self.bot_by_bot_id(bot_id);
+        let closed = entity
+            .and_then(|b| self.entity.npcs.get(&b))
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.closed_slots.contains(&bot_slot));
+        if closed {
+            return false;
+        }
         #[cfg(test)]
         if FAIL_MOVE.get() == Some((bot_slot, bot_item.is_some())) {
             return false;
@@ -159,7 +167,11 @@ impl Server {
         }
         let (cid, op) = (c.character_id, owner(&c.items.inv));
         self.writer.flush_at(cid, "bot_move_item").await;
-        db::move_item(
+        let item = bot_item.map_or_else(
+            || entity.map_or(0, |b| self.bot_item_by_slot(b, bot_slot)),
+            |i| i.id(),
+        );
+        match db::move_item(
             &self.db,
             bot_id,
             bot_slot as u32,
@@ -167,6 +179,23 @@ impl Server {
             Some((cid, &op)),
         )
         .await
+        {
+            db::Moved::Yes => true,
+            db::Moved::No => false,
+            db::Moved::Unknown => {
+                if let Some(b) = entity
+                    .and_then(|b| self.entity.npcs.get_mut(&b))
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.closed_slots.push(bot_slot);
+                }
+                crate::log!(
+                    Error,
+                    "Bot item write unknown: character [{cid}] bot [{bot_id}] slot [{bot_slot}] item [{item}]: no reply to the COMMIT and the row cannot be read. Check the character's and the bot's rows"
+                );
+                false
+            }
+        }
     }
 
     fn client_msg(&mut self, client: u16, color: u32, text: &str) {

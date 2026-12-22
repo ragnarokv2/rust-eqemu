@@ -119,4 +119,4 @@ copies the gear; a partial stack rule is unimplemented on both.
 | a differential run against C++ with bots or mercs on | numbers (stats, damage, spell choice) are checked against the C++ source, not against a running C++ server |
 | a restart of the zone process in a scenario | covered only as far as a new login: state is read from the same rows |
 | a process killed in the middle of a write | the guarantee is the database transaction; only a failing statement is tested |
-| a COMMIT whose reply is lost and whose read-back fails too | the move counts as not made: if it was applied, the item is on both sides until the zone reads them again |
+| a COMMIT whose reply is lost, the rows unreadable through every retry | nobody knows where the item is: the zone keeps it with the owner, closes the bot's slot until the bot is loaded again and logs character, bot, slot and item. If the write was applied, the owner's next save puts a second copy in the database; an operator has to look |

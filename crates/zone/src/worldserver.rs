@@ -472,11 +472,17 @@ impl Server {
         let Some(mut ztz) = exact::<ZoneToZone_Struct>(d) else {
             return;
         };
-        let Some(z) = &self.zone else { return };
+        let Some(z) = &mut self.zone else { return };
         if ztz.current_zone_id == z.zone_id && ztz.current_instance_id == z.instance_id {
             self.defer(Deferred::ZoneToZoneReply(Box::new(ztz)));
         } else {
             ztz.response = if z.is_full(self.numclients) { -1 } else { 1 };
+            // (guard, not in the C++) an accepted client takes seconds to come over: the idle
+            // countdown starts again. A slower one finds world booting the zone again.
+            if ztz.response == 1 {
+                let d = z.autoshutdown_timer.duration();
+                z.autoshutdown_timer.start(d);
+            }
             self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
         }
     }

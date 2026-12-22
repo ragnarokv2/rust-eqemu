@@ -28,16 +28,17 @@ fn tweaks(hosted: bool) -> Vec<String> {
     t
 }
 
-/// Leave the start zone and come back `after` later, once per entry; the client waits `connect_delay`
-/// between world naming the zone server and connecting to it.
-async fn returns(st: Stack, connect_delay: Duration, after: &[u64]) {
+/// Leave the start zone and ask to come back, once per trip `(after, slow)`: ask `after` ms after leaving, then
+/// take `slow` ms from the accepted request to world. The client also waits `connect_delay` between world naming
+/// the zone server and connecting to it.
+async fn returns(st: Stack, connect_delay: Duration, trips: &[(u64, u64)]) {
     if st.zid == 3 {
         eq_bot::skip("the start zone is the test zone");
         return;
     }
     let mut failed = vec![];
     let mut bot = None;
-    for (i, &ms) in after.iter().enumerate() {
+    for (i, &(ms, slow)) in trips.iter().enumerate() {
         let name = format!("Napbot{}", (b'a' + i as u8) as char);
         let b = match bot.take() {
             Some(b) => b,
@@ -50,6 +51,7 @@ async fn returns(st: Stack, connect_delay: Duration, after: &[u64]) {
                 b
             }
         };
+        b.slow_return(Duration::ZERO);
         let left = tokio::time::Instant::now();
         b.zone_to(3, 0);
         b.wait_until(
@@ -61,6 +63,7 @@ async fn returns(st: Stack, connect_delay: Duration, after: &[u64]) {
         tokio::time::sleep_until(left + Duration::from_millis(ms)).await;
         let asked = left.elapsed();
         let mut events = b.events();
+        b.slow_return(Duration::from_millis(slow));
         b.zone_to(st.zid as u16, 0);
         let zid = st.zid;
         let back = b
@@ -97,7 +100,11 @@ async fn returns(st: Stack, connect_delay: Duration, after: &[u64]) {
 }
 
 /// Just before, at and after the end of the shutdown delay.
-const AROUND: [u64; 3] = [4750, 5000, 5250];
+const AROUND: [(u64, u64); 3] = [(4750, 0), (5000, 0), (5250, 0)];
+
+/// The request is accepted while the zone is up and the client shows up 3 to 10 s later: inside the delay the
+/// accepted request restarted, and after it.
+const SLOW: [(u64, u64); 3] = [(3000, 4000), (4900, 3000), (3000, 10_000)];
 
 #[test]
 fn zone_sleep_sweep() {
@@ -117,14 +124,28 @@ fn zone_sleep_sweep_hosted() {
 #[test]
 fn zone_sleep_client_still_on_the_way() {
     run_with(tweaks(false), |st| async move {
-        returns(st, Duration::from_millis(1500), &[4200]).await
+        returns(st, Duration::from_millis(1500), &[(4200, 0)]).await
     });
 }
 
 #[test]
 fn zone_sleep_client_still_on_the_way_hosted() {
     run_with(tweaks(true), |st| async move {
-        returns(st, Duration::from_millis(1500), &[4200]).await
+        returns(st, Duration::from_millis(1500), &[(4200, 0)]).await
+    });
+}
+
+#[test]
+fn zone_sleep_slow_return() {
+    run_with(tweaks(false), |st| async move {
+        returns(st, Duration::from_millis(150), &SLOW).await
+    });
+}
+
+#[test]
+fn zone_sleep_slow_return_hosted() {
+    run_with(tweaks(true), |st| async move {
+        returns(st, Duration::from_millis(150), &SLOW).await
     });
 }
 

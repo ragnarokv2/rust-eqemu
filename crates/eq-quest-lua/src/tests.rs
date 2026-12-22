@@ -2003,15 +2003,20 @@ fn coin_a_script_gave_back_is_not_returned_again() {
         "AddPlatinum(7, true)",
         "CashReward(0, 0, 0, 7)",
         "GiveCash(0, 0, 0, 7)",
+        "QuestReward(e.self, 0, 0, 0, 7)",
     ] {
         let (q, host, _d) = setup(&format!("function event_trade(e) e.other:{refund} end"));
         let trade = trade_of([None, None, None, None], 7);
         q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
         assert!(q.errors().is_empty(), "{refund}: {:?}", q.errors());
         let actions = host.actions();
-        assert_eq!(actions.len(), 1, "{refund}: {actions:?}");
+        // QuestReward also sends its reward window
+        let n = 1 + usize::from(refund.starts_with("QuestReward"));
+        assert_eq!(actions.len(), n, "{refund}: {actions:?}");
         assert!(
-            !matches!(actions[0], HostAction::ReturnHandin { .. }),
+            !actions
+                .iter()
+                .any(|a| matches!(a, HostAction::ReturnHandin { .. })),
             "{refund}: {actions:?}"
         );
     }

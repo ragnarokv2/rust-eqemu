@@ -111,6 +111,25 @@ impl Action {
         }
     }
 
+    /// The client whose tasks a queued action changes.
+    fn task_client(&self) -> Option<u32> {
+        match self {
+            Action::AssignTask { client_id, .. } => Some(*client_id),
+            Action::Do(HostAction::TaskActivity { client, .. }) => Some(*client),
+            Action::Do(HostAction::MobOp {
+                id,
+                op: eq_quest_lua::MobOp::Set { key, .. },
+            }) if matches!(
+                *key,
+                "CompleteTask" | "FailTask" | "ResetTaskActivity" | "UncompleteTask"
+            ) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        }
+    }
+
     /// The entities whose state this action changes: the script reads them again after it ran.
     fn touched(&self) -> Vec<u32> {
         match self {
@@ -450,6 +469,8 @@ struct ThreadHost {
     actions: RefCell<Vec<Action>>,
     rules: RefCell<HashMap<String, String>>,
     overlay: RefCell<VarOverlay>,
+    /// by client id, the task state the running event's queued changes will leave
+    task_views: RefCell<HashMap<u32, Box<crate::tasks::ClientTaskState>>>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
     /// the last gated learn list (script id, packed levels, when, ids)
@@ -480,7 +501,37 @@ impl ThreadHost {
                 return;
             }
         }
+        let changes_tasks = a.task_client().map(|id| (id, a.clone()));
         self.actions.borrow_mut().push(a);
+        if let Some((id, a)) = changes_tasks {
+            self.predict_tasks(id, a);
+        }
+    }
+
+    /// The script reads the task state as its queued change `a` will leave it
+    /// (`Server::quest_task_predict`).
+    fn predict_tasks(&self, id: u32, a: Action) {
+        let view = self.task_views.borrow_mut().remove(&id);
+        let Some(Some((view, fresh))) = self.ask(move |s| {
+            let client = id as u16;
+            let mut view =
+                view.or_else(|| Some(Box::new(s.entity.clients.get(&client)?.tasks.clone())))?;
+            let mut fresh = Snapshot::new();
+            s.with_task_view(client, &mut view, |s| {
+                s.quest_task_predict(&a);
+                s.snap_add(&mut fresh, id);
+            });
+            Some((view, fresh.remove(&id)))
+        }) else {
+            return;
+        };
+        self.task_views.borrow_mut().insert(id, view);
+        if let (Some(fresh), Some(e)) = (fresh, self.cur.borrow_mut().get_mut(&id)) {
+            let e = Rc::make_mut(e);
+            e.tasks_active = fresh.tasks_active;
+            e.task_activities_active = fresh.task_activities_active;
+            e.tasks_completed = fresh.tasks_completed;
+        }
     }
 
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
@@ -527,6 +578,7 @@ impl ThreadHost {
 
     fn end(&self) {
         *self.overlay.borrow_mut() = VarOverlay::default();
+        self.task_views.borrow_mut().clear();
         self.cur.borrow_mut().clear();
         self.complete.set(true);
     }
@@ -802,8 +854,19 @@ impl QuestHost for ThreadHost {
                 .ask(move |s| s.quest_instrument_mod(id as u16, args[0] as i64 as u16))
                 .flatten();
         }
-        self.ask(move |s| s.quest_mob_get(id as u16, key, args))
-            .flatten()
+        let view = self.task_views.borrow_mut().remove(&id);
+        let Some(mut view) = view else {
+            return self
+                .ask(move |s| s.quest_mob_get(id as u16, key, args))
+                .flatten();
+        };
+        let (view, r) = self.ask(move |s| {
+            let client = id as u16;
+            let r = s.with_task_view(client, &mut view, |s| s.quest_mob_get(client, key, args));
+            (view, r)
+        })?;
+        self.task_views.borrow_mut().insert(id, view);
+        r
     }
     fn mob_get_list(&self, id: u32, key: &'static str) -> Option<Vec<u32>> {
         self.ask(move |s| s.quest_mob_get_list(id as u16, key))
@@ -1052,7 +1115,7 @@ impl QuestHost for ThreadHost {
         task_id: u32,
         enforce_level_requirement: bool,
     ) {
-        self.actions.borrow_mut().push(Action::AssignTask {
+        self.push(Action::AssignTask {
             client_id,
             mob_id,
             task_id,
@@ -1957,6 +2020,7 @@ impl Quests {
                     actions: RefCell::new(vec![]),
                     rules: RefCell::new(rules),
                     overlay: RefCell::new(VarOverlay::default()),
+                    task_views: Default::default(),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                     learn_cache: RefCell::new(None),

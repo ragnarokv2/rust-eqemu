@@ -749,7 +749,7 @@ impl Server {
 
     /// Who a cross-zone or world-wide spell reaches (worldserver.cpp:2575-2900, 3225-3285): the
     /// clients, with Zone:AllowCrossZoneSpellsOnBots and OnMercs their bots and mercenary (for a group
-    /// or raid: its bot and mercenary members), and with OnPets the pet of each of those.
+    /// or raid: its bot and mercenary members), and with OnPets the pets of those (a merc has none).
     fn cz_spell_targets(&self, who: &Who) -> Vec<u16> {
         let bots = self.rules.b("Zone:AllowCrossZoneSpellsOnBots");
         let mercs = self.rules.b("Zone:AllowCrossZoneSpellsOnMercs");
@@ -1316,5 +1316,30 @@ mod tests {
         assert_eq!(s.cz_spell_targets(&Who::Group(7)), [0u16; 0]);
         s.rules.set("Zone:AllowCrossZoneSpellsOnBots", "true");
         assert_eq!(s.cz_spell_targets(&Who::Group(7)), [bot]);
+
+        // worldserver.cpp:2683: a raid's members likewise
+        let mut r = crate::raids::Raid::new(9, "Owner");
+        r.members.push(crate::raids::RaidMember {
+            name: String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(9, r);
+        assert_eq!(s.cz_spell_targets(&Who::Raid(9)), [bot]);
+
+        // the owner's pet and the bot's, only with OnPets
+        let mut pet_of = |owner: u16| {
+            let mut n = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+            n.pet = Some(crate::pets::PetState::new(owner, vec![], 2, 0, 0));
+            s.add_npc(n)
+        };
+        let (mine, bots_pet) = (pet_of(owner), pet_of(bot));
+        for (on, want) in [
+            (false, vec![owner, bot, merc]),
+            (true, vec![owner, bot, merc, mine, bots_pet]),
+        ] {
+            s.rules
+                .set("Zone:AllowCrossZoneSpellsOnPets", &on.to_string());
+            assert_eq!(s.cz_spell_targets(&Who::Character(cid)), want, "pets {on}");
+        }
     }
 }

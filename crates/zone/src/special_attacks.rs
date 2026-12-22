@@ -3317,12 +3317,10 @@ impl Server {
         };
         let pet = n.pet.as_ref();
         let pet = pet.filter(|p| p.pet_type != crate::pets::pet_type::CHARMED);
-        let of_client_or_bot = |o: u16| {
-            self.entity.clients.contains_key(&o)
-                || self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some())
-        };
-        pet.is_some_and(|p| of_client_or_bot(p.owner))
-            || n.swarm.as_ref().is_some_and(|s| of_client_or_bot(s.owner))
+        pet.is_some_and(|p| self.is_of_client_bot(p.owner))
+            || n.swarm
+                .as_ref()
+                .is_some_and(|s| self.is_of_client_bot(s.owner))
     }
 
     /// `Mob::StartEnrage`
@@ -8124,6 +8122,7 @@ mod tests {
             ("charmed", false),
             ("npc pet", false),
             ("swarm", true),
+            ("bot pet", true),
         ];
         for (who, enrages) in cases {
             let mut s = server_with_zone(&[]);
@@ -8139,6 +8138,12 @@ mod tests {
                 "client pet" => m.pet = pet(c, pet_type::NORMAL),
                 "charmed" => m.pet = pet(c, pet_type::CHARMED),
                 "npc pet" => m.pet = pet(other, pet_type::NORMAL),
+                "bot pet" => {
+                    m.pet = pet(other, pet_type::NORMAL);
+                    let row = eq_db_repos::tables::bot_data::BotData::default();
+                    let bot = crate::bot::spawn::bot_from_data(&row, None).bot;
+                    s.entity.npcs.get_mut(&other).unwrap().bot = bot;
+                }
                 "swarm" => {
                     m.swarm = Some(crate::pet_kinds::SwarmInfo {
                         owner: c,

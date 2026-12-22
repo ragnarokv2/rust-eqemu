@@ -555,7 +555,9 @@ impl Server {
     fn dz_member_changes(&mut self, before: &Dz, after: &Dz, old: &[u32], new: &[u32]) {
         let expedition = after.kind == DZ_TYPE_EXPEDITION;
         let dz_name = after.name.clone();
+        // the instance zone sends a removed member out whoever removed it (dynamic_zone.cpp:743-751)
         for m in before.members.iter().filter(|m| !new.contains(&m.id)) {
+            self.dz_kick_if_inside(after, m.id);
             if let Some(cid) = self.dz_client_by_char(m.id) {
                 let compass = self.dz_compass_packet(m.id, None);
                 let own = self
@@ -590,6 +592,7 @@ impl Server {
         }
         for m in after.members.iter().filter(|m| !old.contains(&m.id)) {
             if let Some(cid) = self.dz_client_by_char(m.id) {
+                self.set_dz_removal_timer(cid, false);
                 let compass = self.dz_compass_packet(m.id, None);
                 let own = self
                     .cl(cid)
@@ -2967,5 +2970,22 @@ mod tests {
         let out = &s.cl(client).unwrap().outbox;
         assert!(out.iter().any(|(op, _)| *op == OP_DzCompass));
         assert!(out.iter().any(|(op, _)| *op == OP_DzExpeditionInfo));
+    }
+
+    /// ServerOP_DzAddRemoveMember in the instance (dynamic_zone.cpp:743-751): a member removed from another zone or
+    /// by world is sent out, and not once added back. Before, only the zone that made the change sent them out.
+    #[test]
+    fn a_member_removed_elsewhere_is_sent_out_of_the_instance() {
+        let (mut s, id) = expedition_of_client();
+        let (zone, _) = s.dz_zone_ident();
+        s.zone.as_mut().unwrap().instance_id = 9;
+        let full = Dz { kind: DZ_TYPE_EXPEDITION, zone_id: zone, instance_id: 9, ..dz() };
+        let mut lone = full.clone();
+        lone.members.retain(|m| m.id == 1);
+        s.dzs.insert(5, full.clone());
+        s.dz_apply(5, Some(lone));
+        assert!(s.entity.clients[&id].dz_removal_timer.enabled());
+        s.dz_apply(5, Some(full));
+        assert!(!s.entity.clients[&id].dz_removal_timer.enabled());
     }
 }

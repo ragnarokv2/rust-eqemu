@@ -394,6 +394,61 @@ async fn a_trade_whose_receiver_is_not_saved_takes_nothing_from_the_giver() {
     .await;
 }
 
+/// Two part stacks in the window are merged before they change hands: a refused receiver leaves the
+/// giver with every unit.
+#[tokio::test]
+async fn a_trade_of_two_part_stacks_whose_receiver_is_not_saved_loses_no_units() {
+    with_scratch(INVENTORY_TABLES, |db| async move {
+        let t = db.t("inventory");
+        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
+        let (mut s, giver, taker) = a_trade(&db).await;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (d.ID, d.NoDrop, d.Stackable, d.StackSize) = (1001, 1, 1, 20);
+        let d = std::sync::Arc::new(d);
+        let mut serials = crate::item_instance::Serials::default();
+        let first = crate::inventory_profile::invslot::TRADE_BEGIN;
+        for slot in [first, first + 1] {
+            let inst = crate::item_instance::ItemInstance::new(d.clone(), 5, &mut serials);
+            s.cl(giver).unwrap().items.inv.put_item(slot, inst);
+        }
+        raw(&db, format!("DELETE FROM {t}")).await;
+        raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 5, '', 0)")).await;
+        s.finish_trade(giver, taker, [0; 4]).await;
+        s.writer.hold_all().await.unwrap();
+        let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
+        assert_eq!(one_u32(&db, units).await, 10);
+    })
+    .await;
+}
+
+/// The receiver's own part stack takes units first, so the giver's slot is short of them only in
+/// memory: the merge that follows is not written when the receiver's write of them is not.
+#[tokio::test]
+async fn a_trade_into_a_part_stack_that_is_not_saved_loses_no_units() {
+    with_scratch(INVENTORY_TABLES, |db| async move {
+        let t = db.t("inventory");
+        let (mut s, giver, taker) = a_trade(&db).await;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (d.ID, d.NoDrop, d.Stackable, d.StackSize) = (1001, 1, 1, 20);
+        let d = std::sync::Arc::new(d);
+        let mut serials = crate::item_instance::Serials::default();
+        let first = crate::inventory_profile::invslot::TRADE_BEGIN;
+        let held = crate::inventory_profile::invslot::GENERAL_BEGIN;
+        for (id, slot, n) in [(giver, first, 5), (giver, first + 1, 18), (taker, held, 18)] {
+            let inst = crate::item_instance::ItemInstance::new(d.clone(), n, &mut serials);
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+        }
+        raw(&db, format!("DELETE FROM {t}")).await;
+        raw(&db, format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {first}, 1001, 5, '', 0), (31, {first} + 1, 1001, 18, '', 0), (32, {held}, 1001, 18, '', 0)")).await;
+        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
+        s.finish_trade(giver, taker, [0; 4]).await;
+        s.writer.hold_all().await.unwrap();
+        let units = format!("SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {t} WHERE character_id = 31");
+        assert_eq!(one_u32(&db, units).await, 23);
+    })
+    .await;
+}
+
 /// A refused save of something else of the receiver (the coin) does not leave the given item with
 /// the giver as well.
 #[tokio::test]

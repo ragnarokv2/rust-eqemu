@@ -698,6 +698,9 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.kick(why);
             }
+            // what is in a trade or parcel window is in no save: it goes back first
+            self.trade_cancel_for(id, false).await;
+            self.do_parcel_cancel(id).await;
             self.close_object_of(id).await;
             self.client_save(id, 0).await;
         }
@@ -707,6 +710,9 @@ impl Server {
     pub async fn save_and_world_kick_all(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
+            // what is in a trade or parcel window is in no save: it goes back first
+            self.trade_cancel_for(id, false).await;
+            self.do_parcel_cancel(id).await;
             // (the C++ closes an open container in ~Client; here its writes go with the save)
             self.close_object_of(id).await;
             self.client_save(id, 0).await;

@@ -1044,7 +1044,11 @@ impl Server {
             return;
         }
         let slot = i16::from_le_bytes([d[0], d[1]]);
+        // one transaction: what is used up goes only with what is made
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        self.hold_pay(cid);
         self.handle_combine(id, slot).await;
+        self.commit_pay(cid).await;
     }
 
     /// Delete the item at bag index `i` of the container at `slot` from the inventory.
@@ -1076,7 +1080,8 @@ impl Server {
             self.db.t("object_contents")
         );
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        self.queue_sql(cid, sql).await;
+        self.save_in_transaction(cid, vec![crate::inventory::InvOp::Sql(sql)])
+            .await;
     }
 
     /// Object::HandleCombine
@@ -1509,7 +1514,10 @@ impl Server {
                 return;
             }
         }
-        // remove the components from the inventory, one at a time (they can be in several stacks)
+        // remove the components from the inventory, one at a time (they can be in several stacks); one
+        // transaction with what is made: what is used up goes only with it
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        self.hold_pay(cid);
         for r in 0..rows.len() {
             if items[r] == 0 || counts[r] == 0 {
                 continue;
@@ -1522,6 +1530,7 @@ impl Server {
                 if slot == INVALID_INDEX {
                     // cannot be undone; just quit
                     queue(self, fail);
+                    self.commit_pay(cid).await;
                     return;
                 }
                 let stackable = self
@@ -1545,6 +1554,7 @@ impl Server {
             self.update_recipe_madecount(spec.recipe_id, cid, spec.madecount + 1)
                 .await;
         }
+        self.commit_pay(cid).await;
         // replace_container is not handled in auto-combine (a TODO in the C++)
         self.combine_result_event(id, &spec, success);
     }

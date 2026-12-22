@@ -131,7 +131,7 @@ async fn seed(db: &Db, cids: [u32; 2]) {
             "UPDATE {character} SET level = 50, class = 1, race = 1, gm = 0, zone_id = {ZONE_ID}, x = 1.1, y = 6.0, z = 3.0, heading = 0 WHERE id IN ({ids})"
         ),
         format!(
-            "REPLACE INTO {currency} (id, platinum, gold, silver, copper, platinum_bank, gold_bank, silver_bank, copper_bank, platinum_cursor, gold_cursor, silver_cursor, copper_cursor) VALUES ({}, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), ({}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            "REPLACE INTO {currency} (id, platinum, gold, silver, copper, platinum_bank, gold_bank, silver_bank, copper_bank, platinum_cursor, gold_cursor, silver_cursor, copper_cursor) VALUES ({}, 5000045, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), ({}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
             cids[0], cids[1]
         ),
         format!(
@@ -141,7 +141,7 @@ async fn seed(db: &Db, cids: [u32; 2]) {
             "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype, itemclass, bagslots, bagsize) VALUES ({BAG_ID}, 'Test Parcel Bag', 'IT63', 1, 1, 1, 1, 0, 11, 1, 4, 3)"
         ),
         format!(
-            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype) VALUES ({MONEY_ITEM_ID}, 'Parcel Money', 'IT63', 1, 1, 0, 1, 0, 11)"
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, stacksize, itemtype) VALUES ({MONEY_ITEM_ID}, 'Parcel Money', 'IT63', 1, 1, 0, 1, 1, 2147483647, 11)"
         ),
         format!(
             "INSERT INTO {inventory} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({}, 24, {SWORD_ID}, 1, '', 0)",
@@ -523,10 +523,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     })
     .await;
 
-    // ---- A sends 5 platinum: the coin moves into the window, then goes by parcel ----
+    // ---- A sends 40 platinum (more copper than one item holds charges): the coin moves into the window, then goes by parcel ----
     tokio::time::sleep(Duration::from_millis(50)).await;
     let mut mc = Vec::new();
-    for v in [1i32, 3, 3, 3, 5] {
+    for v in [1i32, 3, 3, 3, 40] {
         mc.extend(v.to_le_bytes());
     }
     // the save of the coin moved into the window waits too: the one at the send is made
@@ -540,7 +540,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         epod::bytes(&parcel_struct(
             merchant,
             u32::MAX,
-            5000,
+            40_000,
             1,
             &names[1],
             "money",
@@ -550,7 +550,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     let sent = parcels(&db).await;
     assert_eq!(
         sent,
-        vec![(cids[1], MONEY_ITEM_ID, 1, 5000, names[0].clone())],
+        vec![(cids[1], MONEY_ITEM_ID, 1, 40_000, names[0].clone())],
         "the coin parcel is in the mailbox"
     );
     world.expect_any(OP_PARCEL_DELIVERY).await;
@@ -564,7 +564,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
             ))
             .await
             .unwrap();
-        p == Some(5)
+        p == Some(5_000_005)
     })
     .await;
     late(0).await;
@@ -615,7 +615,43 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
             ))
             .await
             .unwrap();
-        p == Some(5) && parcels(&db).await.is_empty()
+        p == Some(40) && parcels(&db).await.is_empty()
+    })
+    .await;
+
+    // ---- more copper than a parcel row can carry is not sent, and stays A's ----
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let mut mc = Vec::new();
+    for v in [1i32, 3, 3, 3, 5_000_000] {
+        mc.extend(v.to_le_bytes());
+    }
+    a.send(ops::OP_MoveCoin, &mc);
+    a.pump(200).await;
+    a.got.clear();
+    a.send(
+        ops::OP_ShopSendParcel,
+        epod::bytes(&parcel_struct(
+            merchant,
+            u32::MAX,
+            u32::MAX,
+            1,
+            &names[1],
+            "too much",
+        )),
+    );
+    settle(&mut a, &[ops::OP_ShopSendParcel]).await;
+    assert!(parcels(&db).await.is_empty(), "no parcel with a part of it");
+    until("the coin is A's", || async {
+        let mut c = db.conn().await.unwrap();
+        let p: Option<u32> = c
+            .query_first(format!(
+                "SELECT platinum FROM {} WHERE id = {}",
+                db.t("character_currency"),
+                cids[0]
+            ))
+            .await
+            .unwrap();
+        p == Some(5_000_005)
     })
     .await;
 
@@ -653,7 +689,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(
         platinum(&db, cids[1]).await,
-        5,
+        40,
         "a parcel that is not there pays nothing"
     );
     assert!(

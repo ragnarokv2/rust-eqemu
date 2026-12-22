@@ -1791,6 +1791,13 @@ mod integrity_tests {
             .collect();
         s.handle_shop_retrieve_parcel(id, &d).await;
         let c = s.cl(id).unwrap();
+        // with this database down a claim would keep the parcel too: the message shows it was the size
+        let said = |text: &[u8]| {
+            c.outbox
+                .iter()
+                .any(|(_, d)| d.windows(text.len()).any(|w| w == text))
+        };
+        assert!(said(b"too large to hand out"));
         assert!(c.parcel.parcels.contains_key(&1));
         assert_eq!(c.items.inv.top_items().count(), 0);
     }

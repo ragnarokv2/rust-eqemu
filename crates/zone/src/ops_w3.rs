@@ -241,15 +241,15 @@ impl Server {
 
     /// Handle_OP_TradeSkillRecipeInspect: the item a recipe makes (the first success entry), as an item link.
     async fn handle_recipe_inspect(&mut self, id: u16, d: &[u8]) {
-        if d.len() != 8 {
+        // sizeof(TradeSkillRecipeInspect_Struct): u32 recipe_id, u32 padding[17]
+        if d.len() != 72 {
             log!(
                 Error,
-                "Invalid size for TradeSkillRecipeInspect_Struct: Expected: [8] Got: [{}]",
+                "Invalid size for TradeSkillRecipeInspect_Struct: Expected: [72] Got: [{}]",
                 d.len()
             );
             return;
         }
-        // TradeSkillRecipeInspect_Struct { u32 recipe_id; u32 unknown }
         let recipe_id = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
         let t = self.db.t("tradeskill_recipe_entries");
         let q = format!(

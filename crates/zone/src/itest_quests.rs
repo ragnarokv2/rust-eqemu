@@ -166,7 +166,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
         .unwrap()
         .expect("spawn2 8820");
     c.query_drop(format!(
-        "UPDATE {PREFIX}character_data SET zone_id = {ZONE}, x = {}, y = {}, z = {sz}, heading = 0, exp = 1000, e_percent_to_aa = 0, ingame = 1",
+        "UPDATE {PREFIX}character_data SET zone_id = {ZONE}, x = {}, y = {}, z = {sz}, heading = 0, exp = 1000, e_percent_to_aa = 0, ingame = 1, last_login = 12345",
         sx + 3.0,
         sy
     ))
@@ -240,7 +240,7 @@ end
     std::fs::write(
         zdir.join("player.lua"),
         "function event_enter_zone(e) e.self:Message(15, 'Welcome to the test, ' .. e.self:GetName()) end
-function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName()) end\n",
+function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName() .. ', last ' .. e.last_login) end\n",
     )
     .unwrap();
 
@@ -307,6 +307,9 @@ function event_connect(e) e.self:Message(15, 'Connected, ' .. e.self:GetName()) 
     // a login (world set `ingame`): EVENT_CONNECT once, and the guild member list
     let connected = format!("Connected, {}", ch.1);
     assert_eq!(count(&a.got, &connected), 1, "event_connect at login");
+    // the script gets the row's value as loaded, not this entry's stamp
+    let last = format!("{connected}, last 12345");
+    assert!(has(&a.got, ops::OP_SpecialMesg, &last), "e.last_login");
     assert!(a.got.iter().any(|g| g.0 == ops::OP_GuildMemberList));
     assert!(
         has(&a.got, ops::OP_SpecialMesg, &welcome),

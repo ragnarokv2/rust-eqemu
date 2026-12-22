@@ -1934,6 +1934,15 @@ impl Server {
         {
             c.queue(OP_Weather, w);
         }
+        // every entry, not only a login: a late save of the zone left behind is dropped by it
+        // (`entered_a_zone_since`)
+        let at = eq_db_repos::now() as u32;
+        self.writer
+            .submit(
+                cid,
+                move |db| async move { db.set_last_login(cid, at).await },
+            )
+            .await;
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         if ingame {
             // EVENT_CONNECT: "last login, seconds since it, first login"
@@ -1949,7 +1958,6 @@ impl Server {
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
-            let at = eq_db_repos::now() as u32;
             self.writer
                 .submit(cid, move |db| async move {
                     let (_, _, first) = db.update_login_times(cid, at).await;

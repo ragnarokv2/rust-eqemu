@@ -3,8 +3,8 @@
 
 use eq_map::water::WaterMap;
 use eq_map::{BEST_Z_INVALID, Map, Vec3};
-use mysql_async::Conn;
-use mysql_async::prelude::Queryable;
+use mysql_async::prelude::{FromRow, Queryable};
+use mysql_async::{Conn, Row, from_row_opt};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -97,24 +97,27 @@ macro_rules! zone_of {
     };
 }
 
-/// A column of `items` that names a spell. 0, -1 and 65535 mean none.
+/// A column of `items` that names a spell. 0, -1 and 65535 mean none. One line per missing spell:
+/// stock data names a few thousand items' worth of them.
 macro_rules! item_spell {
     ($col:literal) => {
         check!(
             "item-spell",
             W,
             "items",
-            "SELECT i.id, '', CONCAT('",
+            "SELECT MIN(i.id), '', CONCAT('",
             $col,
             " ', i.",
             $col,
-            ", ' is not in spells_new') FROM items i LEFT JOIN spells_new s ON s.id = i.",
+            ", ' is not in spells_new (', COUNT(*), ' items, this is the first)') \
+             FROM items i LEFT JOIN spells_new s ON s.id = i.",
             $col,
             " WHERE i.",
             $col,
             " > 0 AND i.",
             $col,
-            " <> 65535 AND s.id IS NULL"
+            " <> 65535 AND s.id IS NULL GROUP BY i.",
+            $col
         )
     };
 }
@@ -151,7 +154,51 @@ macro_rules! npc_ref {
 macro_rules! rolled {
     () => {
         "(e.loottable_id IN (SELECT loottable_id FROM npc_types) \
-         OR e.loottable_id IN (SELECT loottable_id FROM global_loot))"
+         OR e.loottable_id IN (SELECT loottable_id FROM global_loot WHERE enabled <> 0))"
+    };
+}
+
+/// An NPC or global_loot rolls the lootdrop of `d` (a lootdrop_entries row).
+macro_rules! drop_rolled {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 FROM loottable_entries e WHERE e.lootdrop_id = d.lootdrop_id AND ",
+            rolled!(),
+            ")"
+        )
+    };
+}
+
+/// A spawnentry `e` whose NPC is missing; `$where` narrows it, `$note` says what follows from it.
+macro_rules! missing_npc {
+    ($sev:expr, $note:literal, $($where:expr),+) => {
+        check!(
+            "spawn-npc",
+            $sev,
+            "spawnentry",
+            "SELECT CONCAT(e.spawngroupID, '/', e.npcID), \
+             IFNULL((SELECT MIN(s.zone) FROM spawn2 s WHERE s.spawngroupID = e.spawngroupID), ''), \
+             CONCAT('NPC ', e.npcID, ' does not exist; ",
+            $note,
+            "') FROM spawnentry e JOIN spawngroup g ON g.id = e.spawngroupID \
+             LEFT JOIN npc_types n ON n.id = e.npcID WHERE n.id IS NULL AND ",
+            $($where),+
+        )
+    };
+}
+
+/// The group of `e` has a spawn point.
+macro_rules! placed {
+    () => {
+        "EXISTS (SELECT 1 FROM spawn2 p WHERE p.spawngroupID = e.spawngroupID)"
+    };
+}
+
+/// The group of `e` has an NPC that can spawn.
+macro_rules! other_spawns {
+    () => {
+        "EXISTS (SELECT 1 FROM spawnentry o JOIN npc_types m ON m.id = o.npcID \
+         WHERE o.spawngroupID = e.spawngroupID AND o.chance > 0)"
     };
 }
 
@@ -208,8 +255,17 @@ const CHECKS: &[Check] = &[
         "loot-item",
         E,
         "lootdrop_entries",
-        "SELECT CONCAT(e.lootdrop_id, '/', e.item_id), '', CONCAT('item ', e.item_id, ' does not exist') \
-         FROM lootdrop_entries e LEFT JOIN items i ON i.id = e.item_id WHERE i.id IS NULL"
+        "SELECT CONCAT(d.lootdrop_id, '/', d.item_id), '', CONCAT('item ', d.item_id, ' does not exist') \
+         FROM lootdrop_entries d LEFT JOIN items i ON i.id = d.item_id WHERE i.id IS NULL AND ",
+        drop_rolled!()
+    ),
+    check!(
+        "loot-item",
+        W,
+        "lootdrop_entries",
+        "SELECT CONCAT(d.lootdrop_id, '/', d.item_id), '', CONCAT('item ', d.item_id, ' does not exist (nothing rolls the lootdrop)') \
+         FROM lootdrop_entries d LEFT JOIN items i ON i.id = d.item_id WHERE i.id IS NULL AND NOT ",
+        drop_rolled!()
     ),
     check!(
         "loot-empty",
@@ -237,6 +293,17 @@ const CHECKS: &[Check] = &[
          ELSE CONCAT('never drops: npc_min_level ', npc_min_level, ' is above npc_max_level ', npc_max_level) END \
          FROM lootdrop_entries WHERE (chance <= 0 AND disabled_chance <= 0) \
          OR (npc_max_level > 0 AND npc_min_level > npc_max_level)"
+    ),
+    // add_loot_drop_table: multiplier 0 matters only where droplimit and mindrop are 0
+    check!(
+        "loot-never",
+        W,
+        "lootdrop_entries",
+        "SELECT CONCAT(d.lootdrop_id, '/', d.item_id), '', 'never drops: multiplier 0 and no droplimit or mindrop' \
+         FROM lootdrop_entries d WHERE d.multiplier = 0 AND d.chance > 0 \
+         AND EXISTS (SELECT 1 FROM loottable_entries e WHERE e.lootdrop_id = d.lootdrop_id) \
+         AND NOT EXISTS (SELECT 1 FROM loottable_entries e WHERE e.lootdrop_id = d.lootdrop_id \
+         AND (e.droplimit <> 0 OR e.mindrop <> 0))"
     ),
     check!(
         "merchant-item",
@@ -348,31 +415,29 @@ const CHECKS: &[Check] = &[
         "spawn-unused",
         W,
         "spawngroup",
-        "SELECT g.id, '', CONCAT('no spawnentry rows and no spawn2 point (', g.name, ')') FROM spawngroup g \
-         WHERE NOT EXISTS (SELECT 1 FROM spawnentry e WHERE e.spawngroupID = g.id) \
-         AND NOT EXISTS (SELECT 1 FROM spawn2 s WHERE s.spawngroupID = g.id)"
+        "SELECT g.id, '', CONCAT(IF(EXISTS (SELECT 1 FROM spawnentry e WHERE e.spawngroupID = g.id), \
+         'no spawn2 point uses it', 'no spawnentry rows and no spawn2 point'), ' (', g.name, ')') \
+         FROM spawngroup g WHERE NOT EXISTS (SELECT 1 FROM spawn2 s WHERE s.spawngroupID = g.id)"
     ),
-    check!(
-        "spawn-npc",
+    missing_npc!(
         E,
-        "spawnentry",
-        "SELECT CONCAT(e.spawngroupID, '/', e.npcID), \
-         IFNULL((SELECT MIN(s.zone) FROM spawn2 s WHERE s.spawngroupID = e.spawngroupID), ''), \
-         CONCAT('NPC ', e.npcID, ' does not exist; the group has no other NPC that can spawn') \
-         FROM spawnentry e JOIN spawngroup g ON g.id = e.spawngroupID \
-         LEFT JOIN npc_types n ON n.id = e.npcID WHERE n.id IS NULL AND NOT EXISTS (SELECT 1 FROM spawnentry o \
-         JOIN npc_types m ON m.id = o.npcID WHERE o.spawngroupID = e.spawngroupID AND o.chance > 0)"
+        "the group has no other NPC that can spawn",
+        placed!(),
+        " AND NOT ",
+        other_spawns!()
     ),
-    check!(
-        "spawn-npc",
+    missing_npc!(
         W,
-        "spawnentry",
-        "SELECT CONCAT(e.spawngroupID, '/', e.npcID), \
-         IFNULL((SELECT MIN(s.zone) FROM spawn2 s WHERE s.spawngroupID = e.spawngroupID), ''), \
-         CONCAT('NPC ', e.npcID, ' does not exist; the other entries of the group still spawn') \
-         FROM spawnentry e JOIN spawngroup g ON g.id = e.spawngroupID \
-         LEFT JOIN npc_types n ON n.id = e.npcID WHERE n.id IS NULL AND EXISTS (SELECT 1 FROM spawnentry o \
-         JOIN npc_types m ON m.id = o.npcID WHERE o.spawngroupID = e.spawngroupID AND o.chance > 0)"
+        "the other entries of the group still spawn",
+        other_spawns!()
+    ),
+    missing_npc!(
+        W,
+        "no spawn2 point uses the group",
+        "NOT ",
+        placed!(),
+        " AND NOT ",
+        other_spawns!()
     ),
     check!(
         "spawn-unused",
@@ -498,13 +563,38 @@ const CHECKS: &[Check] = &[
     ),
 ];
 
-type Row3 = (Option<String>, Option<String>, Option<String>);
+/// A custom database may hold a NULL or a value of another range where stock data never does:
+/// that row is left out and the audit says it is not complete.
+async fn rows<T: FromRow>(
+    conn: &mut Conn,
+    sql: &str,
+    what: &str,
+    skipped: &mut Vec<String>,
+) -> Result<Vec<T>, mysql_async::Error> {
+    let mut out = Vec::new();
+    let mut bad = 0usize;
+    let mut result = conn.query_iter(sql).await?;
+    result
+        .for_each(|row: Row| match from_row_opt(row) {
+            Ok(v) => out.push(v),
+            Err(_) => bad += 1,
+        })
+        .await?;
+    if bad > 0 {
+        skipped.push(format!(
+            "{what}: {bad} rows with a value that cannot be read"
+        ));
+    }
+    Ok(out)
+}
 
 async fn run_check(conn: &mut Conn, c: &Check, r: &mut Report) {
+    type Row3 = (Option<String>, Option<String>, Option<String>);
     r.counts.entry(c.name).or_default();
-    match conn.query::<Row3, _>(c.sql).await {
-        Ok(rows) => {
-            for (id, zone, why) in rows {
+    let what = format!("{} on {}", c.name, c.table);
+    match rows::<Row3>(conn, c.sql, &what, &mut r.skipped).await {
+        Ok(found) => {
+            for (id, zone, why) in found {
                 r.add(
                     c.severity,
                     c.name,
@@ -516,35 +606,41 @@ async fn run_check(conn: &mut Conn, c: &Check, r: &mut Report) {
             }
         }
         // a custom database that lacks a table or a column: the other checks still run
-        Err(e) => r.skipped.push(format!("{} on {}: {e}", c.name, c.table)),
+        Err(e) => r.skipped.push(format!("{what}: {e}")),
     }
 }
 
 /// The ids of a task's `a|b,charges|c` list; entries that are not a number are left out.
-fn list_ids(list: &str) -> impl Iterator<Item = u32> {
+fn list_ids(list: &str) -> impl Iterator<Item = i64> {
     list.split('|')
-        .filter_map(|e| e.split(',').next()?.trim().parse().ok())
+        .filter_map(|e| e.split(',').next()?.trim().parse::<i64>().ok())
         .filter(|&id| id != 0)
 }
 
 /// `reward_id_list` and `item_id_list` hold lists, so they are matched here rather than in SQL.
 async fn task_items(conn: &mut Conn, r: &mut Report) {
     r.counts.entry("task-item").or_default();
+    let skipped = &mut r.skipped;
     let read = async {
-        let items: HashSet<u32> = conn
-            .query("SELECT id FROM items")
+        let items: HashSet<i64> = rows(conn, "SELECT id FROM items", "task-item", skipped)
             .await?
             .into_iter()
             .collect();
         // reward_method 2: the quest script gives the reward, the list is not read
-        let rewards: Vec<(u32, String)> = conn
-            .query(
-                "SELECT id, reward_id_list FROM tasks WHERE reward_method <> 2 AND reward_id_list <> ''",
-            )
-            .await?;
-        let wanted: Vec<(u32, u32, String)> = conn
-            .query("SELECT taskid, activityid, item_id_list FROM task_activities WHERE item_id_list <> ''")
-            .await?;
+        let rewards: Vec<(i64, String)> = rows(
+            conn,
+            "SELECT id, reward_id_list FROM tasks WHERE reward_method <> 2 AND reward_id_list <> ''",
+            "task-item",
+            skipped,
+        )
+        .await?;
+        let wanted: Vec<(i64, i64, String)> = rows(
+            conn,
+            "SELECT taskid, activityid, item_id_list FROM task_activities WHERE item_id_list <> ''",
+            "task-item",
+            skipped,
+        )
+        .await?;
         Ok::<_, mysql_async::Error>((items, rewards, wanted))
     };
     let (items, rewards, wanted) = match read.await {
@@ -565,11 +661,11 @@ async fn task_items(conn: &mut Conn, r: &mut Report) {
         }
     }
     for (task, activity, list) in wanted {
-        let ids: Vec<u32> = list_ids(&list).collect();
+        let ids: Vec<i64> = list_ids(&list).collect();
         let missing: Vec<String> = ids
             .iter()
             .filter(|i| !items.contains(i))
-            .map(u32::to_string)
+            .map(i64::to_string)
             .collect();
         if missing.is_empty() {
             continue;
@@ -656,13 +752,13 @@ macro_rules! airborne {
     };
 }
 
-/// (table, what, SQL selecting id, zone, x, y, z, airborne)
+/// (table, what, SQL selecting id, zone, zone version, x, y, z, airborne)
 const POINTS: &[(&str, &str, &str)] = &[
     (
         "spawn2",
         "spawn point",
         concat!(
-            "SELECT CAST(s.id AS CHAR), s.zone, s.x, s.y, s.z, EXISTS (SELECT 1 FROM spawnentry e \
+            "SELECT CAST(s.id AS CHAR), s.zone, s.version, s.x, s.y, s.z, EXISTS (SELECT 1 FROM spawnentry e \
              JOIN npc_types n ON n.id = e.npcID WHERE e.spawngroupID = s.spawngroupID AND ",
             airborne!(),
             ") FROM spawn2 s WHERE NOT (EXISTS (SELECT 1 FROM spawnentry e WHERE e.spawngroupID = s.spawngroupID) \
@@ -674,29 +770,34 @@ const POINTS: &[(&str, &str, &str)] = &[
     (
         "doors",
         "door",
-        "SELECT CAST(id AS CHAR), zone, pos_x, pos_y, pos_z, 1 FROM doors \
+        "SELECT CAST(id AS CHAR), zone, version, pos_x, pos_y, pos_z, 1 FROM doors \
          WHERE keyitem > 0 OR lockpick > 0 OR (opentype IN (57, 58) AND dest_zone NOT IN ('', 'NONE'))",
     ),
     (
         "zone_points",
         "zone line",
-        "SELECT CAST(id AS CHAR), zone, x, y, z, 0 FROM zone_points WHERE NOT (x = 0 AND y = 0 AND z = 0)",
+        "SELECT CAST(id AS CHAR), zone, version, x, y, z, 0 FROM zone_points WHERE NOT (x = 0 AND y = 0 AND z = 0)",
     ),
     (
         "zone_points",
         "arrival point",
-        "SELECT CAST(p.id AS CHAR), z.short_name, p.target_x, p.target_y, p.target_z, 0 FROM zone_points p \
+        "SELECT CAST(p.id AS CHAR), z.short_name, 0, p.target_x, p.target_y, p.target_z, 0 FROM zone_points p \
          JOIN zone z ON z.zoneidnumber = p.target_zone_id AND z.version = 0 WHERE p.target_zone_id <> 0",
     ),
+    // a grid has no version: that of the spawn points that walk it. The join builds that set once;
+    // grid_entries is the biggest table here
     (
         "grid_entries",
         "grid point",
         concat!(
-            "SELECT CONCAT(e.gridid, '/', e.number), z.short_name, e.x, e.y, e.z, \
-             EXISTS (SELECT 1 FROM spawn2 s JOIN spawnentry se ON se.spawngroupID = s.spawngroupID \
-             JOIN npc_types n ON n.id = se.npcID WHERE s.zone = z.short_name AND s.pathgrid = e.gridid AND ",
+            "SELECT CONCAT(e.gridid, '/', e.number), z.short_name, IFNULL(u.version, 0), e.x, e.y, e.z, \
+             IFNULL(u.airborne, 0) FROM grid_entries e \
+             JOIN zone z ON z.zoneidnumber = e.zoneid AND z.version = 0 \
+             LEFT JOIN (SELECT s.zone, s.pathgrid, MIN(s.version) AS version, MAX(",
             airborne!(),
-            ") FROM grid_entries e JOIN zone z ON z.zoneidnumber = e.zoneid AND z.version = 0"
+            ") AS airborne FROM spawn2 s JOIN spawnentry se ON se.spawngroupID = s.spawngroupID \
+             JOIN npc_types n ON n.id = se.npcID WHERE s.pathgrid <> 0 GROUP BY s.zone, s.pathgrid) u \
+             ON u.zone = z.short_name AND u.pathgrid = e.gridid"
         ),
     ),
 ];
@@ -732,39 +833,44 @@ async fn geometry(conn: &mut Conn, maps: &Path, r: &mut Report) {
     for name in ["geo-high", "geo-map", "geo-under", "geo-void"] {
         r.counts.entry(name).or_default();
     }
-    let zones: Vec<(String, Option<String>)> = match conn
-        .query("SELECT short_name, map_file_name FROM zone")
-        .await
-    {
+    type Zone = (Option<String>, i64, Option<String>);
+    let sql = "SELECT short_name, version, map_file_name FROM zone";
+    let zones = match rows::<Zone>(conn, sql, "geometry: zone", &mut r.skipped).await {
         Ok(z) => z,
         Err(e) => return r.skipped.push(format!("geometry: {e}")),
     };
-    let file_of: HashMap<String, String> = zones
+    let file_of: HashMap<(String, i64), String> = zones
         .into_iter()
-        .map(|(short, map)| {
-            let file = map
-                .filter(|m| !m.is_empty())
-                .unwrap_or_else(|| short.clone());
-            (short.to_ascii_lowercase(), file.to_ascii_lowercase())
+        .filter_map(|(short, version, map)| {
+            let short = short?.to_ascii_lowercase();
+            let file = map.filter(|m| !m.is_empty());
+            let file = file.map_or_else(|| short.clone(), |f| f.to_ascii_lowercase());
+            Some(((short, version), file))
         })
         .collect();
 
     let mut by_map: BTreeMap<String, Vec<Point>> = BTreeMap::new();
     for &(table, what, sql) in POINTS {
-        type Row = (String, Option<String>, f32, f32, f32, i64);
-        let rows: Vec<Row> = match conn.query(sql).await {
-            Ok(rows) => rows,
+        type Raw = (String, Option<String>, i64, f32, f32, f32, i64);
+        let label = format!("geometry of {what}s");
+        let found = match rows::<Raw>(conn, sql, &label, &mut r.skipped).await {
+            Ok(found) => found,
             Err(e) => {
-                r.skipped.push(format!("geometry of {what}s: {e}"));
+                r.skipped.push(format!("{label}: {e}"));
                 continue;
             }
         };
-        for (id, zone, x, y, z, airborne) in rows {
+        for (id, zone, version, x, y, z, airborne) in found {
             let zone = zone.unwrap_or_default();
             if [x, y, z].iter().any(|v| v.abs() >= KEEP) {
                 continue;
             }
-            let Some(file) = file_of.get(&zone.to_ascii_lowercase()) else {
+            // the zone row of the version, else version 0 (zone_with_fallback)
+            let short = zone.to_ascii_lowercase();
+            let Some(file) = file_of
+                .get(&(short.clone(), version))
+                .or_else(|| file_of.get(&(short, 0)))
+            else {
                 continue; // an unknown zone is a finding of its own
             };
             by_map.entry(file.clone()).or_default().push(Point {

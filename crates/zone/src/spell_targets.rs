@@ -584,23 +584,6 @@ impl Server {
         let (Some(cpos), Some(apos)) = (self.mob_pos(caster), self.mob_pos(aim)) else {
             return vec![];
         };
-        // ST_AETargetHateList with a range: the caster's hate list around the aim (`HateList::SpellCast`, spells.cpp:2627,
-        // hate_list.cpp:803), no bystander and no cap
-        if f.target_type == AE_TARGET_HATE_LIST && action == CastAction::AeTarget {
-            let range = spell.aoe_range * spell.aoe_range;
-            let min_range = spell.min_range * spell.min_range;
-            let hated = self.entity.npcs.get(&caster);
-            return hated
-                .into_iter()
-                .flat_map(|n| n.combat.hate.ids())
-                .filter(|&t| {
-                    self.mob_pos(t).is_some_and(|p| {
-                        let d = d2(apos, p);
-                        range <= 0.0 || (d <= range && d >= min_range)
-                    })
-                })
-                .collect();
-        }
         let detrimental = f.detrimental;
         let mut out: Vec<u16> = match action {
             CastAction::Single => {
@@ -627,21 +610,22 @@ impl Server {
                 }
             }
             CastAction::Group => self.group_spell_targets(caster, aim, spell),
+            // ST_AETargetHateList with a range: around the aim (spells.cpp:2627)
+            CastAction::AeTarget if f.target_type == AE_TARGET_HATE_LIST => {
+                return self.hated_around(caster, apos, spell.aoe_range, spell.min_range);
+            }
+            // CAHateList, an NPC's only (spells.cpp:2720)
             CastAction::HateList => {
-                let list: Vec<u16> = self
+                let npc = self
                     .entity
                     .npcs
                     .get(&caster)
-                    .map(|n| n.combat.hate.ids().collect())
-                    .unwrap_or_default();
-                list.into_iter()
-                    .filter(|&t| {
-                        self.mob_pos(t).is_some_and(|p| {
-                            spell.aoe_range <= 0.0
-                                || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
-                        })
-                    })
-                    .collect()
+                    .is_some_and(|n| n.bot.is_none() && n.merc.is_none());
+                let range = spell.range.max(spell.aoe_range);
+                return match npc {
+                    true => self.hated_around(caster, cpos, range, spell.min_range),
+                    false => vec![],
+                };
             }
             // ST_Ring: centered on the ground location the caster sent (`spell_target` and `ae_center` are null)
             CastAction::AeTarget if f.target_type == RING => {
@@ -830,6 +814,22 @@ impl Server {
             out.insert(0, caster);
         }
         out
+    }
+
+    /// `HateList::SpellCast` (hate_list.cpp:803): who of the caster's hate list is within `range` (0: any distance) of
+    /// `center`, no bystander and no cap; `SpellOnTarget` asks the rest of each.
+    fn hated_around(&self, caster: u16, center: [f32; 4], range: f32, min_range: f32) -> Vec<u16> {
+        let hated = self.entity.npcs.get(&caster);
+        hated
+            .into_iter()
+            .flat_map(|n| n.combat.hate.ids())
+            .filter(|&t| {
+                self.mob_pos(t).is_some_and(|p| {
+                    let d = d2(center, p);
+                    range <= 0.0 || (d <= range * range && d >= min_range * min_range)
+                })
+            })
+            .collect()
     }
 
     /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
@@ -1333,6 +1333,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `CAHateList` (spells.cpp:2720): the hate list within max(range, aoe_range), and past min_range. Before, only
+    /// aoe_range counted.
+    #[tokio::test]
+    async fn a_hate_list_spell_reaches_the_longer_of_its_ranges() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let [close, near, far] = [2.0, 40.0, 80.0].map(|y| mob(&mut s, y));
+        for id in [close, near, far] {
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .combat
+                .hate
+                .add(id, 1, 0);
+        }
+        let mut roar = nova(4124, st::HATE_LIST, true);
+        roar.range = 100.0;
+        roar.min_range = 10.0;
+        let mut hit = s.spell_target_list(npc, npc, &roar);
+        hit.sort_unstable();
+        assert_eq!(hit, vec![near, far], "not {close}");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

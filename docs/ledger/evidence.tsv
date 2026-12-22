@@ -1352,7 +1352,6 @@ functions	zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-que
 functions	zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	fn hate_random(&mut self, id: u16) -> Option<u16> {
 functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	hate_list.GetSummonedPetCountOnHateList()
 functions	zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	fn show_hate_list(&mut self, id: u16) {
-functions	zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	CastAction::HateList => {
 functions	zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded		never called upstream (only declared in hate_list.h and defined)
 functions	zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
 functions	zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {

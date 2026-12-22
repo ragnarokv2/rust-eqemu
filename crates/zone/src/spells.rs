@@ -2156,13 +2156,17 @@ impl Server {
         }
         // GetItemSlotToConsumeCharge (spells.cpp:1734, 7399): the item of a click is gone from its slot. The C++
         // says so, interrupts and still lands the spell; here the cast stops, or the clicky would cost no charge
-        // (a guard kept beyond the C++).
+        // (a guard kept beyond the C++). Nor does another item moved there stand in for it: it, or an augment
+        // of it, has this click effect.
         if cast.item_slot >= 0 {
-            let present = self
-                .entity
-                .clients
-                .get(&id)
-                .is_some_and(|c| c.items.inv.get(cast.item_slot).is_some());
+            let clicks =
+                |i: &crate::item_instance::ItemInstance| i.item.Click.Effect == i32::from(entry.id);
+            let present = self.entity.clients.get(&id).is_some_and(|c| {
+                c.items
+                    .inv
+                    .get(cast.item_slot)
+                    .is_some_and(|i| clicks(i) || (0..6u8).filter_map(|r| i.augment(r)).any(clicks))
+            });
             if !present {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.message(
@@ -3633,6 +3637,52 @@ mod knight_tests {
         );
     }
 
+    /// Another item moved into the slot while the cast ran is not the one that was clicked: the click lands
+    /// only when the item there, or an augment of it, has this click effect (no free charge).
+    #[tokio::test]
+    async fn a_click_lands_only_with_an_item_of_its_effect_in_the_slot() {
+        let item = |effect: i32| {
+            crate::item_instance::ItemInstance::new(
+                crate::item_instance::test_item(4100, |d| d.Click.Effect = effect),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            )
+        };
+        for (own, augment, lands) in [(0, None, false), (709, None, true), (0, Some(709), true)] {
+            let (mut s, client, npc) = world(5);
+            let sp = Arc::new(spell(709, -100, 5, true));
+            s.spells.insert_for_test((*sp).clone());
+            let mut there = item(own);
+            if let Some(effect) = augment {
+                there.contents.insert(0, item(effect));
+            }
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.items.inv.put_item(23, there);
+            let cast = Cast {
+                spell: sp,
+                target: Some(npc),
+                slot: 22,
+                origin: c.position,
+                attacks: 0,
+                mana: 0,
+                timer: Timer::new(0),
+                ai_index: 0,
+                resist_adjust: 0,
+                item_slot: 23,
+                aa_rank: 0,
+                recast: None,
+                event_target: None,
+                no_cast_event: false,
+            };
+            s.finish_client_spell_inner(client, &cast, true).await;
+            assert_eq!(
+                s.entity.npcs[&npc].current_hp < 10_000,
+                lands,
+                "item {own}, augment {augment:?}"
+            );
+        }
+    }
+
     /// SpellFinished starts a spell reuse timer only for a recast_time over 1000 ms (spells.cpp:2812).
     #[tokio::test]
     async fn a_spell_with_a_short_recast_starts_no_reuse_timer() {
@@ -4700,7 +4750,9 @@ mod knight_tests {
         assert!(have(&s, 5000, 4));
         s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
         // an instant click item asks for nothing
-        let wand = reagent_item(5002, "Wand", |d| d.Stackable = 0);
+        let wand = reagent_item(5002, "Wand", |d| {
+            (d.Stackable, d.Click.Effect) = (0, 910);
+        });
         give(&mut s, client, 25, &wand, 0);
         let c = reagent_cast(&s, client, &sp, 25);
         assert!(s.finish_client_spell_inner(client, &c, true).await);

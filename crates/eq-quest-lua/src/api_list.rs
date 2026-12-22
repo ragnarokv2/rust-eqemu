@@ -7,7 +7,7 @@
 //! takes from tables; nothing is read from source text.
 
 use crate::host::{QuestHost, SummonItem};
-use crate::{QuestEngine, QuestPaths};
+use crate::{LuaExtension, QuestEngine, QuestPaths};
 use mlua::{
     AnyUserData, FromLua, FromLuaMulti, IntoLua, IntoLuaMulti, Lua, MaybeSend, Result, UserData,
     UserDataFields, UserDataMethods, Value,
@@ -208,6 +208,11 @@ impl QuestHost for NoZone {
 /// `Client`, `NPC`, `Merc` and `Corpse` (which methods answer depends on the object at call time), so a
 /// method registered there is listed under all five.
 pub fn registered() -> Vec<Registered> {
+    registered_with(None)
+}
+
+/// [`registered`] with what a plugin's [`LuaExtension`] adds to the global and class tables.
+pub fn registered_with(ext: Option<LuaExtension>) -> Vec<Registered> {
     let mut out = Vec::new();
     record::<crate::bindings::Ent>(
         &["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"],
@@ -247,13 +252,7 @@ pub fn registered() -> Vec<Registered> {
     record::<crate::stat_bonuses_api::LuaStatBonuses>(&["StatBonuses"], &mut out);
 
     // the global tables of a fresh state, one level deep
-    let engine = QuestEngine::new(
-        Rc::new(NoZone),
-        QuestPaths {
-            quest_dirs: Vec::new(),
-            lua_module_dirs: Vec::new(),
-        },
-    );
+    let engine = QuestEngine::with_extension(Rc::new(NoZone), QuestPaths::default(), ext);
     let lua = engine.0.lua.borrow();
     for pair in lua.globals().pairs::<Value, Value>() {
         let Ok((Value::String(class), Value::Table(t))) = pair else {

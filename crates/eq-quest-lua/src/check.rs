@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::{Event, api_list};
+use crate::{Event, LuaExtension, api_list};
 
 /// What the database says can have a script. Without it any NPC, item and spell file name passes.
 #[derive(Default)]
@@ -154,6 +154,14 @@ struct Defined {
 impl Defined {
     fn add(&mut self, t: &[Tok]) {
         for i in 0..t.len() {
+            // `M["Go"] = ...`
+            if is(t, i, "[")
+                && is(t, i + 2, "]")
+                && is(t, i + 3, "=")
+                && let Some(s) = t.get(i + 1).filter(|t| t.kind == Kind::Str)
+            {
+                self.methods.insert(lossy(s.text));
+            }
             let Some(n) = name(t, i) else { continue };
             if matches!(n, b"require" | b"dofile" | b"loadfile") {
                 let j = i + 1 + usize::from(is(t, i + 1, "("));
@@ -163,7 +171,10 @@ impl Defined {
                     if n == b"require" {
                         m = m.replace('.', "/");
                     }
-                    self.required.insert(m);
+                    // an empty name would match every file
+                    if !m.is_empty() {
+                        self.required.insert(m);
+                    }
                 }
             }
             if is(t, i + 1, "=") && is(t, i + 2, "function") {
@@ -215,7 +226,7 @@ struct Bindings {
 }
 
 impl Bindings {
-    fn new() -> Bindings {
+    fn new(ext: Option<LuaExtension>) -> Bindings {
         let mut tables: BTreeMap<String, HashSet<String>> = BTreeMap::new();
         // the methods of a Lua file handle: they are the language's, not a binding
         let mut methods: HashSet<String> = [
@@ -223,10 +234,19 @@ impl Bindings {
         ]
         .map(String::from)
         .into();
-        for r in api_list::registered() {
+        let registered = api_list::registered_with(ext);
+        // the classes an object can be of; `eq` and the constant tables are not among them
+        let classes: HashSet<String> = registered
+            .iter()
+            .filter(|r| r.kind != "global")
+            .map(|r| r.class.clone())
+            .collect();
+        for r in registered {
             if r.kind == "global" {
                 // `Client:Foo` functions written in Lua, and `("x"):format()`
-                methods.insert(r.name.clone());
+                if classes.contains(&r.class) || r.class == "string" {
+                    methods.insert(r.name.clone());
+                }
                 tables.entry(r.class).or_default().insert(r.name);
             } else {
                 methods.insert(r.name);
@@ -284,12 +304,13 @@ fn check_names(
                 out(line, format!("no object has a method :{m}()"));
             }
         }
-        if events
-            && after_function
-            && !(i > 1 && is(t, i - 2, "local"))
-            && n.starts_with(b"event_")
-            && is(t, i + 1, "(")
-        {
+        // `function event_x(` or `event_x = function`, in any capitals: the engine's names are all small
+        let defines = after_function && !(i > 1 && is(t, i - 2, "local")) && is(t, i + 1, "(")
+            || !after_dot
+                && !(i > 0 && is(t, i - 1, "local"))
+                && is(t, i + 1, "=")
+                && is(t, i + 2, "function");
+        if events && defines && n.to_ascii_lowercase().starts_with(b"event_") {
             let f = lossy(n);
             // a function the file also names elsewhere is one it calls or registers itself
             if !b.events.contains(f.as_str())
@@ -350,6 +371,12 @@ fn unreachable(
     }
     let folder: PathBuf = root.join(dirs.iter().collect::<PathBuf>());
     let has = |f: &str| files.contains(&folder.join(format!("{f}.lua")));
+    // a version folder has no default item or spell script
+    if level == Level::Version && *stem == "default" && matches!(rest, ["items" | "spells"]) {
+        return Some(
+            "is never loaded: put default.lua in the folder above the version folder".into(),
+        );
+    }
     match rest {
         [] => {}
         ["items"] => {
@@ -465,7 +492,13 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {
 }
 
 /// Checks the scripts under `quests`, and those of `modules` (`lua_modules`, `mods`: parse and names only).
-pub fn check(quests: &Path, modules: &[PathBuf], names: Option<&Names>) -> Report {
+/// A server with plugins passes its `ZoneHooks::lua_extension()` as `lua_ext`, so their names are known.
+pub fn check(
+    quests: &Path,
+    modules: &[PathBuf],
+    names: Option<&Names>,
+    lua_ext: Option<LuaExtension>,
+) -> Report {
     let mut report = Report::default();
     let mut paths = Vec::new();
     let mut seen = HashSet::new();
@@ -493,7 +526,7 @@ pub fn check(quests: &Path, modules: &[PathBuf], names: Option<&Names>) -> Repor
         npcs.by_id.insert(*id, name);
     }
 
-    let bindings = Bindings::new();
+    let bindings = Bindings::new(lua_ext);
     let mut sources = Vec::new();
     for p in lua_paths {
         match std::fs::read(&p) {
@@ -605,6 +638,9 @@ function event_say(e)
     eq.set_timer("a", 1)
     e.other:Dance()
     a.b:Deep()
+    M["Go"] = function() end
+    M:Go()
+    require("")
     e.self:Say(s:upper() .. Slot.Primary .. string.format("%d", math.floor(1)))
     local Class = {}
     return Class.anything
@@ -615,7 +651,7 @@ event_custom(nil)
         );
         write(
             "qeynos/7.lua",
-            "function event_sya(e)\n  eq.no_such()\n  e.other:NoSuch()\n  return Slot.Nose\nend\n",
+            "function event_sya(e)\n  eq.no_such()\n  e.other:NoSuch()\n  e.self:say('hi')\n  return Slot.Nose\nend\nEVENT_SAY = function(e) end\n",
         );
         write(
             "qeynos/broken.lua",
@@ -627,13 +663,14 @@ event_custom(nil)
         write("qeynos/player_v1.lua", "");
         write("qeynos/v1/player.lua", "");
         write("qeynos/items/999.lua", "");
+        write("qeynos/v1/spells/default.lua", "");
         write("nowhere/player.lua", "");
         let names = Names {
             npcs: vec![(7, "Guard_Bob".into())],
             zones: ["qeynos".to_string()].into(),
             ..Names::default()
         };
-        let got: Vec<String> = check(&root, &[], Some(&names))
+        let got: Vec<String> = check(&root, &[], Some(&names), None)
             .findings
             .iter()
             .map(|f| {
@@ -646,7 +683,9 @@ event_custom(nil)
             "qeynos/7.lua:1 event_sya is not an event",
             "qeynos/7.lua:2 eq.no_such does not exist",
             "qeynos/7.lua:3 no object has a method :NoSuch()",
-            "qeynos/7.lua:4 Slot.Nose does not exist",
+            "qeynos/7.lua:4 no object has a method :say()",
+            "qeynos/7.lua:5 Slot.Nose does not exist",
+            "qeynos/7.lua:7 EVENT_SAY is not an event",
             // 7.lua exists, so the name file and the name_id file are both dead
             "qeynos/Guard_Bob.lua:1 is never loaded",
             "qeynos/Guard_Bob_7.lua:1 is never loaded",
@@ -655,6 +694,7 @@ event_custom(nil)
             "qeynos/items/999.lua:1 no item looks for",
             "qeynos/player_v1.lua:1 is never loaded",
             "qeynos/quests/Guard_Bob.lua:1 is in a folder",
+            "qeynos/v1/spells/default.lua:1 is never loaded",
         ];
         assert_eq!(got.len(), want.len(), "{got:#?}");
         for (g, w) in got.iter().zip(want) {

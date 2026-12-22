@@ -89,7 +89,7 @@ fn run() -> Result<bool, String> {
         _ => None,
     };
 
-    let r = check(&quests, &modules, names.as_ref());
+    let r = check(&quests, &modules, names.as_ref(), None);
     for f in &r.findings {
         let level = if f.error { "error" } else { "warning" };
         println!("{}:{}: {level}: {}", f.file.display(), f.line, f.message);

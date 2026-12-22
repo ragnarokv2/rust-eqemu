@@ -11,6 +11,7 @@ use std::sync::Arc;
 use eq_rof2::ops::OP_ClientUpdate;
 
 use crate::Server;
+use crate::client_packet::heap;
 use crate::loot::Coin;
 use crate::npc::Npc;
 use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
@@ -719,8 +720,9 @@ impl Server {
             held.push(a);
             return;
         }
-        // boxed: the future of every action stays out of the caller's stack frame
-        Box::pin(self.quest_do_inner(a)).await
+        // heap(): every arm's future is built outside this frame and quest_do_inner's, which a death during a
+        // script action stacks up (a debug build sizes a poll frame by the sum of its arms)
+        heap(|| self.quest_do_inner(a)).await
     }
 
     async fn quest_do_inner(&mut self, a: HostAction) {
@@ -781,7 +783,8 @@ impl Server {
                 {
                     return;
                 }
-                let Some(nid) = self.quest_spawn_npc_as(npc_type, pos, reserved).await else {
+                let Some(nid) = heap(|| self.quest_spawn_npc_as(npc_type, pos, reserved)).await
+                else {
                     // not made: the script's NPC never appears and the id is free again
                     if let Some(r) = reserved {
                         self.entity.release_reserved(r);
@@ -796,7 +799,7 @@ impl Server {
                 self.send_discord_message(&webhook, &message);
             }
             HostAction::SpawnFromSpawn2 { spawn2_id } => {
-                Box::pin(self.quest_spawn_from_spawn2(spawn2_id)).await;
+                heap(|| self.quest_spawn_from_spawn2(spawn2_id)).await;
             }
             HostAction::SetTime {
                 hour,
@@ -807,7 +810,7 @@ impl Server {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
-            HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::RepopZone { forced } => heap(|| self.zone_repop(forced)).await,
             HostAction::Guild {
                 client,
                 create,
@@ -819,7 +822,7 @@ impl Server {
                 if create {
                     self.quest_create_guild(client as u16, &name, &leader).await;
                 } else {
-                    Box::pin(self.quest_set_guild(client as u16, guild_id, rank)).await;
+                    heap(|| self.quest_set_guild(client as u16, guild_id, rank)).await;
                 }
             }
             HostAction::DzLockoutOp {
@@ -901,7 +904,7 @@ impl Server {
                 // eq.reloadzonestaticdata: QuestManager::ReloadZoneStaticData
                 "reload_static_data" => {
                     if self.zone.is_some() {
-                        Box::pin(self.reload_static_data()).await;
+                        heap(|| self.reload_static_data()).await;
                     }
                 }
                 // Zone::DisableRespawnTimers: every spawn point waits for ever
@@ -1385,12 +1388,12 @@ impl Server {
                 eq_quest_lua::MobOp::BotReload { what } => match what {
                     // Bot::DeleteBot (no camp: the bot stays in the zone)
                     0 => {
-                        Box::pin(self.bot_delete_bot(id as u16)).await;
+                        heap(|| self.bot_delete_bot(id as u16)).await;
                     }
                     1 => {
-                        Box::pin(self.bot_load_spell_lists(id as u16)).await;
+                        heap(|| self.bot_load_spell_lists(id as u16)).await;
                     }
-                    _ => Box::pin(self.bot_load_spell_settings_only(id as u16)).await,
+                    _ => heap(|| self.bot_load_spell_settings_only(id as u16)).await,
                 },
                 eq_quest_lua::MobOp::BotRemoveItem(item_id) => {
                     self.bot_remove_item(id as u16, item_id).await;
@@ -1422,7 +1425,7 @@ impl Server {
                 }
                 eq_quest_lua::MobOp::Kill => {
                     let hit = eq_formulas::combat::DamageHitInfo::default();
-                    self.npc_death(id as u16, id as u16, &hit, None, None).await;
+                    heap(|| self.npc_death(id as u16, id as u16, &hit, None, None)).await;
                 }
                 eq_quest_lua::MobOp::Damage {
                     from,
@@ -1435,14 +1438,16 @@ impl Server {
                 } => {
                     // `Mob::Damage(.., avoidable, buffslot, iBuffTic)`: the flags reach CommonDamage
                     self.damage_opts = Some((avoidable, buffslot));
-                    Box::pin(self.quest_damage_dot(
-                        from as u16,
-                        id as u16,
-                        damage,
-                        spell_id,
-                        skill,
-                        buff_tic,
-                    ))
+                    heap(|| {
+                        self.quest_damage_dot(
+                            from as u16,
+                            id as u16,
+                            damage,
+                            spell_id,
+                            skill,
+                            buff_tic,
+                        )
+                    })
                     .await;
                     self.damage_opts = None;
                 }
@@ -1466,7 +1471,7 @@ impl Server {
                     filter,
                     percent,
                 } => {
-                    Box::pin(self.quest_damage_area(id as u16, damage, distance, filter, percent))
+                    heap(|| self.quest_damage_area(id as u16, damage, distance, filter, percent))
                         .await;
                 }
                 eq_quest_lua::MobOp::MeleeSkillAttack {
@@ -1477,19 +1482,21 @@ impl Server {
                     focus,
                     can_riposte,
                 } => {
-                    Box::pin(self.do_melee_skill_attack_dmg(
-                        id as u16,
-                        target as u16,
-                        i64::from(weapon_damage),
-                        usize::try_from(skill).unwrap_or(0),
-                        chance_mod,
-                        i64::from(focus),
-                        can_riposte,
-                    ))
+                    heap(|| {
+                        self.do_melee_skill_attack_dmg(
+                            id as u16,
+                            target as u16,
+                            i64::from(weapon_damage),
+                            usize::try_from(skill).unwrap_or(0),
+                            chance_mod,
+                            i64::from(focus),
+                            can_riposte,
+                        )
+                    })
                     .await;
                 }
                 eq_quest_lua::MobOp::Set { key, args } => {
-                    Box::pin(self.quest_mob_set_async(id as u16, key, args)).await;
+                    heap(|| self.quest_mob_set_async(id as u16, key, args)).await;
                 }
                 eq_quest_lua::MobOp::ClientSave => {
                     self.client_save(id as u16, 1).await;
@@ -1531,12 +1538,12 @@ impl Server {
                     resexp,
                 } => {
                     let source = crate::death::EXP_SOURCE_QUEST;
-                    self.client_set_exp_and_aa(id as u16, source, exp, aa_exp, resexp)
+                    heap(|| self.client_set_exp_and_aa(id as u16, source, exp, aa_exp, resexp))
                         .await;
                 }
                 eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
                     // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
-                    Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;
+                    heap(|| self.handle_augmentation(id as u16, slot, -1, false)).await;
                 }
                 eq_quest_lua::MobOp::ShowZoneShardMenu => {
                     self.show_zone_shard_menu(id as u16).await;
@@ -1550,9 +1557,11 @@ impl Server {
                     tilt,
                     arc,
                 } => {
-                    Box::pin(self.projectile_animation_aimed(
-                        id as u16, to as u16, item_id, is_arrow, speed, angle, tilt, arc, None,
-                    ))
+                    heap(|| {
+                        self.projectile_animation_aimed(
+                            id as u16, to as u16, item_id, is_arrow, speed, angle, tilt, arc, None,
+                        )
+                    })
                     .await;
                 }
                 eq_quest_lua::MobOp::RangedAttackDmg {
@@ -1598,7 +1607,7 @@ impl Server {
                 }
                 op => self.quest_mob_op(id as u16, op),
             },
-            HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
+            HostAction::Act { id, op } => heap(|| self.quest_act(id as u16, op)).await,
             HostAction::DoorOp {
                 door_id,
                 op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
@@ -1685,13 +1694,15 @@ impl Server {
                 max_level,
                 ignore_mods,
             } => {
-                self.client_add_level_based_exp(
-                    client as u16,
-                    percent,
-                    max_level,
-                    ignore_mods,
-                    crate::death::EXP_SOURCE_QUEST,
-                )
+                heap(|| {
+                    self.client_add_level_based_exp(
+                        client as u16,
+                        percent,
+                        max_level,
+                        ignore_mods,
+                        crate::death::EXP_SOURCE_QUEST,
+                    )
+                })
                 .await;
             }
             HostAction::TaskActivity {
@@ -1713,8 +1724,15 @@ impl Server {
                     })
                 });
                 if ok {
-                    self.update_task_activity(client as u16, task_id, activity_id as usize, count)
-                        .await;
+                    heap(|| {
+                        self.update_task_activity(
+                            client as u16,
+                            task_id,
+                            activity_id as usize,
+                            count,
+                        )
+                    })
+                    .await;
                 }
             }
             HostAction::MessageClose {
@@ -1897,7 +1915,7 @@ impl Server {
                 else {
                     return;
                 };
-                let (color, msg) = if Box::pin(self.change_first_name(0, id, &name)).await {
+                let (color, msg) = if heap(|| self.change_first_name(0, id, &name)).await {
                     (
                         crate::inventory::chat_color::WHITE,
                         format!("Successfully renamed to {name}."),
@@ -1952,7 +1970,7 @@ impl Server {
                     .is_some_and(|p| p.pet_type == 3);
                 let (mut q_faction, mut q_mod) = (reward_faction.0, reward_faction.1);
                 if reward_faction.0 != 0 && reward_faction.1 != 0 && !charmed {
-                    self.reward_faction(id, reward_faction.0 as i32, reward_faction.1)
+                    heap(|| self.reward_faction(id, reward_faction.0 as i32, reward_faction.1))
                         .await;
                 }
                 // the legacy flag: the NPC's own faction hits, as a quest
@@ -1960,7 +1978,7 @@ impl Server {
                     && !charmed
                     && let Some(nf) = self.entity.npcs.get(&t).map(|n| n.npc_type.combat.faction)
                 {
-                    Box::pin(self.set_faction_level(id, nf, true)).await;
+                    heap(|| self.set_faction_level(id, nf, true)).await;
                     (q_faction, q_mod) = (self.primary_faction_of(t) as u32, 1);
                 }
                 if exp > 0 {
@@ -2141,7 +2159,7 @@ impl Server {
                 }
             }
             HostAction::CreateNpc { spec, pos } => {
-                self.quest_create_npc(&spec, pos).await;
+                heap(|| self.quest_create_npc(&spec, pos)).await;
             }
             HostAction::CreateDoor {
                 entity_id,
@@ -2193,7 +2211,7 @@ impl Server {
                 if self.entity.npcs.contains_key(&id) {
                     self.npc_set_level(id, level);
                 } else if self.entity.clients.contains_key(&id) {
-                    Box::pin(self.client_set_level(id, level)).await;
+                    heap(|| self.client_set_level(id, level)).await;
                 }
             }
             HostAction::Teleport { id, pos } => self.quest_teleport(id as u16, pos),
@@ -2455,7 +2473,7 @@ impl Server {
                     self.quest_raid_split_money(rid, group, coin).await;
                 }
                 eq_quest_lua::GroupOp::SplitExp { raid, id, exp, mob } => {
-                    self.quest_split_exp(raid, id, exp, mob as u16).await;
+                    heap(|| self.quest_split_exp(raid, id, exp, mob as u16)).await;
                 }
                 eq_quest_lua::GroupOp::SetLeader { gid, mob } => {
                     self.quest_group_set_leader(gid, mob as u16);
@@ -2566,13 +2584,13 @@ impl Server {
                 faction,
                 amount,
             } => {
-                Box::pin(self.reward_faction(client as u16, faction, amount)).await;
+                heap(|| self.reward_faction(client as u16, faction, amount)).await;
             }
             HostAction::NpcFactionHits {
                 client,
                 npc_faction,
             } => {
-                Box::pin(self.set_faction_level(client as u16, npc_faction, false)).await;
+                heap(|| self.set_faction_level(client as u16, npc_faction, false)).await;
             }
             HostAction::Faction {
                 client,
@@ -2580,8 +2598,7 @@ impl Server {
                 value,
                 temp,
             } => {
-                self.set_faction_level2(client as u16, faction, value, temp)
-                    .await;
+                heap(|| self.set_faction_level2(client as u16, faction, value, temp)).await;
             }
             HostAction::BeginCast {
                 id,
@@ -2612,15 +2629,17 @@ impl Server {
             } => {
                 let name = (!name.is_empty()).then(|| name.into_bytes());
                 let target = (target != 0).then_some(target as u16);
-                self.types_temporary_pets(
-                    owner as u16,
-                    npc_type,
-                    target,
-                    name,
-                    duration,
-                    follow,
-                    stick,
-                )
+                heap(|| {
+                    self.types_temporary_pets(
+                        owner as u16,
+                        npc_type,
+                        target,
+                        name,
+                        duration,
+                        follow,
+                        stick,
+                    )
+                })
                 .await;
             }
             HostAction::CastSpell {

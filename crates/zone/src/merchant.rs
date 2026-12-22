@@ -1400,9 +1400,7 @@ impl Server {
                     .await;
             }
         }
-        if let Some(pp) = self.entity.clients.get(&id).map(|cl| cl.pp.clone()) {
-            self.hold_coin(char_id, &pp);
-        }
+        self.hold_coin(id);
         self.commit_pay(char_id).await;
 
         let mpo = Merchant_Sell_Struct {
@@ -1603,9 +1601,7 @@ impl Server {
         self.hold_pay(char_id);
         self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
             .await;
-        if let Some(pp) = self.entity.clients.get(&id).map(|cl| cl.pp.clone()) {
-            self.hold_coin(char_id, &pp);
-        }
+        self.hold_coin(id);
         self.commit_pay(char_id).await;
 
         if inst.is_charged() {
@@ -1630,8 +1626,8 @@ impl Server {
             cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
             cl.send_money_update();
         }
-        // Fixed vs C++: no `Save()` here. It would write the coin again as a job of its own, which lands
-        // when the transaction above was given up.
+        // `Save(1)`: a later job of the same queue, so it writes after the trade's
+        self.client_save(id, 1).await;
     }
 
     /// Zone::SaveTempItem (zone/zone.cpp:390).
@@ -2547,64 +2543,87 @@ mod tests {
         assert!(c.outbox.iter().any(|(o, _)| *o == OP_ShopDelItem));
     }
 
+    /// A merchant sale or purchase of the fixture's client, saving to `db`.
+    async fn coin_trade(db: &crate::db::Db, buy: bool, loaded: (bool, bool)) -> (Server, u16) {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.writer.set_sync(true);
+        s.db = db.clone();
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.character_id = 9;
+        c.client_data_loaded = true;
+        (c.currency_loaded, c.items.loaded) = loaded;
+        s.load_items(vec![1001]).await;
+        if buy {
+            let buy = Merchant_Sell_Struct {
+                npcid: u32::from(npc),
+                playerid: u32::from(id),
+                itemslot: 1,
+                unknown12: 0,
+                quantity: 1,
+                price: 0,
+            };
+            s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        } else {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.Price, d.NoDrop) = (1005, 1000, 1);
+            let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut s.items.serials);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.items.inv.inv.insert(23, inst);
+            let sell = Merchant_Purchase_Struct {
+                npcid: u32::from(npc),
+                itemslot: 23,
+                quantity: 1,
+                price: 0,
+            };
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+        }
+        (s, id)
+    }
+
     /// The item and the coin are one transaction, bought or sold.
     #[tokio::test]
-    async fn a_coin_trade_whose_item_is_not_saved_does_not_save_the_coin() {
+    async fn a_coin_trade_saves_the_item_and_the_coin_together_or_neither() {
+        // the purchase's item cannot be written
         crate::itest::with_scratch(&[("character_currency", "1=0")], |db| async move {
             db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
                 .await;
-            for case in ["buy", "sell"] {
-                let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
-                s.writer = crate::writer::DbWriter::new(db.clone());
-                s.writer.set_sync(true);
-                s.db = db.clone();
-                let c = s.entity.clients.get_mut(&id).unwrap();
-                c.character_id = 9;
-                c.currency_loaded = true;
-                c.items.loaded = true;
-                s.load_items(vec![1001]).await;
-                if case == "buy" {
-                    let buy = Merchant_Sell_Struct {
-                        npcid: u32::from(npc),
-                        playerid: u32::from(id),
-                        itemslot: 1,
-                        unknown12: 0,
-                        quantity: 1,
-                        price: 0,
-                    };
-                    s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
-                } else {
-                    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
-                    (d.ID, d.Price, d.NoDrop) = (1005, 1000, 1);
-                    let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut s.items.serials);
-                    s.entity
-                        .clients
-                        .get_mut(&id)
-                        .unwrap()
-                        .items
-                        .inv
-                        .inv
-                        .insert(23, inst);
-                    let sell = Merchant_Purchase_Struct {
-                        npcid: u32::from(npc),
-                        itemslot: 23,
-                        quantity: 1,
-                        price: 0,
-                    };
-                    s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
-                }
-                assert_ne!(
-                    { s.entity.clients[&id].pp.platinum } as u64 * 1000
-                        + s.entity.clients[&id].pp.copper as u64
-                        + { s.entity.clients[&id].pp.silver } as u64 * 10
-                        + { s.entity.clients[&id].pp.gold } as u64 * 100,
-                    10_000,
-                    "{case}: the trade did not happen"
-                );
-                let stored = db
-                    .raw(&format!("SELECT id FROM {}", db.t("character_currency")))
-                    .await;
-                assert!(stored.is_empty(), "{case}: the coin was saved");
+            let (s, id) = coin_trade(&db, true, (true, true)).await;
+            assert!({ s.entity.clients[&id].pp.platinum } < 10, "bought");
+            let coins = format!("SELECT id FROM {}", db.t("character_currency"));
+            assert!(db.raw(&coins).await.is_empty(), "the coin was saved");
+        })
+        .await;
+        // the sale's coin cannot be written: the item stays, whatever `Save` does afterwards
+        crate::itest::with_scratch(&[("inventory", "1=0")], |db| async move {
+            db.raw(&format!(
+                "DROP TABLE IF EXISTS {}",
+                db.t("character_currency")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (character_id, slot_id, item_id) VALUES (9, 23, 1005)",
+                db.t("inventory")
+            ))
+            .await;
+            let (s, id) = coin_trade(&db, false, (true, true)).await;
+            assert!(s.entity.clients[&id].items.inv.get(23).is_none(), "sold");
+            // the trade's job and `Save(1)` behind it (client_packet.cpp)
+            assert!(s.writer.submitted(9) >= 2, "{}", s.writer.submitted(9));
+            let rows = format!("SELECT item_id FROM {}", db.t("inventory"));
+            assert_eq!(db.raw(&rows).await.len(), 1, "the item was deleted");
+        })
+        .await;
+    }
+
+    /// Coin that was never read, or an inventory that was never loaded: no coin row is written.
+    #[tokio::test]
+    async fn an_unloaded_coin_or_inventory_writes_no_coin() {
+        crate::itest::with_scratch(&[("character_currency", "1=0")], |db| async move {
+            for loaded in [(false, true), (true, false)] {
+                coin_trade(&db, true, loaded).await;
+                let coins = format!("SELECT id FROM {}", db.t("character_currency"));
+                assert!(db.raw(&coins).await.is_empty(), "{loaded:?}");
             }
         })
         .await;

@@ -1286,8 +1286,7 @@ impl Server {
     }
 
     async fn begin_transaction(&mut self, _id: u16) {
-        self.items.tx_ops.clear();
-        self.items.tx_open = true;
+        self.hold_inventory_saves();
     }
 
     /// Holds the inventory saves that follow (a cross-character transfer: what leaves one character is
@@ -1315,9 +1314,16 @@ impl Server {
         self.submit_held_saves(cid, ops).await;
     }
 
-    /// SaveCharacterCurrency as part of the held transaction
-    pub(crate) fn hold_coin(&mut self, cid: u32, pp: &crate::structs::emu::PlayerProfile_Struct) {
-        let mut pp = Box::new(*pp);
+    /// SaveCharacterCurrency as part of the held transaction. None for a purse that was never read, or
+    /// beside items that are not written (the inventory never loaded).
+    pub(crate) fn hold_coin(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !c.currency_loaded || !c.items.loaded {
+            return;
+        }
+        let (cid, mut pp) = (c.character_id, Box::new(c.pp.clone()));
         let row = crate::db::Db::currency_row(cid, &mut pp);
         self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
     }
@@ -1338,6 +1344,7 @@ impl Server {
     pub(crate) fn take_held_saves(&mut self, release: bool) -> Vec<InvOp> {
         if release {
             self.items.tx_open = false;
+            self.items.tx_only = None;
         }
         std::mem::take(&mut self.items.tx_ops)
     }
@@ -1357,8 +1364,7 @@ impl Server {
 
     /// TransactionCommit: the collected saves go out as one transaction.
     async fn commit_transaction(&mut self, id: u16) {
-        self.items.tx_open = false;
-        let ops = std::mem::take(&mut self.items.tx_ops);
+        let ops = self.take_held_saves(true);
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
@@ -2143,13 +2149,21 @@ pub(crate) async fn write_inventory(
     let tx = tx || ops.iter().any(op_is_several_statements);
     if tx {
         let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
-        crate::db::ok(r.map(|_| ()), "TransactionBegin");
+        if r.is_err() {
+            // without it each statement would commit on its own
+            crate::db::ok(r.map(|_| ()), "TransactionBegin");
+            return;
+        }
     }
     let mut failed = false;
     for op in ops.iter() {
         let r = write_op(&db, &mut c, cid, op).await;
-        failed |= r.is_err();
+        failed = r.is_err();
         crate::db::ok(r, "SaveInventory");
+        // after a deadlock InnoDB has rolled everything back: the rest would commit on its own
+        if failed {
+            break;
+        }
     }
     if tx {
         // a failed save is rolled back whole: the writer runs the job again, and a half-written bag
@@ -2893,6 +2907,52 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
+    }
+
+    /// A trade holds only the trader's saves; the next move of anybody else is one transaction again.
+    #[tokio::test]
+    async fn a_move_after_anothers_trade_is_one_job() {
+        let (mut s, a) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let _ = a;
+        let mk = |s: &mut Server, cid: u32| {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.character_id = cid;
+            c.items.loaded = true;
+            s.entity.add_client(c)
+        };
+        let (_a, b) = (mk(&mut s, 1), mk(&mut s, 2));
+        s.hold_pay(1);
+        s.commit_pay(1).await;
+        let ring = test_item(7701, |d| d.Slots = 1 << 13);
+        put(&mut s, b, 23, ring, 0);
+        let before = s.writer.submitted(2);
+        let mut d = 23u32.to_le_bytes().to_vec();
+        d.extend(24u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        s.handle_move_item(b, &d).await;
+        assert!(s.cl(b).unwrap().items.inv.get(24).is_some(), "moved");
+        assert_eq!(s.writer.submitted(2), before + 1);
+    }
+
+    /// The first failed statement ends the job: after a deadlock InnoDB has rolled the transaction back, and
+    /// what followed would commit on its own.
+    #[tokio::test]
+    async fn an_inventory_job_stops_at_its_first_failed_save() {
+        crate::itest::with_scratch(&[], |db| async move {
+            db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
+                .await;
+            let ops = vec![
+                InvOp::Slot(23, None),
+                InvOp::Slot(24, None),
+                InvOp::Slot(25, None),
+            ];
+            let before = crate::db::query_fails();
+            write_inventory(db.clone(), 9, std::sync::Arc::new(ops), true).await;
+            assert_eq!(crate::db::query_fails() - before, 1);
+        })
+        .await;
     }
 }
 

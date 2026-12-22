@@ -2891,6 +2891,14 @@ impl Server {
                         break;
                     }
                 }
+                // `BuffProcess` goes on to the next slot when `DoBuffTic` removed the buff (spell_effects.cpp:3848-3850),
+                // so the slot keeps its refresh flag
+                if self
+                    .buffs_mut(id)
+                    .is_none_or(|b| b.slots.get(slot).is_none_or(Option::is_none))
+                {
+                    continue;
+                }
                 let suspended = self
                     .zone
                     .as_ref()
@@ -3318,6 +3326,36 @@ pub(crate) mod tests {
             .map(|b| (b.buff.spellid, b.slotid))
             .collect();
         assert_eq!(refreshed, [(996, 0)]);
+    }
+
+    /// `Mob::BuffProcess` (spell_effects.cpp:3848-3850): a flagged buff that its own tic removes (a distance removal)
+    /// is left before the flag is read, so the next buff in the slot is refreshed.
+    #[tokio::test]
+    async fn the_refresh_flag_of_a_buff_gone_in_its_tic_stays_with_its_slot() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut leash = spell(997, 441, 10, 100, false);
+        leash.numhits = 10;
+        let plain = spell(996, 2, 5, 100, false);
+        s.spells.insert_for_test(leash.clone());
+        s.spells.insert_for_test(plain.clone());
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &m, &leash).await;
+        s.entity.clients.get_mut(&caster).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert!(s.entity.clients[&caster].buffs.slots[0].is_none(), "gone");
+        s.land_spell(caster, caster, &m, &plain).await;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        let refreshed: Vec<u32> = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_Buff)
+            .filter_map(|(_, p)| pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p).ok())
+            .map(|b| b.buff.spellid)
+            .collect();
+        assert_eq!(refreshed, [996]);
     }
 
     /// `Mob::SpellFinished` ends a client caster's cast of a spell with hit numbers (`spells[spell_id].hit_number`) by

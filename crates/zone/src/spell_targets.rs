@@ -352,10 +352,13 @@ impl Server {
                 Some(true)
             } else {
                 // a merc and a bot fight on their owner's side, like a pet (`IsAttackAllowed`: `GetOwner()`)
-                self.entity
-                    .npcs
-                    .get(&id)
-                    .map(|n| n.pet.is_some() || n.merc.is_some() || n.bot.is_some())
+                self.entity.npcs.get(&id).map(|n| {
+                    n.merc.is_some()
+                        || n.bot.is_some()
+                        || n.pet
+                            .as_ref()
+                            .is_some_and(|p| self.is_of_client_bot(p.owner))
+                })
             }
         };
         let (Some(a), Some(b)) = (side(caster), side(cand)) else {
@@ -775,8 +778,8 @@ impl Server {
             }
             // the area loops skip in silence what may not be attacked, before the target cap, a GM's too (effects.cpp:1198,
             // spells.cpp:7037, :7129)
-            if area && detrimental && !self.attack_allowed_rules(caster, m) {
-                return false;
+            if area && detrimental {
+                return self.attack_allowed_rules(caster, m);
             }
             (action == CastAction::Single
                 && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
@@ -864,9 +867,10 @@ impl Server {
                 // "you can attack yourself" where combat is done: a detrimental wave takes the caster, a beneficial one
                 // leaves it out, and the other way round where none is
                 affect_caster && detrimental == can_combat
+            } else if detrimental {
+                self.attack_allowed_rules(caster, m)
             } else {
-                self.spell_affects(caster, m, detrimental)
-                    && (!detrimental || self.attack_allowed_rules(caster, m))
+                self.spell_affects(caster, m, false)
             }
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1099,6 +1103,54 @@ mod tests {
                 "combat {can_combat}, detrimental {detrimental}"
             );
         }
+    }
+
+    fn mob(s: &mut Server, y: f32) -> u16 {
+        s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0, y, 0.0, 0.0],
+            None,
+        ))
+    }
+
+    /// A detrimental area spell asks `IsAttackAllowed` of its victims and no side: it takes another mob's summoned pet, and
+    /// an NPC's takes the NPCs it hates. An NPC's pet's single target spell reaches a player. Before, every NPC with a pet
+    /// state counted as the players' side.
+    #[tokio::test]
+    async fn an_npcs_pet_is_not_the_players_side() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        let pet = mob(&mut s, 4.0);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let blast = nova(4111, st::AE_CASTER, true);
+        let hit = s.spell_target_list(caster, caster, &blast);
+        assert!(
+            hit.contains(&pet),
+            "a player's area takes an NPC's pet: {hit:?}"
+        );
+        let other = mob(&mut s, 6.0);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 1, 0);
+        let hit = s.spell_target_list(npc, npc, &blast);
+        assert!(
+            hit.contains(&other),
+            "an NPC's area takes what it hates: {hit:?}"
+        );
+        let bolt = nova(4112, st::TARGET, true);
+        assert_eq!(s.spell_target_list(pet, caster, &bolt), vec![caster]);
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

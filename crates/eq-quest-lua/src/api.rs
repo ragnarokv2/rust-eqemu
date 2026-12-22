@@ -957,6 +957,15 @@ pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     }
 }
 
+/// The name `e.corpse` of a death event answers to (the corpse and the dying NPC have one entity id)
+pub(crate) fn dying_corpse_name(e: &Ent) -> Option<String> {
+    (e.r.kind == EntKind::Corpse)
+        .then(|| info(e))
+        .flatten()
+        .filter(|i| !i.corpse_name.is_empty())
+        .map(|i| i.corpse_name.clone())
+}
+
 /// `EntityList::npc_list`: the NPCs without the bots (`Bot::IsNPC()` is false; a bot is in `bot_list` and `mob_list`), and
 /// without a dying NPC that left a corpse, in its death events (the death code takes it out of `npc_list` and zeroes its id; it
 /// stays in `mob_list`)
@@ -1297,7 +1306,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
-    // GetMR .. GetDR: an NPC's resists (shortcut: a client's are not computed, 0)
+    // GetMR .. GetDR: the totals the resist checks use; a dying NPC is gone from the zone and keeps its own
     for (name, key) in [
         ("GetMR", "mr"),
         ("GetFR", "fr"),
@@ -1306,7 +1315,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("GetDR", "dr"),
     ] {
         m.add_method(name, move |_, e, ()| {
-            Ok(info(e).map_or(0, |i| npc_stat(&i, key) as i32))
+            Ok(info(e).map_or(0, |i| {
+                e.host
+                    .mob_get(e.r.id, name, [0.0; 2])
+                    .map_or_else(|| npc_stat(&i, key) as i32, |v| v as i32)
+            }))
         });
     }
     read!("GetTexture", 0i32, |i| i32::from(i.texture));
@@ -1394,7 +1407,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             i.loot.iter().find(|l| l.0 == item_id).map_or(0, |l| l.1)
         }))
     });
-    read!("GetCleanName", String::new(), |i| clean_name(&i.name));
+    m.add_method("GetCleanName", |_, e, ()| {
+        Ok(match dying_corpse_name(e) {
+            Some(name) => clean_name(&name),
+            None => info(e).map_or_else(String::new, |i| clean_name(&i.name)),
+        })
+    });
     read!("GetPrimaryFaction", 0i32, |i| i.primary_faction);
     m.add_method("SetRunning", |_, e, running: bool| {
         if e.r.kind != EntKind::Null {

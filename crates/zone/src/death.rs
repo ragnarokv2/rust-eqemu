@@ -532,6 +532,18 @@ impl Server {
         } else {
             hit
         };
+        // AddToHateList ran `AI_Event_Engaged` before this damage and its events: a blow that kills before the next AI
+        // pass is in the fight's record. Only for the NPCs that pass runs, which is what ends the fight again
+        if self.entity.npcs.get(&target).is_some_and(|n| {
+            n.spawned
+                && !n.p_depop
+                && n.pet.is_none()
+                && n.bot.is_none()
+                && n.merc.is_none()
+                && !n.combat.hate.is_empty()
+        }) {
+            self.npc_combat_event(target, Some(source));
+        }
         // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
         let scripted;
         let hit = if dealt > 0
@@ -688,14 +700,18 @@ impl Server {
                             0,
                             &[],
                         );
-                        self.quest_event_npc(
-                            crate::quest::Event::NpcSlay,
-                            source,
-                            Some(crate::quest::EntRef::client(u32::from(target))),
-                            "",
-                            0,
-                            &[],
-                        );
+                        // upstream raises EVENT_SLAY alone (attack.cpp:1918). Scripts that keep the own names hear a
+                        // player's death as `event_npc_slay` too.
+                        if self.hooks.lua_own_event_names() {
+                            self.quest_event_npc(
+                                crate::quest::Event::NpcSlay,
+                                source,
+                                Some(crate::quest::EntRef::client(u32::from(target))),
+                                "",
+                                0,
+                                &[],
+                            );
+                        }
                     }
                     return;
                 }
@@ -895,7 +911,7 @@ impl Server {
         let level = self.entity.npcs[&target].level;
         // NPC::Death starts with EVENT_DEATH (attack.cpp:2492-2504): a script returning non-zero keeps the NPC alive (a negative hit point
         // count is raised to 0, `if (GetHP() < 0) SetHP(0)`), and the rest of the death (the kill spells too) does not run
-        if self.quest_npc_death(target, Some(source), hit) != 0 {
+        if self.quest_npc_death(target, Some(source), hit, spell) != 0 {
             if let Some(n) = self
                 .entity
                 .npcs
@@ -1201,13 +1217,15 @@ impl Server {
             );
             // the killer's spells on kill come after the corpse and before EVENT_KILLED_MERIT (attack.cpp:2946-2987)
             Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+            // attack.cpp:2969 `WipeHateList()`
+            self.quest_npc_hate_wiped(&mut n, true);
             if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner, true);
             }
             // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
             self.adventure_npc_killed(n.npc_type.npc_id);
-            self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+            self.quest_npc_death_complete(&n, Some(source), hit, Some(target), spell);
             self.quest_flush().await;
             return;
         }
@@ -1217,11 +1235,12 @@ impl Server {
             return;
         }
         Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+        self.quest_npc_hate_wiped(&mut n, false);
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);
         }
-        self.quest_npc_death_complete(&n, Some(source), hit, None);
+        self.quest_npc_death_complete(&n, Some(source), hit, None, spell);
         self.quest_flush().await;
     }
 

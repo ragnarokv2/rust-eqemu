@@ -96,22 +96,22 @@ packet is zero-filled there.
 Also fixed in the harness: the Rust zone runs on its own current-thread runtime (its timers use a per-thread clock, so on the shared
 multi-thread runtime a timer could fire at once), which had made ground spawns respawn immediately.
 
-### Not ported yet (differences that are the missing feature, not a bug in what exists)
-- Equipment materials in spawns: the own spawn's primary-hand material and tint use byte differ (bytes 163 and 308 of the
-  spawn). (`OP_WearChange` (9) at zone-in is sent now: `Mob::SendWearChangeAndLighting`.)
-- Hunger and thirst (`DoStaminaHungerUpdate`, `OP_Stamina`): `character_data.hunger_level` / `thirst_level` differ after a long run.
-- `OP_SendFindableNPCs` (93), `OP_AggroMeterTargetInfo`/`OP_AggroMeterUpdate`, `OP_TargetBuffs`, `OP_TargetHoTT`,
-  `OP_XTargetResponse` (3 vs 1), `OP_PlayerStateAdd`, `OP_MobRename`.
-- Zone-in extras: `OP_AltCurrency`, `OP_BuffCreate`, `OP_ChangeSize`, `OP_CompletedTasks`, `OP_DzCompass`,
-  `OP_DzExpeditionLockoutTimers`, `OP_GuildMOTD`, `OP_ShopParcelIcon`, `OP_TributeTimer`, `OP_TributeUpdate`.
-- The combat aftermath that follows from the above: `OP_SimpleMessage` (a message the C++ sends after the kill), a second
-  `OP_DeleteSpawn`, a second `OP_ExpUpdate`, three more `OP_SpawnAppearance`.
+### Not ported yet (checked again 2026-12-22)
+The list of 2026-11-30 is done. Two runs of `basic` against C++ 1d9cb5c built with `diff/build-linux.sh` give the same
+packet counts and bodies (after the masks) for the zone-in extras, `OP_SendFindableNPCs`, the aggro meter,
+`OP_TargetHoTT`, `OP_XTargetResponse`, `OP_PlayerStateAdd`, `OP_MobRename`, the equipment materials
+(`OP_WearChange`, the spawns), hunger and thirst (`character_data`), and `OP_SimpleMessage` / `OP_DeleteSpawn` /
+`OP_ExpUpdate` of the fight. `OP_TargetBuffs` and `OP_SetGroupTarget` do not show in this scenario on either side (both
+are ported and have unit tests). What is left:
+- `OP_BeginCast` / `OP_Action`: idle NPC casts do not line up. One run on 2026-12-22, with `main`'s idle cast fixes, had
+  2 and 1 from C++ against 10 and 6 from Rust. Which NPC draws first and how late its first check comes differ
+  (`DIFF_RNG.md`, *NPC order*); whether that explains the whole count was not traced.
+- `OP_ChangeSize`: the entity id only.
+- `OP_EnduranceUpdate` / `OP_ManaChange` / `OP_ManaUpdate` counts: how many regen tics fit in the run.
+- The zone controller's spawn: z -9999.875 (C++) against -10000, an invisible NPC nobody can see. Left.
 
 ### Bugs still open (fix in zone/world)
-- `OP_SendZonepoints` order: fixed on main in 6451546 (zone points in reverse load order like upstream); the latest run, on
-  a tree that has it, shows no difference.
-- Nothing else is classified as a port bug at the moment; the `OP_MobRename` body differs (not triaged: it is an NPC name
-  string, likely the numbered name suffix).
+- None known from this scenario.
 
 ## Harness notes
 
@@ -197,9 +197,6 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   `SendZoneCancel` sends `m_RewindLocation` (zoning.cpp:415), which upstream leaves at zero until the first `OP_ClientUpdate` moves it to that
   update's position (client_packet.cpp:4943-4963); Rust set it to the spawn position at zone-in (-371.0 instead of -368.2). Mask: the second
   profile's `cur_hp` (-100 upstream, the restored maximum in Rust; see the mask comment, not traced).
-- Known extras the C++ sends and Rust does not (not watched): `OP_AltCurrency`, `OP_ChangeSize`, `OP_SetGroupTarget`,
-  `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
-- Not done: bind / death / respawn, skill-ups (only the casting skills of the spells scenario are looked at).
 
 ## Melee, spell and pet scenarios (2026-12-14)
 

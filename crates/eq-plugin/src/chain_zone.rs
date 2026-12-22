@@ -109,6 +109,11 @@ impl ZoneHooks for Chain {
         self.p.iter().any(|h| h.send_extra_aa())
     }
 
+    /// first (`true` wins)
+    fn lua_own_event_names(&self) -> bool {
+        self.p.iter().any(|h| h.lua_own_event_names())
+    }
+
     /// chain
     fn before_profile_send<'a>(
         &'a self,

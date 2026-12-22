@@ -37,7 +37,7 @@ function event_consider_corpse(e) eq.set_data("g7b:p:consider_corpse", "1") end
 
 /// Events of every NPC.
 const NPC: &str = r#"
-function event_aggro(e) eq.set_data("g7b:n:aggro", "1") end
+function event_aggro(e) eq.set_data("g7b:n:aggro", "1") end -- never runs: ConvertLuaEvent
 function event_cast_on(e) eq.set_data("g7b:n:cast_on", "1") end
 function event_combat(e)
   eq.set_data("g7b:n:combat", "1")
@@ -73,7 +73,6 @@ const EXPECTED: &[&str] = &[
     "g7b:n:hp",
     "g7b:e:load",
     "g7b:e:unload",
-    "g7b:n:aggro",
     "g7b:n:cast_on",
     "g7b:n:combat",
     "g7b:n:damage_taken",
@@ -248,6 +247,14 @@ fn group7b_quest_events_of_a_gm_session() {
             pause(300).await;
         }
         assert!(missing.is_empty(), "events never raised: {missing:?}");
+        // `event_aggro` is written too and never runs (`ConvertLuaEvent`); the NPCs above have been fought by now
+        let aggro: Option<String> = c
+            .query_first(format!(
+                "SELECT `key` FROM {p}data_buckets WHERE `key` LIKE '%g7b:n:aggro%'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(aggro, None, "event_aggro ran");
         let _ = std::fs::remove_file(global.join("global_player.lua"));
         let _ = std::fs::remove_file(global.join("global_npc.lua"));
         let _ = std::fs::remove_file(global.join("encounters").join("g7benc.lua"));

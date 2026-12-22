@@ -559,8 +559,7 @@ impl Server {
     /// EVENT_CAST_BEGIN of `Mob::CastSpell` ("spell, caster, caster level, target"; the target mob as the
     /// extra): a script of a client that answers non-zero cancels the cast, and a discipline's timer is cleared on the
     /// client where any other spell gets its spell bar back (spells.cpp:255-263); an NPC's script gets the event and its
-    /// answer is ignored. Raised for a client's gem, item and AA casts and an NPC's script cast. Shortcut: not for an
-    /// NPC's AI casts.
+    /// answer is ignored. Raised for a client's gem, item and AA casts and an NPC's script and AI casts.
     pub(crate) fn cast_begin_cancels(&mut self, caster: u16, target: u16, spell: u16) -> bool {
         let is_client = self.entity.clients.contains_key(&caster);
         if !(is_client || self.entity.npcs.contains_key(&caster))

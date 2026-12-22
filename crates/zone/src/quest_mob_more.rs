@@ -1,7 +1,7 @@
 //! More `Mob` / `Client` calls of scripts: `GetRunspeed` / `GetWalkspeed`, `IsTargeted`, `IsBerserk`,
 //! `SendWearChange`, `SetSlotTint`, `SetExtraHaste`, `SetPetOrder`, `SetPetType`.
 //!
-//! Shortcuts: `GetWalkspeed` of a client is not computed (0); `IsTargeted` is true while a client has the mob
+//! Shortcuts: `IsTargeted` is true while a client has the mob
 //! targeted (the C++ counts the `OP_TargetCommand` selections); `SetPetOrder` / `SetPetType` change the pet
 //! state of an NPC pet only.
 
@@ -27,7 +27,10 @@ impl Server {
                 let scaled = (330.0 * c.pp.expAA as f32 / required as f32) as i32;
                 (f64::from(scaled) * 100.0 / 330.0).round()
             }
-            "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
+            "GetWalkspeed" => match self.entity.npcs.get(&id) {
+                Some(n) => f64::from(n.walkspeed_int()),
+                None => f64::from(self.client_walk_speed(id)?),
+            },
             "CalcCurrentWeight" => {
                 f64::from(crate::vitals::current_weight(self.entity.clients.get(&id)?))
             }
@@ -498,6 +501,8 @@ mod tests {
             Some(f64::from(s.entity.npcs[&id].runspeed_int()))
         );
         assert!(s.quest_mob_more_get(id, "GetRunspeed").unwrap() > 0.0);
+        // a client's walk (before: nothing to answer)
+        assert_eq!(s.quest_mob_more_get(cid, "GetWalkspeed"), Some(12.0));
         // IsTargeted follows a client's target; IsBerserk a client's state
         assert_eq!(s.quest_mob_more_get(id, "IsTargeted"), Some(0.0));
         s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(id);

@@ -634,7 +634,8 @@ impl Server {
         };
         if engaged && !n.ai.engaged {
             self.ai_event_engaged(id);
-        } else if !engaged && n.ai.engaged {
+        } else if !engaged && (n.ai.engaged || n.ai.combat_event) {
+            // (a blow's fight can be over before this pass ever saw it)
             self.ai_event_no_longer_engaged(id);
         }
         // PlayerState::Aggressive follows the engagement (Mob::SendAddPlayerState / Mob::SendRemovePlayerState)
@@ -728,7 +729,13 @@ impl Server {
                 n.ai.assist_cap_timer.start(cap_timer);
             }
         }
-        // EVENT_COMBAT 1 / EVENT_AGGRO (a swing already sent them when it drew the NPC in)
+        self.npc_combat_event(id, attacker);
+    }
+
+    /// The end of `Mob::AI_Event_Engaged` (mob_ai.cpp:1775-1793), for a living attacker of a living NPC that is not in
+    /// its fight yet: the combat event, the start of the combat record, EVENT_AGGRO and EVENT_COMBAT (unless the swing
+    /// that drew it in sent them) and the enter-combat emote. `AddToHateList` runs it at once, so a blow calls it too.
+    pub(crate) fn npc_combat_event(&mut self, id: u16, attacker: Option<u16>) {
         let alive = attacker.is_some_and(|a| {
             self.entity
                 .clients
@@ -736,29 +743,32 @@ impl Server {
                 .is_some_and(|c| c.combat_hp() > 0)
                 || self.entity.npcs.get(&a).is_some_and(|x| x.current_hp > 0)
         });
+        let fighting = |n: &crate::npc::Npc| n.ai.combat_event || n.current_hp <= 0;
+        if !alive || self.entity.npcs.get(&id).is_none_or(fighting) {
+            return;
+        }
         let clean = self.clean_name_s(id);
-        if let Some(n) = self.entity.npcs.get_mut(&id)
-            && alive
-            && !n.ai.combat_event
-            && n.current_hp > 0
-        {
-            n.ai.combat_event = true;
-            n.combat_record.start_named(crate::unix_now(), clean);
-            let sent = std::mem::replace(&mut n.ai.quest_sent, true);
-            if !sent && let Some(a) = attacker {
-                // the attacker is the event's `other`, an NPC as well (mob_ai.cpp:1781); only a client draws EVENT_AGGRO
-                let by_client = self.entity.clients.contains_key(&a);
-                let other = Some(if by_client {
-                    crate::quest::EntRef::client(u32::from(a))
-                } else {
-                    crate::quest::EntRef::npc(u32::from(a))
-                });
-                if by_client {
-                    self.quest_event_npc(crate::quest::Event::Aggro, id, other, "1", 0, &[]);
-                }
-                self.quest_event_npc(crate::quest::Event::Combat, id, other, "1", 0, &[]);
-                self.do_npc_emote(id, crate::npc_emotes::EMOTE_ENTER_COMBAT, Some(a));
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        n.ai.combat_event = true;
+        n.combat_record.start_named(crate::unix_now(), clean);
+        let sent = std::mem::replace(&mut n.ai.quest_sent, true);
+        if !sent && let Some(a) = attacker {
+            // the attacker is the event's `other`, an NPC as well (mob_ai.cpp:1781); only a client draws EVENT_AGGRO
+            let by_client = self.entity.clients.contains_key(&a);
+            let other = Some(if by_client {
+                crate::quest::EntRef::client(u32::from(a))
+            } else {
+                crate::quest::EntRef::npc(u32::from(a))
+            });
+            if by_client {
+                self.quest_event_npc(crate::quest::Event::Aggro, id, other, "1", 0, &[]);
             }
+            self.quest_event_npc(crate::quest::Event::Combat, id, other, "1", 0, &[]);
+        }
+        if let Some(a) = attacker {
+            self.do_npc_emote(id, crate::npc_emotes::EMOTE_ENTER_COMBAT, Some(a));
         }
     }
 
@@ -814,6 +824,24 @@ impl Server {
             n.combat_record.stop(crate::unix_now());
             self.quest_event_npc(crate::quest::Event::Combat, id, None, "0", 0, &[]);
             self.do_npc_emote(id, crate::npc_emotes::EMOTE_LEAVE_COMBAT, None);
+        }
+    }
+
+    /// `Mob::WipeHateList` of an NPC (mob.cpp:4968-4977): a list that had somebody on it runs
+    /// `AI_Event_NoLongerEngaged` at once, not at the next AI pass (which never looks at a pet).
+    pub(crate) fn npc_wipe_hate_list(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let engaged = !n.combat.hate.is_empty();
+        n.combat.hate.clear();
+        if engaged {
+            self.ai_event_no_longer_engaged(id);
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            // (a swing sets it for a pet too, which has no AI pass to clear it: the next fight is told again)
+            n.ai.quest_sent = false;
+            n.combat.target = None;
         }
     }
 
@@ -1082,6 +1110,164 @@ mod tests {
             gray_hp_ratio: 50,
             if_not_alone: false,
         }
+    }
+
+    /// `AI_Event_Engaged` sets the combat event and starts the combat record together (mob_ai.cpp:1789-1790), and
+    /// `AddToHateList` runs it from the blow itself: a fight that ends before an AI pass is stopped by the next one, so
+    /// the fight after it does not count it. Not for a dead attacker, or an NPC this AI does not run (a pet). Before, the
+    /// record a blow started ran on into the next fight.
+    #[tokio::test]
+    async fn a_blow_starts_the_fight_and_an_ai_pass_ends_it() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().set_combat_hp(20);
+        let hit = |damage| eq_formulas::combat::DamageHitInfo {
+            damage_done: damage,
+            ..Default::default()
+        };
+        let in_it = |s: &Server| {
+            let n = &s.entity.npcs[&npc];
+            (n.ai.combat_event, n.combat_record.running())
+        };
+        let engage = |s: &mut Server| {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.add_hate(client, 10, 0, false);
+        };
+        engage(&mut s);
+        s.apply_damage(client, npc, &hit(10), None, false).await;
+        assert_eq!(in_it(&s), (true, true));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        s.ai_pass(npc);
+        assert_eq!(in_it(&s), (false, false));
+        engage(&mut s);
+        s.apply_damage(client, npc, &hit(3), None, false).await;
+        assert_eq!(s.entity.npcs[&npc].combat_record.damage_received(), 3);
+
+        // a dead attacker, and a pet
+        for pet in [false, true] {
+            let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+            s.entity
+                .clients
+                .get_mut(&client)
+                .unwrap()
+                .set_combat_hp(if pet { 20 } else { 0 });
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.pet = pet.then(|| {
+                crate::pets::PetState::new(
+                    0,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::NORMAL,
+                    0,
+                    0,
+                )
+            });
+            n.combat.add_hate(client, 10, 0, false);
+            s.apply_damage(client, npc, &hit(10), None, false).await;
+            let n = &s.entity.npcs[&npc];
+            assert!(
+                !n.ai.combat_event && !n.combat_record.running(),
+                "pet {pet}"
+            );
+        }
+    }
+
+    /// A client and an NPC with an enter and a leave combat emote and a script that notes every EVENT_COMBAT.
+    fn fight() -> (Server, u16, u16, std::path::PathBuf) {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().set_combat_hp(20);
+        s.zone.as_mut().unwrap().can_combat = true;
+        let row = |event, text: &str| crate::npc_emotes::NpcEmote {
+            emoteid: 7,
+            event,
+            typ: 1,
+            text: text.into(),
+        };
+        s.zone.as_mut().unwrap().spawns.npc_emotes = vec![
+            row(crate::npc_emotes::EMOTE_ENTER_COMBAT, "roars"),
+            row(crate::npc_emotes::EMOTE_LEAVE_COMBAT, "calms"),
+        ];
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).emoteid = 7;
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/global_npc.lua",
+                "function event_combat(e) e.self:SetEntityVariable('c', e.self:GetEntityVariable('c') .. (e.joined and '1' or '0')) end",
+            )],
+        );
+        (s, client, npc, dir)
+    }
+
+    /// The EVENT_COMBAT calls so far (1 joined, 0 left) and the enter and leave emotes the client heard
+    async fn seen(s: &mut Server, client: u16, npc: u16) -> (String, usize, usize) {
+        s.quest_flush().await;
+        let log = s.quest_prox.npc_vars.get(&(npc, "c".to_string()));
+        let heard = |word: &[u8]| {
+            let out = &s.entity.clients[&client].outbox;
+            out.iter()
+                .filter(|(_, p)| p.windows(word.len()).any(|w| w == word))
+                .count()
+        };
+        (
+            log.cloned().unwrap_or_default(),
+            heard(b"roars"),
+            heard(b"calms"),
+        )
+    }
+
+    async fn swing(s: &mut Server, client: u16, npc: u16) {
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.deliver_hit(client, npc, hit, Some(10)).await;
+    }
+
+    /// A swing, the AI passes and the end of the fight are one EVENT_COMBAT each way and one emote each way.
+    #[tokio::test]
+    async fn a_fight_is_told_once_each_way() {
+        let (mut s, client, npc, dir) = fight();
+        swing(&mut s, client, npc).await;
+        s.ai_pass(npc);
+        s.ai_pass(npc);
+        swing(&mut s, client, npc).await;
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        s.ai_pass(npc);
+        s.ai_pass(npc);
+        assert_eq!(seen(&mut s, client, npc).await, ("10".to_string(), 1, 1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// `Mob::WipeHateList` runs `AI_Event_NoLongerEngaged` at once (mob.cpp:4968-4977): at a charm, a leash or evade
+    /// and a memory blur, and the next fight is told again. Before, only the next AI pass noticed, which never comes for
+    /// a charmed pet, and a swing before it joined no new fight.
+    #[tokio::test]
+    async fn a_hate_wipe_ends_the_fight_at_once() {
+        // a charm, then its end: the pet turns on its owner
+        let (mut s, client, npc, dir) = fight();
+        swing(&mut s, client, npc).await;
+        s.ai_pass(npc);
+        let charm = crate::spell_effects::tests::spell(300, 22, 100, 100, true);
+        s.charm_effect(npc, client, &charm, 0, 100.0);
+        assert!(s.entity.npcs[&npc].pet.is_some(), "charmed");
+        assert_eq!(seen(&mut s, client, npc).await, ("10".to_string(), 1, 1));
+        s.charm_faded(npc);
+        s.ai_pass(npc);
+        assert_eq!(seen(&mut s, client, npc).await.0, "101");
+        let _ = std::fs::remove_dir_all(dir);
+
+        // evade (the leash's wipe), then a swing; a memory blur, then a swing
+        let (mut s, client, npc, dir) = fight();
+        swing(&mut s, client, npc).await;
+        s.ai_pass(npc);
+        s.npc_evade_combat(npc);
+        assert_eq!(seen(&mut s, client, npc).await, ("10".to_string(), 1, 1));
+        swing(&mut s, client, npc).await;
+        assert_eq!(seen(&mut s, client, npc).await.0, "101");
+        s.wipe_hate_effect(client, npc, 100);
+        assert_eq!(seen(&mut s, client, npc).await.0, "1010");
+        swing(&mut s, client, npc).await;
+        assert_eq!(seen(&mut s, client, npc).await.0, "10101");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// `AI_Event_Engaged`: a caster that is pulled casts within 300 ms (the autocast timer restarts at 300 ms);

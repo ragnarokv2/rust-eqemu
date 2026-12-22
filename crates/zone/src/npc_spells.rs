@@ -1154,6 +1154,16 @@ impl Server {
 
     /// NPC::AIDoSpellCast: the cast starts (OP_BeginCast) and finishes after the cast time.
     fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16, mana_cost: i64) -> u32 {
+        // Mob::CastSpell raises EVENT_CAST_BEGIN for the AI's casts too (spells.cpp:247); an NPC's script cancels nothing
+        let spell_id = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.spell_ai.as_ref())
+            .map(|ai| ai.spells[index].spell_id);
+        if let Some(spell) = spell_id {
+            self.cast_begin_cancels(id, target, spell);
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return 0;
         };
@@ -2031,6 +2041,40 @@ mod tests {
         n.combat.target = None;
         s.entity.clients.get_mut(&client).unwrap().position = [151.0, 0.0, 0.0, 0.0];
         assert_eq!(s.target_for_mez(npc), None, "out of reach");
+    }
+
+    /// `NPC::AICastSpell` casts through `Mob::CastSpell`, which raises EVENT_CAST_BEGIN (spells.cpp:247). Before,
+    /// an NPC's own AI casts raised only EVENT_CAST.
+    #[tokio::test]
+    async fn an_npcs_ai_cast_raises_the_cast_begin_event() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let dir = std::env::temp_dir().join(format!("zz_ai_cast_begin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast_begin(e) e.self:SetEntityVariable('begin', e.target:GetID()) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.process_npc_spells().await;
+        s.quest_flush().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        assert_eq!(
+            s.quest_prox.npc_vars.get(&(nid, "begin".to_string())),
+            Some(&client.to_string())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

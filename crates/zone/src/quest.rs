@@ -304,6 +304,10 @@ enum Req {
     Watch(bool),
     /// Hot reload of content: the rules and the valid spell ids the scripts read
     SetContent(HashMap<String, String>, Vec<bool>),
+    /// `is_zone_loaded`
+    SetLoaded(bool),
+    /// `ZoneHooks::lua_own_event_names`
+    SetOwnEventNames(bool),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -483,6 +487,8 @@ struct ThreadHost {
     /// where the running event's questions to the zone go (None outside an event)
     back: RefCell<Option<Sender<Back>>>,
     metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    /// the zone is still in its boot: `is_zone_loaded` is false
+    booting: Cell<bool>,
 }
 
 impl ThreadHost {
@@ -672,7 +678,7 @@ impl QuestHost for ThreadHost {
         self.version
     }
     fn zone_loaded(&self) -> bool {
-        true
+        !self.booting.get()
     }
     fn reserve_entity_id(&self) -> u32 {
         match self
@@ -1638,6 +1644,8 @@ fn engine_thread(
             Req::ReloadFile(f, reply) => {
                 let _ = reply.send(engine.reload_file(&f));
             }
+            Req::SetLoaded(loaded) => host.booting.set(!loaded),
+            Req::SetOwnEventNames(on) => engine.set_own_event_names(on),
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
@@ -1886,21 +1894,25 @@ impl Quests {
         {
             return b;
         }
-        fn scan(dir: &std::path::Path, name: &str, depth: u32) -> bool {
+        // `eq.register_npc_event(Event.hate_list, ..)` names `event_hate_list` too
+        let registered = name.strip_prefix("event_").map(|n| format!("Event.{n}"));
+        let names: Vec<&str> = std::iter::once(name).chain(registered.as_deref()).collect();
+        fn scan(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return false;
             };
             rd.flatten().any(|e| {
                 let p = e.path();
                 if p.is_dir() {
-                    depth < 6 && scan(&p, name, depth + 1)
+                    depth < 6 && scan(&p, names, depth + 1)
                 } else {
                     p.extension().is_some_and(|x| x == "lua")
-                        && std::fs::read_to_string(&p).is_ok_and(|s| s.contains(name))
+                        && std::fs::read_to_string(&p)
+                            .is_ok_and(|s| names.iter().any(|n| s.contains(n)))
                 }
             })
         }
-        let b = self.script_dirs.iter().any(|d| scan(d, name, 0));
+        let b = self.script_dirs.iter().any(|d| scan(d, &names, 0));
         self.mentions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1932,6 +1944,25 @@ impl Quests {
             .unwrap_or_else(|e| e.into_inner())
             .clear();
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
+    }
+
+    /// `ZoneHooks::lua_own_event_names`
+    pub fn set_own_event_names(&self, on: bool) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetOwnEventNames(on));
+        }
+    }
+
+    /// `is_zone_loaded`, which `Zone::Bootup` sets after `Zone::Init`: while it is false the zone's own script is not
+    /// found (`GetQIByZoneQuest`), so `zone.lua` does not hear the first spawns (`global_zone.lua` does).
+    pub fn set_loaded(&self, loaded: bool) {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetLoaded(loaded));
+        }
     }
 
     /// Hot reload of content (rules, spells): the script thread reads its own copies.
@@ -2042,6 +2073,7 @@ impl Quests {
                     clock: thread_clock,
                     back: RefCell::new(None),
                     metrics,
+                    booting: Cell::new(false),
                 });
                 // the zone's websocket subscribers get this thread's lines too
                 crate::api_service::join_zone_log_events(log_events);
@@ -2363,11 +2395,18 @@ impl Server {
                 .collect(),
         });
         quests.set_watch(self.cfg.quest_watch);
+        quests.set_own_event_names(self.hooks.lua_own_event_names());
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
         quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
         std::sync::Arc::make_mut(&mut self.rules.formula).mods =
             eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
+    }
+
+    pub(crate) fn quests_set_loaded(&self, loaded: bool) {
+        if let Some(q) = self.quests.as_ref() {
+            q.set_loaded(loaded);
+        }
     }
 
     /// Hot reload (`#reload quests`): the engine thread keeps running, so quest timers and pending
@@ -2513,8 +2552,13 @@ impl Server {
         if self.quests.is_none() {
             return 0;
         };
+        // no Lua handler can run for these two (`ConvertLuaEvent`): not worth the snapshot and the thread
+        if matches!(event, Event::Aggro | Event::Attack) && !self.hooks.lua_own_event_names() {
+            return 0;
+        }
         let mut snap = self.snap_begin();
-        if known.is_none() {
+        // (`known` can be another NPC than the event's: the zone controller hears of a dying one)
+        if known.is_none_or(|(n, _)| n.id != npc) {
             self.snap_add(&mut snap, npc as u32);
         }
         if let Some(i) = init {
@@ -2525,11 +2569,12 @@ impl Server {
         }
         // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
         if let Some((n, corpse)) = known {
-            snap.insert(npc as u32, self.dying_info(n, corpse));
+            snap.insert(u32::from(n.id), self.dying_info(n, corpse));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
-        let known_npc = known.map(|k| k.0);
+        // (the zone controller's event knows the dying NPC without being about its own scripts)
+        let known_npc = known.map(|k| k.0).filter(|n| n.id == npc);
         let is_bot = known_npc
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
@@ -2858,6 +2903,11 @@ impl Server {
     fn dying_info(&self, n: &Npc, corpse: bool) -> EntInfo {
         let mut info = self.npc_info(n);
         info.id_zeroed = corpse;
+        if corpse {
+            // `e.corpse` shares the id: it answers to the corpse's name
+            let name = crate::death::corpse_name(n, b'`');
+            info.corpse_name = String::from_utf8_lossy(&name).into_owned();
+        }
         info.hate_list.clear();
         info.hate_entries.clear();
         info.engaged = false;
@@ -3318,6 +3368,9 @@ impl Server {
             }
             self.quest_flush_once().await;
         }
+        if self.quest_pending.is_empty() {
+            self.quest_prox.stat_events.clear();
+        }
     }
 
     async fn quest_flush_once(&mut self) {
@@ -3462,13 +3515,15 @@ impl Server {
         npc: u16,
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
+        spell: Option<u16>,
     ) -> i32 {
         if self.quests.is_none() {
             return 0;
         }
         let k = killer.unwrap_or(0);
-        // "killer damage spell skill": no corpse yet; spell 0 (melee)
-        let data = format!("{k} {} 0 {}", hit.damage_done, hit.skill);
+        // "killer damage spell skill": no corpse yet; a swing's spell is SPELL_UNKNOWN
+        let spell = spell.unwrap_or(0xFFFF);
+        let data = format!("{k} {} {spell} {}", hit.damage_done, hit.skill);
         let init = self.killer_ref(killer);
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
     }
@@ -3528,6 +3583,7 @@ impl Server {
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
         corpse: Option<u16>,
+        spell: Option<u16>,
     ) {
         if self.quests.is_none() {
             return;
@@ -3536,8 +3592,9 @@ impl Server {
         // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
         let r = &n.combat_record;
         let data = format!(
-            "{k} {} 0 {} {} {} {} {} {}",
+            "{k} {} {} {} {} {} {} {} {}",
             hit.damage_done,
+            spell.unwrap_or(0xFFFF),
             hit.skill,
             n.id,
             r.start_time(),
@@ -3561,10 +3618,14 @@ impl Server {
             init,
             &data,
             0,
-            &extra,
+            // the NPC's own script gets the corpse alone (`args = { corpse }`): no `e.killed`
+            &extra[..1],
         );
-        // EVENT_DEATH_ZONE for the zone controller NPC
-        self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
+        // EVENT_DEATH_ZONE for the zone controller NPC, which reads the dying one as `e.killed`
+        if let Some(c) = self.zone_controller_for(Event::DeathZone, init) {
+            let known = Some((n, corpse.is_some()));
+            self.quest_event_npc_with(Event::DeathZone, c, known, init, &data, 0, &extra);
+        }
         // EVENT_DEATH_ZONE: the same data for the zone script
         self.quest_event_zone_with(
             Event::DeathZone,
@@ -4119,4 +4180,10 @@ thread_local! {
     /// The events `quest_event_spell` was called with on this thread (tests run on their own thread).
     pub(crate) static RAISED_SPELL_EVENTS: std::cell::RefCell<Vec<Event>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a script made the zone send all of its entities (`snap_all`), on this test's thread.
+    pub(crate) static WHOLE_ZONE_SNAPSHOTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }

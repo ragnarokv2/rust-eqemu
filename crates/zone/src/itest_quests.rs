@@ -483,7 +483,8 @@ async fn lua_quests_death_events_after_a_kill() {
         std::fs::create_dir_all(dir.join("qeynos2")).unwrap();
         let log = dir.join("death.log");
         let lua_log = log.to_string_lossy().replace('\\', "/");
-        // death logs the event fields; death_complete logs the corpse, messages the killer and then
+        // death logs the event fields; death_complete (which gets no `e.killed`, attack.cpp:2992) logs the
+        // corpse, messages the killer and then
         // raises an error (the zone must carry on)
         std::fs::write(
             dir.join("qeynos2").join("Combat_Test_NPC.lua"),
@@ -499,7 +500,7 @@ function event_death(e)
 end
 function event_death_complete(e)
   log("complete killer=" .. e.killer_id .. " entity=" .. e.killed_entity_id .. " corpse=" .. e.corpse:GetID())
-  e.other:Message(15, "You slew " .. e.killed:GetName())
+  e.other:Message(15, "You slew " .. e.self:GetName() .. " killed " .. tostring(e.killed))
   log("spawned missing type valid=" .. tostring(eq.spawn2(987654, 0, 0, 1, 2, 3, 0).valid))
   log("spawned known type valid=" .. tostring(eq.spawn2(1, 0, 0, 1, 2, 3, 0).valid))
   error("deliberate error in death_complete")
@@ -578,7 +579,7 @@ end
         client.send(ops::OP_AutoAttack, &[0, 0, 0, 0]);
         // the killer's message from event_death_complete (queued before that handler's error)
         let t0 = Instant::now();
-        while !has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000")
+        while !has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000 killed nil")
             && t0.elapsed() < Duration::from_secs(30)
         {
             client.pump(100).await;
@@ -588,7 +589,7 @@ end
         // was lost
         let seen: Vec<_> = client.got.iter().map(|(o, _)| *o).collect();
         assert!(
-            has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000"),
+            has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000 killed nil"),
             "the killer got the message from event_death_complete; the script logged {lines:?}; the {} packets after the death: {seen:?}",
             seen.len()
         );

@@ -124,8 +124,9 @@ impl Server {
                     self.npc_load_spell_list(&mut n).await;
                 }
                 self.scale_npc(&mut n, true, override_special_abilities);
-                self.store_modified_stats(id, &mut n);
                 self.entity.npcs.insert(id, n);
+                // after it is back in the list: the events' scripts see the NPC as it stands
+                self.store_modified_stats(id);
             }
             // NPC::SetSwarmTarget: only an NPC with swarm info
             NpcOp::SetSwarmTarget(target) => {

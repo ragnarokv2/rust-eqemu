@@ -248,7 +248,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(
@@ -271,7 +271,7 @@ async fn a_dying_npc_speaks_with_its_name() {
     );
     let dying = s.entity.npcs.remove(&nid).unwrap();
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, None);
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, None, None);
     s.quest_flush().await;
     let lines: Vec<(u32, String)> = s.entity.clients[&cid]
         .outbox
@@ -320,7 +320,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own false other true count 1"), "{text}");
@@ -343,7 +343,7 @@ end"#,
     );
     let dying = s.entity.npcs.remove(&nid).unwrap();
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, None);
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, None, None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own true count 2 engaged false"), "{text}");
@@ -389,7 +389,7 @@ end"#;
             );
         }
         s.quest_npc_killed_merit(&dying, cid, corpse);
-        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor);
+        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor, None);
         s.quest_flush().await;
         let text = said(&mut s, cid);
         for tag in ["MERIT", "COMPLETE", "ZONE"] {
@@ -1079,15 +1079,12 @@ async fn a_script_that_spares_the_npc_keeps_the_killing_spell_line_back() {
     }
 }
 
-/// The swing that draws an NPC into combat sends EVENT_COMBAT whoever it came from, and EVENT_AGGRO only when it came from a
-/// client (`IsNPC() && other->IsClient()`, attack.cpp:3294-3300); `e.other` is the attacker, an NPC for an NPC attacker.
+/// A mob drawn into combat gets EVENT_COMBAT with the attacker as `other`; EVENT_AGGRO, which the zone raises for a client
+/// attacker (attack.cpp:3294-3300), runs no Lua (`ConvertLuaEvent`). Before, `event_aggro` ran.
 #[tokio::test(flavor = "current_thread")]
-async fn only_a_client_draws_event_aggro() {
+async fn event_aggro_is_no_lua_event() {
     use eq_formulas::combat::DamageHitInfo;
-    for (by_client, text) in [
-        (true, "aggro Bench0 combat Bench0"),
-        (false, "combat a_bench_rat"),
-    ] {
+    for (by_client, text) in [(true, "combat Bench0"), (false, "combat a_bench_rat")] {
         let (mut s, cid, nid) = populated_with(
             r#"function event_aggro(e) e.self:Say("aggro " .. e.other:GetName()) end
 function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
@@ -1113,10 +1110,7 @@ function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
             })
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(
-            said.contains(text) && said.contains("combat") && (by_client == said.contains("aggro")),
-            "{said}"
-        );
+        assert!(said.contains(text) && !said.contains("aggro"), "{said}");
     }
 }
 
@@ -1225,4 +1219,423 @@ end"#,
     s.quest_flush().await;
     let made = s.entity.npcs.values().find(|n| n.npc_type.npc_id == 300);
     assert_eq!(made.expect("spawned").max_hp, 999);
+}
+
+/// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
+/// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
+/// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`
+/// were 0 and `e.killed` was the NPC.
+#[tokio::test(flavor = "current_thread")]
+async fn a_death_event_names_the_spell_the_corpse_and_the_combat() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e)
+  e.other:Message(15, "spell " .. e.spell:ID() .. " corpse " .. e.corpse:GetName() .. " / " .. e.corpse:GetCleanName()
+    .. " self " .. e.self:GetName() .. " fought " .. tostring(e.combat_start_time > 0) .. " took " .. e.damage_received
+    .. " killed " .. tostring(e.killed))
+end"#,
+        1,
+        1,
+    );
+    s.spells
+        .insert_for_test(crate::spell_effects::tests::spell(93, 0, -200, 0, true));
+    // the script engine holds its own copy of which spells exist
+    let mut valid = vec![false; 94];
+    valid[93] = true;
+    s.quests
+        .as_ref()
+        .unwrap()
+        .set_content(Default::default(), valid);
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    // (the fixture inserts both by hand: a real NPC is spawned, and a caster has hit points)
+    n.spawned = true;
+    n.combat.add_hate(cid, 100, 50, false);
+    s.entity.clients.get_mut(&cid).unwrap().set_combat_hp(100);
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 200,
+        ..Default::default()
+    };
+    s.apply_damage(cid, nid, &hit, Some((93, false)), false)
+        .await;
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    // 100 hit points lost to the blow, 400 more by `SetHP(-500)` of a mob that died (attack.cpp:4276-4283)
+    assert!(
+        text.contains(
+            "spell 93 corpse Bench_Tester`s_corpse1000 / Bench Tester`s corpse self Bench_Tester fought true took 600 killed nil"
+        ),
+        "{text}"
+    );
+}
+
+/// `Mob:GetMR()` and the other resists are `Client::GetMR` (the total of `CalcResists`) for a player and `Mob::GetMR`
+/// (base and buffs, mob.h:625) for an NPC. Before, a player's read 0 and an NPC's buffs did not count.
+#[tokio::test(flavor = "current_thread")]
+async fn resist_getters_answer_the_totals_the_zone_uses() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local c, n = e.other, e.self
+  c:Message(15, "client " .. c:GetMR() .. " " .. c:GetFR() .. " " .. c:GetCR() .. " " .. c:GetPR() .. " " .. c:GetDR()
+    .. " npc " .. n:GetMR())
+end"#,
+        1,
+        1,
+    );
+    s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mr = 30;
+    let m = s.fighter(cid).unwrap();
+    assert!(m.mr > 0 && m.cr > 0, "{} {}", m.mr, m.cr);
+    let init = Some(EntRef::client(u32::from(cid)));
+    s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let want = format!("client {} {} {} {} {} npc 30", m.mr, m.fr, m.cr, m.pr, m.dr);
+    assert!(text.contains(&want), "want {want}: {text}");
+}
+
+/// `Mob:GetLevelCon(my, other)` compares the two levels given (lua_mob.cpp:252), `GetLevelCon(other)` the mob's own with
+/// the one given, and a player is trackable (`Mob::trackable`). Before, the two-argument form took its first level as the
+/// other's and a player read as not trackable.
+#[tokio::test(flavor = "current_thread")]
+async fn level_con_of_two_levels_and_a_trackable_player() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  e.other:Message(15, "con " .. e.self:GetLevelCon(1, 1) .. " " .. e.self:GetLevelCon(50, 1) .. " " .. e.self:GetLevelCon(1)
+    .. " tracked " .. tostring(e.other:IsTrackable()))
+end"#,
+        1,
+        1,
+    );
+    s.entity.npcs.get_mut(&nid).unwrap().level = 50;
+    let init = Some(EntRef::client(u32::from(cid)));
+    s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let con = |my, other| s.rules.f().level_con(&s.rules.formula, my, other);
+    assert_ne!(con(1, 1), con(50, 1), "the two forms tell apart");
+    let want = format!(
+        "con {} {} {} tracked true",
+        con(1, 1),
+        con(50, 1),
+        con(50, 1)
+    );
+    assert!(text.contains(&want), "want {want}: {text}");
+}
+
+/// Until `is_zone_loaded` the zone's own script is not found and `global_zone.lua` alone hears the spawns
+/// (`GetQIByZoneQuest`, quest_parser_collection.cpp:1552); afterwards both do. Before, `zone.lua` heard the first spawns
+/// of a boot.
+#[tokio::test(flavor = "current_thread")]
+async fn the_zone_script_does_not_hear_the_spawns_of_the_boot() {
+    let zone = r#"
+function event_spawn_zone(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "zone heard " .. e.other:GetName())
+  end
+end"#;
+    let (mut s, cid, nid) = populated_with_zone("", zone, 1, 1);
+    let spawn = |s: &mut Server| {
+        let other = Some(EntRef::npc(u32::from(nid)));
+        let args = eq_quest_lua::ZoneArgs {
+            other,
+            ..Default::default()
+        };
+        s.quest_event_zone(Event::SpawnZone, "", 0, args);
+    };
+    s.quests_set_loaded(false);
+    spawn(&mut s);
+    s.quest_flush().await;
+    assert!(!said(&mut s, cid).contains("zone heard"));
+    s.quests_set_loaded(true);
+    spawn(&mut s);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("zone heard Bench_Tester"), "{text}");
+}
+
+/// EVENT_DEATH_ZONE of the zone controller: `e.killed` is the dying NPC and `e.corpse` its corpse, though both have its
+/// entity id (`args = { corpse, this }`, attack.cpp:3012-3030). Before, `e.killed` read as the corpse.
+#[tokio::test(flavor = "current_thread")]
+async fn the_zone_controller_tells_the_killed_npc_from_its_corpse() {
+    let (mut s, cid, nid) = populated_with("", 1, 1);
+    let dir = std::env::temp_dir().join(format!("zz_death_zone_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("testzone")).unwrap();
+    std::fs::write(
+        dir.join("testzone/zone_controller.lua"),
+        r#"function event_death_zone(e)
+  e.other:Message(15, "self " .. e.self:GetName() .. " killed " .. e.killed:GetName() .. " corpse " .. e.corpse:GetName())
+end"#,
+    )
+    .unwrap();
+    s.quests = Some(Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "testzone",
+        0,
+        vec![],
+        HashMap::new(),
+        (1, 0, "Test".into()),
+        None,
+    ));
+    assert!(s.spawn_zone_controller());
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    s.entity.corpses.insert(
+        nid,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: {
+                let mut sp = dying.create_spawn_packet(&s.rules);
+                crate::pod::strn0cpy(&mut sp.spawn.name, &crate::death::corpse_name(&dying, b'`'));
+                sp
+            },
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(0));
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(
+        text.contains("self zone_controller")
+            && text.contains("killed Bench_Tester corpse Bench_Tester`s_corpse1000"),
+        "{text}"
+    );
+    // the event brings the controller with it: the zone is not asked for all of its entities
+    assert_eq!(crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.get()), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A kill before the next quest pass: EVENT_HATE_LIST "joined" for the killer, then "left" as the dead NPC's list is
+/// wiped (hate_list.cpp:50, attack.cpp:2969), both before EVENT_DEATH_COMPLETE. Before, neither was raised.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_tells_who_joined_and_left_its_hate_list() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_hate_list(e) e.other:Message(15, "[" .. e.self:GetName() .. " joined " .. tostring(e.joined) .. "]") end
+function event_death_complete(e) e.other:Message(15, "[complete]") end"#,
+        1,
+        1,
+    );
+    s.quest_poll_state_events();
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    n.combat.add_hate(cid, 100, 50, false);
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.npc_death(nid, cid, &hit, None, None).await;
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = |line: &str| {
+        text.find(line)
+            .unwrap_or_else(|| panic!("no {line}: {text}"))
+    };
+    let joined = at("[Bench_Tester joined true]");
+    let left = at("[Bench_Tester joined false]");
+    assert!(joined < left && left < at("[complete]"), "{text}");
+}
+
+/// The `modify_stat_` variables an NPC's scaling leaves raise EVENT_ENTITY_VARIABLE_SET before EVENT_SPAWN
+/// (`NPC::ModifyNPCStat` calls `SetEntityVariable`, npc.cpp:2270). Before, they were set with no event.
+#[tokio::test(flavor = "current_thread")]
+async fn a_scaled_stat_raises_the_entity_variable_event_at_spawn() {
+    let (mut s, cid, nid) = populated_with(
+        r#"local function tell(text)
+  for c in eq.get_entity_list():GetClientList().entries do c:Message(15, text) end
+end
+function event_entity_variable_set(e) tell("[" .. e.variable_name .. "=" .. e.variable_value .. "]") end
+function event_spawn(e) tell("[spawn " .. e.self:GetEntityVariable("modify_stat_atk") .. "]") end"#,
+        1,
+        1,
+    );
+    let t = s.entity.npcs.remove(&nid).unwrap().npc_type.clone();
+    let mut npc = Npc::new(t, 0, [0.0; 4], None);
+    npc.modified_stats
+        .push(("modify_stat_atk".into(), "5".into()));
+    s.add_npc(npc);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = |line: &str| {
+        text.find(line)
+            .unwrap_or_else(|| panic!("no {line}: {text}"))
+    };
+    assert!(at("[modify_stat_atk=5]") < at("[spawn 5]"), "{text}");
+}
+
+/// A server whose scripts keep the Perl event names (`ZoneHooks::lua_own_event_names`).
+pub(crate) struct OwnNames;
+
+impl crate::hooks::ZoneHooks for OwnNames {
+    fn lua_own_event_names(&self) -> bool {
+        true
+    }
+}
+
+/// An NPC that attacks and kills a player: vanilla Lua runs `event_slay` once and none of `event_aggro`, `event_attack`,
+/// `event_npc_slay` (`ConvertLuaEvent`; attack.cpp:1918 raises EVENT_SLAY alone for a player). With the hook on, the
+/// three run under their own names, a player's death included. The engine is the zone's own (`quests_start`).
+#[tokio::test(flavor = "current_thread")]
+async fn a_server_can_keep_the_perl_event_names() {
+    for own in [false, true] {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        if own {
+            s.hooks = Arc::new(OwnNames);
+        }
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_own_names_{own}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("quests/global")).unwrap();
+        let add = |name: &str| {
+            format!(
+                "function event_{name}(e) e.self:SetEntityVariable('log', e.self:GetEntityVariable('log') .. '{name},') end\n"
+            )
+        };
+        let script: String = ["aggro", "attack", "slay", "npc_slay"].map(add).concat();
+        std::fs::write(dir.join("quests/global/global_npc.lua"), script).unwrap();
+        s.cfg.dir = dir.clone();
+        s.cfg.quest_dir = "quests".into();
+        s.quests_start();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Victim".to_vec();
+        c.level = 5;
+        c.set_combat_hp(10);
+        let cid = s.entity.add_client(c);
+        let t = Arc::new(NpcType {
+            npc_id: 100,
+            name: "a_brute".into(),
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        });
+        let nid = s.add_npc(Npc::new(t, 0, [0.0; 4], None));
+        // EVENT_ATTACK: 12 seconds after the last hit on the NPC
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .attacked_timer
+            .trigger();
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_damage(cid, nid, &hit, None, false).await;
+        s.quest_flush().await;
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .add_hate(cid, 10, 0, false);
+        // AI_Event_Engaged: EVENT_AGGRO for the client that drew it in
+        s.ai_event_engaged(nid);
+        let kill = eq_formulas::combat::DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(nid, cid, &kill, None, false).await;
+        s.quest_flush().await;
+        let log = s
+            .quest_prox
+            .npc_vars
+            .get(&(nid, "log".to_string()))
+            .cloned()
+            .unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let ran = |name: &str| log.split(',').filter(|e| *e == name).count();
+        assert_eq!(ran("slay"), 1, "own {own}: {log}");
+        for name in ["attack", "npc_slay"] {
+            assert_eq!(ran(name), usize::from(own), "own {own} {name}: {log}");
+        }
+        // drawn into combat by the client's hit
+        assert_eq!(ran("aggro") > 0, own, "own {own}: {log}");
+    }
+}
+
+/// The zone raises some events only for a script that names them: an encounter's `eq.register_npc_event(Event.hate_list, ..)`
+/// names one too. Before, only the handler name `event_hate_list` counted, so a registration alone never ran.
+#[test]
+fn a_registration_by_the_event_table_counts_as_a_mention() {
+    let dir = std::env::temp_dir().join(format!("zz_mention_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("global/encounters")).unwrap();
+    std::fs::write(
+        dir.join("global/encounters/x.lua"),
+        "eq.register_npc_event(Event.hate_list, -1, function(e) end)",
+    )
+    .unwrap();
+    let q = Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "testzone",
+        0,
+        vec![],
+        HashMap::new(),
+        (1, 0, "Test".into()),
+        None,
+    );
+    assert!(q.event_mentioned("event_hate_list"));
+    assert!(!q.event_mentioned("event_group_change"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A direct spell on an NPC not yet fighting: EVENT_COMBAT comes from `AddToHateList`, before the damage events, and
+/// those carry the call's `avoidable` (false for a spell, true for a swing, or what a script's `Damage` passed).
+/// Before, the damage events came first and always said avoidable.
+#[tokio::test(flavor = "current_thread")]
+async fn damage_events_follow_the_combat_event_and_say_what_was_avoidable() {
+    let (mut s, cid, nid) = populated_with(
+        r#"local function add(e, k) e.self:SetEntityVariable('log', e.self:GetEntityVariable('log') .. k .. ',') end
+function event_combat(e) add(e, 'combat') end
+function event_damage_taken(e) add(e, tostring(e.is_avoidable) .. e.buff_slot) end"#,
+        1,
+        1,
+    );
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    n.spawned = true;
+    n.combat.add_hate(cid, 10, 0, false);
+    s.entity.clients.get_mut(&cid).unwrap().set_combat_hp(100);
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 1,
+        ..Default::default()
+    };
+    s.apply_damage(cid, nid, &hit, Some((93, false)), false)
+        .await;
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    // a script's `Mob:Damage(.., avoidable = false, buffslot 2)`
+    s.damage_opts = Some((false, 2));
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.damage_opts = None;
+    s.quest_flush().await;
+    assert_eq!(
+        s.quest_prox.npc_vars[&(nid, "log".to_string())],
+        "combat,false-1,true-1,false2,"
+    );
+}
+
+/// A stat handler that changes two stats for every one it hears of would double the queue each round; the events of one
+/// NPC stop after a bound, so the queue drains.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stat_handler_that_feeds_itself_runs_out() {
+    let (mut s, _cid, nid) = populated_with(
+        r#"function event_entity_variable_set(e)
+  e.self:ModifyNPCStat('atk', '1')
+  e.self:ModifyNPCStat('ac', '1')
+end
+event_entity_variable_update = event_entity_variable_set"#,
+        1,
+        1,
+    );
+    s.quest_do(eq_quest_lua::HostAction::ModifyNpcStat {
+        id: u32::from(nid),
+        stat: "atk".into(),
+        value: "1".into(),
+    })
+    .await;
+    s.quest_flush().await;
+    s.quest_flush().await;
+    assert!(s.quest_pending.is_empty(), "{}", s.quest_pending.len());
 }

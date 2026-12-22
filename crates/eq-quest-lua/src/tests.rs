@@ -1792,6 +1792,7 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     let c = Some(EntRef::client(CLIENT));
     q.event_npc(Event::Combat, NPC, c, "1", 0, &[]);
     q.event_npc(Event::Combat, NPC, c, "0", 0, &[]);
+    // ConvertLuaEvent: no Lua handler runs for EVENT_AGGRO (lua_parser.cpp:1599-1601)
     q.event_npc(Event::Aggro, NPC, c, "", 0, &[]);
     q.event_npc(Event::Slay, NPC, c, "", 0, &[]);
     q.event_npc(Event::Signal, NPC, None, "42", 0, &[]);
@@ -1807,7 +1808,6 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
         vec![
             "say 7 combat true mob3",
             "say 7 combat false mob3",
-            "say 7 aggro mob3",
             "say 7 slay mob3",
             "say 7 signal 42",
             "say 7 wp 5",
@@ -8654,7 +8654,7 @@ function event_use_skill(e) e.self:Message(6, e.skill_id .. " " .. e.skill_level
     d.put(
         "testzone/Guard-Bob.lua",
         r#"function event_damage_given(e) e.self:Say("gave " .. e.damage .. " to " .. e.entity_id .. " " .. e.other:GetID()) end
-function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
+function event_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
     let (q, host) = engine(&d);
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
@@ -12832,4 +12832,86 @@ end",
     let said = host.calls().join("\n");
     // two NPCs (the speaker and the orc), three mobs, no NPC 9, a mob 9 that is no NPC, an NPC 8
     assert!(said.contains("2 3 true false false true"), "{said}");
+}
+
+/// NPC::Death asks `HasQuestSub(EVENT_NPC_SLAY)` before the event (attack.cpp:2948): script files are asked for
+/// `event_slay` (`ConvertLuaEvent`), encounter registrations for the id as raised (`NPCHasEncounterSub`). So an
+/// `Event.slay` handler alone does not hear an NPC's kill, and does once an `Event.npc_slay` registration or an
+/// `event_slay` script opens the event; the `Event.npc_slay` handler itself never runs. Before, the `Event.slay`
+/// handler heard every NPC kill.
+#[test]
+fn an_npcs_kill_reaches_slay_registrations_only_when_the_event_is_asked_for() {
+    let run = |npc_slay: &str, script: &str| {
+        let d = Dir::new();
+        d.put("testzone/Guard-Bob.lua", script);
+        d.put(
+            "global/encounters/boss.lua",
+            &format!(
+                "function event_encounter_load(e)\n\
+                   eq.register_npc_event(Event.slay, 100, function(ev) ev.self:Say('enc slay') end)\n\
+                   {npc_slay}\n\
+                 end"
+            ),
+        );
+        let (q, host) = engine(&d);
+        host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+        q.load_encounter("boss", None);
+        let has = q.has_quest_sub(100, Event::NpcSlay);
+        q.event_npc(Event::NpcSlay, NPC, None, "", 0, &[]);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        (has, host.calls().join("|"))
+    };
+    let (has, said) = run("", "");
+    assert!(!has && said.is_empty(), "{said}");
+    let (has, said) = run(
+        "eq.register_npc_event(Event.npc_slay, 100, function(ev) ev.self:Say('enc npc_slay') end)",
+        "",
+    );
+    assert!(
+        has && said.contains("enc slay") && !said.contains("npc_slay"),
+        "{said}"
+    );
+    let (has, said) = run("", "function event_slay(e) e.self:Say('own slay') end");
+    assert!(
+        has && said.contains("own slay") && said.contains("enc slay"),
+        "{said}"
+    );
+}
+
+/// Bot and merc scripts go through `ConvertLuaEvent` too: an NPC kill runs `event_slay`, a hit runs nothing.
+#[test]
+fn bot_and_merc_events_are_converted_as_the_npc_ones() {
+    let d = Dir::new();
+    let script = "function event_slay(e) e.self:Say('slay') end\n\
+                  function event_npc_slay(e) e.self:Say('npc_slay') end\n\
+                  function event_attack(e) e.self:Say('attack') end";
+    d.put("testzone/bot.lua", script);
+    d.put("testzone/merc.lua", script);
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Botty", [0.0; 4]);
+    for bot in [true, false] {
+        host.calls.borrow_mut().clear();
+        let has = |e| {
+            if bot {
+                q.bot_has_sub(e)
+            } else {
+                q.merc_has_sub(e)
+            }
+        };
+        assert!(has(Event::NpcSlay) && !has(Event::Attack), "bot {bot}");
+        for event in [Event::NpcSlay, Event::Attack] {
+            if bot {
+                q.event_bot(event, 9, None, "", 0, &[], vec![]);
+            } else {
+                q.event_merc(event, 9, None, "", 0, &[]);
+            }
+        }
+        let said = host.calls().join("|");
+        assert!(
+            said.matches("slay").count() == 1
+                && !said.contains("npc_slay")
+                && !said.contains("attack"),
+            "bot {bot}: {said}"
+        );
+    }
 }

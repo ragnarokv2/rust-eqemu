@@ -88,8 +88,9 @@ async fn spawn_target(st: &Stack, gm: &eq_bot::Bot) -> u16 {
     npc
 }
 
-/// Spawn, wait, fight, kill: EVENT_SPAWN_ZONE (zone controller), EVENT_TICK, EVENT_AGGRO, EVENT_COMBAT,
-/// EVENT_ATTACK, EVENT_DEATH and EVENT_DEATH_ZONE. Before, no scenario named them.
+/// Spawn, wait, fight, kill: EVENT_SPAWN_ZONE (zone controller), EVENT_TICK, EVENT_COMBAT, EVENT_DEATH and
+/// EVENT_DEATH_ZONE run their handlers; EVENT_AGGRO and EVENT_ATTACK run none (`ConvertLuaEvent`,
+/// lua_parser.cpp:1599-1601). Before, `event_aggro` and `event_attack` ran.
 #[test]
 fn group7_npc_life_events() {
     run_with(
@@ -127,13 +128,17 @@ fn group7_npc_life_events() {
             for ev in ["spawn_zone", "tick", "cast_on"] {
                 assert_ne!(bucket(&st, ev).await, "<none>", "{ev}");
             }
-            for ev in ["attack", "combat", "aggro", "death", "death_zone"] {
+            for ev in ["combat", "death", "death_zone"] {
                 let want = if ev == "death_zone" {
                     "a_sewer_rat"
                 } else {
                     "Npclifegm"
                 };
                 assert!(bucket(&st, ev).await.starts_with(want), "{ev}");
+            }
+            // the death came after them, so a handler that was going to run has run
+            for ev in ["attack", "aggro"] {
+                assert_eq!(bucket(&st, ev).await, "<none>", "{ev}");
             }
             gm.camp(Duration::from_millis(500)).await.expect("camp");
             let _ = std::fs::remove_file(global.join("global_npc.lua"));
@@ -142,8 +147,8 @@ fn group7_npc_life_events() {
     );
 }
 
-/// An NPC that hits hard kills the GM: EVENT_SLAY and EVENT_NPC_SLAY of the NPC's script. Before, no scenario
-/// named them.
+/// An NPC that hits hard kills the GM: EVENT_SLAY of the NPC's script, and no EVENT_NPC_SLAY (attack.cpp:1918
+/// raises the first alone for a player). Before, `event_npc_slay` ran as well.
 #[test]
 fn group7_npc_slays_a_player() {
     run_with(
@@ -167,9 +172,8 @@ fn group7_npc_slays_a_player() {
             gm.wait_until(|m| !m.dead.is_empty(), Duration::from_secs(60))
                 .await
                 .expect("the NPC kills the GM");
-            for ev in ["slay", "npc_slay"] {
-                assert_eq!(bucket(&st, ev).await, "Npcslaygm", "{ev}");
-            }
+            assert_eq!(bucket(&st, "slay").await, "Npcslaygm");
+            assert_eq!(bucket(&st, "npc_slay").await, "<none>");
             let _ = std::fs::remove_file(global.join("global_npc.lua"));
             let _ = std::fs::remove_file(global.join("global_zone.lua"));
         },

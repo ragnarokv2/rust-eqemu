@@ -593,6 +593,8 @@ impl Server {
     /// Every NPC, client and corpse as scripts see them: what the script thread fetches when a
     /// script looks beyond the entities its event named (an entity list call, another mob's id).
     pub(crate) fn snap_all(&self) -> Snapshot {
+        #[cfg(test)]
+        crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(c.get() + 1));
         let mut snap = Snapshot::new();
         for n in self.entity.npcs.values() {
             snap.insert(u32::from(n.id), self.npc_info(n));
@@ -2529,13 +2531,8 @@ impl Server {
                 // NPC::ModifyNPCStat: the entity variable, then the stat itself
                 if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
                     n.modify_stat(&stat, &value);
-                    // stored below
-                    n.modified_stats.clear();
                 }
-                self.quest_prox.npc_vars.insert(
-                    (id as u16, format!("modify_stat_{}", stat.to_lowercase())),
-                    value,
-                );
+                self.store_modified_stats(id as u16);
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
             // Mob::SendSpellEffect: to one client, the zone, or the close clients

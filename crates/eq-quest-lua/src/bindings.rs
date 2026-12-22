@@ -143,10 +143,12 @@ impl UserData for Ent {
         });
         // Lua_Safe_Call_*: a null object returns the type's default (host is not asked).
         m.add_method("GetName", |_, e, ()| {
-            Ok(if e.live() {
-                e.host.mob_name(e.r.id)
-            } else {
+            Ok(if !e.live() {
                 String::new()
+            } else if let Some(name) = crate::api::dying_corpse_name(e) {
+                name
+            } else {
+                e.host.mob_name(e.r.id)
             })
         });
         // a dying NPC that left a corpse has had its id zeroed in its death events (`SetID(0)`)

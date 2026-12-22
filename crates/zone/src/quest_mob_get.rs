@@ -560,9 +560,23 @@ impl Server {
             "GetFlurryChance" => b(fm()?.special_param[5][0]),
             "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
             "GetResist" => b(f.get_resist(&*fm()?, args[0] as i64 as u8)),
+            // Client::GetMR is the total of CalcResists, Mob::GetMR the base and the bonuses (mob.h:625)
+            "GetMR" => b(fm()?.mr),
+            "GetFR" => b(fm()?.fr),
+            "GetCR" => b(fm()?.cr),
+            "GetPR" => b(fm()?.pr),
+            "GetDR" => b(fm()?.dr),
             "GetPhR" => b(fm()?.phr),
             "GetCorruption" => b(fm()?.corrup),
-            "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
+            // GetLevelCon(other) from the mob's own level, or GetLevelCon(my, other) (a missing argument reads 0)
+            "GetLevelCon" => {
+                let (my, other) = (args[0] as i64 as u8, args[1] as i64 as u8);
+                b(if other == 0 {
+                    f.level_con(r, ms?.level, my)
+                } else {
+                    f.level_con(r, my, other)
+                })
+            }
             "IsAIControlled" => b(fm()?.ai_controlled),
             "IsRoamer" => b(npc?.wp.roamer),
             "IsMoving" => b(ms?.moving),
@@ -574,7 +588,8 @@ impl Server {
             "IsBoat" => b(npc?.is_boat),
             "IsDestructibleObject" => b(npc?.destructible),
             "IsFindable" => b(npc?.findable),
-            "IsTrackable" => b(t?.trackable),
+            // `Mob::trackable` starts true: only an npc_types row turns it off
+            "IsTrackable" => b(t.map_or(c.map(|_| true), |t| Some(t.trackable))?),
             // PetType::Charmed / Familiar
             "IsCharmed" => b(npc?.pet.as_ref()?.pet_type == 3),
             "IsFamiliar" => b(npc?.pet.as_ref()?.pet_type == 0),

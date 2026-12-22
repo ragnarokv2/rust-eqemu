@@ -8556,7 +8556,7 @@ end"#,
             let dir = death_script(
                 &mut s,
                 &format!("slay{swarm}"),
-                "function event_npc_slay(e)\n\
+                "function event_slay(e)\n\
                    eq.get_entity_list():GetClientByName('Hero'):SetEntityVariable('slain', 'x')\n\
                  end\n",
             );

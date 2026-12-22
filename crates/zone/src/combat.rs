@@ -2225,27 +2225,38 @@ impl Server {
         {
             return;
         }
-        let m = npc_mob(n, &self.combat_data, &self.rules);
-        let bow_and_arrow = n.has_bow && n.has_arrow;
+        // the two abilities asked about below, without the formula snapshot: that is built only for a swing
+        let has = |a| crate::combat_data::ability(&n.npc_type.special_abilities, a).0 != 0;
         if !reach {
             // out of melee reach: a summoner pulls its target in (DisableMelee or not), else a ranged attacker
             // shoots
+            let ranged =
+                has(crate::special_attacks::spec::RANGED_ATTACK) || n.has_bow && n.has_arrow;
             if self.hate_summon(id) {
                 return;
             }
-            if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 || bow_and_arrow {
+            if ranged {
                 Box::pin(self.npc_ranged_attack(id, target)).await;
             }
             return;
         }
         // `GetAppearance() != eaDead && !IsMeleeDisabled()`: the special ability or Lua SetDisableMelee, and an NPC a script lay
         // down (AI_Process, mob_ai.cpp:1158)
-        if m.special[DISABLE_MELEE] != 0
-            || n.combat.melee_disabled
-            || n.appearance == crate::npc::EA_DEAD
-        {
+        if has(DISABLE_MELEE) || n.combat.melee_disabled || n.appearance == crate::npc::EA_DEAD {
             return;
         }
+        // An NPC whose swing timers run and are not due swings nothing this pass, so it needs no snapshot: its
+        // delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
+        if n.bot.is_none() && n.combat.timers.primary.waiting() {
+            let dual =
+                n.level > 3 || self.combat_data.cap(n.class_, n.level, skill::DUAL_WIELD) > 0;
+            if !dual || n.combat.timers.secondary.waiting() {
+                self.npc_engaged_start(id);
+                Box::pin(self.npc_class_attacks(id, target)).await;
+                return;
+            }
+        }
+        let m = npc_mob(n, &self.combat_data, &self.rules);
         // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
         // facing, nothing cast, not ranged, below its stop melee level), and Mob::Attack cancels while casting
         // (attack.cpp:1579); the class attacks wait for a taunting bot, no max melee range, or
@@ -4579,6 +4590,102 @@ mod tests {
         crate::timer::set_for_test(1000 + delay + 1);
         s.npc_melee_tick(npc).await;
         assert_eq!(s.entity.npcs[&npc].combat.timers.primary.remaining(), delay);
+    }
+
+    /// A pass with no swing due draws nothing and sends nothing; a hand that is due swings (or is used up) even when
+    /// the other is not. The off hand comes with the level (over 3), or below that with the class's dual wield cap.
+    #[tokio::test]
+    async fn an_npc_between_swings_rolls_nothing_and_each_hand_comes_due_on_its_own() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct Count(Arc<AtomicU32>);
+        impl crate::random::ZoneRandom for Count {
+            fn int(&mut self, low: i32, _: i32) -> i32 {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                low
+            }
+            fn real(&mut self, low: f64, _: f64) -> f64 {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                low
+            }
+        }
+        for (level, cap, off_hand) in [(1u8, 0u16, false), (2, 10, true), (20, 0, true)] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let rolls = Arc::new(AtomicU32::new(0));
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            z.spawns.random = Box::new(Count(rolls.clone()));
+            s.zone = Some(z);
+            Arc::make_mut(&mut s.combat_data)
+                .caps
+                .insert((1, level, skill::DUAL_WIELD as u8), cap);
+            crate::timer::set_for_test(1000);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.0, 6.0, 3.0, 0.0];
+            c.current_hp = 50_000;
+            let id = s.entity.add_client(c);
+            let t = NpcType {
+                class_: 1,
+                level,
+                max_hp: 1000,
+                current_hp: 1000,
+                runspeed: 1.25,
+                // SpecialAbility::DualWield: the off hand swings with nothing in it
+                special_abilities: "8,1".into(),
+                ..Default::default()
+            };
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+            s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(id);
+            // the first pass starts the timers
+            crate::timer::set_for_test(1001);
+            s.npc_melee_tick(npc).await;
+            let n = &s.entity.npcs[&npc];
+            assert_eq!(
+                n.combat.timers.secondary.enabled(),
+                off_hand,
+                "level {level}"
+            );
+
+            s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+            rolls.store(0, Ordering::Relaxed);
+            s.npc_melee_tick(npc).await;
+            assert_eq!(rolls.load(Ordering::Relaxed), 0, "level {level}");
+            assert!(s.entity.clients[&id].outbox.is_empty(), "level {level}");
+
+            if off_hand {
+                let t = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.timers;
+                t.secondary.trigger();
+                let primary = t.primary.remaining();
+                s.npc_melee_tick(npc).await;
+                let t = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.timers;
+                assert!(t.secondary.waiting(), "level {level}: used up");
+                assert_eq!(t.primary.remaining(), primary, "level {level}");
+                assert!(rolls.load(Ordering::Relaxed) > 0, "level {level}");
+            }
+            rolls.store(0, Ordering::Relaxed);
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .combat
+                .timers
+                .primary
+                .trigger();
+            s.npc_melee_tick(npc).await;
+            assert!(
+                rolls.load(Ordering::Relaxed) > 0,
+                "level {level}: main hand"
+            );
+        }
     }
 
     /// `Mob::CheckWillAggro`: an underwater-only NPC does not aggro a client out of the water; in the water it does.

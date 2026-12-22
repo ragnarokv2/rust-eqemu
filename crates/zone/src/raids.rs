@@ -1422,10 +1422,7 @@ impl Server {
                     let r = r.clone();
                     self.raid_db_save_details(&r).await;
                 }
-                let ids: Vec<u16> = self.raid_local_ids(rid);
-                for i in ids {
-                    self.send_raid_motd_to(rid, i);
-                }
+                // every zone, this one too, shows what world sends back
                 let mut w = rid.to_le_bytes().to_vec();
                 w.resize(1028, 0);
                 if let Some(r) = self.raids.raids.get(&rid) {
@@ -2064,10 +2061,13 @@ impl Server {
                 else {
                     return;
                 };
-                if self.raid_reload(rid).await {
-                    for i in self.raid_local_ids(rid) {
-                        self.send_raid_motd_to(rid, i);
-                    }
+                let motd = String::from_utf8_lossy(&pod::cstr_u8(&d[4..])).to_string();
+                self.raid_reload(rid).await;
+                if let Some(r) = self.raids.raids.get_mut(&rid) {
+                    r.motd = motd;
+                }
+                for i in self.raid_local_ids(rid) {
+                    self.send_raid_motd_to(rid, i);
                 }
                 return;
             }
@@ -2367,6 +2367,49 @@ mod tests {
             .collect();
         let rm = own.iter().position(|&a| a == RAID_REMOVE2).expect("remove");
         assert!(own[rm..].contains(&RAID_ADD), "{own:?}");
+    }
+
+    /// `RaidCommandSetMotd` only saves and sends to world (`SendRaidMOTDToWorld`); world's copy is what each zone,
+    /// this one included, shows (worldserver.cpp:1611). Before, the setter's zone showed it twice.
+    #[tokio::test]
+    async fn a_new_raid_motd_is_shown_once() {
+        // a live database: the echo is delivered only where the raid can be read again
+        let tables = [("raid_members", "1 = 0"), ("raid_details", "1 = 0"), ("raid_leaders", "1 = 0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+        let (mut s, _) = crate::itest::server(0, db, vec![]);
+        let mut ids = vec![];
+        for i in 0..2 {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = format!("Raider{i}").into_bytes();
+            c.character_id = 100 + i as u32;
+            c.level = 20;
+            ids.push(s.entity.add_client(c));
+        }
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        while rx.try_recv().is_ok() {}
+        drain(&mut s, ids[1]);
+        let mut d = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
+        d.extend_from_slice(b"pull at nine\0");
+        s.handle_raid_command(ids[0], &d).await;
+        while let Ok(f) = rx.try_recv() {
+            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            if op == OP_RAID_MOTD {
+                let b = b.to_vec();
+                s.world_handle_raid_message(op, &b).await;
+            }
+        }
+        let shown = drain(&mut s, ids[1])
+            .iter()
+            .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_SET_MOTD.to_le_bytes())
+            .count();
+        assert_eq!(shown, 1);
+        })
+        .await;
     }
 
     /// Raid::AddMember -> Database::SetRaidGroupLeaderInfo: forming a raid makes the raid's and

@@ -166,7 +166,7 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
         let q = format!(
             "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}) FROM spells_new \
              WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
-             AND NOT ({}) ORDER BY id LIMIT 700",
+             AND EndurCost = 0 AND EndurUpkeep = 0 AND NOT ({}) ORDER BY id LIMIT 700",
             any(PET_FX),
             any(if live() { STILL_EXCLUDED } else { MOVERS })
         );

@@ -981,13 +981,29 @@ impl Server {
             return;
         }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
-        let run_time = match self.spell_mob(caster) {
-            Some(mob) if cast_time != 0 && item_slot != -1 => self
-                .rules
-                .f()
-                .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
-                .max(0) as u32,
-            _ => cast_time,
+        let run_time = if cast_time != 0 && item_slot != -1 {
+            // the focus limits ask which item is clicked (SE 415)
+            let mut clicked = |slot| {
+                let c = self.entity.clients.get_mut(&caster)?;
+                Some(std::mem::replace(&mut c.casting.item_cast_slot, slot))
+            };
+            let before = clicked(Some(item_slot)).flatten();
+            let mob = crate::spell_mods::with_focus_messages(
+                true,
+                crate::spell_mods::CAST_TIME_FOCI,
+                || self.spell_mob_for(caster, entry),
+            );
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.casting.item_cast_slot = before;
+            }
+            mob.map_or(cast_time, |mob| {
+                self.rules
+                    .f()
+                    .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
+                    .max(0) as u32
+            })
+        } else {
+            cast_time
         };
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;

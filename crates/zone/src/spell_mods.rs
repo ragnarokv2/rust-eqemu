@@ -3110,6 +3110,28 @@ mod tests {
         assert_eq!(hits(&s), [2, 1], "a finished cast: one more of each");
     }
 
+    /// `CastSpell` hastes a click's cast time (spells.cpp:385) by a focus whose limit (SE 415) takes item clicks.
+    /// Before, the click's cast time was read without any focus.
+    #[tokio::test]
+    async fn a_clicks_cast_time_takes_a_haste_focus() {
+        let (mut s, client, npc) = focused_caster(0);
+        let mut f = (*s.spells.get(622).unwrap().clone()).clone();
+        f.formula.effect_id[1] = 415;
+        f.formula.base_value[1] = -1;
+        f.limit_value[1] = -1;
+        f.formula.max_value[1] = -1;
+        s.spells.insert_for_test(f);
+        let entry = s.spells.get(12).unwrap().clone();
+        s.cast_spell_from_item_slot(client, npc, &entry, 23, 3000)
+            .await;
+        let left = s.entity.clients[&client]
+            .casting
+            .active
+            .as_ref()
+            .map(|c| c.timer.remaining());
+        assert!(left.is_some_and(|ms| ms < 3000), "{left:?}");
+    }
+
     /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.
     #[test]
     fn an_npcs_focus_item_counts_under_the_rule() {

@@ -1561,6 +1561,53 @@ impl Server {
         self.refresh_melee_attack_timers(id);
     }
 
+    /// `NPC::SetAttackTimer` (attack.cpp:6727) of an NPC whose hands already run: a haste or slow that lands or fades
+    /// (`Mob::CalcBonuses`, bonuses.cpp:37) and a new target (npc.cpp:541) change the round that is running and the ones
+    /// after it, without restarting the clock. A hand that has not run yet takes its delay in `npc_melee_tick`; bots and
+    /// mercs have their own.
+    pub(crate) fn refresh_npc_attack_timers(&mut self, id: u16) {
+        let Some(n) =
+            self.entity.npcs.get(&id).filter(|n| {
+                n.bot.is_none() && n.merc.is_none() && n.combat.timers.primary.enabled()
+            })
+        else {
+            return;
+        };
+        let m = npc_mob(n, &self.combat_data, &self.rules);
+        let delay = self.hasted_delay(
+            &m,
+            self.haste_owner_level(id),
+            n.npc_type.combat.attack_delay as i32,
+        );
+        let t = &mut self.entity.npcs.get_mut(&id).unwrap().combat.timers;
+        t.primary.set_trigger(delay, true, true);
+        if t.secondary.enabled() {
+            t.secondary.set_trigger(delay, true, true);
+        }
+    }
+
+    /// The owner whose level caps the haste in `Mob::GetHaste` (mob.cpp:5463): a pet's, a charmed NPC's or a swarm pet's
+    pub(crate) fn haste_owner_level(&self, id: u16) -> Option<u8> {
+        let n = self.entity.npcs.get(&id).filter(|n| n.bot.is_none())?;
+        let owner = Self::owner_of_npc(n)?;
+        Some(match self.entity.clients.get(&owner) {
+            Some(c) => c.level,
+            None => self.entity.npcs.get(&owner)?.level,
+        })
+    }
+
+    /// The swing time of `units` of delay for this mob: hasted, with Hundred Hands, at least Combat:MinHastedDelay
+    fn hasted_delay(&self, m: &Mob, owner_level: Option<u8>, units: i32) -> u32 {
+        let haste = self.rules.f().haste(m, &self.rules.formula, owner_level);
+        hundred_hands_delay(
+            units,
+            delay_ms(units, haste, 1),
+            m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32)
+    }
+
     /// `refresh_client_attack_timers` without the range slot: the Lua `SetExtraHaste` keeps the refresh of the melee timers, but
     /// upstream (mob.cpp:8521) calls no `SetAttackTimer`, so it does not switch a disabled ranged timer on
     pub(crate) fn refresh_melee_attack_timers(&mut self, id: u16) {
@@ -2271,13 +2318,6 @@ impl Server {
                 || !self.rules.b("Bots:DisableSpecialAbilitiesAtMaxMelee");
         }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
-        let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
-        let min_delay = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
-        let hasted = |units: i32| {
-            hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp).max(min_delay)
-        };
         // a bot's hands take the delay of what they hold (`Bot::SetAttackTimer`), an NPC's the type's
         let (units, units2) = match bot_attack_units(n, &m, &self.rules) {
             Some(u) => u,
@@ -2286,8 +2326,12 @@ impl Server {
                 (u, u)
             }
         };
-        let delay = hasted(units);
-        let delay2 = hasted(units2);
+        let owner_level = self.haste_owner_level(id);
+        let delay = self.hasted_delay(&m, owner_level, units);
+        let delay2 = self.hasted_delay(&m, owner_level, units2);
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         let is_bot = n.bot.is_some();
         // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
         if !n.combat.timers.primary.enabled() {
@@ -3533,6 +3577,12 @@ impl Server {
         }
         n.mob.combat.target = next;
         n.try_depop_target_locked();
+        if next.is_some() {
+            self.refresh_npc_attack_timers(nid);
+        }
+        let Some(n) = self.entity.npcs.get(&nid) else {
+            return;
+        };
         let plain = n.bot.is_none() && n.merc.is_none();
         if plain
             && self
@@ -4600,6 +4650,83 @@ mod tests {
         crate::timer::set_for_test(1000 + delay + 1);
         s.npc_melee_tick(npc).await;
         assert_eq!(s.entity.npcs[&npc].combat.timers.primary.remaining(), delay);
+    }
+
+    /// NPC::SetAttackTimer from CalcBonuses (bonuses.cpp:37, attack.cpp:6727): a slow or a haste on an NPC that already
+    /// fights changes the round that is running and the next ones, both hands, and its end gives the old time back.
+    #[tokio::test]
+    async fn a_slow_on_a_fighting_npc_changes_its_swing_time_at_once() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, client, npc) = zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.combat.attack_delay = 3000;
+        t.level = 60;
+        n.npc_type = std::sync::Arc::new(t);
+        n.level = 60;
+        n.combat.target = Some(client);
+        let at = n.position;
+        s.entity.clients.get_mut(&client).unwrap().position = at;
+        s.entity.clients.get_mut(&client).unwrap().current_hp = 50_000;
+        s.npc_melee_tick(npc).await;
+        let hands = |s: &Server| {
+            let t = &s.entity.npcs[&npc].combat.timers;
+            (t.primary.at_trigger(), t.secondary.at_trigger())
+        };
+        let normal = hands(&s);
+        assert!(normal.0 > 0 && normal.1 == normal.0, "{normal:?}");
+
+        // SE_AttackSpeed: 50 is a 50% slow, 150 a 50% haste
+        let caster = s.spell_mob(client).unwrap();
+        for (id, value) in [(900, 50), (901, 150)] {
+            let sp = spell(id, 11, value, 10, value < 100);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(client, npc, &caster, &sp).await;
+            let want = f64::from(normal.0) * 100.0 / f64::from(value);
+            let now = hands(&s);
+            assert!((f64::from(now.0) - want).abs() <= 2.0, "{value}: {now:?}");
+            assert_eq!(now.0, now.1, "the off hand too");
+            assert_eq!(
+                s.entity.npcs[&npc].combat.timers.primary.duration(),
+                now.0,
+                "the running round too"
+            );
+            let slot = s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .position(Option::is_some)
+                .unwrap();
+            s.fade_spell_buff(npc, slot);
+            assert_eq!(hands(&s), normal, "{value} has faded");
+        }
+    }
+
+    /// Mob::GetHaste (mob.cpp:5463-5473): what a pet gains from haste is capped by its level and its owner's, not by
+    /// NPC:NPCHasteCap
+    #[tokio::test]
+    async fn a_pets_haste_is_capped_by_its_level_and_its_owners() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, client, npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().level = 49;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.level = 40;
+        n.buffs.stats.haste = 90;
+        let m = npc_mob(n, &s.combat_data, &s.rules);
+        assert_eq!(s.haste_owner_level(npc), None);
+        assert_eq!(s.hasted_delay(&m, None, 3800), 2000, "90% haste");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.pet = Some(crate::pets::PetState::new(
+            client,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        let owner = s.haste_owner_level(npc);
+        assert_eq!(owner, Some(49));
+        // 10 + 40 + (49 - 39) = 60%
+        assert_eq!(s.hasted_delay(&m, owner, 3800), 2375);
     }
 
     /// A pass with no swing due draws nothing and sends nothing; a hand that is due swings (or is used up) even when

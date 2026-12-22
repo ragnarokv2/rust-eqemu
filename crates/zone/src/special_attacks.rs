@@ -3203,7 +3203,10 @@ impl Server {
         } else {
             self.rules.i("Combat:MinRangedAttackDist") as f32
         };
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
+        let haste = self
+            .rules
+            .f()
+            .haste(&m, &self.rules.formula, self.haste_owner_level(id));
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
@@ -3953,7 +3956,11 @@ impl Server {
         if !self.attack_allowed(id, target) {
             return;
         }
-        let haste_mod = self.rules.f().haste(&m, &self.rules.formula, None) as f32 * 0.01;
+        let haste_mod =
+            self.rules
+                .f()
+                .haste(&m, &self.rules.formula, self.haste_owner_level(id)) as f32
+                * 0.01;
         let level = i32::from(m.level);
         let min = self
             .entity

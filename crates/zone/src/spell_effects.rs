@@ -311,6 +311,7 @@ impl Server {
             self.bot_calc_vitals(id);
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {
             npc_calc_max_hp(n);
+            self.refresh_npc_attack_timers(id);
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);

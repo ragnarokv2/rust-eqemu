@@ -426,9 +426,10 @@ impl Server {
                 self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
             }
         }
-        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is not
-        // here: the buyer toggle is async), hide is broken unless the client is sneaking and the others are told it is
-        // visible again (AT_Invis 0) when it was not invisible besides, and the /rewind lockout starts
+        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is in
+        // the OP_ClientUpdate arm of client_packet.rs, as the buyer toggle is async), hide is broken unless the client is
+        // sneaking and the others are told it is visible again (AT_Invis 0) when it was not invisible besides, and the
+        // /rewind lockout starts
         if self
             .cl(id)
             .is_some_and(|c| cy != c.position[1] || cx != c.position[0])
@@ -1260,6 +1261,25 @@ mod tests {
         s.handle_client_update(a, pod::bytes(&ppu));
         assert!(!s.entity.clients[&a].bazaar.trader, "a step ends trading");
         assert!(s.entity.clients[&a].tracking.rewind_timer.enabled());
+    }
+
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4984): a step ends buyer mode; turning does not. Before, a buyer who
+    /// walked away stayed in buyer mode.
+    #[tokio::test]
+    async fn a_step_ends_buyer_mode() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().client_state = ClientState::Connected;
+        s.cl(a).unwrap().buyer.active = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(s.entity.clients[&a].buyer.active, "no step");
+        ppu.y_pos = 3.0;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(!s.entity.clients[&a].buyer.active, "a step ends it");
     }
 
     /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond

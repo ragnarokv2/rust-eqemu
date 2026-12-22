@@ -450,7 +450,12 @@ impl Server {
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => {
+                let was = self.cl(id).map(|c| (c.position[0], c.position[1]));
                 self.handle_client_update(id, d);
+                // client_packet.cpp:4984: a step ends buyer mode (here, as the toggle is async and the handler is not)
+                if self.cl(id).map(|c| (c.position[0], c.position[1])) != was {
+                    heap(|| self.buyer_mode_off_if_active(id)).await;
+                }
                 self.drag_after_update(id).await;
             }
             OP_Camp => heap(|| self.handle_camp(id)).await,

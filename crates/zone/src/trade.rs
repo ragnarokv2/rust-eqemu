@@ -1158,6 +1158,24 @@ end"#,
         );
     }
 
+    /// QuestManager::givecash (questmgr.cpp:1420). Before, a call for no coin cleared the hand-in's note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn give_cash_of_nothing_leaves_the_note() {
+        let (mut s, cid, _nid) = setup("function event_trade(e) end");
+        s.handin_money_noted.insert(cid);
+        s.quest_pending.push(crate::quest::Action::Do(
+            eq_quest_lua::HostAction::GiveCash {
+                client: u32::from(cid),
+                copper: 0,
+                silver: 0,
+                gold: 0,
+                platinum: 0,
+            },
+        ));
+        s.quest_flush().await;
+        assert!(s.handin_money_noted.contains(&cid));
+    }
+
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the
     /// accepted trade runs the new script and the items are returned as usual.
     #[tokio::test(flavor = "current_thread")]

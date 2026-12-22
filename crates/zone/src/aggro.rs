@@ -677,7 +677,7 @@ impl Server {
         // Mob::IsPetAggroExempt (aggro.cpp:575-600): a client's pet or merc by
         // Aggro:AggroPlayerPets, a bot's pet by Aggro:AggroBotPets, either when the client at the
         // top (GetUltimateOwner) is a GM
-        let victim_pet_exempt = Self::aggro_owner_of(v).is_some_and(|o| {
+        let victim_pet_exempt = self.entity.aggro_owner_of(v).is_some_and(|o| {
             let (rule, client) = if self.entity.clients.contains_key(&o) {
                 ("Aggro:AggroPlayerPets", Some(o))
             } else if self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some()) {
@@ -690,7 +690,7 @@ impl Server {
                 .is_some_and(|c| c.get_gm());
             pet_aggro_exempt(self.rules.b(rule), gm, v.ai.special[AGGRO_IMMUNITY] != 0)
         });
-        let npc_owned = Self::aggro_owner_of(n).is_some();
+        let npc_owned = self.entity.aggro_owner_of(n).is_some();
         let w = WillAggro {
             victim_client: false,
             victim_blocked: crate::spell_invis::is_invisible(
@@ -1147,6 +1147,15 @@ mod tests {
         assert!(
             !s.npc_will_aggro_npc(hunter, prey),
             "an owned mob never scans"
+        );
+        // the owners leave: GetOwner() finds nothing, so neither the rule nor the scan asks
+        s.rules.set("Aggro:AggroPlayerPets", "false");
+        s.entity.clients.remove(&client);
+        assert!(s.npc_will_aggro_npc(scanner, merc), "a merc left behind");
+        s.entity.npcs.remove(&bot);
+        assert!(
+            s.npc_will_aggro_npc(hunter, prey),
+            "a swarm pet left behind"
         );
     }
 

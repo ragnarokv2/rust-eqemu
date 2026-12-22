@@ -455,7 +455,9 @@ pub(crate) fn engaged_step(
     // NPCs in a z clip next to their target get put on the ground there
     if n.ai.z_clip.check() && n.moving && !rooted {
         let self_z = n.position[2] - n.z_offset();
-        let target_z = to.pos[2] - 0.2 * to.size;
+        // `t->GetPosition().z - t->GetZOffset()`
+        let target_z = to.pos[2]
+            - (0.2 * f64::from(to.size) * f64::from(crate::npc::z_offset_factor(to.race))) as f32;
         let near = dist_no_z(
             [n.position[0], n.position[1], 0.0],
             [to.pos[0], to.pos[1], 0.0],
@@ -1513,6 +1515,33 @@ mod tests {
         let mut rng = crate::random::Scripted::new(&[150.0, 10.0, 40.0, 90.0]);
         let r = engaged_step(&mut ctx, n, &mut rng, target);
         (r, out)
+    }
+
+    /// The z clip compares the target's `GetZOffset()` (0.2 size times the model factor, 3.125 by default),
+    /// not 0.2 size (mob_ai.cpp:1034). Before, this NPC was not moved onto its target.
+    #[test]
+    fn the_z_clip_uses_the_targets_z_offset() {
+        let rules = Rules::default();
+        let mut pf = eq_map::pathfinder::PathfinderNavmesh::from_mesh(None);
+        let mut out = vec![];
+        let mut ctx = Ctx {
+            map: None,
+            water: None,
+            pathing: &mut pf,
+            rules: &rules,
+            frame_time: 0.05,
+            now: 1000,
+            out: &mut out,
+        };
+        let mut n = npc("");
+        n.position = [0.0; 4];
+        n.moving = true;
+        n.ai.z_clip.trigger();
+        let mut to = body(50.0, 0.0);
+        to.pos[2] = -(22.5 + n.z_offset());
+        let mut rng = crate::random::Scripted::default();
+        engaged_step(&mut ctx, &mut n, &mut rng, Some((to, true)));
+        assert_eq!(n.position[0], 50.0);
     }
 
     #[test]

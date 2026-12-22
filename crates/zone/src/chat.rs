@@ -838,7 +838,14 @@ impl Server {
         if scm.deliverto[0] == 0 {
             // EntityList::ChannelMessageFromWorld (guild members only for guild chat: none here)
             for c in self.entity.clients.values_mut() {
-                if chan == CHAN_GUILD && c.guild_id != scm.guilddbid {
+                if chan == CHAN_GUILD
+                    && (c.guild_id != scm.guilddbid
+                        || !self.guilds.check_permission(
+                            c.guild_id,
+                            c.guildrank,
+                            crate::guilds::GUILD_ACTION_GUILD_CHAT_SEE,
+                        ))
+                {
                     continue;
                 }
                 c.channel_message_send(
@@ -1509,6 +1516,44 @@ mod setleader_tests {
             assert_eq!(old[0][0].as_deref(), Some(GUILD_OFFICER.to_string().as_bytes()));
         })
         .await;
+    }
+}
+
+#[cfg(test)]
+mod guild_chat_tests {
+    /// `EntityList::ChannelMessageFromWorld` (entity.cpp:2284): a rank without "see guild chat" does not hear it.
+    /// Before, every member did.
+    #[test]
+    fn guild_chat_is_heard_by_ranks_that_may_see_it() {
+        let (mut s, _) =
+            crate::itest::server(0, crate::itest::dead_db(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let mut g = crate::guilds::Guild {
+            id: 5,
+            ..Default::default()
+        };
+        // ranks 1 to 7, not 8
+        g.permissions[crate::guilds::GUILD_ACTION_GUILD_CHAT_SEE as usize] = 0xFE;
+        s.guilds.guilds.insert(5, g);
+        let mut ids = vec![];
+        for rank in [1, 8] {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.guild_id = 5;
+            c.guildrank = rank;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut m: crate::chat::ServerChannelMessage_Struct = crate::pod::zeroed();
+        m.chan_num = u16::from(crate::chat::CHAN_GUILD);
+        m.guilddbid = 5;
+        let mut d = crate::pod::to_vec(&m);
+        d.extend_from_slice(b"hail\0");
+        s.world_handle_client_message(crate::servertalk::OP_CHANNEL_MESSAGE, &d);
+        let heard: Vec<usize> = ids.iter().map(|i| s.entity.clients[i].outbox.len()).collect();
+        assert_eq!(heard, [1, 0]);
     }
 }
 

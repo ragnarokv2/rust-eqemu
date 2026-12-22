@@ -1305,6 +1305,34 @@ function event_encounter_unload(e) eq.register_player_event(Event.say, function(
     assert_eq!(q.event_player(Event::EnterZone, CLIENT, "", 0), 0);
 }
 
+/// lua_general.cpp:208-291: a handler that is not a function registers nothing and the script goes on. Before,
+/// "register_npc_event: no matching overload" stopped the encounter's load there.
+#[test]
+fn registering_a_nil_handler_does_nothing() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.load_encounter('boss') end",
+    );
+    d.put(
+        "global/encounters/boss.lua",
+        r#"function event_encounter_load(e)
+  eq.register_npc_event(Event.say, 100, nil)
+  eq.register_npc_event('boss', Event.say, 100, nil)
+  eq.register_item_event(Event.say, 100, nil)
+  eq.register_spell_event(Event.say, 100, nil)
+  eq.register_player_event(Event.enter_zone, nil)
+  eq.register_player_event('boss', Event.enter_zone, 'not a function')
+  eq.register_npc_event(Event.spawn, -1, function(ev) ev.self:Emote("still here") end)
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    q.event_npc(Event::Spawn, 8, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(h.calls().contains(&"emote 8 still here".to_string()));
+}
+
 #[test]
 fn zone_controller_script_name() {
     let d = Dir::new();

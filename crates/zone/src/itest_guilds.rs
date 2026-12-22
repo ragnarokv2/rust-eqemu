@@ -468,9 +468,9 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     client_a.send(ops::OP_GuildRemove, &wire);
     client_a.pump(100).await;
 
-    // World server receives OP_GUILD_CHAR_REFRESH (char removed)
+    // World server receives OP_GUILD_MEMBER_REMOVE (ZoneGuildManager::RemoveMember)
     world
-        .expect_any(crate::servertalk::OP_GUILD_CHAR_REFRESH)
+        .expect_any(crate::servertalk::OP_GUILD_MEMBER_REMOVE)
         .await;
 
     // Client B receives removal message

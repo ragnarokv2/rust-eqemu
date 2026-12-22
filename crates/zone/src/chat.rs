@@ -1275,26 +1275,6 @@ impl Server {
                 if gid == 0 || gid == crate::guilds::GUILD_NONE {
                     self.guilds.remove_member(&self.db, cid).await;
                     self.send_guild_member_remove(target.guild_id, cname.as_bytes());
-                    if let Some(tid) = self.entity.by_char_id(cid) {
-                        if let Some(tc) = self.cl(tid) {
-                            tc.guild_id = crate::guilds::GUILD_NONE;
-                            tc.guildrank = crate::guilds::GUILD_RANK_NONE;
-                        }
-                        self.send_appearance(
-                            tid,
-                            crate::guilds::APPEARANCE_GUILD_ID,
-                            crate::guilds::GUILD_NONE,
-                            true,
-                        );
-                        self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_RANK, 0, true);
-                        self.client_update_who(tid, 0);
-                    }
-                    crate::guilds::GuildManager::send_char_refresh(
-                        &self.world,
-                        target.guild_id,
-                        crate::guilds::GUILD_NONE,
-                        cid,
-                    );
                     if let Some(c) = self.cl(id) {
                         c.message(chat::WHITE, &format!("{cname} ({cid}) is now Guildless."));
                     }
@@ -1452,12 +1432,17 @@ impl Server {
                     return;
                 };
                 // UpdateDbGuildLeader: the old leader steps down with the new one's rise, members only
-                if !self.set_guild_leader(gid, target.char_id).await {
+                if let Err(why) = self.set_guild_leader(gid, target.char_id).await {
+                    use crate::guild_ops::LeaderError;
+                    let text = match why {
+                        LeaderError::NoGuild => format!("Guild ID {gid} could not be found."),
+                        LeaderError::NotAMember => {
+                            format!("{} is not a member of guild {gid}.", target.char_name)
+                        }
+                        LeaderError::Database => "Guild leader change failed.".to_string(),
+                    };
                     if let Some(c) = self.cl(id) {
-                        c.message(
-                            chat::WHITE,
-                            &format!("{} is not a member of guild {gid}.", target.char_name),
-                        );
+                        c.message(chat::WHITE, &text);
                     }
                     return;
                 }

@@ -236,6 +236,8 @@ pub mod race_appearance;
 pub mod raid_roles;
 pub mod respawn;
 mod run_speed;
+#[cfg(test)]
+mod social_fix_tests;
 pub mod spatial_grid;
 pub mod special_attacks;
 pub mod spell_bonuses;

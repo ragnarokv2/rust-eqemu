@@ -1703,7 +1703,8 @@ impl Server {
         // the rows are the raid: the copy this zone has misses what other zones changed without a message
         let cached = self.raid_id_of(&name);
         // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
-        let rid = if let Some(c) = self.fresh_connect(id) {
+        // None = the read failed (the copy stays), Some(None) = no raid row
+        let read = if let Some(c) = self.fresh_connect(id) {
             c.raid_id
         } else if let Ok(mut conn) = self.db.conn().await {
             self.db
@@ -1711,10 +1712,18 @@ impl Server {
                 .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
                 .await
                 .ok()
-                .and_then(|r| r.first().map(|m| m.raidid as u32))
+                .map(|r| r.first().map(|m| m.raidid as u32))
         } else {
             None
         };
+        // client_packet.cpp:574: without a row the character is in no raid
+        if read == Some(None) {
+            for r in self.raids.raids.values_mut() {
+                r.members.retain(|m| !m.name.eq_ignore_ascii_case(&name));
+            }
+            return;
+        }
+        let rid = read.flatten();
         if let Some(rid) = rid
             && !self.raid_reload(rid).await
             && cached != Some(rid)

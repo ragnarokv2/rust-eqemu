@@ -123,7 +123,7 @@ pub struct ConnectReads {
     pub zone_flags: Vec<u32>,
     pub disciplines:
         Result<Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>, String>,
-    pub group: Option<GroupReads>,
+    pub group: Option<Option<GroupReads>>,
     /// where the group log was when the reads began (a change of this group or character after it: read again)
     pub group_seq: u64,
     /// `Server::connect_seq` when the reads began: the raid, shared task and dynamic zone reads below are stale
@@ -132,7 +132,7 @@ pub struct ConnectReads {
     /// the character's `total_tribute` of the guild tribute zone-in message (a guild member only)
     pub total_tribute: Option<u32>,
     /// the `raid_members` row of the character: its raid id, None for no raid
-    pub raid_id: Option<u32>,
+    pub raid_id: Option<Option<u32>>,
     /// the shared task rows of the zone-in (None: the task system is off)
     pub shared_task: Option<SharedTaskRows>,
     pub dz_lockouts: Vec<crate::dz_db::DzLockout>,
@@ -170,13 +170,17 @@ pub async fn read_connect(
     writer
         .flush_at(crate::groups::GROUP_KEY, "group_load")
         .await;
-    let gid = crate::groups::db_get_client_group_id(db, name).await;
-    let group = if gid == 0 {
-        None
-    } else {
-        let rows = crate::groups::db_load_members(db, gid).await;
-        let leader = crate::groups::db_get_leader_row(db, gid).await;
-        Some(GroupReads { gid, rows, leader })
+    // None = a read failed
+    let group = match crate::groups::db_get_client_group_id(db, name).await {
+        None => None,
+        Some(0) => Some(None),
+        Some(gid) => match crate::groups::db_load_members(db, gid).await {
+            None => None,
+            Some(rows) => {
+                let leader = crate::groups::db_get_leader_row(db, gid).await;
+                Some(Some(GroupReads { gid, rows, leader }))
+            }
+        },
     };
     let total_tribute = if in_guild {
         crate::guilds::GuildManager::get_char_info(db, cid)
@@ -198,7 +202,7 @@ pub async fn read_connect(
                 .await
                 .inspect_err(crate::db::note_err)
                 .ok()
-                .and_then(|r| r.first().map(|m| m.raidid as u32)),
+                .map(|r| r.first().map(|m| m.raidid as u32)),
             Err(_) => None,
         }
     };
@@ -950,11 +954,11 @@ mod tests {
         ConnectReads {
             zone_flags: vec![],
             disciplines: Ok(vec![]),
-            group: None,
+            group: Some(None),
             group_seq: s.group_log.seq(),
             seq: s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
             total_tribute: None,
-            raid_id: None,
+            raid_id: Some(None),
             shared_task: None,
             dz_lockouts: vec![],
             parcels: None,
@@ -1106,7 +1110,7 @@ mod tests {
             ..Default::default()
         };
         let mut c = nothing_read(&s);
-        c.group = Some(GroupReads {
+        c.group = Some(Some(GroupReads {
             gid: 7,
             rows: vec![row("Old", 1), row("Back", 2)],
             leader: Some(GroupLeaders {
@@ -1114,7 +1118,7 @@ mod tests {
                 leadername: "Back".into(),
                 ..Default::default()
             }),
-        });
+        }));
         s.zone_in_connect.insert(id, c);
         s.client_connect_group(id).await;
         let g = &s.groups.groups[&7];

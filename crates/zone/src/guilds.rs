@@ -24,6 +24,12 @@ pub fn may_set_rank(actor: u8, target_current: u8, new: u8) -> bool {
     (GUILD_LEADER..=GUILD_RECRUIT).contains(&new) && new > actor && target_current > actor
 }
 
+/// The rank of a demotion packet: a real one below the rank the member has (upstream only refuses one past Recruit)
+pub fn demoted_rank(current: u8, new: u32) -> Option<u8> {
+    let new = u8::try_from(new).ok()?;
+    (new > current && new <= GUILD_RECRUIT).then_some(new)
+}
+
 pub const GUILD_RANK_NONE: u8 = 0;
 pub const GUILD_LEADER: u8 = 1;
 pub const GUILD_SENIOR_OFFICER: u8 = 2;
@@ -922,41 +928,37 @@ impl GuildManager {
 
     /// Deletes a guild from the database and local cache.
     pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
-        // UpdateDbDeleteGuild: not while the bank holds anything (a failed read is not an empty bank)
-        let bank = db
-            .raw_ok(&format!(
-                "SELECT 1 FROM {} WHERE `guild_id` = {guild_id} LIMIT 1",
-                db.t("guild_bank")
-            ))
-            .await;
-        if !bank.is_some_and(|rows| rows.is_empty()) {
+        // UpdateDbDeleteGuild: not while the bank holds anything (a failed read is not an empty bank). The check
+        // and the deletes are one transaction, so no deposit lands between them.
+        let bank = format!(
+            "SELECT 1 FROM {} WHERE `guild_id` = {guild_id} LIMIT 1 FOR UPDATE",
+            db.t("guild_bank")
+        );
+        let deletes = [
+            ("guild_tributes", "guild_id"),
+            ("guilds", "id"),
+            ("guild_ranks", "guild_id"),
+            ("guild_permissions", "guild_id"),
+            ("guild_members", "guild_id"),
+        ]
+        .map(|(t, key)| format!("DELETE FROM {} WHERE `{key}` = {guild_id}", db.t(t)));
+        let done = async {
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            if tx.query_first::<i64, _>(&bank).await?.is_some() {
+                return Ok::<bool, mysql_async::Error>(false);
+            }
+            for q in &deletes {
+                tx.query_drop(q).await?;
+            }
+            tx.commit().await?;
+            Ok(true)
+        }
+        .await;
+        if !matches!(done, Ok(true)) {
             return false;
         }
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_tributes")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `id` = {guild_id}",
-            db.t("guilds")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_ranks")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_permissions")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_members")
-        ))
-        .await;
         self.guilds.remove(&guild_id);
         true
     }
@@ -1587,9 +1589,8 @@ impl crate::Server {
                 if let Some(id) = hall_bank {
                     self.send_guild_bank(id).await;
                 }
-                // shortcut: joins and leaves send the whole member list, not OP_GuildMemberAdd /
-                // OP_GuildMemberDelete (ZoneGuildManager::MemberAdd / RemoveMember); upgrade if a
-                // client shows stale rows
+                // shortcut: joins send the whole member list, not OP_GuildMemberAdd
+                // (ZoneGuildManager::MemberAdd); upgrade if a client shows stale rows
                 if gid != GUILD_NONE && gid != 0 {
                     self.send_guild_members_list_to_guild(gid).await;
                 }
@@ -1885,6 +1886,10 @@ impl crate::Server {
 
     /// `ZoneGuildManager::SendToWorldMemberRemove`
     pub(crate) fn send_guild_member_remove(&self, gid: u32, name: &[u8]) {
+        // a guildless character has nothing to be removed from (guild_mgr.cpp:1729): every guildless client would be told
+        if gid == GUILD_NONE || gid == 0 {
+            return;
+        }
         let mut s: ServerOP_GuildMessage_Struct = pod::zeroed();
         s.guild_id = gid;
         strcpy(&mut s.player_name, name);

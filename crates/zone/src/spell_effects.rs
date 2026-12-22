@@ -2808,9 +2808,12 @@ impl Server {
                             if max != 0 && amt > i64::from(max) {
                                 amt = i64::from(max);
                             }
-                            let hp = if base < 0 { -amt } else { amt };
                             // Damage(this, amt, 0, SkillEvocation, false): not a tic (`iBuffTic` is false), so the update goes out at once
-                            Box::pin(self.spell_hit_points(id, id, hp, entry.id, false)).await;
+                            if base < 0 {
+                                Box::pin(self.self_damage(id, amt)).await;
+                            } else {
+                                Box::pin(self.spell_hit_points(id, id, amt, entry.id, false)).await;
+                            }
                         } else {
                             self.pct_resource_effect(id, effect, base, max);
                         }

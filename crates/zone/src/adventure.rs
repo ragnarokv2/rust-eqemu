@@ -465,9 +465,12 @@ impl Server {
                 { item.Classes }
             );
         }
+        // upstream sizes the packet at the text + 2 and copies the text with strn0cpy at the text's own size:
+        // the last character (of the last ware's classes) is lost and two NULs end it
+        text.pop();
         let mut p = vec![wares.len() as u8];
         p.extend_from_slice(text.as_bytes());
-        p.push(0);
+        p.extend([0, 0]);
         if let Some(c) = self.cl(id) {
             c.queue(OP_AdventureMerchantResponse, p);
         }
@@ -1979,6 +1982,12 @@ mod tests {
             .1
             .clone();
         assert_eq!(list[0], 2);
+        // upstream's copy drops the last character and leaves two NULs
+        let (classes, end) = (list.len() - 2, &list[list.len() - 2..]);
+        assert_eq!(end, [0, 0]);
+        let wares = s.adv_wares(a, 70, 0);
+        let want = { wares[1].Classes }.to_string();
+        assert!(list[..classes].ends_with(format!("|{}", &want[..want.len() - 1]).as_bytes()));
         assert!(String::from_utf8_lossy(&list[1..]).contains("|9100|40|2|"));
         // 30 points: a 40 point item cannot be bought
         s.set_ldon_points(a, crate::ldon::theme::MIR, 30);

@@ -923,11 +923,8 @@ impl Server {
         }
         // CastSpell's Spells:UseSpellImpliedTargeting pass-through (spells.cpp:173-192): every click goes through CastSpell
         // except a bard's instant one. No spell bar enable when an item click is instant (spells.cpp:159-161)
-        if !(bard_path && cast_time == 0)
-            && self.rules.b("Spells:UseSpellImpliedTargeting")
-            && let Some(mob) = self.spell_mob_for(caster, entry)
-        {
-            match self.implied_target(caster, target, entry, &mob) {
+        if !(bard_path && cast_time == 0) && self.rules.b("Spells:UseSpellImpliedTargeting") {
+            match self.implied_target(caster, target, entry) {
                 Some(t) => target = t,
                 None => {
                     // StopCastSpell: no enable only for an instant item click (`item_slot != -1 && cast_time == 0`)
@@ -1378,7 +1375,7 @@ impl Server {
         // Spells:UseSpellImpliedTargeting: a spell passes through a target that does not suit it to the target's
         // target (CastSpell, before the casting checks)
         if self.rules.b("Spells:UseSpellImpliedTargeting") {
-            match self.implied_target(id, requested, &entry, &mob) {
+            match self.implied_target(id, requested, &entry) {
                 Some(t) => requested = t,
                 None => {
                     self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
@@ -1715,19 +1712,7 @@ impl Server {
         Arc::new(e)
     }
 
-    fn cast_center(
-        &self,
-        caster: u16,
-        requested: u16,
-        spell: &SpellData,
-        mob: &Mob,
-        item: bool,
-    ) -> Option<u16> {
-        self.cast_center_why(caster, requested, spell, mob, item)
-            .ok()
-    }
-
-    /// `cast_center`, with the string SpellFinished tells the caster when the target is refused (0: none):
+    /// `DetermineSpellTargets` for a cast's target, with the string SpellFinished tells the caster when the target is refused (0: none):
     /// CANT_SEE_TARGET for a detrimental spell out of sight (unless npc_no_los, a harmony or a target optional
     /// spell), TARGET_OUT_OF_RANGE past the spell's range plus the size mod (GetRangeDistTargetSizeMod),
     /// TARGET_TOO_CLOSE inside its min_range.
@@ -2682,7 +2667,6 @@ impl Server {
         caster: u16,
         requested: u16,
         spell: &SpellData,
-        mob: &eq_formulas::Mob,
     ) -> Option<u16> {
         let targets_of = |id: u16| {
             self.entity
@@ -2703,13 +2687,8 @@ impl Server {
             });
         let beneficial = spell.is_beneficial();
         if (beneficial && !player_side) || (!beneficial && player_side) {
-            if self.cast_center(caster, next, spell, mob, false).is_some()
-                && !self.target_restriction_fails(caster, next, spell)
-            {
-                Some(next)
-            } else {
-                None
-            }
+            // no range, sight or kind: those are the finished cast's
+            (!self.target_restriction_fails(caster, next, spell)).then_some(next)
         } else {
             Some(requested)
         }
@@ -5368,14 +5347,25 @@ mod cast_check_tests {
         let mut heal = spell(502, 254, 10, 0, false);
         heal.formula.detrimental = false;
         heal.formula.good_effect = 1;
-        let mob = s.spell_mob_for(caster, &heal).unwrap();
-        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(npc));
+        // a single target spell with a range
+        heal.formula.target_type = 5;
+        heal.range = 100.0;
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(npc));
         s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
-        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(caster));
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(caster));
+        // the target's target out of the spell's range is taken all the same (`DoCastingChecksOnTarget` asks no range)
+        use crate::client::{Client, ClientState, ConnState};
+        let mut far = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        far.client_state = ClientState::Connected;
+        far.conn_state = ConnState::ClientConnectFinished;
+        far.position = [5000.0, 0.0, 0.0, 0.0];
+        let far = s.entity.add_client(far);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(far);
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(far));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
         // a detrimental spell at the NPC suits it already
         let nuke = spell(503, 254, -10, 0, true);
-        let mob = s.spell_mob_for(caster, &nuke).unwrap();
-        assert_eq!(s.implied_target(caster, npc, &nuke, &mob), Some(npc));
+        assert_eq!(s.implied_target(caster, npc, &nuke), Some(npc));
     }
 
     /// `Mob::CheckSpellLevelRestriction`: a beneficial buff of a high level spell needs a recipient of the

@@ -85,6 +85,18 @@ pub(crate) enum InvOp {
     Balance(CharacterAltCurrency),
 }
 
+/// The held inventory saves as `inv` has those slots now, for saves made late: what has arrived in
+/// an emptied slot since is not cleared.
+pub(crate) fn as_it_stands(ops: &mut [InvOp], inv: &InventoryProfile) {
+    for op in ops {
+        match op {
+            InvOp::Slot(s, inst) => *inst = inv.get(*s).cloned(),
+            InvOp::Cursor(cur) => *cur = inv.cursor.clone(),
+            InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => {}
+        }
+    }
+}
+
 impl Default for Items {
     fn default() -> Self {
         Items {

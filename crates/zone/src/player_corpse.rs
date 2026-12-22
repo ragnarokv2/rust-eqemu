@@ -970,15 +970,7 @@ impl Server {
         }) else {
             return false;
         };
-        for op in &mut death.inv {
-            match op {
-                crate::inventory::InvOp::Slot(s, inst) => *inst = c.items.inv.get(*s).cloned(),
-                crate::inventory::InvOp::Cursor(cur) => *cur = c.items.inv.cursor.clone(),
-                crate::inventory::InvOp::Sql(_)
-                | crate::inventory::InvOp::Coin(_)
-                | crate::inventory::InvOp::Balance(_) => {}
-            }
-        }
+        crate::inventory::as_it_stands(&mut death.inv, &c.items.inv);
         death.coin = purse(&c.pp);
         true
     }

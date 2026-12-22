@@ -434,6 +434,19 @@ impl Server {
             CLASS_NORRATHS_KEEPERS_MERCHANT,
             CLASS_DARK_REIGN_MERCHANT,
         ];
+        // IsMerchantOpen is asked before the distance
+        let npc = u16::try_from(le(d, 4)).unwrap_or(u16::MAX);
+        let closed = self
+            .entity
+            .npcs
+            .get(&npc)
+            .is_some_and(|n| all.contains(&n.npc_type.class_) && !n.merchant_open);
+        if closed {
+            // MERCHANT_CLOSED_ONE..THREE
+            let sid = 1199 + self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 2)) as u32;
+            self.pet_say_close(npc, sid, &[]);
+            return;
+        }
         let Some((_, merchant, faction)) = self.adv_merchant(id, le(d, 4), &all) else {
             return;
         };
@@ -1934,6 +1947,17 @@ mod tests {
             .iter()
             .flat_map(|v| v.to_le_bytes())
             .collect()
+    }
+
+    /// A closed shop sends no list.
+    #[test]
+    fn a_closed_adventure_merchant_offers_nothing() {
+        let (mut s, _rx, a, _) = world();
+        stock(&mut s, 70);
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        s.entity.npcs.get_mut(&npc).unwrap().merchant_open = false;
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0]);
+        assert_eq!(count(&mut s, a, OP_AdventureMerchantResponse), 0);
     }
 
     /// The list names the wares with price and theme; a purchase costs the price and gives one item; one

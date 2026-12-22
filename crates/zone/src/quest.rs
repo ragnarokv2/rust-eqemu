@@ -88,6 +88,8 @@ struct VarOverlay {
     entity_cleared: std::collections::HashSet<u16>,
     zone: HashMap<String, Option<String>>,
     zone_cleared: bool,
+    /// the queued `ModifyNPCStat` calls (entity id, stat, value), applied around every read (`Server::with_stats`)
+    stats: Vec<(u16, String, String)>,
 }
 
 impl Action {
@@ -480,7 +482,36 @@ impl ThreadHost {
                 return;
             }
         }
+        // NPC::ModifyNPCStat acts inside the call in the C++: here the change keeps its place in the queue, and what the
+        // script reads from now on has it
+        let changed = match &a {
+            Action::Do(HostAction::ModifyNpcStat { id, stat, value }) => {
+                let change = (*id as u16, stat.clone(), value.clone());
+                self.overlay.borrow_mut().stats.push(change);
+                Some(*id)
+            }
+            _ => None,
+        };
         self.actions.borrow_mut().push(a);
+        if let Some(id) = changed {
+            self.reread(id);
+        }
+    }
+
+    /// Reads an entity again that the event's snapshot already holds.
+    fn reread(&self, id: u32) {
+        if !self.cur.borrow().contains_key(&id) {
+            return;
+        }
+        let fresh = self.ask(move |s| {
+            let mut snap = Snapshot::new();
+            s.snap_add(&mut snap, id);
+            snap
+        });
+        let mut cur = self.cur.borrow_mut();
+        for (id, e) in fresh.into_iter().flatten() {
+            cur.insert(id, Rc::new(e));
+        }
     }
 
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
@@ -548,9 +579,10 @@ impl ThreadHost {
         f: impl FnOnce(&mut Server) -> T + Send + 'static,
     ) -> Option<T> {
         let back = self.back.borrow().clone()?;
+        let stats = self.overlay.borrow().stats.clone();
         let (tx, rx) = channel();
         back.send(Back::Ask(Box::new(move |s| {
-            let _ = tx.send(f(s));
+            let _ = tx.send(s.with_stats(&stats, f));
         })))
         .ok()?;
         rx.recv().ok()

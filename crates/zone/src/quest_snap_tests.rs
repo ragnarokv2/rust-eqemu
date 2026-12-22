@@ -1113,3 +1113,82 @@ function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
         "{said}"
     );
 }
+
+/// The C++ changes the stat inside `ModifyNPCStat`, so a script that reads it back sees the new value: a script that raises
+/// `max_hp` and heals to `GetMaxHP()` leaves a full NPC. The change keeps its place among the queued actions, and the read
+/// sees it after a queued spawn too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stat_a_script_changes_is_read_back_in_the_same_event() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local n = e.self
+  local ratio = n:GetHPRatio()
+  if e.message == "queued" then
+    -- a queued action on this NPC ahead of the change: it still comes first
+    eq.signal(999999, 1)
+    n:SetHP(500)
+  end
+  n:ModifyNPCStat("max_hp", "400")
+  if e.message == "scale" then n:SetHP(n:GetMaxHP() * ratio / 100) end
+  n:ModifyNPCStat("ac", "77")
+  n:ModifyNPCStat("min_hit", "11")
+  n:ModifyNPCStat("max_hit", "22")
+  n:ModifyNPCStat("str", "33")
+  n:ModifyNPCStat("mr", "44")
+  n:ModifyNPCStat("level", "9")
+  e.other:Message(15, "read " .. table.concat({ n:GetMaxHP(), n:GetAC(), n:GetMinDMG(), n:GetMaxDMG(), n:GetSTR(),
+    n:GetMR(), n:GetLevel(), n:GetNPCStat("max_hit") }, " "))
+end"#,
+        2,
+        1,
+    );
+    for (message, hp) in [("scale", 400), ("queued", 100)] {
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.current_hp = 100;
+        n.max_hp = 100;
+        s.quest_event_npc(
+            Event::Say,
+            nid,
+            Some(EntRef::client(u32::from(cid))),
+            message,
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        let text = said(&mut s, cid);
+        assert!(
+            text.contains("read 400 77 11 22 33 44 9 22"),
+            "{message}: {text}"
+        );
+        // "queued": SetHP(500) ran against the old maximum, before the change, as in the script
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.current_hp, n.max_hp), (hp, 400), "{message}");
+    }
+}
+
+/// An NPC `eq.spawn2` has only promised is not in the zone yet: its stat change waits in the queue for it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stat_change_on_a_promised_npc_is_not_lost() {
+    let (mut s, _, nid) = populated_with(
+        r#"function event_signal(e)
+  eq.spawn2(300, 0, 0, 1, 2, 3, 0):ModifyNPCStat("max_hp", "999")
+end"#,
+        1,
+        1,
+    );
+    let mut zone = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "testzone", 0, 0);
+    let made = NpcType {
+        npc_id: 300,
+        name: "Made".into(),
+        max_hp: 10,
+        current_hp: 10,
+        level: 1,
+        ..Default::default()
+    };
+    zone.spawns.npctable.insert(300, Arc::new(made));
+    s.zone = Some(zone);
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let made = s.entity.npcs.values().find(|n| n.npc_type.npc_id == 300);
+    assert_eq!(made.expect("spawned").max_hp, 999);
+}

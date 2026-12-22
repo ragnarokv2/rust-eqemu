@@ -631,6 +631,30 @@ impl Server {
         Some(snap)
     }
 
+    /// Runs `f` with the stat changes a script has queued applied, then puts the NPCs back: the script reads what it set,
+    /// and the changes themselves happen when their turn in the queue comes.
+    pub(crate) fn with_stats<T>(
+        &mut self,
+        stats: &[(u16, String, String)],
+        f: impl FnOnce(&mut Server) -> T,
+    ) -> T {
+        let mut saved = vec![];
+        for (id, stat, value) in stats {
+            if let Some(n) = self.entity.npcs.get_mut(id) {
+                saved.push((*id, n.stat_state()));
+                n.modify_stat(stat, value);
+            }
+        }
+        let r = f(self);
+        // newest first: an NPC changed twice ends with what it had before the first
+        for (id, state) in saved.into_iter().rev() {
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.restore_stat_state(state);
+            }
+        }
+        r
+    }
+
     /// Can this action be done synchronously, now? (`Action::runs_now` says it may be)
     fn quest_now_ok(&self, h: &HostAction) -> bool {
         match h {

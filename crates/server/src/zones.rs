@@ -235,6 +235,8 @@ pub struct Supervisor {
     slots: Vec<Slot>,
     next_n: u32,
     holdoff: Holdoff,
+    /// the static zones that have had a thread: another one for them is a restart
+    statics_started: std::collections::HashSet<String>,
     /// zone threads that ended in a panic, since the start
     pub panics: u32,
 }
@@ -254,6 +256,7 @@ impl Supervisor {
             slots: Vec::new(),
             next_n: 1,
             holdoff: Holdoff::default(),
+            statics_started: Default::default(),
             panics: 0,
         }
     }
@@ -314,6 +317,9 @@ impl Supervisor {
         match thread {
             Ok(t) => {
                 eq_log::info!("[host] Started zone thread [{n}] as [{name}]");
+                if is_static && !self.statics_started.insert(name.clone()) {
+                    eq_metrics::HOST_ZONE_RESTARTS.inc();
+                }
                 self.slots.push(Slot {
                     n,
                     name,
@@ -388,10 +394,6 @@ impl Supervisor {
                 }
                 None => true,
             };
-            // top_up starts a static zone again; a zone that did not end cleanly is replaced
-            if !self.stopping() && (slot.is_static || !clean) {
-                eq_metrics::HOST_ZONE_RESTARTS.inc();
-            }
             if clean || lived >= QUICK {
                 self.holdoff.worked();
             } else if !self.stopping() {
@@ -594,13 +596,16 @@ mod tests {
             ..Default::default()
         };
         let mut sup = Supervisor::new(cfg, main, None);
-        sup.start("z".into(), true);
-        while !sup.slots.is_empty() {
-            std::thread::sleep(Duration::from_millis(5));
-            sup.reap();
+        for _ in 0..2 {
+            sup.start("z".into(), true);
+            while !sup.slots.is_empty() {
+                std::thread::sleep(Duration::from_millis(5));
+                sup.reap();
+            }
         }
         assert!(eq_metrics::HOST_ZONE_PANICS.get() > p0);
-        assert!(eq_metrics::HOST_ZONE_RESTARTS.get() > r0);
+        // the first thread is a start, the second a restart
+        assert_eq!(eq_metrics::HOST_ZONE_RESTARTS.get(), r0 + 1);
     }
 
     /// 32 static zones are not all loading at once: the next ones start as the first ones are up.

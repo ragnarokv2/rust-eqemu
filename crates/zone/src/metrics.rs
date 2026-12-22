@@ -190,7 +190,7 @@ impl ZoneMetrics {
             ),
             host_restarts: registry.counter(
                 "host_zone_restarts_total",
-                "Zone threads the host had to start again: a static zone that ended, or a panic or error.",
+                "Static zones the host started again. A dynamic zone is not restarted: another spare takes its place.",
                 &[],
             ),
             registry,

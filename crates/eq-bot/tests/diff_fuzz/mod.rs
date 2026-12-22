@@ -99,6 +99,9 @@ static RESULTS: Mutex<[Vec<EpRes>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 static SPELLS: Mutex<BTreeMap<u32, (u32, u32, u32)>> = Mutex::new(BTreeMap::new());
 /// the spell an item's click effect casts (items.clickeffect), for the items of the catalog that have one
 static CLICKS: Mutex<BTreeMap<u32, u32>> = Mutex::new(BTreeMap::new());
+/// spells that use up a reagent or make an item: whether one did is the dice's (a fizzle, a resist)
+static ITEM_SPELLS: Mutex<std::collections::BTreeSet<u32>> =
+    Mutex::new(std::collections::BTreeSet::new());
 /// every pair of the run
 static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
 
@@ -260,6 +263,13 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
         }
         cat.classes.push(cc);
     }
+    // SummonItem, SummonItemIntoBag, or a reagent
+    let q = format!(
+        "SELECT id FROM spells_new WHERE GREATEST(components1, components2, components3, components4) > 0 OR {}",
+        any(&[32, 109])
+    );
+    let ids: Vec<u32> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+    *lock(&ITEM_SPELLS) = ids.into_iter().collect();
     // the click spells: their timing for the wait, and none that takes the character out of the zone (or needs a map)
     let spells: Vec<u32> = lock(&CLICKS).values().copied().collect();
     if !spells.is_empty() {
@@ -651,6 +661,24 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
     Ok(())
 }
 
+/// Does a spell of the episode (cast, discipline, a mate's, an item's click) use a reagent or make an item?
+fn rolls_items(ep: &Episode) -> bool {
+    let items = lock(&ITEM_SPELLS);
+    let clicks = lock(&CLICKS);
+    ep.actions.iter().any(|a| match a {
+        Action::Cast(s)
+        | Action::Buff(s)
+        | Action::Pet(s)
+        | Action::Disc(s)
+        | Action::MateCast(s) => items.contains(s),
+        Action::Click(slot) => ep
+            .gear
+            .iter()
+            .any(|g| g.0 == *slot && clicks.get(&g.1).is_some_and(|s| items.contains(s))),
+        _ => false,
+    })
+}
+
 async fn run_episode(
     rust: bool,
     cfg: Config,
@@ -665,7 +693,10 @@ async fn run_episode(
             .iter()
             .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
             .sum::<u64>();
-    let mut res = EpRes::default();
+    let mut res = EpRes {
+        items_roll: rolls_items(&ep),
+        ..EpRes::default()
+    };
     match tokio::time::timeout(
         Duration::from_secs(secs),
         episode(rust, cfg, &ep, i, spec, &db, at, &mut res),
@@ -1475,16 +1506,75 @@ fn known() -> Vec<(String, String)> {
 fn masks() -> Vec<eq_bot::diff::Mask> {
     let mut m = super::masks();
     m.extend(super::diff_melee::masks());
-    // the profile's skills (100 u32 from 4616 in the encoded packet): every cast and swing rolls a skill-up on both stacks
-    m.push(eq_bot::diff::Mask {
-        op: "OP_PlayerProfile",
-        from: 4616,
-        len: 400,
+    // byte ranges, not known.tsv lines: a line keyed by the first differing byte would hide everything after it too
+    let range = |op, from, len, why| eq_bot::diff::Mask {
+        op,
+        from,
+        len,
         after_name: false,
         custom: None,
-        why: "skill-ups are rolls",
-    });
+        why,
+    };
+    m.extend([
+        range(
+            "OP_Action",
+            18,
+            4,
+            "hit_heading: the stacks' characters stand a fraction of a unit apart",
+        ),
+        range(
+            "OP_Death",
+            24,
+            4,
+            "the damage of the blow that killed: a roll",
+        ),
+        // (944, 4616 and 13313 are compared at the first zone-in: `analyze::after_camp_only`)
+        range("OP_PlayerProfile", 944, 4, "mana after a fight and a camp"),
+        range(
+            "OP_PlayerProfile",
+            4616,
+            400,
+            "the skills: every cast and swing rolls a skill-up",
+        ),
+        range(
+            "OP_PlayerProfile",
+            13313,
+            8,
+            "thirst and hunger: the stamina timer has ticked a different number of times",
+        ),
+        range(
+            "OP_PlayerProfile",
+            14360,
+            4,
+            "minutes played: the sessions are not as long",
+        ),
+        range(
+            "OP_PlayerProfile",
+            15731,
+            4,
+            "the character id: each stack counts its own",
+        ),
+        eq_bot::diff::Mask {
+            custom: Some(reuse_seconds),
+            ..range(
+                "OP_LinkedReuse",
+                0,
+                0,
+                "timestamps of each server's clock: end - start is compared",
+            )
+        },
+    ]);
     m
+}
+
+/// `LinkedSpellReuseTimer_Struct` (timer id, end time, start time): the times become the seconds between them.
+fn reuse_seconds(b: &mut [u8]) {
+    if b.len() == 12 {
+        let at = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+        let seconds = at(4).wrapping_sub(at(8));
+        b[4..8].copy_from_slice(&seconds.to_le_bytes());
+        b[8..12].fill(0);
+    }
 }
 
 fn current(run: &report::Run) {

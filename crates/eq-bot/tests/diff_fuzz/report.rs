@@ -123,7 +123,7 @@ pub fn write(
     );
     let _ = writeln!(
         md,
-        "{} new clusters, {} known differences hit; {} episodes had their rows left out of the compare because a roll (death, level-up, kill, fizzle, interrupt) took the stacks different ways.\n",
+        "{} new clusters, {} known differences hit; {} episodes had rows left out of the compare (buffs, gems, corpse; items and coin after a death, a kill or an item spell) because a roll (death, level-up, kill, fizzle, resist, interrupt) took the stacks different ways.\n",
         new.len(),
         old.len(),
         analyze::rows_skipped(pairs)

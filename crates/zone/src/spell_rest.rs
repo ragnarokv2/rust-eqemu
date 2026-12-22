@@ -1166,6 +1166,35 @@ mod tests {
         assert!(s.entity.npcs.get(&npc).is_none_or(|n| n.current_hp < 100));
     }
 
+    /// spells.cpp:4360-4385: Spells:ReflectType picks the spells a reflect can send back: 0 none, 1 single target
+    /// player spells, 2 player spells, 3 single target spells, 4 all.
+    #[tokio::test]
+    async fn the_reflect_type_rule_picks_the_reflectable_spells() {
+        // (single target, a player spell) x the rule
+        let cases = [
+            ((true, true), [false, true, true, true, true]),
+            ((false, true), [false, false, true, false, true]),
+            ((true, false), [false, false, false, true, true]),
+            ((false, false), [false, false, false, false, true]),
+        ];
+        for ((single, player), expected) in cases {
+            for (rule, reflected) in expected.into_iter().enumerate() {
+                let (mut s, caster, npc) = zone_fixture();
+                s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.reflect = [100, 0, 50];
+                s.rules.set("Spells:ReflectType", &rule.to_string());
+                let mut nuke = spell(303, 0, -100, 0, true);
+                nuke.formula.target_type = if single { 5 } else { 8 };
+                nuke.formula.classes = [if player { 1 } else { 255 }; 16];
+                nuke.reflectable = true;
+                let got = s.try_reflect(caster, npc, &nuke).is_some();
+                assert_eq!(
+                    got, reflected,
+                    "rule {rule}, single {single}, player {player}"
+                );
+            }
+        }
+    }
+
     /// `CastOnNumHitFade`: the spent buff's SE_CastonNumHitFade spell is queued on the buffed mob.
     #[tokio::test]
     async fn spent_hit_counts_cast_the_num_hit_fade_spell() {

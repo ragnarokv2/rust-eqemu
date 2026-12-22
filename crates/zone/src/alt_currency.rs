@@ -560,6 +560,22 @@ impl Server {
         ((list + 1) * sell_back_rate / 100).min(list)
     }
 
+    /// What one unit sells back for, as quoted and as paid. A buy gives `MaxCharges` units of a stack for the
+    /// list price (`handle_alt_currency_buy`): each sells at that share of it, rounded down. The C++ pays the
+    /// whole price for every unit.
+    fn alt_unit_price(
+        &self,
+        ml: &crate::merchant::MerchantEntry,
+        item: &crate::item_data::ItemData,
+    ) -> u32 {
+        let price = self.alt_sell_cost(ml, item.LDoNSellBackRate);
+        if item.Stackable != 0 {
+            price / item.MaxCharges.max(1) as u32
+        } else {
+            price
+        }
+    }
+
     /// `Handle_OP_AltCurrencySellSelection`: AltCurrencySelectItem_Struct {merchant_entity_id, slot_id, ..}
     /// (80 bytes: VERIFY_PACKET_LENGTH is sizeof, 20 words; this checked 48 and refused every real packet);
     /// the answer names the item and what the merchant would pay
@@ -587,7 +603,7 @@ impl Server {
                 .into_iter()
                 .find(|ml| ml.item == item.ID)
         {
-            cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
+            cost = self.alt_unit_price(&ml, &item);
         }
         // AltCurrencySelectItemReply_Struct (88 bytes)
         let mut p = vec![0u8; 88];
@@ -650,7 +666,14 @@ impl Server {
         else {
             return;
         };
-        let mut cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
+        let mut cost = self.alt_unit_price(&ml, &item);
+        // the share rounded to nothing: nothing is taken (as the adventure merchant refuses)
+        if cost == 0 && item.Stackable != 0 && item.MaxCharges > 1 {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "The merchant does not want that item.");
+            }
+            return;
+        }
         if !stackable {
             // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
             // the client took the item out of its window itself
@@ -666,9 +689,7 @@ impl Server {
             }
             self.delete_item_in_inventory(id, slot, charges as i16, false, true)
                 .await;
-            // a buy gives MaxCharges units for the list price: each sells back at its share of it
-            let bundle = item.MaxCharges.max(1) as u64;
-            cost = (u64::from(cost) * u64::from(charges) / bundle).min(u64::from(u32::MAX)) as u32;
+            cost = cost.saturating_mul(charges);
         }
         self.alt_merchant_event(
             id,
@@ -833,21 +854,39 @@ mod tests {
         assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 7);
     }
 
-    /// A stack that is bought as `MaxCharges` units for one price is sold back by the unit at that share of it.
+    /// A stack bought as `MaxCharges` units for one price sells by the unit at that share of it: the quote
+    /// times the quantity is what is paid, and a sale that would pay nothing takes nothing.
     #[tokio::test]
-    async fn selling_a_charged_stack_pays_its_share_of_the_price() {
-        let (mut s, id, npc) = world();
-        let mut bundle = item(WARES, true, 50);
-        bundle.MaxCharges = 20;
-        let mut src = DbItems::default();
-        src.insert(item(CURRENCY_ITEM, true, 0));
-        src.insert(bundle);
-        s.items.source = Box::new(src);
-        put(&mut s, id, 23, WARES, 20);
-        s.handle_alt_currency_sell(id, &le(&[u32::from(npc), 23, 20, 0]))
-            .await;
-        // bought for 100, sold back at half
-        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+    async fn a_charged_stack_sells_for_what_is_quoted() {
+        for (list, quote) in [(100u16, 2u32), (10, 0)] {
+            let (mut s, id, npc) = world();
+            let mut bundle = item(WARES, true, 50);
+            bundle.MaxCharges = 20;
+            let mut src = DbItems::default();
+            src.insert(item(CURRENCY_ITEM, true, 0));
+            src.insert(bundle);
+            s.items.source = Box::new(src);
+            s.merchants.permanent.get_mut(&77).unwrap()[0].alt_currency_cost = list;
+            put(&mut s, id, 23, WARES, 20);
+            let mut select = vec![0u8; 80];
+            select[..4].copy_from_slice(&u32::from(npc).to_le_bytes());
+            select[4..8].copy_from_slice(&23u32.to_le_bytes());
+            s.handle_alt_currency_sell_selection(id, &select);
+            let quoted = s
+                .cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .find(|(o, _)| *o == OP_AltCurrencySellSelection)
+                .map(|(_, p)| u32_at(p, 76));
+            assert_eq!(quoted, Some(quote), "list {list}");
+            // part of the stack
+            s.handle_alt_currency_sell(id, &le(&[u32::from(npc), 23, 3, 0]))
+                .await;
+            assert_eq!(s.alt_currency_value(id, CURRENCY).await, 3 * quote);
+            let left = if quote == 0 { 20 } else { 17 };
+            assert_eq!(count_of(&mut s, id, WARES), left, "list {list}");
+        }
     }
 
     /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.

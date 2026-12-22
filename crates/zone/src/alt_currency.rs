@@ -517,7 +517,8 @@ impl Server {
             return;
         }
         let item_id = self.currency_item_id(currency).await;
-        if item_id == 0 {
+        // the items go only to a balance that can be credited
+        if item_id == 0 || !self.ensure_alt_currency(id).await {
             return;
         }
         if flag == 1 {
@@ -616,6 +617,10 @@ impl Server {
             .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
             .await
         {
+            return;
+        }
+        // the item goes only for a balance that can be credited
+        if !self.ensure_alt_currency(id).await {
             return;
         }
         let slot = u32_at(d, 4) as i16;
@@ -804,6 +809,26 @@ mod tests {
         let left = s.alt_currency_value(id, CURRENCY).await;
         assert_eq!(items + i64::from(left), 100_000, "{items} + {left}");
         assert!(items < i64::from(i16::MAX), "{items}");
+    }
+
+    fn put(s: &mut Server, id: u16, slot: i16, item_id: u32, n: i16) {
+        let inst = ItemInstance::create_base(s.get_item(item_id).unwrap(), n, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(slot, inst);
+    }
+
+    /// Items are not taken for a balance that could not be read: nothing would be credited.
+    #[tokio::test]
+    async fn items_are_kept_while_the_balance_is_unknown() {
+        let (mut s, id, npc) = world();
+        s.cl(id).unwrap().alt_currency_loaded = false;
+        put(&mut s, id, 23, WARES, 1);
+        put(&mut s, id, 24, CURRENCY_ITEM, 7);
+        s.handle_alt_currency_sell(id, &le(&[u32::from(npc), 23, 1, 0]))
+            .await;
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 7, 1]))
+            .await;
+        assert_eq!(count_of(&mut s, id, WARES), 1);
+        assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 7);
     }
 
     /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.

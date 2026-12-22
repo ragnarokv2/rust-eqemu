@@ -1743,6 +1743,13 @@ impl Server {
                 .is_some_and(|c| c.tasks.active_shared_task.was_rewarded);
         // If event returns 0, give rewards
         if event_res == 0 && !rewarded {
+            // was_rewarded and updated, both (task_client_state.cpp:1013): the flag is in the saved row
+            if task.type_ == TaskType::Shared
+                && let Some(c) = self.entity.clients.get_mut(&client_id)
+            {
+                c.tasks.active_shared_task.was_rewarded = true;
+                c.tasks.active_shared_task.updated = true;
+            }
             // Emote
             if !task.completion_emote.is_empty()
                 && let Some(c) = self.cl(client_id)
@@ -1869,7 +1876,6 @@ impl Server {
         if task.type_ == TaskType::Shared {
             let slot = crate::tasks::TASKSLOTSHAREDTASK;
             if let Some(c) = self.entity.clients.get_mut(&client_id) {
-                c.tasks.active_shared_task.was_rewarded = true;
                 let pkt = self.tasks.build_task_activity_complete(
                     slot,
                     TaskType::Shared,
@@ -1880,6 +1886,8 @@ impl Server {
                 );
                 c.queue(OP_TaskActivityComplete, pkt);
             }
+            // SaveClientState: the coin is saved at once, and the flag with it
+            self.queue_task_state(client_id).await;
             return;
         }
 

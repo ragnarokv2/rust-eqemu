@@ -1538,6 +1538,73 @@ mod tests {
         assert_eq!({ s.cl(id).unwrap().pp.platinum }, 1, "paid again");
     }
 
+    /// Task 7 accepted and both kills counted: the task is complete.
+    async fn complete_seven(s: &mut Server, id: u16, rx: &mut Rx) {
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(rx);
+        let mut u = vec![0u8; 20];
+        for (at, v) in [(0, 21), (4, 7), (8, 0), (12, 2)] {
+            put(&mut u, at, v);
+        }
+        s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+    }
+
+    /// RewardTask marks the task changed with the flag: the next zone reads it as paid.
+    #[tokio::test]
+    async fn a_paid_shared_task_is_saved_as_paid() {
+        let tables: &[(&str, &str)] = &[("character_tasks", ""), ("character_activities", "")];
+        crate::itest::with_scratch(tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, id, mut rx) = world();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            s.db = db.clone();
+            complete_seven(&mut s, id, &mut rx).await;
+            let paid: Option<u32> = db
+                .conn()
+                .await
+                .unwrap()
+                .query_first(format!(
+                    "SELECT was_rewarded FROM {} WHERE charid = 21 AND taskid = 7",
+                    db.t("character_tasks")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(paid, Some(1));
+        })
+        .await;
+    }
+
+    /// A script that holds the reward back (EVENT_TASK_COMPLETE non-zero) has not had it paid: C++ sets the
+    /// flag inside RewardTask only.
+    #[tokio::test]
+    async fn a_reward_the_script_holds_back_is_not_marked_paid() {
+        let (mut s, id, mut rx) = world();
+        let dir = std::env::temp_dir().join(format!("zz_task_held_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_complete(e) return 1 end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        complete_seven(&mut s, id, &mut rx).await;
+        let st = &s.entity.clients[&id].tasks.active_shared_task;
+        assert_eq!((st.task_id, st.was_rewarded), (7, false));
+    }
+
     /// Leaving asks world, world's quit removes the task and tells the client.
     #[tokio::test]
     async fn quitting_goes_through_world() {

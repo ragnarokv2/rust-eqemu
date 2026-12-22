@@ -460,6 +460,8 @@ impl Server {
                 // the client goes to character select on the reply and world reads the rows there:
                 // the C++ has saved by then (synchronously), so the reply waits for the queued
                 // saves, without holding the loop (the writer reports back through an event)
+                // (the C++ closes an open container in ~Client; here its writes go before the flush)
+                self.close_object_of(id).await;
                 heap(|| self.client_save(id, 0)).await;
                 if let Some(c) = self.cl(id) {
                     c.logout_saved = true;

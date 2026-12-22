@@ -227,6 +227,21 @@ impl Server {
         Box::pin(self.close_object_of_body(id))
     }
 
+    /// `m_tradeskill_object` is a member of the client: it goes with the client to the id its death gives it.
+    pub(crate) fn container_rekey(&mut self, old: u16, new: u16) {
+        if let Some(w) = self.tradeskills.objects.remove(&old) {
+            self.tradeskills.objects.insert(new, w);
+        }
+        for o in self.entity.objects.values_mut() {
+            if o.user == Some(old) {
+                o.user = Some(new);
+            }
+            if o.last_user == Some(old) {
+                o.last_user = Some(new);
+            }
+        }
+    }
+
     /// Object::Close for the container this client is using: what is left inside goes back into the
     /// client's inventory, OP_ClearObject goes to the client.
     async fn close_object_of_body(&mut self, id: u16) {

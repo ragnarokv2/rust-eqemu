@@ -267,3 +267,47 @@ async fn a_client_that_leaves_frees_the_container() {
     assert_eq!(s.entity.objects[&oid].user, None);
     assert!(s.tradeskills.objects.is_empty());
 }
+
+/// `Client::~Client` closes the open container (client.cpp:746): what is inside goes back into the
+/// inventory. Before, it stayed in the container, and the next user's opening deleted it.
+#[tokio::test]
+async fn a_client_that_is_destroyed_takes_its_items_out_of_the_container() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    let it = make(&mut s, FLOUR, 1);
+    on_cursor(&mut s, id, it);
+    assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    s.client_destroy(id).await;
+    let o = &s.entity.objects[&oid];
+    assert!(o.item.as_ref().unwrap().contents.is_empty());
+    assert_eq!(o.user, None);
+}
+
+/// A death that leaves a corpse gives the client a new id; `m_tradeskill_object` stays with the client
+/// (object.cpp keeps the pointer). Before, the container stayed with the old id, the corpse's: it could
+/// not be closed and others were told it was in use.
+#[tokio::test]
+async fn a_death_keeps_the_open_container_with_the_client() {
+    let (mut s, id, oid) = setup();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.rules.set("Character:LeaveNakedCorpses", "true");
+    s.handle_click_object(id, &click(id, oid)).await;
+    let c = s.cl(id).unwrap();
+    c.conn_state = crate::client::ConnState::ClientConnectFinished;
+    c.current_hp = 1;
+    let mut npc = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+    npc.id = 500;
+    s.entity.npcs.insert(500, npc);
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 600,
+        ..Default::default()
+    };
+    s.apply_melee_damage(500, id, &hit).await;
+    let new = *s.entity.clients.keys().next().unwrap();
+    assert_ne!(new, id, "the corpse took the old id");
+    assert_eq!(s.entity.objects[&oid].user, Some(new));
+    s.close_object_of(new).await;
+    assert_eq!(s.entity.objects[&oid].user, None);
+}

@@ -355,7 +355,14 @@ impl Server {
                 runes.1 += b.row.magic_rune;
             }
             return Some(View {
-                ib: c.vitals.item.clone(),
+                ib: {
+                    // `itembonuses` holds the worn effects' regeneration with the items'
+                    let mut ib = c.vitals.item.clone();
+                    ib.hp_regen += c.worn_regen(0) as i32;
+                    ib.mana_regen += c.worn_regen(15) as i32;
+                    ib.end_regen += c.worn_regen(189) as i32;
+                    ib
+                },
                 sp: c.mob.buffs.stats.clone(),
                 st: c.vitals.stats,
                 skill: c.stats_skill(),

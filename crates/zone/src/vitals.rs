@@ -351,7 +351,8 @@ impl Client {
         let level = self.level;
         // ProcessItemCaps: the item regen is capped
         // Mob::ProcessItemCaps: the item regen and the other item caps
-        let item_regen = i64::from(v.item.hp_regen).min(self.calc_hp_regen_cap(rules))
+        let item_regen = (i64::from(v.item.hp_regen) + self.worn_regen(0))
+            .min(self.calc_hp_regen_cap(rules))
             + v.item.heroic_hp_regen
             + self.aa.bonuses.hp_regen;
         let mut base: i64 = 0;
@@ -441,6 +442,17 @@ impl Client {
         cap * i64::from(rules.i("Character:HPRegenMultiplier")) / 100
     }
 
+    /// The regeneration the worn (and focus) effects add to `itembonuses` (`Mob::ApplySpellsBonuses`, bonuses.cpp:1916-1925
+    /// and 2034): 0 CurrentHP (when positive), 15 CurrentMana, 189 CurrentEndurance
+    pub(crate) fn worn_regen(&self, effect: i32) -> i64 {
+        self.vitals
+            .worn_all
+            .iter()
+            .filter(|x| x.id == effect && (effect != 0 || x.value > 0))
+            .map(|x| i64::from(x.value))
+            .sum()
+    }
+
     /// The AA, buff and worn-effect parts of an item regen cap (SE 317, 318, 489).
     fn regen_cap_bonus(
         &self,
@@ -498,7 +510,8 @@ impl Client {
             }
         }
         regen += self.aa.bonuses.more.mana_regen;
-        regen += i64::from(self.vitals.item.mana_regen).min(self.calc_mana_regen_cap(rules))
+        regen += (i64::from(self.vitals.item.mana_regen) + self.worn_regen(15))
+            .min(self.calc_mana_regen_cap(rules))
             + self.vitals.item.heroic_mana_regen;
         if level <= 70 && regen > 65 {
             regen = 65;
@@ -578,7 +591,8 @@ impl Client {
         if encumbered {
             base += lvl / -15;
         }
-        base += i64::from(self.vitals.item.end_regen).min(self.calc_end_regen_cap(rules))
+        base += (i64::from(self.vitals.item.end_regen) + self.worn_regen(189))
+            .min(self.calc_end_regen_cap(rules))
             + self.vitals.item.heroic_end_regen;
         base = (base as f32 * self.vitals.area_regen[2] + 0.5) as i64;
         let mut aa_regen: i64 = self.aa.bonuses.endurance_regen;

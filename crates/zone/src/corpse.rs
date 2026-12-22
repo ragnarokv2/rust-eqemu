@@ -972,8 +972,8 @@ impl Server {
 
     /// Client::AddMoneyToPP(copper, silver, gold, platinum, update_client)
     pub async fn add_money_to_pp_update(&mut self, id: u16, coin: Coin, update_client: bool) {
-        // every AddMoneyToPP overwrites the hand-in's note (client.cpp:2961-2967). `Client::add_money_to_pp`
-        // (merchant.rs) sets none: nothing that calls it runs inside a hand-in
+        // every AddMoneyToPP overwrites the hand-in's note (client.cpp:2961-2967). `#givemoney`, which a script
+        // can send inside a hand-in, notes it too; the other callers of `Client::add_money_to_pp` do not run in one
         if coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0 {
             self.handin_money_noted.insert(id);
         } else {

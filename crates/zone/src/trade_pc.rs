@@ -570,8 +570,17 @@ impl Server {
             "Finishing trade with client [{}]",
             self.name_of(with)
         );
+        // no trade slot is cleared once a save of the receiver is lost
+        let mark = self
+            .entity
+            .clients
+            .get(&with)
+            .map(|c| self.writer.mark(c.character_id));
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
+        if !same && coin_in != [0; 4] {
+            self.save_coin_moved(with).await;
+        }
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
         // step 1: bags
@@ -580,7 +589,8 @@ impl Server {
                 continue;
             };
             if inst.is_class_bag() {
-                self.trade_give(giver, with, slot, inst, allow).await;
+                self.trade_give(giver, with, slot, inst, allow, mark.clone())
+                    .await;
             }
         }
         // step 2a: stackables into the partial stacks of the receiver
@@ -634,8 +644,10 @@ impl Server {
                     break;
                 }
                 if left == 0 {
+                    self.items.behind = mark.clone();
                     self.delete_item_in_inventory(giver, slot, 0, false, true)
                         .await;
+                    self.items.behind = None;
                     break;
                 }
             }
@@ -682,7 +694,8 @@ impl Server {
             let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
                 continue;
             };
-            self.trade_give(giver, with, slot, inst, allow).await;
+            self.trade_give(giver, with, slot, inst, allow, mark.clone())
+                .await;
         }
     }
 
@@ -698,6 +711,7 @@ impl Server {
         slot: i16,
         inst: ItemInstance,
         allow_no_drop: bool,
+        mark: Option<crate::writer::Mark>,
     ) {
         let kind = if inst.is_class_bag() {
             "container"
@@ -771,13 +785,14 @@ impl Server {
             self.push_item_on_cursor(giver, inst, true).await;
         }
         // the two characters' saves run on separate queues: the receiver's copy reaches the database
-        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
-        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map(|c| c.character_id);
-        if placed && let (Some(to), Some(from)) = (cid(self, with), cid(self, giver)) {
-            self.writer.order(to, from).await;
+        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at
+        // worst), and the slot is not cleared at all when the copy was lost
+        if placed {
+            self.items.behind = mark;
         }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;
+        self.items.behind = None;
     }
 
     /// `Handle_OP_CancelTrade` (and the cleanup of a disconnect, zone change or death) for a player

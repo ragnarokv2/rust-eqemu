@@ -38,6 +38,8 @@ pub fn opts(host: &str, port: u16, user: &str, pass: &str, db: &str) -> OptsBuil
         .pass(Some(pass))
         .db_name(Some(db))
         .client_found_rows(true)
+        // a host that went silent is noticed: its connections fail instead of staying open
+        .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
 }
 
 /// Options from `server.database` of an eqemu_config.json.
@@ -71,6 +73,15 @@ pub fn database_unreachable(what: &str) -> ! {
         "{what}: EQEMU_SERVER_DIR is set but its database is not reachable; start it (crates/eq-bot/acceptance-db.sh) \
          or unset EQEMU_SERVER_DIR to skip the database tests"
     )
+}
+
+#[cfg(test)]
+mod keepalive_tests {
+    #[test]
+    fn a_connection_is_kept_alive() {
+        let o: mysql_async::Opts = super::opts("h", 1, "u", "p", "d").into();
+        assert_eq!(o.tcp_keepalive(), Some(std::time::Duration::from_secs(30)));
+    }
 }
 
 #[cfg(test)]

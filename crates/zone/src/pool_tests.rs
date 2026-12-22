@@ -9,7 +9,6 @@ use std::time::Duration;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::inventory::Inventory;
 use eq_db_repos::tables::raid_members::RaidMembers;
-use eq_db_repos::tables::sharedbank::Sharedbank;
 
 use eq_rof2::ops::{OP_GMKick, OP_SpecialMesg};
 
@@ -145,7 +144,8 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
             .await
             .unwrap();
         faults.down.store(true, Ordering::SeqCst);
-        in_time(s.delete_claimed_parcel(claim, 7, &p, true)).await;
+        let mark = s.writer.mark(7);
+        in_time(s.delete_claimed_parcel(claim, 7, &p, true, mark)).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
         faults.down.store(false, Ordering::SeqCst);
         in_time(s.writer.hold_at(7, "test")).await.unwrap();
@@ -158,48 +158,6 @@ async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
             .await
             .unwrap();
         assert_eq!(left, Some(0));
-    })
-    .await;
-}
-
-/// The shared bank's rows are the account's: a save that waited leaves them as they are when the account
-/// has entered a zone since it was queued.
-#[tokio::test]
-async fn a_late_save_leaves_the_shared_bank_of_an_account_that_moved_on() {
-    use mysql_async::prelude::Queryable;
-    let tables: &[(&str, &str)] = &[("sharedbank", ""), ("character_data", "")];
-    with_scratch(tables, |db| async move {
-        let now = eq_db_repos::now();
-        let (bank, chars) = (db.t("sharedbank"), db.t("character_data"));
-        let mut c = db.conn().await.unwrap();
-        for sql in [
-            // 8, of the same account as 7, entered a zone 10 s ago
-            format!(
-                "INSERT INTO {chars} (id, account_id, name, last_login) VALUES (7, 1, 'a', {}), (8, 1, 'b', {})",
-                now - 120,
-                now - 10
-            ),
-        ] {
-            c.query_drop(sql).await.unwrap();
-        }
-        db.repo::<Sharedbank>()
-            .insert_one(
-                &mut c,
-                Sharedbank {
-                    account_id: 1,
-                    slot_id: 2500,
-                    item_id: 1001,
-                    ..Default::default()
-                },
-            )
-            .await
-            .unwrap();
-        let left = format!("SELECT COUNT(*) FROM {bank}");
-        let late = crate::db::LATE_SINCE.scope(now - 60, db.save_inventory(&mut c, 7, None, 2500));
-        assert!(late.await.unwrap());
-        assert_eq!(c.query_first::<u32, _>(&left).await.unwrap(), Some(1));
-        db.save_inventory(&mut c, 7, None, 2500).await.unwrap();
-        assert_eq!(c.query_first::<u32, _>(&left).await.unwrap(), Some(0));
     })
     .await;
 }
@@ -305,4 +263,264 @@ async fn a_failed_bot_buff_save_deletes_again_on_one_connection() {
         drop_bot_tables(&db).await;
     })
     .await;
+}
+
+/// Longer than the writer lets a job wait before it asks whether the character has moved on.
+const LATE: Duration = Duration::from_secs(7);
+
+async fn holding(s: &crate::Server, key: u32) {
+    s.writer.submit(key, |_| tokio::time::sleep(LATE)).await;
+}
+
+async fn one_u32(db: &Db, sql: String) -> u32 {
+    use mysql_async::prelude::Queryable;
+    let mut c = db.conn().await.unwrap();
+    c.query_first(sql).await.unwrap().unwrap_or(0)
+}
+
+async fn raw(db: &Db, sql: String) {
+    assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+}
+
+/// The queued delete of a paid parcel is made however late it runs, and only of the row that was paid.
+#[tokio::test]
+async fn a_late_delete_of_a_claimed_parcel_is_made_and_only_of_that_row() {
+    let tables: &[(&str, &str)] = &[("character_parcels", ""), ("character_data", "")];
+    with_scratch(tables, |db| async move {
+        let p = a_parcel(&db).await;
+        let t = db.t("character_parcels");
+        raw(
+            &db,
+            format!(
+                "INSERT INTO {} (id, account_id, name, last_login) VALUES (7, 1, 'a', {})",
+                db.t("character_data"),
+                eq_db_repos::now() + 600
+            ),
+        )
+        .await;
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        s.writer.set_sync(false);
+        let id = client(&mut s, 7);
+        holding(&s, 7).await;
+        let claim = db.own_conn().await.unwrap();
+        let mark = s.writer.mark(7);
+        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
+        s.writer.hold_at(7, "test").await.unwrap();
+        let count = format!("SELECT COUNT(*) FROM {t}");
+        assert_eq!(one_u32(&db, count.clone()).await, 0, "made though late");
+        // the id is another character's parcel by now
+        raw(
+            &db,
+            format!("INSERT INTO {t} (id, char_id, item_id, quantity) VALUES (1, 8, 1001, 1)"),
+        )
+        .await;
+        let claim = db.own_conn().await.unwrap();
+        let mark = s.writer.mark(7);
+        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
+        s.writer.hold_at(7, "test").await.unwrap();
+        assert_eq!(one_u32(&db, count).await, 1, "another's row stays");
+        let _ = id;
+    })
+    .await;
+}
+
+/// A paid parcel's delete waits behind the payment; the payment is then refused: the parcel stays.
+#[tokio::test]
+async fn a_queued_parcel_delete_is_not_made_when_what_it_paid_is_lost() {
+    with_scratch(&[("character_parcels", "")], |db| async move {
+        let p = a_parcel(&db).await;
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        s.writer.set_sync(false);
+        let mark = s.writer.mark(7);
+        s.writer
+            .submit(7, |_| async { crate::db::note_refused() })
+            .await;
+        let claim = db.own_conn().await.unwrap();
+        s.delete_claimed_parcel(claim, 7, &p, false, mark).await;
+        s.writer.hold_at(7, "test").await.unwrap();
+        let count = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
+        assert_eq!(one_u32(&db, count).await, 1);
+    })
+    .await;
+}
+
+/// Two characters mid-trade: 31 has a sword in the first trade slot, in memory and saved.
+async fn a_trade(db: &Db) -> (crate::Server, u16, u16) {
+    let (mut s, _rx) = server(0, db.clone(), vec![]);
+    s.writer.set_sync(false);
+    let (giver, taker) = (client(&mut s, 31), client(&mut s, 32));
+    for id in [giver, taker] {
+        s.cl(id).unwrap().items.loaded = true;
+    }
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    (d.ID, d.NoDrop) = (1001, 1);
+    let inst = crate::item_instance::ItemInstance::new(
+        std::sync::Arc::new(d),
+        1,
+        &mut crate::item_instance::Serials::default(),
+    );
+    let slot = crate::inventory_profile::invslot::TRADE_BEGIN;
+    s.cl(giver).unwrap().items.inv.put_item(slot, inst);
+    let t = db.t("inventory");
+    raw(
+        db,
+        format!("INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (31, {slot}, 1001, 1, '', 0)"),
+    )
+    .await;
+    (s, giver, taker)
+}
+
+fn rows_of(db: &Db, cid: u32) -> String {
+    format!(
+        "SELECT COUNT(*) FROM {} WHERE character_id = {cid} AND item_id = 1001",
+        db.t("inventory")
+    )
+}
+
+/// The receiver's copy is refused: the giver's slot is not cleared, and the next flush says so.
+#[tokio::test]
+async fn a_trade_whose_receiver_is_not_saved_takes_nothing_from_the_giver() {
+    with_scratch(INVENTORY_TABLES, |db| async move {
+        let t = db.t("inventory");
+        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.character_id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
+        let (mut s, giver, taker) = a_trade(&db).await;
+        s.finish_trade(giver, taker, [0; 4]).await;
+        s.writer.hold_all().await.unwrap();
+        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0);
+        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1, "the giver keeps it");
+        assert!(s.writer.flush(32).await.is_err(), "told once");
+        assert!(s.writer.flush(32).await.is_ok());
+    })
+    .await;
+}
+
+/// The giver's save waited and the character has entered a zone since: the receiver has the item, so
+/// its removal is made all the same.
+#[tokio::test]
+async fn a_late_removal_of_a_traded_item_is_made() {
+    with_scratch(INVENTORY_TABLES, |db| async move {
+        raw(
+            &db,
+            format!(
+                "INSERT INTO {} (id, account_id, name, last_login) VALUES (31, 1, 'a', {})",
+                db.t("character_data"),
+                eq_db_repos::now() + 600
+            ),
+        )
+        .await;
+        let (mut s, giver, taker) = a_trade(&db).await;
+        holding(&s, 31).await;
+        s.finish_trade(giver, taker, [0; 4]).await;
+        s.writer.hold_all().await.unwrap();
+        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
+        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
+    })
+    .await;
+}
+
+/// A sale's writes (the coin, the slot cleared) with the database away and the full save queued behind
+/// them: nothing lands while it is away, and then all of it in order.
+#[tokio::test]
+async fn a_sale_and_the_save_behind_it_land_in_order_after_an_outage() {
+    let tables: &[(&str, &str)] = &[
+        ("inventory", ""),
+        ("character_currency", ""),
+        ("character_data", ""),
+    ];
+    with_scratch(tables, |db| async move {
+        give_item(&db, 7).await;
+        let cur = db.t("character_currency");
+        raw(
+            &db,
+            format!("INSERT INTO {cur} (id, platinum) VALUES (7, 1)"),
+        )
+        .await;
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, _rx) = server(0, through, vec![]);
+        s.writer.set_sync(false);
+        let id = client(&mut s, 7);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        let c = s.cl(id).unwrap();
+        (c.items.loaded, c.data_loaded, c.currency_loaded) = (true, false, true);
+        c.client_data_loaded = true;
+        c.items.inv.put_item(23, inst);
+        faults.down.store(true, Ordering::SeqCst);
+        // as `handle_shop_player_sell`: the coin, then the slot
+        s.cl(id).unwrap().pp.platinum = 5;
+        let pp = s.cl(id).unwrap().pp.clone();
+        crate::writer::save_currency(&s.writer, 7, &pp).await;
+        s.delete_item_in_inventory(id, 23, 0, false, true).await;
+        s.cl(id).unwrap().pp.platinum = 9;
+        s.client_save(id, 0).await;
+        // longer than all the tries of a job: an outage uses none of them
+        tokio::time::sleep(Duration::from_secs(9)).await;
+        let item = format!(
+            "SELECT COUNT(*) FROM {} WHERE character_id = 7",
+            db.t("inventory")
+        );
+        let plat = format!("SELECT platinum FROM {cur} WHERE id = 7");
+        assert_eq!(one_u32(&db, item.clone()).await, 1, "held");
+        assert_eq!(one_u32(&db, plat.clone()).await, 1, "held");
+        faults.down.store(false, Ordering::SeqCst);
+        in_time(s.writer.hold_at(7, "test")).await.unwrap();
+        assert_eq!(one_u32(&db, item).await, 0);
+        assert_eq!(one_u32(&db, plat).await, 9);
+    })
+    .await;
+}
+
+/// A respawn row that waited is written with the time it was queued at, not the time it ran.
+#[tokio::test]
+async fn a_held_respawn_time_starts_when_it_was_queued() {
+    with_scratch(&[("respawn_times", "")], |db| async move {
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        s.writer.set_sync(false);
+        s.writer
+            .submit(0x2000_0000 | 5, |_| {
+                tokio::time::sleep(Duration::from_secs(3))
+            })
+            .await;
+        let queued = eq_db_repos::now() as u32;
+        s.update_respawn_time(5, 600).await;
+        s.writer.hold_all().await.unwrap();
+        let sql = format!("SELECT `start` FROM {} WHERE id = 5", db.t("respawn_times"));
+        let start = one_u32(&db, sql).await;
+        assert!(start <= queued + 1, "{start} {queued}");
+    })
+    .await;
+}
+
+/// The hook of a shutdown that waits for a save and then never returns.
+struct Stuck(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl crate::hooks::ZoneHooks for Stuck {
+    fn shutdown<'a>(&'a self, s: &'a mut crate::Server) -> crate::hooks::Fut<'a, ()> {
+        Box::pin(async move {
+            let _ = s.writer.hold_at(7, "test").await;
+            self.0.store(true, Ordering::SeqCst);
+            std::future::pending::<()>().await;
+        })
+    }
+}
+
+/// ServerOP_ShutdownAll with the database away: the limit of the saves runs from the start, and what
+/// the zone asks the database itself is given up too.
+#[tokio::test]
+async fn a_shutdown_all_ends_when_the_database_never_answers() {
+    let (mut s, _rx) = server(1, nowhere(), vec![]);
+    a_held_save(&mut s, 7).await;
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let waited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    s.hooks = std::sync::Arc::new(Stuck(waited.clone()));
+    in_time(s.shutdown_process()).await;
+    assert!(waited.load(Ordering::SeqCst), "the queue was closed first");
+    assert!(!s.running);
 }

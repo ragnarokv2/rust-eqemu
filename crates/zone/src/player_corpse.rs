@@ -2242,6 +2242,8 @@ async fn write_new_corpse(
     {
         return Ok(old.id);
     }
+    // as in the currency save: no exit hands the pool an open transaction
+    c.reset_connection(true);
     query_affected(&mut c, "START TRANSACTION").await?;
     let made: crate::db::R<u32> = async {
         for op in &death.inv {
@@ -2282,6 +2284,9 @@ async fn write_new_corpse(
     // (a connection that is gone has rolled back by itself)
     let end = if made.is_ok() { "COMMIT" } else { "ROLLBACK" };
     let ended = query_affected(&mut c, end).await;
+    if ended.is_ok() {
+        c.reset_connection(false);
+    }
     let id = made?;
     ended?;
     Ok(id)

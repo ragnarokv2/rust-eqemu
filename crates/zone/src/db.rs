@@ -36,6 +36,8 @@ pub struct Fails {
     pub refused: u32,
     /// the server takes no writes now (full disk, read only, shutting down)
     pub away: u32,
+    /// writes the job left out on purpose: not a failure, but not written either
+    pub dropped: u32,
 }
 
 tokio::task_local! {
@@ -117,6 +119,20 @@ thread_local! {
 /// for this thread.
 pub fn note_fail() {
     note(Kind::Again);
+}
+
+/// A failure that running the job again cannot mend.
+pub(crate) fn note_refused() {
+    note(Kind::Refused);
+}
+
+/// The running job leaves its writes unmade (see `Fails::dropped`).
+pub(crate) fn note_dropped() {
+    let _ = WRITE_FAILS.try_with(|c| {
+        let mut f = c.get();
+        f.dropped += 1;
+        c.set(f);
+    });
 }
 
 fn note(kind: Kind) {

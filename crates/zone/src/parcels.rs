@@ -285,6 +285,20 @@ impl Server {
         crate::writer::save_currency(&self.writer, cid, &pp).await;
     }
 
+    /// The purse after coin has gone to somebody else who has it written: not dropped however late.
+    pub(crate) async fn save_coin_moved(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, pp) = (c.character_id, std::sync::Arc::new(c.pp.clone()));
+        self.writer
+            .submit_always(cid, move |db| {
+                let mut pp = (*pp).clone();
+                async move { db.save_character_currency(cid, &mut pp).await }
+            })
+            .await;
+    }
+
     /// Client::SendParcelIconStatus
     pub(crate) fn send_parcel_icon_status(&mut self, id: u16) {
         let max = self.parcel_max();
@@ -766,12 +780,15 @@ impl Server {
                 }
                 // the last statement of the send: removing the item may take a connection (evolving items)
                 drop(conn);
+                // the parcel is written: what leaves the sender is not dropped however late
+                self.items.moving = true;
                 self.remove_item_by_serial_number(
                     id,
                     inst.serial_number,
                     if out.quantity == 0 { 1 } else { out.quantity },
                 )
                 .await;
+                self.items.moving = false;
                 if started.elapsed() > std::time::Duration::from_millis(250) {
                     log!(
                         Warning,
@@ -908,6 +925,7 @@ impl Server {
                     c.parcel.coin = [0; 4];
                     c.queue(OP_FinishTrade, vec![]);
                 }
+                self.save_coin_moved(id).await;
                 self.pe_parcel(
                     id,
                     Some(&to.character_name),
@@ -1000,12 +1018,16 @@ impl Server {
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             let claim;
+            // to put back what is paid if it cannot be saved
+            let mark = self.writer.mark(cid);
+            let before;
             if item_id == PARCEL_MONEY_ITEM_ID {
                 let ids = [merchant_id, player_id, slot_id, item_id];
                 let Some(c) = self.claim_parcel(id, p.id, ids).await else {
                     return;
                 };
                 claim = c;
+                before = None;
                 if let Some(c) = self.cl(id) {
                     c.add_money_to_pp(u64::from(p.quantity), true);
                     c.message_string_args(
@@ -1149,6 +1171,7 @@ impl Server {
                     return;
                 };
                 claim = c;
+                before = self.entity.clients.get(&id).map(|c| c.items.inv.clone());
                 if self
                     .auto_put_loot_in_inventory(id, &mut inst, false, true)
                     .await
@@ -1185,7 +1208,35 @@ impl Server {
             // write before it): a crash in between can not lose the parcel
             // not written: the delete goes behind the saves in the queue
             let written = self.writer.flush_at(cid, "parcel retrieve").await.is_ok();
-            self.delete_claimed_parcel(claim, cid, &p, written).await;
+            if mark.lost() {
+                // the parcel stays: its row is as it was once the claim is dropped
+                drop(claim);
+                log!(
+                    Error,
+                    "Parcel id {} of character [{cid}] could not be saved and is not deleted",
+                    p.id
+                );
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::RED,
+                        "Your parcel could not be saved. It stays in your mailbox.",
+                    );
+                    match before {
+                        // the client holds an item the server takes back: it loads again
+                        Some(inv) => {
+                            c.items.inv = inv;
+                            c.world_kick();
+                        }
+                        None => {
+                            c.take_money_from_pp(u64::from(p.quantity), true);
+                        }
+                    }
+                }
+                self.send_parcel_retrieve_ack(id);
+                return;
+            }
+            self.delete_claimed_parcel(claim, cid, &p, written, mark)
+                .await;
             self.forget_parcel(id, [merchant_id, player_id, slot_id, item_id]);
         }
         self.send_parcel_retrieve_ack(id);
@@ -1257,6 +1308,7 @@ impl Server {
         cid: u32,
         p: &CharacterParcels,
         written: bool,
+        mark: crate::writer::Mark,
     ) {
         let e = if written {
             match claim.query_drop("COMMIT").await {
@@ -1269,7 +1321,7 @@ impl Server {
         } else {
             "the saves are not written yet".to_string()
         };
-        let pid = p.id;
+        let (pid, item) = (p.id, p.item_id);
         let what = format!(
             "delete of the paid parcel id {pid} (item {} x {} from {}, character {cid})",
             p.item_id, p.quantity, p.from_name
@@ -1280,11 +1332,23 @@ impl Server {
         // however late: the parcel is paid, wherever the character is by then
         self.writer
             .submit_always(cid, move |db| {
-                let what = what.clone();
+                let (what, mark) = (what.clone(), mark.clone());
                 async move {
+                    // the saves before this one paid the parcel: one of them lost, it stays
+                    if mark.lost() {
+                        log!(Error, "Not made, what it paid was not saved: {what}");
+                        return;
+                    }
                     let r = async {
                         let mut c = db.conn().await?;
-                        db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+                        db.repo::<CharacterParcels>()
+                            .delete_where(
+                                &mut c,
+                                &format!(
+                                    "`id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}"
+                                ),
+                            )
+                            .await
                     }
                     .await;
                     ok(r, &what);

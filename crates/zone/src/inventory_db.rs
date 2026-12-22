@@ -498,6 +498,32 @@ impl Db {
         Ok(if e.id != 0 { e.account_id as u32 } else { 0 })
     }
 
+    /// The shared bank's rows are the account's: a job that runs late (`LATE_SINCE`) and writes one of
+    /// `slots` there is not to land over what another character of the account has done since. Asked
+    /// once for the whole job: half of a move would lose the item or double it.
+    pub async fn shared_bank_moved_on(
+        &self,
+        c: &mut Conn,
+        char_id: u32,
+        mut slots: impl Iterator<Item = i16> + Send,
+    ) -> R<bool> {
+        let Ok(since) = crate::db::LATE_SINCE.try_with(|s| *s) else {
+            return Ok(false);
+        };
+        if !slots.any(in_shared_bank) {
+            return Ok(false);
+        }
+        let moved = self.entered_a_zone_since(c, char_id, since, true).await?;
+        if moved {
+            log!(
+                Error,
+                "Inventory save of character [{char_id}] is not made: it waited with a shared bank slot in it, and the account has entered a zone since"
+            );
+            crate::db::note_dropped();
+        }
+        Ok(moved)
+    }
+
     /// SharedDatabase::SaveInventory(char_id, inst, slot_id): tribute slots are never saved; a
     /// container slot is cleared first so bag slots the REPLACE does not touch go too.
     pub fn save_inventory<'a>(
@@ -517,17 +543,6 @@ impl Db {
                 return Ok(true);
             }
             if in_shared_bank(slot) {
-                // the rows are the account's: a late save does not land over what another character of
-                // it has done since
-                if let Ok(since) = crate::db::LATE_SINCE.try_with(|s| *s)
-                    && self.entered_a_zone_since(c, char_id, since, true).await?
-                {
-                    log!(
-                        Error,
-                        "Shared bank slot {slot} of character [{char_id}] is not written: its save waited, and the account has entered a zone since"
-                    );
-                    return Ok(true);
-                }
                 let Some(inst) = inst else {
                     return self.delete_shared_bank_slot(c, char_id, slot).await;
                 };

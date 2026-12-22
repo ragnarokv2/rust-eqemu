@@ -23,7 +23,7 @@ use eq_db_repos::tables::character_tribute::CharacterTribute;
 use eq_db_repos::tables::zone_flags::ZoneFlags;
 use eq_db_repos::{latin1_encode, now};
 
-use crate::db::{Db, R, cell, ok};
+use crate::db::{Db, R, cell, is_missing_table, note_refused, ok};
 use crate::pod::{strcpy, strn0cpy};
 use crate::rules::Rules;
 use crate::structs::emu::{ExtendedProfile_Struct, PlayerProfile_Struct};
@@ -824,6 +824,9 @@ impl Db {
         let forget = format!("DELETE FROM {buckets} WHERE `key` = '{key}'");
         let r: R<u64> = async {
             let mut c = self.conn().await?;
+            // the pool does not reset a connection it takes back: this one, until the transaction
+            // has ended, so that no exit (a failed statement, a cut attempt) hands on an open one
+            c.reset_connection(true);
             query_affected(&mut c, "START TRANSACTION").await?;
             // no row: an earlier run of this move was committed (the insert waits for one still open)
             let new = query_affected(
@@ -836,7 +839,8 @@ impl Db {
             .await?;
             if new == 0 {
                 query_affected(&mut c, "ROLLBACK").await?;
-                let _ = query_affected(&mut c, &forget).await;
+                c.reset_connection(false);
+                forget_later(c, forget);
                 return Ok(0);
             }
             let w: R<u64> = async {
@@ -852,13 +856,18 @@ impl Db {
             }
             .await;
             query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            c.reset_connection(false);
             // the id has done its work once the reply to COMMIT is here
             if w.is_ok() {
-                let _ = query_affected(&mut c, &forget).await;
+                forget_later(c, forget);
             }
             w
         }
         .await;
+        // no `data_buckets`: the move was not made, and will not be at the next try either
+        if r.as_ref().is_err_and(is_missing_table) {
+            note_refused();
+        }
         ok(r, "SaveCharacterCurrency");
     }
 
@@ -993,6 +1002,14 @@ impl Db {
     }
 }
 
+/// Deletes the id of a coin move off the job: an attempt cut while it waits for the delete's reply
+/// would run again and, the id gone, change the shared platinum twice.
+fn forget_later(mut c: mysql_async::Conn, sql: String) {
+    tokio::spawn(async move {
+        let _ = eq_db_repos::repo::query_affected(&mut c, &sql).await;
+    });
+}
+
 #[cfg(test)]
 mod buff_save_tests {
     use eq_db_repos::tables::character_buffs::CharacterBuffs;
@@ -1114,6 +1131,63 @@ mod shared_platinum_tests {
                 assert_eq!((sp, n), (140, 1));
             },
         )
+        .await;
+    }
+
+    /// The id of the move is held by another transaction until the lock wait gives up: the connection
+    /// goes back to the pool without an open transaction, or every later save on it would vanish.
+    #[tokio::test]
+    async fn a_coin_move_that_gives_up_on_a_lock_leaves_no_transaction_open() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[
+            ("account", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let one = crate::itest::pool_of_one(&db);
+            one.raw("SET SESSION innodb_lock_wait_timeout = 1").await;
+            let mut other = db.own_conn().await.unwrap();
+            other.query_drop("START TRANSACTION").await.unwrap();
+            other
+                .query_drop(format!(
+                    "INSERT INTO {P}data_buckets (`key`, value) VALUES ('rust-coin-3', '')"
+                ))
+                .await
+                .unwrap();
+            let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+            one.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 3)
+                .await;
+            pp.platinum = 7;
+            one.save_character_currency(9, &mut pp).await;
+            other.query_drop("ROLLBACK").await.unwrap();
+            let plat: Option<u32> = other
+                .query_first(format!(
+                    "SELECT platinum FROM {P}character_currency WHERE id = 9"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(plat, Some(7), "the later save is there for others to see");
+        })
+        .await;
+    }
+
+    /// Without `data_buckets` the move is not made, and is not taken as written.
+    #[tokio::test]
+    async fn a_coin_move_without_data_buckets_is_refused() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[("account", ""), ("character_currency", "")];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let fails = crate::db::WRITE_FAILS
+                .scope(Default::default(), async {
+                    let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+                    db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 3)
+                        .await;
+                    crate::db::WRITE_FAILS.with(|c| c.get())
+                })
+                .await;
+            assert_eq!((fails.all, fails.refused), (1, 1));
+        })
         .await;
     }
 

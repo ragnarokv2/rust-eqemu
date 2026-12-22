@@ -11,7 +11,8 @@
 //! Where one character's saves only have to follow another's, `order` says so and nobody waits.
 //!
 //! While the database is away (or takes no writes) the jobs stay in the queue, in order, however long;
-//! a statement it refuses is given up at once, loudly, and holds nothing up.
+//! a statement it refuses is given up at once, loudly, and holds nothing up. The next flush on a zone
+//! loop says so (once), and `Mark` says it to what must not follow a lost save.
 //!
 //! In tests (`sync`) a job runs inline in `submit`, so a test sees the rows as soon as the
 //! handler returns.
@@ -42,9 +43,32 @@ type Queued = (
     Option<Arc<eq_metrics::Histogram>>,
     Option<LogEvents>,
     Option<i64>,
-    Option<(u32, u64)>,
+    Option<After>,
 );
 type Shard = mpsc::UnboundedSender<Queued>;
+
+/// What a job waits for: the jobs of `first` up to `target`. `unless_lost`: it does not run when one of
+/// them was lost after that count.
+struct After {
+    first: u32,
+    target: u64,
+    unless_lost: Option<u64>,
+}
+
+/// The lost saves of a character as of when this was taken.
+#[derive(Clone)]
+pub struct Mark {
+    pending: Arc<Pending>,
+    cid: u32,
+    at: u64,
+}
+
+impl Mark {
+    /// Whether a job of the character has been given up, refused or dropped since.
+    pub fn lost(&self) -> bool {
+        self.pending.lost(self.cid) > self.at
+    }
+}
 
 const SHARDS: usize = 16;
 
@@ -55,6 +79,10 @@ struct Pending {
     /// character id -> flushes asked for (tests check that a write waited for the queue)
     flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
+    /// character id -> (jobs lost, of them told to a flush)
+    lost: Mutex<HashMap<u32, (u64, u64)>>,
+    /// the queue length last warned about
+    warned: Mutex<u64>,
     /// set when the process goes down (`close`): no flush waits past it
     deadline: Mutex<Option<tokio::time::Instant>>,
     outage: Mutex<Outage>,
@@ -68,6 +96,15 @@ struct Outage {
     /// outages so far
     count: u64,
 }
+
+/// A queue this much longer than at the last warning is warned about.
+const QUEUE_STEP: u64 = if cfg!(test) { 5 } else { 1000 };
+
+/// Time one attempt of a job gets: a query to a server that went silent never returns, and would hold
+/// its shard for ever. An attempt cut here may have landed, as one whose reply was lost: a job is safe
+/// to run twice.
+const ATTEMPT_LIMIT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 12 } else { 60 });
 
 /// A flush that came back without the rows being written.
 #[derive(Debug, PartialEq, Eq)]
@@ -87,6 +124,41 @@ pub const MAX_QUEUED: u64 = if cfg!(test) { 20 } else { 10_000 };
 impl Pending {
     fn outage(&self) -> std::sync::MutexGuard<'_, Outage> {
         self.outage.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn lose(&self, cid: u32) {
+        let mut l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
+        l.entry(cid).or_default().0 += 1;
+    }
+
+    fn lost(&self, cid: u32) -> u64 {
+        let l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
+        l.get(&cid).map_or(0, |l| l.0)
+    }
+
+    /// `Err` once for what was lost of `cid` since the last flush that was asked.
+    fn report(&self, cid: u32) -> Result<(), NotWritten> {
+        let mut l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
+        match l.get_mut(&cid) {
+            Some(l) if l.0 > l.1 => {
+                l.1 = l.0;
+                Err(NotWritten)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a queue of `waiting` jobs is one more step long than the last one told of.
+    fn grew(&self, waiting: u64) -> bool {
+        let mut w = self.warned.lock().unwrap_or_else(|e| e.into_inner());
+        if waiting < *w / 2 {
+            *w = 0;
+        }
+        let grew = waiting >= *w + QUEUE_STEP;
+        if grew {
+            *w = waiting;
+        }
+        grew
     }
 
     fn is_away(&self) -> bool {
@@ -258,13 +330,7 @@ impl DbWriter {
     /// saves that must reach the tables in that order (the receiver before the giver, so that a crash
     /// duplicates at worst). The queue keeps it; nobody waits.
     pub async fn order(&self, first: u32, then: u32) {
-        *self
-            .pending
-            .flushes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(first)
-            .or_default() += 1;
+        self.count_order(first);
         if self.sync || first == then {
             return;
         }
@@ -275,10 +341,50 @@ impl DbWriter {
             .unwrap_or_else(|e| e.into_inner())
             .get(&first)
             .filter(|c| c.1 < c.0)
-            .map(|c| (first, c.0));
+            .map(|c| After {
+                first,
+                target: c.0,
+                unless_lost: None,
+            });
         if after.is_some() {
             self.queue(then, |_| async {}, false, after).await;
         }
+    }
+
+    fn count_order(&self, first: u32) {
+        *self
+            .pending
+            .flushes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(first)
+            .or_default() += 1;
+    }
+
+    pub fn mark(&self, character_id: u32) -> Mark {
+        Mark {
+            pending: self.pending.clone(),
+            cid: character_id,
+            at: self.pending.lost(character_id),
+        }
+    }
+
+    /// The other half of a move to `first`'s character: `job` takes from `character_id` what the other
+    /// receives. It runs after what `first` has queued by now, and not at all when a save of `first`
+    /// was lost since `mark`. A move is never dropped for being late: the other half is written.
+    pub async fn submit_behind<F, Fut>(&self, first: Mark, character_id: u32, job: F)
+    where
+        F: Fn(Db) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.count_order(first.cid);
+        let target = self.submitted(first.cid);
+        let after = After {
+            first: first.cid,
+            target,
+            unless_lost: Some(first.at),
+        };
+        self.queue(character_id, job, false, Some(after)).await
     }
 
     /// `submit` for a write that is right however late it runs (a delete by id): it is made also when
@@ -292,7 +398,7 @@ impl DbWriter {
     }
 
     /// `guard`: the job is a character's state, which a zone entered since makes out of date (`LATE_SECS`).
-    async fn queue<F, Fut>(&self, character_id: u32, job: F, guard: bool, after: Option<(u32, u64)>)
+    async fn queue<F, Fut>(&self, character_id: u32, job: F, guard: bool, after: Option<After>)
     where
         F: Fn(Db) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
@@ -325,6 +431,10 @@ impl DbWriter {
                 .unwrap_or_else(|e| e.into_inner());
             c.entry(character_id).or_default().0 += 1;
         }
+        let waiting = self.queued();
+        if self.pending.grew(waiting) {
+            crate::log!(Warning, "The save queue is growing: {waiting} jobs wait");
+        }
         let job: Job = Box::new(move |db| Box::pin(job(db)));
         let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
         if shards.is_empty() {
@@ -335,8 +445,10 @@ impl DbWriter {
                     while let Some((cid, job, latency, events, queued_at, after)) = rx.recv().await
                     {
                         // every wait is for jobs queued before this one, so there is no cycle
-                        if let Some(first) = after {
-                            let _ = pending.wait(&[first], false, true).await;
+                        let mut skip = false;
+                        if let Some(a) = after {
+                            let _ = pending.wait(&[(a.first, a.target)], false, true).await;
+                            skip = a.unless_lost.is_some_and(|at| pending.lost(a.first) > at);
                         }
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
@@ -344,16 +456,31 @@ impl DbWriter {
                         let t0 = latency.is_some().then(std::time::Instant::now);
                         let outage = pending.clone();
                         let run = tokio::spawn(with_zone_log_events(events.clone(), async move {
-                            run_with_retry(&db2, cid, &job, queued_at, &outage).await
-                        }));
-                        if let Err(e) = run.await {
-                            with_zone_log_events(events, async {
+                            if skip {
                                 crate::log!(
                                     Error,
-                                    "write-behind job of character {cid} failed: {e}"
+                                    "queued save for character [{cid}] is not made: what the other character of the exchange receives was not written"
                                 );
-                            })
-                            .await;
+                                return false;
+                            }
+                            run_with_retry(&db2, cid, &job, queued_at, &outage).await
+                        }));
+                        let written = match run.await {
+                            Ok(written) => written,
+                            Err(e) => {
+                                with_zone_log_events(events, async {
+                                    crate::log!(
+                                        Error,
+                                        "write-behind job of character {cid} failed: {e}"
+                                    );
+                                })
+                                .await;
+                                false
+                            }
+                        };
+                        // before the job counts as finished: who waits for it sees the loss
+                        if !written {
+                            pending.lose(cid);
                         }
                         if let (Some(t0), Some(h)) = (t0, &latency) {
                             h.observe(t0.elapsed());
@@ -399,7 +526,8 @@ impl DbWriter {
     }
 
     /// On a zone loop: wait until every job submitted so far for `character_id` has finished. An error:
-    /// they are not written (the database is away, or too slow), and nothing may be built on them.
+    /// they are not written (the database is away, or too slow), or one was lost since the last flush
+    /// that was asked, and nothing may be built on them.
     pub async fn flush(&self, character_id: u32) -> Result<(), NotWritten> {
         self.flush_at(character_id, "other").await
     }
@@ -407,7 +535,11 @@ impl DbWriter {
     /// `flush`, with the place named in the slow-wait log.
     pub async fn flush_at(&self, character_id: u32, site: &'static str) -> Result<(), NotWritten> {
         self.wait_for(self.targets_of(character_id), site, true)
-            .await
+            .await?;
+        if character_id < FIRST_OTHER_KEY {
+            self.pending.report(character_id)?;
+        }
+        Ok(())
     }
 
     /// `flush_at` for a task off the zone loop: it waits out an outage, and fails only when the process
@@ -564,13 +696,20 @@ const LATE_SECS: i64 = 5;
 /// delete + insert, set, or an id for a relative change (the shared platinum's). While the database is
 /// away the job waits for it, however long. A statement the database refuses is not tried again. A job
 /// that fails in another way `TRIES` times is given up too. Both are logged with the character id.
-async fn run_with_retry(db: &Db, cid: u32, job: &Job, queued_at: Option<i64>, pending: &Pending) {
+async fn run_with_retry(
+    db: &Db,
+    cid: u32,
+    job: &Job,
+    queued_at: Option<i64>,
+    pending: &Pending,
+) -> bool {
     let t0 = std::time::Instant::now();
-    run_with_retry_inner(db, cid, job, queued_at, pending).await;
+    let written = run_with_retry_inner(db, cid, job, queued_at, pending).await;
     let ms = t0.elapsed().as_millis();
     if ms >= 300 {
         crate::log!(Warning, "queued save for character [{cid}] took {ms} ms");
     }
+    written
 }
 
 async fn run_with_retry_inner(
@@ -579,7 +718,7 @@ async fn run_with_retry_inner(
     job: &Job,
     queued_at: Option<i64>,
     pending: &Pending,
-) {
+) -> bool {
     let (mut attempt, mut wait, mut waited) = (0, BACKOFF_MS, false);
     loop {
         let since =
@@ -587,15 +726,26 @@ async fn run_with_retry_inner(
         let mut moved = false;
         let fails = {
             let run = crate::db::WRITE_FAILS.scope(Default::default(), async {
-                match since {
-                    None => job(db.clone()).await,
-                    Some(since) => match entered_since(db, cid, since).await {
-                        Ok(false) => crate::db::LATE_SINCE.scope(since, job(db.clone())).await,
-                        Ok(true) => moved = true,
-                        // no such table: nothing to ask (a test's scratch tables)
-                        Err(e) if crate::db::is_missing_table(&e) => job(db.clone()).await,
-                        Err(e) => crate::db::ok::<()>(Err(e), "a late save's last login"),
-                    },
+                let one = async {
+                    match since {
+                        None => job(db.clone()).await,
+                        Some(since) => match entered_since(db, cid, since).await {
+                            Ok(false) => crate::db::LATE_SINCE.scope(since, job(db.clone())).await,
+                            Ok(true) => moved = true,
+                            // no such table: nothing to ask (a test's scratch tables)
+                            Err(e) if crate::db::is_missing_table(&e) => job(db.clone()).await,
+                            Err(e) => crate::db::ok::<()>(Err(e), "a late save's last login"),
+                        },
+                    }
+                };
+                // dropping it here is safe: a connection cut in a query is not used again, and a
+                // transaction left open is rolled back
+                if tokio::time::timeout(ATTEMPT_LIMIT, one).await.is_err() {
+                    crate::db::note_fail();
+                    crate::log!(
+                        Error,
+                        "queued save for character [{cid}] got no answer in {ATTEMPT_LIMIT:?}: cut"
+                    );
                 }
                 crate::db::WRITE_FAILS.with(|c| c.get())
             });
@@ -618,14 +768,14 @@ async fn run_with_retry_inner(
                 Error,
                 "queued save for character [{cid}] is dropped: it waited, and the character has entered a zone since"
             );
-            return;
+            return false;
         }
         if fails.all == 0 {
             // only a job that saw the database away says it is back: the others may not have asked it
             if waited {
                 pending.back();
             }
-            return;
+            return fails.dropped == 0;
         }
         // an outage does not use up the tries: the save waits
         let away = fails.away > 0 || db.unreachable().await;
@@ -648,7 +798,7 @@ async fn run_with_retry_inner(
                     "queued save for character [{cid}] is refused by the database and is lost ({} statement(s))",
                     fails.refused
                 );
-                return;
+                return false;
             }
             attempt += 1;
             if attempt == TRIES {
@@ -657,7 +807,7 @@ async fn run_with_retry_inner(
                     "queued save for character [{cid}] failed {TRIES} times and is lost ({} failed queries in the last try)",
                     fails.all
                 );
-                return;
+                return false;
             }
             crate::log!(
                 Error,
@@ -1140,7 +1290,7 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(3))
             .await
             .expect("flush of the panicking character returns")
-            .unwrap();
+            .expect_err("its save is lost");
         tokio::time::timeout(std::time::Duration::from_secs(5), w.flush_all())
             .await
             .expect("flush_all returns")
@@ -1411,5 +1561,66 @@ mod tests {
             );
         }
         saves.shutdown_background();
+    }
+
+    /// A job the database refused: the next flush says so, once, and a move's other half is not made.
+    #[tokio::test]
+    async fn a_lost_save_is_told_to_the_next_flush_and_stops_what_follows_it() {
+        let w = DbWriter::new(Db::none());
+        let ran = Arc::new(AtomicU32::new(0));
+        let job = |n: Arc<AtomicU32>| {
+            move |_| {
+                let n = n.clone();
+                async move {
+                    n.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        };
+        let mark = w.mark(7);
+        w.submit_behind(mark.clone(), 8, job(ran.clone())).await;
+        w.submit(7, |_| async { crate::db::note_refused() }).await;
+        w.submit_behind(mark, 8, job(ran.clone())).await;
+        w.hold_at(8, "test").await.unwrap();
+        assert_eq!(ran.load(Ordering::SeqCst), 1, "only the one queued before");
+        assert_eq!(w.flush(7).await, Err(NotWritten));
+        assert_eq!(w.flush(7).await, Ok(()));
+        assert_eq!(w.flush(8).await, Err(NotWritten), "its half is not made");
+    }
+
+    /// A query to a server that went silent is cut, and the job runs again once it answers.
+    #[tokio::test]
+    async fn a_job_that_gets_no_answer_is_cut_and_tried_again() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let w = DbWriter::shared(through, tokio::runtime::Handle::current());
+            let done = Arc::new(AtomicU32::new(0));
+            let n = done.clone();
+            faults.silent.store(true, Ordering::SeqCst);
+            w.submit(7, move |db| {
+                let n = n.clone();
+                async move {
+                    if db.raw_ok("SELECT 1").await.is_some() {
+                        n.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            })
+            .await;
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            faults.silent.store(false, Ordering::SeqCst);
+            let held = tokio::time::timeout(ATTEMPT_LIMIT * 3, w.hold_at(7, "test")).await;
+            assert_eq!(held, Ok(Ok(())));
+            assert_eq!(done.load(Ordering::SeqCst), 1);
+        })
+        .await;
+    }
+
+    #[test]
+    fn a_growing_queue_is_told_of_at_each_step() {
+        let p = Pending::default();
+        let told: Vec<u64> = [1, 4, 5, 6, 9, 10, 4, 5, 2, 7]
+            .into_iter()
+            .filter(|&n| p.grew(n))
+            .collect();
+        assert_eq!(told, [5, 10, 5]);
     }
 }

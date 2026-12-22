@@ -309,6 +309,9 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     // no delay between parcels: the test sends two in a row
     zone.rules.set("Parcel:ParcelDeliveryDelay", "1");
+    // the saves are queued, as in a server
+    zone.writer.set_sync(false);
+    let writer = zone.writer.clone();
     let _task = tokio::spawn(serve(zone, rx, ".".into(), 0));
 
     let mut world = FakeWorld::accept(&listener).await;
@@ -401,6 +404,24 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     assert!(parcels(&db).await.is_empty(), "nothing was sent to nobody");
 
     // ---- A sends the sword to B ----
+    // A's saves wait, and A counts as having entered a zone since: the sword still leaves
+    let late = |at: i64| {
+        let sql = format!(
+            "UPDATE {} SET last_login = {at} WHERE id = {}",
+            db.t("character_data"),
+            cids[0]
+        );
+        let db = db.clone();
+        async move {
+            db.conn().await.unwrap().query_drop(sql).await.unwrap();
+        }
+    };
+    let wait = |w: crate::writer::DbWriter| async move {
+        w.submit(cids[0], |_| tokio::time::sleep(Duration::from_secs(7)))
+            .await;
+    };
+    wait(writer.clone()).await;
+    late(eq_db_repos::now() + 600).await;
     a.send(
         ops::OP_ShopSendParcel,
         epod::bytes(&parcel_struct(
@@ -438,6 +459,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         n == Some(0)
     })
     .await;
+    late(0).await;
 
     // ---- world delivers: B is told and the icon lights ----
     world
@@ -505,6 +527,9 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     for v in [1i32, 3, 3, 3, 5] {
         mc.extend(v.to_le_bytes());
     }
+    // the save of the coin moved into the window waits too: the one at the send is made
+    wait(writer.clone()).await;
+    late(eq_db_repos::now() + 600).await;
     a.send(ops::OP_MoveCoin, &mc);
     a.pump(200).await;
     a.got.clear();
@@ -540,6 +565,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         p == Some(5)
     })
     .await;
+    late(0).await;
 
     // B's window is open: the new parcel appears in it, and B takes the coin
     b.got.clear();
@@ -554,6 +580,26 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     refused_while_the_delete_fails(&db, &mut b, &retrieve).await;
     assert_eq!(platinum(&db, cids[1]).await, 0, "no coin");
     assert_eq!(parcels(&db).await.len(), 1, "the parcel waits");
+
+    // the coin is paid and its save refused: the parcel stays, and the coin is taken back
+    let currency = db.t("character_currency");
+    let sql = |q: String| {
+        let db = db.clone();
+        async move {
+            db.conn().await.unwrap().query_drop(q).await.unwrap();
+        }
+    };
+    sql(format!(
+        "CREATE TRIGGER {currency}_no BEFORE INSERT ON {currency} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+    ))
+    .await;
+    b.got.clear();
+    b.send(ops::OP_ShopRetrieveParcel, &retrieve);
+    settle(&mut b, &[ops::OP_ShopRetrieveParcel]).await;
+    b.pump(500).await;
+    sql(format!("DROP TRIGGER {currency}_no")).await;
+    assert_eq!(parcels(&db).await.len(), 1, "not saved, not deleted");
+    b.got.clear();
 
     b.send(ops::OP_ShopRetrieveParcel, &retrieve);
     settle(&mut b, &[ops::OP_ShopDeleteParcel]).await;

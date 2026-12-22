@@ -10987,7 +10987,7 @@ zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/sr
 zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	present	crates/zone/src/task_manager.rs	-	
@@ -11012,7 +11012,7 @@ zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	present	crates/zone/s
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
@@ -14359,7 +14359,7 @@ common/shareddb.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-
 common/shareddb.cpp SharedDatabase::AddSharedPlatinum	present	crates/zone/src/zonedb.rs	-	
 common/shareddb.cpp SharedDatabase::ClearOldRecastTimestamps	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::CreateBaseItem	present	crates/zone/src/item_instance.rs	-	
-common/shareddb.cpp SharedDatabase::CreateItem	present	crates/zone/src/corpse.rs	-	2 definitions
+common/shareddb.cpp SharedDatabase::CreateItem	present	crates/eq-quest-lua/src/ctor.rs	-	2 definitions
 common/shareddb.cpp SharedDatabase::DeleteInventorySlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::DeleteSharedBankSlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::DeleteStalePlayerCorpses	present	crates/world/src/db.rs	-	

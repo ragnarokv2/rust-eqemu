@@ -8,8 +8,8 @@ use mlua::{Lua, UserData, UserDataMethods, Value};
 use crate::host::{HostAction, ObjectInfo, ObjectOp, QuestHost};
 
 pub(crate) struct Object {
-    host: Rc<dyn QuestHost>,
-    id: u32,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) id: u32,
 }
 
 impl Object {

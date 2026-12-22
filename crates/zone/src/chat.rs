@@ -714,7 +714,7 @@ impl Server {
                 12315
             } else if is_buyer {
                 6056
-            } else if c.admin >= 80 && c.pp.gm != 0 {
+            } else if c.admin >= 10 && c.pp.gm != 0 {
                 12312
             } else {
                 NONE
@@ -1617,6 +1617,17 @@ mod tests {
         c.race = race;
         c.admin = admin;
         s.entity.add_client(c)
+    }
+
+    /// `EntityList::ZoneWho` (entity.cpp:5000): a GM from status 10 (Steward) on is tagged in the zone /who. Before,
+    /// only from 80.
+    #[tokio::test]
+    async fn a_guide_is_tagged_in_the_zone_who() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let gm = who_client(&mut s, "Guide", 1, 10, 1, 50);
+        s.entity.clients.get_mut(&gm).unwrap().pp.gm = 1;
+        let d = who_request(&mut s, gm, "", |_| {});
+        assert!(d.windows(4).any(|w| w == 12312u32.to_le_bytes()));
     }
 
     /// client.cpp:1270-1300 (the anti-spam limiter): Minimum plus karma messages an interval, at most Maximum,

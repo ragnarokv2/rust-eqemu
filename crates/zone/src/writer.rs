@@ -47,7 +47,17 @@ struct Pending {
     /// character id -> flushes asked for (tests check that a write waited for the queue)
     flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
+    /// set when the process goes down (`close`): no flush waits past it
+    deadline: Mutex<Option<tokio::time::Instant>>,
 }
+
+/// How long a process that is going down waits for its queued saves. With the other steps of a shutdown
+/// it stays under the 90 s after which a service manager kills (and then nothing says what was lost).
+pub const SHUTDOWN_FLUSH: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 1 } else { 40 });
+
+/// Queue keys from here up are not characters (groups, merchants, respawn times).
+const FIRST_OTHER_KEY: u32 = 0x2000_0000;
 
 #[derive(Clone)]
 pub struct DbWriter {
@@ -229,6 +239,45 @@ impl DbWriter {
         self.wait_for(target.into_iter().collect(), site).await;
     }
 
+    /// The process is going down: no flush, one already waiting included, waits longer than `wait` from
+    /// now. The earlier end of two calls holds.
+    pub fn close(&self, wait: std::time::Duration) {
+        let end = tokio::time::Instant::now() + wait;
+        {
+            let mut d = self
+                .pending
+                .deadline
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if d.is_none_or(|d| end < d) {
+                *d = Some(end);
+            }
+        }
+        self.pending.done.notify_waiters();
+    }
+
+    /// Whose saves are not written yet, for the log of a shutdown that gives them up. `None`: all are.
+    pub fn unwritten(&self) -> Option<String> {
+        let mut ids: Vec<u32> = self
+            .pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(_, (submitted, done))| submitted > done)
+            .map(|(k, _)| *k)
+            .collect();
+        if ids.is_empty() {
+            return None;
+        }
+        ids.sort_unstable();
+        let others = ids.split_off(ids.partition_point(|&k| k < FIRST_OTHER_KEY));
+        Some(format!(
+            "of characters {ids:?} and [{}] other queue(s) (groups, merchants, respawns)",
+            others.len()
+        ))
+    }
+
     /// Wait for everything submitted so far (shutdown, reads of other characters' rows).
     pub async fn flush_all(&self) {
         let targets: Vec<(u32, u64)> = self
@@ -275,7 +324,20 @@ impl DbWriter {
             if !busy {
                 return;
             }
-            notified.await;
+            // read after `enable`: a `close` from here on wakes this wait
+            let deadline = *self
+                .pending
+                .deadline
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            match deadline {
+                Some(end) => {
+                    if tokio::time::timeout_at(end, notified).await.is_err() {
+                        return;
+                    }
+                }
+                None => notified.await,
+            }
         }
     }
 
@@ -427,6 +489,66 @@ mod tests {
         w.flush(3).await;
         assert_eq!(saved.load(Ordering::SeqCst), 1);
         assert_eq!(runs.load(Ordering::SeqCst), TRIES + 2);
+    }
+
+    fn nowhere() -> Db {
+        Db::connect(&crate::config::DbCfg {
+            host: "127.0.0.1".into(),
+            port: 1,
+            user: "nobody".into(),
+            name: "none".into(),
+            ..Default::default()
+        })
+    }
+
+    fn failing(_: Db) -> impl Future<Output = ()> {
+        async { crate::db::note_fail() }
+    }
+
+    /// A process going down: a flush that waits for the database ends with the limit, and what is not
+    /// written is named.
+    #[tokio::test]
+    async fn a_closed_queue_ends_the_waits_and_names_what_is_not_written() {
+        let w = DbWriter::new(nowhere());
+        assert_eq!(w.unwritten(), None);
+        w.submit(9, failing).await;
+        w.submit(7, failing).await;
+        w.submit(0x4000_0000, failing).await;
+        // waiting before the limit is set, as a handler may be when the signal comes
+        let (flushing, closing) = (w.clone(), w.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            closing.close(std::time::Duration::from_millis(100));
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), flushing.flush(7))
+            .await
+            .expect("the flush ends");
+        assert_eq!(
+            w.unwritten().unwrap(),
+            "of characters [7, 9] and [1] other queue(s) (groups, merchants, respawns)"
+        );
+    }
+
+    /// A zone told to stop while the database is away ends within the limit, its save unwritten.
+    #[tokio::test]
+    async fn a_zone_told_to_stop_during_an_outage_ends() {
+        let (mut s, rx) = crate::itest::server(1, nowhere(), vec![]);
+        s.writer.set_sync(false);
+        s.writer.submit(7, failing).await;
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        s.hosted = Some(crate::host::Hosted {
+            shutdown: stopped,
+            world_link: None,
+            status: crate::host::Status::new(|| {}),
+            content: None,
+            saves: None,
+            handoffs: None,
+        });
+        let zone = tokio::spawn(crate::serve(s, rx, ".".into(), 0));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        stop.send(true).unwrap();
+        let code = tokio::time::timeout(std::time::Duration::from_secs(10), zone).await;
+        assert_eq!(code.expect("the zone ends").unwrap(), 0);
     }
 
     #[tokio::test]

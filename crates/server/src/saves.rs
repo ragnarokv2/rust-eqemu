@@ -64,12 +64,17 @@ impl Saves {
     /// Waits for everything queued (at most `wait`), then ends the thread. `false`: saves were still
     /// queued after `wait` and are lost.
     pub async fn stop(self, wait: Duration) -> bool {
-        let written = tokio::time::timeout(wait, self.writer.flush_all())
-            .await
-            .is_ok();
-        if !written {
+        // not `flush_all`: the zones' shutdown limit ends that one, written or not
+        let written = tokio::time::timeout(wait, async {
+            while self.writer.queued() > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .is_ok();
+        if let Some(lost) = self.writer.unwritten() {
             eq_log::error!(
-                "[host] [{}] queued save(s) were not written within {wait:?} and are lost",
+                "[host] [{}] queued save(s) were not written within {wait:?} and are lost: {lost}",
                 self.writer.queued()
             );
         }
@@ -132,5 +137,18 @@ mod tests {
             vec![0, 1, 2]
         );
         assert!(ran.iter().all(|(_, on)| on.as_deref() == Some("saves")));
+    }
+
+    /// The zones' own limit has passed (their flushes end) and the database is away: `stop` waits for
+    /// the writes all the same and says they are not made.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_queue_that_cannot_write_is_not_taken_as_written() {
+        let saves = Saves::start(nowhere()).unwrap();
+        saves
+            .writer
+            .submit(7, |_| async { rust_zone::db::note_fail() })
+            .await;
+        saves.writer.close(Duration::ZERO);
+        assert!(!saves.stop(Duration::from_millis(300)).await);
     }
 }

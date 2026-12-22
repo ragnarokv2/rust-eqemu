@@ -1513,6 +1513,21 @@ pub async fn serve(
     // a hosted zone has no signal handler of its own: its host passes the signal on
     let shutdown = host::shutdown(s.hosted.as_ref());
     tokio::pin!(shutdown);
+    // The limit of the shutdown starts with the signal, not when the loop gets to it: a handler may be
+    // waiting for a save then. A second signal to a zone process ends the waits at once.
+    let (writer, stop, hosted) = (
+        s.writer.clone(),
+        host::shutdown(s.hosted.as_ref()),
+        s.hosted.is_some(),
+    );
+    tokio::spawn(async move {
+        stop.await;
+        writer.close(writer::SHUTDOWN_FLUSH);
+        if !hosted {
+            eq_servertalk::shutdown_signal().await;
+            writer.close(Duration::ZERO);
+        }
+    });
     let status = s.hosted.as_ref().map(|h| h.status.clone());
     let mut was_loaded = false;
     while s.running {
@@ -1610,6 +1625,12 @@ pub async fn serve(
     }
     s.log_unhandled_opcodes();
     s.writer.flush_all().await;
+    // a hosted zone's queue is its host's, which may still write it and says what it could not
+    if s.hosted.is_none()
+        && let Some(lost) = s.writer.unwritten()
+    {
+        log!(Error, "Saves not written at shutdown, lost: {lost}");
+    }
     if let Some(st) = &status {
         st.set_state(host::State::Stopped);
     }

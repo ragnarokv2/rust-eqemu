@@ -754,7 +754,14 @@ impl Server {
             self.zone_shutdown(true).await;
         }
         self.log_unhandled_opcodes();
+        // (a shared queue stays open: the host's other zones use it)
+        if !self.writer.is_shared() {
+            self.writer.close(crate::writer::SHUTDOWN_FLUSH);
+        }
         self.writer.flush_all().await;
+        if let Some(lost) = self.writer.unwritten() {
+            log!(Error, "Saves not written at shutdown: {lost}");
+        }
         log!(Info, "Shutting down...");
         self.running = false;
     }

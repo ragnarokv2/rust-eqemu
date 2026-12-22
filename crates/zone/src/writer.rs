@@ -813,6 +813,12 @@ impl DbWriter {
             .await
     }
 
+    /// Whether what `mark`'s character queued since the mark is in the tables: waits, and none of it was given
+    /// up. A caller that moved something to them takes it from the giver only then.
+    pub async fn landed(&self, mark: &Mark, site: &'static str) -> bool {
+        self.wait_at(mark.cid, site).await.is_ok() && !mark.lost()
+    }
+
     /// `flush_at` for a task off the zone loop: it waits out an outage, and fails only when the process
     /// is going down.
     pub async fn hold_at(&self, character_id: u32, site: &'static str) -> Result<(), NotWritten> {

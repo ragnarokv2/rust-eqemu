@@ -403,6 +403,8 @@ pub fn pool_of_one(db: &Db) -> Db {
 pub struct Faults {
     /// the next COMMIT reaches the server, and its connection closes before the reply is passed back
     pub lose_commit_reply: AtomicBool,
+    /// as `lose_commit_reply`, for the next packet to the server that holds these bytes
+    pub lose_reply_to: std::sync::Mutex<Option<&'static str>>,
     /// nothing is passed on any more, and every connection stays open (a host that went silent)
     pub silent: AtomicBool,
     /// the server is down: connections close at their next use, new ones at once
@@ -449,6 +451,12 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                     let sent = if to_server {
                         lose |= buf[..n].windows(6).any(|w| w == b"COMMIT")
                             && f.lose_commit_reply.swap(false, Ordering::SeqCst);
+                        lose |= f
+                            .lose_reply_to
+                            .lock()
+                            .unwrap()
+                            .take_if(|w| buf[..n].windows(w.len()).any(|b| b == w.as_bytes()))
+                            .is_some();
                         sw.write_all(&buf[..n]).await
                     } else if lose {
                         return;

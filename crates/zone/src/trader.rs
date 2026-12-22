@@ -1132,6 +1132,20 @@ impl Server {
         self.client_save(id, 0).await;
     }
 
+    /// Takes a bought item back from a buyer whose copy was not saved. The saves this makes run after the
+    /// one that was not, so a write that is only late does not leave a second copy.
+    async fn unbuy(&mut self, id: u16, before: crate::barter::Snap, on_cursor: usize) {
+        self.barter_rollback(id, before).await;
+        let Some(c) = self.cl(id) else { return };
+        if c.items.inv.cursor.len() <= on_cursor {
+            return;
+        }
+        // a full inventory took it at the back of the cursor, which no packet takes back: the client reads it anew
+        c.items.inv.cursor.truncate(on_cursor);
+        c.kick("the purchase was not saved");
+        self.inv_save(id, Save::Cursor).await;
+    }
+
     /// Client::BuyTraderItem
     async fn buy_trader_item(&mut self, id: u16, tbs: &mut TraderBuy_Struct, trader: u16) {
         if !self
@@ -1311,6 +1325,33 @@ impl Server {
         } else {
             buy.charges.max(0) as u16
         };
+        // the buyer's coin is saved (above), then the item reaches the buyer and leaves the trader, then the
+        // trader is paid
+        // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
+        // on separate queues), so a crash duplicates at worst and never loses
+        // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
+        let got = self.writer.mark(buyer_cid);
+        let before = self.barter_snapshot(id);
+        let on_cursor = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.items.inv.cursor.len());
+        self.send_trader_item(id, buy.id(), give, &t).await;
+        if !self.writer.landed(&got, "bazaar buy").await {
+            // the buyer's copy is not in the tables: the trader keeps theirs and the coin goes back
+            self.unbuy(id, before, on_cursor).await;
+            if let Some(c) = self.cl(trader) {
+                c.take_money_from_pp(total, true);
+            }
+            if let Some(c) = self.cl(id) {
+                c.add_money_to_pp(total, true);
+                let (cid, pp) = (c.character_id, c.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
+            self.trade_request_failed(id, tbs);
+            return;
+        }
         if self.rules.b("Bazaar:AuditTrail") {
             self.bazaar_audit_trail(
                 &trader_name,
@@ -1322,19 +1363,10 @@ impl Server {
             )
             .await;
         }
-        // the buyer's coin is saved (above), then the item reaches the buyer and leaves the trader, then the
-        // trader is paid
-        // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
-        // on separate queues), so a crash duplicates at worst and never loses
-        // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
-        self.send_trader_item(id, buy.id(), give, &t).await;
         self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
         let trader_out = self.take_held_saves(true);
-        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
-        let (buyer_cid, trader_cid) = (cid(self, id), cid(self, trader));
-        self.writer.order(buyer_cid, trader_cid).await;
         self.submit_held_saves(trader_cid, trader_out).await;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {
@@ -2073,12 +2105,10 @@ impl Server {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>()
-                .insert_one(&mut c, parcel.clone())
-                .await
+            crate::parcels::write_parcel(&db, &mut c, parcel.clone(), Vec::new()).await
         }
         .await;
-        if ok(r.map(|x| x.id), "CharacterParcelsRepository::InsertOne") == 0 {
+        if ok(r, "CharacterParcelsRepository::InsertOne") == 0 {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
         }
@@ -2521,6 +2551,176 @@ mod tests {
                 assert_eq!(told, attuned);
             }
             assert_eq!(listed, [(false, 0), (true, 0)]);
+        })
+        .await;
+    }
+
+    /// The reply to a write of the buyer's parcel is lost, to the insert or to the COMMIT: the parcel
+    /// is there only when the trader's item is not.
+    #[tokio::test]
+    async fn a_bazaar_parcel_whose_insert_reply_is_lost_is_not_a_second_copy() {
+        bazaar_parcel_reply_lost(|f| {
+            *f.lose_reply_to.lock().unwrap() = Some("Delivered from a Bazaar Purchase");
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_bazaar_parcel_whose_commit_reply_is_lost_is_not_a_second_copy() {
+        bazaar_parcel_reply_lost(|f| {
+            f.lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        })
+        .await;
+    }
+
+    async fn bazaar_parcel_reply_lost(lose: fn(&crate::itest::Faults)) {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        use mysql_async::prelude::Queryable;
+        let tables = [("trader", ""), ("inventory", ""), ("character_parcels", "")];
+        crate::itest::with_scratch(&tables, move |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, _rx) = server(0, through, vec![]);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            let make = |item: u32, serials: &mut crate::item_instance::Serials| {
+                let mut d: crate::item_data::ItemData = pod::zeroed();
+                (d.ID, d.NoDrop) = (item, 1);
+                if item == 1 {
+                    d.ItemClass = 1;
+                    d.BagSlots = 10;
+                    d.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+                }
+                crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, serials)
+            };
+            let satchel = make(1, &mut s.items.serials);
+            let ware = make(2, &mut s.items.serials);
+            let serial = ware.serial_number;
+            let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+            let c = s.cl(id).unwrap();
+            c.character_id = 991001;
+            c.items.loaded = true;
+            c.items.inv.put_item(invslot::GENERAL_BEGIN, satchel);
+            c.items.inv.put_item(slot, ware);
+            db.raw(&format!(
+                "INSERT INTO {} (id, char_id, item_id, item_sn, item_charges, item_cost, active_transaction) VALUES (1, 991001, 2, {serial}, 1, 100, 1)",
+                db.t("trader")
+            ))
+            .await;
+            let mut buy: TraderBuy_Struct = pod::zeroed();
+            (buy.trader_id, buy.price, buy.quantity) = (991001, 100, 1);
+            super::pod::strn0cpy(&mut buy.serial_number, serial.to_string().as_bytes());
+            let mut d = vec![0u8; 512];
+            d[308..312].copy_from_slice(&991002u32.to_le_bytes());
+            lose(&faults);
+            s.bazaar_purchase_request(&d, buy, 1).await;
+            let mut c = db.conn().await.unwrap();
+            let parcels: Vec<u32> = c
+                .query(format!("SELECT char_id FROM {}", db.t("character_parcels")))
+                .await
+                .unwrap();
+            let sold = s.cl(id).unwrap().items.inv.get(slot).is_none();
+            assert_eq!(parcels, if sold { vec![991002] } else { vec![] });
+        })
+        .await;
+    }
+
+    /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
+    #[tokio::test]
+    async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
+        bazaar_buy_not_saved_by("SIGNAL SQLSTATE '45000'").await;
+    }
+
+    /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
+    #[tokio::test]
+    async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
+        bazaar_buy_not_saved_by("DO SLEEP(3)").await;
+    }
+
+    async fn bazaar_buy_not_saved_by(fault: &'static str) {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("trader", ""),
+            ("inventory", ""),
+            ("character_currency", ""),
+        ];
+        crate::itest::with_scratch(&tables, move |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let item = |id: u32| {
+                let mut d: crate::item_data::ItemData = pod::zeroed();
+                (d.ID, d.NoDrop) = (id, 1);
+                if id == 1 {
+                    d.ItemClass = 1;
+                    d.BagSlots = 10;
+                    d.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+                }
+                d
+            };
+            let mut source = crate::item_data::DbItems::default();
+            source.insert(item(2));
+            s.items.source = Box::new(source);
+            let new = |id: u32, serials: &mut crate::item_instance::Serials| {
+                crate::item_instance::ItemInstance::new(std::sync::Arc::new(item(id)), 1, serials)
+            };
+            let mut ids = vec![];
+            for (cid, addr) in [(991001, "127.0.0.1:1"), (991002, "127.0.0.1:2")] {
+                let id = s.client_new(addr.parse().unwrap());
+                let c = s.cl(id).unwrap();
+                c.character_id = cid;
+                c.items.loaded = true;
+                c.currency_loaded = true;
+                ids.push(id);
+            }
+            let (trader, buyer) = (ids[0], ids[1]);
+            let satchel = new(1, &mut s.items.serials);
+            let ware = new(2, &mut s.items.serials);
+            let serial = ware.serial_number;
+            let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+            let t = s.cl(trader).unwrap();
+            t.bazaar.trader = true;
+            t.items.inv.put_item(invslot::GENERAL_BEGIN, satchel);
+            t.items.inv.put_item(slot, ware);
+            s.cl(buyer).unwrap().pp.platinum = 10;
+            for q in [
+                format!(
+                    "INSERT INTO {} (char_id, item_id, item_sn, item_charges, item_cost) VALUES (991001, 2, {serial}, 1, 100)",
+                    db.t("trader")
+                ),
+                format!(
+                    "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (991001, {slot}, 2, 1, '', 0)",
+                    db.t("inventory")
+                ),
+                format!(
+                    "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.character_id = 991002 THEN {fault}; END IF; END",
+                    t = db.t("inventory")
+                ),
+            ] {
+                db.raw(&q).await;
+            }
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let coin = |s: &mut crate::Server, id: u16| s.cl(id).unwrap().get_carried_money();
+            let before = (coin(&mut s, trader), coin(&mut s, buyer));
+            let mut buy: TraderBuy_Struct = pod::zeroed();
+            (buy.price, buy.quantity) = (100, 1);
+            super::pod::strn0cpy(&mut buy.serial_number, serial.to_string().as_bytes());
+            s.buy_trader_item(buyer, &mut buy, trader).await;
+            let _ = s.writer.hold_all().await;
+            assert_eq!((coin(&mut s, trader), coin(&mut s, buyer)), before);
+            assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
+            assert!(
+                s.cl(buyer)
+                    .unwrap()
+                    .items
+                    .inv
+                    .get(invslot::GENERAL_BEGIN)
+                    .is_none()
+            );
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<u32> = c
+                .query(format!("SELECT character_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
+            assert_eq!(rows, [991001]);
         })
         .await;
     }

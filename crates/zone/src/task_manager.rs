@@ -337,12 +337,17 @@ impl TaskManager {
                 comp_repo.columns_raw(),
                 comp_repo.table_name()
             );
-            if let Ok(rows) = eq_db_repos::repo::query_raw(conn, &sql).await {
-                completed = Some(
-                    rows.iter()
-                        .map(|r| CompletedTasks::from_row(&Cells(r)))
-                        .collect::<Vec<CompletedTasks>>(),
-                );
+            // a failed read is not "none done": the finished tasks could be done again
+            match eq_db_repos::repo::query_raw(conn, &sql).await {
+                Ok(rows) => {
+                    completed = Some(
+                        rows.iter()
+                            .map(|r| CompletedTasks::from_row(&Cells(r)))
+                            .collect::<Vec<CompletedTasks>>(),
+                    );
+                }
+                Err(e) if crate::db::is_missing_table(&e) => {}
+                Err(e) => return Err(format!("completed_tasks query: {e}")),
             }
         }
         Ok(TaskRaw {
@@ -1917,39 +1922,43 @@ impl Server {
         let comp_table = db.t("completed_tasks");
         let ct_table = db.t("character_tasks");
         let ca_table = db.t("character_activities");
-        let _ = async {
+        // Guard: one transaction: a task recorded as done but still active (or neither) is done, and
+        // rewarded, a second time
+        let what =
+            format!("CompleteTask: task [{task_id}] of character [{cid}] is not saved as done");
+        crate::db::retry!(what, async {
             let mut conn = db.conn().await?;
-            if erased > 0 {
-                let _ = query_affected(
-                    &mut conn,
-                    &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
-                )
-                .await;
+            query_affected(&mut conn, "START TRANSACTION").await?;
+            let w: crate::db::R<()> = async {
+                if erased > 0 {
+                    query_affected(
+                        &mut conn,
+                        &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
+                    )
+                    .await?;
+                }
+                if record {
+                    query_affected(
+                        &mut conn,
+                        &format!(
+                            "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
+                        ),
+                    )
+                    .await?;
+                }
+                for t in [&ct_table, &ca_table] {
+                    query_affected(
+                        &mut conn,
+                        &format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}"),
+                    )
+                    .await?;
+                }
+                Ok(())
             }
-            if record {
-                let _ = query_affected(
-                    &mut conn,
-                    &format!(
-                        "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
-                    ),
-                )
-                .await;
-            }
-            let _ = query_affected(
-                &mut conn,
-                &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {task_id}"),
-            )
             .await;
-            let _ = query_affected(
-                &mut conn,
-                &format!(
-                    "DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {task_id}"
-                ),
-            )
-            .await;
-            Ok::<(), mysql_async::Error>(())
-        }
-        .await;
+            query_affected(&mut conn, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            w
+        });
     }
 
     /// TaskManager::HandleUpdateTasksOnKill: every party member in the zone (Client::GetPartyMembers) gets
@@ -2692,6 +2701,49 @@ mod accept_tests {
         let (with, plat) = saves(1234).await;
         assert_eq!(plat, 1);
         assert_eq!(with, without + 1, "the cash was saved");
+    }
+
+    /// A completion that cannot be saved whole saves nothing of it: a task gone from one table and
+    /// not another is done (and rewarded) a second time, or half there.
+    #[tokio::test]
+    async fn a_task_completion_that_fails_part_way_changes_nothing() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_tasks", ""),
+            ("character_activities", ""),
+            ("completed_tasks", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id) = setup(quest(|t| {
+                t.activity_count = 1;
+                t.activities = vec![Default::default()];
+            }));
+            s.db = db.clone();
+            let task = s.tasks.get_task(TASK).cloned().unwrap();
+            let cid = {
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.character_id
+            };
+            let (active, activities) = (db.t("character_tasks"), db.t("character_activities"));
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {active} (charid, taskid, slot) VALUES ({cid}, {TASK}, 0)"),
+                format!("ALTER TABLE {activities} RENAME COLUMN charid TO gone"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.complete_task(id, TASK, (1, 0)).await;
+            let n: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {active}"))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(1));
+        })
+        .await;
     }
 
     /// `ClientTaskState::RewardTask`: the cash comes with the OP_CashReward window (not a plain money update), and

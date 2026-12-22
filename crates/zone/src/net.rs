@@ -227,10 +227,7 @@ impl Net {
 
     /// EQStreamIdentifier::Process: match the first packet against the RoF2 signatures.
     pub fn identify(&mut self) {
-        let ack = self.ops.emu_to_eq(ops::OP_AckPacket);
-        let zone_entry = self.ops.emu_to_eq(ops::OP_ZoneEntry);
-        let login_info = self.ops.emu_to_eq(ops::OP_SendLoginInfo);
-        let zone_entry_len = size_of::<crate::structs::rof2::ClientZoneEntry_Struct>();
+        let want = Signatures::of(&self.ops);
         for (addr, p) in self.peers.iter_mut() {
             if p.ident != Ident::Waiting {
                 continue;
@@ -246,51 +243,17 @@ impl Net {
                 p.ident = Ident::Released;
                 continue;
             }
-            match p.conn.status {
-                Status::Connecting => continue,
-                Status::Connected => {}
-                _ => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Unable to identify stream from [{}:{}] before it closed",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    p.ident = Ident::Released;
-                    continue;
-                }
-            }
-            // RoF2_world (OP_SendLoginInfo) then RoF2_zone (OP_ZoneEntry, skipping one OP_AckPacket)
-            let world = signature(&p.conn, 0, login_info, ROF2_LOGIN_INFO_SIZE);
-            let zone = signature(&p.conn, ack, zone_entry, zone_entry_len);
-            let name = match (world, zone) {
-                (Match::Yes, _) => Some("RoF2_world"),
-                (_, Match::Yes) => Some("RoF2_zone"),
-                (Match::NotReady, _) | (_, Match::NotReady) => continue,
-                _ => None,
-            };
-            match name {
-                Some(n) => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Identified stream [{}:{}] with signature [{n}]",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    p.ident = Ident::Identified;
-                    self.identified.push(*addr);
-                }
-                None => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Unable to identify stream from [{}:{}], no match found",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    // ReleaseFromUse: nobody owns the stream now; it idles out
-                    p.ident = Ident::Released;
-                }
-            }
+            match_signature(&want, *addr, p, &mut self.identified);
+        }
+    }
+
+    /// `identify` for the stream of `addr` alone, between ticks (the timeout is the tick's).
+    pub fn identify_one(&mut self, addr: &SocketAddr) {
+        let want = Signatures::of(&self.ops);
+        if let Some(p) = self.peers.get_mut(addr)
+            && p.ident == Ident::Waiting
+        {
+            match_signature(&want, *addr, p, &mut self.identified);
         }
     }
 
@@ -397,6 +360,84 @@ impl Net {
         self.peers
             .get(addr)
             .is_some_and(|p| p.conn.status == Status::Connected)
+    }
+}
+
+/// The wire opcodes (and the entry's size) a stream is identified by.
+struct Signatures {
+    ack: u16,
+    zone_entry: u16,
+    login_info: u16,
+    zone_entry_len: usize,
+}
+
+impl Signatures {
+    fn of(ops: &OpcodeMap) -> Signatures {
+        Signatures {
+            ack: ops.emu_to_eq(ops::OP_AckPacket),
+            zone_entry: ops.emu_to_eq(ops::OP_ZoneEntry),
+            login_info: ops.emu_to_eq(ops::OP_SendLoginInfo),
+            zone_entry_len: size_of::<crate::structs::rof2::ClientZoneEntry_Struct>(),
+        }
+    }
+}
+
+fn match_signature(
+    want: &Signatures,
+    addr: SocketAddr,
+    p: &mut Peer,
+    identified: &mut Vec<SocketAddr>,
+) {
+    let &Signatures {
+        ack,
+        zone_entry,
+        login_info,
+        zone_entry_len,
+    } = want;
+    match p.conn.status {
+        Status::Connecting => return,
+        Status::Connected => {}
+        _ => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Unable to identify stream from [{}:{}] before it closed",
+                addr.ip(),
+                addr.port()
+            );
+            p.ident = Ident::Released;
+            return;
+        }
+    }
+    // RoF2_world (OP_SendLoginInfo) then RoF2_zone (OP_ZoneEntry, skipping one OP_AckPacket)
+    let world = signature(&p.conn, 0, login_info, ROF2_LOGIN_INFO_SIZE);
+    let zone = signature(&p.conn, ack, zone_entry, zone_entry_len);
+    let name = match (world, zone) {
+        (Match::Yes, _) => Some("RoF2_world"),
+        (_, Match::Yes) => Some("RoF2_zone"),
+        (Match::NotReady, _) | (_, Match::NotReady) => return,
+        _ => None,
+    };
+    match name {
+        Some(n) => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Identified stream [{}:{}] with signature [{n}]",
+                addr.ip(),
+                addr.port()
+            );
+            p.ident = Ident::Identified;
+            identified.push(addr);
+        }
+        None => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Unable to identify stream from [{}:{}], no match found",
+                addr.ip(),
+                addr.port()
+            );
+            // ReleaseFromUse: nobody owns the stream now; it idles out
+            p.ident = Ident::Released;
+        }
     }
 }
 

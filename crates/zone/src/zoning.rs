@@ -196,7 +196,7 @@ impl Server {
             return;
         }
         if n.waiting(&addr) {
-            n.identify();
+            n.identify_one(&addr);
             for a in std::mem::take(&mut n.identified) {
                 log!(Info, "New client from [{}]:[{}]", a.ip(), a.port());
                 self.client_new(a);
@@ -966,5 +966,24 @@ mod wake_tests {
         // world never answered
         let long_ago = Instant::now() - Duration::from_secs(6);
         assert!(delete_spawn_served(ZoneRequest::Asked(long_ago)).await);
+    }
+
+    /// A datagram costs a look at its own stream only: a peer that sends an OP_AckPacket and nothing
+    /// else stays unidentified, and looking at all sessions for each of its datagrams would let one peer
+    /// make the zone do thousands of times its own work. The tick looks at all of them.
+    #[tokio::test]
+    async fn a_datagram_identifies_its_own_stream_only() {
+        let (mut s, mut c, addr) = streamed().await;
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let other = SocketAddr::from(([127, 0, 0, 1], 10));
+        let mut c2 = eq_stream::Connection::new_client(2, Instant::now());
+        exchange(&mut s, &mut c2, other);
+        send(&mut s, &mut c2, other, OP_ZoneEntry, &entry(b"Other"));
+        send(&mut s, &mut c, addr, OP_AckPacket, &[0; 4]);
+        s.zoning_datagram(addr, &mut rx).await;
+        assert!(s.net.as_ref().unwrap().waiting(&other));
+        assert!(s.entity.clients.is_empty());
+        s.zoning_datagram(other, &mut rx).await;
+        assert_eq!(s.entity.clients.len(), 1);
     }
 }

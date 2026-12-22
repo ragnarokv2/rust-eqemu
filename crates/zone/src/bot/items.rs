@@ -788,6 +788,19 @@ mod tests {
         }
     }
 
+    /// `DbWriter::lock_character` drops a character's saves: a bot trade, which writes past the queue, moves
+    /// nothing for it either.
+    #[tokio::test]
+    async fn a_locked_character_trades_nothing_to_a_bot() {
+        let (mut s, bot, owner) = gear().await;
+        let cid = s.cl(owner).unwrap().character_id;
+        s.writer.lock_character(cid);
+        give(&mut s, bot, owner, 5001, -1).await;
+        assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(5001));
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

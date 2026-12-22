@@ -143,13 +143,20 @@ impl Server {
         if FAIL_MOVE.get() == Some((bot_slot, bot_item.is_some())) {
             return false;
         }
+        let Some(c) = self.entity.clients.get(&client) else {
+            return false;
+        };
+        // `lock_character` drops the queued saves; this write goes past the queue
+        if self.writer.is_locked(c.character_id) {
+            return false;
+        }
         #[cfg(test)]
         if self.db.is_none() {
             return true; // a unit test's database: nothing to write
         }
-        let Some(c) = self.entity.clients.get(&client).filter(|c| c.items.loaded) else {
+        if !c.items.loaded {
             return false;
-        };
+        }
         let (cid, op) = (c.character_id, owner(&c.items.inv));
         self.writer.flush_at(cid, "bot_move_item").await;
         db::move_item(

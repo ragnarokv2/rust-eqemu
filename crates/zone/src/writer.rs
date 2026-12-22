@@ -122,6 +122,13 @@ impl DbWriter {
             .remove(&character_id);
     }
 
+    pub fn is_locked(&self, character_id: u32) -> bool {
+        self.locked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&character_id)
+    }
+
     /// Queue `job` behind the earlier jobs of `character_id`.
     pub async fn submit<F, Fut>(&self, character_id: u32, job: F)
     where

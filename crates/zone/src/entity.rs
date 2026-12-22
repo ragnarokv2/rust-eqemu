@@ -535,6 +535,7 @@ impl Server {
                 c.pp.zoneInstance = ztz.current_instance_id as u16;
                 c.zoning = false;
                 c.lock_save_position = false;
+                c.zone_request = crate::client::ZoneRequest::Idle;
             }
             log!(
                 Zoning,
@@ -564,6 +565,9 @@ impl Server {
             return;
         };
         c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+        if response > 0 {
+            c.zone_request = crate::client::ZoneRequest::Granted;
+        }
         match response {
             -2 => c.message(
                 crate::worldserver::chat::RED,

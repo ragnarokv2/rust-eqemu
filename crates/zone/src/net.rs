@@ -184,6 +184,15 @@ impl Net {
             .is_some_and(|p| !p.conn.incoming.is_empty())
     }
 
+    /// Whether the next packet of the stream of `addr` is an `op`.
+    pub fn next_is(&self, addr: &SocketAddr, op: EmuOp) -> bool {
+        let wire = self.ops.emu_to_eq(op).to_le_bytes();
+        self.peers
+            .get(addr)
+            .and_then(|p| p.conn.incoming.front())
+            .is_some_and(|a| a.starts_with(&wire))
+    }
+
     /// The decoded body of an `op` waiting in the stream of `addr`; it stays in the queue.
     pub fn queued(&self, addr: &SocketAddr, op: EmuOp) -> Option<Vec<u8>> {
         let wire = self.ops.emu_to_eq(op).to_le_bytes();

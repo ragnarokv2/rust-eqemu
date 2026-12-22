@@ -1085,6 +1085,17 @@ impl Server {
             return;
         };
         loop {
+            // Fixed vs C++: while world has not answered the zone request, OP_DeleteSpawn and what follows
+            // it stay in the stream. Its OP_LogoutReply ends the client, and world's OP_ZoneChange would
+            // have no client to go to.
+            if self.cl(id).is_some_and(|c| c.zone_request.open())
+                && self
+                    .net
+                    .as_ref()
+                    .is_some_and(|n| n.next_is(&addr, OP_DeleteSpawn))
+            {
+                break;
+            }
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
             let Some((op, d, wire)) = p else { break };
             let t = self.timed().then(std::time::Instant::now);

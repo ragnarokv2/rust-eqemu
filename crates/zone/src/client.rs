@@ -25,6 +25,32 @@ pub enum ClientState {
     Error,
 }
 
+/// How long world is given to answer a zone request before the client's OP_DeleteSpawn is served anyway.
+const ZONE_REPLY_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The request of Client::DoZoneSuccess for the next zone (the C++ keeps no state of it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneRequest {
+    Idle,
+    /// the character is being saved; world is asked when it is
+    Saving,
+    /// world was asked then
+    Asked(std::time::Instant),
+    /// the OP_ZoneChange that sends the client on is queued
+    Granted,
+}
+
+impl ZoneRequest {
+    /// Not answered, and still worth waiting for.
+    pub fn open(self) -> bool {
+        match self {
+            ZoneRequest::Saving => true,
+            ZoneRequest::Asked(t) => t.elapsed() < ZONE_REPLY_PATIENCE,
+            ZoneRequest::Idle | ZoneRequest::Granted => false,
+        }
+    }
+}
+
 /// ClientConnectState (only reported in logs)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnState {
@@ -238,6 +264,7 @@ pub struct Client {
     pub zone_summon_location: [f32; 4],
     pub zoning: bool,
     pub lock_save_position: bool,
+    pub zone_request: ZoneRequest,
     /// the first OP_ClientUpdate after the zone-in was logged
     pub first_update_logged: bool,
     pub instalog: bool,
@@ -532,6 +559,7 @@ impl Client {
             zone_summon_location: [-2.0; 4],
             zoning: false,
             lock_save_position: false,
+            zone_request: ZoneRequest::Idle,
             first_update_logged: false,
             instalog: false,
             logout_saved: false,

@@ -947,6 +947,7 @@ impl Server {
                     if let Some(c) = self.cl(id)
                         && name.as_deref() == Some(&c.name[..])
                     {
+                        c.zone_request = client::ZoneRequest::Asked(std::time::Instant::now());
                         c.send_logout_packets();
                     }
                 }

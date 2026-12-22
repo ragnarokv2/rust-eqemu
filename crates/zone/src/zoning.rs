@@ -699,6 +699,7 @@ impl Server {
             zc2.instanceID = instance_id as u16;
             zc2.success = 1;
             c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+            c.zone_request = ZoneRequest::Granted;
         } else {
             let mut ztz: ZoneToZone_Struct = pod::zeroed();
             ztz.response = 0;
@@ -712,8 +713,12 @@ impl Server {
             ztz.guild_id = c.guild_id;
             // the next zone reads the character row: world is asked once it is written
             let req = pod::bytes(&ztz).to_vec();
+            c.zone_request = ZoneRequest::Saving;
             if self.writer.is_sync() {
                 self.world.send(OP_ZONE_TO_ZONE_REQUEST, &req);
+                if let Some(c) = self.cl(id) {
+                    c.zone_request = ZoneRequest::Asked(std::time::Instant::now());
+                }
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());
                 tokio::spawn(async move {
@@ -932,5 +937,34 @@ mod wake_tests {
         send(&mut s, &mut c, addr, OP_ZoneChange, &wire[0].data);
         s.zoning_datagram(addr, &mut rx).await;
         assert!(!s.net.as_ref().unwrap().has_input(&addr));
+    }
+
+    /// A client in the zone whose stream holds an OP_DeleteSpawn, with its zone request in `state`:
+    /// whether the packet was served.
+    async fn delete_spawn_served(state: ZoneRequest) -> bool {
+        let (mut s, mut c, addr) = streamed().await;
+        let id = s.client_new(addr);
+        let cl = s.cl(id).unwrap();
+        cl.client_state = ClientState::Connected;
+        cl.conn_state = ConnState::ClientConnectFinished;
+        cl.zoning = true;
+        cl.zone_request = state;
+        send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
+        s.client_packets(id).await;
+        !s.net.as_ref().unwrap().has_input(&addr)
+    }
+
+    /// OP_LogoutReply ends the client: while world has not answered its zone request, the OP_DeleteSpawn
+    /// that asks for it stays in the stream, or world's OP_ZoneChange would have no client to go to.
+    #[tokio::test]
+    async fn delete_spawn_waits_for_worlds_answer_to_the_zone_request() {
+        use std::time::{Duration, Instant};
+        assert!(!delete_spawn_served(ZoneRequest::Saving).await);
+        assert!(!delete_spawn_served(ZoneRequest::Asked(Instant::now())).await);
+        assert!(delete_spawn_served(ZoneRequest::Granted).await);
+        assert!(delete_spawn_served(ZoneRequest::Idle).await);
+        // world never answered
+        let long_ago = Instant::now() - Duration::from_secs(6);
+        assert!(delete_spawn_served(ZoneRequest::Asked(long_ago)).await);
     }
 }

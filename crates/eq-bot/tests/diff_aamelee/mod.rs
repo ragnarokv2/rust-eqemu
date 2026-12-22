@@ -556,14 +556,6 @@ pub(super) fn sketch(t: &[diff::Entry]) -> String {
         .join(" ")
 }
 
-/// AAs whose difference is understood: (class, ability id, why). Anything else fails the test.
-const KNOWN: &[(u32, u32, &str)] = &[
-    // an OP_SkillUpdate is the roll of a skill-up (`CheckIncreaseSkill` of the cast's skill), seen on one stack in one run
-    // and on the other in the next (beastlord, Greater Countenance and Armor of Experience)
-    (15, 586, "skill-up roll"),
-    (15, 2000, "skill-up roll"),
-];
-
 /// The per-AA table (`AARESULT` lines, one per AA) and the failure when any AA differs.
 pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) {
     assert!(
@@ -620,11 +612,7 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
             cpp[i].second.as_deref().map(sketch).unwrap_or_default(),
             d.join(" | ")
         );
-        if !d.is_empty()
-            && !KNOWN
-                .iter()
-                .any(|(k, id, _)| *k == class && *id == r.ability)
-        {
+        if !d.is_empty() {
             failed.push(format!("{} {:?}: {}", r.ability, r.name, d.join(" | ")));
         }
     }

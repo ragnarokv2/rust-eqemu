@@ -1702,6 +1702,33 @@ pub(crate) mod tests {
         assert_eq!(left, vec![43]);
     }
 
+    /// The half hour after the time ran out is over too: a loss with no points, and the adventure goes.
+    #[tokio::test]
+    async fn the_second_expiry_is_a_loss() {
+        let mut w = world();
+        let mut rx = add_zone(&mut w, 1, 10, 41);
+        add_player(&mut w, "Leader", 10, 30);
+        w.cles[0].instance = 41;
+        running(
+            &mut w,
+            41,
+            &["Leader"],
+            3,
+            AdvStatus::WaitingForSecondaryEndTime,
+        );
+        w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
+        w.adventures.process_timer = Some(Timer::new(1));
+        std::thread::sleep(Duration::from_millis(5));
+        w.adventure_process().await;
+        let got = drain(&mut rx);
+        let fin = got
+            .iter()
+            .find(|(o, _)| *o == ops::AdventureFinish)
+            .unwrap();
+        assert_eq!((fin.1[64], u32_at(&fin.1, 65)), (0, 0), "lost, no points");
+        assert!(w.adventures.list.is_empty());
+    }
+
     /// The zone data and the assassination count belong to the instance.
     #[tokio::test]
     async fn zone_data_follows_the_instance() {

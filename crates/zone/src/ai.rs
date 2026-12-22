@@ -965,11 +965,13 @@ impl Server {
             }
             return;
         }
-        // StopFleeing (no spell fear or blindness here)
+        // StopFleeing: a spell fear or blindness keeps it running
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.ai.flee_mode = false;
-            n.ai.currently_fleeing = false;
-            movement::stop_navigation(n);
+            if !n.mob.buffs.feared && !n.mob.buffs.stats.more.is_blind {
+                n.ai.currently_fleeing = false;
+                movement::stop_navigation(n);
+            }
         }
     }
 
@@ -1209,6 +1211,21 @@ mod tests {
             s.entity.npcs[&npc].ai.flee_mode,
             "flees once the cast is over"
         );
+    }
+
+    /// `Mob::StopFleeing` leaves a spell-feared mob running (fearpath.cpp:179). Before, healing it above its
+    /// flee ratio ended the fear run.
+    #[tokio::test]
+    async fn a_heal_does_not_end_a_spell_fear() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.hate.add(client, 10, 0);
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = true;
+        n.buffs.feared = true;
+        s.process_flee(npc);
+        let n = &s.entity.npcs[&npc];
+        assert!(!n.ai.flee_mode && n.ai.currently_fleeing);
     }
 
     /// `Mob::ProcessFlee`: a mob in flee mode whose run stopped (no fear point, an immunity that faded) starts

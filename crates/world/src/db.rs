@@ -197,6 +197,33 @@ impl Db {
         }
     }
 
+    /// The statements in one transaction: false (and nothing changed) when one of them failed. A
+    /// table that does not exist holds nothing and fails nothing.
+    pub async fn all_or_nothing(&self, sql: &[String]) -> bool {
+        let Some(mut c) = self.conn().await else {
+            return false;
+        };
+        if let Err(e) = c.query_drop("START TRANSACTION").await {
+            eq_log::error!("[db] no transaction: {e}");
+            return false;
+        }
+        let mut ok = true;
+        for s in sql {
+            match c.query_drop(s).await {
+                Ok(()) => {}
+                // ER_NO_SUCH_TABLE
+                Err(mysql_async::Error::Server(e)) if e.code == 1146 => {}
+                Err(e) => {
+                    eq_log::error!("[db] query failed [{s}]: {e}");
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        let end = if ok { "COMMIT" } else { "ROLLBACK" };
+        c.query_drop(end).await.is_ok() && ok
+    }
+
     pub async fn insert(&self, sql: &str) -> (u64, u64) {
         let Some(mut c) = self.conn().await else {
             return (0, 0);
@@ -654,17 +681,11 @@ impl Db {
                 t("zone_state_spawns")
             ));
         }
-        let Some(mut c) = self.conn().await else {
-            return;
-        };
-        let _ = c.query_drop("START TRANSACTION").await;
-        for s in &sql {
-            if let Err(e) = c.query_drop(s).await {
-                eq_log::error!("[db] query failed [{s}]: {e}");
-            }
+        // Guard: all or nothing. An instance purged without its corpses moved takes them with it; what
+        // is left whole is purged by the next pass
+        if self.all_or_nothing(&sql).await {
+            eq_log::info!("[db] Purged expired instances");
         }
-        let _ = c.query_drop("COMMIT").await;
-        eq_log::info!("[db] Purged expired instances");
     }
 
     /// Database::CleanupInstanceCorpses

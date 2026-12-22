@@ -36,7 +36,7 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 | scenario (test) | what it does | result |
 |---|---|---|
 | groups (`cpp_and_rust_agree_on_group_membership`) | 3 bots: invite, decline, accept, invite a member, group say, make leader (by a member, by the leader), kick with a target, leave, leader leaves a group of 2 and of 3, leader leaves with itself targeted, leader disbands | **agrees** on every step and in the database rows (after the fixes below) |
-| raids (`cpp_and_rust_agree_on_a_raid`) | a group joins a raid by invite, lock, unlock, loot types, looters, move to a group, groupless, assist and marker delegation, make leader (by a member, by the leader), remove, leave | 23 of 24 steps agree; **1 open** |
+| raids (`cpp_and_rust_agree_on_a_raid`) | a group joins a raid by invite, lock, unlock, loot types, looters, move to a group, groupless, assist and marker delegation, make leader (by a member, by the leader), remove, leave | **agrees** on every step and in the database rows |
 | guilds (`cpp_and_rust_agree_on_guild_membership`) | `#guild create`, invite, decline, accept, guild chat, promote, demote (and by a recruit), leader change, remove, leave, `#guild delete` | the **database rows agree** (guild, members, ranks); the packets are **open** in 12 steps |
 | tasks (`cpp_and_rust_agree_on_tasks`) | a Lua giver offers a quest and a task (`eq.task_selector`), accept (not offered, offered, twice), speak-with activity, abandon, `AssignTask`, a shared task offer, invite, leader, quit | **agrees** after the fixes below; see the limits |
 | aggro (`cpp_and_rust_agree_on_who_aggros`) | 10 NPCs around a standing bot: KOS in range, out of range, gray, green and red cons, no faction, `always_aggro`, an ally, a radius edge from both sides | **agrees**: the same NPCs hit the bot (in range and not gray), no other |
@@ -72,9 +72,6 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 
 ### Open (differences found and not fixed)
 
-- **A member moved out of all raid groups** (`move_c_groupless`) gets one `OP_RaidUpdate` more from Rust: `RU 14`
-  (leadership ranks), sent by `raid_sync_leadership` because the member's group changed. Upstream sends nothing there
-  (`Raid::GroupUpdate` returns for a groupless member, raids.cpp:1446). The formation and the move to a group agree.
 - **Guild notifications.** The database agrees (guild, members, ranks, leader), the packets do not. In the run:
   `#guild create` sends the C++ creator only the "Guild Created" line, Rust adds `OP_GuildMOTD` x2, `OP_GuildMemberList`,
   248 `OP_GuildUpdate`, 4 `OP_GuildsList`, tribute packets and others, and 2 `OP_GuildsList` to the other players. A
@@ -97,6 +94,9 @@ unexplained difference prints the packet order of both sides (`word:length:last 
   Raising the bot's level or group may be what the shared offer wants (level limits of the task row).
 - **Hate list order** (two players on one NPC) is covered statistically by `DIFF_COMBAT.md` area 4; no separate
   scenario here.
+- **Raid rank packets outside the played steps.** Upstream also resends the ranks to everybody when the raid leader
+  zones in (client_packet.cpp:605) and on a leadership AA purchase that changes nothing (12249); Rust does not
+  resend them there.
 - The raid `RaidMOTD` / `RaidNote`, group roles (tank, assist, puller) and marking, extended-target requests and
   group mentoring were not played.
 

@@ -949,6 +949,10 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_LootComplete, vec![]);
         }
+        // only the looter ends the looting (upstream takes it from anyone, and deletes an emptied player corpse)
+        if cp.loot.being_looted_by != Some(id) {
+            return;
+        }
         cp.loot.being_looted_by = None;
         let (empty, player) = (cp.loot.is_empty(), cp.player.is_some());
         if player {

@@ -324,3 +324,31 @@ async fn a_friends_who_is_as_long_as_a_friends_list() {
     let sent = rx.try_recv().expect("the request");
     assert!(sent.len() < 8192, "{}", sent.len());
 }
+
+/// `Corpse::EndLoot`: only who is looting a corpse ends the looting of it; anybody else changes nothing
+/// (an emptied player corpse would be deleted, and with it the resurrection).
+#[tokio::test]
+async fn only_the_looter_ends_the_looting() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let looter = connected(&mut s, b"Looter", 1);
+    let other = connected(&mut s, b"Other", 2);
+    let mut loot = crate::corpse::CorpseLoot::empty(0, 0);
+    loot.being_looted_by = Some(looter);
+    s.entity.corpses.insert(
+        700,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot,
+            player: None,
+        },
+    );
+    let corpse = 700u32.to_le_bytes();
+    s.handle_end_loot_request(other, &corpse).await;
+    let c = &s.entity.corpses[&700].loot;
+    assert_eq!((c.being_looted_by, c.depop), (Some(looter), false));
+    s.handle_end_loot_request(looter, &corpse).await;
+    let c = &s.entity.corpses[&700].loot;
+    assert_eq!((c.being_looted_by, c.depop), (None, true));
+}

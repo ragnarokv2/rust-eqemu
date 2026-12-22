@@ -642,6 +642,15 @@ impl Server {
                 if s.item_id != found.item_id {
                     continue;
                 }
+                // nothing NO DROP or attuned goes on sale: trader mode refuses it, upstream's price
+                // update lists it
+                if self
+                    .find_trader_item_by_serial(id, s.serial)
+                    .and_then(|slot| self.entity.clients.get(&id)?.items.inv.get(slot))
+                    .is_none_or(|it| it.item.NoDrop == 0 || it.attuned)
+                {
+                    continue;
+                }
                 let augs = self
                     .find_trader_item_by_serial(id, s.serial)
                     .and_then(|slot| self.entity.clients.get(&id)?.items.inv.get(slot))
@@ -2220,5 +2229,63 @@ mod tests {
         s.cl(other).unwrap().bazaar.trader_id = trader;
         s.remove_entity(trader, Some(1));
         assert_eq!(s.cl(other).unwrap().bazaar.trader_id, 0);
+    }
+
+    /// A NO DROP or attuned item in a satchel is not listed by a price update either (trader mode refuses
+    /// it): a listed item can be bought.
+    #[tokio::test]
+    async fn a_price_update_does_not_list_a_no_drop_item() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 1;
+            let mut serials = crate::item_instance::Serials::default();
+            let item = |id: u32, no_drop: u8, serials: &mut crate::item_instance::Serials| {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                (d.ID, d.NoDrop) = (id, no_drop);
+                if id == 1 {
+                    d.ItemClass = 1;
+                    d.BagSlots = 8;
+                    d.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+                }
+                crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, serials)
+            };
+            let mut source = crate::item_data::DbItems::default();
+            for (id, no_drop) in [(2, 0), (3, 1), (4, 1)] {
+                source.insert(*item(id, no_drop, &mut serials).item);
+            }
+            s.items.source = Box::new(source);
+            let satchel = super::invslot::GENERAL_BEGIN;
+            let bag = item(1, 1, &mut serials);
+            s.cl(id).unwrap().items.inv.put_item(satchel, bag);
+            // NO DROP, attuned, tradable
+            let mut listed = vec![];
+            for (x, (item_id, no_drop, attuned)) in [(2, 0, false), (3, 1, true), (4, 1, false)]
+                .into_iter()
+                .enumerate()
+            {
+                let mut it = item(item_id, no_drop, &mut serials);
+                it.attuned = attuned;
+                let serial = it.serial_number;
+                let slot = super::InventoryProfile::calc_slot_id2(satchel, x as u8);
+                s.cl(id).unwrap().items.inv.put_item(slot, it);
+                let mut p = vec![0u8; 24];
+                p[0..4].copy_from_slice(&super::act::PRICE_UPDATE.to_le_bytes());
+                p[8..12].copy_from_slice(&serial.to_le_bytes());
+                p[16..20].copy_from_slice(&500u32.to_le_bytes());
+                s.handle_trader(id, &p).await;
+                let mut c = db.conn().await.unwrap();
+                listed = c
+                    .query::<u32, _>(format!(
+                        "SELECT item_id FROM {} ORDER BY item_id",
+                        db.t("trader")
+                    ))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(listed, [4]);
+        })
+        .await;
     }
 }

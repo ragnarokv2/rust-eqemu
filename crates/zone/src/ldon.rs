@@ -588,11 +588,10 @@ impl Server {
                 let split = points / 5;
                 let (guk, mir, mmc, ruj, tak) = (split + points % 5, split, split, split, split);
                 if points < 0 {
-                    // an even share from every theme as the C++ does, then what a theme could not give from
-                    // the first themes that still hold points (the C++ recurses with it and, with nothing
-                    // left to take, never ends); what no theme holds comes off the unthemed balance, which
-                    // the check above covers
-                    let have = [
+                    // as upstream: an even share from each theme, what one cannot give is asked of the next,
+                    // and what Tak cannot give is shared out again. What no theme holds comes off the
+                    // unthemed balance, which the check above covers (upstream recurses without end there)
+                    let mut have = [
                         c.pp.ldon_points_guk,
                         c.pp.ldon_points_mir,
                         c.pp.ldon_points_mmc,
@@ -600,28 +599,27 @@ impl Server {
                         c.pp.ldon_points_tak,
                     ]
                     .map(|v| i64::from(v.max(0)));
-                    let mut need: i64 = -i64::from(points);
-                    let shares = [guk, mir, mmc, ruj, tak].map(|v| -i64::from(v));
-                    let mut taken = [0i64; 5];
-                    for i in 0..5 {
-                        taken[i] = shares[i].min(have[i]).max(0);
-                        need -= taken[i];
+                    let mut need = -i64::from(points);
+                    while need > 0 && have.iter().any(|h| *h > 0) {
+                        let split = need / 5;
+                        let mut ask = split + need % 5;
+                        for (i, h) in have.iter_mut().enumerate() {
+                            if i > 0 {
+                                ask += split;
+                            }
+                            let taken = ask.min(*h);
+                            *h -= taken;
+                            ask -= taken;
+                        }
+                        need = ask;
                     }
-                    for i in 0..5 {
-                        let more = (have[i] - taken[i]).min(need).max(0);
-                        taken[i] += more;
-                        need -= more;
-                    }
-                    c.pp.ldon_points_guk =
-                        (i64::from(c.pp.ldon_points_guk.max(0)) - taken[0]) as i32;
-                    c.pp.ldon_points_mir =
-                        (i64::from(c.pp.ldon_points_mir.max(0)) - taken[1]) as i32;
-                    c.pp.ldon_points_mmc =
-                        (i64::from(c.pp.ldon_points_mmc.max(0)) - taken[2]) as i32;
-                    c.pp.ldon_points_ruj =
-                        (i64::from(c.pp.ldon_points_ruj.max(0)) - taken[3]) as i32;
-                    c.pp.ldon_points_tak =
-                        (i64::from(c.pp.ldon_points_tak.max(0)) - taken[4]) as i32;
+                    [
+                        c.pp.ldon_points_guk,
+                        c.pp.ldon_points_mir,
+                        c.pp.ldon_points_mmc,
+                        c.pp.ldon_points_ruj,
+                        c.pp.ldon_points_tak,
+                    ] = have.map(|v| v as i32);
                 } else {
                     c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
                     c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
@@ -1247,6 +1245,18 @@ mod tests {
         assert!(s.update_ldon_points(id, theme::UNUSED, -30));
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 0);
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_guk }, 0);
+    }
+
+    /// What a theme cannot give goes to the next, and what Tak cannot give is shared out again.
+    #[test]
+    fn an_unthemed_loss_is_shared_out_as_upstream_does() {
+        let (mut s, id, _) = world();
+        let p = &mut s.cl(id).unwrap().pp;
+        p.ldon_points_guk = 100;
+        p.ldon_points_mir = 100;
+        p.ldon_points_available = 200;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -50));
+        assert_eq!(pts(&mut s, id), [70, 80, 0, 0, 0, 150]);
     }
 
     /// LD1 (second look): an unthemed loss takes what the first themes hold when the even share is more than

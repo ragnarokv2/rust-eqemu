@@ -16,6 +16,7 @@ pub mod api_list;
 mod bindings;
 mod bot_api;
 mod buff_api;
+pub mod check;
 mod constants;
 mod create_npc_api;
 pub mod cz_api;

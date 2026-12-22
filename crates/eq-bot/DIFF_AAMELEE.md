@@ -3,18 +3,26 @@
 The scenario kind `aamelee` of `crates/eq-bot/tests/diff_cpp.rs` (module `tests/diff_aamelee`), one test per class
 (`cpp_and_rust_agree_on_the_activated_aas_of_a_<class>`). A level 70 character of the class owns every activatable AA of
 its class at the top rank (the last rank of an enabled `aa_ability` whose rank has a spell that exists and no rank
-effects; AAs whose spell leaves the zone, Origin and the like, are not activated). A `Dummy` NPC (taunt immune, nothing
-else in the zone) stands 4 units in front of it (a rogue stands behind it) and a second character is grouped with it.
+effects; AAs whose spell leaves the zone, Origin and the like, are not activated). A `Dummy` NPC (taunt immune, does not
+swing, nothing else in the zone) stands 4 units in front of it (a rogue stands behind it) and a second character is grouped with it.
 Each AA is activated with OP_AAAction (the id of its top rank) aimed at itself or at the Dummy by its spell's target
 type; the zone packets of the next `3 s + cast time` are kept, then a second activation inside the recast (for a recast
 of 10 s or more) is kept for one more second. Both stacks run the same script against the same database; each AA's window
 is compared per opcode with the masks of `diff_cpp.rs`. Left out as timing: movement, aggro meter and target info packets,
 regen tics (`OP_ManaUpdate`, `OP_EnduranceUpdate`, `OP_Mob*Update`, an `OP_ManaChange` of keepcasting 1 with no spell),
-food tics, the fade text of an earlier buff; damage and health packets are compared by count only; the AA table
+food tics, the fade text of an earlier buff, the buff pass's `OP_Buff` refresh of the AA's own buff; hit point regen is off
+altogether (`Character:HPRegenMultiplier` 0: its tic would fill the headroom of a max HP buff inside one stack's window
+and not the other's); damage and health packets are compared by count only; the AA table
 (`OP_RespondAA`) as a set. Run: `EQBOT_AA_ONCE=1 cargo test -p eq-bot --test diff_cpp cpp_and_rust_agree_on_the_activated_aas_of_a_warrior -- --nocapture`
 (`AARESULT` lines, one per AA; `AADETAIL` lines show the packets that differ).
 
-Results of the last runs, PASS = the two stacks sent the same packets in both windows.
+**Not covered here:** what being hit does (hit counters of incoming hits, runes, damage shields, procs on the defender,
+pushback). The Dummy does not swing (special ability 39; it can still riposte, as in C++): once an AA's hate has it fight,
+its swings fall at each stack's own times. `m_hit_counter` (`tests/diff_melee`) covers the counter of incoming hit
+successes.
+
+Results of the first runs, PASS = the two stacks sent the same packets in both windows. Differences the tables show were
+fixed later; see "What still differs".
 
 Regen tics: the 2 s mana tic and the 6 s tic (HP, buffs) fall at a phase of their own on each stack, and a tic inside a window
 shows as an OP_ManaChange of keepcasting 1 carrying the casting spell, a buff tic byte (offset 19 of OP_BuffCreate) or an
@@ -513,18 +521,19 @@ HP update. So each activation of a class that regenerates mana starts just after
    the same fix, main's copy is kept).
 10. The spell bar enable comes before the gem refresh and not at all for a bard's song (`CastedSpellFinished`).
 
-## What still differs (not fixed)
+## What still differs
 
 Paladin (59 of 59), bard (38 of 38) and shadow knight run again against C++: the mounts (Valiant Steed, Abyssal Steed,
 Holy and Unholy Warhorse), Halt the Dead, Shackles of Tunare, Staunch Recovery and Fading Memories send the same packets
-on both now (struck from this list; the tables above are the older pass).
+on both now (struck from this list; the tables above are the older pass). What the later CI runs (50705638027,
+50896026115) differed in is fixed or set up away above: the Dummy's swings (for AA 484 also the "You regain your
+concentration" of a hit during the cast), the hit point regen tic, a hit counter counted on a miss (Armor of Experience)
+and the buff pass's `OP_Buff` refresh.
 
-- Shadow knight: the rows that differed in that run differ by one `OP_Damage` or `OP_HPUpdate` on one side (a hit of the
-  Dummy or a regen tic in one stack's window) or, Armor of Experience, by a buff window of the tic. Not traced one by one.
 - One `OP_ManaChange` of keepcasting 1 fewer in Rust (Lesson of the Devoted of a berserker): where the regen of mana and
   endurance is reported relative to the cast. Not run again.
-- Armor of Experience, Summon Clockwork Banker, Beastlord `OP_BuffCreate` tics: a buff tic or a fade falling on either
-  side of the window (timing).
-- `OP_SkillUpdate`, `OP_HPUpdate` counts: skill-up rolls and regen tics.
+- Summon Clockwork Banker, Beastlord `OP_BuffCreate` tics: a buff tic or a fade falling on either side of the window
+  (timing).
+- `OP_SkillUpdate` counts: skill-up rolls.
 - Not activated: AAs whose spell leaves the zone (Gate, Teleport, Succor, Translocate, Origin, ...), AAs of other classes,
   passive AAs (the passive worker's scenarios), the casters' non-melee AAs of a Beastlord (the caster worker's).

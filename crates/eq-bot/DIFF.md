@@ -214,7 +214,8 @@ below that name a mask for a roll are history:
   Scenarios: swings with 1H/2H slash, 1H/2H blunt, 1H/2H pierce, hand to hand, dual wield, double attack; `OP_CombatAbility` kick,
   bash with a shield and with a two hander, backstab from behind and from the front, the monk's round kick, tiger claw, eagle
   strike, dragon punch and flying kick, frenzy; taunt, disarm, intimidation; archery and throwing; a kick in a zone that does
-  no combat.
+  no combat. In `m_hit_counter` the NPC swings back at a character with a buff counted in incoming hit successes: each stack
+  alone must take one hit off per damaging swing and none for a miss, then fade it (no packet is compared across them).
 - **Spells** (`diff_cast`): a necromancer's nuke and damage over time on an NPC with every resist at -1000 (never resisted) and
   on one at 30000 (always: `Mob::ResistSpell`, spells.cpp:5282), a two tick self buff left to fade, a long buff carried through a
   zone line, and a magician's pet (Elementalkin: Earth, with its reagent and focus item) sent at an NPC.

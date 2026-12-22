@@ -887,6 +887,10 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
                 rust: show(b),
             });
         }
+        // what a cut leaves of its window is no roll either, also when the cut is a death both stacks asked for
+        if !other_life && a.kind == "cut" {
+            social_diffs(a, b, &mut out);
+        }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {
             continue;
@@ -2121,6 +2125,28 @@ mod tests {
                 found(&Action::Melee(5), n(2), n(1)),
                 [format!("det melee {op} count")]
             );
+        }
+    }
+
+    #[test]
+    fn the_social_ops_of_a_cut_are_compared_whatever_the_dice_and_the_death() {
+        for (how, toks) in [(12, "op:OP_Damage"), (11, "respawn")] {
+            let a = Action::Cut(how);
+            let side = |ops: &[&str], extra: &[&str]| {
+                let mut w = win(&a, extra, &[]);
+                w.entries = ops.iter().map(|op| entry(op, &[0; 4])).collect();
+                EpRes {
+                    wins: vec![w],
+                    ..EpRes::default()
+                }
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(&["OP_ShopEndConfirm"], &["respawn"]),
+                rust: side(&[], &[toks, "respawn"]),
+            };
+            let d = det_diffs(&p, &[], &[]);
+            assert_eq!(d[0].sig, "cut OP_ShopEndConfirm count", "cut:{how}");
         }
     }
 

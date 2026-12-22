@@ -10409,7 +10409,7 @@ zone/questmgr.cpp QuestManager::getspellstat	present	crates/eq-quest-lua/src/eq_
 zone/questmgr.cpp QuestManager::gettaskactivitydonecount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettaskname	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::givecash	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::givecash	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::gmmove	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gmsay	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::handin	present	crates/eq-quest-lua/src/api.rs	-	

@@ -271,6 +271,11 @@ impl Server {
 
     /// Handle_OP_ZoneChange
     pub async fn handle_zone_change(&mut self, id: u16, d: &[u8]) {
+        // Fixed vs C++ (which starts over): one request at a time. Another before world's answer would save
+        // and ask again, or cancel the one that is under way.
+        if self.cl(id).is_some_and(|c| c.zone_request.open()) {
+            return;
+        }
         if self.rules.b("Bots:Enabled") {
             self.bot_process_client_zone_change(id).await;
         }
@@ -1007,5 +1012,28 @@ mod wake_tests {
         s.zoning_datagram(addr, &mut rx).await;
         let n = s.net.as_ref().unwrap();
         assert!(n.next_is(&addr, OP_Jump), "left for the tick");
+    }
+
+    /// One zone request at a time: a second OP_ZoneChange before world answered neither saves nor asks
+    /// again (nor cancels the one that is under way).
+    #[tokio::test]
+    async fn a_repeated_zone_change_is_ignored_while_the_request_is_open() {
+        // zone id 0 with no zone line nearby: an idle client gets a cancel
+        let zc: ZoneChange_Struct = pod::zeroed();
+        for open in [true, false] {
+            let (mut s, _c, addr) = streamed().await;
+            let id = s.client_new(addr);
+            let cl = s.cl(id).unwrap();
+            cl.client_state = ClientState::Connected;
+            cl.zoning = true;
+            cl.lock_save_position = true;
+            if open {
+                cl.zone_request = ZoneRequest::Asked(Instant::now());
+            }
+            s.handle_zone_change(id, pod::bytes(&zc)).await;
+            let cl = s.cl(id).unwrap();
+            assert_eq!(cl.outbox.is_empty(), open);
+            assert_eq!((cl.zoning, cl.lock_save_position), (open, open));
+        }
     }
 }

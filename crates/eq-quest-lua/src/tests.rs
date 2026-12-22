@@ -1305,6 +1305,35 @@ function event_encounter_unload(e) eq.register_player_event(Event.say, function(
     assert_eq!(q.event_player(Event::EnterZone, CLIENT, "", 0), 0);
 }
 
+/// lua_general.cpp's register_*_event take any object as the handler and skip one that is not a
+/// function; the ids are `int` and the name is `std::string`, so nil there matches no overload.
+/// Before, a nil handler raised and a nil id registered for id 0.
+#[test]
+fn register_event_skips_a_handler_that_is_not_a_function() {
+    let (q, _host, _d) = setup(
+        r#"function event_say(e)
+  eq.register_npc_event(Event.say, 100, nil)
+  eq.register_npc_event("x", Event.say, 100, nil)
+  eq.register_item_event(Event.item_click, 5, 7)
+  eq.register_spell_event("x", Event.spell_effect, 5, "no")
+  eq.register_player_event(Event.enter_zone, nil)
+  eq.register_player_event("x", Event.enter_zone, nil)
+  for _, f in ipairs({
+    function() eq.register_npc_event(nil, 100, print) end,
+    function() eq.register_npc_event(Event.say, nil, print) end,
+    function() eq.register_npc_event(nil, Event.say, 100, print) end,
+    function() eq.register_player_event(nil, print) end,
+    function() eq.unregister_npc_event(Event.say, nil) end,
+    function() eq.unregister_player_event(nil) end,
+  }) do
+    assert(not pcall(f))
+  end
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
 #[test]
 fn zone_controller_script_name() {
     let d = Dir::new();

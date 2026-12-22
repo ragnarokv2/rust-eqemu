@@ -398,6 +398,27 @@ async fn body(pool: Pool) {
         (0..4).map(|i| col(&r[0], i)).collect::<Vec<_>>(),
         ["GM System", "World mail", "From world", ""]
     );
+    // another account's mail: Alice cannot mark or delete Bob's message by its id
+    let theirs = col(
+        &q(
+            &pool,
+            "SELECT msgid FROM zz_rustucs_mail WHERE charid = 990103",
+        )
+        .await[0],
+        0,
+    );
+    alice.cmd(&format!("setmessagestatus R {theirs}")).await;
+    alice.cmd(&format!("setmessagestatus D {theirs}")).await;
+    alice.cmd("uptime").await; // answered once the two before it are done
+    alice
+        .expect(CHANMSG, |p| p.starts_with(b"\0\0UCS has been up for"))
+        .await;
+    rows_eventually(
+        &pool,
+        "SELECT 1 FROM zz_rustucs_mail WHERE charid = 990103 AND status = 1",
+        1,
+    )
+    .await;
     world
         .write_all(&servertalk::message(
             servertalk::OP_UCS_MESSAGE,

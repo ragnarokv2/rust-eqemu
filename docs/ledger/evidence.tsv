@@ -1482,7 +1482,6 @@ functions	zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded		never call
 functions	zone/zone.cpp Zone::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/zone.cpp Zone::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
-functions	zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
 functions	zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	spawns.initgrids_timer.enabled()
 functions	zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	pub fn is_zone_loaded(&self) -> bool {
 functions	zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
@@ -1639,7 +1638,6 @@ functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura:
 functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)
 functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	(`AELocationSpell` was called on it)
 functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
-functions	zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	// StopFleeing (no spell fear or blindness here)
 functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
 functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
 functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
@@ -2610,7 +2608,6 @@ functions	zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/s
 functions	zone/entity.cpp EntityList::LimitRemoveNPC	present	crates/zone/src/entity.rs	self.npcs.limits.remove(&id);
 functions	zone/entity.cpp EntityList::ListNPCCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
 functions	zone/entity.cpp EntityList::ListPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
-functions	zone/entity.cpp EntityList::ReloadMerchants	present	crates/zone/src/gmcmd_rest32.rs	self.load_merchants().await;
 functions	zone/entity.cpp EntityList::ReloadAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
 functions	zone/entity.cpp EntityList::SaveAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
 functions	zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
@@ -2700,7 +2697,7 @@ functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	a
 functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	async fn send_headers(&mut self, id: u64) {
 functions	ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	pub async fn set_channel_owner(&self, name: &[u8], owner: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	pub async fn set_channel_password(&self, name: &[u8], password: &[u8]) {
-functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, msg_id: i32, status: i32) {
+functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, chars: &[i32], msg_id: i32, status: i32) {
 functions	ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	pub async fn verify_mail_key(&self, name: &[u8], ip: u32, key: &[u8], ip_check: bool) -> bool {
 functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
 functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	fn online(&self, name: &[u8]) -> Option<u64> {
@@ -2866,7 +2863,7 @@ functions	common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_rest
 functions	common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	fn is_non_spell_fighter_class(c: u8) -> bool {
 functions	common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	fn is_plate_class(c: u8) -> bool {
 functions	common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_wis_caster_class(c: u8) -> bool {
-functions	common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	fn build_credentials_file(&self, cnf: &str) -> Result<(), Fatal> {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	present	crates/eq-db-update/src/dump.rs	pub fn database_dump(&self) -> Result<(), Fatal> {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	present	crates/eq-db-update/src/dump.rs	pub fn has_compression_binary(&self) -> bool {
@@ -3839,8 +3836,8 @@ functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFor
 functions	common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	present	crates/zone/src/content.rs	pub fn does_zone_pass(&self, z: &ZoneRow) -> bool {
 functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsEnabled	present	crates/zone/src/content.rs	pub fn flags_enabled(&self) -> Vec<&str> {
 functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsDisabled	present	crates/zone/src/content.rs	pub fn flags_disabled(&self) -> Vec<&str> {
-functions	common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
-functions	common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
+functions	common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
 functions	common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
 functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
 functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansionName	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) const EXPANSION_NAMES: [&str; 27] = [
@@ -4336,7 +4333,7 @@ functions	zone/bot.cpp Bot::Sit	present	crates/zone/src/bot/ai.rs	fn bot_set_sit
 functions	zone/bot.cpp Bot::Stand	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
-functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, bonus: f32, hand: i32)
+functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, dex: i32, bonus: f32, hand: i32)
 functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	pub(crate) fn fist_of(
 lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
 lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
@@ -4368,7 +4365,7 @@ functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs
 functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	Name::Surname => b.surname = text.clone()
 functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()
 functions	zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	Name::Suffix => b.suffix = text.clone()
-functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	e.expansion_bitmask = b.expansion_bitmask
+functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/aas.rs	fn bot_expansions
 functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/aas.rs	pub(crate) fn bot_set_expansion_bitmask
 functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
 functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id

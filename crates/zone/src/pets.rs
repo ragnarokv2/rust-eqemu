@@ -1977,12 +1977,12 @@ impl Server {
             }
         }
         // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
-        let npc_owners: std::collections::HashSet<u16> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| !n.p_depop && n.current_hp > 0)
-            .map(|(&id, _)| id)
+        // (of the pets' owners only: a zone without pets collects nothing)
+        let npcs = &self.entity.npcs;
+        let npc_owners: std::collections::HashSet<u16> = npcs
+            .values()
+            .filter_map(|n| n.pet.as_ref().map(|p| p.owner))
+            .filter(|o| npcs.get(o).is_some_and(|n| !n.p_depop && n.current_hp > 0))
             .collect();
         let clients = &self.entity.clients;
         let assist_cap = self.rules.i("Combat:NPCAssistCap");
@@ -2624,7 +2624,12 @@ impl Server {
                 .and_then(|n| n.pet.as_ref())
                 .is_some_and(|p| !p.owner_npc);
         let mut buffs: Vec<(u16, Buff)> = vec![];
+        let max_slots = self.rules.i("Spells:MaxTotalSlotsPET");
         for &(slot, spell, level, tics, counters, imod) in &p.buffs {
+            // LoadPetInfo: a saved slot past the rule is not read back (zonedb.cpp:3317)
+            if i32::from(slot) >= max_slots {
+                continue;
+            }
             let Some(sp) = self.spells.get(spell) else {
                 continue;
             };
@@ -2774,6 +2779,45 @@ mod tests {
     use super::*;
     use crate::random::Scripted;
     use std::sync::Arc;
+
+    /// NPC::Death's SetPet(0): the pet of an NPC that is dead or gone depops, one of a live NPC stays, and a
+    /// pet of PetType::None is then a pet no more.
+    #[tokio::test]
+    async fn an_npcs_pet_leaves_when_its_owner_is_dead_or_gone() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let npc = |s: &mut crate::Server, hp: i64| {
+            let mut n = crate::npc::Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            n.current_hp = hp;
+            s.add_npc(n)
+        };
+        let alive = npc(&mut s, 10);
+        let dead = npc(&mut s, 0);
+        let cases = [
+            (alive, pet_type::NORMAL),
+            (dead, pet_type::NORMAL),
+            (999, pet_type::NORMAL),
+            (999, pet_type::NONE),
+        ];
+        let pets = cases.map(|(owner, t)| {
+            let id = npc(&mut s, 10);
+            s.entity.npcs.get_mut(&id).unwrap().pet =
+                Some(PetState::new(owner, b"Owner".to_vec(), t, 1234, 0));
+            id
+        });
+        s.pets_tick();
+        let left = pets.map(|id| {
+            let n = &s.entity.npcs[&id];
+            (n.p_depop, n.pet.is_some())
+        });
+        assert_eq!(
+            left,
+            [(false, true), (true, true), (true, true), (false, false)]
+        );
+    }
 
     fn state(t: u8) -> PetState {
         PetState::new(7, b"Owner".to_vec(), t, 1234, 0)
@@ -3054,6 +3098,26 @@ mod tests {
         let out = &s.entity.clients[&owner].outbox;
         assert!(out.iter().any(|(_, b)| b.windows(5).any(|w| w == b"66.67")));
         assert!(out.iter().any(|(o, _)| *o == OP_OnLevelMessage));
+    }
+
+    /// ZoneDatabase::LoadPetInfo (zonedb.cpp:3317) reads back the saved buff slots under Spells:MaxTotalSlotsPET only.
+    /// Before, every saved slot came back whatever the rule said.
+    #[tokio::test]
+    async fn saved_pet_buffs_past_the_slot_rule_are_not_restored() {
+        for (rule, kept) in [("30", 2), ("3", 1)] {
+            let (mut s, _owner, _other, pet) = fixture();
+            s.rules.set("Spells:MaxTotalSlotsPET", rule);
+            let buff = |id| crate::spell_effects::tests::spell(id, 0, 1, 6, false);
+            s.spells.insert_for_test(buff(5));
+            s.spells.insert_for_test(buff(6));
+            let saved = SavedPet {
+                buffs: vec![(0, 5, 1, 6, 0, 0), (3, 6, 1, 6, 0, 0)],
+                ..Default::default()
+            };
+            s.set_pet_state(pet, &saved);
+            let slots = &s.entity.npcs[&pet].buffs.slots;
+            assert_eq!(slots.iter().flatten().count(), kept, "rule {rule}");
+        }
     }
 
     /// PET_SITDOWN: a sitting pet stops the spell it was casting (`InterruptSpell`). Before, it went on

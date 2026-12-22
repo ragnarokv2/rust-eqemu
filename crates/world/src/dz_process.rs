@@ -516,6 +516,17 @@ mod tests {
             assert!(w.dz_in_game(22));
             w.dz_member_status_changed(2, 22, 2).await;
             assert!(!w.dz_in_game(22));
+            // the statuses a zone asks for: a member between zones is online (1), one who is gone offline (2)
+            w.dz_member_status_changed(2, 22, 1).await;
+            let mut rx = crate::zones::barter_route_tests::add_zone(&mut w, 1, 2, 0);
+            w.dz_send_member_statuses(2, 2, 0).await;
+            let m = rx.try_recv().expect("the asking zone is answered");
+            let mut got: Vec<_> = m[m.len() - 10..]
+                .chunks(5)
+                .map(|e| (u32::from_le_bytes(e[..4].try_into().unwrap()), e[4]))
+                .collect();
+            got.sort_unstable();
+            assert_eq!(got, [(21, 2), (22, 1)]);
             for t in TABLES {
                 c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
                     .await

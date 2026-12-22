@@ -3066,6 +3066,25 @@ mod tests {
         assert_eq!((p.leader.as_str(), p.names), ("Aa", vec!["Aa".to_string()]));
     }
 
+    #[tokio::test]
+    async fn an_expedition_request_in_a_raid_takes_the_raid_leader_first() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        let mut r = crate::raids::Raid::new(7, "Bb");
+        for (name, group, is_raid_leader) in [("Aa", 0, false), ("Cc", 1, false), ("Bb", 1, true)] {
+            r.members.push(crate::raids::RaidMember {
+                name: name.into(),
+                group,
+                is_raid_leader,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(7, r);
+        let p = s.dz_party("Aa");
+        assert!(p.is_raid);
+        assert_eq!((p.leader.as_str(), p.leader_group), ("Bb", None));
+        assert_eq!(p.names, ["Bb", "Aa", "Cc"]);
+    }
+
     /// The expedition of the character, the way the map window's expedition button finds it.
     fn expedition_of_client() -> (Server, u16) {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();

@@ -91,7 +91,8 @@ a file with one episode>`. The test fails only when no batch could run; differen
   (gems, buffs, pet and corpse rows) is not compared in that episode, coin only after a death, experience after a death or a
   kill, and inventory also when a spell of the episode uses a reagent or makes an item. A corpse row counts as a death the
   bot did not see. A death in a window is an OP_Death naming the character; a zone-in on one stack only, with nothing dead, is
-  a difference. No gem holds a discipline (no mana, an endurance cost or upkeep): no spell book does (they are the `disc` action).
+  a difference. A death with no OP_ZonePlayerToBind in its window is reported (`stranded`); the zone at the bind point is not
+  booted here, so the character does not arrive there. No gem holds a discipline (no mana, an endurance cost or upkeep): no spell book does (they are the `disc` action).
 - The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).
 - Skills are set to `5 * level + 5` or the class's cap at the level, whichever is less, and only the skills the class has a cap for (`Client::HasSkill`, client.cpp:3171-3187, wants a cap, so no real character has more). The character walks 200 units away from the NPC before it camps, so a death in the 30 s of the camp is rarer. Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that

@@ -962,6 +962,17 @@ async fn episode(
             &ep.gear,
         )
         .await;
+        // a death: give the server the time to send the character home
+        let dead = || bot.with_model(|m| m.dead.contains_key(&m.me.id));
+        let sent_home = || {
+            since(&cap, from)
+                .iter()
+                .any(|e| !e.sent && e.op == "OP_ZonePlayerToBind")
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while dead() && !sent_home() && std::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
         // (a zone-in gives the character another id)
         let me = bot.with_model(|m| m.me.id);
         let t = since(&cap, from);

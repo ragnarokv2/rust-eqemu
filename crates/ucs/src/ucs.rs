@@ -1278,6 +1278,19 @@ impl Ucs {
         }
     }
 
+    /// A member, the owner, a moderator or an admin; anyone else only into a channel with no
+    /// password whose minimum status they have.
+    fn may_post(&self, id: u64, ch: u64) -> bool {
+        let name = self.name(id);
+        self.chan(ch).is_some_and(|c| {
+            c.members.contains(&id)
+                || c.is_owner(&name)
+                || c.is_moderator(&name)
+                || self.is_admin(id)
+                || (c.password.is_empty() && c.min_status <= self.status(id))
+        })
+    }
+
     /// Client::SendChannelMessage: "#channel text"
     fn send_channel_message(&mut self, id: u64, m: &[u8]) {
         let start = find_first_of(m, b" ", 0);
@@ -1289,7 +1302,8 @@ impl Ucs {
         if !self.may_talk(id, &name) {
             return;
         }
-        if let Some(ch) = ch {
+        // Fixed vs C++: a non-member posts only where it could join without being asked for anything
+        if let Some(ch) = ch.filter(|ch| self.may_post(id, *ch)) {
             self.deliver(id, ch, &name, &m[start + 1..], true);
         }
     }
@@ -2661,6 +2675,35 @@ mod tests {
                 .password
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn a_non_member_posts_only_into_a_channel_it_could_join_freely() {
+        let mut u = ucs();
+        let a = login(&mut u, "Alice", 200);
+        let b = login(&mut u, "Bob", 0);
+        u.create_channel(b"Open", b"Alice", b"", true, 0, false)
+            .await;
+        u.create_channel(b"Locked", b"Carl", b"secret", true, 0, false)
+            .await;
+        u.create_channel(b"Staff", SYSTEM_OWNER, b"", true, 100, false)
+            .await;
+        u.process_command(a, b"join open, locked:secret, staff", false)
+            .await;
+        clear(&mut u, &[a, b]);
+        u.process_command(b, b"#open hi", false).await;
+        assert_eq!(drain(&mut u, a).len(), 1);
+        u.process_command(b, b"#locked hi", false).await;
+        u.process_command(b, b"#staff hi", false).await;
+        assert!(drain(&mut u, a).is_empty());
+        // the owner, a moderator and an admin need no membership
+        for name in ["Carl", "Mod", "Gm"] {
+            let id = login(&mut u, name, if name == "Gm" { 255 } else { 0 });
+            let ch = u.find_channel(b"locked").unwrap();
+            u.chm(ch).unwrap().moderators = vec![b"Mod".to_vec()];
+            u.process_command(id, b"#locked hi", false).await;
+            assert_eq!(drain(&mut u, a).len(), 1, "{name}");
+        }
     }
 
     #[tokio::test]

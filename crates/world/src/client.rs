@@ -1004,6 +1004,14 @@ impl World {
             self.close_client(id);
             return true;
         };
+        // Fixed vs C++ (which looks at the name alone): a soft deleted character keeps its row under another
+        // name, and is not played again, or past the limit of characters, by asking for that name
+        // (a live row's NULL reads as -1)
+        if e.deleted_at > 0 {
+            eq_log::info!("[client] Enter world refused: [{sname}] is a deleted character");
+            self.close_client(id);
+            return true;
+        }
         // WorldContentService::FindZone: logs the remap; the instance id below stays the character's (as C++)
         let (want_zone, want_instance) = (e.zone_id, self.client(id).map_or(0, |c| c.instance_id));
         self.log_static_instance_remap(&sname, want_zone, want_instance)

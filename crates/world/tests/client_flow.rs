@@ -411,5 +411,33 @@ async fn flow(pool: mysql_async::Pool) {
         .unwrap();
     assert_eq!(level, Some(30), "the character is left alone");
 
+    // a soft deleted character (Character:SoftDeletes) is not played by the name the delete gave it
+    let gone = format!("{name}-deleted-1");
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET name = '{gone}', deleted_at = NOW() WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    let mut ew: EnterWorld_Struct = zeroed();
+    set_cstr(&mut ew.name, gone.as_bytes());
+    cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
+    cl.pump(Duration::from_millis(1000)).await;
+    assert!(
+        cl.conn.status != eq_stream::Status::Connected,
+        "refused as an unknown character is"
+    );
+    // restored in the database, it is played again
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET name = '{name}', deleted_at = NULL WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    let mut cl = FakeClient::connect(udp_addr).await;
+    cl.send(op::OP_SendLoginInfo, &li).await;
+    cl.expect(op::OP_SendCharInfo).await;
+    set_cstr(&mut ew.name, name.as_bytes());
+    cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
+    cl.expect(op::OP_MOTD).await;
+
     world.abort();
 }

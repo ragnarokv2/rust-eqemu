@@ -77,7 +77,7 @@ a file with one episode>`. The test fails only when no batch could run; differen
   EQEmu/maps; shard 1 stays still, the other shards and the pushed smoke run are live; the merge keeps the two apart.
   What a live NPC does of its own accord is dice: its casts are `npccast:<spell>` tokens, and the episode's rows are not
   compared when the stacks differ in whether it cast or swung. `episodes.txt` and the report say which mode ran. A character that dies stops there (`died` is a token like any other).
-- Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
+- Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a resist, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
   (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.
 - The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).

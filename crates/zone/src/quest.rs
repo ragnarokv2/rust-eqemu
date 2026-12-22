@@ -557,6 +557,29 @@ impl ThreadHost {
     }
 }
 
+impl ThreadHost {
+    /// True when the database answers that there is no such NPC type (a type the zone has loaded is
+    /// not looked up again); false when it cannot be asked.
+    fn npc_type_missing(&self, npc_type: u32) -> bool {
+        let Some((false, table)) = self.ask(move |s| {
+            let loaded = s
+                .zone
+                .as_ref()
+                .is_some_and(|z| z.spawns.npctable.contains_key(&npc_type));
+            (loaded, s.db.t("npc_types"))
+        }) else {
+            return false;
+        };
+        self.instances
+            .sql(eq_quest_lua::SqlCall {
+                conn: eq_quest_lua::SqlConn::Default,
+                query: format!("SELECT id FROM {table} WHERE id = {npc_type}"),
+                params: vec![],
+            })
+            .is_some_and(|r| r.rows.is_empty())
+    }
+}
+
 impl QuestHost for ThreadHost {
     fn zone_short_name(&self) -> String {
         self.zone.clone()
@@ -577,6 +600,10 @@ impl QuestHost for ThreadHost {
         }
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
+        // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
+        if self.npc_type_missing(npc_type) {
+            return None;
+        }
         self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten()
     }

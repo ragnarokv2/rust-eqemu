@@ -89,7 +89,7 @@ still answers a details request, and that a recipe with 11 components answers no
 
 ## Open
 
-- **The same uint8-against-int8 quirk elsewhere** (found by the review): `Corpse::LootItem` (corpse.cpp:916) compares a `uint8` material with `materialInvalid` the same way, so a corpse's loot into a slot that shows nothing also sends `SendWearChange(255)`; the Rust `corpse_slot_wear_change` (`player_corpse.rs:562`) returns for a material above 8, and `trade.rs:414` mirrors `loot.cpp:766` with `material != 255`. Not played by these scenarios and not changed.
+- **The same uint8-against-int8 quirk elsewhere** (found by the review): `Corpse::LootItem` (corpse.cpp:916) compares a `uint8` material with `materialInvalid` the same way, so a corpse's loot into a slot that shows nothing also sends `SendWearChange(255)`; the Rust `corpse_slot_wear_change` (`player_corpse.rs:562`) returns for a material above 8, and `trade.rs:414` mirrors `loot.cpp:766` with `material != 255`. Confirmed by the differential scenario `kill` (`DIFF_RNG.md`); the packet shows nothing, not changed.
 
 - The scenarios do not play: a customer with another charisma than 60 (every branch of both formulas is in the unit tests
   of `merchant.rs`, the scenarios hold two charisma values), a data bucket row, probabilities between 1 and 99.

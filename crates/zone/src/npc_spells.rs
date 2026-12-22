@@ -1079,7 +1079,7 @@ impl Server {
             .map(|m| m.id)
             .collect();
         close.sort_unstable();
-        // narrowed to heals by the first other mob, for every mob after it (`spell_types`, npc.cpp:3469)
+        // narrowed to heals by the first other mob, for every mob after it (`spell_types`, npc.cpp:3474)
         let mut types = types;
         for mob in close {
             let Some(body) = self.combat_body(mob) else {

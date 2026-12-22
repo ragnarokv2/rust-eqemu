@@ -607,7 +607,11 @@ impl Server {
             self.client_leave_group(id).await;
         }
         self.remove_all_auras(id).await;
-        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+        // Client::OnDisconnect(true): the mercenary is saved and goes
+        if hard {
+            self.merc_save_and_depop(id).await;
+        }
+        // a raid holds its members by name (nothing for MemberZoned to clear)
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
         self.writer
@@ -1042,6 +1046,10 @@ impl Server {
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider
         self.set_horse_id(id, 0);
+        // ~Client: and the mercenary (client.cpp:729-731), however the client left
+        if let Some(merc) = self.get_merc(id) {
+            self.merc_depop(merc).await;
+        }
         // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once
         let Some(c) = self.remove_entity(id, Some(1)).client else {
             return;

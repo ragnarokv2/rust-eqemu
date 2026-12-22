@@ -543,6 +543,8 @@ impl Server {
             );
         } else {
             self.client_update_who(id, 1);
+            // Merc::ProcessClientZoneChange (worldserver.cpp:426): the mercenary is saved and goes
+            self.merc_save_and_depop(id).await;
             // the next zone waits for the last save made here (client_destroy), when it is a zone of
             // this process
             if let (Some(h), Some(c)) = (&self.handoffs, self.entity.clients.get(&id)) {

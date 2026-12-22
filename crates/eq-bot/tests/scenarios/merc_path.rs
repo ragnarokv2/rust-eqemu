@@ -18,8 +18,14 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES \
          (1, 'Mercs:ChargeMercPurchaseCost', 'true'), (1, 'Mercs:ChargeMercUpkeepCost', 'true'), \
          (1, 'Mercs:UpkeepIntervalMS', '4000')",
+        "INSERT INTO {p}zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+         SELECT '{short}', 90, y, x, z, 0, 3, 10, 10, 3, 0, 4294967295 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1",
     ]);
     crate::common::run_with(t, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
         let (gm, merc, name) = hire_prepared(
             &st,
             "mercpath",
@@ -105,6 +111,27 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
             .await
             .unwrap();
         assert_eq!(rows, Some(1), "one merc, once");
+
+        // the owner zones: the merc is there with it, once
+        gm.zone_to(3, 0);
+        gm.wait_until(
+            |m| m.me.zone_id == 3 && m.zoned_in(),
+            Duration::from_secs(30),
+        )
+        .await
+        .expect("the owner zoned");
+        let merc_name = name.clone();
+        gm.wait_until(
+            |m| m.spawns.values().any(|s| s.info.name == merc_name),
+            Duration::from_secs(20),
+        )
+        .await
+        .expect("the merc zoned with its owner");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            gm.with_model(|m| m.spawns.values().filter(|s| s.info.name == name).count()),
+            1
+        );
 
         // the owner dies and is back at its bind point; the merc is not lost
         let id = gm.with_model(|m| m.me.id);

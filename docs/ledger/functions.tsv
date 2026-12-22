@@ -7166,7 +7166,7 @@ zone/merc.cpp Merc::MercGroupSay	present	crates/zone/src/merc_cast.rs	-	evidence
 zone/merc.cpp Merc::MercJoinClientGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::MercMeditate	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Process	present	crates/zone/src/merc_ai.rs	-	
-zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/entity.rs	-	
 zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	

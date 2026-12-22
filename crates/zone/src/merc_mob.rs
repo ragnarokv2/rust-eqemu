@@ -1957,6 +1957,46 @@ mod tests {
         assert_eq!(s.writer.submitted(9), 1);
     }
 
+    /// Every way a client leaves takes its merc along: a death suspends it (`Client::Death`), a zone change
+    /// saves and depops it (worldserver.cpp:426), so does a hard disconnect (`Client::OnDisconnect`), and
+    /// `~Client` depops it (client.cpp:729-731). Before, only the camp and the linkdead timer did: the merc
+    /// stayed standing in the zone with nobody's id for an owner.
+    #[tokio::test]
+    async fn every_way_a_client_leaves_takes_its_merc() {
+        for exit in ["destroy", "disconnect", "zone change", "death"] {
+            let mut s = server();
+            s.rules.set("Mercs:AllowMercs", "true");
+            s.rules.set("Character:LeaveNakedCorpses", "true");
+            let (owner, merc) = owner_with_merc(&mut s).await;
+            let c = s.cl(owner).unwrap();
+            c.character_id = 9;
+            c.current_hp = 1;
+            match exit {
+                "destroy" => s.client_destroy(owner).await,
+                "disconnect" => s.on_disconnect(owner, true).await,
+                "zone change" => {
+                    let mut z: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
+                    crate::pod::strn0cpy(&mut z.name, b"Owner");
+                    z.response = 1;
+                    s.zone_to_zone_reply(&z).await;
+                }
+                _ => {
+                    let hit = eq_formulas::combat::DamageHitInfo {
+                        damage_done: 5000,
+                        ..Default::default()
+                    };
+                    s.client_melee_death(owner, 0, &hit, None, None).await;
+                    let state = s.entity.npcs.get(&merc).and_then(|n| n.merc.as_deref());
+                    assert!(state.is_none_or(|m| m.suspended), "{exit}: suspended");
+                }
+            }
+            assert!(
+                s.entity.npcs.get(&merc).is_none_or(|n| n.p_depop),
+                "{exit}: the merc is gone"
+            );
+        }
+    }
+
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
     #[tokio::test]
     async fn a_client_with_only_its_merc_has_no_group() {

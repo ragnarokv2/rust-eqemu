@@ -296,7 +296,9 @@ impl Server {
         // Guard: the old rows are replaced in one transaction: deleted first, a failed insert loses
         // the saved corpses and loot
         let saved = crate::db::retry!("SaveZoneState", async {
-            self.replace_zone_state(zone_id, instance_id, &spawns).await
+            self.db
+                .replace_zone_state(zone_id, instance_id, &spawns)
+                .await
         });
         if saved.is_some() {
             log!(Info, "Saved [{n}] zone state spawns");
@@ -309,23 +311,6 @@ impl Server {
             );
             self.clear_zone_state(zone_id, instance_id).await;
         }
-    }
-
-    async fn replace_zone_state(
-        &self,
-        zone_id: u32,
-        instance_id: u32,
-        spawns: &[ZoneStateSpawns],
-    ) -> crate::db::R<()> {
-        let mut c = self.db.conn().await?;
-        let repo = self.db.repo::<ZoneStateSpawns>();
-        let mut tx = c.start_transaction(Default::default()).await?;
-        let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
-        repo.delete_where(&mut tx, &filter).await?;
-        if !spawns.is_empty() {
-            repo.insert_many(&mut tx, spawns).await?;
-        }
-        tx.commit().await
     }
 
     /// Zone::LoadZoneVariablesState
@@ -859,4 +844,27 @@ fn buffs_parse(data: &str, n: &Npc) -> Option<Vec<Buff>> {
         .enumerate()
         .map(|(i, b)| buff_from_json(b, i))
         .collect()
+}
+
+impl crate::db::Db {
+    /// The saved state of one zone replaced in one transaction. READ COMMITTED: the default level
+    /// takes a gap lock for a delete that finds nothing, and first saves at once deadlocked.
+    pub(crate) async fn replace_zone_state(
+        &self,
+        zone_id: u32,
+        instance_id: u32,
+        spawns: &[ZoneStateSpawns],
+    ) -> crate::db::R<()> {
+        let mut c = self.conn().await?;
+        let repo = self.repo::<ZoneStateSpawns>();
+        let mut opts = mysql_async::TxOpts::default();
+        opts.with_isolation_level(Some(mysql_async::IsolationLevel::ReadCommitted));
+        let mut tx = c.start_transaction(opts).await?;
+        let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
+        repo.delete_where(&mut tx, &filter).await?;
+        if !spawns.is_empty() {
+            repo.insert_many(&mut tx, spawns).await?;
+        }
+        tx.commit().await
+    }
 }

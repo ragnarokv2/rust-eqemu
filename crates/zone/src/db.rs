@@ -199,7 +199,9 @@ macro_rules! retry_if {
                 Ok(v) => break Some(v),
                 Err(e) if attempt < 3 && $again(&e) && started.elapsed().as_secs() < 1 => {
                     attempt += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    // jitter: two that deadlocked must not meet again
+                    let pause = 200 + ::rand::random::<u64>() % 200;
+                    tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
                 }
                 Err(e) => {
                     $crate::db::note_err(&e);

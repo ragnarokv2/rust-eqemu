@@ -341,6 +341,8 @@ pub struct Npc {
     pub next_inc_hp_event: i32,
     /// the spell list and casting state (npc_spells.rs)
     pub spell_ai: Option<Box<crate::npc_spells::NpcAi>>,
+    /// its spawn path gave it `NpcHooks::extra_spell_lists` (a pet, a swarm pet or a script's `create_npc` gets none)
+    pub(crate) gets_extra_spells: bool,
     /// `AIspellsEffects`: (spell effect id, base, limit, max) from `npc_spells_effects`
     pub spell_effects: Vec<(u16, i32, i32, i32)>,
     /// the spell list's attack, ranged and defensive procs (`PermaProcs`, `RangedProcs`, `DefensiveProcs`)
@@ -723,6 +725,7 @@ impl Npc {
             next_hp_event: -1,
             next_inc_hp_event: -1,
             spell_ai: None,
+            gets_extra_spells: false,
             spell_effects: vec![],
             innate_procs: Default::default(),
             poison_proc: None,

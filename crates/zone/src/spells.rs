@@ -17,7 +17,7 @@ use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
 /// `InterruptSpell()` with no message: the spell picks it ("Your song ends abruptly." for a bard song)
-const INTERRUPTED: u32 = 0;
+pub(crate) const INTERRUPTED: u32 = 0;
 /// TARGET_NO_MANA: "Your target has no mana to affect"
 const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
@@ -3470,7 +3470,8 @@ mod knight_tests {
     /// group with the spell bar, not OP_InterruptCast; CastSpell has no level refusal (memorizing has it).
     #[tokio::test]
     async fn refusals_before_a_cast_send_no_interrupt() {
-        let sent = |s: &Server, id: u16, op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
+        let sent =
+            |s: &Server, id: u16, op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
         for invis in [false, true] {
             let (mut s, client, npc) = world(2);
             let mut sp = spell(712, -10, 5, !invis);
@@ -3479,15 +3480,23 @@ mod knight_tests {
                 sp.formula.effect_id[0] = 12;
             }
             s.spells.insert_for_test(sp);
-            let other = s.entity.add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            let other =
+                s.entity
+                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
             let c = s.entity.clients.get_mut(&client).unwrap();
             c.pp.mem_spells[0] = 712;
             c.buffs.silenced = !invis;
             c.outbox.clear();
             let target = if invis { other } else { npc };
             s.handle_cast_spell(client, &gem_cast(0, 712, target)).await;
-            assert!(!sent(&s, client, eq_rof2::ops::OP_InterruptCast), "invis={invis}");
-            assert!(sent(&s, client, eq_rof2::ops::OP_ManaChange), "invis={invis}");
+            assert!(
+                !sent(&s, client, eq_rof2::ops::OP_InterruptCast),
+                "invis={invis}"
+            );
+            assert!(
+                sent(&s, client, eq_rof2::ops::OP_ManaChange),
+                "invis={invis}"
+            );
         }
 
         let (mut s, client, npc) = world(2);
@@ -3497,7 +3506,10 @@ mod knight_tests {
         s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 712;
         s.handle_cast_spell(client, &gem_cast(0, 712, npc)).await;
         assert!(!sent(&s, client, eq_rof2::ops::OP_InterruptCast));
-        assert!(sent(&s, client, eq_rof2::ops::OP_BeginCast), "the cast begins");
+        assert!(
+            sent(&s, client, eq_rof2::ops::OP_BeginCast),
+            "the cast begins"
+        );
     }
 
     /// Client::CheckManaEndUpdate (zone/client.cpp:2433): the OP_ManaChange carries `casting_spell_id`, which is still

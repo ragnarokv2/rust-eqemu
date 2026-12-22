@@ -588,6 +588,25 @@ mod tests {
         );
     }
 
+    /// Mob::Stun interrupts `bardsong` (spells.cpp:5775): a stunned bard's pulsing song ends.
+    #[tokio::test]
+    async fn a_stun_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.spell_stun(id, 1000, 0, false);
+        let c = &s.entity.clients[&id];
+        assert!(c.casting.song.is_none(), "ended");
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, d)| *o == eq_rof2::ops::OP_InterruptCast
+                    && d.get(4..8) == Some(&12686u32.to_le_bytes()[..]))
+        );
+    }
+
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song
     /// (`InterruptSpell` in song mode: `ZeroBardPulseVars`, no packet); standing up does not.
     #[tokio::test]

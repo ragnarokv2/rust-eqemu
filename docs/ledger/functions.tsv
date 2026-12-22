@@ -10921,7 +10921,7 @@ zone/spells.cpp Mob::SpellProcess	present	crates/zone/src/spells.rs	-
 zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::StopCastSpell	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::StopCasting	present	crates/zone/src/spells.rs	-	
-zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
+zone/spells.cpp Mob::Stun	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::UnStun	present	crates/zone/src/bash_stun.rs	-	
 zone/spells.cpp Mob::UseBardSpellLogic	present	crates/zone/src/combat.rs	-	
 zone/spells.cpp Mob::ZeroBardPulseVars	present	crates/zone/src/bard.rs	-	

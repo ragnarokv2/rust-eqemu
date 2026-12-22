@@ -2371,6 +2371,13 @@ impl Server {
     /// The cast part of `Mob::Stun`: an interruptible spell breaks unless `PersistantCasting` (SE 229, percent)
     /// holds it (`random.Int(0, 99) > persistent_casting`).
     fn stun_interrupts_cast(&mut self, id: u16, mob: &eq_formulas::mob::Mob) {
+        // `bardsong ? bardsong : casting_spell_id` (spells.cpp:5775)
+        let song = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.casting.song.as_ref())
+            .map(|s| s.spell.id);
         let casting = match self.entity.clients.get(&id) {
             Some(c) => c.casting.casting_spell_id(),
             None => self
@@ -2379,7 +2386,9 @@ impl Server {
                 .get(&id)
                 .and_then(|n| n.mob.casting.casting_spell_id()),
         };
-        let Some(spell) = casting else { return };
+        let Some(spell) = song.or(casting) else {
+            return;
+        };
         if self.spells.get(spell).is_some_and(|s| s.uninterruptible) {
             return;
         }
@@ -2388,8 +2397,22 @@ impl Server {
                 + mob.itembonuses.more.persistant_casting
                 + mob.aabonuses.more.persistant_casting,
         );
-        if i64::from(self.roll_int(0, 99)) > persistent {
+        if i64::from(self.roll_int(0, 99)) <= persistent {
+            return;
+        }
+        if song.is_none() {
             self.interrupt_active_spell(id);
+            return;
+        }
+        // InterruptSpell(bardsong): the pulse ends, and a cast in the air with it (ZeroCastingVars)
+        let cast = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.casting.active.take());
+        self.send_cast_interrupt(id, spell, 0, crate::spells::INTERRUPTED);
+        if let Some(cast) = cast.filter(|c| c.aa_rank != 0) {
+            self.aa_cast_failed(id, cast.aa_rank);
         }
     }
 

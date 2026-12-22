@@ -346,6 +346,8 @@ pub struct Client {
     pub pending_rezz_spell_id: u16,
     pub pending_rezz_corpse_db_id: u32,
     pub pending_rezz_corpse_name: String,
+    /// when this character, as it stands in this session, last died with a corpse (0: not)
+    pub death_stamp: i64,
     /// where the offered rez takes the player (zone, instance, x, y, z of the corpse): the answer never supplies it
     /// the player whose group invite is open (OP_GroupFollow answers it; nothing else joins a group)
     pub pending_group_invite: Option<String>,
@@ -599,6 +601,7 @@ impl Client {
             pending_rezz_spell_id: 0,
             pending_rezz_corpse_db_id: 0,
             pending_rezz_corpse_name: String::new(),
+            death_stamp: 0,
             pending_rezz_loc: (0, 0, [0.0; 3]),
             pending_group_invite: None,
             lead_exp: None,

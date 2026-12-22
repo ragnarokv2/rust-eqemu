@@ -310,6 +310,29 @@ impl Server {
             loot_req_error(self, id, NOT_AT_THIS_TIME);
             return;
         }
+        // Guard: a corpse whose death is not written yet has nothing to give: its items are still
+        // the character's in the database
+        let pending = |s: &Self| {
+            s.entity
+                .corpses
+                .get(&corpse)
+                .and_then(|c| c.player.as_ref())
+                .is_some_and(|p| p.death_save.is_some())
+        };
+        if pending(self) {
+            self.save_player_corpse(corpse).await;
+            // (no database at all, as in the unit tests: it is never written)
+            if pending(self) && !self.db.is_none() {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        "This corpse is not saved yet. Please try again.",
+                    );
+                }
+                loot_req_error(self, id, NOT_AT_THIS_TIME);
+                return;
+            }
+        }
         if let Some(m) = self.hooks.clone().can_loot_corpse(self, id, corpse) {
             if let Some(c) = self.cl(id) {
                 c.message(crate::inventory::chat_color::RED, m);
@@ -838,12 +861,10 @@ impl Server {
         if let Some(db_id) = player_db_id.filter(|_| !reward) {
             let cid = self.cl(id).map_or(0, |c| c.character_id);
             self.writer.flush(cid).await;
-            self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
-                .await;
-            for b in &bag_items {
-                self.delete_item_off_corpse(db_id, b.equip_slot, b.item_id)
-                    .await;
-            }
+            let gone: Vec<(i16, u32)> = std::iter::once((li.equip_slot, li.item_id))
+                .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)))
+                .collect();
+            self.delete_items_off_corpse(db_id, &gone).await;
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
             // the reward is taken once (-1 keeps the whole corpse open)

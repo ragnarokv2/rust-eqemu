@@ -237,12 +237,13 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
     }
     // a character that dies is put at its bind point by a zone-in of its own (the profile again, in a window that is not one
     // of the harness's zone-ins): a death like any other, and the window is the dice's, not a byte compare's
-    // (the burst can straddle two windows: the pair that opens it, `Client::SendLogoutPackets`, client.cpp:884, counts too;
-    // an OP_CancelTrade alone is a difference to report)
+    // (the burst can straddle two windows: the death that opens it, an OP_Death naming our own character, counts too. Its
+    // OP_PreLogoutReply cannot be the sign: RoF2 has no number for it, so it arrives unmapped and is dropped as noise)
     if !matches!(action, Action::Zone | Action::Enter)
         && (w.tokens.contains("op:OP_PlayerProfile")
-            || (w.tokens.contains("op:OP_CancelTrade")
-                && w.tokens.contains("op:OP_PreLogoutReply")))
+            || entries
+                .iter()
+                .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) == u32::from(me)))
     {
         w.tokens.insert("respawn".into());
     }
@@ -1816,14 +1817,15 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_trade_alone_is_not_a_respawn() {
+    fn our_own_death_is_a_respawn_and_a_cancel_trade_alone_is_not() {
+        // the packets of a death as the capture has them: the cancel of `SendLogoutPackets`, then the death (spawn id first)
         let cancel = entry("OP_CancelTrade", &[0; 8]);
-        let out = entry("OP_PreLogoutReply", &[]);
-        let respawn = |e: Vec<Entry>| record(&Action::Group, 1, e).tokens.contains("respawn");
+        let death = |who: u32| entry("OP_Death", &with(32, &[(0, who)]));
+        let respawn = |e: Vec<Entry>| record(&Action::Group, 7, e).tokens.contains("respawn");
+        assert!(respawn(vec![cancel.clone(), death(7)]));
+        assert!(!respawn(vec![cancel.clone(), death(9)]), "another's death");
         assert!(!respawn(vec![cancel.clone()]));
-        assert!(!respawn(vec![out.clone()]));
-        assert!(respawn(vec![cancel.clone(), out]));
-        // and one that only one stack sends is reported
+        // and a cancel that only one stack sends is reported
         let d = found(&Action::Group, vec![], vec![cancel]);
         assert!(
             d.contains(&"det group OP_CancelTrade count".to_string()),

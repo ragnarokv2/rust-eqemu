@@ -1,7 +1,7 @@
 //! What a player pays for a mercenary and what is left of it: the hire price and the upkeep are taken and saved
 //! (`Client::UpdateMercTimer`, zone/merc.cpp; `Handle_OP_MercenaryHire`), the merc is back after its owner is
-//! dropped without a camp and after its owner dies (`Client::SpawnMercOnZone`), and a dismissal ends it. Skips
-//! without EQEMU_SERVER_DIR.
+//! dropped without a camp and after its owner zones (`Client::SpawnMercOnZone`), a death of the owner suspends it
+//! (`Client::Death`), and a dismissal ends it. Skips without EQEMU_SERVER_DIR.
 
 #[allow(dead_code, unused_imports)]
 use crate::common;
@@ -152,6 +152,11 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
             .await
             .unwrap();
         assert_eq!(rows, Some(1), "the death keeps the merc");
+        let suspended: Option<u8> = c
+            .query_first(format!("SELECT IsSuspended FROM {p}mercs"))
+            .await
+            .unwrap();
+        assert_eq!(suspended, Some(1), "suspended by the death");
 
         gm.send_raw(ops::OP_MercenaryDismiss, vec![]);
         let mut rows = Some(1);

@@ -801,6 +801,24 @@ mod tests {
         assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(5001));
     }
 
+    /// bot.cpp:4376: with a bot script that has `event_trade`, an item with no slot goes to the script instead of
+    /// cancelling the trade.
+    #[tokio::test]
+    async fn an_item_with_no_slot_goes_to_the_bot_script() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5020]).await;
+        let dir = event_trade_script(&mut s, "botnoslot");
+        give(&mut s, bot, owner, 5020, -1).await;
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.has_item(5020, 0, !0), -1, "the script has it");
+        assert!(s.bot_state_worn(bot).is_empty());
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

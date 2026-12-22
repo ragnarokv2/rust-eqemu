@@ -29,15 +29,6 @@ const CLASS_ALT_CURRENCY_MERCHANT: u8 = 70;
 const MODE_POPULATE: u32 = 8;
 const MODE_UPDATE: u32 = 7;
 
-/// A balance that changed, still to be told
-#[derive(Clone, Copy)]
-struct Change {
-    currency_id: u32,
-    value: u32,
-    moved: u64,
-    gain: bool,
-}
-
 fn u32_at(d: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
 }
@@ -177,90 +168,63 @@ impl Server {
 
     /// `Client::AddAlternateCurrencyValue`: the new balance (a balance never goes below zero)
     pub async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
-        let Some(change) = self.change_alt_currency(id, currency_id, amount).await else {
-            return 0;
-        };
-        self.tell_alt_currency(id, change);
-        change.value
-    }
-
-    /// The balance and its save; `tell_alt_currency` then runs outside a held trade (it runs a script).
-    async fn change_alt_currency(
-        &mut self,
-        id: u16,
-        currency_id: u32,
-        amount: i64,
-    ) -> Option<Change> {
         if amount == 0
             || !self
                 .alt_currencies()
                 .await
                 .iter()
                 .any(|(c, _)| *c == currency_id)
-            || !self.ensure_alt_currency(id).await
         {
-            return None;
+            return 0;
         }
-        let c = self.cl(id)?;
+        if !self.ensure_alt_currency(id).await {
+            return 0;
+        }
+        let Some(c) = self.cl(id) else { return 0 };
         let cur = i64::from(c.alt_currency.get(&currency_id).copied().unwrap_or(0));
-        let value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
-        c.alt_currency.insert(currency_id, value);
+        let new_value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
+        c.alt_currency.insert(currency_id, new_value);
         let cid = c.character_id;
-        self.save_alt_currency(cid, currency_id, value).await;
-        Some(Change {
-            currency_id,
-            value,
-            moved: amount.unsigned_abs(),
-            gain: amount > 0,
-        })
-    }
-
-    /// The balance packet and EVENT_ALT_CURRENCY_GAIN / _LOSS: "currency amount total"
-    fn tell_alt_currency(&mut self, id: u16, c: Change) {
-        self.send_alt_currency_value(id, c.currency_id, true);
-        let event = if c.gain {
+        self.save_alt_currency(cid, currency_id, new_value).await;
+        self.send_alt_currency_value(id, currency_id, true);
+        // EVENT_ALT_CURRENCY_GAIN / _LOSS: "currency amount total"
+        let event = if amount > 0 {
             crate::quest::Event::AltCurrencyGain
         } else {
             crate::quest::Event::AltCurrencyLoss
         };
-        let data = format!("{} {} {}", c.currency_id, c.moved, c.value);
+        let data = format!("{currency_id} {} {new_value}", amount.unsigned_abs());
         self.quest_event_player(event, id, &data);
+        new_value
     }
 
     /// `Client::SetAlternateCurrencyValue`
     pub(crate) async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
-        if let Some(change) = self.set_alt_currency_quietly(id, currency_id, value).await {
-            self.tell_alt_currency(id, change);
-        }
-    }
-
-    async fn set_alt_currency_quietly(
-        &mut self,
-        id: u16,
-        currency_id: u32,
-        value: u32,
-    ) -> Option<Change> {
         let cur = self.alt_currency_value(id, currency_id).await;
-        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded)
-            || cur == value
+        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded) {
+            return;
+        }
+        if cur == value
             || !self
                 .alt_currencies()
                 .await
                 .iter()
                 .any(|(c, _)| *c == currency_id)
         {
-            return None;
+            return;
         }
-        let c = self.cl(id)?;
+        let Some(c) = self.cl(id) else { return };
         c.alt_currency.insert(currency_id, value);
         let cid = c.character_id;
         self.save_alt_currency(cid, currency_id, value).await;
-        Some(Change {
-            currency_id,
-            value,
-            moved: u64::from(value.abs_diff(cur)),
-            gain: value > cur,
-        })
+        self.send_alt_currency_value(id, currency_id, true);
+        let event = if value > cur {
+            crate::quest::Event::AltCurrencyGain
+        } else {
+            crate::quest::Event::AltCurrencyLoss
+        };
+        let data = format!("{currency_id} {} {value}", value.abs_diff(cur));
+        self.quest_event_player(event, id, &data);
     }
 
     /// `Client::SendAltCurrencies` and `SendAlternateCurrencyValues`: at zone-in the list of currencies and
@@ -502,9 +466,7 @@ impl Server {
             return;
         };
         self.hold_pay(cid);
-        let paid = self
-            .change_alt_currency(id, currency, -i64::from(cost))
-            .await;
+        self.add_alt_currency(id, currency, -i64::from(cost)).await;
         let charges = if item.MaxCharges != 0 {
             item.MaxCharges
         } else {
@@ -521,9 +483,6 @@ impl Server {
                 .await;
         }
         self.commit_pay(cid).await;
-        if let Some(change) = paid {
-            self.tell_alt_currency(id, change);
-        }
         Box::pin(self.client_save(id, 1)).await;
     }
 
@@ -593,13 +552,9 @@ impl Server {
                     INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR,
                 )
                 .await;
-            let paid = self
-                .change_alt_currency(id, currency, i64::from(removed))
+            self.add_alt_currency(id, currency, i64::from(removed))
                 .await;
             self.commit_pay(cid).await;
-            if let Some(change) = paid {
-                self.tell_alt_currency(id, change);
-            }
         } else {
             let have = self.alt_currency_value(id, currency).await;
             if have == 0 || count == 0 {
@@ -608,10 +563,7 @@ impl Server {
             // the amount comes off first; what is summoned is what came off
             let give = count.min(have);
             self.hold_pay(cid);
-            let off = self
-                .set_alt_currency_quietly(id, currency, have - give)
-                .await;
-            let mut back = None;
+            self.set_alt_currency(id, currency, have - give).await;
             let to_slot = invslot::slotCursor as u16;
             if !self
                 .summon_item(
@@ -626,12 +578,9 @@ impl Server {
                 .await
             {
                 // nothing was handed out: the currency goes back
-                back = self.set_alt_currency_quietly(id, currency, have).await;
+                self.set_alt_currency(id, currency, have).await;
             }
             self.commit_pay(cid).await;
-            for change in [off, back].into_iter().flatten() {
-                self.tell_alt_currency(id, change);
-            }
         }
     }
 
@@ -756,10 +705,6 @@ impl Server {
             self.delete_item_in_inventory(id, slot, charges as i16, false, true)
                 .await;
         }
-        let paid = self
-            .change_alt_currency(id, currency, i64::from(cost))
-            .await;
-        self.commit_pay(cid).await;
         self.alt_merchant_event(
             id,
             crate::quest::Event::AltCurrencyMerchantSell,
@@ -774,9 +719,8 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.queue(OP_AltCurrencySell, reply);
         }
-        if let Some(change) = paid {
-            self.tell_alt_currency(id, change);
-        }
+        self.add_alt_currency(id, currency, i64::from(cost)).await;
+        self.commit_pay(cid).await;
         Box::pin(self.client_save(id, 1)).await;
     }
 }
@@ -1694,7 +1638,7 @@ mod tests {
                 .await
                 .len()
             };
-            for case in ["purchase", "sale", "reclaim"] {
+            for case in ["purchase", "sale", "reclaim", "withdraw"] {
                 let (mut s, id, npc) = trading();
                 s.writer = crate::writer::DbWriter::new(db.clone());
                 s.writer.set_sync(true);
@@ -1702,6 +1646,10 @@ mod tests {
                 match case {
                     "purchase" => buy(&mut s, id, npc).await,
                     "sale" => sell(&mut s, id, npc).await,
+                    "withdraw" => {
+                        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 2, 0]))
+                            .await;
+                    }
                     _ => {
                         let token = s.get_item(CURRENCY_ITEM).unwrap();
                         let token = ItemInstance::create_base(token, 3, &mut s.items.serials);
@@ -1710,8 +1658,101 @@ mod tests {
                             .await;
                     }
                 }
+                let traded = (
+                    balance(&mut s, id),
+                    count_of(&mut s, id, WARES),
+                    count_of(&mut s, id, CURRENCY_ITEM),
+                );
+                let want = match case {
+                    "purchase" => (50, 2, 0),
+                    "sale" => (200, 0, 0),
+                    "withdraw" => (148, 1, 2),
+                    _ => (153, 1, 0),
+                };
+                assert_eq!(traded, want, "{case}");
                 assert_eq!(stored().await, 0, "{case}");
             }
+        })
+        .await;
+    }
+
+    /// The packets of the client in order, a script's message as its text.
+    fn sequence(s: &mut Server, id: u16) -> Vec<String> {
+        let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+        out.into_iter()
+            .filter_map(|(o, b)| {
+                if o == OP_AltCurrency {
+                    Some("balance".into())
+                } else if o == OP_AltCurrencySell {
+                    Some("reply".into())
+                } else if o == OP_ItemPacket {
+                    Some("item".into())
+                } else {
+                    let text = String::from_utf8_lossy(&b);
+                    let at = text.find("ev:")?;
+                    Some(text[at..].trim_end_matches('\0').to_string())
+                }
+            })
+            .collect()
+    }
+
+    /// client_packet.cpp:2629-2738 and the sale above it: a script sees the new balance, and the packets
+    /// come in the C++ order.
+    #[tokio::test]
+    async fn a_trade_tells_the_client_and_the_scripts_in_the_c_order() {
+        let (mut s, id, npc) = trading();
+        let say = |e: &str| {
+            format!(
+                "function event_{e}(e)\n e.self:Message(15, 'ev:{e} ' .. e.self:GetAlternateCurrencyValue(5))\nend\n"
+            )
+        };
+        let script = say("alt_currency_loss")
+            + &say("alt_currency_gain")
+            + &say("alt_currency_merchant_sell");
+        let dir = crate::quest_events_raised::scripts(&mut s, &[("global/player.lua", &script)]);
+        buy(&mut s, id, npc).await;
+        assert_eq!(
+            sequence(&mut s, id),
+            ["balance", "ev:alt_currency_loss 50", "item"]
+        );
+        sell(&mut s, id, npc).await;
+        assert_eq!(
+            sequence(&mut s, id),
+            [
+                "ev:alt_currency_merchant_sell 50",
+                "reply",
+                "balance",
+                "ev:alt_currency_gain 100"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A withdrawal that hands nothing out (a lore item already held) gives the currency back, stored too.
+    #[tokio::test]
+    async fn a_withdrawal_that_hands_nothing_out_keeps_the_balance() {
+        crate::itest::with_scratch(&[("character_alt_currency", "1=0")], |db| async move {
+            let (mut s, id, _npc) = trading();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            let mut lore = item(CURRENCY_ITEM, false, 0);
+            (lore.LoreFlag, lore.LoreGroup) = (1, -1);
+            let mut src = DbItems::default();
+            src.insert(lore);
+            s.items.source = Box::new(src);
+            let held = s.get_item(CURRENCY_ITEM).unwrap();
+            let held = ItemInstance::create_base(held, 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.inv.insert(24, held);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 2, 0]))
+                .await;
+            assert_eq!(balance(&mut s, id), 150);
+            let rows = db
+                .raw(&format!(
+                    "SELECT amount FROM {} WHERE amount = 150",
+                    db.t("character_alt_currency")
+                ))
+                .await;
+            assert_eq!(rows.len(), 1);
         })
         .await;
     }

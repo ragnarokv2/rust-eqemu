@@ -2493,13 +2493,8 @@ impl Server {
                 // NPC::ModifyNPCStat: the entity variable, then the stat itself
                 if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
                     n.modify_stat(&stat, &value);
-                    // stored below
-                    n.modified_stats.clear();
                 }
-                self.quest_prox.npc_vars.insert(
-                    (id as u16, format!("modify_stat_{}", stat.to_lowercase())),
-                    value,
-                );
+                self.store_modified_stats(id as u16);
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
             // Mob::SendSpellEffect: to one client, the zone, or the close clients

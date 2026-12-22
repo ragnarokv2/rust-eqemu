@@ -500,6 +500,93 @@ mod tests {
         assert!(s.npc_scale.loaded);
     }
 
+    /// `NPC::ModifyNPCStat` raises the entity variable event on the NPC as it stands (npc.cpp:2270), from `ScaleNPC` on a
+    /// fighting NPC and from a script: engaged, with its hate list, and its `Say` heard. Before, `ScaleNPC`'s events saw
+    /// a dying NPC's state (not engaged, an empty list, no Say) and a script's `ModifyNPCStat` raised none.
+    #[tokio::test]
+    async fn a_stat_change_raises_the_variable_event_on_the_npc_as_it_stands() {
+        let (mut s, a, _b) = gm();
+        let row = Row {
+            r#type: 0,
+            level: 7,
+            zone_id_list: "0".into(),
+            instance_version_list: "0".into(),
+            strength: 77,
+            ..Row::default()
+        };
+        let zone = s.zone.as_ref().unwrap();
+        let key = (0, 7, zone.zone_id, zone.instance_version);
+        s.npc_scale.data.insert(key, row.clone());
+        s.npc_scale.data.insert((0, 7, 0, 0), row);
+        let at = s.entity.clients[&a].position;
+        let n = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                npc_id: 5,
+                name: "a_rat".into(),
+                level: 5,
+                max_hp: 100,
+                current_hp: 100,
+                ..NpcType::default()
+            }),
+            0,
+            at,
+            None,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_stat_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_entity_variable_set(e)\n\
+               e.self:Say('[' .. e.variable_name .. ' ' .. tostring(e.self:IsEngaged()) .. ' ' .. #e.self:GetHateList().entries .. ']')\n\
+             end\n\
+             event_entity_variable_update = event_entity_variable_set\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            Default::default(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let engaged = s.entity.npcs.get_mut(&n).unwrap();
+        engaged.combat.add_hate(a, 10, 0, false);
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        let heard = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            std::mem::take(&mut c.outbox)
+                .iter()
+                .map(|(_, p)| String::from_utf8_lossy(p).into_owned())
+                .collect::<String>()
+        };
+        let op = eq_quest_lua::NpcOp::ScaleNpc {
+            level: 7,
+            override_special_abilities: false,
+        };
+        s.quest_act_npc(n, op).await;
+        s.quest_flush().await;
+        let text = heard(&mut s);
+        assert!(text.contains("[modify_stat_str true 1]"), "{text}");
+        s.quest_do(eq_quest_lua::HostAction::ModifyNpcStat {
+            id: u32::from(n),
+            stat: "atk".into(),
+            value: "5".into(),
+        })
+        .await;
+        s.quest_flush().await;
+        let text = heard(&mut s);
+        assert!(text.contains("[modify_stat_atk true 1]"), "{text}");
+        assert_eq!(
+            s.quest_prox.npc_vars[&(n, "modify_stat_atk".to_string())],
+            "5"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// `NPC::NPC` ends its scaling with `RestoreMana()` (npc.cpp:443-445): a caster whose type leaves the intelligence at 0 is made a pool
     /// of `((INT / 2) + 1) * level` by `ScaleNPC` (`ModifyNPCStat("int")` -> `CalcMaxMana`) and spawns with all of it. Before, it kept the
     /// mana of the pool it had before the scale (level 5: 5 of 255).

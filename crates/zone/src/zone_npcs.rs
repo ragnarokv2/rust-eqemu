@@ -1089,21 +1089,24 @@ impl Server {
 
     /// EntityList::AddNPC(npc, send_spawn_packet = true, dont_queue = false). Returns its id.
     /// The entity variables `NPC::ModifyNPCStat` leaves (`#show aggro` marks those stats with " *"), each with the
-    /// EVENT_ENTITY_VARIABLE_SET or _UPDATE of `Mob::SetEntityVariable`, before it is set. `npc` is out of the list.
-    pub(crate) fn store_modified_stats(&mut self, id: u16, npc: &mut Npc) {
+    /// EVENT_ENTITY_VARIABLE_SET or _UPDATE of `Mob::SetEntityVariable`, before it is set.
+    pub(crate) fn store_modified_stats(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let stats = std::mem::take(&mut n.modified_stats);
         let listens = self.quests.as_ref().is_some_and(|q| {
             q.event_mentioned("event_entity_variable_set")
                 || q.event_mentioned("event_entity_variable_update")
         });
-        for (k, v) in std::mem::take(&mut npc.modified_stats) {
+        for (k, v) in stats {
             if listens {
                 use crate::quest::Event;
                 let (event, data) = match self.quest_prox.npc_vars.get(&(id, k.clone())) {
                     None => (Event::EntityVariableSet, format!("{k}\0{v}")),
                     Some(old) => (Event::EntityVariableUpdate, format!("{k}\0{old}\0{v}")),
                 };
-                npc.id = id;
-                self.quest_event_npc_with(event, id, Some((npc, false)), None, &data, 0, &[]);
+                self.quest_event_npc(event, id, None, &data, 0, &[]);
             }
             self.quest_prox.npc_vars.insert((id, k), v);
         }
@@ -1162,7 +1165,6 @@ impl Server {
             npc.mob.max_mana = Self::npc_calc_max_mana(&npc);
             npc.mob.mana = npc.mob.max_mana;
         }
-        self.store_modified_stats(id, &mut npc);
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
         let silent = npc.aura.is_some();
@@ -1193,6 +1195,7 @@ impl Server {
         if has_effects {
             self.recalculate_buffs(id);
         }
+        self.store_modified_stats(id);
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
         if silent {
             return id;

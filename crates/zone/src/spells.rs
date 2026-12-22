@@ -4936,6 +4936,18 @@ mod knight_tests {
         }
     }
 
+    /// `Class::ShadowKnightGM` (24) and `PaladinGM` (22) share their class's case in `NPC::DoClassAttacks`
+    /// (special_attacks.cpp:1881, 1887). Before, a guildmaster never touched.
+    #[tokio::test]
+    async fn a_guildmaster_knight_touches_too() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 24;
+        crate::timer::set_for_test(11_100);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 1000 - 250);
+    }
+
     /// Handle_OP_CastSpell (client_packet.cpp:4388): gem 9 needs a rank of Mnemonic Retention (AA 1071); without it the
     /// cast is refused with a red line, with it the line is not sent.
     #[tokio::test]

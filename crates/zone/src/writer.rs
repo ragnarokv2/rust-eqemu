@@ -241,10 +241,13 @@ impl Pending {
 
     /// The (submitted, done) counts of `cid`, to count a new job in.
     fn count<'a>(&self, c: &'a mut HashMap<u32, (u64, u64)>, cid: u32) -> &'a mut (u64, u64) {
-        if c.len() >= (self.prune_at.load(Relaxed) as usize).max(MAX_IDLE) {
-            let mut floor = self.floor.load(Relaxed);
-            c.retain(|_, (submitted, done)| {
-                let busy = done < submitted;
+        // entered before the drop, and kept by it: `Mark::next_written` asks about this job as from + 1
+        let at = self.floor.load(Relaxed);
+        c.entry(cid).or_insert((at, at));
+        if c.len() > (self.prune_at.load(Relaxed) as usize).max(MAX_IDLE) {
+            let mut floor = at;
+            c.retain(|k, (submitted, done)| {
+                let busy = done < submitted || *k == cid;
                 if !busy {
                     floor = floor.max(*submitted);
                 }
@@ -2285,6 +2288,24 @@ mod tests {
         w.submit(1, failing).await;
         w.hold_at(1, "test").await.unwrap();
         assert!(mark.lost());
+    }
+
+    /// The submit that drops the idle counts keeps its own: the job a mark asks about is still the next.
+    #[tokio::test]
+    async fn a_mark_names_its_job_when_that_submit_drops_the_idle_counts() {
+        let mut w = DbWriter::new(Db::none());
+        w.set_sync(true);
+        // one character far ahead, and as many idle counts as are kept
+        for _ in 0..3 {
+            w.submit(2, |_| async {}).await;
+        }
+        for cid in 3..=MAX_IDLE as u32 + 1 {
+            w.submit(cid, |_| async {}).await;
+        }
+        let mark = w.mark(1);
+        w.set_sync(false);
+        w.submit(1, failing).await;
+        assert_eq!(mark.next_written().await, Some(false));
     }
 
     /// Dropping the idle counts leaves those of a character whose save still runs: a flush of theirs waits for it.

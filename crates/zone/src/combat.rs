@@ -3642,6 +3642,14 @@ impl Server {
                     .map(|c| (c.id, c.position)),
             )
         });
+        // the mobs with an owner in the zone, asked before the NPCs are borrowed to change
+        let owned: std::collections::HashSet<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| self.entity.aggro_owner_of(n).is_some())
+            .map(|n| n.id)
+            .collect();
         for n in self
             .entity
             .npcs
@@ -3650,9 +3658,10 @@ impl Server {
         {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
-            // a pet never aggros on a client by itself
+            // CheckWillAggro (aggro.cpp:396-398): a mob with an owner never aggros on a client by itself
+            let npc_owned = owned.contains(&n.id);
             let near: Vec<u16>;
-            let scan_clients: &[u16] = if n.pet.is_some() {
+            let scan_clients: &[u16] = if npc_owned {
                 &[]
             } else if let Some(g) = &client_grid {
                 near = g.near(a.pos, radius);
@@ -3699,7 +3708,7 @@ impl Server {
                             },
                             c.combat.sneaking && behind(b, a),
                         ),
-                    npc_owned: n.pet.is_some(),
+                    npc_owned,
                     victim_pet_exempt: false,
                     victim_npc_immune: false,
                     victim_is_owner: false,
@@ -4615,6 +4624,82 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().last_region = eq_map::water::RegionType::WATER.0;
         scan(&mut s);
         assert!(s.entity.npcs[&npc].combat.hate.contains(id), "in the water");
+    }
+
+    /// client.cpp:12917 through `Mob::CheckWillAggro` (aggro.cpp:396-398): the player's scan finds no
+    /// hostile mob that has an owner. Before, a swarm pet of a bot or NPC, and a merc, attacked a player
+    /// on sight. An owner that left the zone is none (mob.cpp:4526-4539).
+    #[tokio::test]
+    async fn an_owned_mob_does_not_aggro_a_player_by_itself() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let cases = ["no owner", "swarm pet", "pet", "merc", "owner gone"];
+        for who in cases {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            s.zone = Some(z);
+            crate::timer::set_for_test(1000);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            (c.class_, c.level, c.current_hp) = (1, 10, 50);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.0, 6.0, 3.0, 0.0];
+            let id = s.entity.add_client(c);
+            let mut t = NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 1000,
+                current_hp: 1000,
+                aggroradius: 70,
+                ..Default::default()
+            };
+            t.combat.faction = -4; // KOS
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.spawned = true;
+            // an owner that is no client: another NPC, or a bot
+            let owner = s.add_npc(Npc::new(Default::default(), 0, [900.0; 4], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            match who {
+                "swarm pet" => {
+                    n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                        owner,
+                        owner_bonus: Default::default(),
+                        duration: Timer::disabled(),
+                        target: 0,
+                    })
+                }
+                "pet" => n.pet = Some(crate::pets::PetState::new(owner, vec![], 2, 0, 0)),
+                "merc" => {
+                    n.merc = Some(Box::new(crate::merc::MercState {
+                        owner,
+                        ..Default::default()
+                    }))
+                }
+                "owner gone" => {
+                    n.merc = Some(Box::new(crate::merc::MercState {
+                        owner: 4000,
+                        ..Default::default()
+                    }))
+                }
+                _ => {}
+            }
+            // the first scan starts the player's scan timer
+            for t in [61_000, 121_000] {
+                crate::timer::set_for_test(t);
+                s.scan_npc_aggro();
+            }
+            let hated = s.entity.npcs[&npc].combat.hate.contains(id);
+            let free = who == "no owner" || who == "owner gone";
+            assert_eq!(hated, free, "{who}");
+        }
     }
 
     /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) in reach of a target it faces is told DIVINE_AURA_NO_ATK (after

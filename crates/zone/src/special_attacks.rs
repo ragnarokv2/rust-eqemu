@@ -3311,6 +3311,18 @@ impl Server {
     // NPC special abilities (mob_ai.cpp)
     // ---------------------------------------------------------------------------------------
 
+    fn enrages_live_like(&self, id: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return false;
+        };
+        let pet = n.pet.as_ref();
+        let pet = pet.filter(|p| p.pet_type != crate::pets::pet_type::CHARMED);
+        pet.is_some_and(|p| self.is_of_client_bot(p.owner))
+            || n.swarm
+                .as_ref()
+                .is_some_and(|s| self.is_of_client_bot(s.owner))
+    }
+
     /// `Mob::StartEnrage`
     fn start_enrage(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
@@ -3332,10 +3344,14 @@ impl Server {
         if hp_ratio(n.current_hp, n.max_hp) > ratio as f32 {
             return;
         }
-        // LiveLikeEnrage: only a client's pet enrages
-        if self.rules.b("NPC:LiveLikeEnrage") && n.pet.is_none() {
+        // NPC:LiveLikeEnrage (mob_ai.cpp:1945): only the pet (not charmed) or the swarm pet of a
+        // client or bot enrages
+        if self.rules.b("NPC:LiveLikeEnrage") && !self.enrages_live_like(id) {
             return;
         }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         // a running timer (enraged cooldown) blocks it
         if n.combat.enrage.active() {
             return;
@@ -8093,6 +8109,54 @@ mod tests {
         crate::timer::set_for_test(10_000 + 5_100 + 20_100);
         s.npc_engaged_start(n);
         assert!(s.entity.npcs[&n].combat.enraged);
+    }
+
+    /// mob_ai.cpp:1945: with NPC:LiveLikeEnrage only a client's or bot's pet (not a charmed one) or
+    /// swarm pet enrages. Before, a charmed pet and an NPC's pet enraged too and a swarm pet did not.
+    #[tokio::test]
+    async fn live_like_enrage_is_for_the_pets_of_players() {
+        use crate::pets::pet_type;
+        let cases = [
+            ("no owner", false),
+            ("client pet", true),
+            ("charmed", false),
+            ("npc pet", false),
+            ("swarm", true),
+            ("bot pet", true),
+        ];
+        for (who, enrages) in cases {
+            let mut s = server_with_zone(&[]);
+            s.rules.set("NPC:LiveLikeEnrage", "true");
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let other = add_npc(&mut s, 50, 100, "", npc_at(9.0, 0.0));
+            let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(2.0, 128.0));
+            hate(&mut s, n, c, 10);
+            let m = s.entity.npcs.get_mut(&n).unwrap();
+            m.current_hp = 40;
+            let pet = |owner, kind| Some(crate::pets::PetState::new(owner, vec![], kind, 0, 0));
+            match who {
+                "client pet" => m.pet = pet(c, pet_type::NORMAL),
+                "charmed" => m.pet = pet(c, pet_type::CHARMED),
+                "npc pet" => m.pet = pet(other, pet_type::NORMAL),
+                "bot pet" => {
+                    m.pet = pet(other, pet_type::NORMAL);
+                    let row = eq_db_repos::tables::bot_data::BotData::default();
+                    let bot = crate::bot::spawn::bot_from_data(&row, None).bot;
+                    s.entity.npcs.get_mut(&other).unwrap().bot = bot;
+                }
+                "swarm" => {
+                    m.swarm = Some(crate::pet_kinds::SwarmInfo {
+                        owner: c,
+                        owner_bonus: Default::default(),
+                        duration: crate::timer::Timer::disabled(),
+                        target: 0,
+                    })
+                }
+                _ => {}
+            }
+            s.npc_engaged_start(n);
+            assert_eq!(s.entity.npcs[&n].combat.enraged, enrages, "{who}");
+        }
     }
 
     #[tokio::test]

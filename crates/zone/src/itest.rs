@@ -823,3 +823,75 @@ async fn content_filter_sql_by_expansion() {
     })
     .await;
 }
+
+/// The zones of `rust-server` take what one of them read at start from `ContentCache`: the evolving item
+/// rows each zone thread keeps for itself are part of it.
+#[tokio::test]
+async fn a_zone_that_takes_the_shared_content_gets_the_evolving_items() {
+    let mut tables: Vec<(&str, &str)> = BOOT_TABLES.to_vec();
+    tables.extend(
+        crate::combat_data::CombatData::TABLES
+            .into_iter()
+            .chain([
+                "spells_new",
+                "damageshieldtypes",
+                "items_evolving_details",
+                "guilds",
+                "guild_ranks",
+                "guild_permissions",
+                "guild_members",
+                "guild_tributes",
+            ])
+            .filter(|t| !BOOT_TABLES.iter().any(|(b, _)| b == t))
+            .map(|t| (t, "")),
+    );
+    with_scratch_at(Scratch("zz_rustzone_evo_"), &tables, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let table = db.t("items_evolving_details");
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {table} (item_evo_id, item_evolve_level, item_id, type, sub_type, required_amount) \
+             VALUES (9100, 1, 9100001, 1, '1', 1000)"
+        ))
+        .await
+        .unwrap();
+        let cache = crate::host::ContentCache::with_recheck(std::time::Duration::from_secs(3600));
+        let hosted = |cache: std::sync::Arc<crate::host::ContentCache>| crate::host::Hosted {
+            shutdown: tokio::sync::watch::channel(false).1,
+            world_link: None,
+            status: crate::host::Status::new(|| {}),
+            content: Some(cache),
+            saves: None,
+            handoffs: None,
+        };
+        let (mut first, _rx) = server(0, db.clone(), vec![]);
+        first.hosted = Some(hosted(cache.clone()));
+        assert!(first.startup().await);
+        assert_eq!(crate::evolving_items::required_amount(9_100_001), 1000);
+        // gone from the table: within the cache's recheck time (an hour here) the next zone still takes what
+        // was read
+        c.query_drop(format!("DELETE FROM {table}")).await.unwrap();
+        let prefix = db.t("");
+        let second = hosted(cache);
+        let zone = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    assert_eq!(crate::evolving_items::required_amount(9_100_001), 0);
+                    // a pool of this runtime's own, as every zone thread has
+                    let pool = db_pool().await.unwrap();
+                    let (mut s, _rx) = server(0, Db::with_prefix(pool, &prefix), vec![]);
+                    s.hosted = Some(second);
+                    assert!(s.startup().await);
+                    assert_eq!(crate::evolving_items::required_amount(9_100_001), 1000);
+                });
+        });
+        tokio::task::spawn_blocking(move || zone.join())
+            .await
+            .unwrap()
+            .unwrap();
+    })
+    .await;
+}

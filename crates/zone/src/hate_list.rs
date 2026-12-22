@@ -1,8 +1,8 @@
 //! The solo combat paths through zone/hate_list.cpp.
 
-/// Set while a script listens for EVENT_HATE_LIST: the lists then note who joined and who left
-pub static RECORD_CHANGES: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+// Set while a script of this zone listens for EVENT_HATE_LIST: the lists then note who joined and who left.
+// Per thread, as a zone is one: another zone of `rust-server` without such a script leaves it alone.
+thread_local!(pub static RECORD_CHANGES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// At most this many unread changes are kept per list
 const MAX_CHANGES: usize = 64;
@@ -28,7 +28,7 @@ static HATE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 impl HateList {
     fn note(&mut self, id: u16, joined: bool) {
-        if RECORD_CHANGES.load(std::sync::atomic::Ordering::Relaxed) && self.1.len() < MAX_CHANGES {
+        if RECORD_CHANGES.get() && self.1.len() < MAX_CHANGES {
             self.1.push((id, joined));
         }
     }
@@ -188,6 +188,24 @@ impl HateList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `rust-server`'s zones are threads: one with a script for EVENT_HATE_LIST keeps noting changes while
+    /// another without one runs.
+    #[test]
+    fn each_zone_records_changes_for_its_own_scripts() {
+        RECORD_CHANGES.set(true);
+        std::thread::spawn(|| {
+            let mut h = HateList::default();
+            h.add(7, 1, 0);
+            assert!(h.take_changes().is_empty(), "this zone has no listener");
+            RECORD_CHANGES.set(false);
+        })
+        .join()
+        .unwrap();
+        let mut h = HateList::default();
+        h.add(7, 1, 0);
+        assert_eq!(h.take_changes(), [(7, true)]);
+    }
 
     #[test]
     fn separates_swing_hate_from_damage_credit() {

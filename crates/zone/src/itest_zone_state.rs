@@ -236,3 +236,44 @@ async fn the_zone_state_cli_passes() {
     })
     .await;
 }
+
+/// A spawn2 row added after the zone state was saved is read at the boot that restores it, and goes through
+/// `NpcHooks::spawn2_row` as every other row does. Before, it did not: in a fork's non-respawning instance it respawned.
+#[tokio::test]
+async fn a_spawn_point_newer_than_the_saved_state_goes_through_the_spawn2_hook() {
+    use eq_db_repos::tables::spawn2::Spawn2 as Spawn2Row;
+    struct NoRespawn;
+    impl crate::npc_hooks::NpcHooks for NoRespawn {
+        fn spawn2_row(&self, _: &crate::rules::Rules, _: u16, row: &mut Spawn2Row, _: &mut bool) {
+            row.respawntime = 604_800_000;
+        }
+    }
+    let tables = [("spawn2", ""), ("zone_state_spawns", "")];
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {} (id, spawngroupID, zone, respawntime, min_expansion, max_expansion) \
+             VALUES (1, 1, 'qeynos2', 600, -1, -1), (2, 1, 'qeynos2', 600, -1, -1)",
+            db.t("spawn2")
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {} (zone_id, instance_id, spawn2_id, spawngroup_id, x, y, z, heading, respawn_time, variance, hp) \
+             VALUES (2, 0, 1, 1, 0, 0, 0, 0, 600, 0, 1)",
+            db.t("zone_state_spawns")
+        ))
+        .await
+        .unwrap();
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        s.npc_hooks = std::sync::Arc::new(NoRespawn);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert!(s.load_zone_state(&Default::default(), &[]).await);
+        let points = &s.zone.as_ref().unwrap().spawns.spawn2_list;
+        let newer = points.iter().find(|p| p.spawn2_id == 2).expect("added");
+        assert_eq!(newer.respawn_time, 604_800_000);
+    })
+    .await;
+}

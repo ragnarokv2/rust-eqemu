@@ -687,6 +687,8 @@ impl Server {
             }
         }
         // a spawn2 created in the database after the save is added as it is
+        let hooks = self.npc_hooks.clone();
+        let zone_version = self.zone.as_ref().map_or(0, |z| z.instance_version);
         for b in &zone_spawns {
             let known = rows.iter().any(|s| {
                 s.spawn2_id != 0
@@ -704,7 +706,10 @@ impl Server {
                 b.id
             );
             let left = spawn_times.get(&(b.id as u32)).copied().unwrap_or(0);
-            let en = enabled_of(b.id);
+            let mut en = enabled_of(b.id);
+            // as PopulateZoneSpawnList loads a row (the saved ones carry what the hook made of them)
+            let mut b = b.clone();
+            hooks.spawn2_row(&self.rules, zone_version, &mut b, &mut en);
             let Some(z) = self.zone.as_mut() else {
                 return false;
             };

@@ -36,6 +36,8 @@ pub struct AttackTimers {
     pub(crate) primary: Timer,
     pub(crate) secondary: Timer,
     pub(crate) animation: Timer,
+    /// The target an NPC's running swing times were made for; `None`: made again before its next round
+    pub(crate) timed_for: Option<u16>,
 }
 impl Default for AttackTimers {
     fn default() -> Self {
@@ -48,6 +50,7 @@ impl Default for AttackTimers {
             primary: Timer::new(2000).off(),
             secondary: Timer::new(2000).off(),
             animation: Timer::new(100),
+            timed_for: None,
         }
     }
 }
@@ -1224,9 +1227,9 @@ pub(crate) fn hundred_hands_delay(units: i32, ms: u32, hh: i32, revamp: bool) ->
         return ms;
     }
     if revamp {
-        (ms as f32 + (hh as f32 / 1000.0) * ms as f32) as i32 as u32
+        (ms as f32 + (hh as f32 / 1000.0) * ms as f32).max(0.0) as u32
     } else {
-        (ms as f32 + (hh as f32 / 100.0) * units as f32) as i32 as u32
+        (ms as f32 + (hh as f32 / 100.0) * units as f32).max(0.0) as u32
     }
 }
 
@@ -1559,6 +1562,54 @@ impl Server {
             crate::special_attacks::reenable_ranged_timer(c, &self.combat_data, &self.rules);
         }
         self.refresh_melee_attack_timers(id);
+    }
+
+    /// `NPC::SetAttackTimer` (attack.cpp:6727) of an NPC whose hands already run: a haste or slow that lands or fades
+    /// (`Mob::CalcBonuses`, bonuses.cpp:37) changes the round that is running and the ones after it, without restarting the
+    /// clock. A new target (npc.cpp:541), a charm that starts or ends, an item put on and `ModifyNPCStat` do so before the
+    /// next round (`AttackTimers::timed_for`). A hand that has not run yet takes its delay in `npc_melee_tick`; bots and mercs
+    /// have their own.
+    pub(crate) fn refresh_npc_attack_timers(&mut self, id: u16) {
+        let Some(n) =
+            self.entity.npcs.get(&id).filter(|n| {
+                n.bot.is_none() && n.merc.is_none() && n.combat.timers.primary.enabled()
+            })
+        else {
+            return;
+        };
+        let m = npc_mob(n, &self.combat_data, &self.rules);
+        let delay = self.hasted_delay(
+            &m,
+            self.haste_owner_level(id),
+            n.npc_type.combat.attack_delay as i32,
+        );
+        let t = &mut self.entity.npcs.get_mut(&id).unwrap().combat.timers;
+        t.primary.set_trigger(delay, true, true);
+        if t.secondary.enabled() {
+            t.secondary.set_trigger(delay, true, true);
+        }
+    }
+
+    /// The owner whose level caps the haste in `Mob::GetHaste` (mob.cpp:5463): a pet's, a charmed NPC's or a swarm pet's
+    pub(crate) fn haste_owner_level(&self, id: u16) -> Option<u8> {
+        let n = self.entity.npcs.get(&id).filter(|n| n.bot.is_none())?;
+        let owner = Self::owner_of_npc(n)?;
+        Some(match self.entity.clients.get(&owner) {
+            Some(c) => c.level,
+            None => self.entity.npcs.get(&owner)?.level,
+        })
+    }
+
+    /// The swing time of `units` of delay for this mob: hasted, with Hundred Hands, at least Combat:MinHastedDelay
+    fn hasted_delay(&self, m: &Mob, owner_level: Option<u8>, units: i32) -> u32 {
+        let haste = self.rules.f().haste(m, &self.rules.formula, owner_level);
+        hundred_hands_delay(
+            units,
+            delay_ms(units, haste, 1),
+            m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32)
     }
 
     /// `refresh_client_attack_timers` without the range slot: the Lua `SetExtraHaste` keeps the refresh of the melee timers, but
@@ -2160,6 +2211,16 @@ impl Server {
             }
             return;
         }
+        // NPC::SetTarget (npc.cpp:541): a target dropped and taken again counts as a new one (unless both happen
+        // between two passes)
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            let target = n.combat.target;
+            if std::mem::replace(&mut n.combat.timers.timed_for, target) != target
+                && target.is_some()
+            {
+                self.refresh_npc_attack_timers(id);
+            }
+        }
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
         };
@@ -2271,13 +2332,6 @@ impl Server {
                 || !self.rules.b("Bots:DisableSpecialAbilitiesAtMaxMelee");
         }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
-        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
-        let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
-        let min_delay = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
-        let hasted = |units: i32| {
-            hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp).max(min_delay)
-        };
         // a bot's hands take the delay of what they hold (`Bot::SetAttackTimer`), an NPC's the type's
         let (units, units2) = match bot_attack_units(n, &m, &self.rules) {
             Some(u) => u,
@@ -2286,8 +2340,12 @@ impl Server {
                 (u, u)
             }
         };
-        let delay = hasted(units);
-        let delay2 = hasted(units2);
+        let owner_level = self.haste_owner_level(id);
+        let delay = self.hasted_delay(&m, owner_level, units);
+        let delay2 = self.hasted_delay(&m, owner_level, units2);
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
         let is_bot = n.bot.is_some();
         // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
         if !n.combat.timers.primary.enabled() {
@@ -3533,6 +3591,9 @@ impl Server {
         }
         n.mob.combat.target = next;
         n.try_depop_target_locked();
+        let Some(n) = self.entity.npcs.get(&nid) else {
+            return;
+        };
         let plain = n.bot.is_none() && n.merc.is_none();
         if plain
             && self
@@ -3673,6 +3734,14 @@ impl Server {
                     .map(|c| (c.id, c.position)),
             )
         });
+        // the mobs with an owner in the zone, asked before the NPCs are borrowed to change
+        let owned: std::collections::HashSet<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| self.entity.aggro_owner_of(n).is_some())
+            .map(|n| n.id)
+            .collect();
         for n in self
             .entity
             .npcs
@@ -3681,9 +3750,10 @@ impl Server {
         {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
-            // a pet never aggros on a client by itself
+            // CheckWillAggro (aggro.cpp:396-398): a mob with an owner never aggros on a client by itself
+            let npc_owned = owned.contains(&n.id);
             let near: Vec<u16>;
-            let scan_clients: &[u16] = if n.pet.is_some() {
+            let scan_clients: &[u16] = if npc_owned {
                 &[]
             } else if let Some(g) = &client_grid {
                 near = g.near(a.pos, radius);
@@ -3730,7 +3800,7 @@ impl Server {
                             },
                             c.combat.sneaking && behind(b, a),
                         ),
-                    npc_owned: n.pet.is_some(),
+                    npc_owned,
                     victim_pet_exempt: false,
                     victim_npc_immune: false,
                     victim_is_owner: false,
@@ -4599,6 +4669,146 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].combat.timers.primary.remaining(), delay);
     }
 
+    /// NPC::SetAttackTimer from CalcBonuses (bonuses.cpp:37, attack.cpp:6727): a slow or a haste on an NPC that already
+    /// fights changes the round that is running and the next ones, both hands, and its end gives the old time back.
+    #[tokio::test]
+    async fn a_slow_on_a_fighting_npc_changes_its_swing_time_at_once() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, client, npc) = zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.combat.attack_delay = 3000;
+        t.level = 60;
+        n.npc_type = std::sync::Arc::new(t);
+        n.level = 60;
+        n.combat.target = Some(client);
+        let at = n.position;
+        s.entity.clients.get_mut(&client).unwrap().position = at;
+        s.entity.clients.get_mut(&client).unwrap().current_hp = 50_000;
+        s.npc_melee_tick(npc).await;
+        let hands = |s: &Server| {
+            let t = &s.entity.npcs[&npc].combat.timers;
+            (t.primary.at_trigger(), t.secondary.at_trigger())
+        };
+        let normal = hands(&s);
+        assert!(normal.0 > 0 && normal.1 == normal.0, "{normal:?}");
+
+        // SE_AttackSpeed: 50 is a 50% slow, 150 a 50% haste
+        let caster = s.spell_mob(client).unwrap();
+        for (id, value) in [(900, 50), (901, 150)] {
+            let sp = spell(id, 11, value, 10, value < 100);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(client, npc, &caster, &sp).await;
+            let want = f64::from(normal.0) * 100.0 / f64::from(value);
+            let now = hands(&s);
+            assert!((f64::from(now.0) - want).abs() <= 2.0, "{value}: {now:?}");
+            assert_eq!(now.0, now.1, "the off hand too");
+            assert_eq!(
+                s.entity.npcs[&npc].combat.timers.primary.duration(),
+                now.0,
+                "the running round too"
+            );
+            let slot = s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .position(Option::is_some)
+                .unwrap();
+            s.fade_spell_buff(npc, slot);
+            assert_eq!(hands(&s), normal, "{value} has faded");
+        }
+    }
+
+    /// The same call from a charm that starts and ends (ModifyStatsOnCharm, then CalcBonuses), `ModifyNPCStat` and a new
+    /// target (npc.cpp:541): the swing time is the new one before the next round.
+    #[tokio::test]
+    async fn a_charm_a_changed_stat_and_a_new_target_change_the_swing_time() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, client, npc) = zone_fixture();
+        let at = s.entity.clients[&client].position;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.combat.attack_delay = 3000;
+        t.combat.charm_attack_delay = 6000;
+        n.spawn_type = std::sync::Arc::new(t.clone());
+        n.npc_type = std::sync::Arc::new(t);
+        n.position = at;
+        n.combat.target = Some(client);
+        let delay = |s: &Server| s.entity.npcs[&npc].combat.timers.primary.at_trigger();
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 3000);
+        for (remove, want) in [(false, 6000), (true, 3000)] {
+            s.modify_stats_on_charm(npc, remove);
+            s.npc_melee_tick(npc).await;
+            assert_eq!(delay(&s), want, "charm over: {remove}");
+        }
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.modify_stat("attack_delay", "40");
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000);
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 100;
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000, "nothing asked for a new time");
+        // the same target dropped and taken again
+        for (target, want) in [(None, 4000), (Some(client), 2000)] {
+            s.entity.npcs.get_mut(&npc).unwrap().combat.target = target;
+            s.npc_melee_tick(npc).await;
+            assert_eq!(delay(&s), want);
+        }
+        // an item put on (or taken off) with other haste on the NPC
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 0;
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 2000);
+        s.entity.npcs.get_mut(&npc).unwrap().equipment[SLOT_PRIMARY as usize] =
+            Some(std::sync::Arc::new(eq_rof2::pod::zeroed()));
+        s.refresh_npc_item_bonuses();
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000, "an item put on");
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 100;
+        let mut other = s.entity.npcs[&npc].npc_type.as_ref().clone();
+        other.npc_id += 1;
+        let mut other = Npc::new(std::sync::Arc::new(other), 0, [0.0; 4], None);
+        other.position = at;
+        let other = s.add_npc(other);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(other);
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 2000);
+    }
+
+    /// A Hundred Hands bonus larger than the delay gives the least delay, not a wrapped one (`int speed`, attack.cpp:6727)
+    #[test]
+    fn hundred_hands_never_wraps() {
+        assert_eq!(hundred_hands_delay(1000, 500, -200, false), 0);
+        assert_eq!(hundred_hands_delay(1000, 500, -2000, true), 0);
+    }
+
+    /// Mob::GetHaste (mob.cpp:5463-5473): what a pet gains from haste is capped by its level and its owner's, not by
+    /// NPC:NPCHasteCap
+    #[tokio::test]
+    async fn a_pets_haste_is_capped_by_its_level_and_its_owners() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, client, npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().level = 49;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.level = 40;
+        n.buffs.stats.haste = 90;
+        let m = npc_mob(n, &s.combat_data, &s.rules);
+        assert_eq!(s.haste_owner_level(npc), None);
+        assert_eq!(s.hasted_delay(&m, None, 3800), 2000, "90% haste");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.pet = Some(crate::pets::PetState::new(
+            client,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        let owner = s.haste_owner_level(npc);
+        assert_eq!(owner, Some(49));
+        // 10 + 40 + (49 - 39) = 60%
+        assert_eq!(s.hasted_delay(&m, owner, 3800), 2375);
+    }
+
     /// A pass with no swing due draws nothing and sends nothing; a hand that is due swings (or is used up) even when
     /// the other is not. The off hand comes with the level (over 3), or below that with the class's dual wield cap.
     #[tokio::test]
@@ -4742,6 +4952,82 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().last_region = eq_map::water::RegionType::WATER.0;
         scan(&mut s);
         assert!(s.entity.npcs[&npc].combat.hate.contains(id), "in the water");
+    }
+
+    /// client.cpp:12917 through `Mob::CheckWillAggro` (aggro.cpp:396-398): the player's scan finds no
+    /// hostile mob that has an owner. Before, a swarm pet of a bot or NPC, and a merc, attacked a player
+    /// on sight. An owner that left the zone is none (mob.cpp:4526-4539).
+    #[tokio::test]
+    async fn an_owned_mob_does_not_aggro_a_player_by_itself() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let cases = ["no owner", "swarm pet", "pet", "merc", "owner gone"];
+        for who in cases {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            s.zone = Some(z);
+            crate::timer::set_for_test(1000);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            (c.class_, c.level, c.current_hp) = (1, 10, 50);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.0, 6.0, 3.0, 0.0];
+            let id = s.entity.add_client(c);
+            let mut t = NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 1000,
+                current_hp: 1000,
+                aggroradius: 70,
+                ..Default::default()
+            };
+            t.combat.faction = -4; // KOS
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.spawned = true;
+            // an owner that is no client: another NPC, or a bot
+            let owner = s.add_npc(Npc::new(Default::default(), 0, [900.0; 4], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            match who {
+                "swarm pet" => {
+                    n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                        owner,
+                        owner_bonus: Default::default(),
+                        duration: Timer::disabled(),
+                        target: 0,
+                    })
+                }
+                "pet" => n.pet = Some(crate::pets::PetState::new(owner, vec![], 2, 0, 0)),
+                "merc" => {
+                    n.merc = Some(Box::new(crate::merc::MercState {
+                        owner,
+                        ..Default::default()
+                    }))
+                }
+                "owner gone" => {
+                    n.merc = Some(Box::new(crate::merc::MercState {
+                        owner: 4000,
+                        ..Default::default()
+                    }))
+                }
+                _ => {}
+            }
+            // the first scan starts the player's scan timer
+            for t in [61_000, 121_000] {
+                crate::timer::set_for_test(t);
+                s.scan_npc_aggro();
+            }
+            let hated = s.entity.npcs[&npc].combat.hate.contains(id);
+            let free = who == "no owner" || who == "owner gone";
+            assert_eq!(hated, free, "{who}");
+        }
     }
 
     /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) in reach of a target it faces is told DIVINE_AURA_NO_ATK (after

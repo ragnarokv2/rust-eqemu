@@ -791,6 +791,21 @@ fn nearest(a: [f32; 4], b: [f32; 4]) -> f32 {
     dx * dx + dy * dy + dz * dz
 }
 
+impl crate::entity::EntityList {
+    /// `Mob::GetOwner()` as `CheckWillAggro` reads it: `owner_of_npc`, or a merc's client
+    /// (merc.cpp:4120-4130), and like the C++ only while that owner is in the zone, a corpse
+    /// included (`GetMob` by id, mob.cpp:4526-4539)
+    pub(crate) fn aggro_owner_of(&self, n: &crate::npc::Npc) -> Option<u16> {
+        crate::Server::owner_of_npc(n)
+            .or_else(|| n.merc.as_deref().map(|m| m.owner))
+            .filter(|o| {
+                self.clients.contains_key(o)
+                    || self.npcs.contains_key(o)
+                    || self.corpses.contains_key(o)
+            })
+    }
+}
+
 impl Server {
     /// Mob::GetPet for a client: the live pet NPC whose owner it is.
     pub fn pet_of(&self, owner: u16) -> Option<u16> {
@@ -2609,7 +2624,12 @@ impl Server {
                 .and_then(|n| n.pet.as_ref())
                 .is_some_and(|p| !p.owner_npc);
         let mut buffs: Vec<(u16, Buff)> = vec![];
+        let max_slots = self.rules.i("Spells:MaxTotalSlotsPET");
         for &(slot, spell, level, tics, counters, imod) in &p.buffs {
+            // LoadPetInfo: a saved slot past the rule is not read back (zonedb.cpp:3317)
+            if i32::from(slot) >= max_slots {
+                continue;
+            }
             let Some(sp) = self.spells.get(spell) else {
                 continue;
             };
@@ -3078,6 +3098,26 @@ mod tests {
         let out = &s.entity.clients[&owner].outbox;
         assert!(out.iter().any(|(_, b)| b.windows(5).any(|w| w == b"66.67")));
         assert!(out.iter().any(|(o, _)| *o == OP_OnLevelMessage));
+    }
+
+    /// ZoneDatabase::LoadPetInfo (zonedb.cpp:3317) reads back the saved buff slots under Spells:MaxTotalSlotsPET only.
+    /// Before, every saved slot came back whatever the rule said.
+    #[tokio::test]
+    async fn saved_pet_buffs_past_the_slot_rule_are_not_restored() {
+        for (rule, kept) in [("30", 2), ("3", 1)] {
+            let (mut s, _owner, _other, pet) = fixture();
+            s.rules.set("Spells:MaxTotalSlotsPET", rule);
+            let buff = |id| crate::spell_effects::tests::spell(id, 0, 1, 6, false);
+            s.spells.insert_for_test(buff(5));
+            s.spells.insert_for_test(buff(6));
+            let saved = SavedPet {
+                buffs: vec![(0, 5, 1, 6, 0, 0), (3, 6, 1, 6, 0, 0)],
+                ..Default::default()
+            };
+            s.set_pet_state(pet, &saved);
+            let slots = &s.entity.npcs[&pet].buffs.slots;
+            assert_eq!(slots.iter().flatten().count(), kept, "rule {rule}");
+        }
     }
 
     /// PET_SITDOWN: a sitting pet stops the spell it was casting (`InterruptSpell`). Before, it went on

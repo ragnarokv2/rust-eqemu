@@ -7,7 +7,7 @@
 //! `Msg` (who + what); applying it is the same for every target kind.
 //!
 //! The LDoN updates are the adventure code's (`ldon.rs` receives them; `What::LdonUpdate` is the sender's
-//! form and `encode` writes the packed structs it reads). Not ported: bots and mercenaries. The CZ move packet carries `std::string` members that the C++ copies as raw bytes
+//! form and `encode` writes the packed structs it reads). The CZ move packet carries `std::string` members that the C++ copies as raw bytes
 //! (undefined behavior between processes); here it has the fixed layout `CZ_MOVE_SIZE`.
 //! `encode` is the inverse of `parse`: the Lua senders (`eq.cross_zone_*`, `eq.world_wide_*`,
 //! eq-quest-lua `cz_api`) hand a `Msg` to `Server::send_cz_ww`.
@@ -651,6 +651,11 @@ impl Server {
                 _ => {}
             }
         }
+        if let What::Spell { cast, spell_id } = &m.what {
+            let targets = self.cz_spell_targets(&m.who);
+            self.cz_spell(targets, *cast, *spell_id).await;
+            return;
+        }
         for id in self.cz_clients(&m.who) {
             self.apply_cz_client(id, &m.what).await;
         }
@@ -715,7 +720,7 @@ impl Server {
                 }
                 self.cz_move(id, zone_id, u32::from(*instance_id), *pos);
             }
-            What::Spell { cast, spell_id } => self.cz_spell(id, *cast, *spell_id).await,
+            What::Spell { .. } => {} // apply_cz
             What::Task {
                 sub,
                 task,
@@ -742,15 +747,65 @@ impl Server {
         self.move_pc_mode(id, zone_id, instance_id, pos, mode);
     }
 
-    /// ApplySpellBuff / BuffFadeBySpellID on the client and (Zone:AllowCrossZoneSpellsOnPets) its pet.
-    /// Bots and mercenaries are not ported.
-    async fn cz_spell(&mut self, id: u16, cast: bool, spell_id: u32) {
-        let mut targets = vec![id];
-        if self.rules.b("Zone:AllowCrossZoneSpellsOnPets")
-            && let Some(p) = self.pet_of(id)
-        {
-            targets.push(p);
+    /// Who a cross-zone or world-wide spell reaches (worldserver.cpp:2575-2900, 3225-3285): the
+    /// clients, with Zone:AllowCrossZoneSpellsOnBots and OnMercs their bots and mercenary (for a group
+    /// or raid: its bot and mercenary members), and with OnPets the pets of those (a merc has none).
+    fn cz_spell_targets(&self, who: &Who) -> Vec<u16> {
+        let bots = self.rules.b("Zone:AllowCrossZoneSpellsOnBots");
+        let mercs = self.rules.b("Zone:AllowCrossZoneSpellsOnMercs");
+        let merc_of = |owner: u16| {
+            self.entity
+                .npcs
+                .iter()
+                .find(|(_, n)| !n.p_depop && n.merc.as_deref().is_some_and(|m| m.owner == owner))
+                .map(|(&id, _)| id)
+        };
+        let mut targets = self.cz_clients(who);
+        let members: Option<Vec<&str>> = match who {
+            Who::Group(g) => Some(self.groups.get_group(*g).map_or(vec![], |g| {
+                g.members.iter().map(|m| m.name.as_str()).collect()
+            })),
+            Who::Raid(r) => Some(self.raids.raids.get(r).map_or(vec![], |r| {
+                r.members.iter().map(|m| m.name.as_str()).collect()
+            })),
+            _ => None,
+        };
+        if let Some(names) = members {
+            for name in names {
+                if bots && let Some(b) = self.bot_entity_by_name(name) {
+                    targets.push(b);
+                }
+                if mercs
+                    && let Some((&id, _)) = self.entity.npcs.iter().find(|(_, n)| {
+                        !n.p_depop
+                            && n.merc.is_some()
+                            && n.name.eq_ignore_ascii_case(name.as_bytes())
+                    })
+                {
+                    targets.push(id);
+                }
+            }
+        } else {
+            for c in targets.clone() {
+                if bots {
+                    let cid = self.entity.clients.get(&c).map_or(0, |c| c.character_id);
+                    targets.extend(self.bots_of_character(cid, 0));
+                }
+                if mercs {
+                    targets.extend(merc_of(c));
+                }
+            }
         }
+        if self.rules.b("Zone:AllowCrossZoneSpellsOnPets") {
+            for t in targets.clone() {
+                targets.extend(self.pet_of(t));
+            }
+        }
+        targets
+    }
+
+    /// ApplySpellBuff / BuffFadeBySpellID on each target.
+    async fn cz_spell(&mut self, targets: Vec<u16>, cast: bool, spell_id: u32) {
         // a u32 from the packet: 65536 + N is not spell N
         let Some(entry) = u16::try_from(spell_id)
             .ok()
@@ -1213,5 +1268,78 @@ mod tests {
                 .map(|(o, _)| *o)
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// worldserver.cpp:2583-2660: a character's cross-zone spell reaches its bots and mercenary only
+    /// with Zone:AllowCrossZoneSpellsOnBots / OnMercs, and their pets and its own only with OnPets;
+    /// a group's (worldserver.cpp:2643-2650) its bot members. Before, bots and mercenaries were never
+    /// reached.
+    #[tokio::test]
+    async fn cross_zone_spells_reach_bots_and_mercs_by_their_rules() {
+        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
+        {
+            let b = s
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap();
+            b.owner = Some(owner);
+        }
+        let merc = npc;
+        s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::new(crate::merc::MercState {
+            owner,
+            ..Default::default()
+        }));
+        let cid = s.entity.clients[&owner].character_id;
+        let targets = |s: &mut Server, on_bots: bool, on_mercs: bool| {
+            s.rules
+                .set("Zone:AllowCrossZoneSpellsOnBots", &on_bots.to_string());
+            s.rules
+                .set("Zone:AllowCrossZoneSpellsOnMercs", &on_mercs.to_string());
+            s.cz_spell_targets(&Who::Character(cid))
+        };
+        assert_eq!(targets(&mut s, false, false), [owner]);
+        assert_eq!(targets(&mut s, true, false), [owner, bot]);
+        assert_eq!(targets(&mut s, false, true), [owner, merc]);
+
+        let mut g = crate::groups::Group::new(7, "Owner".into());
+        g.add_member(
+            String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned(),
+            0,
+            false,
+        );
+        s.groups.groups.insert(7, g);
+        s.rules.set("Zone:AllowCrossZoneSpellsOnBots", "false");
+        assert_eq!(s.cz_spell_targets(&Who::Group(7)), [0u16; 0]);
+        s.rules.set("Zone:AllowCrossZoneSpellsOnBots", "true");
+        assert_eq!(s.cz_spell_targets(&Who::Group(7)), [bot]);
+
+        // worldserver.cpp:2683: a raid's members likewise
+        let mut r = crate::raids::Raid::new(9, "Owner");
+        r.members.push(crate::raids::RaidMember {
+            name: String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(9, r);
+        assert_eq!(s.cz_spell_targets(&Who::Raid(9)), [bot]);
+
+        // the owner's pet and the bot's, only with OnPets
+        let mut pet_of = |owner: u16| {
+            let mut n = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+            n.pet = Some(crate::pets::PetState::new(owner, vec![], 2, 0, 0));
+            s.add_npc(n)
+        };
+        let (mine, bots_pet) = (pet_of(owner), pet_of(bot));
+        for (on, want) in [
+            (false, vec![owner, bot, merc]),
+            (true, vec![owner, bot, merc, mine, bots_pet]),
+        ] {
+            s.rules
+                .set("Zone:AllowCrossZoneSpellsOnPets", &on.to_string());
+            assert_eq!(s.cz_spell_targets(&Who::Character(cid)), want, "pets {on}");
+        }
     }
 }

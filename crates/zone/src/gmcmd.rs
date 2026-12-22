@@ -192,6 +192,12 @@ pub struct Commands {
 }
 
 impl Commands {
+    #[cfg(test)]
+    pub(crate) fn set_status_for_test(&mut self, name: &str, status: i16) {
+        let i = self.names[name];
+        self.recs[i].admin = status;
+    }
+
     /// The status a command (or alias) needs.
     pub fn status_of(&self, name: &str) -> Option<i16> {
         self.names.get(name).map(|&i| self.recs[i].admin)
@@ -202,7 +208,9 @@ impl Server {
     /// command_init: the code's list, then the status levels and aliases of command_settings.
     /// Commands missing from the table are inserted with their default status, rows of commands
     /// that no longer exist are deleted.
-    pub async fn command_init(&mut self) {
+    /// False: `command_settings` could not be read and the running table stays (the built-in access
+    /// levels would replace the server's).
+    pub async fn command_init(&mut self) -> bool {
         let mut cmds = Commands {
             loaded: true,
             ..Default::default()
@@ -253,10 +261,14 @@ impl Server {
         let table = self.db.t("command_settings");
         let rows = self
             .db
-            .raw(&format!(
+            .raw_ok(&format!(
                 "SELECT `command`, `access`, `aliases` FROM `{table}`"
             ))
             .await;
+        if rows.is_none() && self.gm_commands.loaded {
+            return false;
+        }
+        let rows = rows.unwrap_or_default();
         let text =
             |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
         let mut settings: HashMap<String, (i16, Vec<String>)> = HashMap::new();
@@ -277,7 +289,11 @@ impl Server {
             self.db.repo::<CommandSubsettings>().get_all(&mut c).await
         }
         .await;
-        cmds.subs = crate::db::ok(subs, "command_subsettings");
+        match crate::db::ok(subs.map(Some), "command_subsettings") {
+            Some(s) => cmds.subs = s,
+            None if self.gm_commands.loaded => return false,
+            None => {}
+        }
         // static sub command aliases: #fi routes to #find item
         for (cmd, cs) in settings.iter_mut() {
             for e in cmds.subs.iter().filter(|e| &e.parent_command == cmd) {
@@ -350,6 +366,7 @@ impl Server {
             settings.len()
         );
         self.gm_commands = cmds;
+        true
     }
 
     /// The checks of command_realdispatch before a command runs: the command's index, or the code

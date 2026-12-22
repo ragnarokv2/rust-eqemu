@@ -1445,6 +1445,7 @@ version = "0.1.0"
 dependencies = [
  "eq-db-repos",
  "eq-log",
+ "eq-metrics",
  "eq-servertalk",
  "rust-login",
  "rust-queryserv",

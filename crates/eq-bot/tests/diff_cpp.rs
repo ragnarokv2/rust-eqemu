@@ -3068,6 +3068,14 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
+    if kind == "spells" {
+        // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report, made by the 2 s mana timer: whether
+        // it falls inside a cast or after it is the timer's phase (the ones that end a cast, `keepcasting` 0, are
+        // compared; as diff_casting does)
+        let timer_report = |e: &diff::Entry| e.op == "OP_ManaChange" && e.body.get(12) == Some(&1);
+        ta.retain(|e| !timer_report(e));
+        tb.retain(|e| !timer_report(e));
+    }
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {

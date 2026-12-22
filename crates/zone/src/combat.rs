@@ -810,6 +810,30 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     }
 }
 
+/// `Client::GetSkill`: the profile's value with the item skill modifier; 0 past the highest skill
+pub(crate) fn client_skill(c: &Client, i: usize) -> u16 {
+    if i > HIGHEST_SKILL {
+        return 0;
+    }
+    let skills = c.pp.skills;
+    let raw = u32::from(skills[i] as u16);
+    c.vitals.item.modded_skill(i, raw).min(u32::from(u16::MAX)) as u16
+}
+
+/// An NPC's `GetSkill`: its class's cap at its level, except that its double attack and dual wield come from the
+/// level (a bot's are the caps); 0 past the highest skill
+pub(crate) fn npc_skill(n: &Npc, db: &CombatData, i: usize) -> u16 {
+    if i > HIGHEST_SKILL {
+        return 0;
+    }
+    let by_level = u16::from(n.level).min(50) * 5;
+    match i {
+        skill::DOUBLE_ATTACK if n.bot.is_none() => by_level,
+        skill::DUAL_WIELD if n.bot.is_none() && n.level > 3 => by_level,
+        _ => db.cap(n.class_, n.level, i),
+    }
+}
+
 pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let pp = &c.pp;
     let mut m = Mob {
@@ -844,7 +868,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     // Client::CanHaveSkill: the class's cap at `Character:MaxLevel` (the berserker piercing swap is for clients older than RoF2 only)
     let max_level = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
-        m.skill[i] = v as u16;
+        m.skill[i] = client_skill(c, i);
         // Client::HasSkill (client.cpp:3171-3187): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`. A skill at 0 is not had however
         // high the cap of the class is; a skill set by #setskill or a script on a class with no cap is not had either
         m.has_skill[i] = v != 0 && db.client_cap(c.class_, c.class_mask, max_level, i) > 0;
@@ -852,14 +876,6 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     // `itembonuses` is what the last `Client::CalcBonuses` left (bonuses.cpp:63-64): an item that leaves the inventory
     // without one (RemoveDuplicateLore at zone-in, inventory.cpp:2795) still counts until the next
     let ib = &c.vitals.item;
-    // Client::GetSkill: the item skill modifiers
-    for &s in ib.skillmod.keys() {
-        if s <= HIGHEST_SKILL {
-            m.skill[s] = ib
-                .modded_skill(s, u32::from(m.skill[s]))
-                .min(u32::from(u16::MAX)) as u16;
-        }
-    }
     let f = rules.f();
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
@@ -1091,14 +1107,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         &mut m.special_param,
     );
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
-        *v = db.cap(n.class_, n.level, i);
-    }
-    // an NPC's double attack and dual wield come from its level; a bot's are its class's skill caps
-    if n.bot.is_none() {
-        m.skill[skill::DOUBLE_ATTACK] = u16::from(n.level).min(50) * 5;
-        if n.level > 3 {
-            m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
-        }
+        *v = npc_skill(n, db, i);
     }
     // the last TryDoubleMeleeRoundEffect of a bot (its second round's damage bonus)
     m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;

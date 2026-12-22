@@ -22,6 +22,9 @@ use crate::inventory_profile::{
 use crate::item_data::{DbItems, ItemData, ItemDataExt, ItemSource, item};
 use crate::item_instance::{ItemInstance, Serials};
 use crate::{Server, log};
+use eq_db_repos::tables::{
+    character_alt_currency::CharacterAltCurrency, character_currency::CharacterCurrency,
+};
 
 /// Chat:: colours used here
 pub mod chat_color {
@@ -65,6 +68,8 @@ pub struct Items {
     pub(crate) moving: bool,
     /// as `moving`, and not made when a save of the receiver was lost since the mark
     pub(crate) behind: Option<crate::writer::Mark>,
+    /// only this character's saves are held (`hold_pay`): a script run meanwhile may touch another's
+    tx_only: Option<u32>,
 }
 
 /// One queued inventory write.
@@ -75,6 +80,9 @@ pub(crate) enum InvOp {
     Cursor(std::collections::VecDeque<ItemInstance>),
     /// A statement that commits with the saves beside it (the world container's rows)
     Sql(String),
+    /// The coin and a currency balance that pay for, or are paid for, the items beside them
+    Coin(Box<CharacterCurrency>),
+    Balance(CharacterAltCurrency),
 }
 
 impl Default for Items {
@@ -88,6 +96,7 @@ impl Default for Items {
             batches: vec![],
             moving: false,
             behind: None,
+            tx_only: None,
         }
     }
 }
@@ -407,7 +416,7 @@ impl Server {
             Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
             Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
         };
-        if self.items.tx_open {
+        if self.saves_held(cid) {
             self.items.tx_ops.push(op);
         } else {
             let ops = std::sync::Arc::new(vec![op]);
@@ -1342,8 +1351,7 @@ impl Server {
     }
 
     pub(crate) async fn begin_transaction(&mut self, _id: u16) {
-        self.items.tx_ops.clear();
-        self.items.tx_open = true;
+        self.hold_inventory_saves();
     }
 
     /// Holds the inventory saves that follow (a cross-character transfer: what leaves one character is
@@ -1351,12 +1359,57 @@ impl Server {
     pub(crate) fn hold_inventory_saves(&mut self) {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
+        self.items.tx_only = None;
+    }
+
+    pub(crate) fn saves_held(&self, cid: u32) -> bool {
+        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid)
+    }
+
+    /// What a player pays and what they get are one job of the save queue and one transaction: the
+    /// saves of `cid` from here to `commit_pay` are held, its coin and balances with them. (Two jobs
+    /// each give up on their own after an outage, and then one half lands without the other.)
+    pub(crate) fn hold_pay(&mut self, cid: u32) {
+        self.hold_inventory_saves();
+        self.items.tx_only = Some(cid);
+    }
+
+    pub(crate) async fn commit_pay(&mut self, cid: u32) {
+        let ops = self.take_held_saves(true);
+        self.submit_held_saves(cid, ops).await;
+    }
+
+    /// SaveCharacterCurrency as part of the held transaction. None for a purse that was never read, or
+    /// beside items that are not written (the inventory never loaded).
+    pub(crate) fn hold_coin(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !c.currency_loaded || !c.items.loaded {
+            return;
+        }
+        let (cid, mut pp) = (c.character_id, Box::new(c.pp.clone()));
+        let row = crate::db::Db::currency_row(cid, &mut pp);
+        self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
+    }
+
+    /// A save of `cid` that is no inventory slot: part of the held transaction, else a job of its own
+    pub(crate) async fn save_op(&mut self, cid: u32, op: InvOp) {
+        if self.saves_held(cid) {
+            self.items.tx_ops.push(op);
+        } else {
+            let ops = std::sync::Arc::new(vec![op]);
+            self.writer
+                .submit(cid, move |db| write_inventory(db, cid, ops.clone(), false))
+                .await;
+        }
     }
 
     /// The saves held since `hold_inventory_saves` (holding goes on unless `release`).
     pub(crate) fn take_held_saves(&mut self, release: bool) -> Vec<InvOp> {
         if release {
             self.items.tx_open = false;
+            self.items.tx_only = None;
         }
         std::mem::take(&mut self.items.tx_ops)
     }
@@ -1373,6 +1426,8 @@ impl Server {
                     InvOp::Slot(s, _) => format!("slot {s}"),
                     InvOp::Cursor(_) => "cursor".to_string(),
                     InvOp::Sql(sql) => sql.clone(),
+                    InvOp::Coin(_) => "coin".to_string(),
+                    InvOp::Balance(_) => "balance".to_string(),
                 })
                 .collect(),
         );
@@ -1396,8 +1451,7 @@ impl Server {
 
     /// TransactionCommit: the collected saves go out as one transaction.
     pub(crate) async fn commit_transaction(&mut self, id: u16) {
-        self.items.tx_open = false;
-        let ops = std::mem::take(&mut self.items.tx_ops);
+        let ops = self.take_held_saves(true);
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
@@ -2191,7 +2245,12 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
 /// The queued form of the inventory saves: one connection, a transaction when asked or when one save
 /// is several statements (a bag's slot is cleared, then written with its contents; the cursor rows are
 /// deleted, then written): a crash between them must not lose the bag or the cursor.
-async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<InvOp>>, tx: bool) {
+pub(crate) async fn write_inventory(
+    db: crate::db::Db,
+    cid: u32,
+    ops: std::sync::Arc<Vec<InvOp>>,
+    tx: bool,
+) {
     let mut c = match db.conn().await {
         Ok(c) => c,
         Err(e) => {
@@ -2202,7 +2261,7 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
     };
     let slots = ops.iter().filter_map(|op| match op {
         InvOp::Slot(s, _) => Some(*s),
-        InvOp::Cursor(_) | InvOp::Sql(_) => None,
+        InvOp::Cursor(_) | InvOp::Sql(_) | InvOp::Coin(_) | InvOp::Balance(_) => None,
     });
     match db.shared_bank_moved_on(&mut c, cid, slots).await {
         Ok(false) => {}
@@ -2214,19 +2273,21 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
         // as in the currency save: no exit hands the pool an open transaction
         c.reset_connection(true);
         let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
-        crate::db::ok(r.map(|_| ()), "TransactionBegin");
+        if r.is_err() {
+            // without it each statement would commit on its own
+            crate::db::ok(r.map(|_| ()), "TransactionBegin");
+            return;
+        }
     }
     let mut failed = false;
     for op in ops.iter() {
-        let r = match op {
-            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
-            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
-            InvOp::Sql(sql) => eq_db_repos::repo::query_affected(&mut c, sql)
-                .await
-                .map(|_| true),
-        };
-        failed |= r.is_err();
+        let r = write_op(&db, &mut c, cid, op).await;
+        failed = r.is_err();
         crate::db::ok(r, "SaveInventory");
+        // after a deadlock InnoDB has rolled everything back: the rest would commit on its own
+        if failed {
+            break;
+        }
     }
     if tx {
         // a failed save is rolled back whole: the writer runs the job again, and a half-written bag
@@ -2240,10 +2301,38 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
     }
 }
 
+pub(crate) async fn write_op(
+    db: &crate::db::Db,
+    c: &mut mysql_async::Conn,
+    cid: u32,
+    op: &InvOp,
+) -> eq_db_repos::repo::R<()> {
+    match op {
+        InvOp::Slot(s, inst) => db
+            .save_inventory(c, cid, inst.as_ref(), *s)
+            .await
+            .map(|_| ()),
+        InvOp::Cursor(cur) => db.save_cursor(c, cid, cur).await.map(|_| ()),
+        InvOp::Sql(sql) => eq_db_repos::repo::query_affected(c, sql).await.map(|_| ()),
+        InvOp::Coin(row) => db
+            .rp::<CharacterCurrency>()
+            .replace_one(c, row)
+            .await
+            .map(|_| ()),
+        // `ReplaceOne`: one statement, so a balance is never left deleted and not written
+        InvOp::Balance(row) => db
+            .repo::<CharacterAltCurrency>()
+            .replace_many(c, std::slice::from_ref(row))
+            .await
+            .map(|_| ()),
+    }
+}
+
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
         InvOp::Cursor(_) | InvOp::Sql(_) => true,
+        InvOp::Coin(_) | InvOp::Balance(_) => false,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }
 }
@@ -3079,6 +3168,52 @@ mod tests {
         let (mut s, id) = casting(false).await;
         s.handle_move_item(id, &mv(23, u32::MAX)).await;
         assert!(s.cl(id).unwrap().client_state == ClientState::Kicked);
+    }
+
+    /// A trade holds only the trader's saves; the next move of anybody else is one transaction again.
+    #[tokio::test]
+    async fn a_move_after_anothers_trade_is_one_job() {
+        let (mut s, a) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let _ = a;
+        let mk = |s: &mut Server, cid: u32| {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.character_id = cid;
+            c.items.loaded = true;
+            s.entity.add_client(c)
+        };
+        let (_a, b) = (mk(&mut s, 1), mk(&mut s, 2));
+        s.hold_pay(1);
+        s.commit_pay(1).await;
+        let ring = test_item(7701, |d| d.Slots = 1 << 13);
+        put(&mut s, b, 23, ring, 0);
+        let before = s.writer.submitted(2);
+        let mut d = 23u32.to_le_bytes().to_vec();
+        d.extend(24u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        s.handle_move_item(b, &d).await;
+        assert!(s.cl(b).unwrap().items.inv.get(24).is_some(), "moved");
+        assert_eq!(s.writer.submitted(2), before + 1);
+    }
+
+    /// The first failed statement ends the job: after a deadlock InnoDB has rolled the transaction back, and
+    /// what followed would commit on its own.
+    #[tokio::test]
+    async fn an_inventory_job_stops_at_its_first_failed_save() {
+        crate::itest::with_scratch(&[], |db| async move {
+            db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
+                .await;
+            let ops = vec![
+                InvOp::Slot(23, None),
+                InvOp::Slot(24, None),
+                InvOp::Slot(25, None),
+            ];
+            let before = crate::db::query_fails();
+            write_inventory(db.clone(), 9, std::sync::Arc::new(ops), true).await;
+            assert_eq!(crate::db::query_fails() - before, 1);
+        })
+        .await;
     }
 }
 

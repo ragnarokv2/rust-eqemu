@@ -2027,6 +2027,36 @@ function event_trade(e) end"#,
     );
 }
 
+/// A script that calls return_items twice gets its items and coin back once (npc.cpp:4704-4726: the coin goes back
+/// through AddMoneyToPP, which notes it).
+#[test]
+fn returning_a_hand_in_twice_gives_the_coin_once() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  e.self:ReturnHandinItems(e.other)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+    );
+    let trade = trade_of([Some(item(1001, 0)), None, None, None], 7);
+    for _ in 0..2 {
+        let before = host.actions().len();
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        assert_eq!(
+            host.actions()[before..],
+            [HostAction::ReturnHandin {
+                npc: 7,
+                client: 3,
+                items: vec![(0, None)],
+                copper: 0,
+                silver: 0,
+                gold: 0,
+                platinum: 7
+            }]
+        );
+    }
+}
+
 #[test]
 fn a_script_that_keeps_everything_still_returns_through_finish_trade() {
     // no return_items in the script: FinishTrade returns what no hand-in used

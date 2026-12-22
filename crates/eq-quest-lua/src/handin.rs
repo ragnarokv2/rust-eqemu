@@ -405,6 +405,8 @@ impl Handins {
         if st.hand_in.money.any() && !money_returned_externally {
             money = st.hand_in.money;
             returned_handin = true;
+            // the coin goes back through Client::AddMoneyToPP, which keeps the note: a second return pays nothing
+            self.external.entry(client).or_default().money = money;
             // a multi-quest NPC does not keep the coin it gave back
             if multi {
                 st.hand_in.money = Money::default();

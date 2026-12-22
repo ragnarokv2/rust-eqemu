@@ -1567,6 +1567,7 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
+                Box::pin(s.zoning_datagram(a, &mut rx)).await;
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;
@@ -1577,6 +1578,7 @@ pub async fn serve(
                 let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 s.on_link_event(name, e);
                 s.run_deferred().await;
+                s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);

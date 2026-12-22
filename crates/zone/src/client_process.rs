@@ -889,40 +889,7 @@ impl Server {
             Some(c) => c.addr,
             None => return false,
         };
-        let mut valid = true;
-        loop {
-            let p = self.net.as_mut().and_then(|n| n.pop(&addr));
-            let Some((op, d, wire)) = p else { break };
-            let t = self.timed().then(std::time::Instant::now);
-            let cpu0 = self
-                .loop_stats
-                .is_some()
-                .then(crate::loop_stats::thread_cpu);
-            let ok = self.handle_packet_wire(id, op, &d, wire).await;
-            if let Some(t) = t {
-                let us = t.elapsed().as_micros() as u32;
-                if let Some(st) = &self.loop_stats {
-                    let mut st = st.lock().unwrap();
-                    st.handlers.entry(op.0).or_default().push(us);
-                    if let Some(cpu0) = cpu0 {
-                        st.handlers_cpu.entry(op.0).or_default().push(
-                            crate::loop_stats::thread_cpu()
-                                .saturating_sub(cpu0)
-                                .as_micros() as u32,
-                        );
-                    }
-                }
-                if let Some(m) = &self.metrics {
-                    m.opcode_in(op.name(), us as u64);
-                }
-            }
-            if !ok {
-                valid = false;
-                break;
-            }
-            self.pump_client(id);
-        }
-        let _ = valid;
+        self.client_packets(id).await;
         self.phase("cp: packets", t_cp);
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
         let Some(c) = self.cl(id) else { return false };
@@ -1100,6 +1067,44 @@ impl Server {
     }
 
     /// EntityList::MobProcess for the clients.
+    /// The packet loop of Client::Process: what the client's stream holds, in order.
+    pub(crate) async fn client_packets(&mut self, id: u16) {
+        let Some(addr) = self.cl(id).map(|c| c.addr) else {
+            return;
+        };
+        loop {
+            let p = self.net.as_mut().and_then(|n| n.pop(&addr));
+            let Some((op, d, wire)) = p else { break };
+            let t = self.timed().then(std::time::Instant::now);
+            let cpu0 = self
+                .loop_stats
+                .is_some()
+                .then(crate::loop_stats::thread_cpu);
+            let ok = self.handle_packet_wire(id, op, &d, wire).await;
+            if let Some(t) = t {
+                let us = t.elapsed().as_micros() as u32;
+                if let Some(st) = &self.loop_stats {
+                    let mut st = st.lock().unwrap();
+                    st.handlers.entry(op.0).or_default().push(us);
+                    if let Some(cpu0) = cpu0 {
+                        st.handlers_cpu.entry(op.0).or_default().push(
+                            crate::loop_stats::thread_cpu()
+                                .saturating_sub(cpu0)
+                                .as_micros() as u32,
+                        );
+                    }
+                }
+                if let Some(m) = &self.metrics {
+                    m.opcode_in(op.name(), us as u64);
+                }
+            }
+            if !ok {
+                break;
+            }
+            self.pump_client(id);
+        }
+    }
+
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {

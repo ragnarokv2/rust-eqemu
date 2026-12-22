@@ -156,6 +156,49 @@ impl Net {
         gone
     }
 
+    /// Puts what the stream of `addr` has to send on the wire; `held` sends the packets waiting to be
+    /// combined at the next stream tick too.
+    pub fn send_now(&mut self, addr: &SocketAddr, held: bool) {
+        let Some(p) = self.peers.get_mut(addr) else {
+            return;
+        };
+        if held {
+            p.conn.flush_held(Instant::now());
+        }
+        for d in p.conn.outgoing.drain(..) {
+            let _ = self.sock.try_send_to(&d, *addr);
+        }
+    }
+
+    /// A stream not identified yet (EQStreamIdentifier still holds it).
+    pub fn waiting(&self, addr: &SocketAddr) -> bool {
+        self.peers
+            .get(addr)
+            .is_some_and(|p| p.ident == Ident::Waiting)
+    }
+
+    /// Whether an application packet waits to be popped from the stream of `addr`.
+    pub fn has_input(&self, addr: &SocketAddr) -> bool {
+        self.peers
+            .get(addr)
+            .is_some_and(|p| !p.conn.incoming.is_empty())
+    }
+
+    /// The decoded body of an `op` waiting in the stream of `addr`; it stays in the queue.
+    pub fn queued(&self, addr: &SocketAddr, op: EmuOp) -> Option<Vec<u8>> {
+        let wire = self.ops.emu_to_eq(op).to_le_bytes();
+        let p = self.peers.get(addr)?;
+        // shortcut: the first 64 only, so a flood costs no scan of its whole backlog at every datagram;
+        // a request behind them waits for the tick
+        let app = p
+            .conn
+            .incoming
+            .iter()
+            .take(64)
+            .find(|a| a.starts_with(&wire))?;
+        eq_rof2::decode_emu(op, &app[2..]).ok().map(|(_, d)| d)
+    }
+
     /// The largest `Connection::backlog` over the peers.
     pub fn backlog_max(&self) -> usize {
         self.peers

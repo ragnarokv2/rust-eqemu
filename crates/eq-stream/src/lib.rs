@@ -644,6 +644,13 @@ impl Connection {
         }
     }
 
+    /// What `tick` does with the packets held for combining, now: for an answer that must not wait for it.
+    pub fn flush_held(&mut self, now: Instant) {
+        if self.status == Status::Connected {
+            self.flush(now);
+        }
+    }
+
     fn flush(&mut self, now: Instant) {
         match self.buffered.len() {
             0 => return,

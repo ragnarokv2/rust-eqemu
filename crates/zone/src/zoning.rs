@@ -1,11 +1,14 @@
 //! zone/zoning.cpp: Handle_OP_ZoneChange, DoZoneSuccess, SendZoneCancel, SendZoneError,
 //! CanEnterZone, and Zone::GetClosestZonePoint(WithoutZone) from zone/zone.cpp.
 
+use std::net::SocketAddr;
+
 use eq_rof2::ops::*;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::client::*;
 use crate::pod::{self, strcpy, strn0cpy};
-use crate::servertalk::OP_ZONE_TO_ZONE_REQUEST;
+use crate::servertalk::{LinkEvent, OP_ZONE_TO_ZONE_REQUEST};
 use crate::structs::emu::*;
 use crate::worldserver::chat;
 use crate::zone::{Zone, ZonePoint};
@@ -174,6 +177,94 @@ impl Server {
             return false;
         }
         true
+    }
+
+    /// A datagram from `addr` was taken in. The packets of a client that is zoning (entering, or asking
+    /// to leave) are handled now and answered at once, not at the next 32 ms tick and stream tick: a
+    /// zoning is a row of such round trips. Packet order is the stream's; everything else waits for the
+    /// tick as before.
+    pub(crate) async fn zoning_datagram(
+        &mut self,
+        addr: SocketAddr,
+        rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>,
+    ) {
+        let loaded = self.is_zone_loaded();
+        let Some(n) = self.net.as_mut() else { return };
+        // the session response leaves at once, as SendSessionResponse sends it
+        n.send_now(&addr, false);
+        if !loaded || !n.has_input(&addr) {
+            return;
+        }
+        if n.waiting(&addr) {
+            n.identify();
+            for a in std::mem::take(&mut n.identified) {
+                log!(Info, "New client from [{}]:[{}]", a.ip(), a.port());
+                self.client_new(a);
+            }
+        }
+        let Some((&id, c)) = self.entity.clients.iter().find(|(_, c)| c.addr == addr) else {
+            return;
+        };
+        let Some(n) = self.net.as_ref() else { return };
+        let wanted = match c.client_state {
+            ClientState::Connecting => true,
+            // only the request itself: the OP_DeleteSpawn that follows it waits for the tick, which reads
+            // world first, so its OP_LogoutReply stays behind world's OP_ZoneChange
+            ClientState::Connected => n.queued(&addr, OP_ZoneChange).is_some(),
+            _ => false,
+        };
+        if !wanted {
+            return;
+        }
+        if c.conn_state == ConnState::NoPacketsReceived {
+            // world's word of this client may still be on its way, and an OP_ZoneEntry handled without
+            // it is dropped for good: taken now only with an unused admission, else by the tick
+            let Some(cze) = n
+                .queued(&addr, OP_ZoneEntry)
+                .and_then(|d| pod::read::<ClientZoneEntry_Struct>(&d))
+            else {
+                return;
+            };
+            crate::drain_link_events(self, rx).await;
+            let name = pod::cstr(&cze.char_name);
+            let admitted = self.zone.as_ref().is_some_and(|z| {
+                z.client_auth_list
+                    .iter()
+                    .any(|a| !a.stale && a.charname.eq_ignore_ascii_case(&name))
+            });
+            if !admitted {
+                return;
+            }
+        }
+        self.client_packets(id).await;
+        self.send_client_now(id);
+    }
+
+    /// The answers that a world message or a finished read queued for a zoning client leave now.
+    pub(crate) fn pump_zoning(&mut self) {
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| {
+                (c.client_state == ClientState::Connecting || c.zoning)
+                    && (!c.outbox.is_empty() || c.close_stream)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in ids {
+            self.send_client_now(id);
+        }
+    }
+
+    fn send_client_now(&mut self, id: u16) {
+        self.pump_client(id);
+        let Some(addr) = self.entity.clients.get(&id).map(|c| c.addr) else {
+            return;
+        };
+        if let Some(n) = self.net.as_mut() {
+            n.send_now(&addr, true);
+        }
     }
 
     /// Handle_OP_ZoneChange
@@ -720,5 +811,126 @@ mod tests {
             z.closest_zone_point_without_zone(0.0, 0.0, BIT_ROF2, 0.0)
                 .is_some_and(|p| p.number == 2)
         );
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::*;
+    use crate::itest::{dead_db, server, test_zone_row};
+    use std::time::Instant;
+
+    /// A server with its socket and one client stream that is connected to it, both in memory.
+    async fn streamed() -> (Server, eq_stream::Connection, SocketAddr) {
+        let (mut s, _rx) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let ops = eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"));
+        s.net = Some(crate::net::Net::new(sock, Default::default(), ops));
+        let mut c = eq_stream::Connection::new_client(1, Instant::now());
+        let addr = SocketAddr::from(([127, 0, 0, 1], 9));
+        exchange(&mut s, &mut c, addr);
+        assert_eq!(c.status, eq_stream::Status::Connected);
+        (s, c, addr)
+    }
+
+    /// What the client has to send goes to the server, and the server's answers back.
+    fn exchange(s: &mut Server, c: &mut eq_stream::Connection, addr: SocketAddr) {
+        c.tick(Instant::now());
+        let n = s.net.as_mut().unwrap();
+        for d in c.outgoing.drain(..) {
+            n.on_udp(addr, &d);
+        }
+        if let Some(p) = n.peers.get_mut(&addr) {
+            for d in std::mem::take(&mut p.conn.outgoing) {
+                c.process_packet(&d, Instant::now());
+            }
+        }
+    }
+
+    fn send(
+        s: &mut Server,
+        c: &mut eq_stream::Connection,
+        addr: SocketAddr,
+        op: eq_rof2::EmuOp,
+        body: &[u8],
+    ) {
+        let mut app = s
+            .net
+            .as_ref()
+            .unwrap()
+            .ops
+            .emu_to_eq(op)
+            .to_le_bytes()
+            .to_vec();
+        app.extend_from_slice(body);
+        c.queue_packet(&app, Instant::now());
+        exchange(s, c, addr);
+    }
+
+    fn entry(name: &[u8]) -> Vec<u8> {
+        let mut b = vec![0; size_of::<crate::structs::rof2::ClientZoneEntry_Struct>()];
+        b[4..4 + name.len()].copy_from_slice(name);
+        b
+    }
+
+    /// An OP_ZoneEntry that arrives before world's admission stays in the stream for the tick: handled
+    /// now it would fail the auth check and the client would never get in. With the admission it is
+    /// handled as soon as it arrives.
+    #[tokio::test]
+    async fn a_zone_entry_without_an_admission_is_left_for_the_tick() {
+        let (mut s, mut c, addr) = streamed().await;
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        send(&mut s, &mut c, addr, OP_ZoneEntry, &entry(b"Early"));
+        s.zoning_datagram(addr, &mut rx).await;
+        let id = *s.entity.clients.keys().next().expect("identified");
+        assert_eq!(
+            s.entity.clients[&id].conn_state,
+            ConnState::NoPacketsReceived
+        );
+        assert!(
+            s.net
+                .as_ref()
+                .unwrap()
+                .queued(&addr, OP_ZoneEntry)
+                .is_some()
+        );
+
+        let mut a: crate::structs::emu::ServerZoneIncomingClient_Struct = pod::zeroed();
+        strn0cpy(&mut a.charname, b"Early");
+        s.zone.as_mut().unwrap().add_auth(&a);
+        s.zoning_datagram(addr, &mut rx).await;
+        assert_ne!(
+            s.entity.clients[&id].conn_state,
+            ConnState::NoPacketsReceived
+        );
+        assert!(!s.net.as_ref().unwrap().has_input(&addr));
+    }
+
+    /// A client in the zone is served ahead of the tick only for its zone request. What follows it
+    /// (OP_DeleteSpawn, answered by OP_LogoutReply) waits, so that world's answer goes first.
+    #[tokio::test]
+    async fn only_the_zone_request_of_a_client_in_the_zone_is_taken_early() {
+        let (mut s, mut c, addr) = streamed().await;
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let id = s.client_new(addr);
+        let cl = s.cl(id).unwrap();
+        cl.client_state = ClientState::Connected;
+        cl.conn_state = ConnState::ClientConnectFinished;
+        cl.zoning = true;
+        s.net.as_mut().unwrap().peers.get_mut(&addr).unwrap().ident = crate::net::Ident::Identified;
+        send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
+        s.zoning_datagram(addr, &mut rx).await;
+        assert!(
+            s.net.as_ref().unwrap().has_input(&addr),
+            "left for the tick"
+        );
+        let zc: ZoneChange_Struct = pod::zeroed();
+        let wire = eq_rof2::encode(&Default::default(), OP_ZoneChange, pod::bytes(&zc)).unwrap();
+        send(&mut s, &mut c, addr, OP_ZoneChange, &wire[0].data);
+        s.zoning_datagram(addr, &mut rx).await;
+        assert!(!s.net.as_ref().unwrap().has_input(&addr));
     }
 }

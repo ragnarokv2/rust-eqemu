@@ -532,6 +532,18 @@ impl Server {
         } else {
             hit
         };
+        // AddToHateList ran `AI_Event_Engaged` before this damage and its events: a blow that kills before the next AI
+        // pass is in the fight's record. Only for the NPCs that pass runs, which is what ends the fight again
+        if self.entity.npcs.get(&target).is_some_and(|n| {
+            n.spawned
+                && !n.p_depop
+                && n.pet.is_none()
+                && n.bot.is_none()
+                && n.merc.is_none()
+                && !n.combat.hate.is_empty()
+        }) {
+            self.npc_combat_event(target, Some(source));
+        }
         // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
         let scripted;
         let hit = if dealt > 0
@@ -564,18 +576,6 @@ impl Server {
         // Client::Damage: a hit that lands on a client can raise Defense
         if hit.damage_done > 0 && spell.is_none() && self.entity.clients.contains_key(&target) {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
-        }
-        // AddToHateList ran `AI_Event_Engaged` before this damage: a blow that kills before the next AI pass is in the
-        // fight's record. Only for the NPCs that pass runs, which is what ends the fight again
-        if self.entity.npcs.get(&target).is_some_and(|n| {
-            n.spawned
-                && !n.p_depop
-                && n.pet.is_none()
-                && n.bot.is_none()
-                && n.merc.is_none()
-                && !n.combat.hate.is_empty()
-        }) {
-            self.npc_combat_event(target, Some(source));
         }
         let death_spell = spell.map(|(spell, _)| spell);
         let mut targeter_health = None;

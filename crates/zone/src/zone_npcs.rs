@@ -1107,12 +1107,19 @@ impl Server {
             return;
         };
         let stats = std::mem::take(&mut n.modified_stats);
+        if stats.is_empty() {
+            return;
+        }
         let listens = self.quests.as_ref().is_some_and(|q| {
             q.event_mentioned("event_entity_variable_set")
                 || q.event_mentioned("event_entity_variable_update")
         });
         for (k, v) in stats {
-            if listens {
+            // shortcut: a handler that changes stats on the events of its own changes recurses without end upstream; here
+            // one NPC's events stop after 64 until the queued actions have all run
+            let raised = self.quest_prox.stat_events.entry(id).or_default();
+            if listens && *raised < 64 {
+                *raised += 1;
                 use crate::quest::Event;
                 let (event, data) = match self.quest_prox.npc_vars.get(&(id, k.clone())) {
                     None => (Event::EntityVariableSet, format!("{k}\0{v}")),

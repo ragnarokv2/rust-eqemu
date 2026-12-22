@@ -737,13 +737,14 @@ impl Server {
                 .is_some_and(|c| c.combat_hp() > 0)
                 || self.entity.npcs.get(&a).is_some_and(|x| x.current_hp > 0)
         });
+        let fighting = |n: &crate::npc::Npc| n.ai.combat_event || n.current_hp <= 0;
+        if !alive || self.entity.npcs.get(&id).is_none_or(fighting) {
+            return;
+        }
         let clean = self.clean_name_s(id);
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !alive || n.ai.combat_event || n.current_hp <= 0 {
-            return;
-        }
         n.ai.combat_event = true;
         n.combat_record.start_named(crate::unix_now(), clean);
         let sent = std::mem::replace(&mut n.ai.quest_sent, true);

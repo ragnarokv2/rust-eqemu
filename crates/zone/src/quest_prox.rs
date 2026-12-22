@@ -59,6 +59,8 @@ pub struct QuestProx {
     pub npc_last: HashMap<u16, [f32; 3]>,
     /// NPC::SetEntityVariable
     pub npc_vars: HashMap<(u16, String), String>,
+    /// entity variable events `NPC::ModifyNPCStat` raised per NPC since the queued script actions last all ran
+    pub stat_events: HashMap<u16, u32>,
     /// Zone::SetVariable (a std::map upstream: names sorted)
     pub zone_vars: std::collections::BTreeMap<String, String>,
 }

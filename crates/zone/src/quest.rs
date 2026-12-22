@@ -3298,6 +3298,9 @@ impl Server {
             }
             self.quest_flush_once().await;
         }
+        if self.quest_pending.is_empty() {
+            self.quest_prox.stat_events.clear();
+        }
     }
 
     async fn quest_flush_once(&mut self) {

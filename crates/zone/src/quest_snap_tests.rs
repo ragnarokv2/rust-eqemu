@@ -1468,3 +1468,61 @@ fn a_registration_by_the_event_table_counts_as_a_mention() {
     assert!(!q.event_mentioned("event_group_change"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A direct spell on an NPC not yet fighting: EVENT_COMBAT comes from `AddToHateList`, before the damage events, and
+/// those carry the call's `avoidable` (false for a spell, true for a swing, or what a script's `Damage` passed).
+/// Before, the damage events came first and always said avoidable.
+#[tokio::test(flavor = "current_thread")]
+async fn damage_events_follow_the_combat_event_and_say_what_was_avoidable() {
+    let (mut s, cid, nid) = populated_with(
+        r#"local function add(e, k) e.self:SetEntityVariable('log', e.self:GetEntityVariable('log') .. k .. ',') end
+function event_combat(e) add(e, 'combat') end
+function event_damage_taken(e) add(e, tostring(e.is_avoidable) .. e.buff_slot) end"#,
+        1,
+        1,
+    );
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    n.spawned = true;
+    n.combat.add_hate(cid, 10, 0, false);
+    s.entity.clients.get_mut(&cid).unwrap().set_combat_hp(100);
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 1,
+        ..Default::default()
+    };
+    s.apply_damage(cid, nid, &hit, Some((93, false)), false)
+        .await;
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    // a script's `Mob:Damage(.., avoidable = false, buffslot 2)`
+    s.damage_opts = Some((false, 2));
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.damage_opts = None;
+    s.quest_flush().await;
+    assert_eq!(
+        s.quest_prox.npc_vars[&(nid, "log".to_string())],
+        "combat,false-1,true-1,false2,"
+    );
+}
+
+/// A stat handler that changes two stats for every one it hears of would double the queue each round; the events of one
+/// NPC stop after a bound, so the queue drains.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stat_handler_that_feeds_itself_runs_out() {
+    let (mut s, _cid, nid) = populated_with(
+        r#"function event_entity_variable_set(e)
+  e.self:ModifyNPCStat('atk', '1')
+  e.self:ModifyNPCStat('ac', '1')
+end
+event_entity_variable_update = event_entity_variable_set"#,
+        1,
+        1,
+    );
+    s.quest_do(eq_quest_lua::HostAction::ModifyNpcStat {
+        id: u32::from(nid),
+        stat: "atk".into(),
+        value: "1".into(),
+    })
+    .await;
+    s.quest_flush().await;
+    s.quest_flush().await;
+    assert!(s.quest_pending.is_empty(), "{}", s.quest_pending.len());
+}

@@ -786,3 +786,40 @@ async fn a_later_add_does_not_accept_a_window_that_changed_unseen() {
     assert_eq!(slot_item(&mut s, b, 23), None);
     assert_eq!(totals(&s, &v), before);
 }
+
+/// A filled bag keeps its contents only in a general slot (behind another item on the cursor they have no rows):
+/// a trade that would queue one is not made.
+#[tokio::test(flavor = "current_thread")]
+async fn a_trade_does_not_queue_a_filled_bag_behind_the_cursor() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    for (slot, gems) in [(23, 3), (24, 4)] {
+        put(&mut s, a, slot, inst(BAG, 0));
+        let c = s.cl(a).unwrap();
+        c.items
+            .inv
+            .get_mut(slot)
+            .unwrap()
+            .contents
+            .insert(1, inst(GEM, gems));
+    }
+    // one general slot free, for two filled bags
+    for slot in invslot::GENERAL_BEGIN + 1..=invslot::GENERAL_END {
+        put(&mut s, b, slot, inst(SWORD, 0));
+    }
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(
+        slot_item(&mut s, a, 23),
+        Some((BAG, 0)),
+        "the bags stay A's"
+    );
+    assert_eq!(slot_item(&mut s, a, 24), Some((BAG, 0)));
+    assert!(s.cl(b).unwrap().items.inv.cursor.is_empty());
+    assert_eq!(totals(&s, &v), before);
+}

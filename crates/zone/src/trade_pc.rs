@@ -391,7 +391,9 @@ impl Server {
             .iter()
             .any(|i| self.entity.clients.get(i).is_none_or(|c| !c.items.loaded));
         let overflow = self.trade_coin_overflows(id, other) || unloaded;
-        if lore || hack_a || hack_b || changed || overflow {
+        let no_room =
+            self.trade_bags_have_no_room(id, other) || self.trade_bags_have_no_room(other, id);
+        if lore || hack_a || hack_b || changed || overflow || no_room {
             let string = if lore {
                 TRADE_CANCEL_LORE
             } else {
@@ -455,6 +457,25 @@ impl Server {
                 c.trade = TradeState::default();
             }
         }
+    }
+
+    /// A bag with something in it goes to a general slot of the receiver: queued on the cursor behind
+    /// another item its contents have no inventory rows and are gone at the next load (SaveCursor, as upstream).
+    fn trade_bags_have_no_room(&self, giver: u16, with: u16) -> bool {
+        let (Some(g), Some(w)) = (
+            self.entity.clients.get(&giver),
+            self.entity.clients.get(&with),
+        ) else {
+            return false;
+        };
+        let bags = (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+            .filter_map(|s| g.items.inv.get(s))
+            .filter(|i| i.is_class_bag() && !i.contents.is_empty())
+            .count();
+        let free = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .filter(|&s| w.items.inv.get(s).is_none() && w.items.inv.slot_enabled(s))
+            .count();
+        bags > free
     }
 
     /// Whether either purse could not take the coin it is about to receive (`AddMoneyToPP` would

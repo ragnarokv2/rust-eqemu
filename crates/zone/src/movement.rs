@@ -932,8 +932,8 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
             n.position[2] = z_at_pos as f32;
             if *kind == MoveKind::Move && fixz {
                 *moved_since_correction += distance_moved;
-                // IsEngaged() is always false here (no hate list)
-                if *moved_since_correction > 10.0 {
+                let every = if n.combat.hate.is_empty() { 10.0 } else { 1.0 };
+                if *moved_since_correction > every {
                     *moved_since_correction = 0.0;
                     fix_z(ctx, n);
                 }
@@ -1722,6 +1722,47 @@ mod tests {
         g.moved = true;
         ai_do_movement(&mut c, &mut g, &mut Scripted::default(), &mut changes);
         assert!(wiped(&g));
+    }
+
+    /// A 100 x 100 floor at z = 0.
+    fn floor() -> Map {
+        let mut m = 0x0100_0000u32.to_le_bytes().to_vec();
+        m.extend(2u32.to_le_bytes());
+        m.extend([0; 6]);
+        for f in [
+            [0f32, 0., 0., 100., 0., 0., 100., 100., 0.],
+            [0., 0., 0., 100., 100., 0., 0., 100., 0.],
+        ] {
+            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                m.extend(v.to_le_bytes());
+            }
+        }
+        Map::from_bytes(&m).unwrap()
+    }
+
+    /// `FixZ` every unit moved for an engaged mob, every ten otherwise (mob_movement_manager.cpp:252).
+    /// Before, a chasing NPC was put on the ground only every ten units.
+    #[test]
+    fn an_engaged_npc_is_put_on_the_ground_every_unit() {
+        let map = floor();
+        let rules = Rules::default();
+        let z = |engaged: bool| {
+            let (mut pf, mut out) = (PathfinderNull, vec![]);
+            let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+            c.map = Some(&map);
+            let mut n = npc();
+            n.position = [10.0, 10.0, n.z_offset(), 0.0];
+            if engaged {
+                n.combat.hate.add(9, 1, 0);
+            }
+            push_move(&mut n, MoveKind::Move, 90.0, 10.0, 40.0, Mode::Running);
+            for _ in 0..6 {
+                process(&mut c, &mut n);
+            }
+            n.position[2] - n.z_offset()
+        };
+        assert!(z(true).abs() < 0.01, "{}", z(true));
+        assert!(z(false) > 1.0, "{}", z(false));
     }
 
     /// Mob::CheckLosFN sees everything when the zone has no map (LOS_DEFAULT_CAN_SEE).

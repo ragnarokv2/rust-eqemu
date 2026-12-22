@@ -1235,6 +1235,36 @@ mod tests {
         assert!(t.iter().any(|l| l == "You have lost experience."), "{t:?}");
     }
 
+    /// `#set exp aa` and `#set aa_exp aa` are `Client::SetEXP` too: AA experience worth a point or more becomes ability
+    /// points. Before, the number was only written to the profile.
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_aa_exp_turns_experience_into_points() {
+        let (mut s, id) = gm(255);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.class_, c.level, c.pp.level) = (1, 60, 60);
+        let required = {
+            let c = &s.entity.clients[&id];
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let exp = s.rules.f().exp_for_level(&m, &s.rules.formula, 60);
+            let required = s.rules.f().required_aa_experience(&m, &s.rules.formula);
+            s.entity.clients.get_mut(&id).unwrap().pp.exp = exp;
+            required
+        };
+        for (line, points) in [("#set exp aa", 2), ("#set aa_exp aa", 4)] {
+            let line = format!("{line} {}", required * 2 + 7);
+            s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+            s.command_dispatch(id, line.as_bytes(), false).await;
+            let c = &s.entity.clients[&id];
+            // exp.cpp:652 before :754: the experience message, then the points it was worth
+            let at = |op| c.outbox.iter().position(|(o, _)| *o == op).unwrap();
+            assert!(
+                at(eq_rof2::ops::OP_SimpleMessage) < at(eq_rof2::ops::OP_FormattedMessage),
+                "{line}"
+            );
+            assert_eq!(({ c.pp.aapoints }, { c.pp.expAA }), (points, 7), "{line}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn help_lists_only_what_the_status_may_use() {
         let (mut s, id) = gm(0);

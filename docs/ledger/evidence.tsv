@@ -772,7 +772,7 @@ functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/gro
 functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
 functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
 functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
-functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear)
 functions	zone/raids.cpp Raid::Process	excluded		trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result
 functions	zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	fn raid_queue(&mut self, rid: u32, op: EmuOp, data: &[u8]) {
 functions	zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	pub fn new(id: u32, leader: &str) -> Self {

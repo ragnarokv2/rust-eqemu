@@ -1157,6 +1157,27 @@ fn the_stats_windows_own_update_ends_with_the_base_race_line() {
     );
 }
 
+/// `Mob::ProcessItemCaps` holds the item regens to their caps, so the window's item column is the capped value. Before,
+/// it showed what the items add up to.
+#[test]
+fn the_stats_window_shows_the_capped_item_regen() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    let cl = s.entity.clients.get_mut(&c).unwrap();
+    cl.vitals.item.hp_regen = 1000;
+    let cap = cl.calc_hp_regen_cap(&s.rules);
+    cl.outbox.clear();
+    s.send_stats_window(c, c, true);
+    let want = format!("{cap} ({cap})");
+    assert!(
+        s.entity.clients[&c]
+            .outbox
+            .iter()
+            .any(|(_, b)| String::from_utf8_lossy(b).contains(&want)),
+        "{want}"
+    );
+}
+
 // SendStatsWindow's faction part (the best item faction bonus per faction, the sign printed twice for a cut: a kept
 // C++ quirk) and the fly mode name.
 #[test]

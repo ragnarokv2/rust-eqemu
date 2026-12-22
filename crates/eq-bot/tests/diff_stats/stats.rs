@@ -155,12 +155,30 @@ const SETS: &[(&str, &str)] = &[
 ];
 
 /// The best item of a set for every worn slot the character may use (usable by every race and class, the required
-/// level at most the character's), or for `overlevel` / `wrongclass` the ones it may not.
-pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32) -> Vec<(u32, u32)> {
+/// level at most the character's), or for `overlevel` / `wrongclass` the ones it may not. With `Some(worn)`, no lore item
+/// that conflicts with one already picked or with `worn` (`Client::CheckLoreConflict`). With `None` the best of every slot
+/// as it is, a lore item twice where it is the best of two: both servers delete the copy at zone-in, after the bonuses are
+/// calculated, and count it until the next calculation.
+pub async fn gear(
+    ctx: &Ctx,
+    set: &str,
+    level: u32,
+    class: u32,
+    worn: Option<&[u32]>,
+) -> Vec<(u32, u32)> {
+    let unique = worn.is_some();
+    let worn = worn.unwrap_or_default();
     let order = SETS.iter().find(|(n, _)| *n == set).unwrap().1;
     let mut c = ctx.pool.get_conn().await.unwrap();
-    let mut v = vec![];
-    // not the charm slot (0): see DIFF_STATS.md, an item of type 52 comes out of the Rust zone with an empty stat block
+    let mut v: Vec<(u32, u32)> = vec![];
+    let mut groups: Vec<i32> = c
+        .query(format!(
+            "SELECT loregroup FROM items WHERE id IN (0{})",
+            worn.iter().map(|id| format!(", {id}")).collect::<String>()
+        ))
+        .await
+        .unwrap();
+    // not the charm slot (0): left out since the runs where its item packet differed (fixed, DIFF_STATS.md)
     for slot in 1..=22u32 {
         let who = match set {
             "overlevel" => format!(
@@ -173,10 +191,22 @@ pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32) -> Vec<(u32, u32
             _ => format!("races = 65535 AND classes = 65535 AND reqlevel <= {level}"),
         };
         let q = format!(
-            "SELECT id FROM items WHERE itemclass = 0 AND (slots & (1 << {slot})) <> 0 AND {who} AND bagslots = 0 \
-             AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id LIMIT 1"
+            "SELECT id, loregroup FROM items WHERE itemclass = 0 AND (slots & (1 << {slot})) <> 0 AND {who} AND bagslots = 0 \
+             AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id LIMIT 60"
         );
-        if let Some(id) = c.query_first::<u32, _>(q).await.unwrap() {
+        // the best one that is no lore conflict with what is picked: a group above 0 once, -1 one of each item
+        let conflicts = |id: u32, group: i32| {
+            group != 0 && (worn.contains(&id) || v.iter().any(|&(_, p)| p == id))
+                || group > 0 && groups.contains(&group)
+        };
+        let best = c
+            .query::<(u32, i32), _>(q)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|&(id, group)| !unique || !conflicts(id, group));
+        if let Some((id, group)) = best {
+            groups.push(group);
             v.push((slot, id));
         }
     }
@@ -230,16 +260,19 @@ fn plans_of(kind: &str) -> Vec<(String, Combo, u32, Option<&'static str>)> {
 pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
     let all = combos(ctx).await;
     let mut plans: Vec<Plan> = vec![];
-    for (i, (label, c, level, set)) in plans_of(kind).into_iter().enumerate() {
+    for (i, (label, c, level, set)) in plans_of(kind).into_iter().take(super::limit()).enumerate() {
         let combo = pick(&all, c.class, i / CLASSES as usize + i);
         let (worn, swap) = match set {
             Some(s) => {
                 // the set after it in the list is what the character puts on once it is in the zone
                 let at = SETS.iter().position(|(n, _)| *n == s).unwrap();
                 let other = SETS[(at + 1) % SETS.len()].0;
-                let swap = gear(ctx, other, level, combo.class).await;
+                // the first plan keeps its duplicate lore items (`gear`)
+                let worn = gear(ctx, s, level, combo.class, (i > 0).then_some(&[][..])).await;
+                let ids: Vec<u32> = worn.iter().map(|&(_, id)| id).collect();
+                let swap = gear(ctx, other, level, combo.class, Some(&ids)).await;
                 (
-                    gear(ctx, s, level, combo.class).await,
+                    worn,
                     swap.into_iter()
                         .filter(|(slot, _)| *slot != 22)
                         .take(4)
@@ -313,6 +346,21 @@ pub async fn make(
     (made, obs)
 }
 
+/// What an equipment change brought. A new hit point maximum is told at once by the Rust zone and on the next report timer
+/// by C++ (DIFF_STATS.md, Open), so of `OP_HPUpdate` the last maximum is compared.
+fn changed(bot: &Bot, label: String, mut entries: Vec<eq_bot::diff::Entry>) -> Obs {
+    let me = bot.with_model(|m| m.me.id);
+    let last = super::regen::series(&entries, "OP_HPUpdate", me)
+        .last()
+        .map(|x| x.1);
+    entries.retain(|e| e.op != "OP_HPUpdate");
+    Obs {
+        label,
+        entries,
+        notes: vec![format!("last reported hp maximum: {last:?}")],
+    }
+}
+
 /// Seed one character (level, gear, the zone), zone in, ask for the stats window, camp; what came and what was saved.
 pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
     let name = &s.name;
@@ -372,11 +420,11 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
             put_on(&bot, 23 + i as u32, *slot).await;
         }
         settle().await;
-        out.push(Obs {
-            label: format!("equipping {}", p.label),
-            entries: since(&cap, from, "zone"),
-            notes: vec![],
-        });
+        out.push(changed(
+            &bot,
+            format!("equipping {}", p.label),
+            since(&cap, from, "zone"),
+        ));
         let w_from = mark(&cap);
         let _ = stats_window(&mut bot).await;
         out.push(Obs {
@@ -387,11 +435,11 @@ pub async fn one(ctx: &Ctx, acct: usize, p: &Plan, s: &CharSpec) -> Vec<Obs> {
         let from = mark(&cap);
         put_on(&bot, p.swap[0].0, 23).await;
         settle().await;
-        out.push(Obs {
-            label: format!("taking one off {}", p.label),
-            entries: since(&cap, from, "zone"),
-            notes: vec![],
-        });
+        out.push(changed(
+            &bot,
+            format!("taking one off {}", p.label),
+            since(&cap, from, "zone"),
+        ));
         let w_from = mark(&cap);
         let _ = stats_window(&mut bot).await;
         out.push(Obs {

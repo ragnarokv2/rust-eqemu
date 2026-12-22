@@ -55,8 +55,47 @@ impl Server {
     pub(crate) fn logout_reply(&mut self, id: u16, cid: u32) {
         if let Some(c) = self.cl(id).filter(|c| c.character_id == cid) {
             c.send_logout_packets();
+        }
+        self.camp_reply(id, cid);
+    }
+
+    /// The OP_LogoutReply of a GM's /camp (`Client::OnDisconnect`, no logout packets) and the disconnect
+    pub(crate) fn camp_reply(&mut self, id: u16, cid: u32) {
+        if let Some(c) = self.cl(id).filter(|c| c.character_id == cid) {
             c.queue(OP_LogoutReply, vec![]);
             c.disconnect();
+        }
+    }
+
+    /// The reply a "logout" or "camp" event stands for
+    pub(crate) fn reply_after_saves(&mut self, event: &str, id: u16, cid: u32) {
+        if event == "camp" {
+            self.camp_reply(id, cid);
+        } else {
+            self.logout_reply(id, cid);
+        }
+    }
+
+    /// The client goes to character select on OP_LogoutReply and world reads the rows there: the C++ has saved by then
+    /// (synchronously), so the reply (`event`: "logout" or "camp") waits for the queued saves, without holding the loop
+    /// (the writer reports back through the event)
+    pub(crate) async fn save_then_reply(&mut self, id: u16, event: &'static str) {
+        self.client_save(id, 0).await;
+        let Some(c) = self.cl(id) else { return };
+        c.logout_saved = true;
+        let cid = c.character_id;
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+            .await;
+        if self.writer.is_sync() {
+            self.reply_after_saves(event, id, cid);
+        } else {
+            let (w, ev) = (self.writer.clone(), self.events.clone());
+            tokio::spawn(async move {
+                w.flush_at(cid, "logout (background)").await;
+                let b = [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()].concat();
+                let _ = ev.send((event, crate::servertalk::LinkEvent::Message(0, b)));
+            });
         }
     }
 
@@ -479,41 +518,26 @@ impl Server {
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => {
+                // client_packet.cpp:4984: a step ends buyer mode (here, as the toggle is async and the handler is not),
+                // upstream while the position is still the old one: a step out of the stall says nothing about stalls
+                let buyer = self.cl(id).filter(|c| c.buyer.active);
+                let was = buyer.map(|c| (c.position[0], c.position[1]));
+                let in_space = was.is_some() && self.is_in_buyer_space(id);
                 self.handle_client_update(id, d);
+                if let Some(was) = was
+                    && self
+                        .cl(id)
+                        .is_some_and(|c| (c.position[0], c.position[1]) != was)
+                {
+                    heap(|| self.set_buyer_mode(id, false, in_space)).await;
+                }
                 self.drag_after_update(id).await;
             }
             OP_Camp => heap(|| self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
-                // the client goes to character select on the reply and world reads the rows there:
-                // the C++ has saved by then (synchronously), so the reply waits for the queued
-                // saves, without holding the loop (the writer reports back through an event)
-                heap(|| self.client_save(id, 0)).await;
-                if let Some(c) = self.cl(id) {
-                    c.logout_saved = true;
-                }
-                if let Some(cid) = self.cl(id).map(|c| c.character_id) {
-                    self.writer
-                        .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
-                        .await;
-                    if self.writer.is_sync() {
-                        self.logout_reply(id, cid);
-                    } else {
-                        let (w, ev) = (self.writer.clone(), self.events.clone());
-                        tokio::spawn(async move {
-                            w.flush_at(cid, "logout (background)").await;
-                            let _ = ev.send((
-                                "logout",
-                                crate::servertalk::LinkEvent::Message(
-                                    0,
-                                    [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()]
-                                        .concat(),
-                                ),
-                            ));
-                        });
-                    }
-                }
+                heap(|| self.save_then_reply(id, "logout")).await;
             }
             OP_Save | OP_SaveOnZoneReq => {
                 heap(|| self.client_save(id, 0)).await;

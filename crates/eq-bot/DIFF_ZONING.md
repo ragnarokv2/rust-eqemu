@@ -70,7 +70,7 @@ In `diff_zoning/mod.rs` (with the harness's own list of `diff_cpp.rs`), each wit
   (`OP_Damage`, `OP_PlayerStateAdd/Remove`, `OP_RestState`, `OP_SkillUpdate`): movement, regeneration, rolls and timing.
 - `OP_ChangeSize`: `EntityList::SendZoneAppearance` sends a size appearance for each mob whose size is not its base size, and an NPC row with size 0 gets
   the race's default height after the base size was taken (npc.cpp:149): every such NPC costs the zone-in one packet. The spawn packet carries the size
-  anyway. Not ported (open).
+  anyway. Ported (`send_zone_appearance`, `appearance_ops.rs`); the op is still in the scenarios' `NOISE`.
 - The doors of `OP_SpawnDoor` are compared one by one, as a set (the order is the standard library's).
 - `OP_ZoneEntry` of the zone controller (hidden NPC: z -9999.875 upstream, -10000 here); the hit points of the player's own `OP_ZoneEntry` when it
   comes back from the hover (see Open, "Hover respawn in the same zone").
@@ -78,7 +78,6 @@ In `diff_zoning/mod.rs` (with the harness's own list of `diff_cpp.rs`), each wit
 - `zspell`, `zbind`, `zcorpse`: the skills block and the mana of `OP_PlayerProfile` (a cast can raise a casting skill; the regeneration tick is timing).
 - `zdeath`, `zhover`, `zdeath0`, `zrez`: `OP_ManaChange` (the cast-stopped report that follows the mana timer; the cleric's fizzles and ticks).
 - The NPC that killed the player (`Zkiller`): the heading and the hit point percent of its `OP_ZoneEntry` after the fight (timing and rolls).
-- The light byte of a player corpse's `OP_ZoneEntry` (see Open).
 - `zrez`: `OP_DeleteSpawn` is not compared and the entity id of `OP_SpawnAppearance` / `OP_WearChange` is masked: a player that hovers has the entity id 0
   upstream until `ClearHover` gives it one; the Rust zone gives a hovering player a fresh id at once (`death.rs`, by design: an entity map keyed by id), so a
   bystander is told to delete that id as well and every id the zone hands out after it is one higher. No gameplay is behind it (a client ignores a delete of a spawn it never had).
@@ -103,6 +102,7 @@ Each fix cites the C++ in a comment and has a test in `crates/zone`.
 | A dragged corpse was pulled to wherever the server put its dragger: `Client::DragCorpses` runs from `Handle_OP_ClientUpdate` (client_packet.cpp:4937), before the new position is taken and not for an update the handler refuses; the Rust port ran it every tick, so a character that left through a zone line (`DoZoneSuccess` sets the destination's coordinates) left the corpse at the destination's coordinates inside the **old** zone (10, 10 in a zone that was left at (-361, 323)) | `client_process.rs` (`drag_corpses_from`, set at that point), `player_corpse.rs` `drag_after_update`, called by the `OP_ClientUpdate` arm; the per-tick call is gone | `player_corpse::tests::a_dragged_corpse_follows_a_position_update_and_not_a_move_by_the_server` |
 | A player's corpse spawn showed its name over its head and ran at the player's speed: `Corpse::FillSpawnStruct` (corpse.cpp:1804) does not set `show_name` (only a client's and an NPC's own spawn do) and `Corpse::Corpse(Client*)` passes runspeed 0 to `Mob` | `player_corpse.rs:378` `make_player_corpse`, `corpse_from_row` | `player_corpse::tests::a_player_corpse_does_not_show_its_name` |
 | The zone-in list of alternate currencies (`OP_AltCurrency`, `Client::SendAltCurrencies`) said icon 1000 for every currency when the item source holds only what was loaded (the database-backed one): `database.GetItem` reads the item whenever it is asked, the port did not load the currency items first (the merchant list already did) | `alt_currency.rs:222` `alt_currency_zone_in` | `alt_currency::tests::the_zone_in_list_loads_the_currency_items_for_their_icons` |
+| A player's corpse sent `flymode` 0 where upstream sends 3 (GravityBehavior::Water), and carried the player's GM, anonymous and AFK flags, title, surname and buyer or trader mark; a corpse loaded from the database was sent as not targetable. `Corpse::FillSpawnStruct` is `Mob::FillSpawnStruct` of the corpse. (The byte first read as its light was the flymode) | `player_corpse.rs` `player_corpse_spawn_struct`, used for a new and a loaded corpse | `player_corpse::tests::a_player_corpse_carries_nothing_of_the_players_own_spawn` |
 
 ### Harness corrections found on the way (not Rust bugs)
 
@@ -121,9 +121,5 @@ Each fix cites the C++ in a comment and has a test in `crates/zone`.
   `character_data.cur_hp` carry -100 (253 % in the spawn packet) where the Rust zone restores the maximum. This is the cause of the "cur_hp of a
   respawned character (-100 upstream, not traced)" of `DIFF.md` and `DIFF_DEATH.md`. The Rust behaviour was left (a living character at a negative
   hit point count is not something to port without watching a real client); the spawn packet's hit point byte is masked.
-- **The light of a player corpse's spawn**: a character that carried a Gloomingdeep Lantern (light 11, a general slot) has `light` 3 in the spawn the C++ zone sends
-  for its corpse and 0 in Rust's (`Corpse::UpdateEquipmentLight`, corpse.cpp:2082; `fill_corpse_equipment` follows the same rule and was not traced further). Masked.
-- **A player corpse's spawn is the player's own spawn with three fields overridden** (parity review): `Corpse::FillSpawnStruct` is `Mob::FillSpawnStruct` only, so `gm`, `anon`, `afk`, `guildID`, title, `invis` and the like of a character that has them leak into the Rust corpse's spawn; the scenarios' character has none of them. Not changed.
-- **`OP_ChangeSize` at zone-in** (see Masks): not ported.
 - **Same-zone respawn / Evacuate with a real client** (see "Not played").
 - The race of `zinst` (see Masks) is two servers' speed; both stacks complete the same steps.

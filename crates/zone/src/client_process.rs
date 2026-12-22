@@ -289,6 +289,10 @@ impl Server {
         if self.client_ai_controlled(id) {
             return;
         }
+        // client_packet.cpp:4836: nor does a dead one
+        if self.cl(id).is_some_and(|c| c.combat.dead) {
+            return;
+        }
         let sz = size_of::<PlayerPositionUpdateClient_Struct>();
         if d.len() != sz && d.len() != sz + 1 {
             log!(
@@ -426,9 +430,10 @@ impl Server {
                 self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
             }
         }
-        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is not
-        // here: the buyer toggle is async), hide is broken unless the client is sneaking and the others are told it is
-        // visible again (AT_Invis 0) when it was not invisible besides, and the /rewind lockout starts
+        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is in
+        // the OP_ClientUpdate arm of client_packet.rs, as the buyer toggle is async), hide is broken unless the client is
+        // sneaking and the others are told it is visible again (AT_Invis 0) when it was not invisible besides, and the
+        // /rewind lockout starts
         if self
             .cl(id)
             .is_some_and(|c| cy != c.position[1] || cx != c.position[0])
@@ -585,7 +590,10 @@ impl Server {
             if fast_gm {
                 c.camp_timer.start(100);
             } else {
-                self.on_disconnect(id, true).await;
+                // Client::OnDisconnect(true), which ends in Disconnect(): the GM is saved, and as after OP_Logout the
+                // reply waits for the save
+                Box::pin(self.disconnect_cleanup(id, true)).await;
+                crate::client_packet::heap(|| self.save_then_reply(id, "camp")).await;
             }
         } else {
             c.camp_timer.start(29000);
@@ -601,13 +609,27 @@ impl Server {
 
     /// Client::OnDisconnect
     pub async fn on_disconnect(&mut self, id: u16, hard: bool) {
+        Box::pin(self.disconnect_cleanup(id, hard)).await;
+        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
+        // here held the loop 12 s in 3 minutes)
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LogoutReply, vec![]);
+        }
+    }
+
+    /// `Client::OnDisconnect` without its OP_LogoutReply (a GM's /camp sends that once the saves are written)
+    async fn disconnect_cleanup(&mut self, id: u16, hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // only a hard disconnect leaves the group: a client that zones keeps it
         if hard && self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
+        if hard {
+            // client_process.cpp:697-700: GetMerc()->Save(), Depop()
+            Box::pin(self.merc_save_and_depop(id)).await;
+        }
         self.remove_all_auras(id).await;
-        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+        // a raid holds its members by name (nothing for MemberZoned to clear)
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
         self.writer
@@ -646,11 +668,6 @@ impl Server {
             Box::pin(self.client_save(id, 0)).await;
         }
         self.record_stats(id).await;
-        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
-        // here held the loop 12 s in 3 minutes)
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_LogoutReply, vec![]);
-        }
     }
 
     /// The OP_MobHealth part of Mob::SendHPUpdate: whoever targets this client
@@ -848,6 +865,17 @@ impl Server {
                 Box::pin(self.client_save(id, 0)).await;
                 Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=k): {}", self.name_of(id));
+                return false;
+            }
+            // an OP_Logout or GM camp whose saves were written since: upstream disconnects inside the packet's own
+            // Process, whose end (client_process.cpp:622-671) takes a camped, zoning or GM client out without the
+            // instant camp check below
+            ClientState::Disconnected
+                if c.logout_saved && (c.instalog || c.zoning || c.get_gm()) =>
+            {
+                let zoning = c.zoning;
+                self.group_hears_it_go(id, zoning).await;
+                Box::pin(self.on_disconnect(id, false)).await;
                 return false;
             }
             ClientState::Disconnected => {
@@ -1268,6 +1296,38 @@ mod tests {
         assert!(s.entity.clients[&a].tracking.rewind_timer.enabled());
     }
 
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4836) does nothing for a dead client. Before, it moved it.
+    #[tokio::test]
+    async fn a_dead_clients_position_update_is_ignored() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().combat.dead = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        ppu.y_pos = 3.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert_eq!(s.entity.clients[&a].position[1], 0.0);
+    }
+
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4984): a step ends buyer mode; turning does not. Before, a buyer who
+    /// walked away stayed in buyer mode.
+    #[tokio::test]
+    async fn a_step_ends_buyer_mode() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().client_state = ClientState::Connected;
+        s.cl(a).unwrap().buyer.active = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(s.entity.clients[&a].buyer.active, "no step");
+        ppu.y_pos = 3.0;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(!s.entity.clients[&a].buyer.active, "a step ends it");
+    }
+
     /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond
     /// Range:ClientPositionUpdates still gets the update, a stranger that far does not.
     /// Before, only the clients in range were sent it.
@@ -1389,6 +1449,31 @@ mod flush_tests {
     use std::time::Duration;
 
     use crate::itest::{dead_db, server};
+
+    /// A GM's /camp too answers once the character is written: world reads the rows at character select, and another zone
+    /// process could load old ones. Before, OP_LogoutReply went out before the save was queued.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gms_reply_waits_for_the_saves() {
+        use eq_rof2::ops::OP_LogoutReply;
+        let (mut s, mut rx) = server(0, dead_db(), vec![]);
+        s.writer.set_sync(false);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        (c.character_id, c.pp.gm) = (77, 1);
+        c.client_state = crate::client::ClientState::Connected;
+        let replied = |s: &mut crate::Server| {
+            let c = s.cl(id).unwrap();
+            c.outbox.iter().any(|(op, _)| *op == OP_LogoutReply)
+        };
+        s.writer
+            .submit(77, |_| tokio::time::sleep(Duration::from_millis(60)))
+            .await;
+        s.handle_camp(id).await;
+        assert!(!replied(&mut s), "the save is still queued");
+        let (name, e) = rx.recv().await.unwrap();
+        s.on_link_event(name, e);
+        assert!(replied(&mut s));
+    }
 
     /// A slow writer: OP_Logout answers (and disconnects) only once the character's queued saves
     /// are written, without holding the loop; a drop afterwards does not wait.
@@ -1711,6 +1796,17 @@ mod zone_line_tests {
             .push(crate::quest::Action::AddExp(u32::from(a), 100));
         s.on_disconnect(a, false).await;
         assert!(s.quest_pending.is_empty());
+    }
+
+    /// `Handle_OP_Camp` of a GM: `OnDisconnect(true)` ends in `Disconnect()`, so the same `Process` saves the character
+    /// (client_process.cpp:622-628). Before, the client stayed connected and was saved only once its stream had dropped.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gm_is_disconnected_and_saved() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Camper");
+        s.cl(a).unwrap().pp.gm = 1;
+        s.handle_camp(a).await;
+        assert_eq!(s.cl(a).unwrap().client_state, ClientState::Disconnected);
     }
 
     /// `Client::Process`: the fishing timer is checked inside the tic and never while dead. Before, a dead client's

@@ -1935,6 +1935,18 @@ mod tests {
         (owner, m)
     }
 
+    /// `Client::OnDisconnect(true)` (client_process.cpp:697-700) saves and depops the merc: a GM's camp, a kick, an error.
+    /// Before, it stayed in the zone.
+    #[tokio::test]
+    async fn a_hard_disconnect_takes_the_merc_with_it() {
+        let mut s = server();
+        let (owner, _) = owner_with_merc(&mut s).await;
+        s.on_disconnect(owner, false).await;
+        assert!(s.get_merc(owner).is_some(), "a zone change handles its own");
+        s.on_disconnect(owner, true).await;
+        assert!(s.get_merc(owner).is_none());
+    }
+
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
     #[tokio::test]
     async fn a_client_with_only_its_merc_has_no_group() {

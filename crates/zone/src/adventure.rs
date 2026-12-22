@@ -1253,29 +1253,17 @@ impl Server {
         self.adv_world_send(OP_ADVENTURE_CLICK_DOOR, &p);
     }
 
-    /// client_packet.cpp `Handle_Connect`: a character with an adventure asks world for its data
-    pub(crate) async fn adventure_zone_in(&mut self, id: u16) {
-        use eq_db_repos::tables::adventure_members::AdventureMembers;
+    /// client_packet.cpp `Handle_Connect`: world hands a zoning character its queued results and adventure.
+    /// Called from `complete_connect`, not zone entry as there: until then world has no zone to answer to.
+    /// Upstream asks only with an `adventure_members` row, which nothing there writes, so the reward of a
+    /// member who was away when the adventure ended was lost.
+    pub(crate) fn adventure_zone_in(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (cid, name) = (c.character_id, c.name.clone());
-        let db = &self.db;
-        let rows = crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<AdventureMembers>()
-                    .get_where(&mut c, &format!("charid = {cid}"))
-                    .await
-            }
-            .await,
-            "AdventureMembers",
-        );
-        if !rows.is_empty() {
-            let mut p = vec![0u8; 64];
-            put(&mut p, 0, &name, 64);
-            self.adv_world_send(OP_ADVENTURE_DATA_REQUEST, &p);
-        }
+        let mut p = vec![0u8; 64];
+        put(&mut p, 0, &c.name, 64);
+        self.adv_world_send(OP_ADVENTURE_DATA_REQUEST, &p);
     }
 }
 
@@ -1678,6 +1666,18 @@ mod tests {
         assert!(sent(&mut rx).is_empty());
         s.adventure_item_looted(321);
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
+    }
+
+    /// World holds the result of a member who was away until the zone asks for it at zone-in.
+    #[tokio::test]
+    async fn zoning_in_asks_world_for_the_adventure() {
+        let (mut s, mut rx, a, _) = world();
+        sent(&mut rx);
+        s.adventure_zone_in(a);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, OP_ADVENTURE_DATA_REQUEST);
+        assert_eq!(name_of(&got[0].1, 0), b"Alpha");
     }
 
     /// A collect adventure puts the item in the NPCs about.

@@ -52,13 +52,13 @@ impl Server {
     /// `Handle_OP_Mend`.
     pub(crate) fn handle_mend(&mut self, id: u16) {
         let reduction = self.skill_reuse_time(id, SKILL_MEND);
+        if !self.has_skill(id, SKILL_MEND) {
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
         let skill = i32::from(c.pp.skills[SKILL_MEND] as u16);
-        if skill == 0 {
-            return;
-        }
         // pTimerMend: a persistent timer, so a zone change does not make Mend ready
         let now = crate::unix_now() as u32;
         if !c.ptimers.expired(crate::ptimer::MEND, false, now) {
@@ -396,6 +396,7 @@ mod tests {
             None,
         ));
         s.entity.npcs.get_mut(&npc).unwrap().current_hp = 50;
+        crate::player_skills::cap_every_skill(&mut s, client);
         (s, client, npc)
     }
 

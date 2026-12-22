@@ -2312,27 +2312,31 @@ impl Server {
                 gold,
                 platinum,
             } => {
-                self.add_money_to_pp(
-                    client as u16,
-                    Coin {
-                        copper,
-                        silver,
-                        gold,
-                        platinum,
-                    },
-                )
-                .await;
+                // QuestManager::givecash (questmgr.cpp:1420): nothing at all for no coin
+                if copper > 0 || silver > 0 || gold > 0 || platinum > 0 {
+                    self.add_money_to_pp(
+                        client as u16,
+                        Coin {
+                            copper,
+                            silver,
+                            gold,
+                            platinum,
+                        },
+                    )
+                    .await;
+                }
             }
             HostAction::ReturnHandin {
+                npc,
                 client,
                 items,
                 copper,
                 silver,
                 gold,
                 platinum,
-                ..
             } => {
                 self.handin_return(
+                    npc as u16,
                     client as u16,
                     items,
                     Coin {

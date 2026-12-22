@@ -31,6 +31,10 @@ stacks. The output has `WINRESULT` (one per window, both sides), `WINHEX` (the b
 - The seconds a buff has left in the buff list, and the pet's entity id in its title, are blanked (the NPC's own 6 second tick has its own phase).
 - The sit and stand of a pet (`OP_SpawnAppearance`) and its spawn packet (`OP_ZoneEntry`) are kept, though the casting scenarios drop them.
 
+`pzone` also takes every NPC's faction away, on both stacks: the second zone (qeynos) has NPC faction fights, neither stack has a
+map here, and the C++ zone dies when an NPC flees without one (`Mob::CalculateNewFearpoint`, fearpath.cpp:370,
+`zone->zonemap->FindCeiling` on null). Its windows after the zone line then showed the Rust pet answering against a dead zone.
+
 ## Scenarios
 
 | kind | test | class | what it plays | windows | SAME / DIFF |

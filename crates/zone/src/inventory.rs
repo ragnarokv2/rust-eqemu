@@ -1009,6 +1009,8 @@ impl Server {
             self.put_item_in_inventory(id, to_slot as i16, inst, true)
                 .await;
         }
+        // inventory.cpp:658: a hand-in does not return an item given meanwhile
+        self.handin_items_noted.insert((id, item_id));
         true
     }
 

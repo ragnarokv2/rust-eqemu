@@ -1772,17 +1772,7 @@ impl Quests {
     }
 
     fn ask_errors(&self, make: impl FnOnce(Sender<Vec<String>>) -> Req) -> Vec<String> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(make(tx)).is_ok())
-            .unwrap_or(false);
-        if sent {
-            rx.recv().unwrap_or_default()
-        } else {
-            vec![]
-        }
+        self.ask(make).unwrap_or_default()
     }
 
     /// True when some script file under the quest or module directories mentions `name` (an event's Lua name
@@ -1864,16 +1854,8 @@ impl Quests {
 
     /// Loads the scripts of these NPC types and returns the Lua load errors so far (the boot sweep).
     pub fn check_scripts(&self, npc_type_ids: Vec<u32>) -> Vec<String> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::Check(npc_type_ids, tx)).is_ok())
-            .unwrap_or(false);
-        if !sent {
-            return vec![];
-        }
-        rx.recv().unwrap_or_default()
+        self.ask(|tx| Req::Check(npc_type_ids, tx))
+            .unwrap_or_default()
     }
 
     /// QuestParserCollection::Init + ReloadQuests for a freshly booted zone.
@@ -2034,6 +2016,32 @@ impl Quests {
         *self.instance_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
     }
 
+    /// The script thread panicked (or never started): no script runs until the zone restarts.
+    pub(crate) fn dead(&self) -> bool {
+        self.dead.load(Ordering::Relaxed)
+    }
+
+    /// The script thread does not take a request or answer one: it panicked.
+    fn lost(&self) {
+        if !self.dead.swap(true, Ordering::Relaxed) {
+            log!(
+                Error,
+                "Quests: the script thread died; quests are off until the zone restarts"
+            );
+        }
+    }
+
+    /// One question to the script thread and its answer; None (and `dead` from then on) without one.
+    fn ask<T>(&self, make: impl FnOnce(Sender<T>) -> Req) -> Option<T> {
+        let (tx, rx) = channel();
+        let sent = self.tx.lock().map(|t| t.send(make(tx)).is_ok());
+        let answer = matches!(sent, Ok(true)).then(|| rx.recv().ok()).flatten();
+        if answer.is_none() {
+            self.lost();
+        }
+        answer
+    }
+
     #[cfg(test)]
     fn call(&self, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
         self.call_on(None, make)
@@ -2052,6 +2060,7 @@ impl Quests {
         let (rtx, rrx) = channel();
         let sent = self.tx.lock().map(|t| t.send(make(rtx)).is_ok());
         if !matches!(sent, Ok(true)) {
+            self.lost();
             return none;
         }
         // the formulas' mod hooks wait while the script thread waits on the zone
@@ -2080,11 +2089,7 @@ impl Quests {
                 }
                 Err(_) => {
                     // the thread panicked while running a script: no more quests this zone
-                    log!(
-                        Error,
-                        "Quests: the script thread died; quests are off until the zone restarts"
-                    );
-                    self.dead.store(true, Ordering::Relaxed);
+                    self.lost();
                     return none;
                 }
             }
@@ -2114,16 +2119,9 @@ impl Quests {
         {
             return b;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, event, snap(), tx))
-                    .is_ok()
-            })
+        let b = self
+            .ask(|tx| Req::NpcHasSub(npc_type_id, event, snap(), tx))
             .unwrap_or(false);
-        let b = sent && rx.recv().unwrap_or(false);
         self.tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2136,16 +2134,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, Event::Trade, snap, tx))
-                    .is_ok()
-            })
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::NpcHasSub(npc_type_id, Event::Trade, snap, tx))
+            .unwrap_or(false)
     }
 
     /// `ZoneHasQuestSub` (the zone script is loaded on first use), remembered per event.
@@ -2162,13 +2152,7 @@ impl Quests {
         {
             return b;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::ZoneHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        let b = sent && rx.recv().unwrap_or(false);
+        let b = self.ask(|tx| Req::ZoneHasSub(event, tx)).unwrap_or(false);
         self.zone_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2182,13 +2166,7 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::PlayerHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::PlayerHasSub(event, tx)).unwrap_or(false)
     }
 
     /// `BotHasQuestSub`
@@ -2196,13 +2174,7 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::BotHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::BotHasSub(event, tx)).unwrap_or(false)
     }
 
     /// `ItemHasQuestSub` (loads the item's script on first use).
@@ -2210,16 +2182,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::ItemHasSub(item_id, script.to_string(), event, tx))
-                    .is_ok()
-            })
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::ItemHasSub(item_id, script.to_string(), event, tx))
+            .unwrap_or(false)
     }
 
     /// `EventItem`: the reply and the item's scale factor after the handlers.
@@ -2262,13 +2226,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::SpellHasSub(spell_id, event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::SpellHasSub(spell_id, event, tx))
+            .unwrap_or(false)
     }
 }
 
@@ -2954,6 +2913,7 @@ impl Server {
     /// for it by id follows it.
     pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
         self.quest_prox_rekey(old, new);
+        self.handin_rekey(old, new);
         if let Some(q) = self.quests.as_ref()
             && let Ok(t) = q.tx.lock()
         {
@@ -3253,6 +3213,16 @@ impl Server {
     async fn quest_flush_once(&mut self) {
         for a in std::mem::take(&mut self.quest_pending) {
             if let Action::Do(h) = a {
+                // upstream runs an event raised by an earlier action at once (EVENT_TASK_COMPLETE, a signal): the coin
+                // it gives counts for the hand-in's note, so it is done before what was not used goes back
+                if matches!(h, eq_quest_lua::HostAction::ReturnHandin { .. }) {
+                    for _ in 0..8 {
+                        if self.quest_pending.is_empty() {
+                            break;
+                        }
+                        Box::pin(self.quest_flush_once()).await;
+                    }
+                }
                 Box::pin(self.quest_do(h)).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;

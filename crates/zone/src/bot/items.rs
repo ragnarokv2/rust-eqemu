@@ -760,8 +760,20 @@ mod tests {
             assert!(db.raw(&held).await.is_empty());
             assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 5001);
 
-            // the bot's row may go only once the player's is there
+            // the player's row cannot be written: the bot keeps the item
             assert!(db.raw_ok(&format!("DROP TRIGGER {prefix}zz_bot")).await.is_some());
+            let q = format!(
+                "CREATE TRIGGER {prefix}zz_inv BEFORE INSERT ON {inv} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+            );
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            s.bot_command_dispatch(owner, b"^inventoryremove 13").await;
+            s.writer.flush(42).await;
+            assert!(s.cl(owner).unwrap().items.inv.cursor.is_empty());
+            assert!(db.raw(&held).await.is_empty());
+            assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 5001);
+            assert!(db.raw_ok(&format!("DROP TRIGGER {prefix}zz_inv")).await.is_some());
+
+            // the bot's row may go only once the player's is there
             let q = format!(
                 "CREATE TRIGGER {prefix}zz_bot BEFORE DELETE ON {worn} FOR EACH ROW IF NOT EXISTS ({held}) THEN SIGNAL SQLSTATE '45000'; END IF"
             );

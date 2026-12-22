@@ -395,6 +395,24 @@ impl Server {
         true
     }
 
+    /// Writes the cursor queue now and says whether it is stored (a queued save that keeps failing
+    /// is dropped, and nobody is told).
+    pub(crate) async fn store_cursor(&mut self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id).filter(|c| c.items.loaded) else {
+            return false;
+        };
+        let cid = c.character_id;
+        let ops = std::sync::Arc::new(vec![InvOp::Cursor(c.items.inv.cursor.clone())]);
+        let db = self.db.clone();
+        self.writer.flush(cid).await;
+        crate::db::WRITE_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                write_inventory(db, cid, ops, true).await;
+                crate::db::WRITE_FAILS.with(|c| c.get()) == 0
+            })
+            .await
+    }
+
     /// SharedDatabase::GetItem
     pub fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
         self.items.source.get_item(id)

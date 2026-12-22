@@ -211,8 +211,10 @@ impl Server {
         let bot_id = self.bot_id_of_entity(bot);
         let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let pushed = self.push_item_on_cursor(id, inst.clone(), false).await;
-        self.writer.flush(cid).await;
-        if !pushed || !crate::bot::db::delete_item_by_slot(&self.db, bot_id, slot as u32).await {
+        if !pushed
+            || !self.store_cursor(id).await
+            || !crate::bot::db::delete_item_by_slot(&self.db, bot_id, slot as u32).await
+        {
             if let Some(c) = self.cl(id) {
                 c.items.inv.cursor.pop_back();
             }

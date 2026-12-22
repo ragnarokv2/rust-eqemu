@@ -2410,7 +2410,7 @@ impl Server {
         }
     }
 
-    /// Mob::UnStun stops a running stun timer; Client::UnStun tells the client with OP_Stun 0 either way
+    /// Mob::UnStun (NPC::UnStun is the same) stops a running stun timer; Client::UnStun tells the client with OP_Stun 0 either way
     pub(crate) fn unstun(&mut self, id: u16) {
         if let Some(m) = self.mob_mut(id)
             && m.combat.stun.active()

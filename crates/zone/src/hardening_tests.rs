@@ -281,3 +281,33 @@ fn a_position_that_is_no_place_is_not_taken() {
     s.handle_client_update(id, &update(4.0, 5.0, 3.0, 0.0));
     assert_eq!(s.cl(id).unwrap().position[..3], [4.0, 5.0, 3.0]);
 }
+
+/// `ServerOP_GroupFollow`: an accept that finds the group full adds nobody (upstream stops there).
+#[tokio::test]
+async fn an_accept_from_another_zone_does_not_overfill_a_group() {
+    use crate::groups::{Group, ServerGroupFollow_Struct};
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let (link, mut rx) = crate::servertalk::test_link();
+    s.world = link;
+    connected(&mut s, b"Lead", 1);
+    let mut group = Group::new(9, "Lead".into());
+    for n in ["Lead", "B", "C", "D", "E", "F"] {
+        group.add_member(n.into(), 0, false);
+    }
+    s.groups.groups.insert(9, group);
+    let mut p: ServerGroupFollow_Struct = crate::pod::zeroed();
+    crate::pod::strcpy(&mut p.gf.name1, b"Lead");
+    crate::pod::strcpy(&mut p.gf.name2, b"Seventh");
+    s.world_handle_group_message(
+        crate::servertalk::OP_SERVER_GROUP_FOLLOW,
+        crate::pod::bytes(&p),
+    )
+    .await;
+    let sent: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+        .map(|f| u16::from_le_bytes([f[9], f[10]]))
+        .collect();
+    assert!(
+        !sent.contains(&crate::servertalk::OP_GROUP_JOIN),
+        "{sent:?}"
+    );
+}

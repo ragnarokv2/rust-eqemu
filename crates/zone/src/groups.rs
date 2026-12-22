@@ -1744,8 +1744,11 @@ impl Server {
                         }
                         new_id
                     };
-                    if let Some(group) = self.groups.get_group_mut(gid) {
-                        group.add_member(invitee_name.clone(), gf.character_id, false);
+                    // the group filled up while the invitation was out: nobody is added
+                    if let Some(group) = self.groups.get_group_mut(gid)
+                        && !group.add_member(invitee_name.clone(), gf.character_id, false)
+                    {
+                        return;
                     }
                     self.q_add_member(gid, &invitee_name, gf.character_id).await;
 

@@ -718,6 +718,17 @@ impl Server {
         }
     }
 
+    /// `DynamicZone::SendLeaderMessage`: the leader here (`local`), else by name through world
+    fn dz_leader_message(&mut self, dz: &Dz, local: Option<u16>, color: u32, id: u32, args: &[&str]) {
+        match local.and_then(|l| self.entity.clients.get_mut(&l)) {
+            Some(c) => text(c, color, id, args),
+            None => {
+                let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+                self.world_tell_by_name(color, &dz.leader.name, id, &args);
+            }
+        }
+    }
+
     // ---- what scripts do to a dynamic zone ----
 
     /// A script made an expedition (the backend wrote it): load it here and tell the zones
@@ -750,7 +761,12 @@ impl Server {
                 return;
             }
             for (id, args) in msgs {
-                self.world_tell_by_name(&name, *id, args);
+                let color = if *id == str_id::DZ_AVAILABLE {
+                    SYSTEM
+                } else {
+                    RED
+                };
+                self.world_tell_by_name(color, &name, *id, args);
             }
             return;
         };
@@ -771,23 +787,18 @@ impl Server {
 
     /// One leader message through world: a text (`id` 0) as CZMessage_Struct, a string id as
     /// CZClientMessageString_Struct (packed: string_id, u16 chat_type, client_name[64], args_size, args)
-    fn world_tell_by_name(&mut self, name: &str, id: u32, args: &[String]) {
+    fn world_tell_by_name(&mut self, color: u32, name: &str, id: u32, args: &[String]) {
         let n = name.len().min(63);
         if id == 0 {
             let text = args.first().map_or("", String::as_str);
             let mut b = vec![0u8; 588];
             b[0] = 5;
-            b[8..12].copy_from_slice(&RED.to_le_bytes());
+            b[8..12].copy_from_slice(&color.to_le_bytes());
             let t = text.len().min(511);
             b[12..12 + t].copy_from_slice(&text.as_bytes()[..t]);
             b[524..524 + n].copy_from_slice(&name.as_bytes()[..n]);
             self.world.send(crate::czww::OP_CZ_MESSAGE, &b);
         } else {
-            let color = if id == str_id::DZ_AVAILABLE {
-                SYSTEM
-            } else {
-                RED
-            };
             let mut a = vec![];
             for s in args {
                 a.extend_from_slice(s.as_bytes());
@@ -1575,25 +1586,17 @@ impl Server {
             problems.push((if p == dz.id { 3593 } else { 3594 }, vec![tname.clone()]));
         }
         if !problems.is_empty() {
-            if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
-                for (id, args) in &problems {
-                    let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                    text(c, RED, *id, &a);
-                }
-                if swap.is_empty() {
-                    text(c, RED, 3511, &[&tname]);
-                }
+            for (id, args) in &problems {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                self.dz_leader_message(dz, leader, RED, *id, &a);
+            }
+            if swap.is_empty() {
+                self.dz_leader_message(dz, leader, RED, 3511, &[&tname]);
             }
             return;
         }
-        if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
-            text(
-                c,
-                YELLOW,
-                if swap.is_empty() { 3508 } else { 3517 },
-                &[&tname],
-            );
-        }
+        let sent = if swap.is_empty() { 3508 } else { 3517 };
+        self.dz_leader_message(dz, leader, YELLOW, sent, &[&tname]);
         // DynamicZone::SendClientInvite
         let packet = Self::dz_invite_packet(dz, inviter, swap);
         if let Some(c) = self.entity.clients.get_mut(&target) {
@@ -1659,9 +1662,7 @@ impl Server {
         let name = self.name_of(id);
         let leader = self.dz_client_by_char(dz.leader.id);
         let tell = |s: &mut Self, color: u32, sid: u32, args: &[&str]| {
-            if let Some(c) = leader.and_then(|l| s.entity.clients.get_mut(&l)) {
-                text(c, color, sid, args);
-            }
+            s.dz_leader_message(&dz, leader, color, sid, args);
         };
         if !accepted {
             tell(self, RED, str_id::DZ_INVITE_DECLINED, &[&name]);
@@ -2825,8 +2826,9 @@ mod tests {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         s.world.on_event(&LinkEvent::Connected(tx));
-        s.world_tell_by_name("Lead", 0, &["plain text".into()]);
+        s.world_tell_by_name(RED, "Lead", 0, &["plain text".into()]);
         s.world_tell_by_name(
+            RED,
             "Lead",
             str_id::DZ_EVENT_TIMER,
             &["Two".into(), "Boss".into()],
@@ -2987,5 +2989,24 @@ mod tests {
         assert!(s.entity.clients[&id].dz_removal_timer.enabled());
         s.dz_apply(5, Some(full));
         assert!(!s.entity.clients[&id].dz_removal_timer.enabled());
+    }
+
+    /// `DynamicZone::SendLeaderMessage` (dynamic_zone.cpp:326): the leader hears the answer to an invitation from any
+    /// zone. Before, a leader elsewhere heard nothing.
+    #[tokio::test]
+    async fn a_leader_elsewhere_hears_a_declined_invite() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.cl(client).unwrap().pending_dz_invite = Some(PendingDzInvite {
+            dz_id: 5,
+            inviter: "Lead".into(),
+            swap_name: String::new(),
+        });
+        s.handle_dz_invite_response(client, &[0; 80]).await;
+        let f = rx.try_recv().expect("sent through world");
+        let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(op, 0x4509);
+        assert_eq!(pod::cstr_u8(&b[6..70]), b"Lead");
     }
 }

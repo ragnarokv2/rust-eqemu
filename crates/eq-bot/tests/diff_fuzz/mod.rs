@@ -1205,12 +1205,18 @@ async fn offer<'a>(
             }
         }
         None => {
-            bot.wait_op(
-                eq_rof2::ops::OP_TradeRequestAck,
-                acks,
-                Duration::from_secs(5),
-            )
-            .await;
+            // a merchant in a fight does not trade (an area song reaches it): a client has no window to drop an item into, and
+            // one put in the trade slot anyway is gone at the camp, on both stacks
+            if !bot
+                .wait_op(
+                    eq_rof2::ops::OP_TradeRequestAck,
+                    acks,
+                    Duration::from_secs(5),
+                )
+                .await
+            {
+                return Ok((other, mate));
+            }
         }
     }
     act(bot, Act::Wait(600)).await;

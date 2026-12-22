@@ -2520,6 +2520,37 @@ mod tests {
         .await;
     }
 
+    /// A corpse whose first save has not gone through is not looted: the character's rows still hold what it shows.
+    #[tokio::test]
+    async fn a_corpse_that_was_never_saved_is_not_looted() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        let at = s.entity.corpses[&id].position;
+        s.cl(c).unwrap().position = at;
+        s.entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+            .unwrap()
+            .changed = true;
+        s.save_player_corpse(id).await;
+        s.handle_loot_request(c, &u32::from(id).to_le_bytes()).await;
+        assert_eq!(s.entity.corpses[&id].loot.being_looted_by, None);
+    }
+
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint
     /// byte is set (else the item's colour); the corpse glows with its brightest worn item, a lit common item
     /// carried counts too, the ammo slot does not.

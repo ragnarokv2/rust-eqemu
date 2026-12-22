@@ -790,9 +790,11 @@ impl Db {
         party: Party,
     ) -> Request {
         use RequestMessage::{Str, Text};
-        let mut req = Request::default();
-        req.is_raid = party.is_raid;
-        req.leader_name = party.leader;
+        let mut req = Request {
+            is_raid: party.is_raid,
+            leader_name: party.leader,
+            ..Default::default()
+        };
         // a raid larger than the expedition: the leader and the lowest groups first, all checked
         let name_refs: Vec<&str> = party.names.iter().map(String::as_str).collect();
         // ExpeditionRequest::CanMembersJoin

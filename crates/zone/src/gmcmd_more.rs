@@ -160,6 +160,8 @@ impl Server {
         }
         if let Some(cl) = self.entity.clients.get_mut(&t) {
             cl.add_money_to_pp(c + s * 10 + g * 100 + p * 1000, true);
+            // the hand-in's note (client.cpp:2871)
+            self.handin_money_noted.insert(t);
             // AddMoneyToPP's SaveCurrency
             let (cid, pp) = (cl.character_id, cl.pp.clone());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
@@ -2105,6 +2107,8 @@ mod tests {
         assert_eq!(out, ["Added 1 platinum, 2 gold, and 5 copper to yourself."]);
         // AddMoneyToPP's SaveCurrency; before, the coin waited for the next save
         assert_eq!(s.writer.submitted(cid) - n0, 1);
+        // a script's SendGMCommand can run this inside a hand-in: it is AddMoneyToPP
+        assert!(s.handin_money_noted.contains(&a));
         let c = &s.entity.clients[&a];
         assert_eq!(
             ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, {

@@ -1067,6 +1067,9 @@ impl World {
             return true;
         }
         let (charid, mut zone_id, mut instance_id) = (e.id, e.zone_id, e.zone_instance);
+        // back in the game, whatever a zone last said (camped to character select): an expedition it joins
+        // next can give it the lead (upstream adds a member as Online)
+        self.dz_away.remove(&charid);
         let zoning = self.client(id).is_some_and(|c| c.is_player_zoning);
         if !zoning {
             let roster = self
@@ -1681,6 +1684,66 @@ mod tests {
         assert_eq!(super::expansions_mask(&r), 0x7FFFF);
         r.set("World:CharacterSelectExpansionSettings", "5", false);
         assert_eq!(super::expansions_mask(&r), 5);
+    }
+}
+
+#[cfg(test)]
+mod enter_world_tests {
+    use super::*;
+
+    /// A zone reported the character offline or link-dead and nothing cleared it (it logged off inside an
+    /// expedition that then ended): entering the world does.
+    #[test]
+    fn entering_the_world_clears_what_a_zone_last_said_of_the_character() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the enter world test");
+            return;
+        };
+        crate::run_big_stack(async move {
+            use mysql_async::prelude::Queryable;
+            let Ok(opts) =
+                eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+            else {
+                return;
+            };
+            let pool = mysql_async::Pool::new(opts);
+            let Ok(mut c) = pool.get_conn().await else {
+                eq_db_repos::conn::database_unreachable("the enter world test");
+            };
+            let prefix = format!("zz_rustworld_ew{}_", std::process::id());
+            let table = format!("{prefix}character_data");
+            for q in [
+                format!("DROP TABLE IF EXISTS {table}"),
+                format!("CREATE TABLE {table} LIKE character_data"),
+                // IGNORE: the columns left out take their type's default
+                format!(
+                    "INSERT IGNORE INTO {table} (id, account_id, name) VALUES (100, 1, 'Alice')"
+                ),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            let cfg = crate::config::Config::parse(
+                r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k"},
+                "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+            )
+            .unwrap();
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let db = crate::db::Db::with_scratch_prefix(pool.clone(), &prefix);
+            let mut w = World::new(cfg, crate::rules::Rules::default(), db, tx);
+            let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+            w.attach_client_socket(sock);
+            let id = w.add_test_client(1, 1);
+            w.dz_away.extend([(100, 2), (200, 4)]);
+            let mut d = vec![0u8; size::<EnterWorld_Struct>()];
+            d[..5].copy_from_slice(b"Alice");
+            w.client_handle_packet(id, op::OP_EnterWorld, d).await;
+            c.query_drop(format!("DROP TABLE IF EXISTS {table}"))
+                .await
+                .unwrap();
+            drop(c);
+            pool.disconnect().await.ok();
+            assert_eq!(w.dz_away.into_iter().collect::<Vec<_>>(), [(200, 4)]);
+        });
     }
 }
 

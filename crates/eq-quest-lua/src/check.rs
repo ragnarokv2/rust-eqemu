@@ -73,6 +73,8 @@ fn long_bracket(s: &[u8], i: usize) -> Option<(&[u8], usize)> {
 }
 
 fn lex(s: &[u8]) -> Vec<Tok<'_>> {
+    // a byte order mark is not part of the first word (LuaJIT skips it)
+    let s = s.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(s);
     let mut out = Vec::new();
     let (mut i, mut line) = (0, 1);
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80;
@@ -651,7 +653,7 @@ event_custom(nil)
         );
         write(
             "qeynos/7.lua",
-            "function event_sya(e)\n  eq.no_such()\n  e.other:NoSuch()\n  e.self:say('hi')\n  return Slot.Nose\nend\nEVENT_SAY = function(e) end\n",
+            "\u{feff}function event_sya(e)\n  eq.no_such()\n  e.other:NoSuch()\n  e.self:say('hi')\n  return Slot.Nose\nend\nEVENT_SAY = function(e) end\n",
         );
         write(
             "qeynos/broken.lua",

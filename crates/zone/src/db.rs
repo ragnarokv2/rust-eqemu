@@ -174,6 +174,17 @@ pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
     })
 }
 
+/// Runs `read`, and says whether a query of it failed (a missing table is not one: it holds
+/// nothing): its result is then not what the tables hold.
+pub async fn unread<T>(read: impl std::future::Future<Output = T>) -> (T, bool) {
+    ENTRY_FAILS
+        .scope(std::cell::Cell::new(0), async {
+            let v = read.await;
+            (v, ENTRY_FAILS.with(|c| c.get()) != 0)
+        })
+        .await
+}
+
 impl Db {
     /// The pool of a process: how many connections it keeps (`min`), the most it opens (`max`) and how long it
     /// keeps an idle one above the minimum. mysql_async's own default closes a connection above the minimum the

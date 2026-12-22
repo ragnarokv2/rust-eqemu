@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_db_repos::tables::lootdrop::Lootdrop;
 use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
@@ -275,24 +276,52 @@ impl Server {
                 ..Default::default()
             });
         }
-        self.clear_zone_state(zone_id, instance_id).await;
         if !is_zone_state_valid(&spawns) {
             log!(Info, "No valid zone state data to save");
-            return;
+            spawns.clear();
         }
-        let db = self.db.clone();
         let n = spawns.len();
-        crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<ZoneStateSpawns>()
-                    .insert_many(&mut c, &spawns)
-                    .await
+        // Fixed vs C++: the old rows are replaced in one transaction (the C++ deletes them first, and
+        // loses the saved corpses and loot when the insert then fails)
+        for attempt in 1..=3 {
+            match self.replace_zone_state(zone_id, instance_id, &spawns).await {
+                Ok(()) => {
+                    log!(Info, "Saved [{n}] zone state spawns");
+                    return;
+                }
+                Err(e) if attempt == 3 => {
+                    crate::db::note_err(&e);
+                    log!(
+                        Error,
+                        "Zone state of zone [{zone_id}] instance [{instance_id}] not saved, the \
+                         previous one stays: {e}"
+                    );
+                }
+                Err(_) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
             }
-            .await,
-            "SaveZoneState",
-        );
-        log!(Info, "Saved [{n}] zone state spawns");
+        }
+    }
+
+    async fn replace_zone_state(
+        &self,
+        zone_id: u32,
+        instance_id: u32,
+        spawns: &[ZoneStateSpawns],
+    ) -> crate::db::R<()> {
+        let mut c = self.db.conn().await?;
+        let repo = self.db.repo::<ZoneStateSpawns>();
+        query_affected(&mut c, "START TRANSACTION").await?;
+        let w: crate::db::R<()> = async {
+            let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
+            repo.delete_where(&mut c, &filter).await?;
+            if !spawns.is_empty() {
+                repo.insert_many(&mut c, spawns).await?;
+            }
+            Ok(())
+        }
+        .await;
+        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+        w
     }
 
     /// Zone::LoadZoneVariablesState
@@ -534,16 +563,9 @@ impl Server {
         );
     }
 
-    /// Zone::LoadZoneState: true when a saved state was restored (the normal populate is skipped).
-    pub async fn load_zone_state(
-        &mut self,
-        spawn_times: &BTreeMap<u32, u32>,
-        disabled: &[Spawn2Disabled],
-    ) -> bool {
-        let (zid, inst) = self
-            .zone
-            .as_ref()
-            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+    /// What LoadZoneState reads, all of it before anything spawns: the saved rows, the spawn2 rows
+    /// they name and the zone's spawn2 rows; the loot and NPC types they need are cached.
+    async fn read_zone_state(&mut self) -> (Vec<ZoneStateSpawns>, Vec<Spawn2Row>, Vec<Spawn2Row>) {
         let short = self.here().0;
         let filter = self.state_where("is_zone = 0 ORDER BY spawn2_id");
         let db = self.db.clone();
@@ -557,22 +579,8 @@ impl Server {
             .await,
             "LoadZoneState",
         );
-        if rows.is_empty() {
-            log!(
-                Info,
-                "No zone state spawns found for zone [{short}] instance [{inst}]"
-            );
-            return false;
-        }
-        log!(
-            Info,
-            "Loading zone state spawns for zone [{short}] instance [{inst}] spawns [{}]",
-            rows.len()
-        );
         if !is_zone_state_valid(&rows) {
-            log!(ZoneState, "Invalid zone state data for zone [{short}]");
-            self.clear_zone_state(zid, inst).await;
-            return false;
+            return (rows, vec![], vec![]);
         }
         // the lootdrops and items the saved loot names (GetLootdropIds, each once)
         let mut drop_ids: Vec<u32> = Vec::new();
@@ -589,9 +597,15 @@ impl Server {
         }
         self.load_state_lootdrops(&drop_ids).await;
         self.load_items(item_ids).await;
-        // the grids are loaded first, and the spawns made below load theirs at once
+        let disable_last = self.rules.b("NPC:DisableLastNames");
         if let Some(z) = self.zone.as_mut() {
-            z.spawns.initgrids_timer.disable();
+            let mut table = std::mem::take(&mut z.spawns.npctable);
+            for s in rows.iter().filter(|s| s.is_zone == 0 && s.npc_id > 0) {
+                self.db
+                    .load_npc_types_data(&mut table, s.npc_id, None, disable_last)
+                    .await;
+            }
+            z.spawns.npctable = table;
         }
         // the base spawn2 rows give the spawn locations
         let ids: Vec<String> = rows
@@ -600,7 +614,7 @@ impl Server {
             .map(|s| s.spawn2_id.to_string())
             .collect();
         let db = self.db.clone();
-        let zone_short = short.clone();
+        let zone_short = short;
         let version = self.content_version();
         let crit = self.content.filter_criteria();
         let (spawn2s, zone_spawns) = crate::db::ok(
@@ -627,6 +641,53 @@ impl Server {
             .await,
             "LoadZoneState spawn2",
         );
+        (rows, spawn2s, zone_spawns)
+    }
+
+    /// Zone::LoadZoneState: true when a saved state was restored (the normal populate is skipped).
+    /// None when a read of it failed: nothing is spawned and the saved rows are left as they are.
+    pub async fn load_zone_state(
+        &mut self,
+        spawn_times: &BTreeMap<u32, u32>,
+        disabled: &[Spawn2Disabled],
+    ) -> Option<bool> {
+        let (zid, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let short = self.here().0;
+        // Fixed vs C++: it restores what it could read, and the next save then drops the rest
+        // (an NPC whose items did not load loses its saved loot for good)
+        let ((rows, spawn2s, zone_spawns), unread) =
+            crate::db::unread(self.read_zone_state()).await;
+        if unread {
+            log!(
+                Error,
+                "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"
+            );
+            return None;
+        }
+        if rows.is_empty() {
+            log!(
+                Info,
+                "No zone state spawns found for zone [{short}] instance [{inst}]"
+            );
+            return Some(false);
+        }
+        log!(
+            Info,
+            "Loading zone state spawns for zone [{short}] instance [{inst}] spawns [{}]",
+            rows.len()
+        );
+        if !is_zone_state_valid(&rows) {
+            log!(ZoneState, "Invalid zone state data for zone [{short}]");
+            self.clear_zone_state(zid, inst).await;
+            return Some(false);
+        }
+        // the grids are loaded first, and the spawns made below load theirs at once
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.initgrids_timer.disable();
+        }
         let enabled_of = |id: i32| {
             let mut e = true;
             for d in disabled {
@@ -653,7 +714,7 @@ impl Server {
             let pos = base.map_or([s.x, s.y, s.z, s.heading], |b| [b.x, b.y, b.z, b.heading]);
             let spawn_enabled = enabled_of(s.spawn2_id as i32);
             let Some(z) = self.zone.as_mut() else {
-                return false;
+                return Some(false);
             };
             let mut sp = Spawn2::new(
                 s.spawn2_id,
@@ -711,7 +772,7 @@ impl Server {
             let mut b = b.clone();
             hooks.spawn2_row(&self.rules, zone_version, &mut b, &mut en);
             let Some(z) = self.zone.as_mut() else {
-                return false;
+                return Some(false);
             };
             let mut sp = Spawn2::new(
                 b.id as u32,
@@ -743,7 +804,7 @@ impl Server {
             }
             let disable_last = self.rules.b("NPC:DisableLastNames");
             let Some(z) = self.zone.as_mut() else {
-                return false;
+                return Some(false);
             };
             let mut table = std::mem::take(&mut z.spawns.npctable);
             let tmp = self
@@ -777,7 +838,7 @@ impl Server {
             }
             self.load_npc_state(nid, s).await;
         }
-        !rows.is_empty()
+        Some(!rows.is_empty())
     }
 }
 

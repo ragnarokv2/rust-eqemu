@@ -384,10 +384,102 @@ async fn a_spawn_point_newer_than_the_saved_state_goes_through_the_spawn2_hook()
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
-        assert!(s.load_zone_state(&Default::default(), &[]).await);
+        assert_eq!(
+            s.load_zone_state(&Default::default(), &[]).await,
+            Some(true)
+        );
         let points = &s.zone.as_ref().unwrap().spawns.spawn2_list;
         let newer = points.iter().find(|p| p.spawn2_id == 2).expect("added");
         assert_eq!(newer.respawn_time, 604_800_000);
+    })
+    .await;
+}
+
+async fn sql(db: &Db, q: String) {
+    db.conn().await.unwrap().query_drop(q).await.unwrap();
+}
+
+/// A read that fails while the state is restored refuses the boot and keeps the rows: restored
+/// without its items an NPC would have its saved loot saved over with none. And a save that fails
+/// keeps the previous rows.
+#[tokio::test]
+async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let mut c = db.conn().await.unwrap();
+        let item_id: u32 = c
+            .query_first(format!("SELECT id FROM {PREFIX_Z}items LIMIT 1"))
+            .await
+            .unwrap()
+            .expect("an item");
+        drop(c);
+        let loot = |rows: &[ZoneStateSpawns]| {
+            let mut l: Vec<_> = rows
+                .iter()
+                .map(|r| (r.spawn2_id, r.loot_data.clone()))
+                .collect();
+            l.sort();
+            l
+        };
+
+        let mut s = boot(&db).await;
+        let n = s
+            .entity
+            .npcs
+            .values_mut()
+            .find(|n| n.spawn2_id != 0 && n.npc_type.npc_id >= 100)
+            .expect("a spawned NPC");
+        let spawn2_id = n.spawn2_id;
+        n.loot_items.clear();
+        n.loot_items.push(LootItem::new(item_id));
+        s.quest_prox.zone_vars.insert("zk".into(), "zv".into());
+        s.zone_shutdown(false).await;
+        let saved = loot(&state_rows(&db).await);
+        assert!(!saved.is_empty());
+
+        // every read the restore depends on: items, the zone variables' row
+        for (table, column) in [("items", "Name"), ("zone_state_spawns", "entity_variables")] {
+            let t = format!("{PREFIX_Z}{table}");
+            sql(
+                &db,
+                format!("ALTER TABLE {t} RENAME COLUMN `{column}` TO gone"),
+            )
+            .await;
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+            assert!(s.startup().await);
+            s.rules.set("Zone:StateSavingOnShutdown", "true");
+            assert!(
+                !s.zone_bootup(ZONE.0, 0, false).await,
+                "booted without {table}"
+            );
+            s.zone_shutdown(true).await;
+            sql(
+                &db,
+                format!("ALTER TABLE {t} RENAME COLUMN gone TO `{column}`"),
+            )
+            .await;
+            assert_eq!(loot(&state_rows(&db).await), saved, "the rows stay");
+        }
+
+        let mut s = boot(&db).await;
+        let n = spawned(&s, spawn2_id).expect("restored");
+        assert_eq!(n.loot_items[0].item_id, item_id);
+
+        // the insert of a save fails: the previous state is still there
+        let t = format!("{PREFIX_Z}zone_state_spawns");
+        sql(
+            &db,
+            format!(
+                "ALTER TABLE {t} ADD CONSTRAINT no_boom CHECK (entity_variables NOT LIKE '%boom%')"
+            ),
+        )
+        .await;
+        s.quest_prox.zone_vars.insert("boom".into(), "1".into());
+        s.zone_shutdown(false).await;
+        assert_eq!(loot(&state_rows(&db).await), saved);
     })
     .await;
 }

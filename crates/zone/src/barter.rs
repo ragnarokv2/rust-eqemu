@@ -907,7 +907,7 @@ impl Server {
         let db = self.db.clone();
         // a scan of every item name (70 ms on PEQ, over a second cold): off the loop
         let sql = format!(
-            "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
+            "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND INSTR(LOWER(name), '{}') > 0 ORDER BY id LIMIT {max}",
             db.t("items"),
             eq_db_repos::escape(&text)
         );
@@ -2790,6 +2790,40 @@ mod tests {
             assert!(said(&mut s).iter().any(|m| m.contains("Bring me ore")));
             s.send_buyer_greeting(id, 78).await;
             assert!(said(&mut s).iter().any(|m| m.contains("Welcome!")));
+        })
+        .await;
+    }
+
+    /// `BuyerItemSearch` is a `strstr` over the item names (zone/trading.cpp): `%` and `_` are ordinary characters.
+    #[tokio::test]
+    async fn an_item_search_takes_wildcards_literally() {
+        crate::itest::with_scratch(&[("items", "id IN (1001, 1002)")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "UPDATE {} SET nodrop = 1, name = IF(id = 1001, 'Cloth Cap', '100% _Wool\\\\ Cap')",
+                db.t("items")
+            ))
+            .await
+            .unwrap();
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let id = add(&mut s, "Buyer", 5, 0);
+            for (text, found) in [
+                ("cap", 2),
+                ("%", 1),
+                ("_", 1),
+                ("l\\", 1),
+                ("c%p", 0),
+                ("c_p", 0),
+            ] {
+                let mut search = act::BUYER_SEARCH.to_le_bytes().to_vec();
+                search.resize(72, 0);
+                search[4..4 + text.len()].copy_from_slice(text.as_bytes());
+                s.buyer_item_search(id, &search).await;
+                let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+                let n = u32::from_le_bytes(out[0].1[8..12].try_into().unwrap());
+                assert_eq!(n, found, "{text}");
+            }
         })
         .await;
     }

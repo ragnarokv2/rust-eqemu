@@ -585,6 +585,16 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         // ---- the sale is made only of what was paid for, and only when the buyer can get it ----
         let answered = |a: &[u8]| u32_at(a, 272);
         let held = vec![(10, 100, 1)];
+        // a zone of the build before, which makes the parcel itself once it hears "done": it names the row
+        // where this build writes 0, and is refused
+        assert_eq!(u32_at(&request, 316), 0);
+        let mut old = request.clone();
+        old[316..320].copy_from_slice(&request[312..316]);
+        old[312..316].copy_from_slice(&10u32.to_le_bytes());
+        world.send(OP_BAZAAR_PURCHASE, &old).await;
+        let answer = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(answered(&answer), 2, "a mismatched zone is refused");
+        assert_eq!(arrows_row().await, held, "nothing left the trader");
         // the item is not the one the buyer paid for (an augment more or less)
         let mut other = request.clone();
         other[284..288].copy_from_slice(&9999u32.to_le_bytes());

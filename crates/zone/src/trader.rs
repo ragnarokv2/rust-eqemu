@@ -1908,6 +1908,8 @@ impl Server {
         );
 
         // ServerOP_BazaarPurchase: the trader's zone takes the item and pays the trader
+        // (the row goes where an older build had the row's charges, and 0 where it had the row: see
+        // world_bazaar_purchase)
         let mut req = *tbs;
         req.already_sold = PURCHASE_REQUEST;
         let mut m = pod::to_vec(&req);
@@ -1919,8 +1921,8 @@ impl Server {
             augs[4],
             augs[5],
             my_cid,
-            item.item_charges as u32,
             item.id as u32,
+            0,
         ] {
             m.extend(v.to_le_bytes());
         }
@@ -1948,8 +1950,13 @@ impl Server {
             return;
         };
         let marker = tbs.already_sold;
-        let row_id = u32le(d, 316);
+        // A zone of the build before wrote the parcel itself and names the row at 316; this build writes it at
+        // 312 and 0 at 316. So each side refuses the other's request (an older trader's zone finds no row 0),
+        // and an older buyer's zone gets the refusal it understands: nothing is made twice or lost.
+        let older = u32le(d, 316);
+        let row_id = if older != 0 { older } else { u32le(d, 312) };
         match marker {
+            PURCHASE_REQUEST if older != 0 => self.bazaar_answer(d, PURCHASE_REFUSED),
             PURCHASE_REQUEST => self.bazaar_purchase_request(d, tbs, row_id).await,
             PURCHASE_DONE | PURCHASE_REFUSED => {
                 self.bazaar_purchase_answer(d, row_id, marker == PURCHASE_DONE)
@@ -2107,10 +2114,13 @@ impl Server {
     /// The buyer's zone: the trader's zone wrote the parcel and took the item, or did neither (give the coin
     /// back and free the row). `message` is what both zones know of the purchase.
     async fn bazaar_purchase_answer(&mut self, message: &[u8], row_id: u32, done: bool) {
-        let pending = self.bazaar_pending.remove(&u64::from(row_id));
-        let buyer_cid = pending
-            .as_ref()
-            .map_or_else(|| u32le(message, 308), |p| p.buyer_cid);
+        // a row freed and claimed again has another buyer's purchase pending
+        let buyer_cid = u32le(message, 308);
+        let row = u64::from(row_id);
+        let pending = match self.bazaar_pending.get(&row) {
+            Some(p) if p.buyer_cid == buyer_cid => self.bazaar_pending.remove(&row),
+            _ => None,
+        };
         let buyer = self
             .entity
             .clients
@@ -2133,7 +2143,14 @@ impl Server {
             };
             self.trader_active_transaction(u64::from(row_id), false)
                 .await;
-            self.refund_cp(buyer_cid, buyer, paid).await;
+            // (a buyer still zoning in has no purse to add to yet: the row takes it)
+            let loaded = buyer.filter(|b| {
+                self.entity
+                    .clients
+                    .get(b)
+                    .is_some_and(|c| c.currency_loaded)
+            });
+            self.refund_cp(buyer_cid, loaded, paid).await;
             if let (Some(b), Some(p)) = (buyer, pending) {
                 let mut t = p.tbs;
                 t.method = BAZAAR_BY_PARCEL;
@@ -2240,7 +2257,10 @@ mod tests {
         assert_eq!(stack.merchant_slot, 77);
     }
 
-    use super::{PRICE_CHANGE_FAIL, TraderPriceUpdate_Struct, item_const, u32le};
+    use super::{
+        PRICE_CHANGE_FAIL, PURCHASE_REFUSED, PendingParcelBuy, TraderBuy_Struct,
+        TraderPriceUpdate_Struct, item_const, u32le,
+    };
     use crate::inventory_profile::invslot;
     use crate::itest::{dead_db, server};
     use eq_rof2::ops::OP_Trader;
@@ -2285,6 +2305,50 @@ mod tests {
                 .collect();
             assert_eq!(answered, vec![PRICE_CHANGE_FAIL], "{trading} {no_drop}");
         }
+    }
+
+    /// An answer for a row is not another buyer's pending purchase: the row can have been claimed again. The
+    /// buyer it names gets back what it says was paid.
+    #[tokio::test]
+    async fn a_purchase_answer_is_matched_by_buyer_as_well_as_row() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        {
+            let c = s.cl(id).unwrap();
+            c.character_id = 10;
+            c.currency_loaded = true;
+        }
+        s.bazaar_pending.insert(
+            7,
+            PendingParcelBuy {
+                buyer_cid: 9,
+                buyer_name: "Other".into(),
+                tbs: pod::zeroed(),
+                item_id: 1,
+                item_name: String::new(),
+                quantity: 1,
+                price: 500,
+                paid: 500,
+                seller: String::new(),
+            },
+        );
+        let mut tbs: TraderBuy_Struct = pod::zeroed();
+        tbs.price = 100;
+        tbs.quantity = 2;
+        tbs.already_sold = PURCHASE_REFUSED;
+        let mut m = pod::to_vec(&tbs);
+        for v in [0, 0, 0, 0, 0, 0, 10, 7, 0u32] {
+            m.extend(v.to_le_bytes());
+        }
+        s.world_bazaar_purchase(&m).await;
+        assert!(
+            s.bazaar_pending.contains_key(&7),
+            "9's purchase is still open"
+        );
+        let pp = &s.cl(id).unwrap().pp;
+        let coin = 1000 * pp.platinum + 100 * pp.gold + 10 * pp.silver + pp.copper;
+        let fee = s.parcel_delivery_fee(200) as i32;
+        assert_eq!(coin, 200 + fee);
     }
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).

@@ -4213,15 +4213,36 @@ impl Server {
             if let Some(h) = health {
                 self.queue_mob_health(id, &h);
             }
-            let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
-            for slot in 0..slots {
-                self.fade_spell_buff(id, slot);
-            }
-            if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.combat.hate.clear();
-                n.combat.rampage.clear();
-                n.combat.target = None;
-            }
+            self.fade_all_buffs(id);
+            self.wipe_npc_hate(id);
+        }
+    }
+
+    /// `EvadeCombatCommand::Process`: BuffFadeAll, WipeHateList, RestoreHealth.
+    pub(crate) fn npc_evade_combat(&mut self, id: u16) {
+        self.fade_all_buffs(id);
+        self.wipe_npc_hate(id);
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && n.current_hp != n.max_hp
+        {
+            n.current_hp = n.max_hp;
+            let h = crate::combat::mob_health(id, n.current_hp, n.max_hp);
+            self.queue_mob_health(id, &h);
+        }
+    }
+
+    fn fade_all_buffs(&mut self, id: u16) {
+        let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
+        for slot in 0..slots {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
+    fn wipe_npc_hate(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.hate.clear();
+            n.combat.rampage.clear();
+            n.combat.target = None;
         }
     }
 

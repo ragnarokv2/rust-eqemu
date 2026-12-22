@@ -142,6 +142,8 @@ pub struct Movement {
     pub commands: VecDeque<Cmd>,
     /// NavigateTo: x, y, z, heading, last_set_time
     pub nav: [f64; 5],
+    /// EvadeCombatCommand ran: the server wipes the NPC's fight (`movement_process`)
+    pub evade: bool,
 }
 
 /// One SendCommandToClients call: the packet (FillCommandStruct at call time), the range
@@ -963,8 +965,7 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
                 set_moving(n, false);
                 send(ctx, n, 0.0, 0, RANGE_CLOSE_MEDIUM);
             }
-            // BuffFadeAll / WipeHateList / RestoreHealth: no buffs or hate here
-            n.current_hp = n.max_hp;
+            n.mv.evade = true;
             false
         }
     }

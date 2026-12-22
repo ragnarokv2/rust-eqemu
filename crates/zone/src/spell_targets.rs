@@ -858,10 +858,16 @@ impl Server {
             false,
             false,
         );
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         v.retain(|&(_, m)| {
-            (affect_caster || m != caster)
-                && self.spell_affects(caster, m, detrimental)
-                && (!detrimental || self.attack_allowed_rules(caster, m))
+            if m == caster {
+                // "you can attack yourself" where combat is done: a detrimental wave takes the caster, a beneficial one
+                // leaves it out, and the other way round where none is
+                affect_caster && detrimental == can_combat
+            } else {
+                self.spell_affects(caster, m, detrimental)
+                    && (!detrimental || self.attack_allowed_rules(caster, m))
+            }
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let max = cap.unwrap_or_else(|| self.aoe_max_targets(caster, spell));
@@ -1061,6 +1067,38 @@ mod tests {
         assert_eq!(s.spell_target_list(npc, npc, &wave), vec![caster]);
         s.zone.as_mut().unwrap().can_combat = false;
         assert_eq!(s.spell_target_list(npc, npc, &wave), Vec::<u16>::new());
+    }
+
+    /// A spell of `target_type` around 50 units that needs no sight.
+    fn nova(id: u16, target_type: i32, detrimental: bool) -> SpellData {
+        let mut s = crate::spell_effects::tests::spell(id, 0, -10, 0, detrimental);
+        s.formula.target_type = target_type;
+        s.formula.good_effect = i8::from(!detrimental);
+        s.range = 50.0;
+        s.aoe_range = 50.0;
+        s.npc_no_los = true;
+        s
+    }
+
+    /// `Beacon::Process` (beacon.cpp) lets a player's rain reach the player: a detrimental one hits it where combat is done
+    /// ("you can attack yourself"), a beneficial one only where none is. Before, a wave never hit its caster and a
+    /// beneficial one always took it.
+    #[tokio::test]
+    async fn a_rain_reaches_its_own_caster_as_is_attack_allowed_says() {
+        let (mut s, caster, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        for (can_combat, detrimental) in
+            [(true, true), (true, false), (false, false), (false, true)]
+        {
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            let wave = nova(4110, st::AE_TARGET, detrimental);
+            let hit = s.beacon_wave_targets(caster, &wave, [0.0; 4], true, None);
+            assert_eq!(
+                hit.contains(&caster),
+                can_combat == detrimental,
+                "combat {can_combat}, detrimental {detrimental}"
+            );
+        }
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

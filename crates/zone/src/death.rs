@@ -1562,6 +1562,10 @@ impl Server {
         {
             return target;
         }
+        // Client::Death: GetMerc()->Suspend(). Here before a corpse takes this id, which the merc's owner is
+        if let Some(merc) = self.get_merc(target) {
+            crate::client_packet::heap(|| self.merc_suspend(merc)).await;
+        }
         // remove ourself from all proximities
         self.quest_clear_all_proximities(target);
         // experience loss, buffs and the corpse: not for a GM

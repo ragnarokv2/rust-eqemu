@@ -655,6 +655,7 @@ mod tests {
             raid: Default::default(),
             calc: Default::default(),
             worn: Default::default(),
+            closed_slots: Default::default(),
             process: Default::default(),
         };
         for i in base::START..=base::END {

@@ -1322,6 +1322,16 @@ impl Server {
         log!(Mercenaries, "SpawnMerc Success for {}.", self.name_of(id));
     }
 
+    /// `Client::TakeMoneyFromPP(copper, true)` for a mercenary's price: the coin is taken and saved.
+    async fn merc_take_money(&mut self, id: u16, copper: u64) {
+        if let Some(c) = self.cl(id)
+            && c.take_money_from_pp(copper, true)
+        {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+
     /// `Client::UpdateMercTimer` (zone/merc.cpp:4830): the upkeep, every `Mercs:UpkeepIntervalMS`.
     pub async fn update_merc_timer(&mut self, id: u16) {
         let Some(merc) = self.get_merc(id) else {
@@ -1346,8 +1356,8 @@ impl Server {
             self.merc_suspend(merc).await;
             return;
         }
-        if charge_upkeep && let Some(c) = self.cl(id) {
-            c.take_money_from_pp(u64::from(upkeep) * 100, true);
+        if charge_upkeep {
+            self.merc_take_money(id, u64::from(upkeep) * 100).await;
         }
         // reset the upkeep timer
         let interval = self.rules.i("Mercs:UpkeepIntervalMS").max(0) as u32;
@@ -1761,9 +1771,7 @@ impl Server {
             let cost = u64::from(self.zone.as_ref().map_or(0, |z| {
                 calc_cost(&z.merc, template.merc_template_id, level, 0)
             })) * 100;
-            if let Some(c) = self.cl(id) {
-                c.take_money_from_pp(cost, true);
-            }
+            self.merc_take_money(id, cost).await;
         }
         // approved hire request
         self.send_merc_merchant_response_packet(id, 0);
@@ -1989,6 +1997,62 @@ mod tests {
             .any(|(_, d)| String::from_utf8_lossy(d).contains("Unable to save mercenary"));
         assert!(said);
         assert!(s.entity.npcs.get(&merc).is_none_or(|n| n.p_depop));
+    }
+
+    /// `Client::UpdateMercTimer` (zone/merc.cpp:4830): the upkeep is taken with `TakeMoneyFromPP`, which saves
+    /// the currency. Before, the coin was taken in memory only, and a crash gave it back.
+    #[tokio::test]
+    async fn the_upkeep_of_a_merc_is_saved() {
+        let mut s = server();
+        s.rules.set("Mercs:ChargeMercUpkeepCost", "true");
+        let (owner, _) = owner_with_merc(&mut s).await;
+        let c = s.cl(owner).unwrap();
+        c.character_id = 9;
+        c.merc_timer.trigger();
+        s.update_merc_timer(owner).await;
+        assert_eq!(s.writer.submitted(9), 1);
+    }
+
+    /// Every way a client leaves takes its merc along: a death suspends it (`Client::Death`), a zone change
+    /// saves and depops it (worldserver.cpp:426), so does a hard disconnect (`Client::OnDisconnect`), and
+    /// `~Client` depops it (client.cpp:729-731). Before, only the camp and the linkdead timer did: the merc
+    /// stayed standing in the zone with nobody's id for an owner.
+    #[tokio::test]
+    async fn every_way_a_client_leaves_takes_its_merc() {
+        for exit in ["destroy", "disconnect", "zone change", "death"] {
+            let mut s = server();
+            s.rules.set("Mercs:AllowMercs", "true");
+            s.rules.set("Character:LeaveNakedCorpses", "true");
+            let (owner, merc) = owner_with_merc(&mut s).await;
+            let c = s.cl(owner).unwrap();
+            c.character_id = 9;
+            c.current_hp = 1;
+            match exit {
+                "destroy" => s.client_destroy(owner).await,
+                "disconnect" => s.on_disconnect(owner, true).await,
+                "zone change" => {
+                    let mut z: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
+                    crate::pod::strn0cpy(&mut z.name, b"Owner");
+                    z.response = 1;
+                    s.cl(owner).unwrap().zone_request =
+                        crate::client::ZoneRequest::Asked(std::time::Instant::now());
+                    s.zone_to_zone_reply(&z).await;
+                }
+                _ => {
+                    let hit = eq_formulas::combat::DamageHitInfo {
+                        damage_done: 5000,
+                        ..Default::default()
+                    };
+                    s.client_melee_death(owner, 0, &hit, None, None).await;
+                    let state = s.entity.npcs.get(&merc).and_then(|n| n.merc.as_deref());
+                    assert!(state.is_none_or(|m| m.suspended), "{exit}: suspended");
+                }
+            }
+            assert!(
+                s.entity.npcs.get(&merc).is_none_or(|n| n.p_depop),
+                "{exit}: the merc is gone"
+            );
+        }
     }
 
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.

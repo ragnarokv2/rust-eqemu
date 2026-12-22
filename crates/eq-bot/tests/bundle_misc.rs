@@ -29,6 +29,12 @@ mod bot_lua_misc;
 mod bot_lua_spells;
 #[path = "scenarios/bot_lua_timers.rs"]
 mod bot_lua_timers;
+#[path = "scenarios/bot_path_life.rs"]
+mod bot_path_life;
+#[path = "scenarios/bot_path_trade.rs"]
+mod bot_path_trade;
+#[path = "scenarios/bot_path_window.rs"]
+mod bot_path_window;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
 #[path = "scenarios/bot_pull.rs"]
@@ -73,6 +79,8 @@ mod merc_fight;
 mod merc_gear;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
+#[path = "scenarios/merc_path.rs"]
+mod merc_path;
 #[path = "scenarios/merc_zoned.rs"]
 mod merc_zoned;
 #[path = "scenarios/opcodes.rs"]

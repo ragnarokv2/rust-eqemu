@@ -124,6 +124,13 @@ impl DbWriter {
             .remove(&character_id);
     }
 
+    pub fn is_locked(&self, character_id: u32) -> bool {
+        self.locked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&character_id)
+    }
+
     /// Queue `job` behind the earlier jobs of `character_id`.
     pub async fn submit<F, Fut>(&self, character_id: u32, job: F)
     where
@@ -369,8 +376,8 @@ impl DbWriter {
 }
 
 /// Attempts of one queued job, and the wait before the next one (doubling).
-const TRIES: u32 = 5;
-const BACKOFF_MS: u64 = 200;
+pub(crate) const TRIES: u32 = 5;
+pub(crate) const BACKOFF_MS: u64 = 200;
 
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
 /// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged

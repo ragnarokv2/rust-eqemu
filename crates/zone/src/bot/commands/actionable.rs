@@ -106,11 +106,12 @@ impl Server {
             .entity
             .npcs
             .iter()
-            .filter(|(_, n)| {
+            .filter(|&(&id, n)| {
                 !n.p_depop
                     && n.bot
                         .as_deref()
                         .is_some_and(|b| b.owner_character_id == cid)
+                    && self.bot_get_owner(id).is_some()
             })
             .map(|(&id, _)| id)
             .collect();

@@ -154,6 +154,17 @@ impl EntityList {
         for other in self.clients.values_mut() {
             other.last_seen_mob_position.remove(&old);
         }
+        // the C++ bot holds its owner by pointer: here the owner and follow ids move with the client
+        for n in self.npcs.values_mut() {
+            if let Some(b) = n.bot.as_deref_mut() {
+                if b.owner == Some(old) {
+                    b.owner = Some(new);
+                }
+                if n.follow_id == old {
+                    n.follow_id = new;
+                }
+            }
+        }
         Some(new)
     }
 

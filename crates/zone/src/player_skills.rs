@@ -1504,6 +1504,10 @@ impl Server {
             c.pp.mem_spells = [0xFFFF_FFFF; 12];
         }
         self.quest_clear_all_proximities(id);
+        // here before a corpse takes this id, which the merc's owner is (the C++ merc knows its owner by character)
+        if let Some(merc) = self.get_merc(id) {
+            crate::client_packet::heap(|| self.merc_suspend(merc)).await;
+        }
         // the corpse takes the old id
         let mut id = id;
         if self.rules.b("Character:LeaveCorpses") {

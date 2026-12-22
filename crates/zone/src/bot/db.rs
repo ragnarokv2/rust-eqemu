@@ -209,7 +209,8 @@ pub async fn delete_item_by_slot(db: &Db, bot_id: u32, slot_id: u32) -> bool {
 }
 
 /// `BotDatabase::SaveItemBySlot` (bot_database.cpp:1126): the row of an item in a slot (the slot's row
-/// before it is deleted); true without an item, false for no bot or a slot past the equipment.
+/// before it is deleted); true without an item, false for no bot or a slot past the equipment. The delete and
+/// the insert are one transaction: a failed insert keeps the slot's row (the C++ has lost it then).
 pub async fn save_item_by_slot(
     db: &Db,
     bot_id: u32,
@@ -222,9 +223,16 @@ pub async fn save_item_by_slot(
     let Some(inst) = inst.filter(|i| i.id() != 0) else {
         return true;
     };
-    delete_item_by_slot(db, bot_id, slot_id).await;
+    move_item(db, bot_id, slot_id, Some(inst), None).await == Moved::Yes
+}
+
+fn item_row(
+    bot_id: u32,
+    slot_id: u32,
+    inst: &crate::item_instance::ItemInstance,
+) -> BotInventories {
     let aug = inst.augment_ids();
-    let e = BotInventories {
+    BotInventories {
         bot_id,
         slot_id,
         item_id: inst.id(),
@@ -246,14 +254,132 @@ pub async fn save_item_by_slot(
         augment_5: aug[4],
         augment_6: aug[5],
         ..Default::default()
-    };
+    }
+}
+
+/// What a write of a bot's slot came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Moved {
+    Yes,
+    No,
+    /// the COMMIT got no reply and the row cannot be read
+    Unknown,
+}
+
+/// The bot's row of a slot is replaced (`Some`) or deleted (`None`) and, with `owner` (character id, save),
+/// the owner's inventory slot or cursor is written, all in one transaction. A crash or a failed write leaves
+/// both tables as they were, so an item that moves is never in both or in neither. (The C++ writes them one by
+/// one, and takes the item from the client also when the bot's row did not save.)
+pub(crate) async fn move_item(
+    db: &Db,
+    bot_id: u32,
+    slot_id: u32,
+    inst: Option<&crate::item_instance::ItemInstance>,
+    owner: Option<(u32, &crate::inventory::InvOp)>,
+) -> Moved {
+    if bot_id == 0 || slot_id > EQUIPMENT_END {
+        return Moved::No;
+    }
     let Ok(mut c) = db.conn().await else {
-        return false;
+        return Moved::No;
     };
-    db.repo::<BotInventories>()
-        .insert_one(&mut c, e)
+    if eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION")
         .await
-        .is_ok_and(|e| e.inventories_index != 0)
+        .is_err()
+    {
+        return Moved::No;
+    }
+    let repo = db.repo::<BotInventories>();
+    // taking an item off the bot needs its row (the table has no unique key: more than one goes too): a row already gone means the item was taken before
+    let mut ok = repo
+        .delete_where(
+            &mut c,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+        )
+        .await
+        .is_ok_and(|rows| inst.is_some() || rows >= 1);
+    if let Some(inst) = inst {
+        ok = ok
+            && repo
+                .insert_one(&mut c, item_row(bot_id, slot_id, inst))
+                .await
+                .is_ok_and(|e| e.inventories_index != 0);
+    }
+    if let Some((char_id, op)) = owner {
+        ok = ok
+            && match op {
+                crate::inventory::InvOp::Slot(s, i) => db
+                    .save_inventory(&mut c, char_id, i.as_ref(), *s)
+                    .await
+                    .is_ok(),
+                crate::inventory::InvOp::Cursor(cur) => {
+                    matches!(db.save_cursor(&mut c, char_id, cur).await, Ok(true))
+                }
+            };
+    }
+    let end = if ok { "COMMIT" } else { "ROLLBACK" };
+    let answered = eq_db_repos::repo::query_affected(&mut c, end).await.is_ok();
+    #[cfg(test)]
+    let answered = answered && !LOSE_REPLY.get();
+    if !ok {
+        return Moved::No; // nothing was committed: a ROLLBACK, asked for or the server's own
+    }
+    if answered {
+        return Moved::Yes;
+    }
+    // no reply to a COMMIT says nothing about it: the bot's row does (the owner's side is in the same
+    // transaction). The zone waits here as the queued saves wait to be tried again.
+    for attempt in 0..crate::writer::TRIES {
+        if attempt > 0 {
+            let wait = crate::writer::BACKOFF_MS << (attempt - 1);
+            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+        }
+        match row_holds(db, bot_id, slot_id, inst).await {
+            Some(true) => return Moved::Yes,
+            Some(false) => return Moved::No,
+            None => {}
+        }
+    }
+    Moved::Unknown
+}
+
+/// Whether the bot's slot holds what was to be written, every column of the row; None when it cannot be read.
+async fn row_holds(
+    db: &Db,
+    bot_id: u32,
+    slot_id: u32,
+    inst: Option<&crate::item_instance::ItemInstance>,
+) -> Option<bool> {
+    #[cfg(test)]
+    if FAIL_READ.get() {
+        return None;
+    }
+    let mut c = db.conn().await.ok()?;
+    let rows = db
+        .repo::<BotInventories>()
+        .get_where(
+            &mut c,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+        )
+        .await
+        .ok()?;
+    let want = inst.map(|i| item_row(bot_id, slot_id, i));
+    Some(match (rows.first(), want) {
+        (None, None) => true,
+        (Some(row), Some(mut want)) => {
+            want.inventories_index = row.inventories_index;
+            *row == want
+        }
+        _ => false,
+    })
+}
+
+// A unit test's lost reply: the COMMIT is applied and the server's answer never arrives.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LOSE_REPLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// and the rows cannot be read back either
+    pub(crate) static FAIL_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// `BotDatabase::SaveEquipmentColor` (bot_database.cpp:1196): the colour of one equipment slot of a bot, or of

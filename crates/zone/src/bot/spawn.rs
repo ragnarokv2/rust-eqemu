@@ -131,6 +131,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         base,
         base_ac,
         worn: vec![],
+        closed_slots: vec![],
         process: Default::default(),
         show_helm: true,
         spawn_status: false,

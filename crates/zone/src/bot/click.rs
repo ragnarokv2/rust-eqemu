@@ -77,6 +77,8 @@ impl Server {
             .npcs
             .get(&bot)
             .and_then(|n| n.bot.as_deref())
+            // (a slot whose row is unknown is not written: a spent charge would put the row back)
+            .filter(|b| !b.closed_slots.contains(&slot))
             .and_then(|b| b.owner)
             .is_none()
         {

@@ -243,14 +243,25 @@ impl Server {
             self.trade_accept_clients(id, npc, d).await;
             return;
         }
-        // a bot of the client: OP_FinishTrade, then Bot::FinishTrade (which cancels what the window holds, as
-        // upstream: the trade is still `Trading`), then Trade::Reset
+        // a bot of the client: the state is `TradeAccepted` (client_packet.cpp:15431), OP_FinishTrade, then
+        // Bot::FinishTrade, then Trade::Reset
         if self.entity.npcs.get(&npc).is_some_and(|n| n.bot.is_some()) {
             if let Some(c) = self.cl(id) {
+                c.trade.phase = TradePhase::Accepted;
                 c.queue(OP_FinishTrade, vec![]);
             }
             self.bot_finish_trade(npc, id, crate::bot::trade::BotTradeType::ClientNormal, -1)
                 .await;
+            // what the bot did not take goes back: coin (upstream's Trade::Reset drops it) and an item whose
+            // row did not save
+            let left = self.cl(id).is_some_and(|c| {
+                c.trade.coin != [0; 4]
+                    || (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+                        .any(|s| c.items.inv.get(s).is_some())
+            });
+            if left {
+                self.trade_cancel_for(id, false).await;
+            }
             if let Some(c) = self.cl(id) {
                 c.trade = TradeState::default();
             }
@@ -689,10 +700,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         let coin = c.trade.coin;
         c.trade = TradeState::default();
-        c.pp.copper = c.pp.copper.saturating_add(coin[0] as i32);
-        c.pp.silver = c.pp.silver.saturating_add(coin[1] as i32);
-        c.pp.gold = c.pp.gold.saturating_add(coin[2] as i32);
-        c.pp.platinum = c.pp.platinum.saturating_add(coin[3] as i32);
+        refund_coin(&mut c.pp, coin);
         if notify {
             // the client's own packet with the NPC as the sender (0 where the server cancels)
             let mut b = u32::from(npc).to_le_bytes().to_vec();
@@ -715,10 +723,7 @@ impl Server {
                 continue;
             }
             let coin = c.trade.coin;
-            c.pp.copper = c.pp.copper.saturating_add(coin[0] as i32);
-            c.pp.silver = c.pp.silver.saturating_add(coin[1] as i32);
-            c.pp.gold = c.pp.gold.saturating_add(coin[2] as i32);
-            c.pp.platinum = c.pp.platinum.saturating_add(coin[3] as i32);
+            refund_coin(&mut c.pp, coin);
             c.trade = TradeState {
                 return_items: true,
                 ..Default::default()
@@ -778,10 +783,39 @@ impl Server {
                 c.items
                     .inv
                     .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
-            self.put_item_in_inventory(id, free, inst, false).await;
-            self.inv_save(id, Save::Clear(slot)).await;
+            self.return_trade_item(id, slot, free, inst, true).await;
         }
     }
+
+    /// The item popped from trade slot `from` goes to `to`: its new row and the slot's clear are one
+    /// transaction, so a crash leaves it in one of the two.
+    pub(crate) async fn return_trade_item(
+        &mut self,
+        id: u16,
+        from: i16,
+        to: i16,
+        inst: ItemInstance,
+        client_update: bool,
+    ) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        self.hold_inventory_saves();
+        // ResetTrade / FinishTrade(this) show each item where it went (`SendItemPacket`, trading.cpp:309)
+        self.put_item_in_inventory(id, to, inst, client_update)
+            .await;
+        self.inv_save(id, Save::Clear(from)).await;
+        let ops = self.take_held_saves(true);
+        self.submit_held_saves(cid, ops).await;
+    }
+}
+
+/// The window's coin back into the purse, which holds no more than `i32::MAX` of a type.
+fn refund_coin(pp: &mut crate::structs::emu::PlayerProfile_Struct, coin: [u32; 4]) {
+    pp.copper = pp.copper.saturating_add_unsigned(coin[0]);
+    pp.silver = pp.silver.saturating_add_unsigned(coin[1]);
+    pp.gold = pp.gold.saturating_add_unsigned(coin[2]);
+    pp.platinum = pp.platinum.saturating_add_unsigned(coin[3]);
 }
 
 /// (For a pet: `owned` is the `GetOwner()` of the secondary slot test; an NPC's own dual wield roll is not made.)
@@ -1756,6 +1790,79 @@ end"#,
             .collect();
         assert_eq!(purse.len(), 1);
         assert_eq!(purse[0][..4], 10i32.to_le_bytes());
+    }
+
+    /// `Client::ResetTrade` / `FinishTrade(this)` (trading.cpp:309) send each returned item. Before, it went back
+    /// server side only, and the player did not see it until the next zone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cancelled_trade_sends_the_returned_item_to_the_client() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        c.items
+            .inv
+            .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
+        c.outbox.clear();
+        s.handle_cancel_trade(cid, &[0; 8]).await;
+        let c = &s.entity.clients[&cid];
+        assert!(
+            c.items
+                .inv
+                .get(crate::inventory_profile::invslot::TRADE_BEGIN)
+                .is_none()
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_ItemPacket)
+        );
+    }
+
+    /// An item's way back out of the window is one transaction: its new row and the trade slot's clear. Before,
+    /// they were two saves, and a crash between them left the item in both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_returned_trade_item_is_one_save() {
+        let (mut s, cid, _) = setup("function event_trade(e) end");
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        c.items.loaded = true;
+        c.character_id = 9;
+        c.items
+            .inv
+            .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
+        let before = s.writer.submitted(9);
+        s.trade_return_items(cid).await;
+        assert_eq!(s.writer.submitted(9) - before, 1);
+    }
+
+    /// The login recovery of an unfinished trade (`BulkSendInventoryItems`) is that one save too.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_unfinished_trade_is_recovered_in_one_save() {
+        let (mut s, cid, _) = setup("function event_trade(e) end");
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        c.items.loaded = true;
+        c.character_id = 9;
+        c.items
+            .inv
+            .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
+        s.zone_in_no_rent.insert(cid, false);
+        let before = s.writer.submitted(9);
+        s.bulk_send_inventory_items(cid).await;
+        assert_eq!(s.writer.submitted(9) - before, 1);
+    }
+
+    /// Coin in the window past what the purse's i32 holds: the refund stops at the top. Before, the amount was
+    /// cast to a negative one and taken off the purse.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refund_over_two_billion_copper_does_not_turn_negative() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.entity.clients.get_mut(&cid).unwrap().trade.coin[0] = 3_000_000_000;
+        s.handle_cancel_trade(cid, &[0; 8]).await;
+        assert_eq!({ s.entity.clients[&cid].pp.copper }, i32::MAX);
     }
 
     fn move_coin(from: i32, to: i32, amount: i32) -> Vec<u8> {

@@ -69,7 +69,8 @@ pub fn install(cache: Arc<Cache>) {
 }
 
 /// Rows added to this thread's cache (existing keys stay).
-pub fn load_cache(rows: Vec<ItemsEvolvingDetails>) {
+#[cfg(test)]
+pub(crate) fn load_cache(rows: Vec<ItemsEvolvingDetails>) {
     CACHE.with_borrow_mut(|c| {
         let c = Arc::make_mut(c);
         for r in rows {
@@ -776,6 +777,18 @@ mod tests {
         assert!(s.rules.set("EvolvingItems:DelayUponEquipping", "700"));
         s.sync_evolving_delay();
         assert_eq!(delay_upon_equipping(), 700);
+    }
+
+    /// The loop pass is what gives item instances the zone's delay rule.
+    #[tokio::test]
+    async fn a_loop_pass_takes_the_zones_delay_rule() {
+        let (mut s, _rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert!(s.rules.set("EvolvingItems:DelayUponEquipping", "5000"));
+        s.process().await;
+        assert_eq!(delay_upon_equipping(), 5000);
     }
 
     fn cache() -> Cache {

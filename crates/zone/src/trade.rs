@@ -300,7 +300,12 @@ impl Server {
         self.handin_money_noted.remove(&id);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
+            let handed = trade.clone();
             self.quest_event_trade(npc, id, trade);
+            // a dead script thread answers nothing: without this the hand-in would be dropped
+            if self.quests.as_ref().is_some_and(|q| q.dead()) {
+                self.trade_return_all(npc, id, &handed);
+            }
         } else if self.rules.b("Items:AlwaysReturnHandins") {
             // no quest engine: nothing has EVENT_TRADE, so the whole hand-in goes back
             self.trade_return_all(npc, id, &trade);
@@ -1210,6 +1215,36 @@ end"#,
             s.accept_task(cid, 7, nid, false).await;
             hand_platinum(&mut s, cid, nid, 3).await;
             assert_eq!({ s.entity.clients[&cid].pp.platinum }, platinum, "{body}");
+        }
+    }
+
+    /// A script thread that panics (during EVENT_TRADE, or before the hand-in) gives everything back. Before,
+    /// every hand-in from then on lost its items and coin until the zone restarted.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dead_script_thread_returns_the_hand_in() {
+        let (mut s, cid, nid, dir) = setup_in("function event_trade(e) die() end");
+        s.quests = Some(Quests::start_with(
+            vec![dir],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            HashMap::new(),
+            (1, 0, "Test".into()),
+            Some(Arc::new(|lua: &eq_quest_lua::mlua::Lua, _: &_| {
+                use eq_quest_lua::mlua;
+                let die = lua.create_function(|_, ()| -> mlua::Result<()> { panic!("test") });
+                lua.globals().set("die", die.unwrap()).unwrap();
+            })),
+            None,
+        ));
+        for item_id in [1234, 1235] {
+            s.cl(cid).unwrap().items.inv.put_item(3000, item(item_id));
+            hand_platinum(&mut s, cid, nid, 3).await;
+            let c = &s.entity.clients[&cid];
+            assert_eq!({ c.pp.platinum }, 10, "{item_id}");
+            assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+            assert!(c.items.inv.get(3000).is_none() && s.handin_items.is_empty());
         }
     }
 

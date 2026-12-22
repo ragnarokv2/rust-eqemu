@@ -1734,7 +1734,7 @@ zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs
 zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp MapOpcodes	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
-zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get.rs	-	
+zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/spell_invis.rs	-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
 zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/client_process.rs	-	

@@ -451,3 +451,28 @@ async fn a_buyer_is_no_trader() {
         .collect();
     assert!(said.contains("Trader and Buyer"), "{said}");
 }
+
+/// `Handle_OP_Disarm`: nobody dead or zoning disarms, and trying ends invisibility.
+#[tokio::test]
+async fn disarming_needs_the_living_and_ends_invisibility() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let id = connected(&mut s, b"Rogue", 1);
+    let c = s.cl(id).unwrap();
+    c.pp.skills[16] = 10;
+    c.invisible = 1;
+    c.combat.dead = true;
+    let p: Vec<u8> = [u32::from(id), u32::from(id), 10, 0]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    s.handle_disarm(id, &p);
+    let c = s.cl(id).unwrap();
+    assert!(!c.combat.ability2.active() && c.invisible == 1, "dead");
+    (c.combat.dead, c.zoning) = (false, true);
+    s.handle_disarm(id, &p);
+    assert!(!s.cl(id).unwrap().combat.ability2.active(), "zoning");
+    s.cl(id).unwrap().zoning = false;
+    s.handle_disarm(id, &p);
+    let c = s.cl(id).unwrap();
+    assert!(c.combat.ability2.active() && c.invisible == 0);
+}

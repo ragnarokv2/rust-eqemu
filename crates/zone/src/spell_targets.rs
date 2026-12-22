@@ -660,13 +660,6 @@ impl Server {
                     detrimental && action == CastAction::AeCaster,
                     false,
                 );
-                if action == CastAction::AeTarget
-                    && self.pc_npc_ok(aim, spell)
-                    && !self.no_players_pets_skip(spell, aim)
-                    && !v.iter().any(|(_, m)| *m == aim)
-                {
-                    v.push((0.0, aim));
-                }
                 v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 v.into_iter().map(|(_, m)| m).collect()
             }
@@ -856,6 +849,7 @@ impl Server {
             .copied()
             .filter(|&m| !(Some(m) == center && skip_center))
             .filter(|&m| !self.no_players_pets_skip(spell, m))
+            .filter(|&m| self.area_only_ok(m, spell))
             .filter(|&m| self.pc_npc_ok(m, spell))
             .filter(|&m| self.npc_ae_faction_ok(caster, m, spell, spell.formula.detrimental))
             .filter_map(|m| {
@@ -979,6 +973,16 @@ impl Server {
                 .npcs
                 .get(&m)
                 .is_some_and(|n| self.pet_owner_kind(n).0)
+    }
+
+    /// `EntityList::AESpell` (effects.cpp:1146): ST_AreaClientOnly takes players and bots, ST_AreaNPCOnly NPCs (a merc is one,
+    /// a bot is not)
+    fn area_only_ok(&self, m: u16, spell: &SpellData) -> bool {
+        match spell.formula.target_type {
+            st::AREA_CLIENT_ONLY => self.is_of_client_bot(m),
+            st::AREA_NPC_ONLY => !self.is_of_client_bot(m),
+            _ => true,
+        }
     }
 
     /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
@@ -1285,6 +1289,44 @@ mod tests {
         let breath = nova(4121, st::BEAM, true);
         let hit = s.spell_target_list(bot, bot, &breath);
         assert!(hit.contains(&other), "a bot is no NPC: {hit:?}");
+    }
+
+    /// `AESpell` asks its filters of the mob in the centre too (effects.cpp:1130-1212): an NPC's targeted area spell aimed at
+    /// an NPC it does not hate leaves that one out. Before, the aim was hit whatever they said.
+    #[tokio::test]
+    async fn an_area_spells_centre_meets_the_filters_too() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let other = mob(&mut s, 4.0);
+        let mut blast = nova(4124, st::AE_TARGET, true);
+        assert_eq!(s.spell_target_list(npc, other, &blast), vec![caster]);
+        let hate = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
+        hate.add(other, 1, 0);
+        assert!(s.spell_target_list(npc, other, &blast).contains(&other));
+        blast.min_range = 2.0;
+        assert_eq!(s.spell_target_list(npc, other, &blast), Vec::<u16>::new());
+    }
+
+    /// `AESpell` (effects.cpp:1146-1152): ST_AreaClientOnly takes players only, ST_AreaNPCOnly NPCs only and those without a
+    /// look at their faction. Before, both took everybody.
+    #[tokio::test]
+    async fn area_client_only_and_npc_only_spells_take_their_kind() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let other = mob(&mut s, 4.0);
+        let hate = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
+        hate.add(other, 1, 0);
+        for (target_type, want) in [(st::AREA_CLIENT_ONLY, caster), (st::AREA_NPC_ONLY, other)] {
+            let blast = nova(4125, target_type, true);
+            let list = s.spell_target_list(npc, npc, &blast);
+            let wave = s.beacon_wave_targets(npc, &blast, [0.0; 4], false, None);
+            assert_eq!(list, vec![want], "type {target_type}");
+            assert_eq!(wave, vec![want], "type {target_type}, a beacon's wave");
+        }
     }
 
     /// `IsAttackAllowed` is true for two plain NPCs (aggro.cpp:882): an NPC's pet's single target nuke reaches another NPC.

@@ -1972,21 +1972,27 @@ impl Server {
     }
 
     /// Zone::LoadNewMerchantData (zone/zone.cpp:622).
-    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) {
+    /// False: the read failed, and the list the zone had stays.
+    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) -> bool {
         let db = self.db.clone();
         let filter = self.content.filter_criteria();
         let query = format!("`merchantid` = {merchant_id} {filter} ORDER BY `slot`");
-        let entries = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<Merchantlist>().get_where(&mut c, &query).await
-            }
-            .await,
-            "LoadNewMerchantData",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Merchantlist>().get_where(&mut c, &query).await
+        }
+        .await;
+        let Some(entries) = ok(r.map(Some), "LoadNewMerchantData") else {
+            return false;
+        };
+        // the new list replaces the old one; an empty answer keeps it
+        if !entries.is_empty() {
+            self.merchants.permanent.remove(&merchant_id);
+        }
         for e in entries {
             self.merchants.add_permanent(e);
         }
+        true
     }
 
     /// On-demand load temporary merchant data for a single NPC.
@@ -2453,6 +2459,46 @@ mod tests {
         assert_eq!(sell_3, 2850);
     }
 
+    /// The Merchant price rules: client_packet.cpp:14237-14241 (buy), :14435-14455 (sell) and client.cpp:4239
+    /// `CalcNewPriceMod` with its charisma slopes and caps. An item of 1000 copper, a merchant's 1.0 sell rate.
+    #[test]
+    fn merchant_price_rules() {
+        let with = |name: &str, value: &str| {
+            let mut r = Rules::default();
+            assert!(r.set(name, value), "{name}");
+            r
+        };
+        // buy with a price modifier of 1.5, sell with one of 0.5
+        let buy = |r: &Rules| calc_buy_price(1000, 1.0, 1, 1, 1.5, r);
+        let sell = |r: &Rules| calc_sell_price(1000, 1, 0.5, r);
+        for (name, value, bought, sold) in [
+            ("Merchant:SellCostMod", "1.05", 1575, 475),
+            ("Merchant:SellCostMod", "2.0", 3000, 475),
+            ("Merchant:BuyCostMod", "0.5", 1575, 250),
+            ("Merchant:UsePriceMod", "false", 1050, 950),
+            // the classic price formula replaces both cost modifiers
+            ("Merchant:UseClassicPriceMod", "true", 1500, 500),
+        ] {
+            let r = with(name, value);
+            assert_eq!((buy(&r), sell(&r)), (bought, sold), "{name} {value}");
+        }
+        // (charisma, faction level): 10 over the neutral 103 of an apprehensive one, 10 under it, and the same
+        // around the 75 of the rest; 4 percent is the most either way
+        for (name, value, cha, faction, expected) in [
+            ("Merchant:ChaBonusMod", "3.45", 113, 6, 0.986_2),
+            ("Merchant:ChaBonusMod", "20", 113, 6, 0.96),
+            ("Merchant:PriceBonusPct", "8", 133, 6, 0.92),
+            ("Merchant:PriceBonusPct", "8", 105, 5, 0.92),
+            ("Merchant:ChaPenaltyMod", "1.52", 93, 6, 1.006_08),
+            ("Merchant:ChaPenaltyMod", "20", 93, 6, 1.04),
+            ("Merchant:PricePenaltyPct", "8", 33, 6, 1.08),
+            ("Merchant:PricePenaltyPct", "8", 5, 5, 1.08),
+        ] {
+            let got = calc_new_price_mod(cha, faction, false, &with(name, value));
+            assert!((got - expected).abs() < 1e-4, "{name} {value}: {got}");
+        }
+    }
+
     #[test]
     fn test_money_helpers() {
         let rules = Rules::default();
@@ -2483,5 +2529,31 @@ mod tests {
         assert_eq!({ cl.pp.gold }, 10); // 5 + 5
         assert_eq!({ cl.pp.silver }, 5);
         assert_eq!({ cl.pp.copper }, 0);
+    }
+
+    /// The window a player has open shows the old list after `#reload merchants`: a slot that is gone
+    /// gives nothing and takes no money.
+    #[tokio::test]
+    async fn an_open_window_cannot_buy_a_slot_a_reload_removed() {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .merchant_session_entity_id = u32::from(npc);
+        s.merchants.permanent.insert(77, vec![row(2, |_| {})]);
+        let buy = Merchant_Sell_Struct {
+            npcid: u32::from(npc),
+            playerid: u32::from(id),
+            itemslot: 1,
+            unknown12: 0,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.platinum }, 10);
+        assert!(c.items.inv.get(23).is_none());
+        assert!(c.outbox.iter().any(|(o, _)| *o == OP_ShopDelItem));
     }
 }

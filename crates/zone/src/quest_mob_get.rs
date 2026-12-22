@@ -1253,7 +1253,7 @@ impl Server {
     }
 
     /// `Mob::GetBaseRace`: a client's saved race, an NPC's type race
-    fn base_race_of(&self, id: u16) -> u16 {
+    pub(crate) fn base_race_of(&self, id: u16) -> u16 {
         self.entity
             .clients
             .get(&id)

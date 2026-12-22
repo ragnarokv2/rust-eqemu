@@ -268,19 +268,25 @@ impl Server {
     }
 
     /// `Zone::VeteranRewards`, read on the first use.
-    async fn veteran_rewards(&mut self) -> &[VetReward] {
+    pub(crate) async fn veteran_rewards(&mut self) -> &[VetReward] {
         if self.vet_rewards.is_none() {
             let db = self.db.clone();
-            let rows: Vec<VeteranRewardTemplates> = ok(
-                async {
-                    let mut c = db.conn().await?;
-                    db.repo::<VeteranRewardTemplates>()
-                        .get_where(&mut c, "`reward_slot` < 8 AND `claim_id` > 0 ORDER BY `claim_id`, `reward_slot`")
-                        .await
-                }
-                .await,
-                "LoadVeteranRewards",
-            );
+            let r = async {
+                let mut c = db.conn().await?;
+                db.repo::<VeteranRewardTemplates>()
+                    .get_where(
+                        &mut c,
+                        "`reward_slot` < 8 AND `claim_id` > 0 ORDER BY `claim_id`, `reward_slot`",
+                    )
+                    .await
+            }
+            .await;
+            // a failed read is not kept as "no rewards"
+            let Some(rows) =
+                ok::<Option<Vec<VeteranRewardTemplates>>>(r.map(Some), "LoadVeteranRewards")
+            else {
+                return &[];
+            };
             log!(Info, "Loaded [{}] veteran reward(s)", rows.len());
             self.vet_rewards = Some(group_veteran_rewards(&rows));
         }

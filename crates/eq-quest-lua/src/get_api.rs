@@ -775,7 +775,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(())
     });
     for &(name, who) in SETTERS {
-        m.add_method(name, move |_, e, args: Variadic<Value>| {
+        m.add_method(name, move |lua, e, args: Variadic<Value>| {
             // a bot sits and stands through `Bot::Sit` / `Bot::Stand` (these instance methods hide the Bot class's)
             if matches!(name, "Sit" | "Stand")
                 && e.r.kind == EntKind::Npc
@@ -788,12 +788,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 return Ok(());
             }
             if allowed(e, who, name)? {
+                let args = nums(&args);
+                if name == "AddPlatinum" {
+                    // AddPlatinum -> AddMoneyToPP(platinum * 1000 copper)
+                    crate::handin::note_money(lua, e.r.id, 0, 0, 0, args[0] as u32);
+                }
                 e.host.act(HostAction::MobOp {
                     id: e.r.id,
-                    op: MobOp::Set {
-                        key: name,
-                        args: nums(&args),
-                    },
+                    op: MobOp::Set { key: name, args },
                 });
             }
             Ok(())

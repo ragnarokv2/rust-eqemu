@@ -1560,6 +1560,59 @@ mod tests {
         s.entity.add_client(c)
     }
 
+    /// client.cpp:1270-1300 (the anti-spam limiter): Minimum plus karma messages an interval, at most Maximum,
+    /// no limit from MinStatusToBypassAntiSpam on, and the client is dropped past MaxMessagesBeforeKick.
+    #[tokio::test]
+    async fn the_anti_spam_rules_limit_and_kick() {
+        use crate::client::ClientState;
+        // (rules, karma, admin) -> (messages of five that pass, kicked)
+        for (min, max, kick, karma, admin, passed, kicked) in [
+            ("2", "12", "20", 0, 0, 2, false),
+            ("2", "12", "20", 2, 0, 4, false),
+            ("2", "3", "20", 9, 0, 3, false),
+            ("2", "12", "3", 0, 0, 2, true),
+            ("2", "12", "3", 0, 100, 5, false),
+        ] {
+            let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+            let id = who_client(&mut s, "Spam", 1, 1, 1, admin);
+            s.rules.set("Chat:MinimumMessagesPerInterval", min);
+            s.rules.set("Chat:MaximumMessagesPerInterval", max);
+            s.rules.set("Chat:MaxMessagesBeforeKick", kick);
+            s.rules.set("Chat:MinStatusToBypassAntiSpam", "100");
+            s.entity.clients.get_mut(&id).unwrap().total_karma = karma;
+            let got = (0..5).filter(|_| s.anti_spam_allows(id)).count();
+            let state = s.entity.clients[&id].client_state;
+            let at = format!("{min} {max} {kick} {karma} {admin}");
+            assert_eq!(got, passed, "{at}");
+            assert_eq!(state == ClientState::Kicked, kicked, "{at}");
+        }
+    }
+
+    /// client.cpp:1404-1500: under both Chat:KarmaGlobalChatLimit and Chat:GlobalChatLevelLimit a client may not
+    /// talk in OOC.
+    #[tokio::test]
+    async fn global_chat_needs_the_karma_or_the_level() {
+        for (karma_limit, level_limit, refused) in
+            [("72", "8", true), ("10", "8", false), ("72", "5", false)]
+        {
+            let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+            // level 5 with 10 karma, past the second a client waits between global messages
+            crate::timer::set_for_test(0);
+            let id = who_client(&mut s, "Newbie", 1, 5, 1, 0);
+            s.entity.clients.get_mut(&id).unwrap().total_karma = 10;
+            s.rules.set("Chat:KarmaGlobalChatLimit", karma_limit);
+            s.rules.set("Chat:GlobalChatLevelLimit", level_limit);
+            crate::timer::set_for_test(5_000);
+            s.channel_message_received(id, CHAN_OOC, 0, 100, b"hi", b"", false)
+                .await;
+            let out = &s.entity.clients[&id].outbox;
+            let told = out
+                .iter()
+                .any(|(_, b)| b.windows(29).any(|w| w == b"You do not have permission to"));
+            assert_eq!(told, refused, "{karma_limit} {level_limit}");
+        }
+    }
+
     fn who_request(
         s: &mut Server,
         from: u16,

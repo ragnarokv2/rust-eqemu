@@ -219,6 +219,24 @@ fn rest_state_packets_and_timer() {
     assert_eq!(c.vitals.rest_timer.duration(), 30000);
 }
 
+/// client.cpp:5417 with hate_list.cpp:250: a raid target on whose hate list a client is asks for
+/// Character:RestRegenRaidTimeToActivate (300 s), another NPC for RestRegenTimeToActivate (30 s).
+/// Before, a raid target's hate left the 30 s timer.
+#[tokio::test]
+async fn a_raid_target_asks_for_the_longer_rest_timer() {
+    for (raid_target, secs) in [(false, 30), (true, 300)] {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.raid_target = raid_target;
+        n.npc_type = std::sync::Arc::new(t);
+        s.add_to_hate_list_ex(owner, npc, 10, 0, false, false);
+        s.sync_aggro();
+        let timer = s.entity.clients[&owner].pp.RestTimer;
+        assert_eq!({ timer }, secs, "raid target {raid_target}");
+    }
+}
+
 /// Client::UpdateRestTimer: healing someone whose rest timer is longer takes it on (in combat
 /// only the saved value, out of combat the running timer and an OP_RestState). Before, a
 /// healer kept resting while the one it healed could not.

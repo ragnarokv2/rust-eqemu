@@ -320,9 +320,18 @@ fn flee_script(c: &mut Ctx) -> Fut<'_> {
             c.bots[0].say("#damage 600");
             tokio::time::sleep(Duration::from_secs(8)).await;
             observe(c, &[(name, *off)], start, "at 40% ");
-            c.bots[0].say("#damage 150");
+            // Not to 250 of 1000: that is the edge of a 25 % step of `hp_bucket`, so whether the bot's one swing had
+            // landed (it only faces Fleepercent) decided the note, on either stack. Below `Combat:FleeHPRatio` (25)
+            // only the two that do not flee there: Fleepercent (its ratio is the ability's level, 1 %,
+            // fearpath.cpp:29) and Noflee. The others would, and the C++ zone crashes then without a map of the zone
+            // (`Mob::CalculateNewFearpoint` calls `zonemap->FindCeiling`, fearpath.cpp:370)
+            let (damage, label) = match *name {
+                "Fleepercent" | "Noflee" => ("#damage 200", "at 20% "),
+                _ => ("#damage 100", "at 30% "),
+            };
+            c.bots[0].say(damage);
             tokio::time::sleep(Duration::from_secs(8)).await;
-            observe(c, &[(name, *off)], start, "at 20% ");
+            observe(c, &[(name, *off)], start, label);
             c.step(&format!("fought {name}")).await;
         }
         Ok(())
@@ -361,6 +370,26 @@ const LEASH_NPCS: &[Def] = &[
     ),
 ];
 
+fn tethered_spawn(start: (f32, f32)) -> (f32, f32) {
+    let (_, off, ..) = LEASH_NPCS[2];
+    (start.0 + off.0, start.1 + off.1)
+}
+
+/// The tethered NPC never comes to rest: it runs after the bot and is put back past 100 units, over and over, and
+/// its client sees it wherever the last update caught it. It is looked at when the GM move has just brought it home.
+async fn tethered_home(c: &Ctx, start: (f32, f32)) {
+    let (hx, hy) = tethered_spawn(start);
+    let _ = c.bots[0]
+        .wait_until(
+            |m| {
+                m.spawn_by_name(LEASH_NPCS[2].0)
+                    .is_some_and(|s| (s.info.x - hx).hypot(s.info.y - hy) < 5.0)
+            },
+            Duration::from_secs(20),
+        )
+        .await;
+}
+
 fn leash_script(c: &mut Ctx) -> Fut<'_> {
     Box::pin(async move {
         let start = c.bots[0].with_model(|m| (m.me.x, m.me.y));
@@ -381,11 +410,25 @@ fn leash_script(c: &mut Ctx) -> Fut<'_> {
         }
         tokio::time::sleep(Duration::from_secs(25)).await;
         c.step("far away").await;
+        tethered_home(c, start).await;
         observe(c, &offsets(LEASH_NPCS), start, "far ");
         // and it stands there long enough for the leashed ones to be home again
         tokio::time::sleep(Duration::from_secs(25)).await;
         c.step("later").await;
+        tethered_home(c, start).await;
         observe(c, &offsets(LEASH_NPCS), start, "later ");
+        // and it keeps running out: the client sees it away from home again
+        let (hx, hy) = tethered_spawn(start);
+        let out = c.bots[0]
+            .wait_until(
+                |m| {
+                    m.spawn_by_name(LEASH_NPCS[2].0)
+                        .is_some_and(|s| (s.info.x - hx).hypot(s.info.y - hy) > 10.0)
+                },
+                Duration::from_secs(30),
+            )
+            .await;
+        c.note("Tethered runs out again", out.is_ok().to_string());
         Ok(())
     })
 }

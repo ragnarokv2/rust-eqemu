@@ -1133,7 +1133,7 @@ mod wake_tests {
             let cl = s.cl(id).unwrap();
             // the cancel clears both
             assert_eq!((cl.zoning, cl.lock_save_position), (ignored, ignored));
-            assert_eq!(cl.client_state == ClientState::Disconnected, true);
+            assert_eq!(cl.client_state, ClientState::Disconnected);
         }
     }
 

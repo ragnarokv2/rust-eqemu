@@ -848,19 +848,13 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
                     n.base_runspeed,
                     i32::from(n.hp_ratio()),
                     n.buffs.speed,
-                    n.buffs.rooted,
+                    n.immobile(),
                 )
             } else if *mode == Mode::Running {
                 n.runspeed_int()
             } else {
                 n.walkspeed_int()
             };
-            let multiplier = if feared {
-                100
-            } else {
-                (100i64 + i64::from(n.buffs.speed)).clamp(0, 300)
-            };
-            let current_speed = (i64::from(current_speed) * multiplier / 100) as i32;
             let fixz = ctx.rules.b("Map:FixZWhenPathing");
             if !*started {
                 *started = true;
@@ -1769,6 +1763,25 @@ mod tests {
             now,
             out,
         }
+    }
+
+    /// A snared NPC's run is the NPC formula of `_GetRunSpeed`, applied once.
+    #[test]
+    fn a_snared_npc_moves_at_its_snared_speed() {
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        let mut n = npc();
+        n.mob.buffs.speed = -55;
+        push_move(&mut n, MoveKind::Move, 90.0, 0.0, 0.0, Mode::Running);
+        process(&mut c, &mut n);
+        // run 50 - 27 = 23
+        let want = 0.032 * 23.0 * 0.58;
+        assert!(
+            (n.position[0] - want).abs() < 0.001,
+            "{} {want}",
+            n.position[0]
+        );
     }
 
     /// `Mob::SendTo`'s z: with Map:FixPathingZOnSendTo the floor under the spot plus 1 (within the max delta),

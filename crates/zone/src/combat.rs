@@ -157,6 +157,13 @@ pub struct Combat {
 pub(crate) struct TimerState(Option<Timer>);
 
 impl TimerState {
+    /// `active` without clearing a timer that is up.
+    pub(crate) fn running(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|t| t.enabled() && t.remaining() > 0)
+    }
+
     /// Not running (a timer that is up is not either); a disabled timer holds nothing back (`Enabled() && !Check()`).
     pub(crate) fn active(&mut self) -> bool {
         let Some(t) = self.0.as_mut().filter(|t| t.enabled()) else {

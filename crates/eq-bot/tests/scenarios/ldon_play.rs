@@ -19,6 +19,10 @@ const RECRUITER: u32 = 35064;
 const SLUDGE: u32 = 66106;
 const BOSS: u32 = 229315;
 const CRAKUSH: u32 = 264183;
+/// The adventure merchant Dereu_Ztr`Tn, and two of their wares: 60 points, and 10 (sold back for 7).
+const MERCHANT: u32 = 34149;
+const CRYSTAL: u32 = 42017;
+const IDOL: u32 = 43010;
 
 /// A zone with a portal door, outside the dungeons.
 #[derive(Clone, Copy)]
@@ -109,9 +113,14 @@ const RESCUE: Dungeon = Dungeon {
 
 /// `npc` of PEQ, weak enough for a character without weapon skills, standing at `at` in `zone` version 1 (spawn id `id`).
 fn spawn(id: u32, npc: u32, zone: &str, version: u32, at: [f32; 3]) -> Vec<String> {
-    let [x, y, z] = at;
     let mut v = weak(npc);
-    v.extend([
+    v.extend(placed(id, npc, zone, version, at));
+    v
+}
+
+fn placed(id: u32, npc: u32, zone: &str, version: u32, at: [f32; 3]) -> Vec<String> {
+    let [x, y, z] = at;
+    vec![
         format!("INSERT INTO {{p}}spawngroup (id, name) VALUES ({id}, 'ldon{id}')"),
         format!(
             "INSERT INTO {{p}}spawnentry (spawngroupID, npcID, chance) VALUES ({id}, {npc}, 100)"
@@ -120,8 +129,7 @@ fn spawn(id: u32, npc: u32, zone: &str, version: u32, at: [f32; 3]) -> Vec<Strin
             "INSERT INTO {{p}}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
              VALUES ({id}, {id}, '{zone}', {version}, {x}, {y}, {z}, 0, 3600, 0)"
         ),
-    ]);
-    v
+    ]
 }
 
 fn weak(npc: u32) -> Vec<String> {
@@ -900,5 +908,126 @@ fn ldon_leaving_an_adventure() {
         }
         stats(&st, &["Staylead"], 1, 0).await;
         saved_points(&st, lead, "Staylead", KILL.win.into()).await;
+    });
+}
+
+/// The member who waited outside spends the points of a win at PEQ's adventure merchant: too few are refused, a
+/// purchase takes them from the spendable total only, and a sale gives 70% back.
+#[test]
+fn ldon_the_points_buy_at_the_adventure_merchant_and_a_sale_gives_some_back() {
+    let mut tweaks = tables(&[KILL]);
+    for (i, y) in [-385.0, -370.0].into_iter().enumerate() {
+        let at = [-790.0, y, 95.2];
+        tweaks.extend(spawn(1_900_200 + i as u32, KILL.trash, KILL.short, 1, at));
+    }
+    let [x, y, z] = GUKTOP.at;
+    tweaks.push(format!(
+        "REPLACE INTO {{p}}npc_types SELECT * FROM npc_types WHERE id = {MERCHANT}"
+    ));
+    let at = [x + 6.0, y + 4.0, z];
+    tweaks.extend(placed(1_900_110, MERCHANT, GUKTOP.short, 0, at));
+    for sql in [
+        "INSERT INTO {p}merchantlist SELECT * FROM merchantlist WHERE merchantid = 34148",
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN \
+         (SELECT item FROM merchantlist WHERE merchantid = 34148)",
+    ] {
+        tweaks.push(sql.to_string());
+    }
+    run_ldon(tweaks, |st| async move {
+        let [lead, mate] = started(&st, KILL, ["Buylead", "Buymate"]).await;
+        kill(&lead, "Witness").await;
+        kill(&lead, "Witness").await;
+        told_soon(&mate, ops::OP_AdventureFinish, &[1, KILL.win]).await;
+
+        let merchant = u32::from(seen(&mate, "Dereu").await);
+        let packet = |v: &[u32]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        let since = mate.op_count(ops::OP_AdventureMerchantResponse);
+        mate.send_raw(ops::OP_AdventureMerchantRequest, packet(&[1, merchant]));
+        assert!(
+            mate.wait_op(
+                ops::OP_AdventureMerchantResponse,
+                since,
+                Duration::from_secs(10)
+            )
+            .await,
+            "the wares"
+        );
+        let wares = mate.with_model(|m| {
+            let list = m
+                .adventure
+                .iter()
+                .find(|(o, _)| *o == ops::OP_AdventureMerchantResponse);
+            String::from_utf8_lossy(&list.unwrap().1[1..]).into_owned()
+        });
+        for (item, price) in [(CRYSTAL, 60), (IDOL, 10)] {
+            let ware = format!("|{item}|{price}|");
+            assert!(wares.contains(&ware), "no {ware} in {wares}");
+        }
+
+        let mut ev = mate.events();
+        mate.send_raw(
+            ops::OP_AdventureMerchantPurchase,
+            packet(&[1, merchant, CRYSTAL, 0]),
+        );
+        ev.wait_for(
+            |e| matches!(e, Event::Text(_, t) if t == "You cannot afford that item."),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("refused");
+
+        // available is the first of the packet's words, the Deepest Guk theme the fifteenth
+        let points = async |available: u32| {
+            mate.wait_until(
+                |m| {
+                    m.adventure.iter().rev().any(|(o, d)| {
+                        *o == ops::OP_AdventurePointsUpdate
+                            && d[..4] == available.to_le_bytes()
+                            && d[56..60] == KILL.win.to_le_bytes()
+                    })
+                },
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "not {available} to spend: {e} (got {:?})",
+                    told(&mate, ops::OP_AdventurePointsUpdate)
+                )
+            });
+        };
+        let items = mate.op_count(ops::OP_ItemPacket);
+        mate.send_raw(
+            ops::OP_AdventureMerchantPurchase,
+            packet(&[1, merchant, IDOL, 0]),
+        );
+        points(KILL.win - 10).await;
+        assert!(
+            mate.wait_op(ops::OP_ItemPacket, items, Duration::from_secs(5))
+                .await,
+            "the idol"
+        );
+        // a range item: the merchant puts it on, and only loose slots can be sold from
+        let bag = mate.with_model(|m| (23..=32i16).rev().find(|s| !m.inv.contains_key(s)));
+        let bag = bag.expect("a free slot");
+        mate.move_item_slot(11, bag as u32, 0);
+
+        // the client's own sell struct: {0, merchant, slot {slot, bag sub, augment, 0}, charges, price}
+        let mut sell = packet(&[0, merchant]);
+        for v in [bag, -1, -1, 0] {
+            sell.extend(v.to_le_bytes());
+        }
+        sell.extend(packet(&[1, 0]));
+        mate.send_raw(ops::OP_AdventureMerchantSell, sell);
+        points(KILL.win - 10 + 7).await;
+
+        mate.camp(Duration::from_millis(500)).await.expect("camp");
+        for (column, want) in [
+            ("ldon_points_guk", KILL.win),
+            ("ldon_points_available", KILL.win - 3),
+        ] {
+            let sql = format!("SELECT {column} FROM {{p}}character_data WHERE name = 'Buymate'");
+            assert_eq!(value(&st, &sql).await, i64::from(want), "{column}");
+        }
     });
 }

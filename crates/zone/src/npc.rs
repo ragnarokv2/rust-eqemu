@@ -765,7 +765,7 @@ impl Npc {
             || self.combat.stun.running()
             || self.mob.buffs.mezzed
     }
-    /// `Mob::GetWalkspeed` (`_GetWalkSpeed`) of an NPC or a bot: the movement buffs take their percent of
+    /// `Mob::_GetWalkSpeed` of an NPC or a bot: the movement buffs take their percent of
     /// the run speed, at most -85. shortcut: a bot's run speed cap is not applied.
     pub fn walkspeed_int(&self) -> i32 {
         if self.immobile() {
@@ -774,7 +774,7 @@ impl Npc {
         let movemod = self.mob.buffs.speed.max(-85);
         (self.base_walkspeed + self.base_runspeed * movemod / 100).max(0)
     }
-    /// `Mob::GetRunspeed` (`_GetRunSpeed`): a bot scales by the percent; an NPC loses half the percent
+    /// `Mob::_GetRunSpeed`: a bot scales by the percent; an NPC loses half the percent
     /// (not below 8), or gains its walk speed and 3 or 7 more.
     pub fn runspeed_int(&self) -> i32 {
         if self.immobile() {

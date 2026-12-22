@@ -315,8 +315,9 @@ impl Server {
             list.push((n.id, d));
         }
         for o in self.entity.clients.values() {
-            // a mob the tracker cannot see (invisible, hidden) is not on the list
-            if o.id == id || self.is_invisible_to(o.id, id) {
+            // a mob the tracker cannot see (invisible, hidden) is not on the list, nor a GM under
+            // #hideme (`IsTrackable`)
+            if o.id == id || o.gm_hide_me || self.is_invisible_to(o.id, id) {
                 continue;
             }
             let d = dist_no_z(o.position, my_pos);
@@ -1588,6 +1589,25 @@ mod tests {
         let before = s.tracking_distance(a);
         crate::bonuses::wear_skill_mod(&mut s, a, SKILL_TRACKING, 50);
         assert_eq!(s.tracking_distance(a), before * 1.5);
+    }
+
+    /// `Client::SetHideMe` clears `trackable`: a GM under #hideme is on nobody's tracking list. Before, the
+    /// name was listed.
+    #[tokio::test]
+    async fn a_hidden_gm_is_not_tracked() {
+        let (mut s, a) = setup();
+        let c = s.cl(a).unwrap();
+        c.class_ = 4; // ranger
+        c.level = 50;
+        c.pp.skills[SKILL_TRACKING] = 100;
+        let gm = s.client_new("127.0.0.1:2".parse().unwrap());
+        s.cl(gm).unwrap().client_state = ClientState::Connected;
+        s.cl(gm).unwrap().name = b"Hidden".to_vec();
+        s.handle_track(a).await;
+        assert!(has(&sent(&mut s, a, OP_Track), b"Hidden"), "seen");
+        s.cl(gm).unwrap().gm_hide_me = true;
+        s.handle_track(a).await;
+        assert!(!has(&sent(&mut s, a, OP_Track), b"Hidden"));
     }
 
     /// `NPC::PickPocket`: stolen coin goes through `AddMoneyToPP`, which saves the thief's currency. Before, the

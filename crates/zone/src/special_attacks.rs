@@ -1042,7 +1042,8 @@ impl Server {
         true
     }
 
-    /// `SaveCharacterSkill` for the skill-ups since the last call, written behind (a commit each, in combat).
+    /// `SaveCharacterSkill` for the skill-ups since the last call.
+    /// Written behind: each is a commit, in combat.
     pub(crate) async fn flush_skill_saves(&mut self) {
         if self.db.pool.is_none() {
             // no database (unit tests): nothing to save to

@@ -1993,11 +1993,11 @@ impl Server {
             self.rules.i("Character:ResurrectionSicknessSpellID")
         };
         let fade = self.rules.b("Spells:BuffsFadeOnDeath");
-        // effectdescnum 82 / 39067 marks a rez spell; the spell data here has its Revive effect
-        let is_rez = self
+        // GetSpellEffectDescriptionNumber
+        let desc = self
             .spells
             .get(spell_id)
-            .is_some_and(|s| s.formula.effect_id.contains(&81));
+            .map_or(-1, |s| s.extra.ints.effect_desc_num);
         // the sickness a player already carries is looked for before the buffs fade
         let had_sickness = sickness_rule && self.has_rez_sickness(id);
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -2005,7 +2005,9 @@ impl Server {
         };
         let (max_hp, max_mana, max_end) = (c.max_hp, c.max_mana, c.max_end);
         // spell 2738 is Divine Resurrection (SPELL_DIVINE_REZ)
-        let (hp, mana, end, with_sickness, fade_buffs) = if sickness_rule && is_rez {
+        // client_process.cpp:1070: `rule && 82 || 39067`, so 39067 is sick with the rule off too
+        let rez_sick = sickness_rule && desc == 82 || desc == 39067;
+        let (hp, mana, end, with_sickness, fade_buffs) = if rez_sick {
             (max_hp / 5, 0, c.endurance, true, fade)
         } else if spell_id == 2738 {
             (max_hp, max_mana, max_end, false, fade)
@@ -2201,7 +2203,7 @@ mod tests {
     /// to be written with it in one transaction: the emptied slots, the cursor, the coin at 0. Before, the
     /// inventory rows were cleared by queued saves and the coin only at the next save, so a crash could leave
     /// the items nowhere or the coin twice.
-    /// `Client::OPRezzAnswer`: a rez that is not the sickness kind (not an effect 81 spell) still fades the buffs
+    /// `Client::OPRezzAnswer`: a rez that is not the sickness kind still fades the buffs
     /// of the player under `UseResurrectionSickness`. Before, the buffs stayed.
     #[tokio::test]
     async fn a_plain_rez_fades_the_buffs_under_the_sickness_rule() {
@@ -2235,6 +2237,30 @@ mod tests {
         assert!(held(&s));
         s.rez_restore_vitals(id, 1).await;
         assert!(!held(&s), "the buffs faded");
+    }
+
+    /// client_process.cpp:1070: the sickness rez (a fifth of the hit points) is the spell's effect
+    /// description number, 82 under `Character:UseResurrectionSickness` and 39067 always; any other
+    /// leaves a twentieth. Before, every spell with a Revive effect was the sickness kind, and 39067
+    /// was not with the rule off.
+    #[tokio::test]
+    async fn the_sickness_rez_goes_by_the_effect_description_number() {
+        for (rule, desc, hp) in [
+            (true, 82, 200),
+            (false, 82, 50),
+            (false, 39067, 200),
+            (true, 0, 50),
+        ] {
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.rules
+                .set("Character:UseResurrectionSickness", &rule.to_string());
+            let mut rez = crate::spell_effects::tests::spell(391, 81, 0, 0, true);
+            rez.extra.ints.effect_desc_num = desc;
+            s.spells.insert_for_test(rez);
+            s.entity.clients.get_mut(&c).unwrap().max_hp = 1000;
+            s.rez_restore_vitals(c, 391).await;
+            assert_eq!(s.entity.clients[&c].mob.current_hp, hp, "{rule} {desc}");
+        }
     }
 
     #[tokio::test]

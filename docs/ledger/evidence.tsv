@@ -1722,7 +1722,6 @@ functions	common/spdat.cpp CalculateCorruptionCounters	present	crates/zone/src/q
 functions	common/spdat.cpp CalculateCurseCounters	present	crates/zone/src/quest_spell_preds.rs	"calculate_curse_counters" => n(counters(s, se::CURSE_COUNTER)),
 functions	common/spdat.cpp CalculateDiseaseCounters	present	crates/zone/src/quest_spell_preds.rs	"calculate_disease_counters" => n(counters(s, se::DISEASE_COUNTER)),
 functions	common/spdat.cpp CalculatePoisonCounters	present	crates/zone/src/quest_spell_preds.rs	"calculate_poison_counters" => n(counters(s, se::POISON_COUNTER)),
-functions	common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/quest_spell_preds.rs	"get_spell_effect_description_number" => n(if valid(s) {
 functions	common/spdat.cpp GetSpellEffectIndex	present	crates/zone/src/quest_spell_preds.rs	"get_spell_effect_index" => n(if valid(s) {
 functions	common/spdat.cpp GetSpellLevel	present	crates/zone/src/quest_spell_preds.rs	"get_spell_level" => {
 functions	common/spdat.cpp GetSpellPartialMagicRuneAmount	present	crates/zone/src/quest_spell_preds.rs	"get_spell_partial_magic_rune_amount" => n(first_value(s, se::MITIGATE_SPELL_DAMAGE, true)),

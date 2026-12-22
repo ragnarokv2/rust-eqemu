@@ -161,7 +161,7 @@ fn record<T: UserData>(classes: &[&str], out: &mut Vec<Registered>) {
 }
 
 /// A zone with nothing in it: enough to build the Lua state.
-struct NoZone;
+pub(crate) struct NoZone;
 
 impl QuestHost for NoZone {
     fn zone_short_name(&self) -> String {

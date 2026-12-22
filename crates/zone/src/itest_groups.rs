@@ -359,3 +359,40 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         );
     }
 }
+
+/// `Client::LeaveGroup` (groups.cpp:1258-1305): a camping player's bots do not count and leave with it. Before, they
+/// stayed in the others' group as members no zone held.
+#[tokio::test]
+async fn a_player_who_leaves_takes_its_bots_out_of_the_group() {
+    // the bot tables are not in the PEQ dump: the columns read, in a table of this test's own
+    crate::itest::with_scratch(&[], |db| async move {
+        db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("bot_data")))
+            .await;
+        db.raw(&format!(
+            "CREATE TABLE {} (bot_id INT, owner_id INT, name VARCHAR(64))",
+            db.t("bot_data")
+        ))
+        .await;
+        db.raw(&format!(
+            "INSERT INTO {} (`bot_id`, `owner_id`, `name`) VALUES (1, 2, 'Mybot')",
+            db.t("bot_data")
+        ))
+        .await;
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Me".to_vec();
+        c.character_id = 2;
+        let id = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(7, "Lead".into());
+        for (n, cid) in [("Lead", 1), ("Me", 2), ("Mybot", 0)] {
+            g.add_member(n.into(), cid, false);
+        }
+        s.groups.groups.insert(7, g);
+        s.client_leave_group(id).await;
+        // one player is left: no group
+        assert!(!s.groups.groups.contains_key(&7));
+        db.raw(&format!("DROP TABLE {}", db.t("bot_data"))).await;
+    })
+    .await;
+}

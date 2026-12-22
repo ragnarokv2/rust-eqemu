@@ -1276,12 +1276,39 @@ impl Server {
             let Some(group) = self.groups.get_group(gid).cloned() else {
                 return;
             };
-            if group.count() < 3 || group.is_leader(&client_name) {
+            // Client::LeaveGroup: the leaver's own bots do not count, and go with it (`RemoveClientsBots`)
+            let bots = self.bots_in_group_of(id, &group).await;
+            if group.count() - bots.len() < 3 || group.is_leader(&client_name) {
                 self.disband_group(gid, true).await;
             } else {
                 self.remove_group_member(gid, &client_name).await;
+                for (name, bot_id) in bots {
+                    self.remove_group_npc_member(gid, &name, bot_id, 0).await;
+                }
             }
         }
+    }
+
+    /// The bots of the client among the group's members, in a zone or not: (name, bot id)
+    async fn bots_in_group_of(&mut self, id: u16, group: &Group) -> Vec<(String, u32)> {
+        if !self.rules.b("Bots:Enabled") {
+            return vec![];
+        }
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let sql = format!(
+            "SELECT name, bot_id FROM {} WHERE owner_id = {cid}",
+            self.db.t("bot_data")
+        );
+        self.db
+            .raw(&sql)
+            .await
+            .iter()
+            .filter_map(|r| {
+                let text = |i: usize| r.get(i)?.as_deref().map(eq_db_repos::latin1_decode);
+                Some((text(0)?, text(1)?.parse().ok()?))
+            })
+            .filter(|(name, _)| group.has_member(name))
+            .collect()
     }
 
     pub async fn client_connect_group(&mut self, id: u16) {

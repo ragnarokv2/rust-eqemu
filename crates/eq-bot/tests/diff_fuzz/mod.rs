@@ -164,15 +164,18 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
             ..ClassCat::default()
         };
         let q = format!(
-            "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}) FROM spells_new \
-             WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
-             AND EndurCost = 0 AND EndurUpkeep = 0 AND NOT ({}) ORDER BY id LIMIT 700",
+            "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}), mana, EndurCost, EndurUpkeep \
+             FROM spells_new WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) \
+             AND cast_time <= 10000 AND mana <= 1500 AND NOT ({}) ORDER BY id LIMIT 700",
             any(PET_FX),
             any(if live() { STILL_EXCLUDED } else { MOVERS })
         );
-        let rows: Vec<(u32, u32, u32, i32, u32, u32, i64)> =
-            c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        type Row = (u32, u32, u32, i32, u32, u32, i64, i32, i32, i32);
+        let rows: Vec<Row> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
         for r in rows {
+            if episode::is_discipline(r.7, r.8, r.9) {
+                continue;
+            }
             cc.spells.push(SpellRow {
                 id: r.0,
                 level: r.1,

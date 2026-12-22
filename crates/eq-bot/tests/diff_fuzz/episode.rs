@@ -78,6 +78,12 @@ pub struct Catalog {
     pub bags: Vec<(u32, u32)>,
 }
 
+/// `IsDiscipline` (spdat.cpp:1160): no mana and an endurance cost or upkeep. No spell book holds one, so it goes in no gem; a
+/// spell with mana and an endurance cost is an ordinary one.
+pub fn is_discipline(mana: i32, cost: i32, upkeep: i32) -> bool {
+    mana == 0 && (cost != 0 || upkeep != 0)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// auto attack for this many seconds
@@ -749,6 +755,13 @@ pub fn test_catalog() -> Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_discipline_is_kept_out_of_the_gems() {
+        assert!(is_discipline(0, 10, 0) && is_discipline(0, 0, 24));
+        // mana and endurance: a spell like any other; neither: too
+        assert!(!is_discipline(50, 10, 0) && !is_discipline(0, 0, 0));
+    }
 
     #[test]
     fn a_seed_gives_the_same_episode_and_text_reads_back() {

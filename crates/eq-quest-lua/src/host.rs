@@ -2828,6 +2828,11 @@ pub trait QuestHost {
         let _ = category;
         self.log_quest_error(msg);
     }
+    /// `eq.debug`: the QuestDebug category at this log level (1 general, 2 detail; any other is dropped)
+    fn log_debug(&self, level: i32, msg: &str) {
+        let _ = level;
+        self.log_line("quest_debug", msg);
+    }
     fn log_quest_error(&self, msg: &str) {
         eprintln!("[quests] {}", msg.trim());
     }

@@ -1576,3 +1576,98 @@ fn gaining_levels_from_experience_welcomes_the_player() {
         "several levels"
     );
 }
+
+/// bonuses.cpp:347-359: one item with 100 of each capped stat, each held to its own Character: cap.
+#[test]
+fn item_bonuses_are_held_to_their_cap_rules() {
+    use crate::bonuses::ItemBonuses;
+    use crate::item_data::ItemData;
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    (d.DamageShield, d.SpellShield, d.Shielding, d.StunResist) = (100, 100, 100, 100);
+    (d.StrikeThrough, d.Avoidance, d.Accuracy, d.CombatEffects) = (100, 100, 100, 100);
+    (
+        d.DotShielding,
+        d.HealAmt,
+        d.SpellDmg,
+        d.Clairvoyance,
+        d.DSMitigation,
+    ) = (100, 100, 100, 100, 100);
+    let worn = [Some(Arc::new(d))];
+    type Stat = fn(&ItemBonuses) -> i32;
+    let cases: [(&str, Stat); 13] = [
+        ("Character:ItemDamageShieldCap", |b| b.damage_shield),
+        ("Character:ItemSpellShieldingCap", |b| b.spell_shield),
+        ("Character:ItemShieldingCap", |b| b.melee_mitigation),
+        ("Character:ItemStunResistCap", |b| b.stun_resist),
+        ("Character:ItemStrikethroughCap", |b| b.strike_through),
+        ("Character:ItemAvoidanceCap", |b| b.avoid_melee_chance),
+        ("Character:ItemAccuracyCap", |b| b.hit_chance),
+        ("Character:ItemCombatEffectsCap", |b| b.proc_chance),
+        ("Character:ItemDoTShieldingCap", |b| b.dot_shielding),
+        ("Character:ItemHealAmtCap", |b| b.heal_amt),
+        ("Character:ItemSpellDmgCap", |b| b.spell_dmg),
+        ("Character:ItemClairvoyanceCap", |b| b.clairvoyance),
+        ("Character:ItemDSMitigationCap", |b| b.ds_mitigation),
+    ];
+    for (rule, stat) in cases {
+        let mut rules = crate::rules::Rules::default();
+        rules.set(rule, "7");
+        assert_eq!(
+            stat(&ItemBonuses::calc_merc(60, &worn, &rules)),
+            7,
+            "{rule}"
+        );
+    }
+}
+
+/// common/skills.cpp:126-156 through `Mob::GetBaseSkillDamage`: each special attack starts from its
+/// own Combat:*BaseDamage rule (Archery's and Throwing's are read but not used there).
+#[test]
+fn special_attacks_start_from_their_base_damage_rules() {
+    use crate::special_attacks::{DamageSource, base_skill_damage, sk};
+    let d = DamageSource {
+        level: 1,
+        bash_ac: Some(0),
+        npc_damage: Some((0, 0)),
+        ..Default::default()
+    };
+    for (skill, name) in [
+        (sk::BASH, "Combat:BashBaseDamage"),
+        (sk::DRAGON_PUNCH, "Combat:DragonPunchBaseDamage"),
+        (sk::EAGLE_STRIKE, "Combat:EagleStrikeBaseDamage"),
+        (sk::FLYING_KICK, "Combat:FlyingKickBaseDamage"),
+        (sk::FRENZY, "Combat:FrenzyBaseDamage"),
+        (sk::KICK, "Combat:KickBaseDamage"),
+        (sk::ROUND_KICK, "Combat:RoundKickBaseDamage"),
+        (sk::TIGER_CLAW, "Combat:TigerClawBaseDamage"),
+    ] {
+        let mut rules = crate::rules::Rules::default();
+        rules.set(name, "1000");
+        assert_eq!(base_skill_damage(&rules, skill, &d), 1000, "{name}");
+    }
+}
+
+/// client.cpp:11693-11733: the tracking range is the skill times the class's rule; 0 is no tracking
+/// (stock: rangers, druids and bards track).
+#[tokio::test]
+async fn tracking_range_is_the_skill_times_the_class_rule() {
+    let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+    for (class, rule, range) in [
+        (8, None, 700.0),
+        (1, None, 0.0),
+        (
+            1,
+            Some("Character:WarriorTrackingDistanceMultiplier"),
+            300.0,
+        ),
+        (9, Some("Character:RogueTrackingDistanceMultiplier"), 300.0),
+    ] {
+        if let Some(name) = rule {
+            s.rules.set(name, "3");
+        }
+        let client = s.entity.clients.get_mut(&c).unwrap();
+        client.class_ = class;
+        client.pp.skills[53] = 100;
+        assert_eq!(s.tracking_distance(c), range, "class {class}");
+    }
+}

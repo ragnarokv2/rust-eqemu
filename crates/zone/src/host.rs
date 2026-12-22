@@ -192,7 +192,7 @@ impl ContentCache {
         ContentCache::with_recheck(RECHECK)
     }
 
-    fn with_recheck(recheck: std::time::Duration) -> Arc<ContentCache> {
+    pub(crate) fn with_recheck(recheck: std::time::Duration) -> Arc<ContentCache> {
         Arc::new(ContentCache {
             cells: Default::default(),
             recheck,

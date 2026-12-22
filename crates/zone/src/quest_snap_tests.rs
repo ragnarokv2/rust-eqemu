@@ -1150,7 +1150,6 @@ function event_death_complete(e) e.other:Message(15, "[complete]") end"#,
         1,
     );
     s.quest_poll_state_events();
-    crate::hate_list::RECORD_CHANGES.store(true, std::sync::atomic::Ordering::Relaxed);
     let n = s.entity.npcs.get_mut(&nid).unwrap();
     n.combat.add_hate(cid, 100, 50, false);
     let hit = eq_formulas::combat::DamageHitInfo::default();

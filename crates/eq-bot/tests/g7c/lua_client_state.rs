@@ -714,9 +714,11 @@ const ROUND54: &[(&str, &str, &str)] = &[(
     "1",
 )];
 
-/// Round 55: a spell on the client (and its group, raid: only itself here) and the duration set for it
+/// Round 55: a spell on the client (and its group, raid: only itself here) and the duration set for it. Round 1 made
+/// the client invulnerable and no zone change since (rounds 42 to 51 stay in the zone) made a new one, so the first
+/// call is refused (`Mob::SpellOnTarget`, spells.cpp:4086-4113; the bot checks the line below)
 const ROUND55: &[(&str, &str, &str)] = &[(
-    "e.self:ApplySpell(BUFF_X, 60); e.self:ApplySpellGroup(BUFF_X, 60); e.self:ApplySpellRaid(BUFF_X, 60); e.self:SetSpellDuration(BUFF_X, 120); e.self:SetSpellDurationGroup(BUFF_X, 120); e.self:SetSpellDurationRaid(BUFF_X, 120)",
+    "e.self:ApplySpell(BUFF_X, 60); e.self:SetInvul(false); e.self:ApplySpell(BUFF_X, 60); e.self:ApplySpellGroup(BUFF_X, 60); e.self:ApplySpellRaid(BUFF_X, 60); e.self:SetSpellDuration(BUFF_X, 120); e.self:SetSpellDurationGroup(BUFF_X, 120); e.self:SetSpellDurationRaid(BUFF_X, 120)",
     "tostring(e.self:FindBuff(BUFF_X))",
     "true",
 )];
@@ -984,6 +986,14 @@ fn group7c_client_state_round_trips() {
         assert!(
             bot.with_model(|m| m.texts.iter().any(|x| x.contains("g7c-filtered"))),
             "no filtered line arrived"
+        );
+        // round 55's first ApplySpell, on the invulnerable client, was refused
+        assert!(
+            bot.with_model(|m| m
+                .texts
+                .iter()
+                .any(|x| x.contains("because you are invulnerable"))),
+            "no invulnerable refusal line arrived"
         );
         // KeyRingList tells the client the keys it has
         assert!(

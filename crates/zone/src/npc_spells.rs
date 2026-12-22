@@ -142,6 +142,19 @@ pub struct SpellListCache {
     effects: HashMap<u32, Option<Arc<[Vec<NpcSpellsEffectsEntries>; 2]>>>,
 }
 
+impl SpellListCache {
+    /// The last read of one of these lists, or of the first one's parent, failed: a list that was read is remembered, also one
+    /// the table does not have.
+    pub(crate) fn unread(&self, list: u32, effects: u32) -> bool {
+        let read = |id: u32| id == 0 || self.lists.contains_key(&id);
+        let parent = match self.lists.get(&list) {
+            Some(Some(l)) => l.header.parent_list,
+            _ => 0,
+        };
+        !read(list) || !read(parent) || (effects != 0 && !self.effects.contains_key(&effects))
+    }
+}
+
 impl Server {
     /// `AISpellVar` as the NPC constructor leaves it (npc.cpp:316-327): the rules' values
     fn default_ai_vars(&self) -> AiVars {
@@ -176,7 +189,13 @@ impl Server {
         {
             return l.clone();
         }
-        let list = self.read_npc_spell_list(id).await.ok()?.map(Arc::new);
+        let list = match self.read_npc_spell_list(id).await {
+            Ok(l) => l.map(Arc::new),
+            Err(e) => {
+                crate::log!(Error, "NPC spell list [{id}] could not be read: {e}");
+                return None;
+            }
+        };
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spell_lists.lists.insert(id, list.clone());
         }
@@ -393,7 +412,16 @@ impl Server {
         {
             return l.clone();
         }
-        let list = self.read_npc_spell_effects(id).await.ok()?.map(Arc::new);
+        let list = match self.read_npc_spell_effects(id).await {
+            Ok(l) => l.map(Arc::new),
+            Err(e) => {
+                crate::log!(
+                    Error,
+                    "NPC spell effects list [{id}] could not be read: {e}"
+                );
+                return None;
+            }
+        };
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spell_lists.effects.insert(id, list.clone());
         }
@@ -3790,16 +3818,41 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(spawn(&mut s).await, (1, 1));
         }
-        // an NPC in the zone reads both lists again (NPC::ReloadSpells): here there is nothing to read
-        let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
-        n.level = 50;
-        s.npc_add_spells(&mut n).await;
-        let standing = s.add_npc(n);
-        assert_eq!(s.entity.npcs[&standing].spell_effects.len(), 1);
-        s.reload_type_rest(18).await;
-        let n = &s.entity.npcs[&standing];
-        assert!(n.spell_ai.is_none() && n.spell_effects.is_empty());
-        assert_eq!(spawn(&mut s).await, (0, 0));
+        // the NPCs in the zone read both lists again (NPC::ReloadSpells). The read fails here: they keep what they have
+        // and the GM is told; a mercenary is not in GetNPCList and is left alone
+        let stand = async |s: &mut Server, merc: bool| {
+            let mut n = Npc::new(Arc::new(t.clone()), 0, [0.0; 4], None);
+            n.level = 50;
+            s.npc_add_spells(&mut n).await;
+            if merc {
+                n.merc = Some(Default::default());
+            }
+            s.add_npc(n)
+        };
+        let (npc, merc) = (stand(&mut s, false).await, stand(&mut s, true).await);
+        let has = |s: &Server, id: u16| {
+            let n = &s.entity.npcs[&id];
+            (n.spell_ai.is_some(), n.spell_effects.len())
+        };
+        let said = s.reload_type_rest(18).await;
+        assert!(said[0].contains("could not be read"), "{said:?}");
+        assert_eq!((has(&s, npc), has(&s, merc)), ((true, 1), (true, 1)));
+        assert_eq!(spawn(&mut s).await, (1, 1), "the lists are kept too");
+        // the list was read, its parent was not
+        let c = &mut s.zone.as_mut().unwrap().spawns.spell_lists;
+        assert!(!c.unread(77, 78));
+        let child = DbList {
+            header: NpcSpells {
+                id: 79,
+                parent_list: 80,
+                ..Default::default()
+            },
+            entries: vec![],
+        };
+        c.lists.insert(79, Some(Arc::new(child)));
+        assert!(c.unread(79, 0));
+        c.lists.insert(80, None);
+        assert!(!c.unread(79, 0));
         fill(&mut s);
         s.zone_depop(false).await;
         assert_eq!(spawn(&mut s).await, (0, 0));

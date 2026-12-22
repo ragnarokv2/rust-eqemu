@@ -922,17 +922,25 @@ impl crate::Server {
     /// hate list holds it, brought in line once per NPC process cycle (the C++ calls them as each
     /// hate list entry comes and goes).
     pub(crate) fn sync_aggro(&mut self) {
-        let mut counts: std::collections::HashMap<u16, u32> = Default::default();
+        let mut counts: std::collections::HashMap<u16, (u32, bool)> = Default::default();
         for n in self.entity.npcs.values() {
             for id in n.combat.hate.ids() {
-                *counts.entry(id).or_default() += 1;
+                let e = counts.entry(id).or_default();
+                e.0 += 1;
+                e.1 |= n.npc_type.raid_target;
             }
         }
         let rules = &self.rules;
         for c in self.entity.clients.values_mut() {
-            let want = counts.get(&c.id).copied().unwrap_or(0);
+            let (want, raid) = counts.get(&c.id).copied().unwrap_or_default();
             while c.vitals.aggro_count < want {
                 c.increment_aggro(rules);
+            }
+            // IncrementAggroCount(IsRaidTarget()) (client.cpp:5417): a raid target among the haters
+            // asks for the longer rest timer
+            if raid && rules.b("Character:RestRegenEnabled") {
+                let t = rules.i("Character:RestRegenRaidTimeToActivate") as u32;
+                c.pp.RestTimer = c.pp.RestTimer.max(t);
             }
             while c.vitals.aggro_count > want {
                 c.decrement_aggro(rules);

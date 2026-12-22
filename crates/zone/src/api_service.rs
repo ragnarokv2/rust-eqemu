@@ -4,11 +4,12 @@
 //!
 //! Each connection is a task of its own; a text frame is handed to the zone loop as an [`ApiCall`] (with the
 //! connection's login and subscriptions), the loop answers it from [`Server`] and hands the connection back.
-//! Log lines go to the subscribed connections through a process-wide broadcast (`RegisterApiLogEvent`).
+//! Log lines go to the subscribed connections through the zone's broadcast (`RegisterApiLogEvent`).
 //!
 //! Frames: `{"method","params","id"}` in, `{"type":"method","data","method","id","execution_time"}` out, or
 //! `{"type":"method","error","execution_time"}`; events are `{"type":"event","event","data"}`.
 
+use std::cell::RefCell;
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -50,10 +51,14 @@ pub struct ApiCall {
     pub reply: oneshot::Sender<(Conn, String)>,
 }
 
+/// A zone's log lines for its subscribed connections: (event, frame).
+pub(crate) type LogEvents = broadcast::Sender<(usize, String)>;
+
 /// The zone loop's end of the API: the calls of every connection, and whether the listener was opened.
 pub struct ApiService {
     pub tx: mpsc::UnboundedSender<ApiCall>,
     pub rx: Option<mpsc::UnboundedReceiver<ApiCall>>,
+    events: LogEvents,
     opened: bool,
 }
 
@@ -63,6 +68,7 @@ impl ApiService {
         ApiService {
             tx,
             rx: Some(rx),
+            events: broadcast::channel(1024).0,
             opened: false,
         }
     }
@@ -85,11 +91,17 @@ struct LoginStatus {
     status: i32,
 }
 
-/// The events of every zone of the process: (event, frame). One console handler per process, as the C++ has.
-fn events() -> &'static broadcast::Sender<(usize, String)> {
-    static EVENTS: OnceLock<broadcast::Sender<(usize, String)>> = OnceLock::new();
-    EVENTS.get_or_init(|| broadcast::channel(1024).0)
-}
+// The console handler is one per process, but a C++ zone is a process and its subscribers get its own lines:
+// the lines a thread logs go to the zone that runs on it (a zone of `rust-server` is one thread, and hands its
+// channel to the threads it starts).
+thread_local!(static ZONE_EVENTS: RefCell<Option<LogEvents>> = const { RefCell::new(None) });
+
+// The shared save queue runs the jobs of every zone on one thread, many at a time: the zone's channel is a
+// job's, not the thread's.
+tokio::task_local!(static JOB_EVENTS: Option<LogEvents>);
+
+/// `rust-zone`: the process is the one zone, so its other threads log to it too.
+static PROCESS_EVENTS: OnceLock<LogEvents> = OnceLock::new();
 
 /// `RegisterApiLogEvent`: every console line becomes a SubscriptionEventLog event for status 50 and up. The
 /// handler set before (a test's) still gets the lines.
@@ -102,7 +114,14 @@ pub fn register_api_log_event() {
             if let Some(p) = &prev {
                 p(c, msg);
             }
-            let tx = events();
+            let zone = JOB_EVENTS
+                .try_with(Clone::clone)
+                .ok()
+                .flatten()
+                .or_else(|| ZONE_EVENTS.try_with(|z| z.borrow().clone()).ok().flatten());
+            let Some(tx) = zone.as_ref().or_else(|| PROCESS_EVENTS.get()) else {
+                return;
+            };
             if tx.receiver_count() > 0 {
                 let data = json!({"log_category": c as u16, "msg": msg});
                 let _ = tx.send((
@@ -112,6 +131,24 @@ pub fn register_api_log_event() {
             }
         }));
     });
+}
+
+/// Where this thread's lines go, to give to a thread a zone starts (`join_zone_log_events`).
+pub(crate) fn zone_log_events() -> Option<LogEvents> {
+    ZONE_EVENTS.with_borrow(Clone::clone)
+}
+
+/// Runs `job` with its lines going to the zone that `events` came from.
+pub(crate) async fn with_zone_log_events<F: Future>(
+    events: Option<LogEvents>,
+    job: F,
+) -> F::Output {
+    JOB_EVENTS.scope(events, job).await
+}
+
+/// Sends this thread's lines to the zone that `events` came from.
+pub(crate) fn join_zone_log_events(events: Option<LogEvents>) {
+    ZONE_EVENTS.set(events);
 }
 
 /// `WebsocketServer::DispatchEvent`'s frame
@@ -227,12 +264,17 @@ const CLIENT_FALSE: &[&str] = &[
 ];
 
 /// The connection task: frames go to the zone loop, subscribed events come back, a ping every 5 s.
-async fn connection(mut socket: WebSocket, addr: SocketAddr, tx: mpsc::UnboundedSender<ApiCall>) {
+async fn connection(
+    mut socket: WebSocket,
+    addr: SocketAddr,
+    tx: mpsc::UnboundedSender<ApiCall>,
+    events: LogEvents,
+) {
     let mut conn = Conn {
         remote_ip: addr.ip().to_string(),
         ..Default::default()
     };
-    let mut evs = events().subscribe();
+    let mut evs = events.subscribe();
     let mut ping = tokio::time::interval(Duration::from_secs(5));
     loop {
         tokio::select! {
@@ -293,17 +335,20 @@ impl Server {
             }
         };
         register_api_log_event();
-        let tx = self.api.tx.clone();
+        if self.hosted.is_none() {
+            let _ = PROCESS_EVENTS.set(self.api.events.clone());
+        }
+        let (tx, events) = (self.api.tx.clone(), self.api.events.clone());
         // websocketpp answers the upgrade on any path
         let app = axum::Router::new()
             .fallback(
                 |ws: WebSocketUpgrade,
                  ConnectInfo(addr): ConnectInfo<SocketAddr>,
-                 State(tx): State<mpsc::UnboundedSender<ApiCall>>| async move {
-                    ws.on_upgrade(move |s| connection(s, addr, tx))
+                 State((tx, events)): State<(mpsc::UnboundedSender<ApiCall>, LogEvents)>| async move {
+                    ws.on_upgrade(move |s| connection(s, addr, tx, events))
                 },
             )
-            .with_state(tx);
+            .with_state((tx, events));
         tokio::spawn(async move {
             let _ = axum::serve(
                 listener,
@@ -311,6 +356,18 @@ impl Server {
             )
             .await;
         });
+    }
+
+    /// The zone's log lines from now on, as its websocket connections get them: (event, frame).
+    pub fn subscribe_log(&self) -> broadcast::Receiver<(usize, String)> {
+        self.api.events.subscribe()
+    }
+
+    /// The log lines of this thread go to this zone's subscribers from now on: before the zone boots, so
+    /// that the script thread the boot starts is given them.
+    pub(crate) fn follow_log(&self) {
+        register_api_log_event();
+        ZONE_EVENTS.set(Some(self.api.events.clone()));
     }
 
     /// Answers one frame of a connection (the zone loop's arm for [`ApiCall`]).
@@ -1291,8 +1348,8 @@ mod tests {
         let r = call(&mut s, &mut conn, "unsubscribe", json!([1])).await;
         assert_eq!(r["data"]["status"], "Ok");
         assert!(!conn.subscriptions[SUBSCRIPTION_EVENT_LOG]);
-        register_api_log_event();
-        let mut rx = events().subscribe();
+        s.follow_log();
+        let mut rx = s.api.events.subscribe();
         eq_log::instance().console_handler().unwrap()(eq_log::Category::Doors, "a line");
         let (evt, frame) = loop {
             let e = rx.try_recv().unwrap();
@@ -1306,5 +1363,44 @@ mod tests {
             v,
             json!({"type": "event", "event": 1, "data": {"log_category": eq_log::Category::Doors as u16, "msg": "a line"}})
         );
+    }
+
+    /// Two zones of one process (`rust-server`, a thread each): the subscribers of one get no line of the
+    /// other.
+    #[test]
+    fn a_zones_subscribers_get_the_lines_of_its_thread_only() {
+        let zone = |mine: &'static str, both: Arc<std::sync::Barrier>| {
+            std::thread::spawn(move || {
+                let (s, _rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+                s.follow_log();
+                let mut rx = s.api.events.subscribe();
+                both.wait();
+                eq_log::instance().console_handler().unwrap()(eq_log::Category::Doors, mine);
+                both.wait();
+                std::iter::from_fn(move || rx.try_recv().ok())
+                    .map(|(_, frame)| frame)
+                    .filter(|f| f.contains("-zone line"))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let both = Arc::new(std::sync::Barrier::new(2));
+        let (a, b) = (zone("a-zone line", both.clone()), zone("b-zone line", both));
+        let (a, b) = (a.join().unwrap(), b.join().unwrap());
+        assert!(a.len() == 1 && a[0].contains("a-zone line"), "{a:?}");
+        assert!(b.len() == 1 && b[0].contains("b-zone line"), "{b:?}");
+    }
+
+    /// A static zone boots before its websocket listens: the lines of that boot are the zone's already.
+    #[tokio::test]
+    async fn serve_follows_the_log_before_the_zone_boots() {
+        let (s, rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        let mut lines = s.api.events.subscribe();
+        let zone = tokio::spawn(crate::serve(s, rx, "nozone".into(), 0));
+        let heard = tokio::time::timeout(Duration::from_secs(5), async {
+            while !lines.recv().await.unwrap().1.contains("Zone Bootup failed") {}
+        })
+        .await;
+        zone.abort();
+        assert!(heard.is_ok());
     }
 }

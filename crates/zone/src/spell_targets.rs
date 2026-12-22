@@ -761,7 +761,10 @@ impl Server {
         // itself ("you can attack yourself", aggro.cpp:737): a player's detrimental area spell centered on a target
         // hits the caster too when it stands inside the area, and a beneficial one never takes it in the loop (it is
         // `caster_first` when the area is centered on it)
-        let area = matches!(action, CastAction::AeCaster | CastAction::AeTarget);
+        let area = matches!(
+            action,
+            CastAction::AeCaster | CastAction::AeTarget | CastAction::Beam | CastAction::Cone
+        );
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
             if area && m == caster {
@@ -769,6 +772,11 @@ impl Server {
                 let affect_caster = !self.entity.npcs.contains_key(&caster)
                     && spell.formula.target_type != st::AE_CASTER;
                 return affect_caster && detrimental && can_combat && !caster_first;
+            }
+            // the area loops skip in silence what may not be attacked, before the target cap, a GM's too (effects.cpp:1198,
+            // spells.cpp:7037, :7129)
+            if area && detrimental && !self.attack_allowed_rules(caster, m) {
+                return false;
             }
             (action == CastAction::Single
                 && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
@@ -851,7 +859,9 @@ impl Server {
             false,
         );
         v.retain(|&(_, m)| {
-            (affect_caster || m != caster) && self.spell_affects(caster, m, detrimental)
+            (affect_caster || m != caster)
+                && self.spell_affects(caster, m, detrimental)
+                && (!detrimental || self.attack_allowed_rules(caster, m))
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let max = cap.unwrap_or_else(|| self.aoe_max_targets(caster, spell));
@@ -987,6 +997,70 @@ mod tests {
         s.spells.insert_for_test(plain.clone());
         s.spell_finished(caster, npc, &Arc::new(plain)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// `EntityList::AESpell`, `Mob::BeamDirectional` and `Mob::ConeDirectional` ask `IsAttackAllowed` of every victim of a
+    /// detrimental spell (effects.cpp:1198, spells.cpp:7037, :7129): a mount or an untargetable NPC is left out without a
+    /// word and takes no place under the target cap, a GM's spell too, and in a zone with no combat an NPC's area spell
+    /// takes nobody. Before, they filled the cap and each was then told "did not take hold".
+    #[tokio::test]
+    async fn an_area_spell_leaves_out_what_may_not_be_attacked() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.position = [0.0; 4];
+        c.pp.gm = 1;
+        let add = |s: &mut Server, bodytype: u8, y: f32| {
+            s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    level: 10,
+                    max_hp: 100,
+                    current_hp: 100,
+                    bodytype,
+                    ..Default::default()
+                }),
+                0,
+                [0.0, y, 0.0, 0.0],
+                None,
+            ))
+        };
+        // the nearest two may not be attacked
+        let mount = add(&mut s, 1, 1.0);
+        let untargetable = add(&mut s, 11, 2.0);
+        s.entity.npcs.get_mut(&mount).unwrap().is_horse = true;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0, 5.0, 0.0, 0.0];
+        for (target_type, id) in [
+            (st::AE_CASTER, 4102),
+            (st::BEAM, 4103),
+            (st::DIRECTIONAL, 4104),
+        ] {
+            let mut nova = crate::spell_effects::tests::spell(id, 0, -10, 0, true);
+            nova.formula.target_type = target_type;
+            nova.range = 50.0;
+            nova.aoe_range = 50.0;
+            nova.npc_no_los = true;
+            nova.ae_max_targets = 1;
+            nova.cone_start = 300;
+            nova.cone_stop = 60;
+            // (the cap of a client's point blank area spell)
+            let hit = s.spell_target_list(caster, caster, &nova);
+            assert_eq!(hit, vec![npc], "target type {target_type}");
+        }
+        let mut wave = crate::spell_effects::tests::spell(4105, 0, -10, 0, true);
+        wave.aoe_range = 50.0;
+        wave.npc_no_los = true;
+        let pos = [0.0; 4];
+        let hit = s.beacon_wave_targets(caster, &wave, pos, false, None);
+        assert!(
+            !hit.contains(&mount) && !hit.contains(&untargetable),
+            "{hit:?}"
+        );
+        assert!(hit.contains(&npc));
+        // an NPC's area spell at the player, where no combat is done
+        wave.formula.target_type = st::AE_CASTER;
+        assert_eq!(s.spell_target_list(npc, npc, &wave), vec![caster]);
+        s.zone.as_mut().unwrap().can_combat = false;
+        assert_eq!(s.spell_target_list(npc, npc, &wave), Vec::<u16>::new());
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

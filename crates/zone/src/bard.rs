@@ -609,6 +609,32 @@ mod tests {
         );
     }
 
+    /// Mob::Stun returns early on a longer stun (spells.cpp:5771): no interrupt, no new time. Client::Stun
+    /// still sends OP_Stun with the short one.
+    #[tokio::test]
+    async fn a_shorter_stun_leaves_the_longer_one_and_the_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[99.0]));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.stun.start(5000);
+        c.outbox.clear();
+        s.spell_stun(id, 1000, 0, false);
+        s.stun_mob(id, 500);
+        let c = &s.entity.clients[&id];
+        assert!(c.casting.song.is_some(), "not interrupted");
+        assert_eq!(c.combat.stun.remaining(), 5000);
+        let sent: Vec<&[u8]> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_Stun)
+            .map(|(_, d)| &d[..4])
+            .collect();
+        assert_eq!(sent, [1000u32.to_le_bytes(), 500u32.to_le_bytes()]);
+    }
+
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song
     /// (`InterruptSpell` in song mode: `ZeroBardPulseVars`, no packet); standing up does not.
     #[tokio::test]

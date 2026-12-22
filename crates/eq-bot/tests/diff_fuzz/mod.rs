@@ -592,6 +592,30 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
                  FROM {p}character_currency WHERE id = {id}"
             ),
         ),
+        (
+            "character_data",
+            format!("SELECT level, exp FROM {p}character_data WHERE name = '{name}'"),
+        ),
+        // (not the pet's name, hit points, mana or ticks: a draw, a fight and the clock; the C++ also writes an empty row for no
+        // suspended minion)
+        (
+            "character_pet_info",
+            format!(
+                "SELECT pet, spell_id, petpower, size FROM {p}character_pet_info WHERE char_id = {id} AND spell_id > 0 ORDER BY pet"
+            ),
+        ),
+        (
+            "character_pet_buffs",
+            format!(
+                "SELECT pet, slot, spell_id, caster_level FROM {p}character_pet_buffs WHERE char_id = {id} ORDER BY pet, slot"
+            ),
+        ),
+        (
+            "character_pet_inventory",
+            format!(
+                "SELECT pet, slot, item_id FROM {p}character_pet_inventory WHERE char_id = {id} ORDER BY pet, slot"
+            ),
+        ),
     ] {
         if let Ok(rows) = c.query::<mysql_async::Row, _>(q).await {
             for r in rows {
@@ -654,6 +678,20 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
             if res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
                 res.died = true;
                 res.rows.clear();
+                continue;
+            }
+            // what a mate was handed (a trade's receiving side) and paid
+            for k in 0..eps.get(i).map_or(0, |e| e.mates.len()) {
+                let rows = char_rows(db, &char_name(1000 + i * 4 + k)).await;
+                res.rows.extend(
+                    rows.into_iter()
+                        .filter(|r| {
+                            ["inventory:", "character_currency:", "character_corpses:"]
+                                .iter()
+                                .any(|t| r.starts_with(t))
+                        })
+                        .map(|r| format!("mate{k} {r}")),
+                );
             }
         }
     }

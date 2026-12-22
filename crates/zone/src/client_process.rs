@@ -611,8 +611,12 @@ impl Server {
         if hard && self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
+        if hard {
+            // client_process.cpp:697-700: GetMerc()->Save(), Depop()
+            Box::pin(self.merc_save_and_depop(id)).await;
+        }
         self.remove_all_auras(id).await;
-        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+        // a raid holds its members by name (nothing for MemberZoned to clear)
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
         self.writer

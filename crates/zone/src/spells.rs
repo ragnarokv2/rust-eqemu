@@ -1472,6 +1472,15 @@ impl Server {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
             return;
         }
+        // the cast time's focus says so here (DoCastSpell: after the refusals and the fizzle, before the mana,
+        // spells.cpp:381, :423); the others when their number is used, as the cast finishes
+        let Some(mob) =
+            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, &entry)
+            })
+        else {
+            return;
+        };
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
         // (Mob::DoSpellInterrupt)
         if i64::from(mana) > self.entity.clients[&id].mana {
@@ -1480,15 +1489,6 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        // the cast time's focus says so here (DoCastSpell, after the refusals, the fizzle and the mana); the others when
-        // their number is used, as the cast finishes
-        let Some(mob) =
-            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
-                self.spell_mob_for(id, &entry)
-            })
-        else {
-            return;
-        };
         let duration = self
             .rules
             .f()
@@ -2563,7 +2563,8 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
-        let Some(mob) = self.spell_mob_for(id, &entry) else {
+        // (no focus is read until the cast is to begin)
+        let Some(mob) = self.spell_mob(id) else {
             return false;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -2610,6 +2611,14 @@ impl Server {
         if self.cast_begin_cancels(id, target, entry.id) {
             return false;
         }
+        // DoCastSpell: the cast time's focus, before the mana
+        let Some(mob) =
+            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, &entry)
+            })
+        else {
+            return false;
+        };
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {

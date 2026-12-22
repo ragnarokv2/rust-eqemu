@@ -2985,6 +2985,36 @@ mod tests {
                 .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
             assert_eq!(named, !stunned, "stunned {stunned}");
         }
+        // too little mana: DoCastSpell has read the cast time, and named its focus, by then (spells.cpp:381, :423)
+        let mut dear = s.spells.get(12).unwrap().as_ref().clone();
+        dear.formula.mana = 50;
+        s.spells.insert_for_test(dear);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.casting = Default::default();
+        c.mana = 0;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &press).await;
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage),
+            "no mana, the focus spoke"
+        );
+        // an AA's spell too: nothing of the focus while stunned
+        let entry = s.spells.get(12).unwrap().clone();
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.casting = Default::default();
+        c.combat.stun.start(5000);
+        c.outbox.clear();
+        assert!(!s.begin_aa_cast(client, entry, npc, 1, (1, 0)).await);
+        assert!(
+            !s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage),
+            "a refused AA"
+        );
     }
 
     /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.

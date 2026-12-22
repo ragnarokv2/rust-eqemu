@@ -491,7 +491,7 @@ impl Server {
                 .entity
                 .clients
                 .values()
-                .filter(|c| c.in_zone())
+                .filter(|c| c.in_zone() || c.is_ld())
                 .map(|c| c.id)
                 .collect();
             for id in ids {
@@ -503,7 +503,7 @@ impl Server {
             .entity
             .clients
             .values()
-            .filter(|c| c.in_zone())
+            .filter(|c| c.in_zone() || c.is_ld())
             .map(|c| c.wid)
             .collect();
         let mut b = (wids.len() as u32).to_le_bytes().to_vec();
@@ -752,5 +752,32 @@ mod tests {
         assert!(s.remove_entity(nid, Some(1)).npc.is_some());
         assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == nid).count(), 1);
         assert!(s.entity.npcs.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod who_keepalive_tests {
+    /// `Client::InZone` (client.h:485) counts a linkdead client, so `EntityList::UpdateWho` keeps it on world's list.
+    /// Before, a long linkdead or a world restart lost it from /who all and friends while it still stood in the zone.
+    #[test]
+    fn a_linkdead_client_stays_on_worlds_list() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::LinkDead;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        s.entity.add_client(c);
+        s.update_who_all(false);
+        let f = rx.try_recv().expect("a keepalive");
+        let (_, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(&b[..4], &1u32.to_le_bytes());
     }
 }

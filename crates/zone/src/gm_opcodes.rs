@@ -192,6 +192,8 @@ impl Server {
             .await;
         // players below this status lose sight of the client (or get it back)
         if flag {
+            // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
+            self.remove_from_targets(id, 0, false);
             let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
                 spawn_id: u32::from(id),
                 Decay: 0,
@@ -1370,5 +1372,20 @@ mod tests {
             .await;
         assert_eq!(sent(&mut s, b, OP_GMKick).len(), 1);
         assert_eq!(sent(&mut s, b, OP_GMKill).len(), 1);
+    }
+
+    /// `#set hide_me` is `Client::SetHideMe` (client.cpp:4022), like `#hideme`: off shows the GM again. Before, the
+    /// players did not see the GM until one of them zoned.
+    #[tokio::test]
+    async fn set_hide_me_off_shows_the_gm_again() {
+        let (mut s, a, b) = setup();
+        make_gm(&mut s, a);
+        for id in [a, b] {
+            s.cl(id).unwrap().conn_state = crate::client::ConnState::ClientConnectFinished;
+        }
+        s.command_dispatch(a, b"#set hide_me on", true).await;
+        sent(&mut s, b, OP_NewSpawn);
+        s.command_dispatch(a, b"#set hide_me off", true).await;
+        assert_eq!(sent(&mut s, b, OP_NewSpawn).len(), 1);
     }
 }

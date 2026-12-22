@@ -1561,4 +1561,53 @@ mod combat_tests {
         s.groups.groups.clear();
         assert_eq!(s.exp_credit_of(m), 0);
     }
+
+    /// `Client::Process` (client_process.cpp:640) takes a zoning owner's mercenary out of the group, and
+    /// `Client::OnDisconnect(true)` (693) saves and depops it. Before, it stayed in the group and in the old zone.
+    #[tokio::test]
+    async fn a_mercenary_leaves_the_group_with_its_owner() {
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
+        s.groups
+            .groups
+            .get_mut(&5)
+            .unwrap()
+            .add_member("Friend".into(), 3, false);
+        s.group_hears_it_go(owner, true).await;
+        assert!(!s.groups.groups[&5].has_member("Soldier"));
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
+        s.on_disconnect(owner, true).await;
+        assert!(s.entity.npcs[&m].p_depop);
+    }
+
+    /// `Handle_OP_GroupFollow2` to an inviter elsewhere (client_packet.cpp:7413) leaves the old group first; the merc
+    /// follows at the ack (worldserver.cpp:1219). Before, the owner ended up listed in two groups.
+    #[tokio::test]
+    async fn an_accept_to_another_zone_leaves_the_mercs_group_first() {
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.merc_id = m;
+        c.pending_group_invite = Some("Faraway".into());
+        let mut g = [0u8; 128];
+        g[..7].copy_from_slice(b"Faraway");
+        s.handle_group_follow(owner, &g).await;
+        assert!(s.groups.get_group_by_client_name("Owner").is_none());
+    }
+
+    /// `Handle_OP_GroupDisband` (client_packet.cpp:7310-7361): who leaves or is kicked takes its merc along
+    /// (`Merc::MercJoinClientGroup`). Before, the merc stayed with the group and followed its owner out of it.
+    #[tokio::test]
+    async fn a_member_that_leaves_takes_its_mercenary() {
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
+        let g = s.groups.groups.get_mut(&5).unwrap();
+        g.leader_name = "Lead".into();
+        g.add_member("Lead".into(), 3, false);
+        g.add_member("Other".into(), 4, false);
+        let mut d = [0u8; 128];
+        d[64..69].copy_from_slice(b"Owner");
+        s.handle_group_disband(owner, &d).await;
+        assert!(!s.groups.groups[&5].has_member("Soldier"));
+    }
 }

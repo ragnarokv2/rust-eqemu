@@ -1358,37 +1358,10 @@ impl Server {
             _ => id,
         };
         let flag = to_bool(&sep.a(2));
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(admin) = self.entity.clients.get(&t).map(|c| c.admin) else {
             return;
         };
-        c.gm_hide_me = flag;
-        c.tellsoff = flag && self.rules.b("Command:HideMeCommandDisablesTells");
-        let (account, admin) = (c.account_id, c.admin);
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
-        // players below this status lose sight of the client (or get it back)
-        if flag {
-            // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
-            self.remove_from_targets(t, 0, false);
-            let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
-                spawn_id: u32::from(t),
-                Decay: 0,
-            };
-            for (&cid, o) in self.entity.clients.iter_mut() {
-                if cid != t && o.admin < admin {
-                    o.queue_connected(
-                        eq_rof2::ops::OP_DeleteSpawn,
-                        eq_rof2::pod::bytes(&ds).to_vec(),
-                    );
-                }
-            }
-        }
+        self.set_hide_me(t, flag).await;
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
             id,

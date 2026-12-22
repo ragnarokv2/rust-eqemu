@@ -1271,7 +1271,7 @@ fn delete_instance_sql(t: &dyn Fn(&str) -> String, id: u16, state_saving: bool) 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 
     /// Database::DeleteInstance at an adventure's end buries the corpses left in the instance and keeps the
     /// instance_list row for the expiry purge. Before, the corpses stayed in a gone instance and the row (and
@@ -1309,9 +1309,9 @@ mod tests {
     use crate::world::Conn;
     use crate::zones::ZoneServer;
 
-    type Rx = UnboundedReceiver<Vec<u8>>;
+    pub(crate) type Rx = UnboundedReceiver<Vec<u8>>;
 
-    fn world() -> World {
+    pub(crate) fn world() -> World {
         let cfg = Config::parse(
             r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
             "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
@@ -1329,7 +1329,7 @@ mod tests {
     }
 
     /// a zone server (id `id`, zone `zone`) and the receiving end of its connection
-    fn add_zone(w: &mut World, id: u32, zone: u32, instance: u32) -> Rx {
+    pub(crate) fn add_zone(w: &mut World, id: u32, zone: u32, instance: u32) -> Rx {
         let (tx, rx) = unbounded_channel();
         w.conns.insert(
             u64::from(id),

@@ -186,3 +186,63 @@ async fn the_safe_return_of_a_dynamic_zone_is_kept_per_character_and_cleared() {
     })
     .await;
 }
+
+/// `DynamicZone::SwapMember` as world applies it (dynamic_zone_manager.cpp:349): the new member is added before the
+/// old one goes, so a leader swapping themselves out hands the lead to the new one. Before, the lead stayed with the
+/// character that had left and nobody could lead.
+#[tokio::test]
+async fn a_lone_leader_who_swaps_out_leaves_a_leader() {
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id IN ({},{})", chars[0].0, chars[1].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+    ];
+    let (a, b) = (chars[0].clone(), chars[1].clone());
+    with_scratch(&tables, move |db| async move {
+        let (mut s, _rx) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Swap".into(),
+            min_players: 1,
+            max_players: 1,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        db.dz_add_member(&dz, a.0).await;
+        s.dz_reload(id).await;
+        let mut c = crate::client::Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = b.0;
+        c.name = b.1.clone().into_bytes();
+        c.pending_dz_invite = Some(crate::dz::PendingDzInvite {
+            dz_id: id,
+            inviter: a.1.clone(),
+            swap_name: a.1.clone(),
+        });
+        let cid = s.entity.add_client(c);
+        let mut yes = [0u8; 80];
+        yes[12] = 1;
+        s.handle_dz_invite_response(cid, &yes).await;
+        let now = db.dz_load(id).await.unwrap();
+        assert_eq!(now.members.iter().map(|m| m.id).collect::<Vec<_>>(), [b.0]);
+        assert_eq!(now.leader.id, b.0);
+    })
+    .await;
+}

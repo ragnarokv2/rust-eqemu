@@ -714,7 +714,7 @@ impl Server {
                 12315
             } else if is_buyer {
                 6056
-            } else if c.admin >= 80 && c.pp.gm != 0 {
+            } else if c.admin >= 10 && c.pp.gm != 0 {
                 12312
             } else {
                 NONE
@@ -838,7 +838,14 @@ impl Server {
         if scm.deliverto[0] == 0 {
             // EntityList::ChannelMessageFromWorld (guild members only for guild chat: none here)
             for c in self.entity.clients.values_mut() {
-                if chan == CHAN_GUILD && c.guild_id != scm.guilddbid {
+                if chan == CHAN_GUILD
+                    && (c.guild_id != scm.guilddbid
+                        || !self.guilds.check_permission(
+                            c.guild_id,
+                            c.guildrank,
+                            crate::guilds::GUILD_ACTION_GUILD_CHAT_SEE,
+                        ))
+                {
                     continue;
                 }
                 c.channel_message_send(
@@ -1182,24 +1189,20 @@ impl Server {
                     .unwrap_or("Unknown")
                     .to_string();
                 let ok = self.guilds.delete_guild(&self.db, gid).await;
-                crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
-                let list = self.guilds.make_guild_list();
-                for c in self.entity.clients.values_mut() {
-                    if c.guild_id == gid {
-                        c.guild_id = crate::guilds::GUILD_NONE;
-                        c.guildrank = crate::guilds::GUILD_RANK_NONE;
-                        c.queue(eq_rof2::ops::OP_GuildsList, list.clone());
+                if !ok {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Guild Unsuccessfully Deleted | Name: {gname} ({gid})"),
+                        );
                     }
+                    return;
                 }
+                crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat::WHITE,
-                        &format!(
-                            "Guild {} Deleted | Name: {} ({})",
-                            if ok { "Successfully" } else { "Unsuccessfully" },
-                            gname,
-                            gid
-                        ),
+                        &format!("Guild Successfully Deleted | Name: {} ({})", gname, gid),
                     );
                 }
             }
@@ -1271,26 +1274,7 @@ impl Server {
                 let cname = target.char_name.clone();
                 if gid == 0 || gid == crate::guilds::GUILD_NONE {
                     self.guilds.remove_member(&self.db, cid).await;
-                    if let Some(tid) = self.entity.by_char_id(cid) {
-                        if let Some(tc) = self.cl(tid) {
-                            tc.guild_id = crate::guilds::GUILD_NONE;
-                            tc.guildrank = crate::guilds::GUILD_RANK_NONE;
-                        }
-                        self.send_appearance(
-                            tid,
-                            crate::guilds::APPEARANCE_GUILD_ID,
-                            crate::guilds::GUILD_NONE,
-                            true,
-                        );
-                        self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_RANK, 0, true);
-                        self.client_update_who(tid, 0);
-                    }
-                    crate::guilds::GuildManager::send_char_refresh(
-                        &self.world,
-                        target.guild_id,
-                        crate::guilds::GUILD_NONE,
-                        cid,
-                    );
+                    self.send_guild_member_remove(target.guild_id, cname.as_bytes());
                     if let Some(c) = self.cl(id) {
                         c.message(chat::WHITE, &format!("{cname} ({cid}) is now Guildless."));
                     }
@@ -1447,18 +1431,20 @@ impl Server {
                     }
                     return;
                 };
-                self.db
-                    .raw(&format!(
-                        "UPDATE {} SET `leader` = {} WHERE `id` = {gid}",
-                        self.db.t("guilds"),
-                        target.char_id
-                    ))
-                    .await;
-                self.guilds
-                    .set_guild_rank(&self.db, target.char_id, crate::guilds::GUILD_LEADER)
-                    .await;
-                if let Some(g) = self.guilds.guilds.get_mut(&gid) {
-                    g.leader = target.char_id;
+                // UpdateDbGuildLeader: the old leader steps down with the new one's rise, members only
+                if let Err(why) = self.set_guild_leader(gid, target.char_id).await {
+                    use crate::guild_ops::LeaderError;
+                    let text = match why {
+                        LeaderError::NoGuild => format!("Guild ID {gid} could not be found."),
+                        LeaderError::NotAMember => {
+                            format!("{} is not a member of guild {gid}.", target.char_name)
+                        }
+                        LeaderError::Database => "Guild leader change failed.".to_string(),
+                    };
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, &text);
+                    }
+                    return;
                 }
                 if let Some(tid) = self.entity.by_char_id(target.char_id) {
                     if let Some(tc) = self.cl(tid) {
@@ -1471,14 +1457,6 @@ impl Server {
                         false,
                     );
                 }
-                crate::guilds::GuildManager::send_guild_refresh(
-                    &self.world,
-                    gid,
-                    false,
-                    false,
-                    true,
-                    false,
-                );
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat::WHITE,
@@ -1492,6 +1470,81 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod setleader_tests {
+    use crate::guilds::{GUILD_LEADER, GUILD_OFFICER, Guild};
+
+    /// `#guild setleader` through `BaseGuildManager::UpdateDbGuildLeader`: the old leader steps down to officer.
+    /// Before, both held rank 1.
+    #[tokio::test]
+    async fn a_gm_appointed_leader_replaces_the_old_one() {
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("character_data", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            db.raw(&format!("INSERT INTO {} (`id`, `name`, `leader`, `motd`, `motd_setter`, `channel`, `url`, `favor`) VALUES (5, 'G', 1, '', '', '', '', 0)", db.t("guilds"))).await;
+            db.raw(&format!("INSERT INTO {} (`id`, `account_id`, `name`) VALUES (2, 9002, 'Next')", db.t("character_data"))).await;
+            db.raw(&format!("INSERT INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES (1, 5, {GUILD_LEADER}, 0, 0, 0, 1, '', 0, 0), (2, 5, 8, 0, 0, 0, 0, '', 0, 0)", db.t("guild_members"))).await;
+            s.guilds.guilds.insert(5, Guild { id: 5, leader: 1, ..Default::default() });
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.admin = 250;
+            c.pp.gm = 1;
+            let id = s.entity.add_client(c);
+            s.handle_gm_guild_command(id, "setleader 5 2").await;
+            let old = db.raw(&format!("SELECT `rank` FROM {} WHERE `char_id` = 1", db.t("guild_members"))).await;
+            assert_eq!(old[0][0].as_deref(), Some(GUILD_OFFICER.to_string().as_bytes()));
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod guild_chat_tests {
+    /// `EntityList::ChannelMessageFromWorld` (entity.cpp:2284): a rank without "see guild chat" does not hear it.
+    /// Before, every member did.
+    #[test]
+    fn guild_chat_is_heard_by_ranks_that_may_see_it() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let mut g = crate::guilds::Guild {
+            id: 5,
+            ..Default::default()
+        };
+        // ranks 1 to 7, not 8
+        g.permissions[crate::guilds::GUILD_ACTION_GUILD_CHAT_SEE as usize] = 0xFE;
+        s.guilds.guilds.insert(5, g);
+        let mut ids = vec![];
+        for rank in [1, 8] {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.guild_id = 5;
+            c.guildrank = rank;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut m: crate::chat::ServerChannelMessage_Struct = crate::pod::zeroed();
+        m.chan_num = u16::from(crate::chat::CHAN_GUILD);
+        m.guilddbid = 5;
+        let mut d = crate::pod::to_vec(&m);
+        d.extend_from_slice(b"hail\0");
+        s.world_handle_client_message(crate::servertalk::OP_CHANNEL_MESSAGE, &d);
+        let heard: Vec<usize> = ids
+            .iter()
+            .map(|i| s.entity.clients[i].outbox.len())
+            .collect();
+        assert_eq!(heard, [1, 0]);
     }
 }
 
@@ -1555,6 +1608,17 @@ mod tests {
         c.race = race;
         c.admin = admin;
         s.entity.add_client(c)
+    }
+
+    /// `EntityList::ZoneWho` (entity.cpp:5000): a GM from status 10 (Steward) on is tagged in the zone /who. Before,
+    /// only from 80.
+    #[tokio::test]
+    async fn a_guide_is_tagged_in_the_zone_who() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let gm = who_client(&mut s, "Guide", 1, 10, 1, 50);
+        s.entity.clients.get_mut(&gm).unwrap().pp.gm = 1;
+        let d = who_request(&mut s, gm, "", |_| {});
+        assert!(d.windows(4).any(|w| w == 12312u32.to_le_bytes()));
     }
 
     /// client.cpp:1270-1300 (the anti-spam limiter): Minimum plus karma messages an interval, at most Maximum,

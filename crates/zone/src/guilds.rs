@@ -928,26 +928,42 @@ impl GuildManager {
 
     /// Deletes a guild from the database and local cache.
     pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `id` = {guild_id}",
-            db.t("guilds")
-        ))
+        // UpdateDbDeleteGuild: not while the bank holds anything (a failed read is not an empty bank). The check
+        // and the deletes are one transaction, so no deposit lands between them.
+        let bank = format!(
+            "SELECT 1 FROM {} WHERE `guild_id` = {guild_id} LIMIT 1 FOR UPDATE",
+            db.t("guild_bank")
+        );
+        let deletes = [
+            ("guild_tributes", "guild_id"),
+            ("guilds", "id"),
+            ("guild_ranks", "guild_id"),
+            ("guild_permissions", "guild_id"),
+            ("guild_members", "guild_id"),
+        ]
+        .map(|(t, key)| format!("DELETE FROM {} WHERE `{key}` = {guild_id}", db.t(t)));
+        let done = async {
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            if tx.query_first::<i64, _>(&bank).await?.is_some() {
+                return Ok::<bool, mysql_async::Error>(false);
+            }
+            for q in &deletes {
+                tx.query_drop(q).await?;
+            }
+            tx.commit().await?;
+            Ok(true)
+        }
         .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_ranks")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_permissions")
-        ))
-        .await;
-        db.raw(&format!(
-            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
-            db.t("guild_members")
-        ))
-        .await;
+        match done {
+            Ok(true) => {}
+            Ok(false) => return false,
+            Err(e) => {
+                crate::log!(Error, "Guild {guild_id} was not deleted: {e}");
+                return false;
+            }
+        }
         self.guilds.remove(&guild_id);
         true
     }
@@ -1578,9 +1594,8 @@ impl crate::Server {
                 if let Some(id) = hall_bank {
                     self.send_guild_bank(id).await;
                 }
-                // shortcut: joins and leaves send the whole member list, not OP_GuildMemberAdd /
-                // OP_GuildMemberDelete (ZoneGuildManager::MemberAdd / RemoveMember); upgrade if a
-                // client shows stale rows
+                // shortcut: joins send the whole member list, not OP_GuildMemberAdd
+                // (ZoneGuildManager::MemberAdd); upgrade if a client shows stale rows
                 if gid != GUILD_NONE && gid != 0 {
                     self.send_guild_members_list_to_guild(gid).await;
                 }
@@ -1593,6 +1608,7 @@ impl crate::Server {
                     return;
                 }
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                self.guilds.guilds.remove(&gid);
                 let list = self.guilds.make_guild_list();
                 let ids: Vec<u16> = self
                     .entity
@@ -1615,8 +1631,10 @@ impl crate::Server {
                         c.message_string(259, 1377);
                         c.queue(OP_GuildsList, list.clone());
                     }
+                    // Client::RefreshGuildInfo: the tag goes, and /who hears it
+                    self.send_appearance(id, APPEARANCE_GUILD_ID, GUILD_NONE, true);
+                    self.client_update_who(id, 0);
                 }
-                self.guilds.guilds.remove(&gid);
             }
             // ServerOP_GuildRankUpdate: EntityList::SendGuildMemberRankAltBanker
             OP_GUILD_RANK_UPDATE => {
@@ -1817,9 +1835,13 @@ impl crate::Server {
                     }
                 }
             }
-            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_REMOVE | OP_GUILD_MEMBER_ADD
-                if d.len() >= 4 =>
-            {
+            OP_GUILD_MEMBER_REMOVE => {
+                if let Some(s) = pod::read::<ServerOP_GuildMessage_Struct>(d) {
+                    let name = pod::cstr(&s.player_name);
+                    self.guild_member_removed(s.guild_id, &name);
+                }
+            }
+            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_ADD if d.len() >= 4 => {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
             }
@@ -1828,6 +1850,60 @@ impl crate::Server {
                 self.world_guild_tribute_message(op, d).await;
             }
             _ => {}
+        }
+    }
+
+    /// `EntityList::SendGuildMemberRemove`: the guild here is told (OP_GuildMemberDelete
+    /// {guild_id, name[64]}), and the named client is out of it
+    pub(crate) fn guild_member_removed(&mut self, gid: u32, name: &[u8]) {
+        let mut b = gid.to_le_bytes().to_vec();
+        b.resize(68, 0);
+        let n = name.len().min(63);
+        b[4..4 + n].copy_from_slice(&name[..n]);
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.guild_id == gid)
+            .map(|c| c.id)
+            .collect();
+        for id in ids {
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
+            c.queue(OP_GuildMemberDelete, b.clone());
+            if !c.name.eq_ignore_ascii_case(name) {
+                continue;
+            }
+            c.guild_id = GUILD_NONE;
+            c.guildrank = GUILD_RANK_NONE;
+            c.guild_tribute_opt_in = false;
+            self.send_guild_active_tributes(id, GUILD_NONE);
+            let list = self.guilds.make_guild_list();
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.queue(OP_GuildsList, list);
+            }
+            self.send_appearance(id, APPEARANCE_GUILD_ID, GUILD_NONE, true);
+            self.send_appearance(id, APPEARANCE_GUILD_RANK, u32::from(GUILD_RANK_NONE), true);
+            self.client_update_who(id, 0);
+        }
+    }
+
+    /// `ZoneGuildManager::SendToWorldMemberRemove`
+    pub(crate) fn send_guild_member_remove(&mut self, gid: u32, name: &[u8]) {
+        // a guildless character has nothing to be removed from (guild_mgr.cpp:1729): every guildless client would be told
+        if gid == GUILD_NONE || gid == 0 {
+            return;
+        }
+        let mut s: ServerOP_GuildMessage_Struct = pod::zeroed();
+        s.guild_id = gid;
+        strcpy(&mut s.player_name, name);
+        // world's echo takes the guild from the client; without world it is done here (the member row is gone)
+        if !self
+            .world
+            .send(crate::servertalk::OP_GUILD_MEMBER_REMOVE, pod::bytes(&s))
+        {
+            self.guild_member_removed(gid, name);
         }
     }
 
@@ -2034,6 +2110,187 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(GUILD_NONE, 5))
             .await;
         assert_eq!(told(&mut s), [GUILD_NONE]);
+    }
+
+    /// `ZoneGuildManager::RemoveMember` -> `ServerOP_GuildMemberRemove` -> `EntityList::SendGuildMemberRemove`
+    /// (guild.cpp:740): a member removed from another zone is out of the guild there and the guild there is told.
+    /// Before, the removed member kept tag, rank, chat and bank rights until zoning.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_member_removed_from_another_zone_is_out_of_the_guild() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut ids = vec![];
+        for n in ["Gone", "Stays"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = n.into();
+            c.guild_id = 5;
+            c.guildrank = 8;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut m: ServerOP_GuildMessage_Struct = pod::zeroed();
+        m.guild_id = 5;
+        strcpy(&mut m.player_name, b"Gone");
+        s.world_handle_guild_message(crate::servertalk::OP_GUILD_MEMBER_REMOVE, pod::bytes(&m))
+            .await;
+        assert_eq!(s.entity.clients[&ids[0]].guild_id, GUILD_NONE);
+        assert_eq!(s.entity.clients[&ids[1]].guild_id, 5);
+        for id in ids {
+            let out = &s.entity.clients[&id].outbox;
+            assert!(
+                out.iter()
+                    .any(|(o, d)| *o == OP_GuildMemberDelete && d.len() == 68)
+            );
+        }
+    }
+
+    /// `BaseGuildManager::UpdateDbDeleteGuild` (guild_base.cpp:545-595): a guild with items in its bank is not
+    /// deleted, and a deleted one takes its `guild_tributes` row. Before, the items were left behind for good.
+    #[tokio::test]
+    async fn a_guild_with_a_full_bank_is_not_deleted() {
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_ranks", "1 = 0"),
+            ("guild_permissions", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("guild_bank", "1 = 0"),
+            ("guild_tributes", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let mut m = GuildManager::new();
+            db.raw(&format!(
+                "INSERT INTO {} (`id`, `name`, `leader`, `motd`, `motd_setter`, `channel`, `url`, `favor`) VALUES (5, 'Kept', 1, '', '', '', '', 0)",
+                db.t("guilds")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (`guild_id`, `area`, `slot`, `item_id`, `quantity`) VALUES (5, 1, 0, 1001, 1)",
+                db.t("guild_bank")
+            ))
+            .await;
+            assert!(!m.delete_guild(&db, 5).await);
+            let left = |t: &str| format!("SELECT COUNT(*) FROM {}", db.t(t));
+            assert_eq!(db.raw(&left("guilds")).await[0][0].as_deref(), Some(&b"1"[..]));
+            db.raw(&format!("DELETE FROM {}", db.t("guild_bank"))).await;
+            assert!(m.delete_guild(&db, 5).await);
+            assert_eq!(db.raw(&left("guilds")).await[0][0].as_deref(), Some(&b"0"[..]));
+        })
+        .await;
+    }
+
+    /// `GuildUpdateRanks` (client_packet.cpp:8819): the rank and its name are in the payload at offset 80, like the
+    /// permissions. Before, they were read from the unused bytes before it, and renaming a rank did not work.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_renamed_rank_is_read_from_the_payload() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut g = Guild {
+            id: 5,
+            ..Default::default()
+        };
+        g.permissions[GUILD_ACTION_RANKS_CHANGE_RANK_NAMES as usize] = 0xFF;
+        s.guilds.guilds.insert(5, g);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        c.guildrank = GUILD_LEADER;
+        let id = s.entity.add_client(c);
+        let mut p = vec![0u8; 160];
+        p[..4].copy_from_slice(&GUILD_UPDATE_RANKS.to_le_bytes());
+        p[80..84].copy_from_slice(&3u32.to_le_bytes());
+        p[84..91].copy_from_slice(b"Keepers");
+        s.handle_guild_update(id, &p).await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().rank_names[3], "Keepers");
+    }
+
+    /// `ServerOP_DeleteGuild` (guild_mgr.cpp:386-420) is what clears a deleted guild's members, in the deleting zone
+    /// too. Before, that zone cleared them first, so they got no delete packet and kept the guild tag.
+    #[tokio::test(flavor = "current_thread")]
+    async fn deleting_a_guild_leaves_the_members_to_worlds_message() {
+        use crate::client::{Client, ClientState, ConnState};
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_ranks", "1 = 0"),
+            ("guild_permissions", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("guild_bank", "1 = 0"),
+            ("guild_tributes", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db, vec![]);
+            s.guilds.guilds.insert(
+                5,
+                Guild {
+                    id: 5,
+                    ..Default::default()
+                },
+            );
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.guild_id = 5;
+            c.guildrank = GUILD_LEADER;
+            let id = s.entity.add_client(c);
+            s.handle_guild_delete(id, &[]).await;
+            s.world_handle_guild_message(crate::servertalk::OP_DELETE_GUILD, &5u32.to_le_bytes())
+                .await;
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.guild_id, GUILD_NONE);
+            let ops: Vec<_> = c.outbox.iter().map(|o| o.0).collect();
+            assert!(ops.contains(&OP_GuildDeleteGuild));
+            assert!(ops.contains(&OP_SpawnAppearance), "the tag goes");
+        })
+        .await;
+    }
+
+    /// `Handle_OP_GuildDemote` (client_packet.cpp:8064): the banker flag follows the new rank. Before, a demoted
+    /// member stayed a banker and could still take banker-only items.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_demoted_member_stops_being_a_banker() {
+        use crate::client::{Client, ClientState, ConnState};
+        let tables = [("guild_members", "1 = 0"), ("character_data", "1 = 0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            db.raw(&format!(
+                "INSERT INTO {} (`id`, `account_id`, `name`) VALUES (2, 9002, 'Second')",
+                db.t("character_data")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES (2, 5, 2, 0, 0, 0, 1, '', 0, 0)",
+                db.t("guild_members")
+            ))
+            .await;
+            s.guilds.guilds.insert(
+                5,
+                Guild {
+                    id: 5,
+                    ..Default::default()
+                },
+            );
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Second".to_vec();
+            c.character_id = 2;
+            c.guild_id = 5;
+            c.guildrank = 2;
+            let id = s.entity.add_client(c);
+            // GuildDemoteStruct: name[64], target[64], rank
+            let mut d = vec![0u8; 132];
+            d[..6].copy_from_slice(b"Second");
+            d[64..70].copy_from_slice(b"Second");
+            d[128..132].copy_from_slice(&3u32.to_le_bytes());
+            s.handle_guild_demote(id, &d).await;
+            let row = db
+                .raw(&format!("SELECT `rank`, `banker` FROM {}", db.t("guild_members")))
+                .await;
+            assert_eq!(row[0][0].as_deref(), Some(&b"3"[..]));
+            assert_eq!(row[0][1].as_deref(), Some(&b"0"[..]));
+        })
+        .await;
     }
 
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told

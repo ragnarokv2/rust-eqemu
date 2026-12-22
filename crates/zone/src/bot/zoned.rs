@@ -76,7 +76,8 @@ impl Server {
             if (total_limit >= 0 && spawned >= total_limit)
                 || (class_limits[ci] >= 0 && by_class[ci] >= class_limits[ci])
             {
-                self.remove_group_member(gid, &bot_name).await;
+                self.remove_group_npc_member(gid, &bot_name, bot_id, 0)
+                    .await;
                 continue;
             }
             let Some(id) = self.bot_spawn(npc, owner).await else {

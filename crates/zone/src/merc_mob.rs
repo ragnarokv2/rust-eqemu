@@ -2055,6 +2055,32 @@ mod tests {
         }
     }
 
+    /// `Handle_OP_GroupDisband` (client_packet.cpp:7306-7330): a group of two that is disbanded suspends the
+    /// mercenary; a larger one disbanded by its leader without a target starts again with it.
+    #[tokio::test]
+    async fn a_disband_suspends_or_regroups_the_mercenary() {
+        let d = [0u8; std::mem::size_of::<eq_rof2::structs::emu::GroupGeneric_Struct>()];
+        let mut s = server();
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        s.handle_group_disband(owner, &d).await;
+        assert!(
+            s.entity
+                .npcs
+                .get(&merc)
+                .is_none_or(|n| n.merc.as_ref().unwrap().suspended)
+        );
+
+        let mut s = server();
+        let (owner, _) = owner_with_merc(&mut s).await;
+        s.groups
+            .get_group_mut(5)
+            .unwrap()
+            .add_member("Friend".into(), 3, false);
+        s.handle_group_disband(owner, &d).await;
+        let g = s.groups.get_group_by_client_name("Owner").expect("a group");
+        assert!(g.has_member("Soldier") && !g.has_member("Friend"));
+    }
+
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
     #[tokio::test]
     async fn a_client_with_only_its_merc_has_no_group() {

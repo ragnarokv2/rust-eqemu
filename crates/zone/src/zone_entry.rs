@@ -123,7 +123,7 @@ pub struct ConnectReads {
     pub zone_flags: Vec<u32>,
     pub disciplines:
         Result<Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>, String>,
-    pub group: Option<GroupReads>,
+    pub group: Option<Option<GroupReads>>,
     /// where the group log was when the reads began (a change of this group or character after it: read again)
     pub group_seq: u64,
     /// `Server::connect_seq` when the reads began: the raid, shared task and dynamic zone reads below are stale
@@ -132,7 +132,7 @@ pub struct ConnectReads {
     /// the character's `total_tribute` of the guild tribute zone-in message (a guild member only)
     pub total_tribute: Option<u32>,
     /// the `raid_members` row of the character: its raid id, None for no raid
-    pub raid_id: Option<u32>,
+    pub raid_id: Option<Option<u32>>,
     /// the shared task rows of the zone-in (None: the task system is off)
     pub shared_task: Option<SharedTaskRows>,
     pub dz_lockouts: Vec<crate::dz_db::DzLockout>,
@@ -195,13 +195,14 @@ pub async fn read_connect(
             writer
                 .flush_at(crate::groups::GROUP_KEY, "group_load")
                 .await;
-            let gid = crate::groups::db_get_client_group_id(db, name).await;
+            // None = a read failed
+            let gid = crate::groups::db_get_client_group_id(db, name).await?;
             if gid == 0 {
-                return None;
+                return Some(None);
             }
-            let rows = crate::groups::db_load_members(db, gid).await;
+            let rows = crate::groups::db_load_members(db, gid).await?;
             let leader = crate::groups::db_get_leader_row(db, gid).await;
-            Some(GroupReads { gid, rows, leader })
+            Some(Some(GroupReads { gid, rows, leader }))
         },
         async {
             if !in_guild {
@@ -223,7 +224,7 @@ pub async fn read_connect(
                 .await
                 .inspect_err(crate::db::note_err)
                 .ok()
-                .and_then(|r| r.first().map(|m| m.raidid as u32))
+                .map(|r| r.first().map(|m| m.raidid as u32))
         },
         async {
             if task_system {
@@ -993,11 +994,11 @@ mod tests {
         ConnectReads {
             zone_flags: vec![],
             disciplines: Ok(vec![]),
-            group: None,
+            group: Some(None),
             group_seq: s.group_log.seq(),
             seq: s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
             total_tribute: None,
-            raid_id: None,
+            raid_id: Some(None),
             shared_task: None,
             dz_lockouts: vec![],
             parcels: None,
@@ -1099,5 +1100,90 @@ mod tests {
         .await
         .expect("the group connect did not wait for the write queue");
         let _ = go.send(true);
+    }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:977): with a shared task the member list is asked of world at
+    /// every zone-in. Before, only when the character's own task row was missing, so the window had no members.
+    #[tokio::test]
+    async fn a_zone_in_with_a_shared_task_asks_for_its_members() {
+        let (mut s, id, _) = waiting_client().await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.cl(id).unwrap().tasks.active_shared_task.task_id = 7;
+        let row = ["99", "7", "1"]
+            .map(|v| Some(v.as_bytes().to_vec()))
+            .to_vec();
+        let mut c = nothing_read(&s);
+        c.shared_task = Some(SharedTaskRows {
+            task: vec![row],
+            activities: vec![],
+        });
+        s.zone_in_connect.insert(id, c);
+        s.load_shared_task_state(id).await;
+        let mut asked = false;
+        while let Ok(f) = rx.try_recv() {
+            let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            asked |= op == crate::shared_tasks::OP_SHARED_TASK_REQUEST_MEMBERLIST;
+        }
+        assert!(asked);
+    }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:1622, `Group::LearnMembers`): the zone's group is what the rows
+    /// say. Before, a cached member kept the id 0 it was learned with from another zone (leaving then deleted the
+    /// wrong rows), a member who had left stayed, and so did an old leader.
+    #[tokio::test]
+    async fn a_zone_in_reads_the_group_as_the_rows_have_it() {
+        use eq_db_repos::tables::group_id::GroupId;
+        use eq_db_repos::tables::group_leaders::GroupLeaders;
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back", "Gone"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        let row = |name: &str, character_id| GroupId {
+            group_id: 7,
+            name: name.into(),
+            character_id,
+            ..Default::default()
+        };
+        let mut c = nothing_read(&s);
+        c.group = Some(Some(GroupReads {
+            gid: 7,
+            rows: vec![row("Old", 1), row("Back", 2)],
+            leader: Some(GroupLeaders {
+                gid: 7,
+                leadername: "Back".into(),
+                ..Default::default()
+            }),
+        }));
+        s.zone_in_connect.insert(id, c);
+        s.client_connect_group(id).await;
+        let g = &s.groups.groups[&7];
+        assert_eq!(g.leader_name, "Back");
+        let got: Vec<_> = g
+            .members
+            .iter()
+            .map(|m| (m.name.as_str(), m.character_id))
+            .collect();
+        assert_eq!(got, [("Old", 1), ("Back", 2)]);
+    }
+
+    /// A character the rows have in no group (world drops them at a fresh login after a crash) is in none of the
+    /// zone's groups either. Before, it stayed a member there: refused invites and took a share of experience.
+    #[tokio::test]
+    async fn a_zone_in_with_no_group_row_leaves_the_cached_group() {
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        s.zone_in_connect.insert(id, nothing_read(&s));
+        s.client_connect_group(id).await;
+        assert!(s.groups.get_group_by_client_name("Back").is_none());
     }
 }

@@ -89,6 +89,8 @@ mod opcodes;
 mod quest_events_g7b;
 #[path = "scenarios/quest_events_more_g7b.rs"]
 mod quest_events_more_g7b;
+#[path = "scenarios/social_zones.rs"]
+mod social_zones;
 #[path = "scenarios/uncovered.rs"]
 mod uncovered;
 #[path = "scenarios/zone_opcodes_g7b.rs"]

@@ -178,7 +178,7 @@ impl Server {
     }
 
     /// `Database::SetLFG`, `Database::SetLFP`
-    async fn set_lfg_flag(&mut self, cid: u32, lfg: Option<bool>, lfp: Option<bool>) {
+    pub(crate) async fn set_lfg_flag(&mut self, cid: u32, lfg: Option<bool>, lfp: Option<bool>) {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;

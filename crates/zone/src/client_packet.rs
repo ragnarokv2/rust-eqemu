@@ -2773,6 +2773,16 @@ impl Server {
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
             .await;
+        // the banker flag goes with the rank
+        let banker = self.guilds.get_guild_banker_status(gid, new_rank);
+        self.db
+            .raw(&format!(
+                "UPDATE {} SET `banker` = {} WHERE `char_id` = {}",
+                self.db.t("guild_members"),
+                u8::from(banker),
+                gci.char_id
+            ))
+            .await;
         if let Some(tid) = self.entity.by_name(&target_name) {
             if let Some(tc) = self.cl(tid) {
                 tc.guildrank = new_rank;
@@ -2789,7 +2799,7 @@ impl Server {
             gid,
             &target_name,
             new_rank,
-            gci.banker,
+            banker,
             gci.alt,
         );
         self.send_guild_members_list_to_guild(gid).await;
@@ -2852,47 +2862,24 @@ impl Server {
             }
             return;
         }
+        // world's echo clears the member, here too, and tells the guild (SendGuildMemberRemove)
         self.guilds.remove_member(&self.db, gci.char_id).await;
+        self.send_guild_member_remove(gid, gci.char_name.as_bytes());
         if let Some(tid) = self.entity.by_name(&othername) {
             let empty_motd = self
                 .guilds
                 .make_guild_motd(crate::guilds::GUILD_NONE, &othername);
-            let list = self.guilds.make_guild_list();
             if let Some(tc) = self.cl(tid) {
-                tc.guild_id = crate::guilds::GUILD_NONE;
-                tc.guildrank = crate::guilds::GUILD_RANK_NONE;
                 tc.message(chat::YELLOW, "You have been removed from the guild.");
                 tc.queue(OP_GuildMOTD, empty_motd);
-                tc.queue(OP_GuildsList, list);
             }
-            self.send_appearance(
-                tid,
-                crate::guilds::APPEARANCE_GUILD_ID,
-                crate::guilds::GUILD_NONE,
-                true,
-            );
-            self.send_appearance(
-                tid,
-                crate::guilds::APPEARANCE_GUILD_RANK,
-                crate::guilds::GUILD_RANK_NONE as u32,
-                true,
-            );
-            self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_SHOW, 0, true);
-            self.client_update_who(tid, 0);
         }
-        crate::guilds::GuildManager::send_char_refresh(
-            &self.world,
-            gid,
-            crate::guilds::GUILD_NONE,
-            gci.char_id,
-        );
-        self.send_guild_members_list_to_guild(gid).await;
     }
 
     pub async fn handle_guild_delete(&mut self, id: u16, _d: &[u8]) {
-        let Some((gid, guildrank, admin, in_guild)) = self
+        let Some((gid, admin, in_guild)) = self
             .cl(id)
-            .map(|c| (c.guild_id, c.guildrank, c.admin, c.is_in_a_guild()))
+            .map(|c| (c.guild_id, c.admin, c.is_in_a_guild()))
         else {
             return;
         };
@@ -2902,7 +2889,10 @@ impl Server {
             }
             return;
         }
-        if guildrank != crate::guilds::GUILD_LEADER && admin < crate::chat::STATUS_GM_ADMIN {
+        // IsGuildLeader (client_packet.cpp:8052): the guild's leader id, not the rank
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let leads = self.guilds.get_guild(gid).is_some_and(|g| g.leader == cid);
+        if !leads && admin < crate::chat::STATUS_GM_ADMIN {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat::RED,
@@ -2911,16 +2901,19 @@ impl Server {
             }
             return;
         }
-        self.guilds.delete_guild(&self.db, gid).await;
-        crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
-        let list = self.guilds.make_guild_list();
-        for c in self.entity.clients.values_mut() {
-            if c.guild_id == gid {
-                c.guild_id = crate::guilds::GUILD_NONE;
-                c.guildrank = crate::guilds::GUILD_RANK_NONE;
-                c.message(chat::WHITE, "Guild successfully deleted.");
-                c.queue(OP_GuildsList, list.clone());
+        if !self.guilds.delete_guild(&self.db, gid).await {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "Guild delete failed. Do you have items in the Guild Bank?",
+                );
             }
+            return;
+        }
+        crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+        // the members, here too, are told by world's ServerOP_DeleteGuild
+        if let Some(c) = self.cl(id) {
+            c.message(chat::WHITE, "Guild successfully deleted.");
         }
     }
 
@@ -3068,9 +3061,13 @@ impl Server {
                 }
                 return;
             }
-            if d.len() >= 8 {
-                let rank = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-                let rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+            // GuildUpdateUCPStruct: action, 76 unused bytes, then the payload {rank, rank_name[76]}
+            if d.len() >= 84 {
+                let rank = u32::from_le_bytes([d[80], d[81], d[82], d[83]]);
+                let rank_name_bytes = crate::pod::cstr_u8(&d[84..d.len().min(160)]);
+                if rank > u32::from(crate::guilds::GUILD_MAX_RANK) || rank_name_bytes.is_empty() {
+                    return;
+                }
                 let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()

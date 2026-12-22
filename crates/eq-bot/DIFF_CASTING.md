@@ -97,6 +97,10 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
     only the PVP matrix, the damage immunities and the own pet. Test:
     `a_detrimental_spell_on_an_own_bot_or_a_mount_does_not_take_hold`.
 
+12. **A refused cast still named a cast-time focus**: the focus was read when the cast began, before the refusals (stun,
+    silence, level, the target's restriction); upstream asks in `DoCastSpell`, after them, the fizzle and the mana. Test:
+    `a_refused_cast_names_no_focus`.
+
 ## Result (linux x86_64 build of 1d9cb5c, PEQ dump of 2026-12-14, 4 core container)
 
 | test | windows or rates | verdict |
@@ -121,9 +125,6 @@ line by line, so the rates agree by construction and the statistics only guard t
 
 - **`cfocus`, order only**: upstream sends the mana focus line after the damage message (`SpellFinished` spends the mana
   after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`.
-- A cast refused for another reason (stun, mez, silence, level, recency) can still print a cast-time focus's "feels alive
-  with power" line: the focus values are read before those refusals, upstream reads them in `DoCastSpell` after them
-  (found by the parity review).
 - A bot or NPC bard's pulse still fades the buff it refreshes (`from_bard_song_pulse` is looked up on clients only).
 - `SetItemCooldown(item, true)` takes the saved ready time from the character's recast rows upstream and from the
   persistent timers here (the same value unless a row was edited).

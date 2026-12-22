@@ -1998,37 +1998,43 @@ impl Server {
             .spells
             .get(spell_id)
             .map_or(-1, |s| s.extra.ints.effect_desc_num);
-        // the sickness a player already carries is looked for before the buffs fade
-        let had_sickness = sickness_rule && self.has_rez_sickness(id);
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
-        let (max_hp, max_mana, max_end) = (c.max_hp, c.max_mana, c.max_end);
-        // spell 2738 is Divine Resurrection (SPELL_DIVINE_REZ)
         // client_process.cpp:1070: `rule && 82 || 39067`, so 39067 is sick with the rule off too
-        let rez_sick = sickness_rule && desc == 82 || desc == 39067;
-        let (hp, mana, end, with_sickness, fade_buffs) = if rez_sick {
-            (max_hp / 5, 0, c.endurance, true, fade)
-        } else if spell_id == 2738 {
-            (max_hp, max_mana, max_end, false, fade)
-        } else {
-            // the buffs fade here only under UseResurrectionSickness
-            (
-                max_hp / 20,
-                max_mana / 20,
-                max_end / 20,
-                false,
-                sickness_rule && fade,
-            )
-        };
-        c.set_hp(hp);
-        c.set_mana(mana);
-        c.set_endurance(end);
-        if fade_buffs {
-            self.fade_non_persist_buffs(id);
-        }
-        if with_sickness || had_sickness {
+        if sickness_rule && desc == 82 || desc == 39067 {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp / 5);
+                c.set_mana(0);
+            }
+            if fade {
+                self.fade_non_persist_buffs(id);
+            }
             self.land_rez_sickness(id, sickness as u16).await;
+        } else if spell_id == 2738 {
+            // Divine Resurrection (SPELL_DIVINE_REZ): the buffs fade, then everything is restored
+            if fade {
+                self.fade_non_persist_buffs(id);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp);
+                c.set_mana(c.max_mana);
+                c.set_endurance(c.max_end);
+            }
+        } else {
+            // the buffs fade here only under UseResurrectionSickness, and only here is a sickness
+            // the player already carries (looked for first) landed again (client_process.cpp:1079)
+            if sickness_rule {
+                let had_sickness = self.has_rez_sickness(id);
+                if fade {
+                    self.fade_non_persist_buffs(id);
+                }
+                if had_sickness {
+                    self.land_rez_sickness(id, sickness as u16).await;
+                }
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp / 20);
+                c.set_mana(c.max_mana / 20);
+                c.set_endurance(c.max_end / 20);
+            }
         }
     }
 
@@ -2260,6 +2266,34 @@ mod tests {
             s.entity.clients.get_mut(&c).unwrap().max_hp = 1000;
             s.rez_restore_vitals(c, 391).await;
             assert_eq!(s.entity.clients[&c].mob.current_hp, hp, "{rule} {desc}");
+        }
+    }
+
+    /// client_process.cpp:1070-1110: a sickness the player carries is landed again only by a plain
+    /// rez; Divine Resurrection (2738) fades it with the rest and restores what is left. Before,
+    /// 2738 landed it again.
+    #[tokio::test]
+    async fn only_a_plain_rez_lands_a_carried_sickness_again() {
+        for (rez, sick_after) in [(2738u16, false), (391, true)] {
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            let sickness = s.rules.i("Character:ResurrectionSicknessSpellID") as u16;
+            for id in [sickness, rez] {
+                s.spells
+                    .insert_for_test(crate::spell_effects::tests::spell(id, 0, 0, 100, false));
+            }
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_hp = 1000;
+            cl.buffs.slots.resize_with(25, || None);
+            let mob = s.spell_mob(c).unwrap();
+            let entry = s.spells.get(sickness).unwrap().clone();
+            s.land_spell(c, c, &mob, &entry).await;
+            let sick = |s: &Server| {
+                let slots = &s.entity.clients[&c].buffs.slots;
+                slots.iter().flatten().any(|b| b.row.spell_id == sickness)
+            };
+            assert!(sick(&s));
+            s.rez_restore_vitals(c, rez).await;
+            assert_eq!(sick(&s), sick_after, "rez {rez}");
         }
     }
 

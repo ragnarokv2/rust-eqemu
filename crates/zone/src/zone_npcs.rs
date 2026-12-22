@@ -1118,6 +1118,14 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        // Mob::AI_Init: `m_dont_buff_me_before = now + 400`, for every mob that is made, with a spell list or without
+        self.ai_gates.insert(
+            id,
+            crate::npc_spells::AiGates {
+                buff: crate::timer::current_time().wrapping_add(400),
+                ..Default::default()
+            },
+        );
         // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
         {
             let t = npc.npc_type.clone();

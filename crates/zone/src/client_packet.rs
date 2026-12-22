@@ -181,7 +181,7 @@ impl Server {
     }
 
     /// The item, coin and other actions scripts left for the database (`quest_pending`, and a mod's) are run
-    /// now. With nothing waiting this is the lock of an empty list and a length check.
+    /// now. Kicks and signals stay for the tick (`waits_for_tick`).
     pub(crate) async fn run_script_actions(&mut self) {
         if let Some(a) = self
             .quests
@@ -192,7 +192,12 @@ impl Server {
             self.quest_apply(a);
         }
         if !self.quest_pending.is_empty() {
+            // held by `quest_do`, not filtered here: a flushed action can raise an event that asks for one
+            let outer = self.held_for_tick.replace(Vec::new());
             Box::pin(self.quest_flush()).await;
+            let held = std::mem::replace(&mut self.held_for_tick, outer);
+            self.quest_pending
+                .extend(held.into_iter().flatten().map(crate::quest::Action::Do));
         }
     }
 

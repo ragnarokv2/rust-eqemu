@@ -620,6 +620,8 @@ pub struct Server {
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// Some while the actions run between a client's packets: what has to wait for the tick is put here
+    pub(crate) held_for_tick: Option<Vec<eq_quest_lua::HostAction>>,
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
     /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
@@ -805,6 +807,7 @@ impl Server {
             ai_gates: HashMap::new(),
             quests: None,
             quest_pending: vec![],
+            held_for_tick: None,
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
             discovered_items: Default::default(),

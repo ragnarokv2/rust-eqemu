@@ -687,6 +687,12 @@ impl Server {
     }
 
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
+        if let Some(held) = &mut self.held_for_tick
+            && waits_for_tick(&a)
+        {
+            held.push(a);
+            return;
+        }
         // boxed: the future of every action stays out of the caller's stack frame
         Box::pin(self.quest_do_inner(a)).await
     }
@@ -3553,6 +3559,21 @@ pub(crate) const MOB_SET_ASYNC: &[&str] = &[
     "BuffFadeNonPersistDeath",
     "CheckSpecializeIncrease",
 ];
+
+/// Not done between a client's packets. A kick there makes the client linkdead instead of dropping it, and a
+/// script that signals itself would run many rounds per packet (C++ gives a signal per AI pass).
+fn waits_for_tick(a: &HostAction) -> bool {
+    use eq_quest_lua::MobOp as M;
+    match a {
+        HostAction::SignalNpc { .. } | HostAction::SignalClient { .. } => true,
+        HostAction::MobOp { op, .. } => match op {
+            M::Disconnect => true,
+            M::Set { key, .. } => matches!(*key, "Kick" | "WorldKick"),
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 /// Can the zone do this mob operation synchronously? `quest_do` awaits the others (they save, kill, damage, cast,
 /// hit the database); they stay queued for `quest_flush`.

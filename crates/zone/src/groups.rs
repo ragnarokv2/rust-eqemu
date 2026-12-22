@@ -1749,11 +1749,18 @@ impl Server {
                     }
                     self.q_add_member(gid, &invitee_name, gf.character_id).await;
 
-                    let group = self.groups.get_group(gid).cloned();
                     if let Some(inviter) = self.cl(inviter_id) {
                         inviter.queue(OP_GroupFollow, to_vec(&gf.gf));
-                        if let Some(group) = &group {
-                            send_group_update_packet(inviter, group);
+                    }
+                    // Group::AddMember (groups.cpp:283): the join packet to every member here
+                    if let Some(group) = self.groups.get_group(gid).cloned() {
+                        for m in &group.members {
+                            if !m.name.eq_ignore_ascii_case(&invitee_name)
+                                && let Some(mid) = self.entity.by_name(m.name.as_bytes())
+                                && let Some(c) = self.cl(mid)
+                            {
+                                send_group_join_packet(c, &invitee_name, group.leader_aas);
+                            }
                         }
                     }
                     self.update_lfp(inviter_id).await;
@@ -2022,6 +2029,27 @@ mod invite_tests {
         strcpy(&mut g.name1, a);
         strcpy(&mut g.name2, b);
         pod::bytes(&g).to_vec()
+    }
+
+    /// `ServerOP_GroupFollow` (worldserver.cpp:1149) adds the member with `Group::AddMember`, which sends the join
+    /// packet to every member in the zone (groups.cpp:283). Before, only the inviter heard of a member in another zone.
+    #[tokio::test]
+    async fn an_accept_from_another_zone_reaches_every_member_here() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let third = add(&mut s, b"Third");
+        let mut g = Group::new(7, "Host".into());
+        g.add_member("Host".into(), 1, false);
+        g.add_member("Third".into(), 3, false);
+        s.groups.groups.insert(7, g);
+        let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
+        sgf.character_id = 2;
+        strcpy(&mut sgf.gf.name1, b"Host");
+        strcpy(&mut sgf.gf.name2, b"Faraway");
+        s.world_handle_group_message(OP_SERVER_GROUP_FOLLOW, pod::bytes(&sgf))
+            .await;
+        assert_eq!(queued(&s, third, OP_GroupUpdate), 1);
+        assert_eq!(queued(&s, host, OP_GroupUpdate), 1);
     }
 
     /// F-GRP-1: OP_GroupFollow joins only the player whose invite is open.

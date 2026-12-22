@@ -1243,8 +1243,14 @@ end"#,
             hand_platinum(&mut s, cid, nid, 3).await;
             let c = &s.entity.clients[&cid];
             assert_eq!({ c.pp.platinum }, 10, "{item_id}");
-            assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+            assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(item_id));
             assert!(c.items.inv.get(3000).is_none() && s.handin_items.is_empty());
+            // the next pass looks at its own item
+            s.cl(cid)
+                .unwrap()
+                .items
+                .inv
+                .pop_item(crate::inventory_profile::invslot::slotCursor as i16);
         }
     }
 

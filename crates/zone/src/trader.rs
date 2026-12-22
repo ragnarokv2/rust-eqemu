@@ -619,12 +619,24 @@ impl Server {
                 .iter()
                 .find(|s| s.item_id > 0 && s.serial == serial)
                 .copied();
-            let item = found.and_then(|f| self.get_item(f.item_id));
+            // only in trader mode, and never a no-drop item (starting trader mode refuses those): a listed
+            // item can be bought from anywhere, by parcel
+            let trading = self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.bazaar.trader);
+            let item = found
+                .and_then(|f| self.get_item(f.item_id))
+                .filter(|i| trading && i.NoDrop != 0);
             let (Some(found), Some(item)) = (found, item) else {
                 tpus.SubAction = PRICE_CHANGE_FAIL;
                 self.queue_price_update(id, &tpus);
                 self.trader_end_trader(id).await;
-                log!(Trading, "Item not found in Trader Satchels either");
+                log!(
+                    Trading,
+                    "Not put up for sale: not in the Trader Satchels, no-drop or not a trader"
+                );
                 return;
             };
             // the client prices every copy of an item alike once it is added again
@@ -680,6 +692,12 @@ impl Server {
                     aug_slot_6: augs[5],
                     ..Default::default()
                 });
+            }
+            // every copy was left out: nothing went on sale
+            if added.is_empty() {
+                tpus.SubAction = PRICE_CHANGE_FAIL;
+                self.queue_price_update(id, &tpus);
+                return;
             }
             self.trader_replace(added.clone()).await;
             rows.extend(added);
@@ -2281,8 +2299,9 @@ mod tests {
             let satchel = super::invslot::GENERAL_BEGIN;
             let bag = item(1, 1, &mut serials);
             s.cl(id).unwrap().items.inv.put_item(satchel, bag);
-            // NO DROP, attuned, tradable
+            // NO DROP, attuned, tradable, and the tradable one again out of trader mode
             let mut listed = vec![];
+            let mut answers = vec![];
             for (x, (item_id, no_drop, attuned)) in [(2, 0, false), (3, 1, true), (4, 1, false)]
                 .into_iter()
                 .enumerate()
@@ -2296,7 +2315,27 @@ mod tests {
                 p[0..4].copy_from_slice(&super::act::PRICE_UPDATE.to_le_bytes());
                 p[8..12].copy_from_slice(&serial.to_le_bytes());
                 p[16..20].copy_from_slice(&500u32.to_le_bytes());
+                if item_id == 4 {
+                    // outside trader mode nothing is put up for sale
+                    s.cl(id).unwrap().bazaar.trader = false;
+                    s.handle_trader(id, &p).await;
+                    let mut c = db.conn().await.unwrap();
+                    let none = c
+                        .query::<u32, _>(format!("SELECT item_id FROM {}", db.t("trader")))
+                        .await
+                        .unwrap();
+                    assert!(none.is_empty(), "{none:?}");
+                }
+                s.cl(id).unwrap().bazaar.trader = true;
+                s.cl(id).unwrap().outbox.clear();
                 s.handle_trader(id, &p).await;
+                // TraderPriceUpdate_Struct.SubAction
+                let reply = &s.cl(id).unwrap().outbox;
+                let reply = reply
+                    .iter()
+                    .find(|(o, _)| *o == eq_rof2::ops::OP_Trader)
+                    .expect("an answer");
+                answers.push(u32::from_le_bytes(reply.1[4..8].try_into().unwrap()));
                 let mut c = db.conn().await.unwrap();
                 listed = c
                     .query::<u32, _>(format!(
@@ -2307,6 +2346,14 @@ mod tests {
                     .unwrap();
             }
             assert_eq!(listed, [4]);
+            assert_eq!(
+                answers,
+                [
+                    super::PRICE_CHANGE_FAIL,
+                    super::PRICE_CHANGE_FAIL,
+                    super::PRICE_CHANGE_ADD
+                ]
+            );
         })
         .await;
     }

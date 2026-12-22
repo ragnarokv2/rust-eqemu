@@ -556,7 +556,7 @@ mod tests {
             src.insert(bag);
             s.items.source = Box::new(src);
             s.load_items(vec![5010, 5011, 5012]).await;
-            let mut make = |s: &mut Server, id, n| {
+            let make = |s: &mut Server, id, n| {
                 let item = s.get_item(id).unwrap();
                 ItemInstance::create_base(item, n, &mut s.items.serials)
             };

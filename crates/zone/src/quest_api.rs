@@ -1429,13 +1429,14 @@ impl Server {
                     else {
                         return;
                     };
-                    let l = crate::dz_db::DzLockout {
-                        expedition,
-                        event,
-                        expire_time: crate::instances::unix_now() as i64 + i64::from(seconds),
-                        duration: seconds,
-                        uuid,
-                    };
+                    let l = crate::dz_db::DzLockout::create(
+                        &expedition,
+                        &event,
+                        seconds,
+                        &uuid,
+                        self.rules.r("Expedition:LockoutDurationMultiplier"),
+                        crate::unix_now(),
+                    );
                     self.db.dz_add_character_lockout(&[cid], &l).await;
                     self.dz_send_lockout_timers(id as u16).await;
                 }

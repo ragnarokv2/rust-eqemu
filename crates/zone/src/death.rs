@@ -2090,10 +2090,10 @@ pub(crate) fn send_exp_bar(
     let r = &rules.formula;
     let floor = rules.f().exp_for_level(m, r, u16::from(c.level));
     let next = rules.f().exp_for_level(m, r, u16::from(c.level) + 1);
-    if next > floor && next != u32::MAX {
-        let exp = (330.0
-            * ((c.pp.exp.clamp(floor, next) as f32 - floor as f32) / (next as f32 - floor as f32)))
-            as u32;
+    if next != floor && next != u32::MAX && floor != u32::MAX {
+        // exp.cpp:864: float, not clamped to the level (below it `as u32` gives 0, as C++ does on arm64)
+        let exp =
+            (330.0 * ((c.pp.exp as f32 - floor as f32) / (next as f32 - floor as f32))) as u32;
         c.queue(
             OP_ExpUpdate,
             pod::to_vec(&ExpUpdate_Struct { exp, aaxp: 0 }),
@@ -2175,6 +2175,26 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// `Client::SetEXP` (exp.cpp:856-866) does not clamp the bar to the level: experience past the next level's gives more
+    /// than 330. Before, it was cut to 330.
+    #[test]
+    fn the_exp_bar_is_not_clamped_to_the_level() {
+        let (mut s, id, _npc) = crate::spell_effects::tests::zone_fixture();
+        let data = &s.combat_data;
+        let c = &s.entity.clients[&id];
+        let m = crate::combat::client_mob(c, data, &s.rules);
+        let (f, r) = (s.rules.f(), s.rules.formula_rules());
+        let floor = f.exp_for_level(&m, r, u16::from(c.level));
+        let next = f.exp_for_level(&m, r, u16::from(c.level) + 1);
+        let rules = s.rules.clone();
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.pp.exp = next + (next - floor);
+        c.outbox.clear();
+        super::send_exp_bar(c, &m, &rules);
+        let bar = u32::from_le_bytes(c.outbox[0].1[..4].try_into().unwrap());
+        assert_eq!(bar, 660);
+    }
+
     use super::*;
     use eq_formulas::{Formulas, Vanilla};
 

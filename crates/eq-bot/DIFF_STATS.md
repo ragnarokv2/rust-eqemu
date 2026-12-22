@@ -96,5 +96,4 @@ The world side agrees completely: every row written for 641 new characters (`cha
 4. `OP_HPUpdate` after an equipment change: Rust sends one at once (`send_hp_update(true)` in `equipment_changed`), C++ with its next report (the 2 second `hpupdate_timer`, client_process.cpp:108). The maximums agree once the report came; `sitem` compares the last report only.
 5. `Client::SwapItem` returns before step 8 on some paths (destroying an item, a tradeskill container, a trade slot, inventory.cpp:1677, 1718, 1723, 1918, 1986, 2010): Rust recalculates after every successful move.
 6. `OP_MoveItem` of a non-stackable item with a count of 1 from a general slot to a worn slot (no client does it): both servers answer with the inventory desynchronization messages, C++ with a destination line more.
-7. `send_exp_bar` (death.rs) clamps the experience to the level's range where `exp.cpp:865` does not.
-8. At zone-in a member of an expedition gets the compass after the window in Rust, before it in C++ (the order within one tick, not compared).
+7. At zone-in a member of an expedition gets the compass after the window in Rust, before it in C++ (the order within one tick, not compared).

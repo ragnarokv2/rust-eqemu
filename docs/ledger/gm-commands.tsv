@@ -58,7 +58,7 @@ unit	state	rust	eq-bot	note
 #goto	present	crates/zone/src/gmcmd_cmds.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_goto
 #grantaa	present	crates/zone/src/gmcmd_rest.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs tests/scenarios/gm_events_skill_aa.rs	command_grantaa
 #grid	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_grid
-#guild	present	crates/zone/src/gmcmd_rest11.rs	tests/diff_gm/cmds.rs tests/diff_social/guilds.rs tests/scenarios/gm_commands.rs	command_guild
+#guild	present	crates/zone/src/gmcmd_rest11.rs	tests/diff_gm/cmds.rs tests/diff_social/guilds.rs tests/scenarios/gm_commands.rs tests/scenarios/social_zones.rs	command_guild
 #help	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/diff_gm/chat.rs tests/diff_gm/cmds.rs	command_help
 #hotfix	present	crates/zone/src/gmcmd_rest16.rs	tests/scenarios/gm_destructive.rs	command_hotfix
 #hp	present	crates/zone/src/gmcmd_more.rs	tests/diff_gm/chat.rs tests/diff_gm/cmds.rs tests/scenarios/gm_commands.rs	command_hp

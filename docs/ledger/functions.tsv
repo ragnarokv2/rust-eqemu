@@ -1894,7 +1894,7 @@ zone/dynamic_zone.cpp DynamicZone::DzAddPlayer	present	crates/zone/src/dz.rs	-	e
 zone/dynamic_zone.cpp DynamicZone::DzAddPlayerContinue	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzInviteResponse	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::DzKickPlayers	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::DzMakeLeader	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzMakeLeader	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::DzPlayerList	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzQuit	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzRemovePlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -1915,7 +1915,7 @@ zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	present	crates/zone/src/dz.rs
 zone/dynamic_zone.cpp DynamicZone::MovePCInto	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -1926,7 +1926,7 @@ zone/dynamic_zone.cpp DynamicZone::SaveLockouts	present	crates/zone/src/dz_db.rs
 zone/dynamic_zone.cpp DynamicZone::SendClientInvite	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendCompassUpdateToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::SendLeaderNameToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendMemberListToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendMemberNameToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -3409,7 +3409,7 @@ zone/gm_commands/zonebootup.cpp command_zonebootup	excluded	counted in gm-comman
 zone/gm_commands/zoneshutdown.cpp command_zoneshutdown	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zonevariable.cpp command_zonevariable	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zsave.cpp command_zsave	excluded	counted in gm-commands and gm-sub-commands	-	
-zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-	
+zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::AddMember	present	crates/zone/src/bot/group.rs	-	2 definitions
 zone/groups.cpp Group::AddToGroup	present	crates/zone/src/group_npc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
@@ -3451,7 +3451,7 @@ zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	-	evidenc
 zone/groups.cpp Group::IsLeader	present	crates/eq-quest-lua/src/group_api.rs	-	
 zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/bot/raid.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::MemberZoned	present	crates/zone/src/client_process.rs	-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
@@ -3530,7 +3530,7 @@ zone/guild.cpp EntityList::SendGuildMemberDetails	excluded	no caller: grep of Se
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
-zone/guild.cpp EntityList::SendGuildMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
+zone/guild.cpp EntityList::SendGuildMemberRemove	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
@@ -3563,7 +3563,7 @@ zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	excluded	no caller: grep of SendAllRankNames( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3579,7 +3579,7 @@ zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded	join/leave go
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	present	crates/zone/src/client_packet.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded	no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	present	crates/zone/src/quest_guild.rs	-	
@@ -7163,7 +7163,7 @@ zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-
 zone/merc.cpp Merc::MaxSkill	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::Merc	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::MercGroupSay	present	crates/zone/src/merc_cast.rs	-	evidence.tsv
-zone/merc.cpp Merc::MercJoinClientGroup	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Merc::MercJoinClientGroup	present	crates/zone/src/groups.rs	-	
 zone/merc.cpp Merc::MercMeditate	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Process	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/entity.rs	-	
@@ -10566,7 +10566,7 @@ zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	-	evidence.t
 zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/raids.cpp Raid::LearnMembers	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::LoadLeadership	present	crates/zone/src/leadership.rs	-	
-zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/raids.cpp Raid::MoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::Process	excluded	trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result	-	evidence.tsv
@@ -13129,11 +13129,11 @@ common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 common/guild_base.cpp BaseGuildManager::UpdateDbGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildChannel	present	crates/zone/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	present	crates/world/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/chat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildTributeEnabled	present	crates/world/src/guilds.rs	-	evidence.tsv
@@ -13340,7 +13340,7 @@ common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/ite
 common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassBook	present	crates/zone/src/gmcmd_rest26.rs	-	
 common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/bot/trade.rs	-	evidence.tsv entry not needed (the scan says present)
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv

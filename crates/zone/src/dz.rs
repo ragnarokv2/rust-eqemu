@@ -3112,7 +3112,7 @@ mod tests {
         s.dz_announce_member(OP_DZ_ADD_REMOVE_MEMBER, 5, (3, status::ONLINE));
         let f = rx.try_recv().expect("announced");
         let (op, d) = eq_servertalk::parse_message(&f[5..]).unwrap();
-        let member = announced_member(op, &d);
+        let member = announced_member(op, d);
         assert_eq!(member, Some((3, status::ONLINE)));
         s.dz_apply_with(5, Some(new), member);
         assert!(rx.try_recv().is_err(), "nothing to ask world");

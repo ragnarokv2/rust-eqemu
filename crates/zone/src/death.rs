@@ -448,6 +448,11 @@ impl Server {
             ))
             .await;
         }
+        // `Mob::CommonDamage` (attack.cpp:4062-4066): an attempt of every hit that is no spell, hit or miss
+        if spell.is_none() {
+            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_ATTEMPTS);
+            self.check_numhits_type(source, crate::spell_mods::NUMHIT_OUTGOING_HIT_ATTEMPTS);
+        }
         // shielding and runes take their share first (ReduceDamage, AffectMagicalDamage)
         let kind = match spell {
             None => crate::spell_mods::DamageKind::Melee,

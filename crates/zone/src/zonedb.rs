@@ -808,18 +808,37 @@ impl Db {
     /// SaveCharacterCurrency and the account's `sharedplat` change of the same coin move as one
     /// transaction: a crash or a failed write between the two must not take platinum out of one place
     /// without putting it into the other. A failed write rolls both back (the writer then runs it again).
+    /// The change is relative, so it carries an id (`move_id`), written in the same transaction: a run after
+    /// a COMMIT whose reply was lost finds it and changes nothing.
     pub async fn save_character_currency_and_shared_platinum(
         &self,
         cid: u32,
         pp: &mut PlayerProfile_Struct,
         account_id: u32,
         change: i64,
+        move_id: u64,
     ) {
         use eq_db_repos::repo::query_affected;
         let e = Self::currency_row(cid, pp);
+        let (buckets, key) = (self.t("data_buckets"), format!("rust-coin-{move_id}"));
+        let forget = format!("DELETE FROM {buckets} WHERE `key` = '{key}'");
         let r: R<u64> = async {
             let mut c = self.conn().await?;
             query_affected(&mut c, "START TRANSACTION").await?;
+            // no row: an earlier run of this move was committed (the insert waits for one still open)
+            let new = query_affected(
+                &mut c,
+                &format!(
+                    "INSERT IGNORE INTO {buckets} (`key`, value, expires) \
+                     VALUES ('{key}', '', UNIX_TIMESTAMP() + 604800)"
+                ),
+            )
+            .await?;
+            if new == 0 {
+                query_affected(&mut c, "ROLLBACK").await?;
+                let _ = query_affected(&mut c, &forget).await;
+                return Ok(0);
+            }
             let w: R<u64> = async {
                 query_affected(
                     &mut c,
@@ -833,6 +852,10 @@ impl Db {
             }
             .await;
             query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            // the id has done its work once the reply to COMMIT is here
+            if w.is_ok() {
+                let _ = query_affected(&mut c, &forget).await;
+            }
             w
         }
         .await;
@@ -1024,7 +1047,11 @@ mod shared_platinum_tests {
         const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
         crate::itest::with_scratch_at(
             P,
-            &[("account", ""), ("character_currency", "")],
+            &[
+                ("account", ""),
+                ("character_currency", ""),
+                ("data_buckets", ""),
+            ],
             |db| async move {
                 let (acct, cur) = (format!("{P}account"), format!("{P}character_currency"));
                 let mut c = db.conn().await.unwrap();
@@ -1035,7 +1062,7 @@ mod shared_platinum_tests {
                 .unwrap();
                 let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
                 pp.platinum = 7;
-                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40)
+                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 1)
                     .await;
                 let got: Vec<(u32, u32)> = c
                     .query(format!(
@@ -1051,7 +1078,7 @@ mod shared_platinum_tests {
                 .await
                 .unwrap();
                 pp.platinum = 1;
-                db.save_character_currency_and_shared_platinum(10, &mut pp, 5, -60)
+                db.save_character_currency_and_shared_platinum(10, &mut pp, 5, -60, 2)
                     .await;
                 let (sp, n): (u32, u32) = c
                     .query_first(format!(
@@ -1063,6 +1090,50 @@ mod shared_platinum_tests {
                 assert_eq!((sp, n), (140, 1));
             },
         )
+        .await;
+    }
+
+    /// The writer runs a job again when the reply to its COMMIT was lost: the shared platinum changes once.
+    #[tokio::test]
+    async fn a_coin_move_run_again_after_its_commit_changes_the_shared_platinum_once() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[
+            ("account", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let acct = format!("{P}account");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {acct} (id, name, sharedplat) VALUES (5, 'zzsp', 100)"
+            ))
+            .await
+            .unwrap();
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let w = crate::writer::DbWriter::new(through);
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            w.submit(9, move |db| async move {
+                let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 77)
+                    .await;
+            })
+            .await;
+            w.flush(9).await;
+            assert!(
+                !faults
+                    .lose_commit_reply
+                    .load(std::sync::atomic::Ordering::SeqCst),
+                "a reply was lost"
+            );
+            let sp: Option<u32> = c
+                .query_first(format!("SELECT sharedplat FROM {acct} WHERE id = 5"))
+                .await
+                .unwrap();
+            assert_eq!(sp, Some(140));
+        })
         .await;
     }
 }

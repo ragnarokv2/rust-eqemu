@@ -317,8 +317,10 @@ const TRIES: u32 = 5;
 const BACKOFF_MS: u64 = 200;
 const BACKOFF_MAX_MS: u64 = 5000;
 
-/// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
-/// The saves are idempotent (replace, delete + insert, set). While the database cannot be reached
+/// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait, also
+/// when only the reply to a COMMIT was lost. So every job must be safe to run twice: replace,
+/// delete + insert, set, or an id for a relative change (the shared platinum's). While the database
+/// cannot be reached
 /// the job waits for it, however long; a job that still fails `TRIES` times with the database there
 /// is logged at error level with the character id, and its data is then lost.
 async fn run_with_retry(db: &Db, cid: u32, job: &Job) {

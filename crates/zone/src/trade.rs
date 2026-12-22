@@ -191,12 +191,14 @@ impl Server {
                     // the purse and the shared platinum change in one transaction
                     let pp = self.cl(id).map(|c| std::sync::Arc::new(*c.pp));
                     if let Some(pp) = pp {
+                        // one id for every run of this move
+                        let move_id = rand::random();
                         self.writer
                             .submit(cid, move |db| {
                                 let mut pp = Box::new(*pp);
                                 async move {
                                     db.save_character_currency_and_shared_platinum(
-                                        cid, &mut pp, account, change,
+                                        cid, &mut pp, account, change, move_id,
                                     )
                                     .await
                                 }
@@ -1461,7 +1463,11 @@ end"#,
     #[tokio::test]
     async fn shared_bank_platinum_is_written_to_the_account() {
         crate::itest::with_scratch(
-            &[("account", ""), ("character_currency", "")],
+            &[
+                ("account", ""),
+                ("character_currency", ""),
+                ("data_buckets", ""),
+            ],
             |db| async move {
                 db.raw(&format!(
                     "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",

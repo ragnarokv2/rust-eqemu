@@ -2914,7 +2914,7 @@ functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConne
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	present	crates/eq-stream/src/lib.rs	fn send_connect(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	present	crates/eq-stream/src/lib.rs	fn send_disconnect(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	present	crates/eq-stream/src/lib.rs	fn validate_crc(&self, p: &[u8]) -> bool {
-functions	common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	fn inflate(input: &[u8]) -> Vec<u8> {
 functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ServertalkServer	present	crates/world/src/world.rs	pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: UnboundedSender<Ev>) {
 functions	common/opcodemgr.cpp RegularOpcodeManager::EQToEmu	present	crates/eq-rof2/src/lib.rs	pub fn eq_to_emu(&self, wire: u16) -> EmuOp {
 functions	common/opcodemgr.cpp RegularOpcodeManager::EmuToEQ	present	crates/eq-rof2/src/lib.rs	pub fn emu_to_eq(&self, op: EmuOp) -> u16 {

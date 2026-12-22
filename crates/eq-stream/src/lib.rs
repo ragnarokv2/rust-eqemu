@@ -913,7 +913,7 @@ pub fn decompress(p: &mut Vec<u8>, offset: usize) {
         return;
     }
     let out = match p[offset] {
-        0x5a => inflate(&p[offset + 1..], 4096),
+        0x5a => inflate(&p[offset + 1..]),
         0xa5 => p[offset + 1..].to_vec(),
         _ => return,
     };
@@ -948,13 +948,32 @@ pub fn compress(p: &mut Vec<u8>, offset: usize) {
     p.extend_from_slice(&out);
 }
 
-/// zlib inflate with Z_FINISH into `cap` bytes; empty on any error (the C++ returns 0).
-fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
-    let mut d = flate2::Decompress::new(true);
-    let mut out = Vec::with_capacity(cap);
-    match d.decompress_vec(input, &mut out, flate2::FlushDecompress::Finish) {
-        Ok(flate2::Status::StreamEnd) => out,
-        _ => vec![],
+/// The C++ inflate buffer: a longer stream reads as empty.
+const INFLATE_CAP: usize = 4096;
+
+/// zlib inflate with Z_FINISH; empty on any error (the C++ returns 0).
+fn inflate(input: &[u8]) -> Vec<u8> {
+    // One decompressor and buffer per thread: setting up both for each packet was about 6% of a
+    // crowded zone's CPU samples.
+    thread_local! {
+        static D: std::cell::RefCell<(flate2::Decompress, Vec<u8>)> = std::cell::RefCell::new((
+            flate2::Decompress::new(true),
+            Vec::with_capacity(INFLATE_CAP),
+        ));
+    }
+    D.with(|d| {
+        let (d, buf) = &mut *d.borrow_mut();
+        d.reset(true);
+        inflate_with(d, input, buf).to_vec()
+    })
+}
+
+/// `buf`'s capacity bounds the output.
+fn inflate_with<'a>(d: &mut flate2::Decompress, input: &[u8], buf: &'a mut Vec<u8>) -> &'a [u8] {
+    buf.clear();
+    match d.decompress_vec(input, buf, flate2::FlushDecompress::Finish) {
+        Ok(flate2::Status::StreamEnd) => buf,
+        _ => &[],
     }
 }
 
@@ -1190,6 +1209,34 @@ mod tests {
             }
         }
         assert!(compressed > 100, "{compressed} datagrams compressed");
+    }
+
+    /// The reused decompressor keeps nothing of the stream before: whole, cut and damaged streams
+    /// read as a new one reads them.
+    #[test]
+    fn reused_inflate_reads_like_a_new_one() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(3);
+        let mut read = 0;
+        for i in 0..20_000 {
+            // some longer than the buffer, which must read as empty
+            let n = rng.random_range(0..if i % 9 == 0 { 6000 } else { 600 });
+            let mut z = deflate_zlib(&sample(&mut rng, n), 8192);
+            match i % 4 {
+                1 => z.truncate(rng.random_range(0..z.len())),
+                2 => {
+                    let at = rng.random_range(0..z.len());
+                    z[at] ^= 1 << rng.random_range(0..8);
+                }
+                // no header and no start: a distance can reach back into the stream before
+                3 => z.drain(2..rng.random_range(2..z.len())).for_each(drop),
+                _ => {}
+            }
+            let mut buf = Vec::with_capacity(INFLATE_CAP);
+            let new = inflate_with(&mut flate2::Decompress::new(true), &z, &mut buf);
+            read += usize::from(!new.is_empty());
+            assert_eq!(inflate(&z), new, "{z:?}");
+        }
+        assert!(read > 4000, "{read} streams read");
     }
 
     #[test]

@@ -724,6 +724,58 @@ mod tests {
         LoadRules::from(&Rules::default())
     }
 
+    /// shareddb.cpp:928-936 and :1018-1209: each Items:Disable* rule takes its own property off every loaded item.
+    #[test]
+    fn the_disable_rules_strip_the_property_they_name() {
+        let e = Items {
+            id: 1001,
+            attuneable: 1,
+            bardeffect: 700,
+            loregroup: -1,
+            nodrop: 0,
+            nopet: 1,
+            norent: 0,
+            notransfer: 1,
+            potionbelt: 1,
+            focuseffect: 800,
+            ..Items::default()
+        };
+        // what a player meets: attuneable, bard focus, lore, no drop, no pet, no rent, no transfer, potion belt, focus
+        let marks = |it: &ItemData| {
+            [
+                it.Attuneable != 0,
+                it.Bard.Effect != 0,
+                it.LoreFlag != 0,
+                it.NoDrop == 0,
+                it.NoPet != 0,
+                it.NoRent == 0,
+                it.NoTransfer != 0,
+                it.PotionBelt != 0,
+                it.Focus.Effect != 0,
+            ]
+        };
+        assert_eq!(marks(&fill_item(&e, &rules())), [true; 9]);
+        for (i, name) in [
+            "Items:DisableAttuneable",
+            "Items:DisableBardFocusEffects",
+            "Items:DisableLore",
+            "Items:DisableNoDrop",
+            "Items:DisableNoPet",
+            "Items:DisableNoRent",
+            "Items:DisableNoTransfer",
+            "Items:DisablePotionBelt",
+            "Items:DisableSpellFocusEffects",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut r = Rules::default();
+            assert!(r.set(name, "true"), "{name}");
+            let got = marks(&fill_item(&e, &LoadRules::from(&r)));
+            assert_eq!(got, std::array::from_fn(|k| k != i), "{name}");
+        }
+    }
+
     /// The conversions of the C++ row fill (shareddb.cpp LoadItems).
     #[test]
     fn row_fill_matches_load_items() {

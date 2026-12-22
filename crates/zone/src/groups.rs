@@ -1744,6 +1744,10 @@ impl Server {
                         }
                         new_id
                     };
+                    // the inviter hears the answer first, as upstream
+                    if let Some(inviter) = self.cl(inviter_id) {
+                        inviter.queue(OP_GroupFollow, to_vec(&gf.gf));
+                    }
                     // the group filled up while the invitation was out: nobody is added
                     if let Some(group) = self.groups.get_group_mut(gid)
                         && !group.add_member(invitee_name.clone(), gf.character_id, false)
@@ -1753,11 +1757,10 @@ impl Server {
                     self.q_add_member(gid, &invitee_name, gf.character_id).await;
 
                     let group = self.groups.get_group(gid).cloned();
-                    if let Some(inviter) = self.cl(inviter_id) {
-                        inviter.queue(OP_GroupFollow, to_vec(&gf.gf));
-                        if let Some(group) = &group {
-                            send_group_update_packet(inviter, group);
-                        }
+                    if let Some(inviter) = self.cl(inviter_id)
+                        && let Some(group) = &group
+                    {
+                        send_group_update_packet(inviter, group);
                     }
                     self.update_lfp(inviter_id).await;
 

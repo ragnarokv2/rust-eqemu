@@ -1219,7 +1219,13 @@ pub(crate) mod tests {
         assert!((298..=300).contains(&sent[0].1), "{sent:?}");
         s.send_discipline_timer(id, 19, 5);
         s.send_discipline_timer(id, 20, 5);
-        assert_eq!(s.cl(id).unwrap().outbox.len(), 1);
+        let out = &s.cl(id).unwrap().outbox;
+        assert_eq!(out.len(), 1);
+        // DisciplineTimer_Struct: TimerID, Duration, Unknown08
+        assert_eq!(
+            out[0].1.to_vec(),
+            [19u32.to_le_bytes(), 5u32.to_le_bytes(), [0; 4]].concat()
+        );
     }
 
     pub(crate) fn said(s: &mut Server, id: u16) -> Vec<String> {

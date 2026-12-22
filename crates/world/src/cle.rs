@@ -411,7 +411,17 @@ impl World {
 
     /// ClientList::ClientUpdate (ServerOP_ClientList)
     pub fn cl_client_update(&mut self, zs: u32, scl: &ServerClientList_Struct) {
-        if let Some(id) = self.cles.iter().find(|c| c.id == scl.wid).map(|c| c.id) {
+        // Fixed vs C++ (the id alone): after a world restart a zone reports the ids of the old world,
+        // which this one hands out again, and one player's entry took over another's
+        let same_account = |c: &&Cle| {
+            if c.account_id != 0 {
+                c.account_id == scl.AccountID
+            } else {
+                c.ls_id == scl.LSAccountID
+            }
+        };
+        let found = self.cles.iter().find(|c| c.id == scl.wid);
+        if let Some(id) = found.filter(same_account).map(|c| c.id) {
             match scl.remove {
                 2 => self.cle_leaving_zone(id, Some(zs), Status::Offline),
                 1 => self.cle_leaving_zone(id, Some(zs), Status::Zoning),
@@ -582,5 +592,51 @@ impl World {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> World {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k"},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        World::new(
+            cfg,
+            crate::rules::Rules::default(),
+            crate::db::Db::offline(),
+            tx,
+        )
+    }
+
+    fn report(wid: u32, account: u32, charid: u32, name: &[u8]) -> ServerClientList_Struct {
+        let mut s: ServerClientList_Struct = zeroed();
+        s.wid = wid;
+        s.AccountID = account;
+        s.charid = charid;
+        for (d, b) in s.name.iter_mut().zip(name) {
+            *d = *b as _;
+        }
+        s
+    }
+
+    /// World restarts while zones keep their players: each zone reports them with the entry ids the
+    /// old world gave, and the new world counts from 1 again.
+    #[test]
+    fn a_report_with_the_old_worlds_entry_id_does_not_take_over_another_accounts_entry() {
+        let mut w = world();
+        // the old world's 5 comes first and gets this world's 1
+        w.cl_client_update(1, &report(5, 10, 100, b"Alice"));
+        // the old world's 1 is another account's
+        w.cl_client_update(2, &report(1, 20, 200, b"Bob"));
+        let alice = w.find_character(b"Alice").and_then(|c| w.cle(c));
+        let bob = w.find_character(b"Bob").and_then(|c| w.cle(c));
+        assert_eq!(alice.map(|c| (c.account_id, c.server)), Some((10, Some(1))));
+        assert_eq!(bob.map(|c| (c.account_id, c.server)), Some((20, Some(2))));
     }
 }

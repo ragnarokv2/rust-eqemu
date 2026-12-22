@@ -402,7 +402,8 @@ impl Server {
                 if let Some(n) = npc {
                     return Some(match key {
                         "GetEquipmentMaterial" => f64::from(n.equipment_material(slot as u8)),
-                        _ => f64::from(n.armor_tint[slot]),
+                        "GetArmorTint" => f64::from(n.armor_tint[slot]),
+                        _ => f64::from(n.equipment_color(slot as u8)),
                     });
                 }
                 let c = c?;

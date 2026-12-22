@@ -7432,7 +7432,7 @@ zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spell_mods.rs	-
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/bot/commands/orders.rs	-	
+zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/npc.rs	-	

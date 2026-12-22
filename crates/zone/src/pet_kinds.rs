@@ -215,10 +215,7 @@ impl Server {
         self.interrupt_active_spell(target);
         self.remove_debuffs_by(target);
         self.remove_from_hate_lists(target);
-        if let Some(n) = self.entity.npcs.get_mut(&target) {
-            n.combat.hate = Default::default();
-            n.combat.target = None;
-        }
+        self.npc_wipe_hate_list(target);
         // caster->SetPet(this), PetOrder::Follow, standing, PetType::Charmed, SetPetSpellID(0)
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             n.pet = Some(PetState::new(caster, owner_name, pet_type::CHARMED, 0, 0));
@@ -357,12 +354,12 @@ impl Server {
         self.replace_with_target(id, owner);
         self.remove_from_hate_lists_if_ownerless(id, owner_alive);
         let pet_refuses_owner = self.hate_refused(id, owner);
-        if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.combat.hate = Default::default();
-            n.combat.target = None;
-            if owner_alive && !pet_refuses_owner {
-                n.combat.hate.add(owner, 1, 0);
-            }
+        self.npc_wipe_hate_list(id);
+        if owner_alive
+            && !pet_refuses_owner
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.combat.hate.add(owner, 1, 0);
         }
         self.npc_appearance_packet(id, crate::npc::EA_STANDING, false);
         if owner_alive {

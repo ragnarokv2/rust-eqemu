@@ -416,10 +416,7 @@ impl Server {
         if !self.roll_percent(chance) {
             return;
         }
-        if let Some(n) = self.entity.npcs.get_mut(&target) {
-            n.combat.hate = Default::default();
-            n.combat.target = None;
-        }
+        self.npc_wipe_hate_list(target);
         if let Some(c) = self.entity.clients.get_mut(&target) {
             c.message(13, "Your mind fogs. Who are my friends? Who are my enemies?... it was all so clear a moment ago...");
         }

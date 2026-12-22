@@ -4239,10 +4239,9 @@ impl Server {
     }
 
     fn wipe_npc_hate(&mut self, id: u16) {
+        self.npc_wipe_hate_list(id);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.combat.hate.clear();
             n.combat.rampage.clear();
-            n.combat.target = None;
         }
     }
 

@@ -850,6 +850,18 @@ impl Server {
                     self.send_parcel_ack(id);
                     return;
                 }
+                // a parcel row carries a 32 bit count of copper: more is not sent, the window's coin goes back
+                if window > u64::from(u32::MAX) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            &tells(&merchant, "That is too much money for one parcel."),
+                        );
+                    }
+                    self.do_parcel_cancel(id).await;
+                    self.send_parcel_ack(id);
+                    return;
+                }
                 if u64::from(quantity_in) != window {
                     log!(
                         Error,
@@ -860,7 +872,7 @@ impl Server {
                     from_name: me.clone(),
                     note,
                     sent_date: crate::trader::unix_now(),
-                    quantity: window.min(u64::from(u32::MAX)) as u32,
+                    quantity: window as u32,
                     item_id: PARCEL_MONEY_ITEM_ID,
                     char_id: to.char_id,
                     slot_id: next_slot as u32,

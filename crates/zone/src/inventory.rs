@@ -1311,7 +1311,7 @@ impl Server {
         self.commit_transaction(id).await;
     }
 
-    async fn begin_transaction(&mut self, _id: u16) {
+    pub(crate) async fn begin_transaction(&mut self, _id: u16) {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
     }
@@ -1345,7 +1345,7 @@ impl Server {
     }
 
     /// TransactionCommit: the collected saves go out as one transaction.
-    async fn commit_transaction(&mut self, id: u16) {
+    pub(crate) async fn commit_transaction(&mut self, id: u16) {
         self.items.tx_open = false;
         let ops = std::mem::take(&mut self.items.tx_ops);
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {

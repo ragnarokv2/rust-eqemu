@@ -415,8 +415,19 @@ impl Server {
             self.swap_place(id, m.from_type, m.from).is_some()
                 && self.swap_place(id, m.to_type, m.to).is_some()
         });
-        if !checked || !self.swap_allowed(id, &places).await {
-            // the client has moved them already: send what is really there
+        let refused = if checked {
+            self.swap_allowed(id, &places).await.err()
+        } else {
+            Some("that is no place in a bag, the inventory or the bank")
+        };
+        if let Some(why) = refused {
+            // the client has moved them already: tell why and send what is really there
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("The items cannot be moved: {why}."),
+                );
+            }
             let mut sent = std::collections::BTreeSet::new();
             for &(from, to) in &places {
                 let parent = |s: i16| match InventoryProfile::calc_slot_id(s) {
@@ -456,6 +467,8 @@ impl Server {
                 );
             }
         }
+        // the slots cleared and written again are one transaction, as a single move's
+        self.begin_transaction(id).await;
         let mut taken = vec![];
         for &(from, to) in &places {
             let Some(c) = self.cl(id) else { return };
@@ -475,12 +488,13 @@ impl Server {
         for (inst, _, to) in taken {
             self.put_item_in_inventory(id, to, inst, false).await;
         }
+        self.commit_transaction(id).await;
     }
 
     /// Whether every move of a swap (`places`: from, to) can be made and may be: each source holds its own
     /// item, each target is free or emptied by the swap, no move reaches into a bag that moves itself, and
     /// the rules of a single move for the bank, the shared bank and bags hold.
-    async fn swap_allowed(&mut self, id: u16, places: &[(i16, i16)]) -> bool {
+    async fn swap_allowed(&mut self, id: u16, places: &[(i16, i16)]) -> Result<(), &'static str> {
         let within = |s: i16, a: i16, b: i16| (a..=b).contains(&s);
         let shared = |s: i16| {
             within(s, invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END)
@@ -510,11 +524,11 @@ impl Server {
                 .closest_banker(id)
                 .is_none_or(|b| b.1 > crate::inventory::USE_NPC_RANGE2)
         {
-            return false;
+            return Err("there is no banker near");
         }
         let fv_exempt = self.can_trade_fv_no_drop_item(id);
         let Some(c) = self.entity.clients.get(&id) else {
-            return false;
+            return Err("you are gone");
         };
         let inv = &c.items.inv;
         let (mut from_set, mut to_set) = (
@@ -527,7 +541,7 @@ impl Server {
         let mut from_shared = vec![];
         for &(from, to) in places {
             let Some(item) = inv.get(from) else {
-                return false;
+                return Err("there is nothing to move");
             };
             let moving_bag = [from, to].into_iter().filter(|&s| in_a_bag(s)).any(|s| {
                 let bag = InventoryProfile::calc_slot_id(s);
@@ -536,34 +550,37 @@ impl Server {
             if moving_bag
                 || (inv.get(to).is_some() && !from_set.contains(&to))
                 || !inv.slot_enabled(to)
-                // no bag goes into a bag, and nothing NO DROP (itself or inside) into the shared bank
-                || (in_a_bag(to) && item.item.ItemClass == 1)
-                || (shared(to) && inv.check_no_drop(from, true) && !fv_exempt)
             {
-                return false;
+                return Err("a place is taken or cannot be used");
+            }
+            // no bag goes into a bag, and nothing NO DROP (itself or inside) into the shared bank
+            if in_a_bag(to) && item.item.ItemClass == 1 {
+                return Err("a bag does not go into a bag");
+            }
+            if shared(to) && inv.check_no_drop(from, true) && !fv_exempt {
+                return Err("NO DROP items do not go into the shared bank");
             }
             if shared(from) {
                 from_shared.push((from, item.clone()));
             }
         }
         if !once {
-            return false;
+            return Err("a place is named twice");
         }
         // what leaves the shared bank is what the database has there (another character may have taken it)
         for (slot, item) in from_shared {
-            if !self.verify_shared(id, slot, &item).await {
-                return false;
-            }
+            let mut there = self.verify_shared(id, slot, &item).await;
             if item.is_class_bag() {
                 for (&x, b) in &item.contents {
                     let bs = InventoryProfile::calc_slot_id2(slot, x);
-                    if !self.verify_shared(id, bs, b).await {
-                        return false;
-                    }
+                    there = there && self.verify_shared(id, bs, b).await;
                 }
             }
+            if !there {
+                return Err("the shared bank has changed");
+            }
         }
-        true
+        Ok(())
     }
 }
 
@@ -914,7 +931,14 @@ mod tests {
             s.cl(id).unwrap().outbox.clear();
             s.handle_move_multiple_items(id, &many(moves)).await;
             assert_eq!(held(&mut s, id), before, "case {n}");
-            assert!(!s.cl(id).unwrap().outbox.is_empty(), "case {n}: resync");
+            let said: String = s
+                .cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+                .collect();
+            assert!(said.contains("cannot be moved"), "case {n}: {said}");
         }
     }
 

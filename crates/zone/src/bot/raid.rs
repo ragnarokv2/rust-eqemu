@@ -44,7 +44,7 @@ impl Server {
             .unwrap_or_default()
     }
 
-    fn bot_owner_cid(&self, bot: u16) -> u32 {
+    pub(crate) fn bot_owner_cid(&self, bot: u16) -> u32 {
         self.entity
             .npcs
             .get(&bot)

@@ -1365,6 +1365,11 @@ impl Server {
                     && self.entity.by_name(leader_name.as_bytes()).is_none()
                     && let Some(b) = self.bot_entity_by_name(&leader_name)
                 {
+                    let owner = self.bot_owner_cid(b);
+                    let owns = self.cl(id).is_some_and(|c| c.character_id == owner);
+                    if !owns && !self.raid_may_remove(rid, &me, &leader_name) {
+                        return;
+                    }
                     self.raid_disband_bot(rid, id, b).await;
                     return;
                 }
@@ -1380,6 +1385,9 @@ impl Server {
                 } else {
                     RAID_GROUPLESS
                 };
+                if !self.raid_may_move(rid, &me, &leader_name, target) {
+                    return;
+                }
                 self.raid_move_member(rid, &leader_name, target).await;
             }
             CMD_LOCK | CMD_UNLOCK => {
@@ -1495,6 +1503,18 @@ impl Server {
             || (group < MAX_RAID_GROUPS
                 && r.member(me).is_some_and(|m| m.is_group_leader)
                 && r.group_of(target) == group)
+    }
+
+    /// The raid leader moves anyone between the groups; a member moves itself, and a group leader takes a
+    /// member out of its own group (upstream takes the request from any member, and a move into an empty
+    /// group makes the moved one its leader).
+    fn raid_may_move(&self, rid: u32, me: &str, target: &str, to: u32) -> bool {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return false;
+        };
+        me.eq_ignore_ascii_case(target)
+            || r.leader.eq_ignore_ascii_case(me)
+            || (to == RAID_GROUPLESS && self.raid_may_remove(rid, me, target))
     }
 
     pub(crate) fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
@@ -3419,5 +3439,40 @@ mod tests {
         p.extend([b'a'; 5000]);
         s.handle_raid_command(ids[0], &p).await;
         assert_eq!(s.raids.by_member("Raider0").unwrap().motd.len(), 1023);
+    }
+
+    /// Only the raid leader moves others between the groups; a member moves itself, and a group leader lets
+    /// its own group's members go.
+    #[tokio::test]
+    async fn a_raid_member_does_not_move_the_others() {
+        let (mut s, ids) = fixture(3);
+        for k in [1, 2] {
+            invited(&mut s, ids[k]);
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_ACCEPT_INVITE, "Raider0", &name, 0))
+                .await;
+        }
+        let group = |s: &Server, n: &str| s.raids.by_member("Raider0").unwrap().group_of(n);
+        let free = group(&s, "Raider2");
+        // Raider1 moves itself to an empty group, and leads it: it cannot pull the others in
+        s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", "Raider1", 5))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 5);
+        for target in ["Raider0", "Raider2"] {
+            s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", target, 5))
+                .await;
+        }
+        assert_eq!((group(&s, "Raider0"), group(&s, "Raider2")), (free, free));
+        // the leader moves anyone
+        s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider2", 5))
+            .await;
+        assert_eq!(group(&s, "Raider2"), 5);
+        // the group leader lets its member go
+        s.handle_raid_command(
+            ids[1],
+            &cmd(CMD_MOVE_GROUP, "Raider1", "Raider2", RAID_GROUPLESS),
+        )
+        .await;
+        assert_eq!(group(&s, "Raider2"), free);
     }
 }

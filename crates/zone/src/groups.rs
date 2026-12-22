@@ -1277,8 +1277,13 @@ impl Server {
         });
         let (gid, rows, row) = match prefetched {
             Some(Some(g)) => g,
-            // read at zone entry: the character is in no group
-            Some(None) => return,
+            // read at zone entry: the character is in no group, so none of this zone's either
+            Some(None) => {
+                for g in self.groups.groups.values_mut() {
+                    g.remove_member(&name);
+                }
+                return;
+            }
             None => {
                 // the rows read here include the group writes still queued (a join just before the zone-in)
                 self.writer.flush_at(GROUP_KEY, "group_load").await;
@@ -1306,12 +1311,23 @@ impl Server {
             .groups
             .entry(gid)
             .or_insert_with(|| Group::new(gid, leader_name.clone()));
-        if group.leader_name.is_empty() && !leader_name.is_empty() {
+        // Group::LearnMembers: the rows are the group, the leader of another zone's change included
+        if !leader_name.is_empty() {
             group.leader_name = leader_name;
         }
+        group
+            .members
+            .retain(|m| rows.iter().any(|r| r.name.eq_ignore_ascii_case(&m.name)));
         for r in rows {
-            if !group.has_member(&r.name) {
-                group.add_member(r.name, r.character_id, r.merc_id != 0);
+            match group
+                .members
+                .iter_mut()
+                .find(|m| m.name.eq_ignore_ascii_case(&r.name))
+            {
+                Some(m) => m.character_id = r.character_id,
+                None => {
+                    group.add_member(r.name, r.character_id, r.merc_id != 0);
+                }
             }
         }
         let (mut mentor_name, mut mentor_percent, mut leader_aas) = (String::new(), 0, [0u32; 16]);

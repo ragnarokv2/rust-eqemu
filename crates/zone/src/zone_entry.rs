@@ -1082,4 +1082,58 @@ mod tests {
         }
         assert!(asked);
     }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:1622, `Group::LearnMembers`): the zone's group is what the rows
+    /// say. Before, a cached member kept the id 0 it was learned with from another zone (leaving then deleted the
+    /// wrong rows), a member who had left stayed, and so did an old leader.
+    #[tokio::test]
+    async fn a_zone_in_reads_the_group_as_the_rows_have_it() {
+        use eq_db_repos::tables::group_id::GroupId;
+        use eq_db_repos::tables::group_leaders::GroupLeaders;
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back", "Gone"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        let row = |name: &str, character_id| GroupId {
+            group_id: 7,
+            name: name.into(),
+            character_id,
+            ..Default::default()
+        };
+        let mut c = nothing_read(&s);
+        c.group = Some(GroupReads {
+            gid: 7,
+            rows: vec![row("Old", 1), row("Back", 2)],
+            leader: Some(GroupLeaders {
+                gid: 7,
+                leadername: "Back".into(),
+                ..Default::default()
+            }),
+        });
+        s.zone_in_connect.insert(id, c);
+        s.client_connect_group(id).await;
+        let g = &s.groups.groups[&7];
+        assert_eq!(g.leader_name, "Back");
+        let got: Vec<_> = g.members.iter().map(|m| (m.name.as_str(), m.character_id)).collect();
+        assert_eq!(got, [("Old", 1), ("Back", 2)]);
+    }
+
+    /// A character the rows have in no group (world drops them at a fresh login after a crash) is in none of the
+    /// zone's groups either. Before, it stayed a member there: refused invites and took a share of experience.
+    #[tokio::test]
+    async fn a_zone_in_with_no_group_row_leaves_the_cached_group() {
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        s.zone_in_connect.insert(id, nothing_read(&s));
+        s.client_connect_group(id).await;
+        assert!(s.groups.get_group_by_client_name("Back").is_none());
+    }
 }

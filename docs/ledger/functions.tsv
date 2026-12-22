@@ -13340,7 +13340,7 @@ common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/ite
 common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassBook	present	crates/zone/src/gmcmd_rest26.rs	-	
 common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/bot/items.rs	-	evidence.tsv entry not needed (the scan says present)
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -14426,7 +14426,7 @@ common/spdat.cpp CalculateCurseCounters	present	crates/zone/src/quest_spell_pred
 common/spdat.cpp CalculateDiseaseCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp CalculatePoisonCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetDamageShieldType	present	crates/zone/src/spell_mods.rs	-	
-common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/player_corpse.rs	-	
 common/spdat.cpp GetSpellEffectIndex	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellFuriousBash	present	crates/zone/src/special_attacks.rs	-	
 common/spdat.cpp GetSpellLevel	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv

@@ -33,6 +33,8 @@ mod bot_lua_timers;
 mod bot_path_life;
 #[path = "scenarios/bot_path_trade.rs"]
 mod bot_path_trade;
+#[path = "scenarios/bot_path_window.rs"]
+mod bot_path_window;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
 #[path = "scenarios/bot_pull.rs"]

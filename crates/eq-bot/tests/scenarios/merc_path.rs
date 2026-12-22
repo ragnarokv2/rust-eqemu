@@ -8,7 +8,7 @@ use crate::common;
 
 use std::time::Duration;
 
-use crate::merc_common::{hire_prepared, tweaks};
+use crate::merc_common::{hire_prepared, spawn_npc, tweaks};
 use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
@@ -166,5 +166,67 @@ fn a_merc_is_paid_for_survives_a_disconnect_and_a_death_and_is_dismissed() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(rows, Some(0), "dismissed");
+    });
+}
+
+/// `Client::CheckCanHireMerc` (zone/merc.cpp): an owner without the price hires nothing and pays nothing.
+#[test]
+fn a_merc_is_not_hired_without_the_price() {
+    let t = tweaks(&[
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Mercs:ChargeMercPurchaseCost', 'true')",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let mut gm = st.new_gm("mercpoor", "Mercpoor").await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        // level 20: the price is 3100 copper, the purse holds 1000
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 20 WHERE name = 'Mercpoor'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 1 FROM {p}character_data WHERE name = 'Mercpoor'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut gm, "Mercpoor").await;
+        let liaison_type: u32 = c
+            .query_first(format!(
+                "SELECT merchant_id FROM {p}merc_merchant_entries WHERE merc_merchant_entry_id = 1"
+            ))
+            .await
+            .unwrap()
+            .expect("the liaison's npc type");
+        let liaison = spawn_npc(&mut gm, liaison_type).await;
+        let answers = gm.op_count(ops::OP_MercenaryHire);
+        let mut body = Vec::new();
+        for v in [3u32, u32::from(liaison), 0, 0] {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        gm.send_raw(ops::OP_MercenaryHire, body);
+        assert!(
+            gm.wait_op(ops::OP_MercenaryHire, answers, Duration::from_secs(10))
+                .await,
+            "the hire is answered"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(gm.with_model(|m| {
+            !m.spawns
+                .values()
+                .any(|s| s.info.last_name == "Mercpoor's Mercenary")
+        }));
+        let rows: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}mercs"))
+            .await
+            .unwrap();
+        assert_eq!(rows, Some(0));
+        let platinum: Option<u32> = c
+            .query_first(format!(
+                "SELECT platinum FROM {p}character_currency WHERE id = (SELECT id FROM {p}character_data WHERE name = 'Mercpoor')"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(platinum, Some(1));
     });
 }

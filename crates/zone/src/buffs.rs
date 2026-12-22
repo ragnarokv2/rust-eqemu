@@ -784,6 +784,8 @@ impl Server {
         if !npc
             && (buff.row.numhits > 0 || buff.row.ticsremaining > 1 + base)
             && let Some(b) = self.buffs_mut(id)
+            // `UpdateClient` is a flag of the slot: two landings before the pass are one refresh
+            && !b.update_client.contains(&slot)
         {
             b.update_client.push(slot);
         }

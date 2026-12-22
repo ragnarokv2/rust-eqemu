@@ -3241,6 +3241,8 @@ pub(crate) mod tests {
                 .count()
         };
         assert_eq!(duration(&s), 0, "not at once");
+        // landed again before the pass: `UpdateClient` is a flag of the slot, not a queue
+        s.land_spell(caster, caster, &m, &sp).await;
         crate::timer::set_for_test(6001);
         s.process_spell_ticks().await;
         assert_eq!(duration(&s), 1);

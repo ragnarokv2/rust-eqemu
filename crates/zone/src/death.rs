@@ -222,6 +222,18 @@ impl Server {
         Box::pin(self.apply_damage(source, target, hit, None, false)).await;
     }
 
+    /// `Mob::Damage(this, amount, 0, SkillEvocation, false)` (spell_effects.cpp:4190, :9747): spell 0 is no spell to
+    /// `Damage`, so the hit counters and the melee runes apply
+    pub(crate) async fn self_damage(&mut self, id: u16, amount: i64) {
+        const EVOCATION: usize = 14;
+        let hit = DamageHitInfo {
+            damage_done: amount,
+            skill: EVOCATION,
+            ..Default::default()
+        };
+        self.apply_melee_damage(id, id, &hit).await;
+    }
+
     pub(crate) async fn apply_spell_damage(
         &mut self,
         source: u16,

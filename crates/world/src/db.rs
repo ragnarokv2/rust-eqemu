@@ -903,3 +903,55 @@ mod account_read_tests {
         assert!(by_lsid.is_none());
     }
 }
+
+#[cfg(test)]
+mod purge_tests {
+    use mysql_async::prelude::Queryable;
+
+    /// An instance whose corpses cannot be moved out is not purged.
+    #[test]
+    fn a_purge_that_fails_part_way_purges_nothing() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            return;
+        };
+        crate::run_big_stack(async move {
+            let opts =
+                eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+                    .unwrap();
+            let pool = mysql_async::Pool::new(opts);
+            let Ok(mut c) = pool.get_conn().await else {
+                eq_db_repos::conn::database_unreachable("the instance purge test");
+            };
+            let p = format!("zz_rustworld_purge{}_", std::process::id());
+            for t in ["instance_list", "character_corpses"] {
+                c.query_drop(format!("DROP TABLE IF EXISTS {p}{t}"))
+                    .await
+                    .unwrap();
+                c.query_drop(format!("CREATE TABLE {p}{t} LIKE {t}"))
+                    .await
+                    .unwrap();
+            }
+            c.query_drop(format!(
+                "INSERT INTO {p}instance_list (id, zone, version, start_time, duration, expire_at, never_expires) VALUES (700, 2, 0, 1, 1, 1, 0)"
+            ))
+            .await
+            .unwrap();
+            c.query_drop(format!(
+                "ALTER TABLE {p}character_corpses RENAME COLUMN is_buried TO gone"
+            ))
+            .await
+            .unwrap();
+            let db = super::Db::with_scratch_prefix(pool.clone(), &p);
+            db.purge_expired_instances(&crate::rules::Rules::default())
+                .await;
+            let left: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {p}instance_list"))
+                .await
+                .unwrap();
+            for t in ["instance_list", "character_corpses"] {
+                c.query_drop(format!("DROP TABLE {p}{t}")).await.unwrap();
+            }
+            assert_eq!(left, Some(1));
+        });
+    }
+}

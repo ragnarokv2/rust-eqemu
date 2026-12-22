@@ -2278,4 +2278,57 @@ mod tests {
             .await;
         assert!(s.cl(trader).unwrap().items.inv.get(slot).is_none());
     }
+
+    /// A parcel purchase with no free mailbox slot writes no parcel, and the coin of a buyer who
+    /// has left comes back once.
+    #[tokio::test]
+    async fn a_purchase_without_a_mailbox_slot_is_refunded_once_and_not_delivered() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("character_parcels", ""), ("character_currency", "")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.rules.set("Parcel:ParcelMaxItems", "0");
+            let (parcels, money) = (db.t("character_parcels"), db.t("character_currency"));
+            let mut c = db.conn().await.unwrap();
+            // a full mailbox: its one slot is taken
+            for q in [
+                format!("INSERT INTO {money} (id, copper) VALUES (9, 5)"),
+                format!("INSERT INTO {parcels} (char_id, item_id, slot_id, quantity) VALUES (9, 1001, 1, 1)"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.bazaar_pending.insert(
+                7,
+                super::PendingParcelBuy {
+                    buyer_cid: 9,
+                    buyer_name: "Zzbuyer".into(),
+                    tbs: eq_rof2::pod::zeroed(),
+                    item_id: 1001,
+                    item_name: "a thing".into(),
+                    augs: [0; 6],
+                    charges: 1,
+                    quantity: 1,
+                    price: 100,
+                    paid: 100,
+                    seller: "Zzseller".into(),
+                },
+            );
+            s.bazaar_purchase_answer(eq_rof2::pod::zeroed(), 7, true)
+                .await;
+            let n: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {parcels}"))
+                .await
+                .unwrap();
+            let copper: Option<i64> = c
+                .query_first(format!("SELECT copper FROM {money} WHERE id = 9"))
+                .await
+                .unwrap();
+            assert_eq!((n, copper), (Some(1), Some(105)));
+        })
+        .await;
+    }
 }

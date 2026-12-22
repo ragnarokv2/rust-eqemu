@@ -2739,6 +2739,33 @@ mod accept_tests {
         .await;
     }
 
+    /// Completed tasks that cannot be read are not "none completed".
+    #[tokio::test]
+    async fn completed_tasks_that_cannot_be_read_refuse_the_load() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_tasks", ""),
+            ("character_activities", ""),
+            ("completed_tasks", ""),
+            ("character_enabledtasks", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let whole = TaskManager::read_client_state_raw(&mut c, &db, 9, true).await;
+            assert!(whole.is_ok());
+            let t = db.t("completed_tasks");
+            c.query_drop(format!("ALTER TABLE {t} RENAME COLUMN activityid TO gone"))
+                .await
+                .unwrap();
+            let part = TaskManager::read_client_state_raw(&mut c, &db, 9, true).await;
+            assert!(part.is_err());
+        })
+        .await;
+    }
+
     /// `ClientTaskState::RewardTask`: the cash comes with the OP_CashReward window (not a plain money update), and
     /// a reward item goes into a free inventory slot rather than onto the cursor. Before, the window never opened
     /// and every item landed on the cursor.

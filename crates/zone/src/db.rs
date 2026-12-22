@@ -526,6 +526,47 @@ pub fn cell_u32(row: &[Option<Vec<u8>>], i: usize) -> u32 {
 }
 
 #[cfg(test)]
+mod retry_tests {
+    fn refused(code: u16) -> mysql_async::Error {
+        mysql_async::Error::Server(mysql_async::ServerError {
+            code,
+            message: "test".into(),
+            state: "HY000".into(),
+        })
+    }
+
+    /// Runs a write that fails once with `e`, and says how often it ran and whether it got through.
+    async fn once(rejected_only: bool, e: mysql_async::Error) -> (u32, bool) {
+        let (mut tries, mut e) = (0, Some(e));
+        let mut run = async || {
+            tries += 1;
+            e.take().map_or(Ok(()), Err)
+        };
+        let got = if rejected_only {
+            retry_rejected!("test", run())
+        } else {
+            retry!("test", run())
+        };
+        (tries, got.is_some())
+    }
+
+    #[tokio::test]
+    async fn what_is_tried_again() {
+        let lost = || mysql_async::Error::from(std::io::Error::other("the reply was lost"));
+        // a deadlock: nothing happened, the second try gets through
+        assert_eq!(once(false, refused(1213)).await, (2, true));
+        assert_eq!(once(true, refused(1213)).await, (2, true));
+        // a lost reply: only a write that is safe to repeat
+        assert_eq!(once(false, lost()).await, (2, true));
+        assert_eq!(once(true, lost()).await, (1, false));
+        // an unknown column, a value too long, a lock wait already waited for
+        for code in [1054, 1406, 1205] {
+            assert_eq!(once(false, refused(code)).await, (1, false), "{code}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod pool_tests {
     use super::*;
 

@@ -155,7 +155,7 @@ impl Server {
     }
 
     /// The "Resurrect" option: the hover rez at the pending corpse
-    async fn respawn_resurrect(&mut self, id: u16) -> bool {
+    pub(crate) async fn respawn_resurrect(&mut self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };

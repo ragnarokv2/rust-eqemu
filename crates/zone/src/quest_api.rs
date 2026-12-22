@@ -1,9 +1,5 @@
 //! The zone side of the broader Lua API (`eq-quest-lua`'s `api.rs`): the entity snapshot a script
 //! reads and the zone changes it asks for (`HostAction`). Applied from `quest_flush`.
-//!
-//! Not applied (logged only): `Client:Faction` (no faction hits yet),
-//! `Mob:SetAppearance`. `MoveTo` is a teleport (no walking to a place), `eq.spawn2` ignores its
-//! grid and guard arguments, `Client:Ding` and `GotoBind` do nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;

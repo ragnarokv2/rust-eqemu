@@ -151,6 +151,10 @@ Every program has an optional bind address, default all interfaces as in the C++
 `server.queryserver.bind_address` in the config file. Set it to `127.0.0.1` to keep a program (and the
 Windows Firewall prompt) off the network; the tests do.
 
+One client address may hold 1024 sessions of the loginserver or of world at once
+(`general.max_sessions_per_address`, `server.world.max_sessions_per_address`): raise it where a proxy gives
+every player the same address.
+
 `rust-zone` (and the shared save queue in `rust-server`) also accepts optional Rust-only database pool
 tuning keys under `server.database`: `pool_min` (default 10), `pool_max` (default 100) and
 `pool_idle_seconds` (default 120).

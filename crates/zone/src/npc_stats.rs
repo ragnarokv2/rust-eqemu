@@ -6,9 +6,49 @@
 use std::sync::Arc;
 
 use crate::npc::Npc;
+use crate::npc_types::NpcType;
 use crate::strings::{to_float, to_int};
 
+/// Everything [`Npc::modify_stat`] writes, to undo it.
+pub(crate) struct StatState {
+    npc_type: Arc<NpcType>,
+    level: u8,
+    runspeed: f32,
+    walkspeed: f32,
+    base_runspeed: i32,
+    base_walkspeed: i32,
+    max_hp: i64,
+    current_hp: i64,
+    modified_stats: usize,
+}
+
 impl Npc {
+    pub(crate) fn stat_state(&self) -> StatState {
+        StatState {
+            npc_type: self.npc_type.clone(),
+            level: self.mob.level,
+            runspeed: self.mob.runspeed,
+            walkspeed: self.mob.walkspeed,
+            base_runspeed: self.base_runspeed,
+            base_walkspeed: self.base_walkspeed,
+            max_hp: self.mob.max_hp,
+            current_hp: self.mob.current_hp,
+            modified_stats: self.modified_stats.len(),
+        }
+    }
+
+    pub(crate) fn restore_stat_state(&mut self, s: StatState) {
+        self.npc_type = s.npc_type;
+        self.mob.level = s.level;
+        self.mob.runspeed = s.runspeed;
+        self.mob.walkspeed = s.walkspeed;
+        self.base_runspeed = s.base_runspeed;
+        self.base_walkspeed = s.base_walkspeed;
+        self.mob.max_hp = s.max_hp;
+        self.mob.current_hp = s.current_hp;
+        self.modified_stats.truncate(s.modified_stats);
+    }
+
     /// The stat was known (and applied).
     pub fn modify_stat(&mut self, stat: &str, value: &str) -> bool {
         let stat = stat.to_lowercase();

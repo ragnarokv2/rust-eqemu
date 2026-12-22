@@ -1362,35 +1362,36 @@ pub(crate) fn client_check_dual_wield<F: Formulas + ?Sized>(
     )
 }
 
+// plain `int` sums in the C++: `#haste` and spell rows can take them past its ends, where the server's build wraps
 pub(crate) fn haste<F: Formulas + ?Sized>(m: &F::M, r: &F::R, owner_level: Option<u8>) -> i32 {
     let rules = r.as_ref();
     let mob = m.as_ref();
     let sb = &mob.spellbonuses;
     if sb.haste < 0 {
-        return if -sb.haste <= sb.inhibitmelee {
-            100 - sb.inhibitmelee
+        return if sb.haste.wrapping_neg() <= sb.inhibitmelee {
+            100_i32.wrapping_sub(sb.inhibitmelee)
         } else {
-            100 + sb.haste
+            100_i32.wrapping_add(sb.haste)
         };
     }
     if sb.haste == 0 && sb.inhibitmelee != 0 {
-        return 100 - sb.inhibitmelee;
+        return 100_i32.wrapping_sub(sb.inhibitmelee);
     }
-    let mut h = 0;
+    let mut h = 0_i32;
     let level = mob.level as i32;
     if sb.haste != 0 {
-        h += sb.haste - sb.inhibitmelee;
+        h = h.wrapping_add(sb.haste.wrapping_sub(sb.inhibitmelee));
     }
     if sb.hastetype2 != 0 && level > 49 {
-        h += sb.hastetype2.min(10);
+        h = h.wrapping_add(sb.hastetype2.min(10));
     }
     let ignore = (mob.is_npc && rules.npc_npc_ignore_level_based_haste_caps)
         || (mob.is_bot && rules.bots_bots_ignore_level_based_haste_caps)
         || (mob.is_merc && rules.mercs_mercs_ignore_level_based_haste_caps);
     if level > 25 || ignore {
-        h += mob.itembonuses.haste;
+        h = h.wrapping_add(mob.itembonuses.haste);
     } else {
-        h += mob.itembonuses.haste.min(10);
+        h = h.wrapping_add(mob.itembonuses.haste.min(10));
     }
     let mut cap = match owner_level {
         Some(ol) => 10 + level + 0.max(ol as i32 - 39) + 0.max(ol as i32 - 60),
@@ -1416,15 +1417,15 @@ pub(crate) fn haste<F: Formulas + ?Sized>(m: &F::M, r: &F::R, owner_level: Optio
             } else {
                 rules.character_hastev3_cap
             };
-            h += sb.hastetype3.min(cap);
+            h = h.wrapping_add(sb.hastetype3.min(cap));
         } else {
-            h += sb.hastetype3.min(10);
+            h = h.wrapping_add(sb.hastetype3.min(10));
         }
     } else {
-        h += sb.hastetype3;
+        h = h.wrapping_add(sb.hastetype3);
     }
-    h += mob.extra_haste;
-    100 + h
+    h = h.wrapping_add(mob.extra_haste);
+    100_i32.wrapping_add(h)
 }
 
 pub(crate) fn client_calc_haste<F: Formulas + ?Sized>(m: &F::M, r: &F::R) -> i32 {
@@ -1432,28 +1433,28 @@ pub(crate) fn client_calc_haste<F: Formulas + ?Sized>(m: &F::M, r: &F::R) -> i32
     let mob = m.as_ref();
     let sb = &mob.spellbonuses;
     if sb.haste < 0 {
-        return if -sb.haste <= sb.inhibitmelee {
-            100 - sb.inhibitmelee
+        return if sb.haste.wrapping_neg() <= sb.inhibitmelee {
+            100_i32.wrapping_sub(sb.inhibitmelee)
         } else {
-            100 + sb.haste
+            100_i32.wrapping_add(sb.haste)
         };
     }
     if sb.haste == 0 && sb.inhibitmelee != 0 {
-        return 100 - sb.inhibitmelee;
+        return 100_i32.wrapping_sub(sb.inhibitmelee);
     }
     let ignore = rules.character_ignore_level_based_haste_caps;
-    let mut h = 0;
+    let mut h = 0_i32;
     let level = mob.level as i32;
     if sb.haste != 0 {
-        h += sb.haste - sb.inhibitmelee;
+        h = h.wrapping_add(sb.haste.wrapping_sub(sb.inhibitmelee));
     }
     if sb.hastetype2 != 0 && level > 49 {
-        h += sb.hastetype2.min(10);
+        h = h.wrapping_add(sb.hastetype2.min(10));
     }
     if level > 25 || ignore {
-        h += mob.itembonuses.haste;
+        h = h.wrapping_add(mob.itembonuses.haste);
     } else {
-        h += mob.itembonuses.haste.min(10);
+        h = h.wrapping_add(mob.itembonuses.haste.min(10));
     }
     let mut cap = if level > 59 || ignore {
         rules.character_haste_cap
@@ -1467,12 +1468,12 @@ pub(crate) fn client_calc_haste<F: Formulas + ?Sized>(m: &F::M, r: &F::R) -> i32
     }
     if level > 50 || ignore {
         cap = rules.character_hastev3_cap;
-        h += sb.hastetype3.min(cap);
+        h = h.wrapping_add(sb.hastetype3.min(cap));
     } else {
-        h += sb.hastetype3.min(10);
+        h = h.wrapping_add(sb.hastetype3.min(10));
     }
-    h += mob.extra_haste;
-    100 + h
+    h = h.wrapping_add(mob.extra_haste);
+    100_i32.wrapping_add(h)
 }
 
 pub(crate) fn calc_recommended_level_bonus(

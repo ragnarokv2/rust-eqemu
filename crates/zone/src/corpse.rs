@@ -324,22 +324,6 @@ impl Server {
             loot_req_error(self, id, NOT_AT_THIS_TIME);
             return;
         }
-        // a corpse whose death was never written still has its items in the character's rows: it is written
-        // now, or not looted
-        let unsaved = |s: &Server| {
-            s.entity
-                .corpses
-                .get(&corpse)
-                .and_then(|c| c.player.as_ref())
-                .is_some_and(|p| p.death_save.is_some())
-        };
-        if unsaved(self) {
-            self.save_player_corpse(corpse).await;
-            if unsaved(self) {
-                loot_req_error(self, id, NOT_AT_THIS_TIME);
-                return;
-            }
-        }
         self.make_loot_request_packets(id, corpse, d).await;
     }
 

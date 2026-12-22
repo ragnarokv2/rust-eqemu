@@ -1593,6 +1593,7 @@ impl Server {
                 self.gm_tools.rekey(target, new_id);
                 self.container_rekey(target, new_id);
                 self.clear_combat_target(target);
+                let held = self.held_at_death(id);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)
                     .await
@@ -1600,11 +1601,15 @@ impl Server {
                     self.pvp_corpse_rules(&mut corpse, source);
                     self.add_player_corpse(corpse, Some(target));
                     Box::pin(self.save_player_corpse(target)).await;
-                    // the become corpse packet to everybody else in the zone
-                    self.entity
-                        .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);
-                    if let Some(sp) = illusion_spell {
-                        self.apply_illusion_to_corpse(sp, target);
+                    if self.death_unwritten(target) {
+                        self.drop_unsaved_corpse(id, target, held);
+                    } else {
+                        // the become corpse packet to everybody else in the zone
+                        self.entity
+                            .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);
+                        if let Some(sp) = illusion_spell {
+                            self.apply_illusion_to_corpse(sp, target);
+                        }
                     }
                 } else {
                     self.entity.release_id(target);

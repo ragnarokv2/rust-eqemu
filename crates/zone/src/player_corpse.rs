@@ -511,6 +511,69 @@ impl Server {
         Some(corpse)
     }
 
+    /// The inventory and coin `make_player_corpse` takes from, for `drop_unsaved_corpse`.
+    pub(crate) fn held_at_death(&self, id: u16) -> Option<(InventoryProfile, [i32; 8])> {
+        let c = self.entity.clients.get(&id)?;
+        let pp = &c.pp;
+        let coin = [
+            pp.platinum,
+            pp.gold,
+            pp.silver,
+            pp.copper,
+            pp.platinum_cursor,
+            pp.gold_cursor,
+            pp.silver_cursor,
+            pp.copper_cursor,
+        ];
+        Some((c.items.inv.clone(), coin))
+    }
+
+    /// Whether the corpse's death (what it took from the character) is still not in the database.
+    pub(crate) fn death_unwritten(&self, corpse: u16) -> bool {
+        self.entity
+            .corpses
+            .get(&corpse)
+            .and_then(|c| c.player.as_ref())
+            .is_some_and(|p| p.death_save.is_some())
+    }
+
+    /// A death that could not be written leaves no corpse: the items and coin go back to the client, as the
+    /// database still has them. Kept for a later save it would be replayed over a character that has respawned,
+    /// reloaded and moved on.
+    pub(crate) fn drop_unsaved_corpse(
+        &mut self,
+        id: u16,
+        corpse: u16,
+        held: Option<(InventoryProfile, [i32; 8])>,
+    ) {
+        self.remove_entity(corpse, Some(0));
+        let Some((inv, coin)) = held else { return };
+        let Some(c) = self.cl(id) else { return };
+        c.items.inv = inv;
+        let pp = &mut c.pp;
+        [
+            pp.platinum,
+            pp.gold,
+            pp.silver,
+            pp.copper,
+            pp.platinum_cursor,
+            pp.gold_cursor,
+            pp.silver_cursor,
+            pp.copper_cursor,
+        ] = coin;
+        c.send_money_update();
+        c.message(
+            crate::inventory::chat_color::RED,
+            "Your corpse could not be saved: your items and coin stay with you.",
+        );
+        let carried: Vec<_> = (invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END)
+            .filter_map(|s| c.items.inv.get(s).map(|i| (s, i.clone())))
+            .collect();
+        for (slot, inst) in carried {
+            self.send_item_packet(id, slot, &inst, crate::inventory::packet_type::TRADE);
+        }
+    }
+
     /// The materials a corpse shows: what its worn items look like
     pub(crate) fn fill_corpse_equipment(&mut self, corpse: &mut Corpse) {
         let tint = corpse.player.as_ref().map_or([0; 9], |p| p.tint);
@@ -2410,6 +2473,40 @@ mod tests {
         assert_eq!(moves, vec![want(13), want(23)]);
     }
 
+    /// A death that cannot be written makes no corpse: the character keeps the items and the coin, as the database
+    /// does, and nothing is left to be replayed over what they do next.
+    #[tokio::test]
+    async fn a_death_that_cannot_be_written_leaves_everything_on_the_character() {
+        let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        // (a death without experience puts the client's level back to 1)
+        s.rules.set("Character:DeathItemLossLevel", "0");
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let cl = s.cl(c).unwrap();
+            cl.level = 20;
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+            cl.pp.platinum = 7;
+            cl.pp.copper_cursor = 3;
+        }
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 1000,
+            ..Default::default()
+        };
+        s.apply_melee_damage(npc, c, &hit).await;
+        assert!(s.entity.corpses.is_empty());
+        let cl = s.entity.clients.values().next().unwrap();
+        assert!(cl.combat.dead);
+        assert_eq!(cl.items.inv.get(23).map(|i| i.id()), Some(1001));
+        assert_eq!(({ cl.pp.platinum }, { cl.pp.copper_cursor }), (7, 3));
+    }
+
     /// A corpse save that cannot get a connection leaves the death's writes for the next try: lost, the corpse
     /// would be written with the items while the character's own rows still hold them.
     #[tokio::test]
@@ -2551,37 +2648,6 @@ mod tests {
             assert_eq!(platinum, Some(7), "no statement after the failed one");
         })
         .await;
-    }
-
-    /// A corpse whose first save has not gone through is not looted: the character's rows still hold what it shows.
-    #[tokio::test]
-    async fn a_corpse_that_was_never_saved_is_not_looted() {
-        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
-        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
-        d.ID = 1001;
-        let inst = crate::item_instance::ItemInstance::new(
-            std::sync::Arc::new(d),
-            1,
-            &mut crate::item_instance::Serials::default(),
-        );
-        {
-            let cl = s.cl(c).unwrap();
-            cl.items.loaded = true;
-            cl.items.inv.put_item(23, inst);
-        }
-        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
-        let id = s.add_player_corpse(corpse, None);
-        let at = s.entity.corpses[&id].position;
-        s.cl(c).unwrap().position = at;
-        s.entity
-            .corpses
-            .get_mut(&id)
-            .and_then(|c| c.player.as_mut())
-            .unwrap()
-            .changed = true;
-        s.save_player_corpse(id).await;
-        s.handle_loot_request(c, &u32::from(id).to_le_bytes()).await;
-        assert_eq!(s.entity.corpses[&id].loot.being_looted_by, None);
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

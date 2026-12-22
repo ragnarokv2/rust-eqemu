@@ -893,7 +893,7 @@ impl UserData for ItemInst {
         });
         crate::item_inst_api::add_methods(m);
         crate::item_inst_api::add_setters(m);
-        m.add_method("IsClassCommon", |_, _, ()| Ok(true));
+
         m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
         m.add_method("SetExp", |_, i, exp: u32| {
             i.exp.set(exp);

@@ -266,6 +266,33 @@ impl Db {
         }
     }
 
+    /// `self` behind a door that refuses the first connection made through it.
+    #[cfg(test)]
+    pub(crate) async fn refused_once(&self) -> Db {
+        let real = self.opts.clone().expect("a database");
+        let to = format!("{}:{}", real.ip_or_hostname(), real.tcp_port());
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = door.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            drop(door.accept().await);
+            while let Ok((mut from, _)) = door.accept().await {
+                let to = to.clone();
+                tokio::spawn(async move {
+                    let mut server = tokio::net::TcpStream::connect(to).await?;
+                    tokio::io::copy_bidirectional(&mut from, &mut server).await
+                });
+            }
+        });
+        let opts = mysql_async::OptsBuilder::from_opts(real)
+            .ip_or_hostname("127.0.0.1")
+            .tcp_port(port)
+            .prefer_socket(false);
+        Db {
+            pool: Some(Pool::new(opts)),
+            ..self.clone()
+        }
+    }
+
     /// Scratch-table constructor; `test-support` lets downstream test suites use it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_prefix(pool: Pool, prefix: &str) -> Db {
@@ -467,6 +494,22 @@ impl Db {
             let mut c = self.conn().await?;
             eq_db_repos::repo::query_affected(&mut c, sql).await
         })
+    }
+
+    /// `conn` for a write that must not happen twice: no statement has gone out yet, so any
+    /// passing failure to connect is tried again.
+    pub async fn conn_retried(&self) -> R<Conn> {
+        let started = std::time::Instant::now();
+        let mut attempt = 1;
+        loop {
+            match self.conn().await {
+                Err(e) if attempt < 3 && is_passing(&e) && started.elapsed().as_secs() < 1 => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                r => return r,
+            }
+        }
     }
 
     /// Runs a write: false (logged) when it failed. Without a database at all, as in the unit

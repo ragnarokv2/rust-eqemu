@@ -1997,7 +1997,7 @@ impl Server {
             .await;
         let db = self.db.clone();
         crate::db::retry_rejected!("TraderRepository::SettlePurchase", async {
-            let mut c = db.conn().await?;
+            let mut c = db.conn_retried().await?;
             let sql = if all {
                 format!("DELETE FROM `{}` WHERE id = {row_id}", db.t("trader"))
             } else {
@@ -2077,7 +2077,7 @@ impl Server {
             None
         } else {
             crate::db::retry_rejected!("BazaarPurchase parcel", async {
-                let mut c = db.conn().await?;
+                let mut c = db.conn_retried().await?;
                 db.repo::<CharacterParcels>()
                     .insert_one(&mut c, parcel.clone())
                     .await
@@ -2182,7 +2182,7 @@ impl Server {
         self.writer.flush_at(cid, "bazaar refund").await;
         let what = format!("bazaar refund: character [{cid}] is owed [{cp}] copper");
         crate::db::retry_rejected!(what, async {
-            let mut c = db.conn().await?;
+            let mut c = db.conn_retried().await?;
             eq_db_repos::repo::query_affected(&mut c, &sql).await
         });
     }
@@ -2370,6 +2370,31 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!((n, copper), (Some(1), Some(5)));
+        })
+        .await;
+    }
+
+    /// A connection that is refused once: nothing was sent, so the refund is tried again.
+    #[tokio::test]
+    async fn a_refund_outlives_a_refused_connection() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("character_currency", "")], |db| async move {
+            let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.refused_once().await;
+            let money = db.t("character_currency");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!("INSERT INTO {money} (id, copper) VALUES (9, 5)"))
+                .await
+                .unwrap();
+            s.refund_cp(9, None, 100).await;
+            let copper: Option<i64> = c
+                .query_first(format!("SELECT copper FROM {money} WHERE id = 9"))
+                .await
+                .unwrap();
+            assert_eq!(copper, Some(105));
         })
         .await;
     }

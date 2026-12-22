@@ -798,6 +798,8 @@ function event_signal(e)
     held = eq.get_expedition_by_dz_id({id})
   elseif e.signal == 2 then
     held:AddLockout('Boss', 600)
+  elseif e.signal == 4 then
+    held:AddLockout('Same', 600)
   else
     held:AddLockoutDuration('Trash', 1000)
   end
@@ -843,6 +845,24 @@ end
         };
         signal(&mut s, "1");
         s.quest_flush().await;
+
+        // the other zones are told the expire time that was written, not one taken when the zone hears of it
+        let (link, mut to_world) = crate::servertalk::test_link();
+        s.world = link;
+        signal(&mut s, "4");
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let seq = s.connect_seq.load(std::sync::atomic::Ordering::Relaxed);
+        s.quest_flush().await;
+        assert!(s.connect_seq.load(std::sync::atomic::Ordering::Relaxed) > seq);
+        let written = s.dzs[&id].lockouts.iter().find(|l| l.event == "Same");
+        let written = written.expect("written").expire_time;
+        let mut announced = None;
+        while let Ok(m) = to_world.try_recv() {
+            if let Some((crate::dz::OP_DZ_LOCKOUT, d)) = eq_servertalk::parse_message(&m[5..]) {
+                announced = Some(i64::from_le_bytes(d[20..28].try_into().unwrap()));
+            }
+        }
+        assert_eq!(announced, Some(written));
 
         // the script's load of the dynamic zone fails, once
         away("dynamic_zones", true).await;

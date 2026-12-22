@@ -540,8 +540,8 @@ pub(crate) fn note_summoned(lua: &Lua, client: u32, item_id: u32) {
     });
 }
 
-/// `m_external_handin_money_returned = {...}` (Client::AddMoneyToPP, through givecash /
-/// CashReward and QuestReward, which only call it for a non-zero amount).
+/// `m_external_handin_money_returned = {...}` (Client::AddMoneyToPP: called by the script, or through AddPlatinum,
+/// CashReward, and givecash and QuestReward, which only call it for a non-zero amount).
 pub(crate) fn note_money(
     lua: &Lua,
     client: u32,

@@ -1989,6 +1989,44 @@ end"#
     );
 }
 
+/// Every way a script gives coin ends in Client::AddMoneyToPP, which sets m_external_handin_money_returned:
+/// ReturnHandinItems must not pay the handed coin a second time.
+#[test]
+fn coin_a_script_gave_back_is_not_returned_again() {
+    for refund in [
+        "AddMoneyToPP(0, 0, 0, 7)",
+        "AddMoneyToPP(0, 0, 0, 7, true)",
+        "AddPlatinum(7)",
+        "AddPlatinum(7, true)",
+        "CashReward(0, 0, 0, 7)",
+        "GiveCash(0, 0, 0, 7)",
+    ] {
+        let (q, host, _d) = setup(&format!("function event_trade(e) e.other:{refund} end"));
+        let trade = trade_of([None, None, None, None], 7);
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{refund}: {:?}", q.errors());
+        let actions = host.actions();
+        assert_eq!(actions.len(), 1, "{refund}: {actions:?}");
+        assert!(
+            !matches!(actions[0], HostAction::ReturnHandin { .. }),
+            "{refund}: {actions:?}"
+        );
+    }
+    // the note is for this trade only: coin handed to a script that gives nothing comes back
+    let (q, host, _d) = setup(
+        r#"function event_say(e) e.other:AddMoneyToPP(0, 0, 0, 7) end
+function event_trade(e) end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let trade = trade_of([None, None, None, None], 7);
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(
+        host.actions()
+            .iter()
+            .any(|a| matches!(a, HostAction::ReturnHandin { platinum: 7, .. }))
+    );
+}
+
 #[test]
 fn a_script_that_keeps_everything_still_returns_through_finish_trade() {
     // no return_items in the script: FinishTrade returns what no hand-in used

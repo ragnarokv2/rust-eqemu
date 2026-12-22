@@ -2699,7 +2699,7 @@ functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	a
 functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	async fn send_headers(&mut self, id: u64) {
 functions	ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	pub async fn set_channel_owner(&self, name: &[u8], owner: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	pub async fn set_channel_password(&self, name: &[u8], password: &[u8]) {
-functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, msg_id: i32, status: i32) {
+functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, chars: &[i32], msg_id: i32, status: i32) {
 functions	ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	pub async fn verify_mail_key(&self, name: &[u8], ip: u32, key: &[u8], ip_check: bool) -> bool {
 functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
 functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	fn online(&self, name: &[u8]) -> Option<u64> {

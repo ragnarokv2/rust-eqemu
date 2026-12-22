@@ -646,6 +646,63 @@ mod tests {
         assert!(inv.has_item(5001, 0, !0) != -1 && inv.has_item(5020, 0, !0) != -1);
     }
 
+    fn event_trade_script(s: &mut Server, name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("zz_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            "function event_trade(e) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        dir
+    }
+
+    /// An item whose row did not save stays with the owner: the `EVENT_TRADE` hand-over takes what is left in the
+    /// trade slots, not this one. Before, the script got it (and the owner lost it).
+    #[tokio::test]
+    async fn an_item_that_did_not_save_is_not_handed_to_the_script() {
+        let (mut s, bot, owner) = gear().await;
+        give(&mut s, bot, owner, 5004, -1).await;
+        let dir = event_trade_script(&mut s, "botfail");
+        // the sword (its save fails) and a second lore ring (the script's)
+        for (slot, id) in [
+            (invslot::TRADE_BEGIN, 5001),
+            (invslot::TRADE_BEGIN + 1, 5004),
+        ] {
+            let item = s.get_item(id).unwrap();
+            let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+            s.cl(owner).unwrap().items.inv.put_item(slot, inst);
+        }
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        super::super::trade::FAIL_MOVE.set(Some((invslot::slotPrimary, true)));
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        super::super::trade::FAIL_MOVE.set(None);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.get(invslot::TRADE_BEGIN).map(|i| i.id()), Some(5001));
+        assert!(
+            inv.get(invslot::TRADE_BEGIN + 1).is_none(),
+            "the script has the ring"
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

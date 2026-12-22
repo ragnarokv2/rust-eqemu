@@ -40,6 +40,12 @@ fn is_1h(t: u8) -> bool {
     )
 }
 
+// A unit test's failed write: `bot_move_item` writes nothing for (bot slot, is it a save to the bot).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FAIL_MOVE: std::cell::Cell<Option<(i16, bool)>> = const { std::cell::Cell::new(None) };
+}
+
 /// `Bot::BotTradeType`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotTradeType {
@@ -122,6 +128,11 @@ impl Server {
         bot_item: Option<&ItemInstance>,
         owner: impl FnOnce(&InventoryProfile) -> InvOp,
     ) -> bool {
+        #[cfg(test)]
+        if FAIL_MOVE.get() == Some((bot_slot, bot_item.is_some())) {
+            return false;
+        }
+        #[cfg(test)]
         if self.db.is_none() {
             return true; // a unit test's database: nothing to write
         }
@@ -626,6 +637,8 @@ impl Server {
 
         // the trades now go in as empty slot inserts
         let mut accepted = 0;
+        // the slots of items whose row did not save: theirs to keep, also from the script below
+        let mut kept = vec![];
         for t in client_trade {
             let saved = self
                 .bot_move_item(client, bot_id, t.to_bot_slot, Some(&t.inst), |inv| {
@@ -642,6 +655,7 @@ impl Server {
                     bot,
                     &format!("Failed to save item by slot to slot {}.", t.to_bot_slot),
                 );
+                kept.push(t.from_client_slot);
                 continue;
             }
             accepted += 1;
@@ -698,6 +712,7 @@ impl Server {
                     .entity
                     .clients
                     .get(&client)
+                    .filter(|_| !kept.contains(&i))
                     .and_then(|c| c.items.inv.get(i).cloned());
                 items.push(inst.as_ref().map(crate::item_scripts::item_info));
                 if inst.is_some() {

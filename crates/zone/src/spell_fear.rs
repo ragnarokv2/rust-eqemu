@@ -8,6 +8,12 @@ use crate::spell_data::SpellData;
 const SE_BLIND: i32 = 20;
 
 impl Server {
+    /// `Mob::IsOfClientBot`
+    pub(crate) fn is_of_client_bot(&self, id: u16) -> bool {
+        self.entity.clients.contains_key(&id)
+            || self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+    }
+
     /// The NPC starts running: the first fear point is found by the AI pass, which sees the target reached.
     fn start_spell_fleeing(&mut self, id: u16) {
         if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -56,9 +62,9 @@ impl Server {
             }
             return;
         }
-        // SE_Fear: a player's fear is cut short
+        // SE_Fear: a player's or bot's fear is cut short (spell_effects.cpp:911)
         if let Ok(slot) = usize::try_from(buff_slot)
-            && self.entity.clients.contains_key(&target)
+            && self.is_of_client_bot(target)
         {
             let cap = self
                 .rules
@@ -110,6 +116,44 @@ impl Server {
             && let Some(n) = self.entity.npcs.get_mut(&id)
         {
             n.ai.currently_fleeing = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// spell_effects.cpp:854 and 911: Character:MaxCharmDurationForPlayerCharacter and
+    /// MaxFearDurationForPlayerCharacter cap a player's and a bot's buff, not an NPC's. Before, a
+    /// bot's was not capped.
+    #[tokio::test]
+    async fn charm_and_fear_are_cut_short_for_players_and_bots() {
+        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
+        s.rules
+            .set("Character:MaxCharmDurationForPlayerCharacter", "3");
+        s.rules
+            .set("Character:MaxFearDurationForPlayerCharacter", "2");
+        let mut sp = crate::spell_effects::tests::spell(600, 0, 0, 100, false);
+        sp.formula.no_resist = 1;
+        for (id, charm, fear) in [(owner, 3, 2), (bot, 3, 2), (npc, 100, 100)] {
+            let b = s.buffs_mut(id).expect("buffs");
+            b.slots.resize_with(1, || None);
+            b.slots[0] = Some(crate::buffs::Buff {
+                row: Default::default(),
+                caster: 0,
+            });
+            let tics = |s: &mut crate::Server, set: Option<i32>| {
+                let b = s.buffs_mut(id).and_then(|b| b.slots[0].as_mut()).unwrap();
+                if let Some(v) = set {
+                    b.row.ticsremaining = v;
+                }
+                b.row.ticsremaining
+            };
+            tics(&mut s, Some(100));
+            s.charm_duration(id, &sp, 0, 100.0);
+            assert_eq!(tics(&mut s, None), charm, "charm {id}");
+            tics(&mut s, Some(100));
+            s.fear_effect(npc, id, &sp, 23, 0);
+            assert_eq!(tics(&mut s, None), fear, "fear {id}");
         }
     }
 }

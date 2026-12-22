@@ -1624,3 +1624,87 @@ mod tests {
         assert_eq!(super::expansions_mask(&r), 5);
     }
 }
+
+#[cfg(test)]
+mod ip_limit_tests {
+    use super::*;
+
+    /// ClientList::GetCLEIP (clientlist.cpp:95-210): three logins from one address, and how many stay
+    /// under each World: rule.
+    #[tokio::test]
+    async fn the_per_address_limits_follow_their_rules() {
+        // (World: rules, account status, zone, logins left)
+        type Case<'a> = (&'a [(&'a str, &'a str)], i16, u32, usize);
+        let cases: &[Case] = &[
+            (&[], 0, 0, 3),
+            (&[("World:MaxClientsPerIP", "2")], 0, 0, 2),
+            // a status at or over ExemptMaxClientsStatus is not counted
+            (
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:ExemptMaxClientsStatus", "0"),
+                ],
+                0,
+                0,
+                3,
+            ),
+            (
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:IPExemptionZones", "4,5"),
+                ],
+                0,
+                5,
+                3,
+            ),
+            (
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:MaxClientsSetByStatus", "true"),
+                ],
+                2,
+                0,
+                2,
+            ),
+            (
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:AddMaxClientsStatus", "5"),
+                    ("World:AddMaxClientsPerIP", "2"),
+                ],
+                10,
+                0,
+                2,
+            ),
+            (
+                &[
+                    ("World:MaxClientsPerIP", "2"),
+                    ("World:IPLimitDisconnectAll", "true"),
+                ],
+                0,
+                0,
+                0,
+            ),
+        ];
+        for &(rules, admin, zone, left) in cases {
+            let cfg = crate::config::Config::parse(
+                r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k"},
+                "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+            )
+            .unwrap();
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let db = crate::db::Db::offline();
+            let mut w = World::new(cfg, crate::rules::Rules::default(), db, tx);
+            for (name, value) in rules {
+                w.rules.set(name, value, false);
+            }
+            for id in 1..=3 {
+                let mut c = crate::cle::Cle::blank(id);
+                (c.ip, c.admin, c.zone) = (7, admin, zone);
+                w.cles.push(c);
+            }
+            w.cl_check_ip_limits(7).await;
+            assert_eq!(w.cles.len(), left, "{rules:?}");
+        }
+    }
+}

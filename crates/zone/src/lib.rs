@@ -669,6 +669,8 @@ pub struct Server {
     pub npc_scale: npc_scale::NpcScale,
     pub movement_stats: movement::MovementStats,
     pub gm_tools: gmcmd_rest29::GmTools,
+    /// `items_evolving_details` as this zone read it at its start (`evolving_items::install`)
+    pub evolving_items: std::sync::Arc<evolving_items::Cache>,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
     /// client list keepalive that stops world from timing the zone's players out
     pub interserver_timer: timer::Timer,
@@ -815,6 +817,7 @@ impl Server {
             npc_scale: Default::default(),
             movement_stats: Default::default(),
             gm_tools: Default::default(),
+            evolving_items: Default::default(),
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),
@@ -1055,6 +1058,7 @@ impl Server {
             self.phase("phase: net open and identify", t);
             let t = self.timed().then(Instant::now);
             self.update_frame_time();
+            self.sync_evolving_delay();
             self.check_spawn_queue();
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
@@ -1477,6 +1481,9 @@ pub async fn serve(
     zone_name: String,
     instance_id: u32,
 ) -> i32 {
+    // `startup` may have run on another thread
+    evolving_items::install(s.evolving_items.clone());
+    s.follow_log();
     s.qs_check_for_connect_state();
     s.connect_world();
     if zone_name.is_empty() || zone_name == "." {

@@ -1287,3 +1287,30 @@ async fn a_server_can_keep_the_perl_event_names() {
         assert_eq!(ran("aggro") > 0, own, "own {own}: {log}");
     }
 }
+
+/// The zone raises some events only for a script that names them: an encounter's `eq.register_npc_event(Event.hate_list, ..)`
+/// names one too. Before, only the handler name `event_hate_list` counted, so a registration alone never ran.
+#[test]
+fn a_registration_by_the_event_table_counts_as_a_mention() {
+    let dir = std::env::temp_dir().join(format!("zz_mention_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("global/encounters")).unwrap();
+    std::fs::write(
+        dir.join("global/encounters/x.lua"),
+        "eq.register_npc_event(Event.hate_list, -1, function(e) end)",
+    )
+    .unwrap();
+    let q = Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "testzone",
+        0,
+        vec![],
+        HashMap::new(),
+        (1, 0, "Test".into()),
+        None,
+    );
+    assert!(q.event_mentioned("event_hate_list"));
+    assert!(!q.event_mentioned("event_group_change"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

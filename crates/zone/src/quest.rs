@@ -1782,21 +1782,25 @@ impl Quests {
         {
             return b;
         }
-        fn scan(dir: &std::path::Path, name: &str, depth: u32) -> bool {
+        // `eq.register_npc_event(Event.hate_list, ..)` names `event_hate_list` too
+        let registered = name.strip_prefix("event_").map(|n| format!("Event.{n}"));
+        let names: Vec<&str> = std::iter::once(name).chain(registered.as_deref()).collect();
+        fn scan(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return false;
             };
             rd.flatten().any(|e| {
                 let p = e.path();
                 if p.is_dir() {
-                    depth < 6 && scan(&p, name, depth + 1)
+                    depth < 6 && scan(&p, names, depth + 1)
                 } else {
                     p.extension().is_some_and(|x| x == "lua")
-                        && std::fs::read_to_string(&p).is_ok_and(|s| s.contains(name))
+                        && std::fs::read_to_string(&p)
+                            .is_ok_and(|s| names.iter().any(|n| s.contains(n)))
                 }
             })
         }
-        let b = self.script_dirs.iter().any(|d| scan(d, name, 0));
+        let b = self.script_dirs.iter().any(|d| scan(d, &names, 0));
         self.mentions
             .lock()
             .unwrap_or_else(|e| e.into_inner())

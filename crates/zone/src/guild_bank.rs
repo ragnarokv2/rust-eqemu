@@ -409,6 +409,19 @@ impl Server {
             return;
         }
         self.bank_load(gid).await;
+        if !self.guilds.banks.contains_key(&gid) {
+            say(
+                self,
+                chat_color::RED,
+                "The guild bank could not be read. Please try again.",
+            );
+            if action == ACT_DEPOSIT {
+                self.bank_deposit_ack(id, true, action);
+            } else {
+                self.bank_ack(id);
+            }
+            return;
+        }
         let perm = |s: &Self, a: u32| s.guilds.check_permission(gid, rank, a);
         match action {
             ACT_PROMOTE => {
@@ -1294,6 +1307,22 @@ mod tests {
         s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, 0, 1, 5)).await;
         assert_eq!(acks(&mut s, id), 1);
         assert_eq!(snapshot(&s), before);
+    }
+
+    #[tokio::test]
+    async fn a_bank_that_cannot_be_read_says_so() {
+        let (mut s, id) = fixture(GUILDHALL, 1);
+        s.guilds.banks.clear();
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_guild_bank(id, &pkt(ACT_PROMOTE, 0, AREA_DEPOSIT.into(), 1))
+            .await;
+        let c = s.cl(id).unwrap();
+        let text = b"could not be read";
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, d)| d.windows(text.len()).any(|w| w == text))
+        );
     }
 
     #[tokio::test]

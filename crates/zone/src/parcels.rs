@@ -1098,6 +1098,8 @@ impl Server {
                     // would take the contents with it
                     let contents = match r {
                         Ok(rows) => rows,
+                        // a database without the table has no bag contents to lose
+                        Err(e) if crate::db::is_missing_table(&e) => vec![],
                         Err(e) => {
                             ok::<()>(Err(e), "CharacterParcelsContainersRepository::GetWhere");
                             self.send_parcel_retrieve_ack(id);
@@ -1856,6 +1858,44 @@ mod integrity_tests {
             c.query_drop(format!("ALTER TABLE {items} RENAME COLUMN gone TO Name")).await.unwrap();
             s.do_parcel_retrieve(id, &take(2, 1001)).await;
             assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(1));
+        })
+        .await;
+    }
+
+    /// A database without the bag contents table has nothing in the bag to lose: it is handed out.
+    #[tokio::test]
+    async fn a_bag_parcel_is_retrieved_without_the_contents_table() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_parcels", ""),
+            ("items", "id = 17005"),
+            ("inventory", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id, npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.cl(id).unwrap().items.loaded = true;
+            let cid = s.entity.clients[&id].character_id;
+            let parcels = db.t("character_parcels");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!("INSERT INTO {parcels} (id, char_id, item_id, slot_id, quantity) VALUES (1, {cid}, 17005, 1, 1)"))
+                .await
+                .unwrap();
+            for p in super::read_parcel_rows(&db, cid).await {
+                s.cl(id).unwrap().parcel.parcels.insert(p.slot_id, p);
+            }
+            let take: Vec<u8> = [u32::from(npc), 0, 1, 17005]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            s.do_parcel_retrieve(id, &take).await;
+            let _ = s.writer.flush(cid).await;
+            let rows = format!("SELECT COUNT(*) FROM {parcels}");
+            assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(0));
         })
         .await;
     }

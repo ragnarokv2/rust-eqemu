@@ -21,6 +21,7 @@ use eq_rof2::structs::emu::{
     DynamicZoneMemberListName_Struct, ExpeditionInvite_Struct, ExpeditionLockoutTimerEntry_Struct,
 };
 
+use crate::db::Db;
 use crate::dz_db::{
     DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, RequestMessage, status, str_id,
 };
@@ -93,6 +94,130 @@ fn dz_next_leader(dz: &Dz) -> Option<u32> {
         .find(|m| matches!(m.status, status::ONLINE | status::IN_DZ))
         .or_else(|| others().next())
         .map(|m| m.id)
+}
+
+/// The rows of one change (`dz`: as it was before; `zone_id`: see `Server::dz_op_zone`); false: nothing
+/// to write.
+pub(crate) async fn dz_write(
+    db: &Db,
+    dz: &Dz,
+    mult: f32,
+    zone_id: u32,
+    op: &eq_quest_lua::DzOpKind,
+) -> bool {
+    use eq_quest_lua::DzOpKind::*;
+    // DynamicZoneBase::GetMemberIds
+    let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+    match op {
+        // DynamicZone::AddLockout: an event lockout for the expedition and every member
+        AddLockout { event, seconds } => {
+            let now = unix_now() as i64;
+            let l = DzLockout::create(&dz.name, event, *seconds, &dz.uuid, mult, now);
+            db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
+            db.dz_add_character_lockout(&ids, &l).await;
+        }
+        // DynamicZone::AddLockoutDuration: `seconds` more on the event's lockout (a new one when there
+        // is none), for the expedition (unless members_only) and every member
+        AddLockoutDuration {
+            event,
+            seconds,
+            members_only,
+        } => {
+            let fresh = DzLockout {
+                expedition: dz.name.clone(),
+                event: event.clone(),
+                expire_time: unix_now() as i64 + i64::from((*seconds).max(0)),
+                duration: (*seconds).max(0) as u32,
+                uuid: dz.uuid.clone(),
+            };
+            db.dz_add_character_lockout_duration(&ids, &fresh, (*seconds as f32 * mult) as i32)
+                .await;
+            if !members_only {
+                let l = match dz.lockouts.iter().find(|l| l.event == *event) {
+                    Some(old) => DzLockout {
+                        expire_time: old.expire_time + i64::from(*seconds),
+                        duration: (i64::from(old.duration) + i64::from(*seconds)).max(0) as u32,
+                        ..old.clone()
+                    },
+                    None => fresh,
+                };
+                db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
+            }
+        }
+        // DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member
+        RemoveLockout(event) => {
+            db.dz_remove_lockout(dz.id, event).await;
+            for id in ids {
+                db.dz_remove_character_lockouts(id, &dz.name, event).await;
+            }
+        }
+        // DynamicZone::UpdateLockoutDuration: an existing lockout keeps its start and lasts `seconds`
+        // (times the duration multiplier); nothing happens for an event without a lockout
+        UpdateLockoutDuration {
+            event,
+            seconds,
+            members_only,
+        } => {
+            let Some(old) = dz.lockouts.iter().find(|l| l.event == *event) else {
+                return false;
+            };
+            let seconds = (*seconds as f32 * mult) as u32;
+            let l = DzLockout {
+                expedition: dz.name.clone(),
+                event: event.clone(),
+                expire_time: old.expire_time - i64::from(old.duration) + i64::from(seconds),
+                duration: seconds,
+                uuid: dz.uuid.clone(),
+            };
+            if !members_only {
+                db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
+            }
+            db.dz_add_character_lockout(&ids, &l).await;
+        }
+        SetCompass { x, y, z, .. } => {
+            let loc = DzLoc {
+                zone_id,
+                x: *x,
+                y: *y,
+                z: *z,
+                heading: 0.0,
+            };
+            db.dz_set_compass(dz.id, &loc).await;
+        }
+        SetSafeReturn {
+            x, y, z, heading, ..
+        } => {
+            let loc = DzLoc {
+                zone_id,
+                x: *x,
+                y: *y,
+                z: *z,
+                heading: *heading,
+            };
+            db.dz_set_safe_return(dz.id, &loc).await;
+        }
+        SetZoneIn { x, y, z, heading } => {
+            let loc = DzLoc {
+                zone_id: 0,
+                x: *x,
+                y: *y,
+                z: *z,
+                heading: *heading,
+            };
+            db.dz_set_zone_in(dz.id, &loc, true).await;
+        }
+        SetLocked(v) => db.dz_set_locked(dz.id, *v).await,
+        SetReplayOnJoin(v) => db.dz_set_replay_on_join(dz.id, *v).await,
+        SetSwitchId(v) => db.dz_set_switch_id(dz.id, *v).await,
+        RemoveAllMembers => db.dz_remove_all_members(dz).await,
+        // DynamicZone::SetUpdatedDuration: the instance lives `seconds` from now
+        SetDuration(seconds) => {
+            db.set_instance_duration(dz.instance_id as u16, *seconds)
+                .await
+        }
+        SetLootEvent { .. } => return false,
+    }
+    true
 }
 
 impl Server {
@@ -873,84 +998,65 @@ impl Server {
             .unwrap_or(0)
     }
 
-    pub async fn dz_apply_op(&mut self, dz_id: u32, op: eq_quest_lua::DzOpKind) {
+    /// The zone id of a compass or safe return change (0 for the other changes).
+    pub(crate) fn dz_op_zone(&self, op: &eq_quest_lua::DzOpKind) -> u32 {
         use eq_quest_lua::DzOpKind::*;
         match op {
-            AddLockout { event, seconds } => self.dz_add_lockout(dz_id, &event, seconds).await,
-            AddLockoutDuration {
-                event,
-                seconds,
-                members_only,
-            } => {
-                self.dz_add_lockout_duration(dz_id, &event, seconds, members_only)
-                    .await
+            SetCompass { zone, .. } | SetSafeReturn { zone, .. } => self.dz_zone_arg(zone),
+            _ => 0,
+        }
+    }
+
+    pub async fn dz_apply_op(&mut self, dz_id: u32, op: eq_quest_lua::DzOpKind) {
+        if let eq_quest_lua::DzOpKind::SetLootEvent { id, kind, event } = op {
+            self.dz_set_loot_event(dz_id, id, kind, event);
+            return;
+        }
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        if dz_write(&self.db, &dz, mult, self.dz_op_zone(&op), &op).await {
+            self.dz_written(&dz, &op).await;
+        }
+    }
+
+    /// The zone's half of a change whose rows are written: the other zones, this zone's copy and the players
+    /// here. `dz` is as it was before the change.
+    pub(crate) async fn dz_written(&mut self, dz: &Dz, op: &eq_quest_lua::DzOpKind) {
+        use eq_quest_lua::DzOpKind::*;
+        let code = match op {
+            AddLockout { .. } | RemoveLockout(_) | UpdateLockoutDuration { .. } => OP_DZ_LOCKOUT,
+            AddLockoutDuration { .. } | SetDuration(_) => OP_DZ_LOCKOUT_DURATION,
+            SetLocked(_) => OP_DZ_LOCK,
+            SetReplayOnJoin(_) => OP_DZ_REPLAY_ON_JOIN,
+            SetCompass { .. } => OP_DZ_SET_COMPASS,
+            SetSafeReturn { .. } => OP_DZ_SET_SAFE_RETURN,
+            SetZoneIn { .. } => OP_DZ_SET_ZONE_IN,
+            SetSwitchId(_) => OP_DZ_SET_SWITCH_ID,
+            RemoveAllMembers => OP_DZ_REMOVE_ALL_MEMBERS,
+            SetLootEvent { .. } => return,
+        };
+        self.dz_announce(code, dz.id);
+        self.dz_reload(dz.id).await;
+        match op {
+            AddLockout { .. }
+            | AddLockoutDuration { .. }
+            | RemoveLockout(_)
+            | UpdateLockoutDuration { .. } => {
+                for m in &dz.members {
+                    if let Some(cid) = self.dz_client_by_char(m.id) {
+                        self.dz_send_lockout_timers(cid).await;
+                    }
+                }
             }
-            SetLocked(v) => self.dz_set_locked(dz_id, v).await,
-            SetReplayOnJoin(v) => self.dz_set_replay_on_join(dz_id, v).await,
-            SetCompass { zone, x, y, z } => {
-                let zone_id = self.dz_zone_arg(&zone);
-                self.dz_set_compass(
-                    dz_id,
-                    DzLoc {
-                        zone_id,
-                        x,
-                        y,
-                        z,
-                        heading: 0.0,
-                    },
-                )
-                .await
+            RemoveAllMembers => {
+                for m in &dz.members {
+                    self.dz_kick_if_inside(dz, m.id);
+                }
             }
-            SetSafeReturn {
-                zone,
-                x,
-                y,
-                z,
-                heading,
-            } => {
-                let zone_id = self.dz_zone_arg(&zone);
-                self.dz_set_safe_return(
-                    dz_id,
-                    DzLoc {
-                        zone_id,
-                        x,
-                        y,
-                        z,
-                        heading,
-                    },
-                )
-                .await
-            }
-            SetZoneIn { x, y, z, heading } => {
-                self.dz_set_zone_in(
-                    dz_id,
-                    DzLoc {
-                        zone_id: 0,
-                        x,
-                        y,
-                        z,
-                        heading,
-                    },
-                )
-                .await
-            }
-            RemoveLockout(event) => self.dz_remove_lockout(dz_id, &event).await,
-            UpdateLockoutDuration {
-                event,
-                seconds,
-                members_only,
-            } => {
-                self.dz_update_lockout_duration(dz_id, &event, seconds, members_only)
-                    .await
-            }
-            SetSwitchId(v) => {
-                self.db.dz_set_switch_id(dz_id, v).await;
-                self.dz_announce(OP_DZ_SET_SWITCH_ID, dz_id);
-                self.dz_reload(dz_id).await;
-            }
-            RemoveAllMembers => self.dz_remove_all_members(dz_id).await,
-            SetDuration(s) => self.dz_set_duration(dz_id, s).await,
-            SetLootEvent { id, kind, event } => self.dz_set_loot_event(dz_id, id, kind, event),
+            SetDuration(s) => self.send_instance_update_time(dz.instance_id, *s),
+            _ => {}
         }
     }
 
@@ -1184,15 +1290,8 @@ impl Server {
 
     /// DynamicZoneBase::RemoveAllMembers
     pub async fn dz_remove_all_members(&mut self, dz_id: u32) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        self.db.dz_remove_all_members(&dz).await;
-        self.dz_announce(OP_DZ_REMOVE_ALL_MEMBERS, dz_id);
-        self.dz_reload(dz_id).await;
-        for m in &dz.members {
-            self.dz_kick_if_inside(&dz, m.id);
-        }
+        self.dz_apply_op(dz_id, eq_quest_lua::DzOpKind::RemoveAllMembers)
+            .await;
     }
 
     /// A removed member who is inside the instance leaves it after `DynamicZone:ClientRemovalDelayMS`
@@ -1271,47 +1370,9 @@ impl Server {
         }
     }
 
-    pub async fn dz_set_compass(&mut self, dz_id: u32, loc: DzLoc) {
-        self.db.dz_set_compass(dz_id, &loc).await;
-        self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
-        self.dz_reload(dz_id).await;
-    }
-
-    pub async fn dz_set_safe_return(&mut self, dz_id: u32, loc: DzLoc) {
-        self.db.dz_set_safe_return(dz_id, &loc).await;
-        self.dz_announce(OP_DZ_SET_SAFE_RETURN, dz_id);
-        self.dz_reload(dz_id).await;
-    }
-
-    pub async fn dz_set_zone_in(&mut self, dz_id: u32, loc: DzLoc) {
-        self.db.dz_set_zone_in(dz_id, &loc, true).await;
-        self.dz_announce(OP_DZ_SET_ZONE_IN, dz_id);
-        self.dz_reload(dz_id).await;
-    }
-
     pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
-        self.db.dz_set_locked(dz_id, locked).await;
-        self.dz_announce(OP_DZ_LOCK, dz_id);
-        self.dz_reload(dz_id).await;
-    }
-
-    pub async fn dz_set_replay_on_join(&mut self, dz_id: u32, on: bool) {
-        self.db.dz_set_replay_on_join(dz_id, on).await;
-        self.dz_announce(OP_DZ_REPLAY_ON_JOIN, dz_id);
-        self.dz_reload(dz_id).await;
-    }
-
-    /// DynamicZone::SetUpdatedDuration: the instance lives `seconds` from now
-    pub async fn dz_set_duration(&mut self, dz_id: u32, seconds: u32) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        self.db
-            .set_instance_duration(dz.instance_id as u16, seconds)
+        self.dz_apply_op(dz_id, eq_quest_lua::DzOpKind::SetLocked(locked))
             .await;
-        self.dz_announce(OP_DZ_LOCKOUT_DURATION, dz_id);
-        self.dz_reload(dz_id).await;
-        self.send_instance_update_time(dz.instance_id, seconds);
     }
 
     /// ServerOP_InstanceUpdateTime: the zone running the instance restarts its timer
@@ -1330,144 +1391,6 @@ impl Server {
     }
 
     // ---- lockouts ----
-
-    /// DynamicZone::AddLockout: an event lockout for the expedition and every member (members_only: not
-    /// for characters who join later)
-    pub async fn dz_add_lockout(&mut self, dz_id: u32, event: &str, seconds: u32) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        let l = DzLockout::create(&dz.name, event, seconds, &dz.uuid, mult, unix_now() as i64);
-        self.db
-            .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
-            .await;
-        // DynamicZoneBase::GetMemberIds
-        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
-        self.db.dz_add_character_lockout(&ids, &l).await;
-        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
-        self.dz_reload(dz_id).await;
-        for id in ids {
-            if let Some(cid) = self.dz_client_by_char(id) {
-                self.dz_send_lockout_timers(cid).await;
-            }
-        }
-    }
-
-    /// DynamicZone::AddLockoutDuration: `seconds` more on the event's lockout (a new one when there is
-    /// none), for the expedition (unless members_only) and every member
-    pub async fn dz_add_lockout_duration(
-        &mut self,
-        dz_id: u32,
-        event: &str,
-        seconds: i32,
-        members_only: bool,
-    ) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        let now = unix_now() as i64;
-        let fresh = DzLockout {
-            expedition: dz.name.clone(),
-            event: event.to_string(),
-            expire_time: now + i64::from(seconds.max(0)),
-            duration: seconds.max(0) as u32,
-            uuid: dz.uuid.clone(),
-        };
-        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
-        self.db
-            .dz_add_character_lockout_duration(&ids, &fresh, (seconds as f32 * mult) as i32)
-            .await;
-        if !members_only {
-            let l = match dz.lockouts.iter().find(|l| l.event == event) {
-                Some(old) => DzLockout {
-                    expire_time: old.expire_time + i64::from(seconds),
-                    duration: (i64::from(old.duration) + i64::from(seconds)).max(0) as u32,
-                    ..old.clone()
-                },
-                None => fresh,
-            };
-            self.db
-                .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
-                .await;
-        }
-        self.dz_announce(OP_DZ_LOCKOUT_DURATION, dz_id);
-        self.dz_reload(dz_id).await;
-        for id in ids {
-            if let Some(cid) = self.dz_client_by_char(id) {
-                self.dz_send_lockout_timers(cid).await;
-            }
-        }
-    }
-
-    /// DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member
-    pub async fn dz_remove_lockout(&mut self, dz_id: u32, event: &str) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        self.db.dz_remove_lockout(dz_id, event).await;
-        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
-        for &id in &ids {
-            self.db
-                .dz_remove_character_lockouts(id, &dz.name, event)
-                .await;
-        }
-        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
-        self.dz_reload(dz_id).await;
-        for id in ids {
-            if let Some(cid) = self.dz_client_by_char(id) {
-                self.dz_send_lockout_timers(cid).await;
-            }
-        }
-    }
-
-    /// DynamicZone::UpdateLockoutDuration: an existing lockout keeps its start and lasts `seconds` (times the
-    /// duration multiplier); nothing happens for an event without a lockout
-    pub async fn dz_update_lockout_duration(
-        &mut self,
-        dz_id: u32,
-        event: &str,
-        seconds: u32,
-        members_only: bool,
-    ) {
-        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
-            return;
-        };
-        let Some(old) = dz.lockouts.iter().find(|l| l.event == event) else {
-            return;
-        };
-        let seconds =
-            (seconds as f32 * self.rules.r("Expedition:LockoutDurationMultiplier")) as u32;
-        let start = old.expire_time - i64::from(old.duration);
-        let l = DzLockout {
-            expedition: dz.name.clone(),
-            event: event.to_string(),
-            expire_time: start + i64::from(seconds),
-            duration: seconds,
-            uuid: dz.uuid.clone(),
-        };
-        if !members_only {
-            self.db
-                .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
-                .await;
-        }
-        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
-        self.db.dz_add_character_lockout(&ids, &l).await;
-        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
-        self.dz_reload(dz_id).await;
-        for id in ids {
-            if let Some(cid) = self.dz_client_by_char(id) {
-                self.dz_send_lockout_timers(cid).await;
-            }
-        }
-    }
-
-    /// DynamicZone::AddReplayLockout: the replay timer (RemoveMember gives it to nobody; members get it now)
-    pub async fn dz_add_replay_lockout(&mut self, dz_id: u32, seconds: u32) {
-        self.dz_add_lockout(dz_id, crate::dz_db::REPLAY_TIMER, seconds)
-            .await;
-    }
 
     // ---- the client's commands ----
 

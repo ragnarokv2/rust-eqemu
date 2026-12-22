@@ -5,19 +5,54 @@
 //! client that is here; the world message that tells other zones is not needed for that reason.
 
 use crate::Server;
+use crate::db::Db;
 use crate::dz_db::DzLockout;
 
+/// The rows of one change (`kind`: see `HostAction::DzLockoutOp`) for these characters; false: nothing to change.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn write(
+    db: &Db,
+    targets: &[u32],
+    kind: u8,
+    expedition: &str,
+    event: &str,
+    seconds: i32,
+    uuid: &str,
+    mult: f32,
+) -> bool {
+    let now = crate::unix_now();
+    let fresh = DzLockout::create(expedition, event, seconds.max(0) as u32, uuid, mult, now);
+    match kind {
+        0 => db.dz_add_character_lockout(targets, &fresh).await,
+        1 => {
+            let scaled = (seconds as f32 * mult) as i32;
+            // a reduction of a lockout that is not there would only insert an expired row
+            if seconds > 0
+                || db
+                    .dz_character_lockouts(targets[0])
+                    .await
+                    .iter()
+                    .any(|l| l.expedition == expedition && l.event == event)
+            {
+                db.dz_add_character_lockout_duration(targets, &fresh, scaled)
+                    .await;
+            }
+        }
+        2 | 3 => {
+            let event = if kind == 2 { event } else { "" };
+            for cid in targets {
+                db.dz_remove_character_lockouts(*cid, expedition, event)
+                    .await;
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 impl Server {
-    /// `kind`: see `HostAction::DzLockoutOp`; character 0 is every client in the zone
-    pub(crate) async fn quest_dz_lockout_op(
-        &mut self,
-        character: u32,
-        kind: u8,
-        expedition: &str,
-        event: &str,
-        seconds: i32,
-        uuid: &str,
-    ) {
+    /// The characters a lockout change is for (0: every client in the zone); empty: nobody.
+    pub(crate) fn dz_lockout_targets(&self, character: u32) -> Vec<u32> {
         let targets: Vec<u32> = if character == 0 {
             self.entity
                 .clients
@@ -27,43 +62,14 @@ impl Server {
         } else {
             vec![character]
         };
-        if targets.is_empty() || targets.contains(&0) {
-            return;
+        if targets.contains(&0) {
+            return Vec::new();
         }
-        let now = crate::unix_now();
-        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        let fresh = DzLockout::create(expedition, event, seconds.max(0) as u32, uuid, mult, now);
-        match kind {
-            0 => self.db.dz_add_character_lockout(&targets, &fresh).await,
-            1 => {
-                let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-                let scaled = (seconds as f32 * mult) as i32;
-                // a reduction of a lockout that is not there would only insert an expired row
-                if seconds > 0
-                    || self
-                        .db
-                        .dz_character_lockouts(targets[0])
-                        .await
-                        .iter()
-                        .any(|l| l.expedition == expedition && l.event == event)
-                {
-                    self.db
-                        .dz_add_character_lockout_duration(&targets, &fresh, scaled)
-                        .await;
-                }
-            }
-            2 | 3 => {
-                for cid in &targets {
-                    let (e, ev) = if kind == 2 {
-                        (expedition, event)
-                    } else {
-                        (expedition, "")
-                    };
-                    self.db.dz_remove_character_lockouts(*cid, e, ev).await;
-                }
-            }
-            _ => return,
-        }
+        targets
+    }
+
+    /// The zone's half of a lockout change: the timers of the characters that are here.
+    pub(crate) async fn dz_lockout_written(&mut self, targets: &[u32]) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let ids: Vec<u16> = self
@@ -75,6 +81,27 @@ impl Server {
             .collect();
         for id in ids {
             self.dz_send_lockout_timers(id).await;
+        }
+    }
+
+    pub(crate) async fn quest_dz_lockout_op(
+        &mut self,
+        character: u32,
+        kind: u8,
+        expedition: &str,
+        event: &str,
+        seconds: i32,
+        uuid: &str,
+    ) {
+        let targets = self.dz_lockout_targets(character);
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        if !targets.is_empty()
+            && write(
+                &self.db, &targets, kind, expedition, event, seconds, uuid, mult,
+            )
+            .await
+        {
+            self.dz_lockout_written(&targets).await;
         }
     }
 }

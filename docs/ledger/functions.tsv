@@ -912,7 +912,7 @@ zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-
 zone/client.cpp Client::AddAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::AddDynamicZoneID	excluded	trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
-zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest_api.rs	-	2 definitions
+zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest.rs	-	2 definitions
 zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::AddEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-	2 definitions
@@ -12727,7 +12727,7 @@ common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	c
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/quest.rs	-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMember	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv

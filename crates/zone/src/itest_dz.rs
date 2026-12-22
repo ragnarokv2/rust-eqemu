@@ -246,3 +246,222 @@ async fn a_lone_leader_who_swaps_out_leaves_a_leader() {
     })
     .await;
 }
+
+/// DynamicZone applies a change to its own object before the call returns (dynamic_zone_base.cpp:743
+/// AddLockout), so a script reads what it has just written: in the same event and in one raised by it.
+#[tokio::test]
+async fn an_expedition_change_is_read_back_in_the_same_event() {
+    use std::sync::Arc;
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id IN ({},{})", chars[0].0, chars[1].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    with_scratch(&tables, move |db| async move {
+        let rules = Rules::default();
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &rules).await;
+        assert!(id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.dz_reload(id).await;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = a.0;
+        c.name = a.1.clone().into_bytes();
+        let cid = s.entity.add_client(c);
+        let npc_type = NpcType {
+            npc_id: 77,
+            ..Default::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(npc_type), 0, [0.0; 4], None));
+
+        let dir = std::env::temp_dir().join(format!("zz_dz_same_event_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            format!(
+                r#"
+local function keys(t) local k = {{}} for n in pairs(t) do k[#k + 1] = n end table.sort(k) return table.concat(k, ',') end
+function event_signal(e)
+  local x = eq.get_expedition_by_dz_id({id})
+  local function say(k, ...)
+    local v = {{}}
+    for _, a in ipairs({{...}}) do v[#v + 1] = tostring(a) end
+    e.self:SetEntityVariable(k, table.concat(v, ' '))
+  end
+  if e.signal == 2 then
+    say('later', x:HasLockout('Boss'), keys(x:GetLockouts()))
+    return
+  end
+  x:AddLockout('Boss', 600)
+  say('add', x:HasLockout('Boss'), x:GetLockouts()['Boss'] > 590, keys(x:GetLockouts()))
+  x:AddLockoutDuration('Boss', 1000)
+  say('longer', x:GetLockouts()['Boss'] > 1590)
+  x:UpdateLockoutDuration('Boss', 100)
+  x:UpdateLockoutDuration('None', 100)
+  say('update', x:GetLockouts()['Boss'] <= 100, x:HasLockout('None'))
+  x:RemoveLockout('Boss')
+  say('remove', x:HasLockout('Boss'))
+  x:AddReplayLockout(300)
+  say('replay', x:HasReplayLockout())
+  x:RemoveLockout('Replay Timer')
+  x:AddReplayLockoutDuration(300)
+  say('replayd', x:HasReplayLockout())
+  x:AddLockout('Boss', 600)
+  x:SetLocked(true)
+  say('locked', x:IsLocked())
+  x:SetSecondsRemaining(100)
+  say('seconds', x:GetSecondsRemaining() <= 100)
+  x:RemoveAllMembers()
+  say('members', x:GetMemberCount())
+  eq.signal(77, 2)
+end
+"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            r#"
+function event_signal(e)
+  local function say(k, ...)
+    local v = {}
+    for _, a in ipairs({...}) do v[#v + 1] = tostring(a) end
+    e.self:SetEntityVariable(k, table.concat(v, ' '))
+  end
+  local c = e.self
+  c:AddExpeditionLockout('Other', 'A', 600)
+  say('add', c:HasExpeditionLockout('Other', 'A'), c:GetExpeditionLockouts('Other')['A'] ~= nil)
+  c:AddExpeditionLockoutDuration('Other', 'A', 1000)
+  say('longer', c:GetExpeditionLockouts('Other')['A'] > 1590)
+  c:RemoveExpeditionLockout('Other', 'A')
+  say('remove', c:HasExpeditionLockout('Other', 'A'))
+  c:AddExpeditionLockout('Other', 'A', 600)
+  c:RemoveAllExpeditionLockouts('Other')
+  say('removeall', c:HasExpeditionLockout('Other', 'A'))
+  -- a removal does not undo an add that follows it
+  c:AddExpeditionLockout('Other', 'B', 600)
+  say('kept', c:HasExpeditionLockout('Other', 'B'))
+end
+"#,
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quests
+            .as_ref()
+            .unwrap()
+            .set_instance_backend(crate::quest_instances::InstanceCfg {
+                db: db.clone(),
+                rules: s.rules.clone(),
+                zones: [("qeynos2".to_string(), 2)].into(),
+            });
+        s.quest_event_player(crate::quest::Event::Signal, cid, "1");
+        s.quest_flush().await;
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "1", 0, &[]);
+        s.quest_flush().await;
+        // the signal it sent itself is due on the next pass
+        s.quest_process().await;
+        s.quest_flush().await;
+
+        let said = |id: u16, keys: &[&str]| -> Vec<String> {
+            keys.iter()
+                .map(|k| {
+                    let v = s.quest_prox.npc_vars.get(&(id, k.to_string()));
+                    format!("{k}: {}", v.map_or("-", String::as_str))
+                })
+                .collect()
+        };
+        assert_eq!(
+            said(cid, &["add", "longer", "remove", "removeall", "kept"]),
+            [
+                "add: true true",
+                "longer: true",
+                "remove: false",
+                "removeall: false",
+                "kept: true",
+            ]
+        );
+        assert_eq!(
+            said(
+                nid,
+                &[
+                    "add", "longer", "update", "remove", "replay", "replayd", "locked", "seconds",
+                    "members", "later",
+                ]
+            ),
+            [
+                "add: true true Boss",
+                "longer: true",
+                "update: true false",
+                "remove: false",
+                "replay: true",
+                "replayd: true",
+                "locked: true",
+                "seconds: true",
+                "members: 0",
+                "later: true Boss,Replay Timer",
+            ]
+        );
+        // carried out once: one row of each, the character's own rows too
+        let zone = s.dzs.get(&id).unwrap();
+        assert_eq!(zone.lockouts.len(), 2);
+        assert!(zone.locked && zone.members.is_empty());
+        let mut c = db.conn().await.unwrap();
+        for (table, rows) in [("dynamic_zone_lockouts", 2), ("character_expedition_lockouts", 3)] {
+            let n: Option<u32> = c
+                .query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(rows), "{table}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

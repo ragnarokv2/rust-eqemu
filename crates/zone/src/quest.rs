@@ -70,6 +70,10 @@ pub enum Action {
     SpeakWith(u32, u32, u16),
     /// a write to the zone's entity or zone variables
     Var(VarWrite),
+    /// An expedition change whose rows the script thread wrote: the zone's half, with the dz as it was before.
+    DzWritten(Box<(crate::dz_db::Dz, eq_quest_lua::DzOpKind)>),
+    /// Lockout rows the script thread wrote for these characters: their clients here get the timers.
+    DzLockoutRows(Vec<u32>),
 }
 
 /// A script's write to `quest_prox.npc_vars` / `zone_vars` (None deletes).
@@ -670,6 +674,102 @@ impl ThreadHost {
     }
 }
 
+impl ThreadHost {
+    /// Upstream applies an expedition change before the call returns (DynamicZoneBase::AddLockout writes the
+    /// rows and its own object), so a script writes the rows now and reads them back; only the zone's half is
+    /// queued (`Some(Some)`; `Some(None)`: there is none). `None`: queue the action as it is.
+    fn dz_write_now(&self, action: &HostAction) -> Option<Option<Action>> {
+        use eq_quest_lua::{DzOpKind, MobOp};
+        match action {
+            HostAction::DzOp {
+                dz_id,
+                op: DzOpKind::SetLootEvent { id, kind, event },
+            } => {
+                // zone memory, set again when the queued action runs (a dz this script created)
+                let (dz, id, kind, event) = (*dz_id, *id, *kind, event.clone());
+                self.ask(move |s| s.dz_set_loot_event(dz, id, kind, event));
+                None
+            }
+            HostAction::DzOp { dz_id, op } => {
+                let (id, o) = (*dz_id, op.clone());
+                let (cached, mult, zone_id) = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    (s.dzs.get(&id).cloned(), mult, s.dz_op_zone(&o))
+                })?;
+                let op = op.clone();
+                self.instances.write(async move |db| {
+                    let dz = db.dz_load(id).await.or(cached)?;
+                    crate::dz::dz_write(&db, &dz, mult, zone_id, &op)
+                        .await
+                        .then(|| Action::DzWritten(Box::new((dz, op))))
+                })
+            }
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => {
+                let character = *character;
+                let (targets, mult) = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    (s.dz_lockout_targets(character), mult)
+                })?;
+                if targets.is_empty() {
+                    return Some(None);
+                }
+                let (kind, seconds) = (*kind, *seconds);
+                let (expedition, event, uuid) = (expedition.clone(), event.clone(), uuid.clone());
+                self.instances.write(async move |db| {
+                    crate::quest_dz_lockouts::write(
+                        &db,
+                        &targets,
+                        kind,
+                        &expedition,
+                        &event,
+                        seconds,
+                        &uuid,
+                        mult,
+                    )
+                    .await
+                    .then_some(Action::DzLockoutRows(targets))
+                })
+            }
+            // Client::AddDzLockout(.., update_db): the character row, then the timers
+            HostAction::MobOp {
+                id,
+                op:
+                    MobOp::AddDzLockout {
+                        expedition,
+                        event,
+                        seconds,
+                        uuid,
+                    },
+            } => {
+                let id = u16::try_from(*id).ok()?;
+                let cid = self.ask(move |s| s.entity.clients.get(&id).map(|c| c.character_id))?;
+                let Some(cid) = cid else {
+                    return Some(None);
+                };
+                let l = crate::dz_db::DzLockout {
+                    expedition: expedition.clone(),
+                    event: event.clone(),
+                    expire_time: crate::instances::unix_now() as i64 + i64::from(*seconds),
+                    duration: *seconds,
+                    uuid: uuid.clone(),
+                };
+                self.instances.write(async move |db| {
+                    db.dz_add_character_lockout(&[cid], &l).await;
+                    Some(Action::DzLockoutRows(vec![cid]))
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
 impl QuestHost for ThreadHost {
     fn zone_short_name(&self) -> String {
         self.zone.clone()
@@ -1113,7 +1213,11 @@ impl QuestHost for ThreadHost {
         v
     }
     fn act(&self, action: HostAction) {
-        self.push(Action::Do(action));
+        match self.dz_write_now(&action) {
+            Some(Some(a)) => self.push(a),
+            Some(None) => {}
+            None => self.push(Action::Do(action)),
+        }
     }
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
@@ -3175,7 +3279,9 @@ impl Server {
                 | Action::Summon(..)
                 | Action::Do(_)
                 | Action::AssignTask { .. }
-                | Action::SpeakWith(..) => self.quest_pending.push(a),
+                | Action::SpeakWith(..)
+                | Action::DzWritten(..)
+                | Action::DzLockoutRows(..) => self.quest_pending.push(a),
             }
         }
     }
@@ -3402,6 +3508,10 @@ impl Server {
                     }
                 }
                 Box::pin(self.quest_do(h)).await;
+            } else if let Action::DzWritten(w) = a {
+                self.dz_written(&w.0, &w.1).await;
+            } else if let Action::DzLockoutRows(characters) = a {
+                self.dz_lockout_written(&characters).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;
             } else if let Action::Summon(id, it) = a {

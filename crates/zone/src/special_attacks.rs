@@ -2470,16 +2470,12 @@ impl Server {
         if body.len() != 4 {
             return;
         }
+        if !self.has_skill(id, sk::TAUNT) {
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if self
-            .combat_data
-            .client_cap(c.class_, c.class_mask, c.level, sk::TAUNT)
-            == 0
-        {
-            return;
-        }
         if c.combat.taunt.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;

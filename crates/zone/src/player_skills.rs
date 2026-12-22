@@ -14,7 +14,10 @@ use eq_rof2::structs::emu::Track_Struct;
 
 use crate::Server;
 use crate::chat::clean_mob_name;
+use crate::client::Client;
+use crate::combat_data::CombatData;
 use crate::item_data::ItemDataExt;
+use crate::rules::Rules;
 use crate::timer::Timer;
 
 /// client.h TARGETING_RANGE
@@ -102,12 +105,32 @@ impl Default for TrackingState {
     }
 }
 
+impl Client {
+    /// `Client::HasSkill` (client.cpp:3171-3187): trained, and the class can have it (`CanHaveSkill`: a cap at
+    /// `Character:MaxLevel`). A skill set by `#setskill` or a script on a class with no cap is not had.
+    pub(crate) fn has_skill(&self, data: &CombatData, rules: &Rules, s: usize) -> bool {
+        let max_level = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        self.pp.skills[s] > 0 && data.client_cap(self.class_, self.class_mask, max_level, s) > 0
+    }
+}
+
+/// Tests that train a skill: every skill capped for the client's class, as `Client::HasSkill` wants one
+#[cfg(test)]
+pub(crate) fn cap_every_skill(s: &mut Server, id: u16) {
+    let max_level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+    let class = s.entity.clients[&id].class_;
+    let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+    for skill in 0..=77 {
+        caps.insert((class, max_level, skill), 250);
+    }
+}
+
 impl Server {
     pub(crate) fn has_skill(&self, id: u16, s: usize) -> bool {
         self.entity
             .clients
             .get(&id)
-            .is_some_and(|c| c.pp.skills[s] > 0)
+            .is_some_and(|c| c.has_skill(&self.combat_data, &self.rules, s))
     }
 
     /// Client::Handle_OP_Assist: the client is told what the assistee targets
@@ -448,7 +471,7 @@ impl Server {
         let target = c.combat.target;
         let (my_level, skill) = (c.level, c.pp.skills[SKILL_BEGGING] as i32);
         let Some(t) = target else { return };
-        if skill == 0 {
+        if !self.has_skill(id, SKILL_BEGGING) {
             return;
         }
         let Some(tm) = self.entity.mob_ref(t) else {
@@ -1545,6 +1568,7 @@ mod tests {
         ));
         let a = s.client_new("127.0.0.1:1".parse().unwrap());
         s.cl(a).unwrap().client_state = ClientState::Connected;
+        cap_every_skill(&mut s, a);
         (s, a)
     }
 
@@ -1684,6 +1708,23 @@ mod tests {
         }
         s.handle_random_req(a, &[1, 2, 3]);
         assert!(sent(&mut s, a, OP_RandomReply).is_empty());
+    }
+
+    /// `Client::HasSkill` (client.cpp:3171-3187): `GetSkill > 0 && CanHaveSkill`, the cap read at
+    /// `Character:MaxLevel`
+    #[tokio::test]
+    async fn a_skill_the_class_has_no_cap_for_is_not_had() {
+        let (mut s, a) = setup();
+        let class = s.cl(a).unwrap().class_;
+        let max_level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        s.cl(a).unwrap().pp.skills[SKILL_SENSE_HEADING] = 10;
+        assert!(s.has_skill(a, SKILL_SENSE_HEADING));
+        std::sync::Arc::make_mut(&mut s.combat_data).caps.remove(&(
+            class,
+            max_level,
+            SKILL_SENSE_HEADING as u8,
+        ));
+        assert!(!s.has_skill(a, SKILL_SENSE_HEADING));
     }
 
     #[tokio::test]

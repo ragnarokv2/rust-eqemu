@@ -1642,7 +1642,6 @@ functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura:
 functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)
 functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	(`AELocationSpell` was called on it)
 functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
-functions	zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	// StopFleeing (no spell fear or blindness here)
 functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
 functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
 functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash

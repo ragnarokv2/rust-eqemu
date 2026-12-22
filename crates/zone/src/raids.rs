@@ -1568,6 +1568,18 @@ impl Server {
         }
         let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
         let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
+        // as at the invite: only an ungrouped player or a group leader joins (it may have joined a group since)
+        if g_invitee.as_ref().is_some_and(|g| !g.is_leader(invitee)) {
+            for who in [inviter_id, invitee_id] {
+                if let Some(c) = self.cl(who) {
+                    c.message(
+                        chat::RED,
+                        "You can only invite an ungrouped player or group leader to join your raid.",
+                    );
+                }
+            }
+            return;
+        }
         // two clients with one or both having groups with bots: the bot code invites
         if self.rules.b("Bots:Enabled") {
             let has_bot = |s: &Self, g: &Option<crate::groups::Group>, leader: &str| {
@@ -3507,5 +3519,21 @@ mod tests {
         s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         assert_eq!(s.raids.by_member("Raider2").unwrap().leader, "Raider0");
+    }
+
+    /// A player that joined a group after the invitation, and does not lead it, is not taken out of it.
+    #[tokio::test]
+    async fn a_group_member_does_not_accept_a_raid_invite() {
+        let (mut s, ids) = fixture(3);
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        let mut g = crate::groups::Group::new(1, "Raider2".into());
+        for n in ["Raider2", "Raider1"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(1, g);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids.is_empty());
     }
 }

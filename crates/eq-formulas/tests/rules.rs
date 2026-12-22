@@ -222,3 +222,32 @@ fn aa_experience_rules() {
     assert_eq!(per_kill("25"), 40000);
     assert_eq!(per_kill("50"), 20000);
 }
+
+/// `Mob::GetHaste` and `Client::CalcHaste` (mob.cpp:5425, client_mods.cpp:927) add plain `int`s: `#haste` or a row can
+/// hold any of them, and the sum wraps as the server's build does.
+#[test]
+fn haste_past_int_wraps() {
+    let mut m = Mob {
+        level: 60,
+        extra_haste: i32::MAX,
+        ..Mob::default()
+    };
+    let r = rules(&[]);
+    assert_eq!(Vanilla.haste(&m, &r, None), i32::MAX.wrapping_add(100));
+    assert_eq!(
+        Vanilla.client_calc_haste(&m, &r),
+        i32::MAX.wrapping_add(100)
+    );
+    // every other sum too
+    m.spellbonuses.haste = i32::MIN;
+    m.spellbonuses.inhibitmelee = i32::MAX;
+    Vanilla.haste(&m, &r, None);
+    Vanilla.client_calc_haste(&m, &r);
+    m.spellbonuses.haste = i32::MAX;
+    m.spellbonuses.inhibitmelee = i32::MIN;
+    m.spellbonuses.hastetype2 = i32::MAX;
+    m.spellbonuses.hastetype3 = i32::MAX;
+    m.itembonuses.haste = i32::MAX;
+    Vanilla.haste(&m, &r, None);
+    Vanilla.client_calc_haste(&m, &r);
+}

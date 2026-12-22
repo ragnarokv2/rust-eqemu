@@ -2548,10 +2548,6 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
-        // (no focus is read until the cast is to begin)
-        let Some(mob) = self.spell_mob(id) else {
-            return false;
-        };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
@@ -2575,14 +2571,10 @@ impl Server {
         if self.cast_target_unresolved(requested, &entry) {
             return false;
         }
-        let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
-            Ok(t) => t,
-            Err(why) => {
-                self.tell_cast_refused(id, why);
-                self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
-                return false;
-            }
-        };
+        // no range, sight or kind here (spells.cpp:196-228): those are SpellFinished's, with the focused range
+        let target = self
+            .spell_aim_slot(id, requested, &entry, false)
+            .unwrap_or(requested);
         // DoCastingChecksOnTarget
         if self.target_restriction_fails(id, target, &entry) {
             return false;

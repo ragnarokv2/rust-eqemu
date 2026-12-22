@@ -831,7 +831,7 @@ impl Server {
     /// `NPC::Death`: `BuffFadeAll` (attack.cpp:2561) ends a charm before anything asks whether the NPC is charmed or owned.
     /// Some: the former owner, and the killer, who is the top damager from before the charm's hate wipe.
     /// shortcut: the other buffs are not faded here, upgrade when one of them matters after its death
-    fn end_charm_of_dying_npc(
+    pub(crate) fn end_charm_of_dying_npc(
         &mut self,
         id: u16,
         source: u16,

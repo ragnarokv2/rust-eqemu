@@ -4401,6 +4401,29 @@ pub(crate) mod tests {
         );
     }
 
+    /// AddEntToHateList (hate_list.cpp:215): the blow of a player who is dead by then puts nobody on the dying pet's list
+    #[tokio::test]
+    async fn a_dead_players_blow_that_kills_a_charmed_npc_is_not_hated() {
+        for dead in [false, true] {
+            let (mut s, caster, npc) = zone_fixture();
+            let sp = charm_spell(311, 20);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+            assert_eq!(s.pet_of(caster), Some(npc));
+            let striker =
+                s.entity
+                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            s.entity.clients.get_mut(&striker).unwrap().combat.dead = dead;
+            let hit = eq_formulas::combat::DamageHitInfo {
+                damage_done: 10,
+                ..Default::default()
+            };
+            s.end_charm_of_dying_npc(npc, striker, &hit);
+            let hate = &s.entity.npcs[&npc].combat.hate;
+            assert_eq!(hate.contains(striker), !dead, "dead {dead}");
+        }
+    }
+
     /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the
     /// rule only a pet that could not see the owner either loses the charm.
     #[tokio::test]

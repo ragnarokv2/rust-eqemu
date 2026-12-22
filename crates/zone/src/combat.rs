@@ -2211,11 +2211,15 @@ impl Server {
             }
             return;
         }
-        if let Some(n) = self.entity.npcs.get_mut(&id)
-            && let Some(target) = n.combat.target
-            && n.combat.timers.timed_for.replace(target) != Some(target)
-        {
-            self.refresh_npc_attack_timers(id);
+        // NPC::SetTarget (npc.cpp:541): a target dropped and taken again counts as a new one (unless both happen
+        // between two passes)
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            let target = n.combat.target;
+            if std::mem::replace(&mut n.combat.timers.timed_for, target) != target
+                && target.is_some()
+            {
+                self.refresh_npc_attack_timers(id);
+            }
         }
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
@@ -4739,6 +4743,22 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 100;
         s.npc_melee_tick(npc).await;
         assert_eq!(delay(&s), 4000, "nothing asked for a new time");
+        // the same target dropped and taken again
+        for (target, want) in [(None, 4000), (Some(client), 2000)] {
+            s.entity.npcs.get_mut(&npc).unwrap().combat.target = target;
+            s.npc_melee_tick(npc).await;
+            assert_eq!(delay(&s), want);
+        }
+        // an item put on (or taken off) with other haste on the NPC
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 0;
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 2000);
+        s.entity.npcs.get_mut(&npc).unwrap().equipment[SLOT_PRIMARY as usize] =
+            Some(std::sync::Arc::new(eq_rof2::pod::zeroed()));
+        s.refresh_npc_item_bonuses();
+        s.npc_melee_tick(npc).await;
+        assert_eq!(delay(&s), 4000, "an item put on");
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = 100;
         let mut other = s.entity.npcs[&npc].npc_type.as_ref().clone();
         other.npc_id += 1;
         let mut other = Npc::new(std::sync::Arc::new(other), 0, [0.0; 4], None);

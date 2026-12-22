@@ -519,8 +519,7 @@ const KNOWN: &[(&str, &str, &str)] = &[(
     "a flask and 5 platinum to the probe",
     "open: the quest calls act when the script returns here (the Rust engine runs on its own thread and queues them), \
      the C++ acts at once: `GetEXP`, `GetCarriedMoney` and `CountItem` read right after `AddEXP`, `AddMoneyToPP` and \
-     `SummonItem` in the same event differ, and the Rust zone sends one more `OP_MoneyUpdate`. The return values \
-     (nil), the faction \
+     `SummonItem` in the same event differ. The return values (nil), the faction \
      lines and the final experience, money and faction rows agree",
 )];
 

@@ -204,7 +204,7 @@ async fn a_late_save_leaves_the_shared_bank_of_an_account_that_moved_on() {
     .await;
 }
 
-fn nowhere() -> Db {
+pub(crate) fn nowhere() -> Db {
     Db::connect(&crate::config::DbCfg {
         host: "127.0.0.1".into(),
         port: 1,

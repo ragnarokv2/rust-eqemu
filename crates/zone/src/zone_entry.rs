@@ -717,6 +717,53 @@ mod tests {
         (s, id, event)
     }
 
+    /// A relogin while the character's saves wait for the database: nothing is read until they are written.
+    #[tokio::test]
+    async fn a_login_is_held_until_the_characters_waiting_saves_are_written() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (mut s, id, _) = waiting_client().await;
+        s.zone_entry_mailbox.lock().unwrap().clear();
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        s.db = crate::pool_tests::nowhere();
+        s.writer = crate::writer::DbWriter::new(s.db.clone());
+        let (back, written) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (b, w) = (back.clone(), written.clone());
+        s.writer
+            .submit(7, move |_| {
+                let (b, w) = (b.clone(), w.clone());
+                async move {
+                    if b.load(Ordering::SeqCst) {
+                        w.store(true, Ordering::SeqCst);
+                    } else {
+                        crate::db::note_fail();
+                    }
+                }
+            })
+            .await;
+        s.start_zone_entry_reads(id, job, true).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(s.zone_entry_mailbox.lock().unwrap().is_empty(), "held");
+        back.store(true, Ordering::SeqCst);
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            while s.zone_entry_mailbox.lock().unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("read");
+        assert!(written.load(Ordering::SeqCst), "after the save");
+    }
+
     /// The codex review's question: the client disconnects while its zone-in reads run. The late completion must find
     /// the client gone: no entity, no leftover result, no pending token.
     #[tokio::test]

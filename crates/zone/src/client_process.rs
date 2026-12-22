@@ -1789,8 +1789,7 @@ mod zone_line_tests {
     }
 
     /// `Handle_OP_Camp` of a GM: `OnDisconnect(true)` ends in `Disconnect()`, so the same `Process` saves the character
-    /// (client_process.cpp:622-628). Before, the client stayed connected, its stream then dropped, and a GM above status 100
-    /// was removed unsaved by the link dead check.
+    /// (client_process.cpp:622-628). Before, the client stayed connected and was saved only once its stream had dropped.
     #[tokio::test(flavor = "current_thread")]
     async fn a_camping_gm_is_disconnected_and_saved() {
         let (mut s, _rx) = server(0, dead_db(), vec![]);

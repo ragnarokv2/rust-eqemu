@@ -95,7 +95,7 @@ Each fix cites the C++ in a comment and has a unit test.
 | `#set level` saved nothing | the lowered skills are saved with the character | `Client::SetSkill` |
 | `#npcspawn create` then `delete` | the NPC takes the new NPC type id, so `delete` removes the rows `create` made (and not the type it was copied from) | `ZoneDatabase::CreateNewNPCCommand` |
 | an NPC's death to the GMs | `CombatRecord::Stop` logs its summary (the `[CombatRecord] [Stop] [Summary] ...` line goes to the GMs' say when the settings say so) | `CombatRecord::Stop` |
-| a GM's `/camp` saved nothing: the character stayed connected until its stream dropped, and above status 100 it was then removed without a save | `client_process.rs` `handle_camp` disconnects after `on_disconnect`, so the end of `Client::Process` saves | `Client::OnDisconnect` ends in `Disconnect()` |
+| a GM's `/camp` saved nothing at the camp: the character stayed connected and was saved only once its stream had dropped | `client_process.rs` `handle_camp` saves, answers once that is written and disconnects | `Client::OnDisconnect` ends in `Disconnect()` |
 | `#set exp aa`, `#set aa_exp aa` only wrote the number: no message, no ability points | `gmcmd_cmds.rs` `gm_set_aa_exp` calls the zone's `Client::SetEXP` | `set_exp.cpp`, `set_aa_exp.cpp`, `Client::SetEXP` |
 | `#show aggro` of a scaled NPC | the `modify_stat_<name>` variables `ScaleNPC` sets are kept: the " *" after a scaled stat; run and walk speed printed as integers | `NpcScaleManager::ScaleNPC`, `Mob::DisplayInfo` |
 

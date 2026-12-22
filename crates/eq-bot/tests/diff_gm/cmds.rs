@@ -605,11 +605,14 @@ pub const KNOWN: &[(&str, &str)] = &[
 /// Database differences that stay open (a substring of the difference, and why); they are printed as `GMDBKNOWN`.
 pub const DB_KNOWN: &[(&str, &str)] = &[
     (
-        "character_data[0].gm:",
-        "status 50: a deliberate deviation, the Rust zone clears the saved GM flag of an account below status 80 at zone-in \
-         (client_packet.rs), upstream trusts it",
+        "character_data[0].gm: C++ Some(\"'1'\") vs Rust Some(\"'0'\") name='Scatgmgx'",
+        "gmg, status 50: a deliberate deviation, the Rust zone clears the saved GM flag of an account below status 80 at \
+         zone-in (client_packet.rs), upstream trusts it",
     ),
-    ("character_data[1].gm:", "as above"),
+    (
+        "character_data[1].gm: C++ Some(\"'1'\") vs Rust Some(\"'0'\") name='Scbtgmgx'",
+        "as above",
+    ),
     (
         "].exp:",
         "#killallnpcs: the C++ walks an unordered_map in an order the Rust zone only approximates (newest first), so the level \

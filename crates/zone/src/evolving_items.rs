@@ -182,7 +182,8 @@ pub fn next_item_by_xp(c: &Cache, inst: &ItemInstance, in_xp: i64) -> NextItem {
         max_transfer_level += 1;
         r.new_current_amount = required as u64;
         r.new_item_id = e.item_id;
-        r.from_current_amount = (balance - required) as u64;
+        // never below zero (the C++ wraps to about 4 billion item XP)
+        r.from_current_amount = (balance - required).max(0) as u64;
         r.max_transfer_level = max_transfer_level;
     }
     r
@@ -826,6 +827,15 @@ mod tests {
         assert_eq!(next_evolve_item_id(&c, 7, 1), 101);
         assert_eq!(next_evolve_item_id(&c, 7, 3), 0);
         assert_eq!(first_item_in_lore_group(&c, 8), 200);
+    }
+
+    /// What goes back to the source of a transfer is never more than the source earned: the upstream subtraction
+    /// goes below zero when the leftover is smaller than the last level, and wraps.
+    #[test]
+    fn a_transfer_never_gives_the_source_more_than_it_had() {
+        let c = cache();
+        let t = determine_transfer(&c, &inst(102, 7, 3, 30), &inst(101, 7, 2, 10));
+        assert!(t.item_from_current_amount <= 60, "{t:?}");
     }
 
     #[test]

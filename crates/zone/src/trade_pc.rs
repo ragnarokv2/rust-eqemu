@@ -122,6 +122,7 @@ impl Server {
                 ));
             }
         }
+        v.sort_unstable();
         v
     }
 
@@ -330,9 +331,15 @@ impl Server {
         if let Some(i) = shown {
             self.trade_send_item_data(id, &i, slot);
         }
+        // only what is in the slot of this add has now been shown: a slot that changed some other way stays
+        // as the partner last saw it, and the completion refuses the trade
+        let of_slot =
+            |e: &(i16, u32, i16)| e.0 == slot || InventoryProfile::calc_slot_id(e.0) == slot;
         let offer = self.trade_offer(id);
         if let Some(c) = self.cl(id) {
-            c.trade.seen = offer;
+            c.trade.seen.retain(|e| !of_slot(e));
+            c.trade.seen.extend(offer.into_iter().filter(of_slot));
+            c.trade.seen.sort_unstable();
         }
     }
 
@@ -398,7 +405,9 @@ impl Server {
                 self.writer.flush_at(cid, "trade").await.is_err() || self.writer.dropped_late(cid);
         }
         let overflow = self.trade_coin_overflows(id, other) || unloaded || unsaved;
-        if lore || hack_a || hack_b || changed || overflow {
+        let no_room =
+            self.trade_bags_have_no_room(id, other) || self.trade_bags_have_no_room(other, id);
+        if lore || hack_a || hack_b || changed || overflow || no_room {
             let string = if lore {
                 TRADE_CANCEL_LORE
             } else {
@@ -407,6 +416,12 @@ impl Server {
             for i in [id, other] {
                 if let Some(c) = self.cl(i) {
                     c.message_string(chat_color::RED, string);
+                    if no_room {
+                        c.message(
+                            chat_color::RED,
+                            "The receiver needs a free inventory slot for each bag with items in it.",
+                        );
+                    }
                 }
             }
             self.trade_return_both(id, other).await;
@@ -462,6 +477,25 @@ impl Server {
                 c.trade = TradeState::default();
             }
         }
+    }
+
+    /// A bag with something in it goes to a general slot of the receiver: on the cursor, a load would take it
+    /// apart (its contents come back as items of the queue, `cursor_rows`).
+    fn trade_bags_have_no_room(&self, giver: u16, with: u16) -> bool {
+        let (Some(g), Some(w)) = (
+            self.entity.clients.get(&giver),
+            self.entity.clients.get(&with),
+        ) else {
+            return false;
+        };
+        let bags = (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+            .filter_map(|s| g.items.inv.get(s))
+            .filter(|i| i.is_class_bag() && !i.contents.is_empty())
+            .count();
+        let free = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .filter(|&s| w.items.inv.get(s).is_none() && w.items.inv.slot_enabled(s))
+            .count();
+        bags > free
     }
 
     /// Whether either purse could not take the coin it is about to receive (`AddMoneyToPP` would
@@ -597,19 +631,21 @@ impl Server {
         }
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
-        // step 1: bags
-        for slot in range.clone() {
-            let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
-                continue;
-            };
-            if inst.is_class_bag() {
-                let mark = taker.map(|c| {
-                    marks
-                        .entry(slot)
-                        .or_insert_with(|| self.writer.mark(c))
-                        .clone()
-                });
-                self.trade_give(giver, with, slot, inst, allow, mark).await;
+        // step 1: bags, those with something in them first: they need the general slots
+        for filled in [true, false] {
+            for slot in range.clone() {
+                let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                    continue;
+                };
+                if inst.is_class_bag() && inst.contents.is_empty() != filled {
+                    let mark = taker.map(|c| {
+                        marks
+                            .entry(slot)
+                            .or_insert_with(|| self.writer.mark(c))
+                            .clone()
+                    });
+                    self.trade_give(giver, with, slot, inst, allow, mark).await;
+                }
             }
         }
         // step 2a: stackables into the partial stacks of the receiver

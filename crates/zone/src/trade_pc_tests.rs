@@ -143,7 +143,22 @@ fn totals(s: &Server, ids: &[u16]) -> (i64, BTreeMap<u32, i64>) {
         coin += 10 * (i64::from(c.pp.silver) + i64::from(t[1]));
         coin += 100 * (i64::from(c.pp.gold) + i64::from(t[2]));
         coin += 1000 * (i64::from(c.pp.platinum) + i64::from(t[3]));
-        for (_, i) in c.items.inv.top_items() {
+        // the cursor's and the bank's coin, and what is in the parcel window
+        let w = c.parcel.coin;
+        coin += i64::from(c.pp.copper_cursor + c.pp.copper_bank + w[3]);
+        coin += 10 * i64::from(c.pp.silver_cursor + c.pp.silver_bank + w[2]);
+        coin += 100 * i64::from(c.pp.gold_cursor + c.pp.gold_bank + w[1]);
+        coin += 1000 * i64::from(c.pp.platinum_cursor + c.pp.platinum_bank + w[0]);
+        // (the cursor is slot 33 and the queue behind it: counted once, from the queue)
+        for (_, i) in c
+            .items
+            .inv
+            .top_items()
+            .filter(|(s, _)| *s != invslot::slotCursor)
+        {
+            add_inst(&mut items, i);
+        }
+        for i in &c.items.inv.cursor {
             add_inst(&mut items, i);
         }
     }
@@ -498,10 +513,35 @@ async fn fuzz_conserves_coin_and_items() {
             x ^= x << 17;
             x % n
         };
-        for step in 0..1500 {
+        // a general slot, a bag slot (of a bag, of something else, past the end), the cursor, the trade window
+        const SLOTS: [(i16, i16); 14] = [
+            (23, -1),
+            (24, -1),
+            (25, -1),
+            (26, -1),
+            (27, -1),
+            (25, 1),
+            (25, 3),
+            (23, 0),
+            (27, 2),
+            (33, -1),
+            (3000, -1),
+            (3001, -1),
+            (3002, -1),
+            (3000, 1),
+        ];
+        const COUNTS: [u32; 8] = [0, 1, 2, 12, 20, 21, 0x7FFF_FFFF, u32::MAX];
+        let slot_id = |(slot, sub): (i16, i16)| {
+            if sub < 0 {
+                slot
+            } else {
+                crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, sub as u8)
+            }
+        };
+        for step in 0..3000 {
             let a = v[rnd(4) as usize];
             let b = v[rnd(4) as usize];
-            let op = rnd(11);
+            let op = rnd(15);
             match op {
                 0 => s.handle_trade_request(a, &pair(b, a)).await,
                 1 | 2 => s.handle_trade_request_ack(b, &pair(a, b)),
@@ -513,6 +553,44 @@ async fn fuzz_conserves_coin_and_items() {
                 6 => coin(&mut s, a, rnd(4) as i32, rnd(40) as i32 - 3).await,
                 7 | 8 => s.handle_trade_accept_click(a, &[0; 8]).await,
                 9 => s.handle_cancel_trade(a, &pair(b, 0)).await,
+                // a move or a split between any two places, with any count
+                11 => {
+                    let from = slot_id(SLOTS[rnd(14) as usize]);
+                    let to = slot_id(SLOTS[rnd(14) as usize]);
+                    let n = COUNTS[rnd(8) as usize];
+                    let _ = s.swap_item(a, &mut mv(from.into(), to.into(), n)).await;
+                }
+                // OP_MoveMultipleItems, one or two moves
+                12 => {
+                    let count = 1 + rnd(2) as u32;
+                    let mut d = count.to_le_bytes().to_vec();
+                    for _ in 0..count {
+                        let mut m = [0u8; 36];
+                        for at in [0, 12] {
+                            let (slot, sub) = SLOTS[rnd(14) as usize];
+                            m[at + 4..at + 6].copy_from_slice(&slot.to_le_bytes());
+                            m[at + 6..at + 8].copy_from_slice(&sub.to_le_bytes());
+                        }
+                        m[24..28].copy_from_slice(&COUNTS[rnd(8) as usize].to_le_bytes());
+                        d.extend(m);
+                    }
+                    s.handle_move_multiple_items(a, &d).await;
+                }
+                // OP_MoveCoin between the cursor, the purse and the trade or parcel window, any type and amount
+                13 | 14 => {
+                    let amounts = [-1, 0, 1, 7, 999, 1000, 3_000_000, i32::MAX];
+                    let d: Vec<u8> = [
+                        rnd(2) as i32,
+                        [0, 1, 3][rnd(3) as usize],
+                        rnd(5) as i32,
+                        rnd(5) as i32,
+                        amounts[rnd(8) as usize],
+                    ]
+                    .iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect();
+                    s.handle_move_coin(a, &d).await;
+                }
                 _ => match rnd(4) {
                     0 => s.trade_cancel_for(a, false).await,
                     1 => s.handle_zone_change(a, &[]).await,
@@ -749,4 +827,232 @@ async fn a_bag_put_in_the_window_is_shown_to_the_partner_in_one_item_packet() {
     count(&mut s, b, eq_rof2::ops::OP_ItemPacket);
     assert!(offer(&mut s, a, 23, 3000).await);
     assert_eq!(count(&mut s, b, eq_rof2::ops::OP_ItemPacket), 1);
+}
+
+/// An item that leaves the trade window by a packet that tells the partner nothing is still "shown": a later add
+/// does not make the new window the agreed one, and the completion refuses.
+#[tokio::test(flavor = "current_thread")]
+async fn a_later_add_does_not_accept_a_window_that_changed_unseen() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, a, 24, inst(GEM, 1));
+    s.cl(a).unwrap().character_id = 100;
+    s.cl(b).unwrap().pp.platinum = 5;
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    // no packet is known to do this any more (OP_MoveMultipleItems refuses a trade slot): moved here directly
+    let c = s.cl(a).unwrap();
+    let sword = c.items.inv.pop_item(3000).unwrap();
+    c.items.inv.put_item(27, sword);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    coin(&mut s, b, 3, 5).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!({ s.cl(b).unwrap().pp.platinum }, 5, "B paid for nothing");
+    assert_eq!(slot_item(&mut s, b, 23), None);
+    assert_eq!(totals(&s, &v), before);
+}
+
+/// A filled bag keeps its contents only in a general slot (behind another item on the cursor they have no rows):
+/// a trade that would queue one is not made.
+#[tokio::test(flavor = "current_thread")]
+async fn a_trade_does_not_queue_a_filled_bag_behind_the_cursor() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    for (slot, gems) in [(23, 3), (24, 4)] {
+        put(&mut s, a, slot, inst(BAG, 0));
+        let c = s.cl(a).unwrap();
+        c.items
+            .inv
+            .get_mut(slot)
+            .unwrap()
+            .contents
+            .insert(1, inst(GEM, gems));
+    }
+    // one general slot free, for two filled bags
+    for slot in invslot::GENERAL_BEGIN + 1..=invslot::GENERAL_END {
+        put(&mut s, b, slot, inst(SWORD, 0));
+    }
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(
+        slot_item(&mut s, a, 23),
+        Some((BAG, 0)),
+        "the bags stay A's"
+    );
+    assert_eq!(slot_item(&mut s, a, 24), Some((BAG, 0)));
+    assert!(s.cl(b).unwrap().items.inv.cursor.is_empty());
+    assert_eq!(totals(&s, &v), before);
+    // and both are told why
+    for id in [a, b] {
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, p)| p.windows(20).any(|w| w == b"free inventory slot ")),
+            "{id}"
+        );
+    }
+}
+
+/// A coin move whose result a purse counter cannot hold moves nothing (the C++ takes the coin and adds nothing).
+#[tokio::test(flavor = "current_thread")]
+async fn a_coin_move_that_does_not_fit_takes_nothing() {
+    let (mut s, v) = world(1);
+    let a = v[0];
+    s.cl(a).unwrap().pp.platinum = 5_000_000;
+    // purse platinum to purse copper
+    let d: Vec<u8> = [1i32, 1, 3, 0, 3_000_000]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    s.handle_move_coin(a, &d).await;
+    let pp = &s.entity.clients[&a].pp;
+    assert_eq!(({ pp.platinum }, { pp.copper }), (5_000_000, 0));
+}
+
+/// The kick of a zone shutdown returns what is in a trade window before the save: the purse is saved without it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_shutdown_returns_the_coin_of_an_open_trade() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    s.save_and_world_kick_all().await;
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+}
+
+/// A move or split to a bag slot where no bag is (or past its size) would destroy what is moved (`_PutItem`).
+#[tokio::test(flavor = "current_thread")]
+async fn nothing_moves_into_a_bag_slot_that_is_not_there() {
+    use crate::inventory_profile::InventoryProfile;
+    let (mut s, v) = world(1);
+    let a = v[0];
+    put(&mut s, a, 23, inst(GEM, 12));
+    put(&mut s, a, 25, inst(BAG, 0));
+    let before = totals(&s, &v);
+    // no bag at 26; the bag at 25 has 8 slots
+    for (bag, sub) in [(26, 0), (25, 8)] {
+        for n in [1, 0] {
+            let to = InventoryProfile::calc_slot_id2(bag, sub);
+            let _ = s.swap_item(a, &mut mv(23, to.into(), n)).await;
+            assert_eq!(totals(&s, &v), before, "to {bag}/{sub}, count {n}");
+        }
+    }
+}
+
+/// The cursor's rows: a bag's contents never share a slot with a queued item, and a queued bag's contents are
+/// written too (they load as items of the queue, as the front bag's do).
+#[tokio::test]
+async fn a_saved_cursor_keeps_the_contents_of_every_bag() {
+    let tables: &[(&str, &str)] = &[("inventory", "")];
+    crate::itest::with_scratch(tables, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let (mut front, mut queued) = (inst(BAG, 0), inst(BAG, 0));
+        front.contents.insert(1, inst(GEM, 3));
+        queued.contents.insert(0, inst(GEM, 4));
+        let cursor = std::collections::VecDeque::from([front, inst(SWORD, 0), queued]);
+        let mut c = db.conn().await.unwrap();
+        db.save_cursor(&mut c, 990003, &cursor).await.unwrap();
+        let held: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {} WHERE character_id = 990003 ORDER BY item_id, charges",
+                db.t("inventory")
+            ))
+            .await
+            .unwrap();
+        let ids: Vec<u32> = held.iter().map(|r| r.0).collect();
+        assert_eq!(ids, [SWORD, GEM, GEM, BAG, BAG], "{held:?}");
+    })
+    .await;
+}
+
+/// A second login of the same character over a live session with a trade open: the window goes back before the
+/// old client is saved, so what the new one reads has the coin.
+#[tokio::test(flavor = "current_thread")]
+async fn a_second_login_returns_the_open_trade_first() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone
+        .as_mut()
+        .unwrap()
+        .client_auth_list
+        .push(crate::zone::ClientAuth {
+            charid: 100,
+            charname: b"Trader0".to_vec(),
+            ..Default::default()
+        });
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    let again = s
+        .entity
+        .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+    let mut d = vec![0u8; 68];
+    d[4..11].copy_from_slice(b"Trader0");
+    s.connect_zone_entry(again, &d).await;
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+    assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
+}
+
+/// The filled bag takes the free slot before an empty one that was offered first.
+#[tokio::test(flavor = "current_thread")]
+async fn a_filled_bag_gets_the_free_slot_before_an_empty_one() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(BAG, 0));
+    put(&mut s, a, 24, inst(BAG, 0));
+    s.cl(a)
+        .unwrap()
+        .items
+        .inv
+        .get_mut(24)
+        .unwrap()
+        .contents
+        .insert(1, inst(GEM, 4));
+    let free = invslot::GENERAL_BEGIN;
+    for slot in free + 1..=invslot::GENERAL_END {
+        put(&mut s, b, slot, inst(SWORD, 0));
+    }
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(count(&mut s, b, OP_FinishTrade), 1);
+    let got = s
+        .cl(b)
+        .unwrap()
+        .items
+        .inv
+        .get(free)
+        .map(|i| i.contents.len());
+    assert_eq!(got, Some(1), "the filled bag is in the general slot");
+}
+
+/// Another login of the account kicks the old client: its open window goes back before it is saved.
+#[tokio::test(flavor = "current_thread")]
+async fn an_account_kick_returns_the_open_trade_first() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().lsaccountid = 77;
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    s.kick_and_save_lsid(77, "second login").await;
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+    assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
 }

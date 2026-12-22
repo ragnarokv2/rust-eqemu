@@ -1103,6 +1103,15 @@ impl InventoryProfile {
         }
     }
 
+    /// Whether an item put into `slot` stays there: a bag slot needs its bag, with that many slots.
+    pub fn has_room_at(&self, slot: i16) -> bool {
+        let parent = Self::calc_slot_id(slot);
+        parent == INVALID_INDEX
+            || self
+                .get(parent)
+                .is_some_and(|b| b.is_class_bag() && Self::calc_bag_idx(slot) < b.item.BagSlots)
+    }
+
     /// CalcBagIdx(slot_id)
     pub fn calc_bag_idx(slot: i16) -> u8 {
         use invbag::*;

@@ -1869,8 +1869,7 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
-        let fee = (total_cost as f64 * self.rules.r("Bazaar:ParcelDeliveryCostMod") as f64).round()
-            as u64;
+        let fee = self.parcel_delivery_fee(total_cost);
         if !self
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total_cost + fee, false))
@@ -1927,8 +1926,6 @@ impl Server {
                 tbs: *tbs,
                 item_id: buy.id(),
                 item_name: buy.item.name(),
-                augs,
-                charges: charges as u32,
                 quantity,
                 price,
                 paid: total_cost + fee,
@@ -1963,6 +1960,10 @@ impl Server {
         }
     }
 
+    fn parcel_delivery_fee(&self, total: u64) -> u64 {
+        (total as f64 * self.rules.r("Bazaar:ParcelDeliveryCostMod") as f64).round() as u64
+    }
+
     /// ServerOP_BazaarPurchase, by what `already_sold` says: a request for this zone's trader, the
     /// answer (done, or the trader could not be served) for this zone's pending buyer.
     pub async fn world_bazaar_purchase(&mut self, d: &[u8]) {
@@ -1977,7 +1978,7 @@ impl Server {
         match marker {
             PURCHASE_REQUEST => self.bazaar_purchase_request(d, tbs, row_id).await,
             PURCHASE_DONE | PURCHASE_REFUSED => {
-                self.bazaar_purchase_answer(tbs, row_id, marker == PURCHASE_DONE)
+                self.bazaar_purchase_answer(d, row_id, marker == PURCHASE_DONE)
                     .await
             }
             _ => {}
@@ -1992,7 +1993,7 @@ impl Server {
 
     /// The trader's zone: take the item, pay the trader, shrink or delete the row, answer.
     async fn bazaar_purchase_request(&mut self, d: &[u8], tbs: TraderBuy_Struct, row_id: u32) {
-        let (trader_cid, quantity) = (tbs.trader_id, tbs.quantity);
+        let (trader_cid, quantity, price) = (tbs.trader_id, tbs.quantity, tbs.price);
         let sn = serial_of(&tbs) as i32;
         let trader = self
             .entity
@@ -2006,7 +2007,7 @@ impl Server {
             r.active_transaction != 0
                 && r.char_id == trader_cid
                 && r.item_sn as i32 == sn
-                && r.item_cost > 0
+                && price > 0
                 && quantity > 0
                 && quantity as i32 <= r.item_charges.max(1)
         });
@@ -2018,7 +2019,66 @@ impl Server {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
         };
-        if self.find_trader_item(trader, sn, quantity as u16).is_none() {
+        // the item as it is now, which has to be the one the buyer's zone described and was paid for
+        let units = |c: i16| c.max(1) as u32;
+        let augs: [u32; 6] = std::array::from_fn(|i| u32le(d, 284 + 4 * i));
+        let held = self
+            .find_trader_item(trader, sn, quantity as u16)
+            .and_then(|slot| self.entity.clients[&trader].items.inv.get(slot))
+            .filter(|i| {
+                i.id() == row.item_id
+                    && i.augment_ids() == augs
+                    && (i.is_stackable() || units(i.charges) == units(row.item_charges as i16))
+            })
+            .map(|i| {
+                if i.is_stackable() {
+                    quantity
+                } else {
+                    units(i.charges)
+                }
+            });
+        let Some(charges) = held else {
+            self.bazaar_answer(d, PURCHASE_REFUSED);
+            return;
+        };
+        // the buyer's parcel is written before the item leaves: a full mailbox or a failed write ends the
+        // sale with the item where it was
+        let buyer_cid = u32le(d, 308);
+        let parcel_slot = self.find_next_free_parcel_slot(buyer_cid).await;
+        if parcel_slot < 0 {
+            self.bazaar_answer(d, PURCHASE_REFUSED);
+            return;
+        }
+        let seller = {
+            let n = tbs.seller_name;
+            String::from_utf8_lossy(&pod::cstr(&n)).into_owned()
+        };
+        let parcel = CharacterParcels {
+            from_name: seller,
+            note: "Delivered from a Bazaar Purchase".into(),
+            sent_date: unix_now(),
+            quantity: charges,
+            item_id: row.item_id,
+            aug_slot_1: augs[0],
+            aug_slot_2: augs[1],
+            aug_slot_3: augs[2],
+            aug_slot_4: augs[3],
+            aug_slot_5: augs[4],
+            aug_slot_6: augs[5],
+            char_id: buyer_cid,
+            slot_id: parcel_slot as u32,
+            id: 0,
+            ..Default::default()
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .insert_one(&mut c, parcel.clone())
+                .await
+        }
+        .await;
+        if ok(r.map(|x| x.id), "CharacterParcelsRepository::InsertOne") == 0 {
             self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
         }
@@ -2029,7 +2089,6 @@ impl Server {
             // CancelTraderTradeWindow
             c.queue(OP_ShopEnd, vec![]);
         }
-        let price = row.item_cost;
         let (all, row_id) = (row.item_charges <= quantity as i32, row.id);
         // the item first, the row, then the coin
         self.remove_item_by_serial_number(trader, sn, quantity)
@@ -2062,89 +2121,70 @@ impl Server {
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         self.bazaar_answer(d, PURCHASE_DONE);
+        // the buyer's mailbox: world tells the zone the parcel is there
+        let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
+        ps.item_slot = parcel.slot_id;
+        let name = tbs.buyer_name;
+        pod::strn0cpy(&mut ps.send_to, pod::cstr(&name).as_ref());
+        self.world
+            .send(crate::servertalk::OP_PARCEL_DELIVERY, &pod::to_vec(&ps));
     }
 
-    /// The buyer's zone: the trader's zone took the item (make the parcel) or could not (give the
-    /// coin back and free the row).
-    async fn bazaar_purchase_answer(&mut self, tbs: TraderBuy_Struct, row_id: u32, done: bool) {
-        let Some(p) = self.bazaar_pending.remove(&u64::from(row_id)) else {
+    /// The buyer's zone: the trader's zone wrote the parcel and took the item, or did neither (give the coin
+    /// back and free the row). `message` is what both zones know of the purchase.
+    async fn bazaar_purchase_answer(&mut self, message: &[u8], row_id: u32, done: bool) {
+        // a row freed and claimed again has another buyer's purchase pending
+        let buyer_cid = u32le(message, 308);
+        let row = u64::from(row_id);
+        let pending = match self.bazaar_pending.get(&row) {
+            Some(p) if p.buyer_cid == buyer_cid => self.bazaar_pending.remove(&row),
+            _ => None,
+        };
+        let buyer = self
+            .entity
+            .clients
+            .iter()
+            .find(|(_, c)| c.character_id == buyer_cid)
+            .map(|(i, _)| *i);
+        if !done {
+            // a buyer who zoned while the answer was on its way left the pending purchase behind: the
+            // message says what was paid
+            let paid = match (
+                &pending,
+                eq_rof2::pod::read::<TraderBuy_Struct>(&message[..284]),
+            ) {
+                (Some(p), _) => p.paid,
+                (None, Ok(t)) => {
+                    let total = u64::from(t.price) * u64::from(t.quantity);
+                    total + self.parcel_delivery_fee(total)
+                }
+                (None, Err(_)) => return,
+            };
+            self.trader_active_transaction(u64::from(row_id), false)
+                .await;
+            // (a buyer still zoning in has no purse to add to yet: the row takes it)
+            let loaded = buyer.filter(|b| {
+                self.entity
+                    .clients
+                    .get(b)
+                    .is_some_and(|c| c.currency_loaded)
+            });
+            self.refund_cp(buyer_cid, loaded, paid).await;
+            if let (Some(b), Some(p)) = (buyer, pending) {
+                let mut t = p.tbs;
+                t.method = BAZAAR_BY_PARCEL;
+                t.sub_action = PURCHASE_FAILED;
+                self.trade_request_failed(b, &t);
+            }
+            return;
+        }
+        let Some(p) = pending else {
             log!(
                 Trading,
                 "Bazaar purchase answer for row [{row_id}] with nobody waiting for it"
             );
             return;
         };
-        // the pending purchase is the truth, not what travelled
-        let _ = tbs;
-        let buyer = self
-            .entity
-            .clients
-            .iter()
-            .find(|(_, c)| c.character_id == p.buyer_cid)
-            .map(|(i, _)| *i);
-        if !done {
-            self.trader_active_transaction(u64::from(row_id), false)
-                .await;
-            self.refund_cp(p.buyer_cid, buyer, p.paid).await;
-            if let Some(b) = buyer {
-                let mut t = p.tbs;
-                t.method = BAZAAR_BY_PARCEL;
-                t.sub_action = PURCHASE_FAILED;
-                self.trade_request_failed(b, &t);
-            }
-            return;
-        }
-        let slot = self.find_next_free_parcel_slot(p.buyer_cid).await;
-        let parcel = CharacterParcels {
-            from_name: p.seller.clone(),
-            note: "Delivered from a Bazaar Purchase".into(),
-            sent_date: unix_now(),
-            quantity: p.charges,
-            item_id: p.item_id,
-            aug_slot_1: p.augs[0],
-            aug_slot_2: p.augs[1],
-            aug_slot_3: p.augs[2],
-            aug_slot_4: p.augs[3],
-            aug_slot_5: p.augs[4],
-            aug_slot_6: p.augs[5],
-            char_id: p.buyer_cid,
-            slot_id: slot.max(0) as u32,
-            id: 0,
-            ..Default::default()
-        };
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>()
-                .insert_one(&mut c, parcel.clone())
-                .await
-        }
-        .await;
-        if slot < 0 || r.as_ref().map_or(0, |x| x.id) == 0 {
-            // the trader is paid and has lost the item: the buyer gets the coin back
-            log!(
-                Error,
-                "Failed to add parcel to database.  From {} to {} item {} quantity {}",
-                parcel.from_name,
-                p.buyer_name,
-                parcel.item_id,
-                parcel.quantity
-            );
-            self.refund_cp(p.buyer_cid, buyer, p.paid).await;
-            if let Some(b) = buyer {
-                if let Some(c) = self.cl(b) {
-                    c.message(
-                        chat_color::YELLOW,
-                        "Unable to save parcel to the database. Please contact an administrator.",
-                    );
-                }
-                let mut t = p.tbs;
-                t.method = BAZAAR_BY_PARCEL;
-                t.sub_action = PURCHASE_FAILED;
-                self.trade_request_failed(b, &t);
-            }
-            return;
-        }
         // ReturnTraderReq: RoF+ names the item id
         if let Some(b) = buyer {
             let mut ret = p.tbs;
@@ -2157,12 +2197,6 @@ impl Server {
                 c.send_money_update();
             }
         }
-        // the buyer's mailbox: world tells the zone the parcel is there
-        let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
-        ps.item_slot = parcel.slot_id;
-        pod::strn0cpy(&mut ps.send_to, p.buyer_name.as_bytes());
-        self.world
-            .send(crate::servertalk::OP_PARCEL_DELIVERY, &pod::to_vec(&ps));
         if self.rules.b("Bazaar:AuditTrail") {
             self.bazaar_audit_trail(
                 &p.seller,
@@ -2204,8 +2238,6 @@ pub struct PendingParcelBuy {
     pub tbs: TraderBuy_Struct,
     pub item_id: u32,
     pub item_name: String,
-    pub augs: [u32; 6],
-    pub charges: u32,
     pub quantity: u32,
     pub price: u32,
     /// the coin taken: price times quantity and the delivery fee
@@ -2244,7 +2276,53 @@ mod tests {
         assert_eq!(stack.merchant_slot, 77);
     }
 
+    use super::{PURCHASE_REFUSED, PendingParcelBuy, TraderBuy_Struct};
     use crate::itest::{dead_db, server};
+    use eq_rof2::pod;
+
+    /// An answer for a row is not another buyer's pending purchase: the row can have been claimed again. The
+    /// buyer it names gets back what it says was paid.
+    #[tokio::test]
+    async fn a_purchase_answer_is_matched_by_buyer_as_well_as_row() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        {
+            let c = s.cl(id).unwrap();
+            c.character_id = 10;
+            c.currency_loaded = true;
+        }
+        s.bazaar_pending.insert(
+            7,
+            PendingParcelBuy {
+                buyer_cid: 9,
+                buyer_name: "Other".into(),
+                tbs: pod::zeroed(),
+                item_id: 1,
+                item_name: String::new(),
+                quantity: 1,
+                price: 500,
+                paid: 500,
+                seller: String::new(),
+            },
+        );
+        let mut tbs: TraderBuy_Struct = pod::zeroed();
+        tbs.price = 100;
+        tbs.quantity = 2;
+        tbs.already_sold = PURCHASE_REFUSED;
+        let mut m = pod::to_vec(&tbs);
+        for v in [0, 0, 0, 0, 0, 0, 10, 7, 0u32] {
+            m.extend(v.to_le_bytes());
+        }
+        s.world_bazaar_purchase(&m).await;
+        assert!(
+            s.bazaar_pending.contains_key(&7),
+            "9's purchase is still open"
+        );
+        let pp = &s.cl(id).unwrap().pp;
+        let coin = 1000 * pp.platinum + 100 * pp.gold + 10 * pp.silver + pp.copper;
+        let fee = s.parcel_delivery_fee(200) as i32;
+        assert_eq!(coin, 200 + fee);
+    }
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).
     #[tokio::test]

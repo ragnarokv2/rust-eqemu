@@ -2830,9 +2830,10 @@ async fn run(
     if diff_cast::is(kind) {
         diff_cast::prepare(&mut conn, kind, &short, &spec).await;
     }
-    if kind.starts_with("aa") {
+    if kind.starts_with("aa") || kind == "pzone" {
         // no faction fights between NPCs: the C++ zone here has no map, and a fleeing NPC dereferences it
-        // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down
+        // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down. `pzone` stays long enough
+        // in its second zone (qeynos) for a fight there to get that far
         conn.query_drop("UPDATE npc_types SET npc_faction_id = 0")
             .await
             .unwrap();

@@ -129,6 +129,10 @@ line by line, so the rates agree by construction and the statistics only guard t
 - **`cfocus`, order only**: upstream sends the mana focus line after the damage message (`SpellFinished` spends the mana
   after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`. The fuzzer shows it as
   `det cast OP_FormattedMessage @4`.
+- **Area spells, order only**: upstream walks the mobs around the caster in the order of an `std::unordered_map`
+  (`EntityList::AESpell`, effects.cpp:1125), ours by spawn id, so the hits go out in another order. The fuzzer can show it
+  as `det cast OP_Action @0` (the target id of the first packet). Which mobs are hit is the same while no target cap cuts
+  the list short.
 - A bot or NPC bard's pulse still fades the buff it refreshes (`from_bard_song_pulse` is looked up on clients only).
 - `SetItemCooldown(item, true)` takes the saved ready time from the character's recast rows upstream and from the
   persistent timers here (the same value unless a row was edited).

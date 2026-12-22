@@ -583,7 +583,11 @@ impl Server {
             "IsIntelligenceCasterClass" => b(matches!(class?, 5 | 8 | 11..=14)),
             "IsWisdomCasterClass" => b(matches!(class?, 2 | 3 | 4 | 6 | 10 | 15)),
             "HasShieldEquipped" => b(fm()?.shield),
-            "HasTwoHanderEquipped" => b(fm()?.two_hander),
+            // (the formula snapshot of an NPC does not carry it)
+            "HasTwoHanderEquipped" => b(match npc.filter(|n| n.bot.is_none()) {
+                Some(n) => n.has_two_hander(),
+                None => fm()?.two_hander,
+            }),
             "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
             "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&*fm()?)),
             "CanThisClassParry" => b(f.can_this_class_parry(&*fm()?)),
@@ -3228,6 +3232,17 @@ mod tests {
         assert_eq!(haste(&s), 50);
         s.quest_mob_set(id, "RemoveAISpellEffect", [11.0, 0.0, 0.0, 0.0]);
         assert_eq!(haste(&s), 0);
+    }
+
+    /// `Lua_Mob::HasTwoHanderEquipped` of an NPC with a two hander. Before, false.
+    #[test]
+    fn an_npc_knows_it_holds_a_two_hander() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let has = |s: &Server| s.quest_mob_get(id, "HasTwoHanderEquipped", [0.0; 2]);
+        assert_eq!(has(&s), Some(0.0));
+        s.entity.npcs.get_mut(&id).unwrap().equipment[13] =
+            Some(crate::item_instance::test_item(1, |d| d.ItemType = 4));
+        assert_eq!(has(&s), Some(1.0));
     }
 
     #[test]

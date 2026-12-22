@@ -2,7 +2,7 @@
 
 Run: `EQBOT_AA=1 cargo test -p eq-bot --test diff_cpp -- <class>_aas --nocapture` (C++ build + PEQ database, see the workflow of the `differential` job). A level 100 character owns every AA of its class that casts a spell at its last rank (every expansion), a group member (second bot), a dummy NPC (melee disabled), its class pet if there is one; each AA is activated, left to run and activated again; what both bots received is compared AA by AA (first and second activation together). SAME = the packets of both bots agree in kind and count and in the body after the masks; DIFF lists the opcodes that differ (`C<n>/R<n>` the C++ and Rust count, `c:` the caster's packets, `m:` the group member's). AAs that leave the zone (Gate, Origin, Exodus, Teleport...) and those that kill the caster (Life Burn, Crippling Apparition) are not run, as a harness limit; charms run last.
 
-Tags: **[start]** the C++ starts the cast and fails after the cast time (target not a corpse / not the right body type), the Rust refuses at once: the begin/finish split of `Mob::CastSpell` / `DetermineSpellTargets` is not ported (open). **[oracle]** the C++ side stopped answering (zone or bot gone) from this AA on: nothing to compare. **[noise]** entity ids, buff lists with timing or pet differences, regeneration. Unlabelled DIFF rows were not analysed.
+Tags: **[start]** the C++ starts the cast and fails after the cast time (target not a corpse / not the right body type), the Rust of that run refused at once. An AA's cast now asks range, sight and kind of its target as it finishes, as the C++ does (`begin_aa_cast`); the [start] rows were not run again. **[oracle]** the C++ side stopped answering (zone or bot gone) from this AA on: nothing to compare. **[noise]** entity ids, buff lists with timing or pet differences, regeneration. Unlabelled DIFF rows were not analysed.
 
 
 ## Cleric: 34 of 46 identical
@@ -192,7 +192,7 @@ Tags: **[start]** the C++ starts the cast and fails after the cast time (target 
 | 588 Glyph of Draconic Potential | FAIL | [oracle] c:SpecialMesg C-/R2 |
 | 589 Glyph of Destruction | FAIL | [oracle] c:SpecialMesg C-/R2 |
 | 629 Gathering Dusk | FAIL | [oracle] c:AAAction C-/R1, c:Action C-/R2, c:BeginCast C-/R1, c:Damage C-/R1, c:ManaChange C-/R1, c:MemorizeSpell C-/R1, c:PlayerStateAdd C-/R1, c:RestState C-/R1, c:Spe |
-| 676 Convergence | FAIL | [start] c:AAAction C-/R2, c:BeginCast C-/R2, c:FormattedMessage C-/R2, c:InterruptCast C-/R2, c:ManaChange C-/R2, c:SimpleMessage C-/R4, m:BeginCast C-/R2, m:InterruptC |
+| 676 Convergence | FAIL | [oracle] c:AAAction C-/R2, c:BeginCast C-/R2, c:FormattedMessage C-/R2, c:InterruptCast C-/R2, c:ManaChange C-/R2, c:SimpleMessage C-/R4, m:BeginCast C-/R2, m:InterruptC |
 | 677 Gift of Deathly Resolve | FAIL | [oracle] c:AAAction C-/R1, c:Action C-/R3, c:BeginCast C-/R1, c:BuffCreate C-/R1, c:Damage C-/R1, c:FormattedMessage C-/R1, c:ManaChange C-/R1, c:MemorizeSpell C-/R1, c: |
 | 679 Unknown AA 16083 | pass |  |
 | 756 Enlightened Focus of Arcanum | FAIL | [oracle] c:AAAction C-/R1, c:Action C-/R2, c:BeginCast C-/R1, c:BuffCreate C-/R1, c:Damage C-/R1, c:ManaChange C-/R1, c:MemorizeSpell C-/R1, c:SpecialMesg C-/R1, m:Actio |

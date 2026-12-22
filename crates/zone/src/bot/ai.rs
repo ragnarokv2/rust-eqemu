@@ -2195,7 +2195,7 @@ mod tests {
         assert_eq!(plans[&bot].owner_pos[..2], [200.0, 10.0]);
     }
 
-    /// `Mob::GMMove` (tether, leash, summon, knockback, `TryMoveAlong`; mob.cpp:3621) places the mob and leaves
+    /// `Mob::GMMove` (tether, leash, summon, knockback, gravity; mob.cpp:3621) places the mob and leaves
     /// its movement commands and navigation goal as they are. Before, it also replaced them with a teleport.
     #[tokio::test]
     async fn a_gm_move_leaves_the_movement_commands() {
@@ -2210,6 +2210,21 @@ mod tests {
         assert_eq!(n.position[..2], [30.0, 40.0]);
         assert_eq!(n.mv.nav, [1.0, 2.0, 3.0, 0.0, 1.0]);
         assert_eq!(n.mv.commands, [crate::movement::Cmd::Stop]);
+    }
+
+    /// `Mob::TryMoveAlong` ends in `Teleport` (waypoints.cpp:1033): a following bot's goal goes along, so the next
+    /// pass's `NavigateTo` leaves the queued teleport.
+    #[tokio::test]
+    async fn a_followers_try_move_along_keeps_its_teleport() {
+        let (mut s, bot, _, owner) = crate::bot::spells::casting::tests::world().await;
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.follow_id = owner;
+        n.mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
+        s.quest_try_move_along(bot, 10.0, 0.0);
+        let n = &s.entity.npcs[&bot];
+        assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
+        assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
+        assert!(!n.mv.commands.is_empty());
     }
 
     /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run

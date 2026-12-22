@@ -208,6 +208,10 @@ impl Server {
             .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END);
         let mut fired: Vec<(ItemInstance, String)> = vec![];
         let Some(c) = self.cl(client) else { return };
+        // walking some 2,200 slots for each client each tick was 3% of a crowded zone's CPU
+        if !c.items.inv.has_possession_timer() {
+            return;
+        }
         for slot in slots {
             let Some(inst) = c.items.inv.get_mut(slot) else {
                 continue;

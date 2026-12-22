@@ -2826,7 +2826,7 @@ zone/entity.cpp EntityList::ChannelMessageFromWorld	present	crates/zone/src/chat
 zone/entity.cpp EntityList::CheckGroupList	excluded	a debug check nothing upstream calls	-	evidence.tsv
 zone/entity.cpp EntityList::CheckNPCsClose	present	crates/zone/src/adventure.rs	-	
 zone/entity.cpp EntityList::CheckSpawnQueue	present	crates/zone/src/zone_npcs.rs	-	
-zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	excluded	nothing upstream calls it	-	evidence.tsv
+zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::Clear	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ClearAggro	present	crates/zone/src/spell_last.rs	-	
 zone/entity.cpp EntityList::ClearAreas	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv

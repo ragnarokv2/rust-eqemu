@@ -55,7 +55,7 @@ impl Server {
             .entity
             .npcs
             .iter()
-            .filter(|(_, n)| n.merc.is_some())
+            .filter(|(_, n)| n.merc.is_some() && !n.asleep)
             .map(|(&i, _)| i)
             .collect();
         for id in ids {

@@ -3746,7 +3746,10 @@ impl Server {
             .entity
             .npcs
             .values_mut()
-            .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0 && n.aura.is_none())
+            // (the target is picked in AI_Process: not for a sleeping NPC)
+            .filter(|n| {
+                n.spawned && !n.p_depop && !n.asleep && n.current_hp > 0 && n.aura.is_none()
+            })
         {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();

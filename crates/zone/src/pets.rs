@@ -1995,6 +1995,7 @@ impl Server {
             if n.pet
                 .as_ref()
                 .is_some_and(|p| p.pet_type != pet_type::CHARMED)
+                && !n.asleep
                 && n.ai.assist_timer.check()
                 && n.combat.target.is_none()
                 && !n.combat.hate.is_empty()

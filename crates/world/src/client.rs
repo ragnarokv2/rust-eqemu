@@ -242,6 +242,31 @@ impl World {
         }
     }
 
+    /// The client's packets are handled when its datagram arrives, not at the next 32 ms process tick: a
+    /// zoning client asks world twice in a row and waits for each answer.
+    pub(crate) async fn client_datagram(&mut self, addr: SocketAddr) {
+        let Some(p) = self.net.as_ref().and_then(|n| n.peers.get(&addr)) else {
+            return;
+        };
+        if p.conn.incoming.is_empty() {
+            return;
+        }
+        if p.ident.is_some() {
+            self.identify_streams().await;
+        }
+        let Some(id) = self
+            .net
+            .as_ref()
+            .and_then(|n| n.peers.get(&addr))
+            .and_then(|p| p.client)
+        else {
+            return;
+        };
+        if !Box::pin(self.client_process(id)).await {
+            self.client_remove(id).await;
+        }
+    }
+
     /// the stream manager tick (60 Hz)
     pub fn net_tick(&mut self) {
         let Some(net) = self.net.as_mut() else { return };
@@ -361,6 +386,7 @@ impl World {
                 c.outbox.clear();
                 continue;
             };
+            let answered = !c.outbox.is_empty();
             for (o, data) in c.outbox.drain(..) {
                 match eq_rof2::encode(&ctx, o, &data) {
                     Ok(pk) => {
@@ -372,6 +398,10 @@ impl World {
                     }
                     Err(e) => eq_log::error!("[client] encode {o:?} failed: {e}"),
                 }
+            }
+            // not held for the next stream tick
+            if answered {
+                p.conn.flush_held(now);
             }
             if c.close {
                 p.conn.close(now);

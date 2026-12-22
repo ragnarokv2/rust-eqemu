@@ -335,9 +335,7 @@ impl Server {
                     self.move_pc(target, cur_zone, instance, [x, y, z, heading]);
                 }
                 if effect == SE_SUCCOR && self.rules.b("Spells:EvacClearAggroInSameZone") {
-                    for n in self.entity.npcs.values_mut() {
-                        n.combat.hate.remove(target);
-                    }
+                    self.clear_aggro(target);
                 }
             } else {
                 let zone = self.store.zone_id(&entry.teleport_zone);

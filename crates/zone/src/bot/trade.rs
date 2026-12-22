@@ -90,7 +90,7 @@ impl Server {
             || self.tradeskills.objects.contains_key(&client)
             || c.trade.phase == crate::trade::TradePhase::Trading
         {
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
         match trade_type {
@@ -239,7 +239,7 @@ impl Server {
                 WHITE,
                 "You are not the owner of this bot, the trade has been cancelled.",
             );
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
         let cancel_text = |text: &str| text.to_string();
@@ -258,7 +258,7 @@ impl Server {
         };
         if let Some(t) = illegal {
             self.client_msg(client, WHITE, &cancel_text(t));
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
         let client_engaged = self
@@ -273,7 +273,7 @@ impl Server {
                 YELLOW,
                 "You may not perform a trade while engaged, the trade has been cancelled!",
             );
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
 
@@ -312,7 +312,7 @@ impl Server {
                     WHITE,
                     "Trade hack detected, the trade has been cancelled.",
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if stack_min != -1 {
@@ -332,7 +332,7 @@ impl Server {
                             "{link} is too small of a stack, you need atleast {stack_min}, the trade has been cancelled!"
                         ),
                     );
-                    self.trade_cancel_for(client, true).await;
+                    self.trade_cancel_for(client, false).await;
                     return;
                 }
             } else if inst.is_stackable() && inst.charges < inst.item.StackSize {
@@ -343,7 +343,7 @@ impl Server {
                         "{link} is only a partially stacked item, the trade has been cancelled!"
                     ),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             for m in 0..invaug::SOCKET_COUNT {
@@ -359,7 +359,7 @@ impl Server {
                     YELLOW,
                     &format!("{name} already has {alink}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if self.bot_check_lore_conflict(bot, &inst.item) {
@@ -376,7 +376,7 @@ impl Server {
                     YELLOW,
                     &format!("This bot already has {link}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if !inst.is_class_common() {
@@ -388,7 +388,7 @@ impl Server {
                     });
                     continue;
                 }
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             // ItemInstance::IsClassEquipable / IsRaceEquipable: never for an item with no slot
@@ -410,7 +410,7 @@ impl Server {
                     });
                     continue;
                 }
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             client_trade.push(ClientTrade {
@@ -442,7 +442,7 @@ impl Server {
                         WHITE,
                         "Trade hack detected, the trade has been cancelled.",
                     );
-                    self.trade_cancel_for(client, true).await;
+                    self.trade_cancel_for(client, false).await;
                     return;
                 }
             }
@@ -559,7 +559,7 @@ impl Server {
                     YELLOW,
                     &format!("You already have {link}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if client_return[ri].from_bot_slot == invslot::slotCursor {
@@ -607,7 +607,7 @@ impl Server {
                     YELLOW,
                     "You do not have room to complete this trade, the trade has been cancelled!",
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
         }
@@ -654,7 +654,7 @@ impl Server {
                     if taken_off {
                         self.bot_recalc_for(bot, client);
                     }
-                    self.trade_cancel_for(client, true).await;
+                    self.trade_cancel_for(client, false).await;
                     return;
                 }
                 taken_off |= popped.is_some();

@@ -88,7 +88,7 @@ functions `present`, none `missing` or `unknown`, and 114 `excluded` with a reas
 |---|---|
 | create and spawn all 16 classes, list, camp, delete | hire, the price and the upkeep |
 | invite into the group, zone with the owner (grouped bots come, the others camp) | suspend, unsuspend, dismiss; suspended stays suspended across zoning |
-| the owner is dropped without a camp, or dies | the merc zones with its owner; saved and removed when the owner leaves, suspended when the owner dies |
+| the owner is dropped without a camp, or dies (grouped bots then leave until the next zone-in, as in C++) | the merc zones with its owner; saved and removed when the owner leaves, suspended when the owner dies |
 | equip by trade window or `^inventorygive`, `^inventorylist`, `^inventoryremove` | stances, melee and caster fighting, heals, buffs |
 | attack, follow, guard, hold, pull; heals, heal rotations, buffs, cures, mez, root, stun, fear, charm, rez | appearance from its gear tables |
 | pets, raids, Lua bindings and events | Lua bindings and events; an item traded to it comes back |

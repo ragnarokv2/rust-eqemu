@@ -622,8 +622,8 @@ mod tests {
         }
     }
 
-    /// `ItemInstance::IsClassEquipable` / `IsRaceEquipable` (item_instance.cpp:236-252): an item with no slot is
-    /// neither, so it cancels the whole trade. Before, the rest of the window was equipped and it came back.
+    /// item_instance.cpp:236-252: an item with no slot is equipable by no class and no race, so it cancels the
+    /// whole trade. Before, the rest of the window was equipped and it came back.
     #[tokio::test]
     async fn an_item_with_no_slot_cancels_the_trade() {
         let (mut s, bot, owner) = gear().await;
@@ -799,6 +799,33 @@ mod tests {
         assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
         let inv = &s.cl(owner).unwrap().items.inv;
         assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(5001));
+    }
+
+    /// A refused window trade ends with OP_FinishTrade and `ResetTrade`, which sends no cancel. Before, an
+    /// OP_CancelTrade followed.
+    #[tokio::test]
+    async fn a_refused_window_trade_sends_no_cancel() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5020]).await;
+        let item = s.get_item(5020).unwrap();
+        let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+        let c = s.cl(owner).unwrap();
+        c.items.inv.put_item(invslot::TRADE_BEGIN, inst);
+        c.trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Trading,
+            ..Default::default()
+        };
+        c.outbox.clear();
+        s.handle_trade_accept_click(owner, &[]).await;
+        let ops: Vec<_> = s.cl(owner).unwrap().outbox.iter().map(|o| o.0).collect();
+        assert!(ops.contains(&eq_rof2::ops::OP_FinishTrade));
+        assert!(!ops.contains(&eq_rof2::ops::OP_CancelTrade), "{ops:?}");
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert!(inv.has_item(5020, 0, !0) != -1);
     }
 
     /// bot.cpp:4376: with a bot script that has `event_trade`, an item with no slot goes to the script instead of

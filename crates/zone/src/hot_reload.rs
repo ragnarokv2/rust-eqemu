@@ -117,7 +117,9 @@ impl Server {
                 )]
             }
             kind::RULES => {
-                let ok = self.load_rules("default", true).await;
+                // the zone's active set (over `default`), not `default` alone
+                let set = self.rules.active_name.clone();
+                let ok = self.load_rules(&set, true).await;
                 if ok {
                     self.content_changed();
                 }
@@ -512,5 +514,36 @@ mod tests {
         assert_eq!(s.reload_queue.get(&kind::RULES), Some(&0));
         s.process_reload_queue().await;
         assert!(s.reload_queue.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod rules_reload_tests {
+    /// `ProcessReload` Rules: `LoadRules(GetActiveRuleset())`, so a zone on its own rule set keeps it.
+    #[tokio::test]
+    async fn a_rules_reload_reads_the_active_rule_set_over_default() {
+        crate::itest::with_scratch(&[("rule_sets", "1=0"), ("rule_values", "1=0")], |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            for q in [
+                format!("INSERT INTO {} (ruleset_id, name) VALUES (1, 'default'), (2, 'other')", db.t("rule_sets")),
+                format!(
+                    "INSERT INTO {} (ruleset_id, rule_name, rule_value, notes) VALUES \
+                     (1, 'Character:ExpMultiplier', '1', ''), (2, 'Character:ExpMultiplier', '2', '')",
+                    db.t("rule_values")
+                ),
+            ] {
+                db.raw(&q).await;
+            }
+            assert!(s.load_rules("other", false).await);
+            db.raw(&format!(
+                "UPDATE {} SET rule_value = '3' WHERE ruleset_id = 2",
+                db.t("rule_values")
+            ))
+            .await;
+            s.server_reload(super::kind::RULES, None).await;
+            assert_eq!(s.rules.r("Character:ExpMultiplier"), 3.0);
+            assert_eq!(s.rules.active_name, "other");
+        })
+        .await;
     }
 }

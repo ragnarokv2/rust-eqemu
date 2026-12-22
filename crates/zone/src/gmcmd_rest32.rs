@@ -156,11 +156,16 @@ impl Server {
             )]
         };
         // ServerReload::Commands needs no booted zone
+        // A table that was never loaded is read at its first use: loading it here could only replace
+        // nothing with the built-in levels.
         if kind == 5 {
-            if !Box::pin(self.command_init()).await {
+            if self.gm_commands.loaded && !Box::pin(self.command_init()).await {
                 return kept("Commands");
             }
-            if self.rules.b("Bots:Enabled") && !Box::pin(self.bot_command_init()).await {
+            if self.rules.b("Bots:Enabled")
+                && self.bot_commands.loaded
+                && !Box::pin(self.bot_command_init()).await
+            {
                 return kept("Bot commands");
             }
             return done("Commands");
@@ -703,5 +708,18 @@ mod tests {
         s.vet_rewards = Some(vec![]);
         s.reset_zone_state();
         assert!(s.alt_currency_list.is_none() && s.vet_rewards.is_none());
+    }
+
+    /// The tables load at first use: a reload before that leaves them to it, and a failed one installs nothing.
+    #[tokio::test]
+    async fn a_failed_reload_of_unloaded_commands_installs_nothing() {
+        let (mut s, _, _) = gm();
+        s.rules.set("Bots:Enabled", "true");
+        s.reload_type_rest(5).await;
+        assert!(!s.gm_commands.loaded && !s.bot_commands.loaded);
+        // bot commands that never found their table do not report success either
+        s.bot_commands.loaded = true;
+        let said = s.reload_type_rest(5).await;
+        assert!(said[0].contains("not reloaded"), "{said:?}");
     }
 }

@@ -173,7 +173,7 @@ impl Server {
             ))
             .await
         else {
-            if self.bot_commands.loaded && self.bot_commands.available {
+            if self.bot_commands.loaded {
                 return false;
             }
             cmds.available = false;

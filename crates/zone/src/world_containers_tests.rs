@@ -267,3 +267,39 @@ async fn a_client_that_leaves_frees_the_container() {
     assert_eq!(s.entity.objects[&oid].user, None);
     assert!(s.tradeskills.objects.is_empty());
 }
+
+/// Client::~Client and a zone change close the container: what was left in it goes back to the one who leaves,
+/// and is not left for the next opener's click to clear.
+#[tokio::test]
+async fn leaving_the_zone_takes_the_items_out_of_the_container() {
+    for destroy in [false, true] {
+        let (mut s, id, oid) = setup();
+        s.handle_click_object(id, &click(id, oid)).await;
+        let it = make(&mut s, BREAD, 1);
+        on_cursor(&mut s, id, it);
+        assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+        if destroy {
+            s.client_destroy(id).await;
+        } else {
+            s.handle_zone_change(id, &[]).await;
+            assert!(
+                s.cl(id)
+                    .unwrap()
+                    .items
+                    .inv
+                    .top_items()
+                    .any(|(_, i)| i.item.ID == BREAD),
+                "back in the inventory"
+            );
+        }
+        assert!(
+            s.entity.objects[&oid]
+                .item
+                .as_ref()
+                .unwrap()
+                .contents
+                .is_empty(),
+            "destroy {destroy}"
+        );
+    }
+}

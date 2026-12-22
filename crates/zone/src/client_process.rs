@@ -1015,6 +1015,8 @@ impl Server {
         self.client_update_who(id, 2);
         // ~Client: the parcel window's coin goes back
         self.do_parcel_cancel(id).await;
+        // ~Client: the tradeskill container is closed, what is left in it goes back
+        self.close_object_of(id).await;
         // ~Client: a trader stops trading
         if self.cl(id).is_some_and(|c| c.bazaar.trader) {
             self.trader_end_trader(id).await;

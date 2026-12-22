@@ -182,6 +182,8 @@ impl Server {
             self.bot_process_client_zone_change(id).await;
         }
         self.trade_cancel_for(id, false).await;
+        // before the save of the zone change: the next zone reads what comes back from the container
+        self.close_object_of(id).await;
         if let Some(c) = self.cl(id) {
             c.zoning = true;
         }

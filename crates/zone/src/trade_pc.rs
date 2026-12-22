@@ -661,6 +661,12 @@ impl Server {
                     }
                     break;
                 }
+                // as in trade_give: the receiver's stack is in the database before the giver's gets smaller
+                if giver != with
+                    && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id)
+                {
+                    self.writer.flush_at(cid, "trade stack").await;
+                }
                 if left == 0 {
                     self.delete_item_in_inventory(giver, slot, 0, false, true)
                         .await;
@@ -850,6 +856,49 @@ mod tests {
     /// FinishTrade between two players: the item reaches the receiver, and the receiver's saves are waited
     /// for before the giver's trade slot is cleared (the two characters' saves are on separate queues).
     /// Before, the giver's clear could reach the database first, and a crash lost the item.
+    /// The same for a stack that goes onto a partial stack of the receiver.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_merged_stack_is_saved_on_the_receiver_before_it_leaves_the_giver() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1235;
+        d.NoDrop = 1;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let d = std::sync::Arc::new(d);
+        let mut ids = vec![];
+        for (n, slot, charges) in [
+            (31u32, invslot::TRADE_BEGIN, 5),
+            (32, invslot::GENERAL_BEGIN, 10),
+        ] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.character_id = n;
+            c.items.loaded = true;
+            c.items.inv.put_item(
+                slot,
+                crate::item_instance::ItemInstance::new(
+                    d.clone(),
+                    charges,
+                    &mut crate::item_instance::Serials::default(),
+                ),
+            );
+            ids.push(s.entity.add_client(c));
+        }
+        let f0 = s.writer.flushes(32);
+        s.finish_trade(ids[0], ids[1], [0; 4]).await;
+        let taker = s.cl(ids[1]).unwrap();
+        assert_eq!(
+            taker.items.inv.get(invslot::GENERAL_BEGIN).unwrap().charges,
+            15
+        );
+        assert!(
+            s.writer.flushes(32) > f0,
+            "the giver's clear did not wait for the receiver's save"
+        );
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_traded_item_is_saved_on_the_receiver_before_it_leaves_the_giver() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

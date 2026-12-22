@@ -1669,6 +1669,7 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     let c = Some(EntRef::client(CLIENT));
     q.event_npc(Event::Combat, NPC, c, "1", 0, &[]);
     q.event_npc(Event::Combat, NPC, c, "0", 0, &[]);
+    // ConvertLuaEvent: no Lua handler runs for EVENT_AGGRO (lua_parser.cpp:1599-1601)
     q.event_npc(Event::Aggro, NPC, c, "", 0, &[]);
     q.event_npc(Event::Slay, NPC, c, "", 0, &[]);
     q.event_npc(Event::Signal, NPC, None, "42", 0, &[]);
@@ -1684,7 +1685,6 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
         vec![
             "say 7 combat true mob3",
             "say 7 combat false mob3",
-            "say 7 aggro mob3",
             "say 7 slay mob3",
             "say 7 signal 42",
             "say 7 wp 5",
@@ -8454,7 +8454,7 @@ function event_use_skill(e) e.self:Message(6, e.skill_id .. " " .. e.skill_level
     d.put(
         "testzone/Guard-Bob.lua",
         r#"function event_damage_given(e) e.self:Say("gave " .. e.damage .. " to " .. e.entity_id .. " " .. e.other:GetID()) end
-function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
+function event_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
     let (q, host) = engine(&d);
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);

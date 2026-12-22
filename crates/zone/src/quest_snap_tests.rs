@@ -891,15 +891,12 @@ async fn a_script_that_spares_the_npc_keeps_the_killing_spell_line_back() {
     }
 }
 
-/// The swing that draws an NPC into combat sends EVENT_COMBAT whoever it came from, and EVENT_AGGRO only when it came from a
-/// client (`IsNPC() && other->IsClient()`, attack.cpp:3294-3300); `e.other` is the attacker, an NPC for an NPC attacker.
+/// A mob drawn into combat gets EVENT_COMBAT with the attacker as `other`; EVENT_AGGRO, which the zone raises for a client
+/// attacker (attack.cpp:3294-3300), runs no Lua (`ConvertLuaEvent`). Before, `event_aggro` ran.
 #[tokio::test(flavor = "current_thread")]
-async fn only_a_client_draws_event_aggro() {
+async fn event_aggro_is_no_lua_event() {
     use eq_formulas::combat::DamageHitInfo;
-    for (by_client, text) in [
-        (true, "aggro Bench0 combat Bench0"),
-        (false, "combat a_bench_rat"),
-    ] {
+    for (by_client, text) in [(true, "combat Bench0"), (false, "combat a_bench_rat")] {
         let (mut s, cid, nid) = populated_with(
             r#"function event_aggro(e) e.self:Say("aggro " .. e.other:GetName()) end
 function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
@@ -925,10 +922,7 @@ function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
             })
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(
-            said.contains(text) && said.contains("combat") && (by_client == said.contains("aggro")),
-            "{said}"
-        );
+        assert!(said.contains(text) && !said.contains("aggro"), "{said}");
     }
 }
 

@@ -5883,7 +5883,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             dir.join("global/global_npc.lua"),
-            "function event_attack(e) e.self:SetSpecialAbility(35, 1) end\n",
+            "function event_damage_taken(e) e.self:SetSpecialAbility(35, 1) end\n",
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -5896,8 +5896,6 @@ mod tests {
             (2, 0, "North Qeynos".into()),
             None,
         ));
-        // (EVENT_ATTACK fires once 12 seconds passed without a hit)
-        s.entity.npcs.get_mut(&n).unwrap().attacked_timer.start(1);
         let cl = s.entity.clients.get_mut(&c).unwrap();
         cl.combat.target = Some(n);
         cl.combat.auto_attack = true;

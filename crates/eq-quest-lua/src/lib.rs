@@ -602,6 +602,16 @@ impl Event {
         }
     }
 
+    /// `LuaParser::ConvertLuaEvent` for the NPC, bot and merc events (the player ones have no such id): upstream runs no
+    /// Lua handler for EVENT_AGGRO or EVENT_ATTACK, and EVENT_NPC_SLAY runs `event_slay`.
+    fn converted(self) -> Option<Event> {
+        match self {
+            Event::Aggro | Event::Attack => None,
+            Event::NpcSlay => Some(Event::Slay),
+            e => Some(e.lua_event()),
+        }
+    }
+
     /// The `Event.<name>` key of the Lua `Event` table.
     pub fn table_name(self) -> &'static str {
         &self.lua_name()[6..]
@@ -808,6 +818,9 @@ impl QuestEngine {
 
     /// `LuaParser::HasQuestSub` after the collection has loaded the NPC's script.
     pub fn has_npc_sub(&self, npc_type_id: u32, event: Event) -> bool {
+        let Some(event) = event.converted() else {
+            return false;
+        };
         self.0.ensure_npc(npc_type_id)
             && self
                 .0
@@ -826,6 +839,9 @@ impl QuestEngine {
         extra_data: u32,
         extra_pointers: &[EntRef],
     ) -> i32 {
+        let Some(event) = event.converted() else {
+            return 0;
+        };
         self.0.event_npc_all(&NpcArgs {
             event,
             npc,
@@ -911,6 +927,9 @@ impl QuestEngine {
     /// `QuestParserCollection::HasQuestSub`: the NPC's script, `global_npc`, or an encounter
     /// registered for the NPC type (or for every NPC) has a handler for the event.
     pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+        let Some(event) = event.converted() else {
+            return false;
+        };
         let inn = &self.0;
         self.has_npc_sub(npc_type_id, event)
             || (inn.ensure_global_npc() && inn.has_function(event.lua_name(), "global_npc"))
@@ -965,6 +984,9 @@ impl QuestEngine {
 
     /// `QuestParserCollection::BotHasQuestSub`: `bot.lua` or `global_bot.lua` has the event's function.
     pub fn bot_has_sub(&self, event: Event) -> bool {
+        let Some(event) = event.converted() else {
+            return false;
+        };
         let name = event.lua_name();
         (self.0.ensure_bot(false) && self.0.has_function(name, "bot"))
             || (self.0.ensure_bot(true) && self.0.has_function(name, "global_bot"))
@@ -983,6 +1005,9 @@ impl QuestEngine {
         extra_pointers: &[EntRef],
         items: Vec<Option<ItemInfo>>,
     ) -> i32 {
+        let Some(event) = event.converted() else {
+            return 0;
+        };
         self.0.bot_items.replace(items);
         let a = NpcArgs {
             event,
@@ -1005,6 +1030,9 @@ impl QuestEngine {
 
     /// `QuestParserCollection::MercHasQuestSub`: `merc.lua` or `global_merc.lua` has the event's function.
     pub fn merc_has_sub(&self, event: Event) -> bool {
+        let Some(event) = event.converted() else {
+            return false;
+        };
         let name = event.lua_name();
         (self.0.ensure_merc(false) && self.0.has_function(name, "merc"))
             || (self.0.ensure_merc(true) && self.0.has_function(name, "global_merc"))
@@ -1021,6 +1049,9 @@ impl QuestEngine {
         extra_data: u32,
         extra_pointers: &[EntRef],
     ) -> i32 {
+        let Some(event) = event.converted() else {
+            return 0;
+        };
         let a = NpcArgs {
             event,
             npc: merc,

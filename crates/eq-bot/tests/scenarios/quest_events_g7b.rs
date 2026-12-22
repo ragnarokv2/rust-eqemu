@@ -37,7 +37,7 @@ function event_consider_corpse(e) eq.set_data("g7b:p:consider_corpse", "1") end
 
 /// Events of every NPC.
 const NPC: &str = r#"
-function event_aggro(e) eq.set_data("g7b:n:aggro", "1") end
+function event_aggro(e) eq.set_data("g7b:n:aggro", "1") end -- never runs: ConvertLuaEvent
 function event_cast_on(e) eq.set_data("g7b:n:cast_on", "1") end
 function event_combat(e)
   eq.set_data("g7b:n:combat", "1")
@@ -73,7 +73,6 @@ const EXPECTED: &[&str] = &[
     "g7b:n:hp",
     "g7b:e:load",
     "g7b:e:unload",
-    "g7b:n:aggro",
     "g7b:n:cast_on",
     "g7b:n:combat",
     "g7b:n:damage_taken",

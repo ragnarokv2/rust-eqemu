@@ -396,7 +396,7 @@ mod event_tests {
         std::fs::write(
             dir.join("global/global_npc.lua"),
             "function event_damage_given(e) e.self:SetEntityVariable('gave', e.damage .. ':' .. e.entity_id) end\n\
-             function event_npc_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
+             function event_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -565,7 +565,7 @@ mod event_tests {
         .unwrap();
         std::fs::write(
             dir.join("global/global_npc.lua"),
-            format!("function event_npc_slay(e) {add}s') end\n"),
+            format!("function event_slay(e) {add}s') end\n"),
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -728,7 +728,7 @@ mod event_tests {
                    c:SetEntityVariable('log', c:GetEntityVariable('log') .. '";
         let script = format!(
             "function event_death(e) {add}x') end\n\
-             function event_npc_slay(e) {add}s') end\n\
+             function event_slay(e) {add}s') end\n\
              function event_death_complete(e) {add}d') end\n"
         );
         let (mut s, cid, pet, killer, dir) = pet_death_fixture(&script, "log");
@@ -749,7 +749,7 @@ mod event_tests {
             !s.entity.corpses.contains_key(&pet),
             "a pet leaves no corpse"
         );
-        // EVENT_DEATH of the pet, EVENT_NPC_SLAY of its killer, EVENT_DEATH_COMPLETE of the pet
+        // EVENT_DEATH of the pet, EVENT_NPC_SLAY (Lua's `event_slay`) of its killer, EVENT_DEATH_COMPLETE of the pet
         assert_eq!(log.as_deref(), Some("xsd"));
     }
 

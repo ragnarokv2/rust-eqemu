@@ -695,14 +695,6 @@ impl Server {
                             0,
                             &[],
                         );
-                        self.quest_event_npc(
-                            crate::quest::Event::NpcSlay,
-                            source,
-                            Some(crate::quest::EntRef::client(u32::from(target))),
-                            "",
-                            0,
-                            &[],
-                        );
                     }
                     return;
                 }

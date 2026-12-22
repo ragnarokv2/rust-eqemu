@@ -742,15 +742,7 @@ impl Server {
                 let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
                 crate::db::ok(tx.map(|_| ()), "TransactionBegin");
                 for op in &ds.inv {
-                    let r = match op {
-                        crate::inventory::InvOp::Slot(s, inst) => {
-                            db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
-                                .await
-                        }
-                        crate::inventory::InvOp::Cursor(cur) => {
-                            db.save_cursor(&mut conn, owner_character, cur).await
-                        }
-                    };
+                    let r = crate::inventory::write_op(&db, &mut conn, owner_character, op).await;
                     crate::db::ok(r, "SaveInventory");
                 }
                 let v = ds.coin.map(|c| c.max(0));

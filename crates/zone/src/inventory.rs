@@ -22,6 +22,9 @@ use crate::inventory_profile::{
 use crate::item_data::{DbItems, ItemData, ItemDataExt, ItemSource, item};
 use crate::item_instance::{ItemInstance, Serials};
 use crate::{Server, log};
+use eq_db_repos::tables::{
+    character_alt_currency::CharacterAltCurrency, character_currency::CharacterCurrency,
+};
 
 /// Chat:: colours used here
 pub mod chat_color {
@@ -57,6 +60,8 @@ pub struct Items {
     /// collected and written as one transaction by the write-behind queue.
     tx_ops: Vec<InvOp>,
     tx_open: bool,
+    /// only this character's saves are held (`hold_pay`): a script run meanwhile may touch another's
+    tx_only: Option<u32>,
 }
 
 /// One queued inventory write.
@@ -65,6 +70,9 @@ pub(crate) enum InvOp {
     Slot(i16, Option<ItemInstance>),
     /// SaveCursor
     Cursor(std::collections::VecDeque<ItemInstance>),
+    /// The coin and a currency balance that pay for, or are paid for, the items beside them
+    Coin(Box<CharacterCurrency>),
+    Balance(CharacterAltCurrency),
 }
 
 impl Default for Items {
@@ -74,6 +82,7 @@ impl Default for Items {
             serials: Serials::default(),
             tx_ops: vec![],
             tx_open: false,
+            tx_only: None,
         }
     }
 }
@@ -382,7 +391,7 @@ impl Server {
             Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
             Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
         };
-        if self.items.tx_open {
+        if self.saves_held(cid) {
             self.items.tx_ops.push(op);
         } else {
             self.writer
@@ -1286,6 +1295,43 @@ impl Server {
     pub(crate) fn hold_inventory_saves(&mut self) {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
+        self.items.tx_only = None;
+    }
+
+    pub(crate) fn saves_held(&self, cid: u32) -> bool {
+        self.items.tx_open && self.items.tx_only.is_none_or(|c| c == cid)
+    }
+
+    /// What a player pays and what they get are one job of the save queue and one transaction: the
+    /// saves of `cid` from here to `commit_pay` are held, its coin and balances with them. (Two jobs
+    /// each give up on their own after an outage, and then one half lands without the other.)
+    pub(crate) fn hold_pay(&mut self, cid: u32) {
+        self.hold_inventory_saves();
+        self.items.tx_only = Some(cid);
+    }
+
+    pub(crate) async fn commit_pay(&mut self, cid: u32) {
+        let ops = self.take_held_saves(true);
+        self.submit_held_saves(cid, ops).await;
+    }
+
+    /// SaveCharacterCurrency as part of the held transaction
+    pub(crate) fn hold_coin(&mut self, cid: u32, pp: &crate::structs::emu::PlayerProfile_Struct) {
+        let mut pp = Box::new(*pp);
+        let row = crate::db::Db::currency_row(cid, &mut pp);
+        self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
+    }
+
+    /// A save of `cid` that is no inventory slot: part of the held transaction, else a job of its own
+    pub(crate) async fn save_op(&mut self, cid: u32, op: InvOp) {
+        if self.saves_held(cid) {
+            self.items.tx_ops.push(op);
+        } else {
+            let ops = std::sync::Arc::new(vec![op]);
+            self.writer
+                .submit(cid, move |db| write_inventory(db, cid, ops.clone(), false))
+                .await;
+        }
     }
 
     /// The saves held since `hold_inventory_saves` (holding goes on unless `release`).
@@ -2080,7 +2126,12 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
 /// The queued form of the inventory saves: one connection, a transaction when asked or when one save
 /// is several statements (a bag's slot is cleared, then written with its contents; the cursor rows are
 /// deleted, then written): a crash between them must not lose the bag or the cursor.
-async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<InvOp>>, tx: bool) {
+pub(crate) async fn write_inventory(
+    db: crate::db::Db,
+    cid: u32,
+    ops: std::sync::Arc<Vec<InvOp>>,
+    tx: bool,
+) {
     let mut c = match db.conn().await {
         Ok(c) => c,
         Err(e) => {
@@ -2096,10 +2147,7 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
     }
     let mut failed = false;
     for op in ops.iter() {
-        let r = match op {
-            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
-            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
-        };
+        let r = write_op(&db, &mut c, cid, op).await;
         failed |= r.is_err();
         crate::db::ok(r, "SaveInventory");
     }
@@ -2112,10 +2160,37 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
     }
 }
 
+pub(crate) async fn write_op(
+    db: &crate::db::Db,
+    c: &mut mysql_async::Conn,
+    cid: u32,
+    op: &InvOp,
+) -> eq_db_repos::repo::R<()> {
+    match op {
+        InvOp::Slot(s, inst) => db
+            .save_inventory(c, cid, inst.as_ref(), *s)
+            .await
+            .map(|_| ()),
+        InvOp::Cursor(cur) => db.save_cursor(c, cid, cur).await.map(|_| ()),
+        InvOp::Coin(row) => db
+            .rp::<CharacterCurrency>()
+            .replace_one(c, row)
+            .await
+            .map(|_| ()),
+        // `ReplaceOne`: one statement, so a balance is never left deleted and not written
+        InvOp::Balance(row) => db
+            .repo::<CharacterAltCurrency>()
+            .replace_many(c, std::slice::from_ref(row))
+            .await
+            .map(|_| ()),
+    }
+}
+
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
         InvOp::Cursor(_) => true,
+        InvOp::Coin(_) | InvOp::Balance(_) => false,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }
 }

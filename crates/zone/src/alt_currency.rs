@@ -15,6 +15,7 @@ use eq_db_repos::tables::{
 use eq_rof2::ops::*;
 
 use crate::Server;
+use crate::inventory::InvOp;
 use crate::inventory::{USE_NPC_RANGE2, chat_color};
 use crate::inventory_profile::{
     INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN, invbag, invslot,
@@ -27,6 +28,15 @@ const CLASS_ALT_CURRENCY_MERCHANT: u8 = 70;
 /// `AlternateCurrencyMode::Populate` and `Update`
 const MODE_POPULATE: u32 = 8;
 const MODE_UPDATE: u32 = 7;
+
+/// A balance that changed, still to be told
+#[derive(Clone, Copy)]
+struct Change {
+    currency_id: u32,
+    value: u32,
+    moved: u64,
+    gain: bool,
+}
 
 fn u32_at(d: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
@@ -137,33 +147,15 @@ impl Server {
         true
     }
 
-    /// `ZoneDatabase::UpdateAltCurrencyValue`. A job of the save queue, behind the character's queued saves and
-    /// retried like them: an item sold or reclaimed for currency is gone from the database before the currency
-    /// is (upstream deletes the item synchronously, then adds the value), so a crash can not leave both, and an
-    /// outage does not keep one without the other.
-    async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
+    /// `ZoneDatabase::UpdateAltCurrencyValue`: part of the held trade (`hold_pay`), else a job of the save
+    /// queue of its own.
+    async fn save_alt_currency(&mut self, cid: u32, currency_id: u32, value: u32) {
         let row = CharacterAltCurrency {
             char_id: cid,
             currency_id,
             amount: value,
         };
-        self.writer
-            .submit(cid, move |db| {
-                let row = row.clone();
-                async move {
-                    // `ReplaceOne`: one statement, so a balance is never left deleted and not written
-                    let r = async {
-                        let mut conn = db.conn().await?;
-                        db.repo::<CharacterAltCurrency>()
-                            .replace_many(&mut conn, std::slice::from_ref(&row))
-                            .await
-                    }
-                    .await;
-                    // a failure counts, so the queue runs the job again
-                    crate::db::ok(r.map(|_| ()), "UpdateAltCurrencyValue");
-                }
-            })
-            .await;
+        self.save_op(cid, InvOp::Balance(row)).await;
     }
 
     /// `Client::SendAlternateCurrencyValue`: AltCurrencyUpdate_Struct (88 bytes)
@@ -185,63 +177,90 @@ impl Server {
 
     /// `Client::AddAlternateCurrencyValue`: the new balance (a balance never goes below zero)
     pub async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
+        let Some(change) = self.change_alt_currency(id, currency_id, amount).await else {
+            return 0;
+        };
+        self.tell_alt_currency(id, change);
+        change.value
+    }
+
+    /// The balance and its save; `tell_alt_currency` then runs outside a held trade (it runs a script).
+    async fn change_alt_currency(
+        &mut self,
+        id: u16,
+        currency_id: u32,
+        amount: i64,
+    ) -> Option<Change> {
         if amount == 0
             || !self
                 .alt_currencies()
                 .await
                 .iter()
                 .any(|(c, _)| *c == currency_id)
+            || !self.ensure_alt_currency(id).await
         {
-            return 0;
+            return None;
         }
-        if !self.ensure_alt_currency(id).await {
-            return 0;
-        }
-        let Some(c) = self.cl(id) else { return 0 };
+        let c = self.cl(id)?;
         let cur = i64::from(c.alt_currency.get(&currency_id).copied().unwrap_or(0));
-        let new_value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
-        c.alt_currency.insert(currency_id, new_value);
+        let value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
+        c.alt_currency.insert(currency_id, value);
         let cid = c.character_id;
-        self.save_alt_currency(cid, currency_id, new_value).await;
-        self.send_alt_currency_value(id, currency_id, true);
-        // EVENT_ALT_CURRENCY_GAIN / _LOSS: "currency amount total"
-        let event = if amount > 0 {
+        self.save_alt_currency(cid, currency_id, value).await;
+        Some(Change {
+            currency_id,
+            value,
+            moved: amount.unsigned_abs(),
+            gain: amount > 0,
+        })
+    }
+
+    /// The balance packet and EVENT_ALT_CURRENCY_GAIN / _LOSS: "currency amount total"
+    fn tell_alt_currency(&mut self, id: u16, c: Change) {
+        self.send_alt_currency_value(id, c.currency_id, true);
+        let event = if c.gain {
             crate::quest::Event::AltCurrencyGain
         } else {
             crate::quest::Event::AltCurrencyLoss
         };
-        let data = format!("{currency_id} {} {new_value}", amount.unsigned_abs());
+        let data = format!("{} {} {}", c.currency_id, c.moved, c.value);
         self.quest_event_player(event, id, &data);
-        new_value
     }
 
     /// `Client::SetAlternateCurrencyValue`
     pub(crate) async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
-        let cur = self.alt_currency_value(id, currency_id).await;
-        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded) {
-            return;
+        if let Some(change) = self.set_alt_currency_quietly(id, currency_id, value).await {
+            self.tell_alt_currency(id, change);
         }
-        if cur == value
+    }
+
+    async fn set_alt_currency_quietly(
+        &mut self,
+        id: u16,
+        currency_id: u32,
+        value: u32,
+    ) -> Option<Change> {
+        let cur = self.alt_currency_value(id, currency_id).await;
+        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded)
+            || cur == value
             || !self
                 .alt_currencies()
                 .await
                 .iter()
                 .any(|(c, _)| *c == currency_id)
         {
-            return;
+            return None;
         }
-        let Some(c) = self.cl(id) else { return };
+        let c = self.cl(id)?;
         c.alt_currency.insert(currency_id, value);
         let cid = c.character_id;
         self.save_alt_currency(cid, currency_id, value).await;
-        self.send_alt_currency_value(id, currency_id, true);
-        let event = if value > cur {
-            crate::quest::Event::AltCurrencyGain
-        } else {
-            crate::quest::Event::AltCurrencyLoss
-        };
-        let data = format!("{currency_id} {} {value}", value.abs_diff(cur));
-        self.quest_event_player(event, id, &data);
+        Some(Change {
+            currency_id,
+            value,
+            moved: u64::from(value.abs_diff(cur)),
+            gain: value > cur,
+        })
     }
 
     /// `Client::SendAltCurrencies` and `SendAlternateCurrencyValues`: at zone-in the list of currencies and
@@ -478,7 +497,14 @@ impl Server {
             item.ID,
             cost,
         );
-        self.add_alt_currency(id, currency, -i64::from(cost)).await;
+        // the balance and the item: one transaction
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        self.hold_pay(cid);
+        let paid = self
+            .change_alt_currency(id, currency, -i64::from(cost))
+            .await;
         let charges = if item.MaxCharges != 0 {
             item.MaxCharges
         } else {
@@ -493,6 +519,10 @@ impl Server {
         {
             self.put_loot_in_inventory(id, invslot::slotCursor, inst)
                 .await;
+        }
+        self.commit_pay(cid).await;
+        if let Some(change) = paid {
+            self.tell_alt_currency(id, change);
         }
         Box::pin(self.client_save(id, 1)).await;
     }
@@ -550,7 +580,12 @@ impl Server {
         if item_id == 0 || !self.alt_currency_ready(id, currency).await {
             return;
         }
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
         if flag == 1 {
+            // the items and the balance: one transaction
+            self.hold_pay(cid);
             let removed = self
                 .nuke_item(
                     id,
@@ -558,9 +593,12 @@ impl Server {
                     INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR,
                 )
                 .await;
-            if removed > 0 {
-                self.add_alt_currency(id, currency, i64::from(removed))
-                    .await;
+            let paid = self
+                .change_alt_currency(id, currency, i64::from(removed))
+                .await;
+            self.commit_pay(cid).await;
+            if let Some(change) = paid {
+                self.tell_alt_currency(id, change);
             }
         } else {
             let have = self.alt_currency_value(id, currency).await;
@@ -569,7 +607,11 @@ impl Server {
             }
             // the amount comes off first; what is summoned is what came off
             let give = count.min(have);
-            self.set_alt_currency(id, currency, have - give).await;
+            self.hold_pay(cid);
+            let off = self
+                .set_alt_currency_quietly(id, currency, have - give)
+                .await;
+            let mut back = None;
             let to_slot = invslot::slotCursor as u16;
             if !self
                 .summon_item(
@@ -584,7 +626,11 @@ impl Server {
                 .await
             {
                 // nothing was handed out: the currency goes back
-                self.set_alt_currency(id, currency, have).await;
+                back = self.set_alt_currency_quietly(id, currency, have).await;
+            }
+            self.commit_pay(cid).await;
+            for change in [off, back].into_iter().flatten() {
+                self.tell_alt_currency(id, change);
             }
         }
     }
@@ -686,12 +732,7 @@ impl Server {
             return;
         };
         let mut cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
-        if !stackable {
-            // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
-            // the client took the item out of its window itself
-            self.delete_item_in_inventory(id, slot, 0, false, true)
-                .await;
-        } else {
+        if stackable {
             charges = charges.min(held.max(0) as u32);
             if charges == 0 {
                 if let Some(c) = self.cl(id) {
@@ -699,10 +740,26 @@ impl Server {
                 }
                 return;
             }
-            self.delete_item_in_inventory(id, slot, charges as i16, false, true)
-                .await;
             cost = cost.saturating_mul(charges);
         }
+        // the item and the balance: one transaction
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        self.hold_pay(cid);
+        if !stackable {
+            // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
+            // the client took the item out of its window itself
+            self.delete_item_in_inventory(id, slot, 0, false, true)
+                .await;
+        } else {
+            self.delete_item_in_inventory(id, slot, charges as i16, false, true)
+                .await;
+        }
+        let paid = self
+            .change_alt_currency(id, currency, i64::from(cost))
+            .await;
+        self.commit_pay(cid).await;
         self.alt_merchant_event(
             id,
             crate::quest::Event::AltCurrencyMerchantSell,
@@ -717,7 +774,9 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.queue(OP_AltCurrencySell, reply);
         }
-        self.add_alt_currency(id, currency, i64::from(cost)).await;
+        if let Some(change) = paid {
+            self.tell_alt_currency(id, change);
+        }
         Box::pin(self.client_save(id, 1)).await;
     }
 }
@@ -1618,5 +1677,42 @@ mod tests {
         let before = s.writer.submitted(9);
         s.add_alt_currency(id, CURRENCY, 5).await;
         assert_eq!(s.writer.submitted(9), before + 1);
+    }
+
+    /// The item and the balance are one transaction: when the item's write fails, the balance's does not land.
+    #[tokio::test]
+    async fn a_trade_whose_item_is_not_saved_does_not_save_the_balance() {
+        crate::itest::with_scratch(&[("character_alt_currency", "1=0")], |db| async move {
+            // no inventory table: every item write fails, as in an outage that ends before the next write
+            db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
+                .await;
+            let stored = || async {
+                db.raw(&format!(
+                    "SELECT amount FROM {}",
+                    db.t("character_alt_currency")
+                ))
+                .await
+                .len()
+            };
+            for case in ["purchase", "sale", "reclaim"] {
+                let (mut s, id, npc) = trading();
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                s.writer.set_sync(true);
+                s.db = db.clone();
+                match case {
+                    "purchase" => buy(&mut s, id, npc).await,
+                    "sale" => sell(&mut s, id, npc).await,
+                    _ => {
+                        let token = s.get_item(CURRENCY_ITEM).unwrap();
+                        let token = ItemInstance::create_base(token, 3, &mut s.items.serials);
+                        s.cl(id).unwrap().items.inv.inv.insert(24, token);
+                        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+                            .await;
+                    }
+                }
+                assert_eq!(stored().await, 0, "{case}");
+            }
+        })
+        .await;
     }
 }

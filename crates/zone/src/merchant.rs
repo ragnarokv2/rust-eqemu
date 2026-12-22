@@ -1385,21 +1385,25 @@ impl Server {
         if !took_money {
             return;
         }
+        // the coin and the item: one transaction
+        self.hold_pay(char_id);
         let stacked = self.try_stacking_buy(id, &mut inst).await;
 
         if !stacked {
-            let free_slot = match self.entity.clients.get(&id) {
-                Some(cl) => cl.items.inv.find_free_slot(false, true, item.Size, false),
-                None => return,
-            };
-            self.put_item_in_inventory(id, free_slot, inst.clone(), true)
-                .await;
+            let free_slot = self
+                .entity
+                .clients
+                .get(&id)
+                .map(|cl| cl.items.inv.find_free_slot(false, true, item.Size, false));
+            if let Some(free_slot) = free_slot {
+                self.put_item_in_inventory(id, free_slot, inst.clone(), true)
+                    .await;
+            }
         }
-        // the item is queued before the coin that paid for it (one queue per character, in order): a
-        // crash between the two saves gives the item for free, never takes the coin for nothing
-        if let Some(cl) = self.entity.clients.get_mut(&id) {
-            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
+        if let Some(pp) = self.entity.clients.get(&id).map(|cl| cl.pp.clone()) {
+            self.hold_coin(char_id, &pp);
         }
+        self.commit_pay(char_id).await;
 
         let mpo = Merchant_Sell_Struct {
             npcid: mp.npcid,
@@ -1539,9 +1543,6 @@ impl Server {
             }
             None => return,
         };
-        if let Some(cl) = self.entity.clients.get_mut(&id) {
-            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
-        }
 
         let mut actual_qty = mp.quantity;
         if inst.is_stackable() || inst.is_charged() {
@@ -1598,8 +1599,14 @@ impl Server {
         };
         // client_update stays false as in C++ (a client delete packet makes the client
         // print "Tried to sell possessions that were NULL")
+        // the item and the coin: one transaction
+        self.hold_pay(char_id);
         self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
             .await;
+        if let Some(pp) = self.entity.clients.get(&id).map(|cl| cl.pp.clone()) {
+            self.hold_coin(char_id, &pp);
+        }
+        self.commit_pay(char_id).await;
 
         if inst.is_charged() {
             actual_qty = 1;
@@ -1623,7 +1630,8 @@ impl Server {
             cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
             cl.send_money_update();
         }
-        self.client_save(id, 1).await;
+        // Fixed vs C++: no `Save()` here. It would write the coin again as a job of its own, which lands
+        // when the transaction above was given up.
     }
 
     /// Zone::SaveTempItem (zone/zone.cpp:390).
@@ -2537,5 +2545,68 @@ mod tests {
         assert_eq!({ c.pp.platinum }, 10);
         assert!(c.items.inv.get(23).is_none());
         assert!(c.outbox.iter().any(|(o, _)| *o == OP_ShopDelItem));
+    }
+
+    /// The item and the coin are one transaction, bought or sold.
+    #[tokio::test]
+    async fn a_coin_trade_whose_item_is_not_saved_does_not_save_the_coin() {
+        crate::itest::with_scratch(&[("character_currency", "1=0")], |db| async move {
+            db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
+                .await;
+            for case in ["buy", "sell"] {
+                let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                s.writer.set_sync(true);
+                s.db = db.clone();
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                c.character_id = 9;
+                c.currency_loaded = true;
+                c.items.loaded = true;
+                s.load_items(vec![1001]).await;
+                if case == "buy" {
+                    let buy = Merchant_Sell_Struct {
+                        npcid: u32::from(npc),
+                        playerid: u32::from(id),
+                        itemslot: 1,
+                        unknown12: 0,
+                        quantity: 1,
+                        price: 0,
+                    };
+                    s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+                } else {
+                    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                    (d.ID, d.Price, d.NoDrop) = (1005, 1000, 1);
+                    let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut s.items.serials);
+                    s.entity
+                        .clients
+                        .get_mut(&id)
+                        .unwrap()
+                        .items
+                        .inv
+                        .inv
+                        .insert(23, inst);
+                    let sell = Merchant_Purchase_Struct {
+                        npcid: u32::from(npc),
+                        itemslot: 23,
+                        quantity: 1,
+                        price: 0,
+                    };
+                    s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+                }
+                assert_ne!(
+                    { s.entity.clients[&id].pp.platinum } as u64 * 1000
+                        + s.entity.clients[&id].pp.copper as u64
+                        + { s.entity.clients[&id].pp.silver } as u64 * 10
+                        + { s.entity.clients[&id].pp.gold } as u64 * 100,
+                    10_000,
+                    "{case}: the trade did not happen"
+                );
+                let stored = db
+                    .raw(&format!("SELECT id FROM {}", db.t("character_currency")))
+                    .await;
+                assert!(stored.is_empty(), "{case}: the coin was saved");
+            }
+        })
+        .await;
     }
 }

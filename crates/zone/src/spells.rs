@@ -4920,7 +4920,7 @@ mod knight_tests {
                 n.current_hp = 1000;
                 (n.buffs.feared, n.buffs.silenced) = (feared, !feared);
                 let hp = |s: &Server| match class {
-                    5 => i64::from(s.entity.clients[&client].combat_hp()),
+                    5 => s.entity.clients[&client].combat_hp(),
                     _ => s.entity.npcs[&npc].current_hp,
                 };
                 let before = hp(&s);

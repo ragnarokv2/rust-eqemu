@@ -7332,7 +7332,7 @@ zone/mob.cpp Mob::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	-
 zone/mob.cpp Mob::IsBoat	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-	
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/player_corpse.rs	-	
 zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/bot/ai.rs	-	
 zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionable.rs	-	evidence.tsv entry not needed (the scan says present)

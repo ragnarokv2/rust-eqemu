@@ -208,3 +208,25 @@ fn a_duel_is_accepted_by_the_player_asked_and_ended_by_the_two() {
     s.handle_duel_decline(b, &words(&[wa, wb, 0]));
     assert!(!s.cl(a).unwrap().dueling && !s.cl(b).unwrap().dueling);
 }
+
+/// A player removes its own account's petition by name, not another's; a GM removes any.
+#[tokio::test]
+async fn a_petition_is_removed_by_its_owner_or_a_gm() {
+    with_scratch(&[("petitions", "")], |db| async move {
+        db.raw(&format!(
+            "INSERT INTO {} (`petid`, `charname`, `accountname`, `lastgm`, `petitiontext`, `zone`, `charclass`, `charrace`, `charlevel`) \
+             VALUES (5, 'Victim', 'victim', '', 'help', 'qeynos', 1, 1, 1)",
+            db.t("petitions")
+        ))
+        .await;
+        let (mut s, _) = server(0, db.clone(), vec![]);
+        let id = connected(&mut s, b"Other", 1);
+        s.cl(id).unwrap().account_name = b"other".to_vec();
+        s.handle_pdelete_petition(id, b"Victim\0").await;
+        assert_eq!(column(&db, "petitions", "petid", "1").await, ["5"]);
+        s.cl(id).unwrap().account_name = b"victim".to_vec();
+        s.handle_pdelete_petition(id, b"Victim\0").await;
+        assert!(column(&db, "petitions", "petid", "1").await.is_empty());
+    })
+    .await;
+}

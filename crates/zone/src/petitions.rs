@@ -9,7 +9,7 @@ use eq_rof2::ops::*;
 use crate::Server;
 use crate::log;
 
-const STATUS_QUEST_TROUPE: i16 = 80;
+pub(crate) const STATUS_QUEST_TROUPE: i16 = 80;
 const CHAT_WHITE: u32 = 0;
 const CHAT_RED: u32 = 13;
 const CHAT_YELLOW: u32 = 15;

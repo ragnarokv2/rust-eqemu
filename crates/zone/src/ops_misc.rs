@@ -303,8 +303,20 @@ impl Server {
             .await,
             "DeletePetitionByCharName",
         );
+        // the same right as OP_PetitionDelete: the owner's account or a GM (upstream takes any name)
+        let Some((gm, account)) = self.cl(id).map(|c| {
+            (
+                c.get_gm() && c.admin >= crate::petitions::STATUS_QUEST_TROUPE,
+                text(&c.account_name),
+            )
+        }) else {
+            return;
+        };
         // strcmp: the first of the list with exactly that name
-        let deleted = match found.iter().find(|p| p.charname == name) {
+        let deleted = match found
+            .iter()
+            .find(|p| p.charname == name && (gm || p.accountname == account))
+        {
             Some(p) => {
                 let petid = p.petid;
                 async {

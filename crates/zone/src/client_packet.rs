@@ -2529,6 +2529,26 @@ impl Server {
             return;
         }
 
+        // a member of another guild leaves it first (the invitation may be older than the membership)
+        if self
+            .cl(id)
+            .is_some_and(|c| c.is_in_a_guild() && c.guild_id != gid)
+        {
+            self.guilds.verify_and_clear_invite(char_id, gid);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::YELLOW,
+                    "You are already in a guild.  Please leave that guild first.",
+                );
+            }
+            if let Some(inv_id) = self.entity.by_name(&inviter_name)
+                && let Some(inv) = self.cl(inv_id)
+            {
+                inv.message(chat::YELLOW, "Player is already in a guild.");
+            }
+            return;
+        }
+
         let Some(rank) = self.guilds.verify_and_clear_invite(char_id, gid) else {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, "No valid guild invitation found.");

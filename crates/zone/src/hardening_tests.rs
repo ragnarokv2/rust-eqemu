@@ -111,3 +111,28 @@ async fn a_guild_with_bank_items_is_not_deleted() {
     })
     .await;
 }
+
+/// `Handle_OP_GuildInviteAccept`: an invitation from before the character joined another guild does not
+/// move it.
+#[tokio::test]
+async fn an_old_invitation_does_not_move_a_guild_member() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, cid, _) = guild_zone(&db, 5).await;
+        s.guilds.record_invite(cid, 8, 8);
+        let mut p: crate::guilds::GuildInviteAccept_Struct = crate::pod::zeroed();
+        p.guild_id = 8;
+        p.response = 8;
+        s.handle_guild_invite_accept(id, crate::pod::bytes(&p))
+            .await;
+        let got = column(
+            &db,
+            "guild_members",
+            "guild_id",
+            &format!("char_id = {cid}"),
+        )
+        .await;
+        assert_eq!(got, ["7"]);
+        assert_eq!(s.cl(id).unwrap().guild_id, 7);
+    })
+    .await;
+}

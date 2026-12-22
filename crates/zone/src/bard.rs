@@ -596,6 +596,8 @@ mod tests {
         s.spells.insert_for_test(song.clone());
         s.start_song(id, &Arc::new(song), 0, id);
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        // the stun's roll against persistent casting: 0 <= 0 would keep the song
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[99.0]));
         s.spell_stun(id, 1000, 0, false);
         let c = &s.entity.clients[&id];
         assert!(c.casting.song.is_none(), "ended");

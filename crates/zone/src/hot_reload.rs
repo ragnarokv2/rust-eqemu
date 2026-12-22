@@ -52,7 +52,7 @@ impl Server {
     }
 
     /// A new generation of content is live: the script thread and the formulas follow.
-    fn content_changed(&mut self) {
+    pub(crate) fn content_changed(&mut self) {
         self.content_gen += 1;
         std::sync::Arc::make_mut(&mut self.combat_data).formulas = self.rules.formulas.clone();
         if let Some(q) = &self.quests {
@@ -117,10 +117,18 @@ impl Server {
                 )]
             }
             kind::RULES => {
-                let ok = self.load_rules("default", true).await;
-                if ok {
-                    self.content_changed();
+                // the zone's active set (over `default`), not `default` alone
+                let set = self.rules.active_name.clone();
+                let fails = crate::db::query_fails();
+                let ok = self.load_rules(&set, true).await;
+                // everything is read before anything is applied
+                if crate::db::query_fails() != fails {
+                    return vec![
+                        "Rules not reloaded: the read failed (kept the running ones)".into(),
+                    ];
                 }
+                // also without success: `default` may have been applied before the set was found empty
+                self.content_changed();
                 vec![format!(
                     "Rules reloaded{} (content generation {})",
                     if ok { "" } else { " with errors, see the log" },
@@ -241,6 +249,9 @@ impl Server {
                 }
             }
             for inst in inv.cursor.iter_mut() {
+                hit |= repoint(inst, src, &changed);
+            }
+            for (_, inst) in c.bonus_items.iter_mut() {
                 hit |= repoint(inst, src, &changed);
             }
             if hit {
@@ -364,6 +375,25 @@ mod tests {
                 .contains("none changed")
         );
         assert_eq!(s.content_gen, 1);
+    }
+
+    /// An item a fork only counts bonuses from (`Client::bonus_items`) takes the reloaded
+    /// row too. Before, it kept the old stats until the owner zoned.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reload_repoints_the_bonus_items() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let rules = s.rules.clone();
+        s.items.source.absorb(&[row(5, "Rusty Shield")], &rules);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let old = s.items.source.get_item(5).unwrap();
+        c.bonus_items
+            .push((14, ItemInstance::new(old, 0, &mut s.items.serials)));
+        let id = s.entity.add_client(c);
+        s.apply_items(&[row(5, "Keen Shield")]);
+        assert_eq!(
+            s.entity.clients[&id].bonus_items[0].1.item.name(),
+            "Keen Shield"
+        );
     }
 
     /// `#reload items` points a scaling item at the new row the way a scaling does: the row is the unscaled one, scaled again by the
@@ -490,5 +520,36 @@ mod tests {
         assert_eq!(s.reload_queue.get(&kind::RULES), Some(&0));
         s.process_reload_queue().await;
         assert!(s.reload_queue.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod rules_reload_tests {
+    /// `ProcessReload` Rules: `LoadRules(GetActiveRuleset())`, so a zone on its own rule set keeps it.
+    #[tokio::test]
+    async fn a_rules_reload_reads_the_active_rule_set_over_default() {
+        crate::itest::with_scratch(&[("rule_sets", "1=0"), ("rule_values", "1=0")], |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            for q in [
+                format!("INSERT INTO {} (ruleset_id, name) VALUES (1, 'default'), (2, 'other')", db.t("rule_sets")),
+                format!(
+                    "INSERT INTO {} (ruleset_id, rule_name, rule_value, notes) VALUES \
+                     (1, 'Character:ExpMultiplier', '1', ''), (2, 'Character:ExpMultiplier', '2', '')",
+                    db.t("rule_values")
+                ),
+            ] {
+                db.raw(&q).await;
+            }
+            assert!(s.load_rules("other", false).await);
+            db.raw(&format!(
+                "UPDATE {} SET rule_value = '3' WHERE ruleset_id = 2",
+                db.t("rule_values")
+            ))
+            .await;
+            s.server_reload(super::kind::RULES, None).await;
+            assert_eq!(s.rules.r("Character:ExpMultiplier"), 3.0);
+            assert_eq!(s.rules.active_name, "other");
+        })
+        .await;
     }
 }

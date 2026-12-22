@@ -28,7 +28,6 @@ impl Server {
     }
 
     /// `Bot::GetBotItems(inv)`: everything the bot wears, by slot.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
     pub(crate) fn bot_items(&self, bot: u16) -> Vec<WornItem> {
         let mut v = self.bot_state_worn(bot).to_vec();
         v.sort_by_key(|w| w.slot);
@@ -36,7 +35,7 @@ impl Server {
     }
 
     /// `Bot::GetBotItemSlots()`: slot to item id.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
+    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
     pub(crate) fn bot_item_slots(&self, bot: u16) -> BTreeMap<u16, u32> {
         self.bot_state_worn(bot)
             .iter()
@@ -50,7 +49,7 @@ impl Server {
     }
 
     /// `Bot::CountBotItem(item_id)`: the equipment slots that hold the item.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
+    #[allow(dead_code)] // the Lua `Bot` API: no caller here yet
     pub(crate) fn bot_count_item(&self, bot: u16, item_id: u32) -> u32 {
         self.bot_state_worn(bot)
             .iter()
@@ -220,7 +219,7 @@ impl Server {
 
     /// `Bot::BotTradeAddItem(inst, slot_id, save_to_database)`: saved first when asked (and put in the bot's
     /// inventory), then put on.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
+    #[allow(dead_code)] // EquipBot at load: no caller here yet
     pub(crate) async fn bot_trade_add_item(
         &mut self,
         bot: u16,
@@ -260,7 +259,6 @@ impl Server {
     }
 
     /// `Bot::AddBotItem(slot_id, item_id, charges, attuned, augments)`: the item is saved in the slot and put on.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
     pub(crate) async fn bot_add_item(
         &mut self,
         bot: u16,
@@ -316,7 +314,6 @@ impl Server {
 
     /// `Bot::RemoveBotItem(item_id)`: the first slot that holds the item is emptied and taken off, and the
     /// stats are worked out again.
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
     pub(crate) async fn bot_remove_item(&mut self, bot: u16, item_id: u32) {
         let slot = self.bot_has_item(bot, item_id);
         if slot == INVALID_INDEX {
@@ -343,7 +340,7 @@ impl Server {
     }
 
     /// `Bot::EquipBot()`: everything the bot wears is put on (`BotTradeAddItem(inst, slot, false)`).
-    #[allow(dead_code)] // the Lua `Bot` API (AddBotItem, RemoveBotItem, CountBotItem) and EquipBot at load: no caller here yet
+    #[allow(dead_code)] // EquipBot at load: no caller here yet
     pub(crate) fn bot_equip(&mut self, bot: u16) {
         for w in self.bot_items(bot) {
             if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&w.slot) {

@@ -220,3 +220,38 @@ impl Inner {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::QuestPaths;
+
+    /// The example of docs/modding.md, loaded the way a server's `mods` folder is.
+    #[test]
+    fn the_example_mod_doubles_earned_experience_only() {
+        let e = QuestEngine::new(
+            std::rc::Rc::new(crate::api_list::NoZone),
+            QuestPaths::default(),
+        );
+        e.set_mods_dir(Some(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("mod-examples"),
+        ));
+        assert_eq!(e.errors(), Vec::<String>::new());
+        assert_eq!(e.mod_hooks(), ["SetEXP"]);
+        let run = |source: f64, from: f64, to: f64| {
+            let out = e.mod_hook(
+                "SetEXP",
+                &[
+                    ("exp_source", ModVal::Num(source)),
+                    ("current_exp", ModVal::Num(from)),
+                    ("set_exp", ModVal::Num(to)),
+                ],
+            );
+            (out.ignore_default, out.num())
+        };
+        assert_eq!(run(2.0, 100.0, 150.0), (true, Some(200.0)));
+        // a resurrection, and a loss
+        assert_eq!(run(4.0, 100.0, 150.0), (false, None));
+        assert_eq!(run(3.0, 150.0, 100.0), (false, None));
+    }
+}

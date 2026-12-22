@@ -60,7 +60,14 @@ pub async fn password_login(
     .flatten();
     let account = match found {
         Some(a) => {
-            if !verify_and_update_login_hash(db, o, user, pass, &a).await {
+            // With LSPX the external loginserver is asked where upstream's `security.mode` does not read the stored hash
+            // (SCrypt under the default mode): the password may have been changed there since. By the row, not by
+            // the name typed: the table finds "EQEMU" too
+            let ask_lspx = o.lspx.is_some()
+                && a.source_loginserver.eq_ignore_ascii_case("eqemu")
+                && ((o.mode != MODE_SCRYPT && a.account_password.starts_with("$7$"))
+                    || (o.mode != MODE_ARGON2 && a.account_password.starts_with("$argon2")));
+            if ask_lspx || !verify_and_update_login_hash(db, o, user, pass, &a).await {
                 // LSPX: a password changed at the external loginserver is learned from it
                 match (&o.lspx, loginserver) {
                     (Some(addr), "eqemu") => {
@@ -493,6 +500,47 @@ mod tests {
         .await
     }
 
+    /// LSPX in a mode that does not read the stored hash upstream: the external loginserver decides, and a cached old
+    /// password is refused. A name typed as "EQEMU" finds the row but asks nobody, as upstream: refused.
+    #[tokio::test]
+    async fn lspx_asks_the_external_server_when_the_mode_is_not_the_hashs() {
+        with_scratch(|db| async move {
+            let ip = "1.2.3.4";
+            let yes = crate::lspx::tests::fake_external(101, 777).await;
+            let no = crate::lspx::tests::fake_external(102, 0).await;
+            for (mode, stored) in [(13, MODE_SCRYPT), (1, MODE_SCRYPT), (14, MODE_ARGON2)] {
+                let lspx = |ext: std::net::SocketAddr| Opts {
+                    mode,
+                    lspx: Some(ext.to_string()),
+                    ..opts()
+                };
+                let first = password_login(&db, &lspx(yes), "alice", b"pw", "eqemu", ip).await;
+                let LoginOutcome::Success(mut a) = first else {
+                    panic!("{first:?}")
+                };
+                a.account_password = crypto::hash(b"alice", b"pw", stored);
+                db.update_account(&a).await.unwrap();
+                for typed in ["eqemu", "EQEMU"] {
+                    assert_eq!(
+                        password_login(&db, &lspx(no), "alice", b"pw", typed, ip).await,
+                        LoginOutcome::Failed,
+                        "mode {mode}, {typed}"
+                    );
+                }
+                assert_eq!(
+                    password_login(&db, &lspx(yes), "alice", b"pw", "EQEMU", ip).await,
+                    LoginOutcome::Failed,
+                    "mode {mode}"
+                );
+                assert!(matches!(
+                    password_login(&db, &lspx(yes), "alice", b"pw", "eqemu", ip).await,
+                    LoginOutcome::Success(_)
+                ));
+            }
+        })
+        .await
+    }
+
     /// Two logins race to auto-create one name: the loser's insert fails. It must not come back
     /// as a success with its own hash (the login then writes that hash over the winner's row).
     #[tokio::test]
@@ -518,6 +566,26 @@ mod tests {
             assert_eq!(
                 stored(&db, "racer").await.account_password,
                 win.account_password
+            );
+        })
+        .await;
+    }
+
+    /// With no `security.mode` the server runs in mode 13 (Argon2), and new accounts are still
+    /// stored as SCrypt: the second login must work.
+    #[tokio::test]
+    async fn an_auto_created_account_logs_in_again_under_the_default_mode() {
+        with_scratch(|db| async move {
+            let o = Opts { mode: 13, ..opts() };
+            for pass in [&b"pw1"[..], b"pw1"] {
+                assert!(matches!(
+                    password_login(&db, &o, "newbie", pass, "local", "10.1.2.3").await,
+                    LoginOutcome::Success(_)
+                ));
+            }
+            assert_eq!(
+                password_login(&db, &o, "newbie", b"bad", "local", "10.1.2.3").await,
+                LoginOutcome::Failed
             );
         })
         .await;

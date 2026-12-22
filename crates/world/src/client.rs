@@ -1607,38 +1607,50 @@ mod ip_limit_tests {
         type Case<'a> = (&'a [(&'a str, &'a str)], i16, u32, usize);
         let cases: &[Case] = &[
             (&[], 0, 0, 3),
-            (&[("MaxClientsPerIP", "2")], 0, 0, 2),
+            (&[("World:MaxClientsPerIP", "2")], 0, 0, 2),
             // a status at or over ExemptMaxClientsStatus is not counted
             (
-                &[("MaxClientsPerIP", "1"), ("ExemptMaxClientsStatus", "0")],
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:ExemptMaxClientsStatus", "0"),
+                ],
                 0,
                 0,
                 3,
             ),
             (
-                &[("MaxClientsPerIP", "1"), ("IPExemptionZones", "4,5")],
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:IPExemptionZones", "4,5"),
+                ],
                 0,
                 5,
                 3,
             ),
             (
-                &[("MaxClientsPerIP", "1"), ("MaxClientsSetByStatus", "true")],
+                &[
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:MaxClientsSetByStatus", "true"),
+                ],
                 2,
                 0,
                 2,
             ),
             (
                 &[
-                    ("MaxClientsPerIP", "1"),
-                    ("AddMaxClientsStatus", "5"),
-                    ("AddMaxClientsPerIP", "2"),
+                    ("World:MaxClientsPerIP", "1"),
+                    ("World:AddMaxClientsStatus", "5"),
+                    ("World:AddMaxClientsPerIP", "2"),
                 ],
                 10,
                 0,
                 2,
             ),
             (
-                &[("MaxClientsPerIP", "2"), ("IPLimitDisconnectAll", "true")],
+                &[
+                    ("World:MaxClientsPerIP", "2"),
+                    ("World:IPLimitDisconnectAll", "true"),
+                ],
                 0,
                 0,
                 0,
@@ -1654,7 +1666,7 @@ mod ip_limit_tests {
             let db = crate::db::Db::offline();
             let mut w = World::new(cfg, crate::rules::Rules::default(), db, tx);
             for (name, value) in rules {
-                w.rules.set(&format!("World:{name}"), value, false);
+                w.rules.set(name, value, false);
             }
             for id in 1..=3 {
                 let mut c = crate::cle::Cle::blank(id);

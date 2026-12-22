@@ -1595,23 +1595,23 @@ fn item_bonuses_are_held_to_their_cap_rules() {
     let worn = [Some(Arc::new(d))];
     type Stat = fn(&ItemBonuses) -> i32;
     let cases: [(&str, Stat); 13] = [
-        ("ItemDamageShieldCap", |b| b.damage_shield),
-        ("ItemSpellShieldingCap", |b| b.spell_shield),
-        ("ItemShieldingCap", |b| b.melee_mitigation),
-        ("ItemStunResistCap", |b| b.stun_resist),
-        ("ItemStrikethroughCap", |b| b.strike_through),
-        ("ItemAvoidanceCap", |b| b.avoid_melee_chance),
-        ("ItemAccuracyCap", |b| b.hit_chance),
-        ("ItemCombatEffectsCap", |b| b.proc_chance),
-        ("ItemDoTShieldingCap", |b| b.dot_shielding),
-        ("ItemHealAmtCap", |b| b.heal_amt),
-        ("ItemSpellDmgCap", |b| b.spell_dmg),
-        ("ItemClairvoyanceCap", |b| b.clairvoyance),
-        ("ItemDSMitigationCap", |b| b.ds_mitigation),
+        ("Character:ItemDamageShieldCap", |b| b.damage_shield),
+        ("Character:ItemSpellShieldingCap", |b| b.spell_shield),
+        ("Character:ItemShieldingCap", |b| b.melee_mitigation),
+        ("Character:ItemStunResistCap", |b| b.stun_resist),
+        ("Character:ItemStrikethroughCap", |b| b.strike_through),
+        ("Character:ItemAvoidanceCap", |b| b.avoid_melee_chance),
+        ("Character:ItemAccuracyCap", |b| b.hit_chance),
+        ("Character:ItemCombatEffectsCap", |b| b.proc_chance),
+        ("Character:ItemDoTShieldingCap", |b| b.dot_shielding),
+        ("Character:ItemHealAmtCap", |b| b.heal_amt),
+        ("Character:ItemSpellDmgCap", |b| b.spell_dmg),
+        ("Character:ItemClairvoyanceCap", |b| b.clairvoyance),
+        ("Character:ItemDSMitigationCap", |b| b.ds_mitigation),
     ];
     for (rule, stat) in cases {
         let mut rules = crate::rules::Rules::default();
-        rules.set(&format!("Character:{rule}"), "7");
+        rules.set(rule, "7");
         assert_eq!(
             stat(&ItemBonuses::calc_merc(60, &worn, &rules)),
             7,
@@ -1632,17 +1632,17 @@ fn special_attacks_start_from_their_base_damage_rules() {
         ..Default::default()
     };
     for (skill, name) in [
-        (sk::BASH, "Bash"),
-        (sk::DRAGON_PUNCH, "DragonPunch"),
-        (sk::EAGLE_STRIKE, "EagleStrike"),
-        (sk::FLYING_KICK, "FlyingKick"),
-        (sk::FRENZY, "Frenzy"),
-        (sk::KICK, "Kick"),
-        (sk::ROUND_KICK, "RoundKick"),
-        (sk::TIGER_CLAW, "TigerClaw"),
+        (sk::BASH, "Combat:BashBaseDamage"),
+        (sk::DRAGON_PUNCH, "Combat:DragonPunchBaseDamage"),
+        (sk::EAGLE_STRIKE, "Combat:EagleStrikeBaseDamage"),
+        (sk::FLYING_KICK, "Combat:FlyingKickBaseDamage"),
+        (sk::FRENZY, "Combat:FrenzyBaseDamage"),
+        (sk::KICK, "Combat:KickBaseDamage"),
+        (sk::ROUND_KICK, "Combat:RoundKickBaseDamage"),
+        (sk::TIGER_CLAW, "Combat:TigerClawBaseDamage"),
     ] {
         let mut rules = crate::rules::Rules::default();
-        rules.set(&format!("Combat:{name}BaseDamage"), "1000");
+        rules.set(name, "1000");
         assert_eq!(base_skill_damage(&rules, skill, &d), 1000, "{name}");
     }
 }
@@ -1655,12 +1655,15 @@ async fn tracking_range_is_the_skill_times_the_class_rule() {
     for (class, rule, range) in [
         (8, None, 700.0),
         (1, None, 0.0),
-        (1, Some("Warrior"), 300.0),
-        (9, Some("Rogue"), 300.0),
+        (
+            1,
+            Some("Character:WarriorTrackingDistanceMultiplier"),
+            300.0,
+        ),
+        (9, Some("Character:RogueTrackingDistanceMultiplier"), 300.0),
     ] {
         if let Some(name) = rule {
-            s.rules
-                .set(&format!("Character:{name}TrackingDistanceMultiplier"), "3");
+            s.rules.set(name, "3");
         }
         let client = s.entity.clients.get_mut(&c).unwrap();
         client.class_ = class;

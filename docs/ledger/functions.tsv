@@ -3074,9 +3074,9 @@ zone/exp.cpp MaxBankedGroupLeadershipPoints	present	crates/zone/src/leadership.r
 zone/exp.cpp MaxBankedRaidLeadershipPoints	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Raid::SplitExp	present	crates/eq-formulas/src/exp.rs	-	
 zone/exp.cpp ScaleAAXPBasedOnCurrentAATotal	present	crates/eq-formulas/src/formulas.rs	-	
-zone/expedition_request.cpp ExpeditionRequest::CanGroupRequest	present	crates/zone/src/dz_db.rs	-	
+zone/expedition_request.cpp ExpeditionRequest::CanGroupRequest	present	crates/zone/src/dz.rs	-	
 zone/expedition_request.cpp ExpeditionRequest::CanMembersJoin	present	crates/zone/src/dz_db.rs	-	
-zone/expedition_request.cpp ExpeditionRequest::CanRaidRequest	present	crates/zone/src/dz_db.rs	-	
+zone/expedition_request.cpp ExpeditionRequest::CanRaidRequest	present	crates/zone/src/dz.rs	-	
 zone/expedition_request.cpp ExpeditionRequest::CheckMembersForConflicts	present	crates/zone/src/dz_db.rs	-	
 zone/expedition_request.cpp ExpeditionRequest::ExpeditionRequest	excluded	a C++ constructor; the request is Request::default() in dz_request (dz_db.rs)	-	evidence.tsv
 zone/expedition_request.cpp ExpeditionRequest::IsPlayerCountValidated	present	crates/zone/src/dz_db.rs	-	

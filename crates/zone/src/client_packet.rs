@@ -959,12 +959,10 @@ impl Server {
                     .submit(cid, move |db| {
                         let remove = remove.clone();
                         async move {
-                            if let Ok(mut c) = db.conn().await {
-                                crate::task_manager::TaskManager::delete_client_tasks(
-                                    &mut c, &db, cid, &remove,
-                                )
-                                .await;
-                            }
+                            crate::task_manager::TaskManager::queued_delete_client_tasks(
+                                &db, cid, &remove,
+                            )
+                            .await;
                         }
                     })
                     .await;

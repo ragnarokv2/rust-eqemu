@@ -504,9 +504,9 @@ impl TaskManager {
         db: &crate::db::Db,
         character_id: u32,
         remove: &[u32],
-    ) {
+    ) -> crate::db::R<()> {
         if remove.is_empty() {
-            return;
+            return Ok(());
         }
         let ids_str = remove
             .iter()
@@ -515,20 +515,36 @@ impl TaskManager {
             .join(",");
         let ct_table = db.t("character_tasks");
         let ca_table = db.t("character_activities");
-        let _ = query_affected(
+        query_affected(
             conn,
             &format!(
                 "DELETE FROM {ct_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
             ),
         )
-        .await;
-        let _ = query_affected(
+        .await?;
+        query_affected(
             conn,
             &format!(
                 "DELETE FROM {ca_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
             ),
         )
+        .await?;
+        Ok(())
+    }
+
+    /// [`Self::delete_client_tasks`] as a job of the save queue: both deletes or neither, and a failure is
+    /// counted so the job runs again.
+    pub async fn queued_delete_client_tasks(db: &crate::db::Db, character_id: u32, remove: &[u32]) {
+        let r: crate::db::R<()> = async {
+            let mut c = db.conn().await?;
+            let mut opts = mysql_async::TxOpts::default();
+            opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+            let mut tx = c.start_transaction(opts).await?;
+            Self::delete_client_tasks(&mut tx, db, character_id, remove).await?;
+            tx.commit().await
+        }
         .await;
+        crate::db::ok(r, "DeleteClientTasks");
     }
 
     pub async fn load_client_state_conn(
@@ -541,7 +557,8 @@ impl TaskManager {
     ) -> Result<(), String> {
         let raw = Self::read_client_state_raw(conn, db, character_id, record_completed).await?;
         let remove = self.build_client_state(raw, cts);
-        Self::delete_client_tasks(conn, db, character_id, &remove).await;
+        let deleted = Self::delete_client_tasks(conn, db, character_id, &remove).await;
+        crate::db::ok(deleted, "DeleteClientTasks");
         Ok(())
     }
 

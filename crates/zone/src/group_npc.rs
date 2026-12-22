@@ -117,10 +117,6 @@ impl Server {
             .submit(crate::groups::GROUP_KEY, move |db| {
                 let name = name.clone();
                 async move {
-                    let Some(pool) = &db.pool else { return };
-                    let Ok(mut conn) = pool.get_conn().await else {
-                        return;
-                    };
                     let row = eq_db_repos::tables::group_id::GroupId {
                         group_id: gid,
                         name,
@@ -128,10 +124,14 @@ impl Server {
                         bot_id,
                         merc_id,
                     };
-                    let _ = db
-                        .repo::<eq_db_repos::tables::group_id::GroupId>()
-                        .replace_one(&mut conn, &row)
-                        .await;
+                    let r = async {
+                        let mut c = db.conn().await?;
+                        db.repo::<eq_db_repos::tables::group_id::GroupId>()
+                            .replace_one(&mut c, &row)
+                            .await
+                    }
+                    .await;
+                    crate::db::ok(r, "AddToGroup");
                 }
             })
             .await;

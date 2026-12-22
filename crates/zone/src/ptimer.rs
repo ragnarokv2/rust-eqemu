@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use eq_db_repos::tables::timers::Timers;
 use mysql_async::prelude::Queryable;
 
-use crate::db::Db;
+use crate::db::{Db, R, ok};
 
 /// pTimerItemStart: item click recast timers are `ITEM_START + recast type`; items without a shared
 /// recast type use `pTimerNegativeItemReuse * item id` (see `item_timer_id`)
@@ -201,21 +201,30 @@ impl PTimers {
         (stale, rows)
     }
 
-    /// The database half of `store`.
+    /// The database half of `store`, a job of the save queue: all of it or nothing, and a failure is
+    /// counted so the job runs again (the timers' dirty flags are cleared already).
     pub async fn write_store(db: &Db, char_id: u32, stale: Vec<u32>, rows: Vec<Timers>) {
-        let Ok(mut c) = db.conn().await else { return };
-        let repo = db.repo::<Timers>();
-        for ty in stale {
-            let _ = c
-                .query_drop(format!(
+        let r: R<()> = async {
+            let mut c = db.conn().await?;
+            // READ COMMITTED: the deletes take no gap locks
+            let mut opts = mysql_async::TxOpts::default();
+            opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+            let mut tx = c.start_transaction(opts).await?;
+            for ty in stale {
+                tx.query_drop(format!(
                     "DELETE FROM {} WHERE char_id = {char_id} AND type = {ty}",
                     db.t("timers")
                 ))
-                .await;
+                .await?;
+            }
+            let repo = db.repo::<Timers>();
+            for r in rows {
+                repo.replace_one(&mut tx, &r).await?;
+            }
+            tx.commit().await
         }
-        for r in rows {
-            let _ = repo.replace_one(&mut c, &r).await;
-        }
+        .await;
+        ok(r, "PTimerList::Store");
     }
 }
 

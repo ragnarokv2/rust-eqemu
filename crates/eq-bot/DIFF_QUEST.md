@@ -114,8 +114,8 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
    (`quest_snap_tests::a_death_event_names_the_spell_the_corpse_and_the_combat`). `EVENT_HATE_LIST` and an NPC's
    `EVENT_TARGET_CHANGE` are raised (the hate list ones at the next quest pass, `quest_prox.rs`). The differential has not
    been run again for this window.
-6. **`EVENT_CAST_BEGIN`**: C++ raises it for an NPC's cast at the player (with `target`), Rust does not (`qevents` `spell`);
-   Rust's `EVENT_CAST` lacks the `target` key.
+6. **`EVENT_CAST_BEGIN`**: fixed. An NPC's script cast raised it and `EVENT_CAST` carries `target` already; the AI's own
+   casts raise it now too (`npc_spells::tests::an_npcs_ai_cast_raises_the_cast_begin_event`).
 7. **Simultaneous timers** fire in another order (`qdata` `timers`, `qevents` `timers`: `t_once` and `t_resume` due in the
    same pass; C++ goes through `QTimerList` in insertion order).
 8. **`Mob` getters of a client or NPC** (`qapi` `api mob`): `GetActSpell*`, `GetActDoTDamage`, `CanBuffStack`,

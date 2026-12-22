@@ -146,6 +146,7 @@ resist 100 and 200 (all six resists set to it). Three runs of ten bots (`EQBOT_R
 The rate falls with the level gap and with the resist value the same way on both stacks (full resists, partial resists and the level 60 falloff included); the five types that pass are
 the formula of `ResistSpell` (`spells.cpp:5282`, `eq_formulas::spells::resist_spell`) as a whole.
 
-**Open: chromatic.** On Rust the chromatic bots land about 74 casts (the first 37 s, every cast) and none after that, in every config including resist 200, while they keep casting and receiving
-packets (9.9 thousand, as many as the bots that land); the C++ bots land throughout. A run of the magic nuke alone, or of ten bots, does not show it; the first four magic bots of the thirty-bot run showed it too, so it is
-not the chromatic formula (`min` of the five resists is the same code as `get_resist` for the others) but something that stops a bot's casts from landing at a fixed time after the fight begins. Not traced.
+**Chromatic (fixed).** The Rust bots landed about 74 casts and none after that: Chromastrike has a pushback, the zone pushed
+the test NPC (run speed 0, so perma-rooted upstream and never pushed, spells.cpp:4656) about a unit a nuke, and a
+stationary NPC does not walk back. Without the pushback every cast landed. Test
+`a_pushing_spell_leaves_a_rooted_npc_where_it_stands`. Why the casts stop at that distance in particular is not traced.

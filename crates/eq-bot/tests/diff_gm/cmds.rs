@@ -620,21 +620,9 @@ pub const KNOWN: &[(&str, &str)] = &[
 /// Database differences that stay open (a substring of the difference, and why); they are printed as `GMDBKNOWN`.
 pub const DB_KNOWN: &[(&str, &str)] = &[
     (
-        "character_currency: 2 row(s) in C++",
-        "status 100 and over, the GM flag on at the end: the C++ has saved the characters (a currency row, the air and tribute \
-         timers of a saved profile), the Rust rows are those of their creation; not found out yet (see DIFF_GM.md, Open)",
-    ),
-    (
-        ".air_remaining:",
-        "as above (the characters of the GM flag scenarios)",
-    ),
-    (
-        ".tribute_time_remaining:",
-        "as above (the characters of the GM flag scenarios)",
-    ),
-    (
         "character_data[0].gm:",
-        "status 50: the C++ saved the GM flag set, the Rust saved it clear; not found out yet (see DIFF_GM.md, Open)",
+        "status 50: a deliberate deviation, the Rust zone clears the saved GM flag of an account below status 80 at zone-in \
+         (client_packet.rs), upstream trusts it",
     ),
     ("character_data[1].gm:", "as above"),
     (

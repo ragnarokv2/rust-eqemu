@@ -586,6 +586,10 @@ impl Server {
                 c.camp_timer.start(100);
             } else {
                 self.on_disconnect(id, true).await;
+                // Client::OnDisconnect ends in Disconnect(): the end of this Process saves the GM
+                if let Some(c) = self.cl(id) {
+                    c.disconnect();
+                }
             }
         } else {
             c.camp_timer.start(29000);
@@ -1701,6 +1705,18 @@ mod zone_line_tests {
             .push(crate::quest::Action::AddExp(u32::from(a), 100));
         s.on_disconnect(a, false).await;
         assert!(s.quest_pending.is_empty());
+    }
+
+    /// `Handle_OP_Camp` of a GM: `OnDisconnect(true)` ends in `Disconnect()`, so the same `Process` saves the character
+    /// (client_process.cpp:622-628). Before, the client stayed connected, its stream then dropped, and a GM above status 100
+    /// was removed unsaved by the link dead check.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gm_is_disconnected_and_saved() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Camper");
+        s.cl(a).unwrap().pp.gm = 1;
+        s.handle_camp(a).await;
+        assert_eq!(s.cl(a).unwrap().client_state, ClientState::Disconnected);
     }
 
     /// `Client::Process`: the fishing timer is checked inside the tic and never while dead. Before, a dead client's

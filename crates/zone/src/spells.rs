@@ -4010,6 +4010,12 @@ mod knight_tests {
                 .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast),
             "no interrupt"
         );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_ManaChange),
+            "the spell bar is enabled"
+        );
     }
 
     /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why
@@ -5445,6 +5451,22 @@ mod cast_check_tests {
             s.entity.npcs.get_mut(&who).unwrap().combat.target = Some(npc);
             assert_eq!(s.implied_target(caster, who, &nuke), Some(npc), "{name}");
         }
+        // a swarm pet has no owner id, so `HasOwner` is false for it: the nuke stays on it
+        let swarm = add(&mut s);
+        let n = s.entity.npcs.get_mut(&swarm).unwrap();
+        n.pet = Some(crate::pets::PetState::new(
+            bot,
+            Vec::new(),
+            crate::pets::pet_type::SWARM,
+            0,
+            0,
+        ));
+        n.combat.target = Some(npc);
+        assert_eq!(
+            s.implied_target(caster, swarm, &nuke),
+            Some(swarm),
+            "swarm pet"
+        );
     }
 
     /// `Mob::CheckSpellLevelRestriction`: a beneficial buff of a high level spell needs a recipient of the

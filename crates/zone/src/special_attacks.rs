@@ -8583,6 +8583,32 @@ mod tests {
         assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
     }
 
+    /// `NPC::SetAttackTimer` (attack.cpp:6727) disables the off hand timer of an NPC with a two hander (`HasTwoHanderEquipped`),
+    /// unless it has the quadruple attack. Before, the off hand ran with a two hander in the primary slot.
+    #[tokio::test]
+    async fn an_npc_with_a_two_hander_has_no_off_hand_timer() {
+        for (item_type, special, off_hand) in [
+            (0, "", true),
+            (1, "", false),
+            (4, "", false),
+            (35, "", false),
+            (1, "7,1", true),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, special, npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.combat.target = Some(c);
+            npc.equipment[13] = Some(test_item(1, |d| d.ItemType = item_type));
+            s.npc_melee_tick(n).await;
+            assert_eq!(
+                s.entity.npcs[&n].combat.timers.secondary.enabled(),
+                off_hand,
+                "type {item_type} '{special}'"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn npc_class_attacks_kick_or_bash_on_their_own_timer() {
         let mut s = server_with_zone(&[]);

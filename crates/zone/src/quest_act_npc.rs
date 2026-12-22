@@ -441,6 +441,43 @@ mod tests {
         );
     }
 
+    /// `NPC:PickPocket` of a script that takes coin is Client::AddMoneyToPP: it leaves the hand-in's note.
+    #[tokio::test]
+    async fn a_picked_pocket_of_coin_leaves_the_hand_in_note() {
+        use eq_quest_lua::NpcOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        // without a zone every roll is its lowest: the thief would be noticed
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 1;
+        c.pp.skills[48] = 200;
+        let cid = s.entity.add_client(c);
+        let t = NpcType {
+            level: 1,
+            ..NpcType::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&nid).unwrap().loot_coin.copper = 1000;
+        // 5 tries in 100 are noticed
+        for _ in 0..20 {
+            s.quest_act_npc(nid, NpcOp::PickPocket(u32::from(cid)))
+                .await;
+            if { s.entity.clients[&cid].pp.copper } > 0 {
+                break;
+            }
+        }
+        assert!({ s.entity.clients[&cid].pp.copper } > 0);
+        assert!(s.handin_money_noted.contains(&cid));
+    }
+
     /// Lua `Mob:NPCSpecialAttacks("ERQ", 0)`: enrage, rampage, triple and quad attack replace the abilities;
     /// with remove, Q clears the quad only. Before, the call was nil.
     #[tokio::test]

@@ -1318,7 +1318,9 @@ impl Server {
             }
             // SE_Mez: Mob::Mesmerize ends the cast and stops the walk (the mezzed flag follows the buff)
             if effect == 31 {
-                if self
+                if let Some(song) = self.pulsing_song(target) {
+                    self.interrupt_song(target, song);
+                } else if self
                     .entity
                     .mob_ref(target)
                     .is_some_and(|m| m.casting.is_casting())
@@ -2372,12 +2374,7 @@ impl Server {
     /// holds it (`random.Int(0, 99) > persistent_casting`).
     fn stun_interrupts_cast(&mut self, id: u16, mob: &eq_formulas::mob::Mob) {
         // `bardsong ? bardsong : casting_spell_id` (spells.cpp:5775)
-        let song = self
-            .entity
-            .clients
-            .get(&id)
-            .and_then(|c| c.casting.song.as_ref())
-            .map(|s| s.spell.id);
+        let song = self.pulsing_song(id);
         let casting = match self.entity.clients.get(&id) {
             Some(c) => c.casting.casting_spell_id(),
             None => self
@@ -2400,17 +2397,25 @@ impl Server {
         if i64::from(self.roll_int(0, 99)) <= persistent {
             return;
         }
-        if song.is_none() {
-            self.interrupt_active_spell(id);
-            return;
+        match song {
+            Some(song) => self.interrupt_song(id, song),
+            None => self.interrupt_active_spell(id),
         }
-        // InterruptSpell(bardsong): the pulse ends, and a cast in the air with it (ZeroCastingVars)
+    }
+
+    fn pulsing_song(&self, id: u16) -> Option<u16> {
+        let song = self.entity.clients.get(&id)?.casting.song.as_ref()?;
+        Some(song.spell.id)
+    }
+
+    /// InterruptSpell(bardsong): the pulse ends, and a cast in the air with it (ZeroCastingVars)
+    fn interrupt_song(&mut self, id: u16, song: u16) {
         let cast = self
             .entity
             .clients
             .get_mut(&id)
             .and_then(|c| c.casting.active.take());
-        self.send_cast_interrupt(id, spell, 0, crate::spells::INTERRUPTED);
+        self.send_cast_interrupt(id, song, 0, crate::spells::INTERRUPTED);
         if let Some(cast) = cast.filter(|c| c.aa_rank != 0) {
             self.aa_cast_failed(id, cast.aa_rank);
         }

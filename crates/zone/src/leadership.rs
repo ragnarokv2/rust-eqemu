@@ -31,7 +31,6 @@ pub struct UpdateLeadershipAA_Struct {
 unsafe impl Pod for UpdateLeadershipAA_Struct {}
 
 use crate::Server;
-use crate::db::ok;
 use crate::pod::{self, Pod};
 use crate::worldserver::chat;
 
@@ -294,16 +293,12 @@ impl Server {
             return;
         }
         let db = self.db.clone();
-        ok(
-            async {
-                let mut conn = db.conn().await?;
-                db.repo::<CharacterLeadershipAbilities>()
-                    .replace_many(&mut conn, &rows)
-                    .await
-            }
-            .await,
-            "SaveCharacterLeadershipAbilities",
-        );
+        crate::db::retry!("SaveCharacterLeadershipAbilities", async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterLeadershipAbilities>()
+                .replace_many(&mut conn, &rows)
+                .await
+        });
     }
 
     /// Handle_OP_PurchaseLeadershipAA

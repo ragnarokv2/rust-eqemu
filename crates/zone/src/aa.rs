@@ -1263,14 +1263,14 @@ impl Server {
 
     /// Client::RemoveExpendedAA: the row of an ability that is gone
     async fn remove_expended_aa(&mut self, filter: &str) {
-        let _ = async {
-            let mut conn = self.db.conn().await?;
-            self.db
-                .repo::<CharacterAlternateAbilities>()
+        let db = self.db.clone();
+        let what = format!("RemoveExpendedAA: the ability comes back ({filter})");
+        crate::db::retry!(what, async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterAlternateAbilities>()
                 .delete_where(&mut conn, filter)
                 .await
-        }
-        .await;
+        });
     }
 
     /// Mob::ExpendAlternateAdvancementCharge
@@ -1691,17 +1691,13 @@ impl Server {
             return true;
         }
         let db = self.db.clone();
-        ok(
-            async {
-                let mut conn = db.conn().await?;
-                db.repo::<CharacterAlternateAbilities>()
-                    .replace_many(&mut conn, &rows)
-                    .await
-            }
-            .await,
-            "SaveAA",
-        );
-        true
+        crate::db::retry!("SaveAA", async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterAlternateAbilities>()
+                .replace_many(&mut conn, &rows)
+                .await
+        })
+        .is_some()
     }
 
     /// Client::PurchaseAlternateAdvancementRank
@@ -1946,9 +1942,7 @@ impl Server {
         };
         let mut refunded = 0i32;
         let mut gone = vec![];
-        let ids: Vec<i32> = c.aa.ranks.keys().copied().collect();
-        for aa in ids {
-            let (value, charges) = c.aa.ranks[&aa];
+        for (&aa, &(value, charges)) in &c.aa.ranks {
             let Some((ability, rank)) = data.ability_and_rank(aa, value as i32) else {
                 continue;
             };
@@ -1957,8 +1951,34 @@ impl Server {
                 continue;
             }
             refunded = refunded.wrapping_add(rank.total_cost);
-            c.aa.ranks.remove(&aa);
             gone.push(aa);
+        }
+        // Guard: the rows go before the points come back, or both are there at the next login
+        if !gone.is_empty() {
+            let cid = c.character_id;
+            let list = gone
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            if !self
+                .delete_aa_rows(&format!("`id` = {cid} AND `aa_id` IN ({list})"))
+                .await
+            {
+                return 0;
+            }
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return 0;
+        };
+        let env = Env {
+            data: &data,
+            rules: env.rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        for aa in &gone {
+            c.aa.ranks.remove(aa);
         }
         if refunded > 0 {
             c.pp.aapoints = c.pp.aapoints.wrapping_add(refunded as u32);
@@ -1980,7 +2000,6 @@ impl Server {
             c.aa.bonuses = env.calc_bonuses(&c.aa);
             c.calc_bonuses(&self.combat_data, &self.rules);
         }
-        let cid = c.character_id;
         c.queue(OP_ClearAA, vec![]);
         c.send_aa_table(&env);
         c.send_aa_points(&env);
@@ -1988,22 +2007,6 @@ impl Server {
         if !gone.is_empty() {
             self.save_aa(id).await;
             self.client_save(id, 0).await;
-            let list = gone
-                .iter()
-                .map(i32::to_string)
-                .collect::<Vec<_>>()
-                .join(",");
-            let db = self.db.clone();
-            ok(
-                async {
-                    let mut conn = db.conn().await?;
-                    db.repo::<CharacterAlternateAbilities>()
-                        .delete_where(&mut conn, &format!("`id` = {cid} AND `aa_id` IN ({list})"))
-                        .await
-                }
-                .await,
-                "RefundUnusuableAA",
-            );
         }
         refunded
     }
@@ -2013,6 +2016,21 @@ impl Server {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        // DeleteCharacterAAs: grant-only abilities stay. Guard: once before the points come back (a
+        // delete that fails after the refund leaves both) and, as the C++ order, once after SaveAA
+        let filter = format!(
+            "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
+            self.db.t("aa_ability")
+        );
+        if !self.delete_aa_rows(&filter).await {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "Your AA points could not be reset.");
+            }
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -2058,7 +2076,6 @@ impl Server {
         }
         c.aa.bonuses = env.calc_bonuses(&c.aa);
         c.calc_bonuses(&self.combat_data, &self.rules);
-        let cid = c.character_id;
         if refund {
             self.save_aa(id).await;
             self.client_save(id, 0).await;
@@ -2069,24 +2086,19 @@ impl Server {
             c.send_aa_points(&env);
             c.send_aa_stats(required);
         }
-        // DeleteCharacterAAs: grant-only abilities stay
+        self.delete_aa_rows(&filter).await;
+    }
+
+    async fn delete_aa_rows(&self, filter: &str) -> bool {
         let db = self.db.clone();
-        ok(
-            async {
-                let mut conn = db.conn().await?;
-                db.repo::<CharacterAlternateAbilities>()
-                    .delete_where(
-                        &mut conn,
-                        &format!(
-                            "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
-                            db.t("aa_ability")
-                        ),
-                    )
-                    .await
-            }
-            .await,
-            "DeleteCharacterAAs",
-        );
+        let what = format!("DeleteCharacterAAs ({filter})");
+        crate::db::retry!(what, async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterAlternateAbilities>()
+                .delete_where(&mut conn, filter)
+                .await
+        })
+        .is_some()
     }
 }
 

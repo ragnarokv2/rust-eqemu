@@ -2283,17 +2283,24 @@ impl Server {
                 spell_id: s as u16,
             })
             .collect();
-        let repo = self.db.repo::<CharacterSpells>();
-        let Ok(mut conn) = self.db.conn().await else {
-            return;
-        };
-        crate::db::ok(
-            repo.delete_where(&mut conn, &format!("id = {cid}")).await,
-            "SaveSpells",
-        );
-        if !rows.is_empty() {
-            crate::db::ok(repo.insert_many(&mut conn, &rows).await, "SaveSpells");
-        }
+        // Guard: one transaction: an insert that fails after the delete would lose the whole book
+        let db = self.db.clone();
+        crate::db::retry!("SaveSpells: the stored spell book is unchanged", async {
+            use eq_db_repos::repo::query_affected;
+            let repo = db.repo::<CharacterSpells>();
+            let mut conn = db.conn().await?;
+            query_affected(&mut conn, "START TRANSACTION").await?;
+            let w: crate::db::R<()> = async {
+                repo.delete_where(&mut conn, &format!("id = {cid}")).await?;
+                if !rows.is_empty() {
+                    repo.insert_many(&mut conn, &rows).await?;
+                }
+                Ok(())
+            }
+            .await;
+            query_affected(&mut conn, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            w
+        });
     }
 
     /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells, including the
@@ -2470,5 +2477,54 @@ mod tests {
             .get_current_eq_time_of_day(crate::unix_now())
             .unwrap();
         assert_eq!((t.hour, t.minute), (5, 15));
+    }
+
+    /// The spell book is rewritten whole: an insert that fails leaves the stored one.
+    #[tokio::test]
+    async fn a_failed_spell_book_save_keeps_the_stored_book() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("character_spells", "")], |db| async move {
+            let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let cid = s.entity.clients[&id].character_id;
+            let t = db.t("character_spells");
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {t} (id, slot_id, spell_id) VALUES ({cid}, 0, 5)"),
+                format!("ALTER TABLE {t} ADD CONSTRAINT zz_book CHECK (spell_id <> 100)"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.spells
+                .insert_for_test(crate::spell_data::SpellData::from_row(
+                    Default::default(),
+                    100,
+                ));
+            s.cl(id).unwrap().pp.spell_book[1] = 100;
+            s.save_spells(id).await;
+            let stored: Vec<(u16, u16)> = c
+                .query(format!("SELECT slot_id, spell_id FROM {t}"))
+                .await
+                .unwrap();
+            assert_eq!(stored, [(0, 5)]);
+        })
+        .await;
+    }
+
+    /// AA points are not given back while the rows of the abilities cannot be deleted.
+    #[tokio::test]
+    async fn an_aa_reset_that_cannot_delete_the_rows_is_refused() {
+        let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+        s.cl(id).unwrap().outbox.clear();
+        s.reset_aa(id).await;
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .all(|(op, _)| *op != eq_rof2::ops::OP_ClearAA)
+        );
     }
 }

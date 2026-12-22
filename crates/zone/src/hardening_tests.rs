@@ -136,3 +136,52 @@ async fn an_old_invitation_does_not_move_a_guild_member() {
     })
     .await;
 }
+
+/// `Handle_OP_GuildUpdate`: a rank name is for a rank there is and is not empty; a permission is one of
+/// the thirty actions for one of the eight ranks.
+#[tokio::test]
+async fn a_guild_update_takes_only_ranks_and_actions_there_are() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, _, _) = guild_zone(&db, GUILD_LEADER).await;
+        let permission = |rank: u32, function_id: u32| {
+            let mut p: crate::guilds::GuildPermission_Struct = crate::pod::zeroed();
+            p.action = crate::guilds::GUILD_UPDATE_PERMISSIONS;
+            (p.rank, p.function_id, p.value) = (rank, function_id, 1);
+            crate::pod::bytes(&p).to_vec()
+        };
+        let name = |rank: u32, name: &[u8]| {
+            let mut p = crate::guilds::GUILD_UPDATE_RANKS.to_le_bytes().to_vec();
+            p.extend(rank.to_le_bytes());
+            p.extend_from_slice(name);
+            p.push(0);
+            p
+        };
+        for p in [
+            permission(3, 0),
+            permission(3, 31),
+            permission(3, 0xFFFF_FFFF),
+            permission(0, 1),
+            permission(9, 1),
+            name(9, b"Ninth"),
+            name(0x1_0000, b"Far"),
+            name(3, b""),
+        ] {
+            s.handle_guild_update(id, &p).await;
+        }
+        assert!(
+            column(&db, "guild_permissions", "perm_id", "1")
+                .await
+                .is_empty()
+        );
+        assert!(column(&db, "guild_ranks", "rank", "1").await.is_empty());
+        s.handle_guild_update(id, &permission(3, 30)).await;
+        s.handle_guild_update(id, &name(8, &[b'a'; 4000])).await;
+        assert_eq!(
+            column(&db, "guild_permissions", "perm_id", "1").await,
+            ["30"]
+        );
+        assert_eq!(column(&db, "guild_ranks", "rank", "1").await, ["8"]);
+        assert!(s.guilds.get_guild(7).unwrap().rank_names[8].len() <= 75);
+    })
+    .await;
+}

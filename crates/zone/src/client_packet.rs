@@ -3008,6 +3008,12 @@ impl Server {
             let rank = gu.rank;
             let func_id = gu.function_id;
             let val = gu.value as u8;
+            // the thirty actions of the eight ranks (upstream only updates rows that exist)
+            if !(1..=crate::guilds::GUILD_ACTION_MEMBERS_DEMOTE_SELF).contains(&{ func_id })
+                || !(1..=u32::from(crate::guilds::GUILD_MAX_RANK)).contains(&{ rank })
+            {
+                return;
+            }
             let mut perm_val = 0u8;
             if let Some(g) = self.guilds.guilds.get_mut(&gid)
                 && (func_id as usize) < g.permissions.len()
@@ -3047,7 +3053,12 @@ impl Server {
             }
             if d.len() >= 8 {
                 let rank = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-                let rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+                let mut rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+                if rank > u32::from(crate::guilds::GUILD_MAX_RANK) || rank_name_bytes.is_empty() {
+                    return;
+                }
+                // char rank_name[76] of GuildUpdateRankNamesStruct
+                rank_name_bytes.truncate(75);
                 let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()

@@ -811,7 +811,14 @@ impl Server {
                 return false;
             }
             (action == CastAction::Single
-                && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
+                && (m == caster
+                    || plain_npc
+                    || npc_beneficial
+                    || gm_caster
+                    || harmony
+                    // an NPC's pet at another NPC (aggro.cpp:882)
+                    || (self.entity.npcs.contains_key(&caster)
+                        && self.attack_allowed_rules(caster, m))))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -1282,6 +1289,21 @@ mod tests {
         let breath = nova(4121, st::BEAM, true);
         let hit = s.spell_target_list(bot, bot, &breath);
         assert!(hit.contains(&other), "a bot is no NPC: {hit:?}");
+    }
+
+    /// `IsAttackAllowed` is true for two plain NPCs (aggro.cpp:882): an NPC's pet's single target nuke reaches another NPC.
+    /// Before, the two counted as one side and the cast did nothing.
+    #[tokio::test]
+    async fn an_npcs_pet_nukes_another_npc() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let pet = mob(&mut s, 4.0);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let other = mob(&mut s, 6.0);
+        let bolt = nova(4122, st::TARGET, true);
+        assert_eq!(s.spell_target_list(pet, other, &bolt), vec![other]);
+        assert!(s.spell_target_list(pet, npc, &bolt).is_empty(), "its owner");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):

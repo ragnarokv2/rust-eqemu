@@ -281,13 +281,17 @@ fn carrying(script: &str) -> (Server, u16, PathBuf) {
     (s, cid, dir)
 }
 
-/// OP_MoveItem of the item in slot 23 to slot 24, then the tick: where is it now?
-async fn move_then_tick(s: &mut Server, cid: u16) -> (bool, bool) {
+async fn move_item(s: &mut Server, cid: u16) {
     let mv: Vec<u8> = [23u32, 24, 0]
         .iter()
         .flat_map(|v| v.to_le_bytes())
         .collect();
     s.handle_packet(cid, eq_rof2::ops::OP_MoveItem, &mv).await;
+}
+
+/// OP_MoveItem of the item in slot 23 to slot 24, then the tick: where is it now?
+async fn move_then_tick(s: &mut Server, cid: u16) -> (bool, bool) {
+    move_item(s, cid).await;
     s.quest_flush().await;
     let inv = &s.entity.clients[&cid].items.inv;
     (inv.get(23).is_some(), inv.get(24).is_some())
@@ -362,4 +366,44 @@ async fn a_script_action_is_done_before_its_client_is_removed() {
         saves[0] + 1,
         "the removal of the item is saved: {saves:?}"
     );
+}
+
+/// Kick, WorldKick and Disconnect leave the state change to the tick: run inside the packet loop they make the
+/// client linkdead (90 s, not saved) and it is not dropped.
+#[tokio::test]
+async fn a_scripts_kick_waits_for_the_tick_and_the_client_is_saved_and_gone() {
+    use crate::client::ClientState;
+    for call in ["Kick", "WorldKick", "Disconnect"] {
+        let (mut s, cid, dir) = carrying(&format!("function event_command(e) e.self:{call}() end"));
+        s.handle_packet(cid, eq_rof2::ops::OP_ChannelMessage, &say("#leave"))
+            .await;
+        let state = s.entity.clients[&cid].client_state;
+        assert!(
+            !matches!(state, ClientState::Kicked | ClientState::Disconnected),
+            "{call}: {state:?} inside the packet loop"
+        );
+        s.quest_flush().await;
+        let before = s.writer.submitted(9);
+        assert!(!s.client_process(cid).await, "{call}: the client stays");
+        assert!(s.writer.submitted(9) > before, "{call}: not saved");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// C++ signals a mob once per AI pass: a script that signals itself runs once per tick, not per packet.
+#[tokio::test]
+async fn a_signal_from_a_script_waits_for_the_tick() {
+    let (mut s, cid, dir) = carrying(
+        "function event_say(e) e.self:Signal(1) end\n\
+         function event_signal(e)\n\
+           e.self:SetEntityVariable('n', (e.self:GetEntityVariable('n') or '') .. 'x')\n\
+           e.self:Signal(1)\n\
+         end",
+    );
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    move_item(&mut s, cid).await;
+    assert_eq!(var(&s, cid, "n"), None);
+    s.quest_flush().await;
+    assert!(var(&s, cid, "n").is_some());
+    let _ = std::fs::remove_dir_all(dir);
 }

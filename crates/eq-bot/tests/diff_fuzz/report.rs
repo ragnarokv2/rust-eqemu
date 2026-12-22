@@ -123,7 +123,7 @@ pub fn write(
     );
     let _ = writeln!(
         md,
-        "{} new clusters, {} known differences hit; {} episodes had their rows left out of the compare because a roll (death, level-up, kill, fizzle, interrupt) took the stacks different ways.\n",
+        "{} new clusters, {} known differences hit; {} episodes had rows left out of the compare (buffs, gems, corpse; items and coin after a death, a kill or an item spell) because a roll (death, level-up, kill, fizzle, resist, interrupt) took the stacks different ways.\n",
         new.len(),
         old.len(),
         analyze::rows_skipped(pairs)
@@ -209,7 +209,10 @@ pub fn write(
         "cpp_zone_crashes": crashed,
     });
     let (ta, tb) = analyze::tallies(pairs);
-    let tj = serde_json::json!({"live": run.live, "cpp": analyze::tallies_json(&ta), "rust": analyze::tallies_json(&tb)});
+    let shard = std::env::var("EQBOT_FUZZ_SHARD")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok());
+    let tj = serde_json::json!({"shard": shard, "live": run.live, "cpp": analyze::tallies_json(&ta), "rust": analyze::tallies_json(&tb)});
     std::fs::write(
         dir.join("tallies.json"),
         serde_json::to_string(&tj).unwrap(),

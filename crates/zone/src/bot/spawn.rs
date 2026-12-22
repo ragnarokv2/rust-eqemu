@@ -534,6 +534,7 @@ impl Server {
         let id = self.entity.get_free_id();
         n.id = id;
         n.spawned = true;
+        self.ai_init_gates(id);
         let ns = n.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
         self.npcs.spawn_queue.push(ns);
         if self.npcs.ts_first_spawn.is_none() {

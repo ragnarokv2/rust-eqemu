@@ -1108,6 +1108,17 @@ impl Server {
         self.add_npc_as(npc, None)
     }
 
+    /// Mob::AI_Init: `m_dont_buff_me_before = now + 400`, for every mob that is made (mob.cpp:143: bots and mercs too)
+    pub(crate) fn ai_init_gates(&mut self, id: u16) {
+        self.ai_gates.insert(
+            id,
+            crate::npc_spells::AiGates {
+                buff: crate::timer::current_time().wrapping_add(400),
+                ..Default::default()
+            },
+        );
+    }
+
     /// AddNPC under the entity id a script was promised (`EntityList::reserve_spawn`), or a new one.
     pub fn add_npc_as(&mut self, mut npc: Npc, reserved: Option<u16>) -> u16 {
         let id = match reserved {
@@ -1118,6 +1129,7 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        self.ai_init_gates(id);
         // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
         {
             let t = npc.npc_type.clone();

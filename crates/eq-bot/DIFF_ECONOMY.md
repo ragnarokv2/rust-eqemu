@@ -76,6 +76,7 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 | a successful `/makeleader` tells the old leader `DZ_LEADER_NAME`; a name that is online but no member is `DZ_NOT_MEMBER` (dynamic_zone.cpp:704) | `dz.rs` `handle_dz_make_leader` | `edz` |
 | an expedition made by a script starts with `m_add_replay` true (dynamic_zone_base.h:242): its replay timer goes to members that join | `dz_db.rs` `Dz::new_expedition` | `dz_db::tests::a_new_expedition_gives_the_replay_timer_to_members_that_join` |
 | a replay timer in `OP_DzExpeditionLockoutTimers` has event type -1 (`DynamicZone::ReplayTimerID`), Rust sent 0 | `dz.rs` `dz_lockout_timers_packet` | `dz::tests::lockout_timers_skip_expired_and_add_the_rounding_minute` (pinned 0 before) |
+| the parcel delivery delay is the rule's value when the client was made (`parcel_timer`, client.cpp:177): 0 is no delay, and a rule changed later does not reach a client already in the zone; Rust kept 30 s for 0 and took the rule at each send | `parcels.rs` `ParcelState::new` | `parcels::integrity_tests::the_parcel_timer_runs_from_the_clients_creation`, `itest_parcels` (delay 0) |
 
 Checked and equal (no fix needed): the trade window packets of items and coin both ways, the accept reset, the kick on a no-drop item,
 the parcel send, throttle, no-drop and unknown-name refusals, money, list and retrieve (including a retrieve of something that is not
@@ -84,11 +85,10 @@ stall, line, search and sell, the expedition's invite, accept, decline, quit, lo
 
 ## Open
 
-- **Parcel delivery delay** (not confirmed): in a first run the C++ zone let a second parcel through 1.7 s after the first with a 6 s
-  delay, the Rust zone refused it. The C++ timer is made with the client and only re-armed by a `Check()` (`parcels.cpp:330`, `609`),
-  so whether a send is refused depends on how long ago the client was made; the Rust header says its timer starts at the first use.
-  After the scenario waits out the delay before its first send both stacks refuse the second send alike (the window is SAME); the
-  case of a send within the delay of the client's creation is not played and the phase of the Rust timer is not changed.
+- **A second parcel right after the first** (seen once: the C++ let it through 1.7 s after the first with a 6 s delay, the Rust
+  zone refused it): explained, not a difference. Both time the delay from the client's creation and `Timer::Enable` does not
+  restart it, so after a first send within the delay of creation the second one passes as soon as the client is 6 s old;
+  whether it is that old 1.7 s later depends on how long the client took to get there.
 - **Barter sale of an item the line is not for** (`ebuyer`, "B sells an item it does not have", in `KNOWN`): the C++ trusts the item id
   of the sell packet and answers an unheld item with error 6 and then the failure; the Rust zone checks the buyer's line first and refuses
   at once. A guard (a seller could sell any item into any line); kept.

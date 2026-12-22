@@ -305,15 +305,29 @@ impl Server {
             .map(|(n, i)| crate::player_events_more::HandinItem::new(*n, i))
             .collect();
         self.handin_items.insert(id, insts);
+        // trading.cpp:620: coin given before the event (a deliver step's reward and what its events gave) is not a
+        // return of this hand-in's, so it is paid out before the note is cleared
+        self.quest_flush().await;
+        let now = self.handin_client(id);
+        self.handin_money_noted.remove(&now);
+        self.handin_items_noted.retain(|(c, _)| *c != now);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
-            self.quest_event_trade(npc, id, trade);
+            let handed = trade.clone();
+            self.quest_event_trade(npc, now, trade);
+            // a dead script thread answers nothing: without this the hand-in would be dropped
+            if self.quests.as_ref().is_some_and(|q| q.dead()) {
+                let now = self.handin_client(id);
+                self.trade_return_all(npc, now, &handed);
+            }
         } else if self.rules.b("Items:AlwaysReturnHandins") {
             // no quest engine: nothing has EVENT_TRADE, so the whole hand-in goes back
-            self.trade_return_all(npc, id, &trade);
+            self.trade_return_all(npc, now, &trade);
         }
         self.quest_flush().await;
         // what the hand-in kept is gone; what is not left was given back
+        let id = self.handin_client(id);
+        self.handin_moved.clear();
         let kept: Vec<u8> = self
             .handin_items
             .remove(&id)
@@ -326,6 +340,33 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// A client with a hand-in in progress has a new entity id: what is kept for it moves there.
+    pub(crate) fn handin_rekey(&mut self, old: u16, new: u16) {
+        let Some(items) = self.handin_items.remove(&old) else {
+            return;
+        };
+        self.handin_items.insert(new, items);
+        if let Some(c) = self.handin_coin_back.remove(&old) {
+            self.handin_coin_back.insert(new, c);
+        }
+        if self.handin_money_noted.remove(&old) {
+            self.handin_money_noted.insert(new);
+        }
+        self.handin_items_noted = std::mem::take(&mut self.handin_items_noted)
+            .into_iter()
+            .map(|(c, item)| (if c == old { new } else { c }, item))
+            .collect();
+        self.handin_moved.insert(old, new);
+    }
+
+    /// The entity id a hand-in's client has now.
+    fn handin_client(&self, mut id: u16) -> u16 {
+        while let Some(&new) = self.handin_moved.get(&id) {
+            id = new;
+        }
+        id
     }
 
     /// FinishTrade to a client's or a charmed pet without EVENT_TRADE: the pet equips what
@@ -501,6 +542,7 @@ impl Server {
         if items.is_empty() && !any_coin {
             return;
         }
+        let has_items = !items.is_empty();
         self.quest_pending
             .push(crate::quest::Action::Do(HostAction::ReturnHandin {
                 npc: u32::from(npc),
@@ -511,25 +553,44 @@ impl Server {
                 gold: trade.gold,
                 platinum: trade.platinum,
             }));
+        // coin alone: handin_return says it, if it pays
+        if has_items {
+            self.say_no_need(npc, id);
+        }
+    }
+
+    fn say_no_need(&mut self, npc: u16, id: u16) {
         let name = self.mob_clean_name(id);
-        self.mob_message_close(
-            npc,
-            200.0,
-            10,
-            1032,
-            &format!("I have no need for this {name}, you can have it back."),
-        );
+        // Mob::Say (mob.cpp:5027): a dialogue window with Chat:QuestDialogueUsesDialogueWindow
+        self.quest_apply(vec![crate::quest::Action::Say(
+            u32::from(npc),
+            format!("I have no need for this {name}, you can have it back."),
+        )]);
     }
 
     /// `HostAction::ReturnHandin`: the kept trade slot items onto the cursor (a stackable one
-    /// with the count the hand-in left, `charges`) and the coin into the purse.
+    /// with the count the hand-in left, `charges`) and the coin into the purse, unless the note says
+    /// coin was already given (`NPC::ReturnHandinItems`, npc.cpp). The script thread says the NPC's line
+    /// when items go back; for coin alone it is said here, once the coin is paid.
+    // shortcut: a multi-quest NPC's bucket (eq-quest-lua) has already dropped coin the note keeps back here
     pub(crate) async fn handin_return(
         &mut self,
+        npc: u16,
         client: u16,
         items: Vec<(u8, Option<i32>)>,
         coin: crate::loot::Coin,
     ) {
-        for (slot, charges) in items {
+        let client = self.handin_client(client);
+        let coin_alone = items.is_empty();
+        // NPC::ReturnHandinItems (npc.cpp): one of them already given back means no item goes back
+        // shortcut: the NPC's line was already said by the script thread
+        let given_back = self.handin_items.get(&client).is_some_and(|kept| {
+            kept.iter().any(|(slot, inst)| {
+                items.iter().any(|(s, _)| s == slot)
+                    && self.handin_items_noted.contains(&(client, inst.id()))
+            })
+        });
+        for (slot, charges) in items.into_iter().filter(|_| !given_back) {
             let Some(kept) = self.handin_items.get_mut(&client) else {
                 break;
             };
@@ -542,13 +603,18 @@ impl Server {
             }
             self.push_item_on_cursor(client, inst, true).await;
         }
-        if coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0 {
+        if (coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0)
+            && !self.handin_money_noted.contains(&client)
+        {
             let b = self.handin_coin_back.entry(client).or_default();
             b[0] += coin.copper;
             b[1] += coin.silver;
             b[2] += coin.gold;
             b[3] += coin.platinum;
             self.add_money_to_pp(client, coin).await;
+            if coin_alone {
+                self.say_no_need(npc, client);
+            }
         }
     }
 
@@ -1073,6 +1139,286 @@ end"#,
                 "item kept? ({script})"
             );
         }
+    }
+
+    /// A task's coin reward given while the hand-in runs is Client::AddMoneyToPP, so ReturnHandinItems keeps the coin
+    /// handed in (task_client_state.cpp:1081); a reward given before EVENT_TRADE, or after the script's own return, does
+    /// not. Before, the coin came back with the reward in every case.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_task_reward_during_a_hand_in_keeps_the_coin() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        let step = "e.other:UpdateTaskActivity(7, 0, 1)";
+        let cases = [
+            (TaskActivityType::Kill, step.to_string(), 12),
+            (
+                TaskActivityType::Kill,
+                format!("e.self:ReturnHandinItems(e.other) {step}"),
+                15,
+            ),
+            // a deliver step: done before the script runs
+            (TaskActivityType::Deliver, String::new(), 15),
+        ];
+        for (activity_type, body, platinum) in cases {
+            let (mut s, cid, nid) = setup(&format!("function event_trade(e) {body} end"));
+            s.tasks.tasks.insert(
+                7,
+                TaskInformation {
+                    id: 7,
+                    type_: TaskType::Quest,
+                    title: "T".into(),
+                    cash_reward: 5000,
+                    activity_count: 1,
+                    activities: vec![ActivityInformation {
+                        activity_type,
+                        goal_count: 1,
+                        item_id_list: "1234".into(),
+                        npc_match_list: "100".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            s.accept_task(cid, 7, nid, false).await;
+            let mut req = u32::from(nid).to_le_bytes().to_vec();
+            req.extend(u32::from(cid).to_le_bytes());
+            s.handle_trade_request(cid, &req).await;
+            s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+            for (from, to) in [(1u32, 0u32), (0, 3)] {
+                let mv: Vec<u8> = [from, to, 3, 3, 3]
+                    .iter()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect();
+                s.handle_move_coin(cid, &mv).await;
+            }
+            s.handle_trade_accept_click(cid, &[]).await;
+            assert_eq!({ s.entity.clients[&cid].pp.platinum }, platinum, "{body}");
+        }
+    }
+
+    /// Hands `platinum` to the NPC through the trade window.
+    async fn hand_platinum(s: &mut Server, cid: u16, nid: u16, platinum: u32) {
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        for (from, to) in [(1u32, 0u32), (0, 3)] {
+            let mv: Vec<u8> = [from, to, 3, 3, platinum]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            s.handle_move_coin(cid, &mv).await;
+        }
+        s.handle_trade_accept_click(cid, &[]).await;
+    }
+
+    /// Before, without a script engine the note of the first hand-in's return ate the second one's coin.
+    #[tokio::test(flavor = "current_thread")]
+    async fn without_a_script_engine_every_hand_in_returns_its_coin() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.quests = None;
+        for _ in 0..2 {
+            hand_platinum(&mut s, cid, nid, 3).await;
+            assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        }
+    }
+
+    /// Mob::Say (mob.cpp:5027). Before, the line for coin given back stayed in chat with the dialogue window on.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_coin_return_line_uses_the_dialogue_window() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.rules.set("Chat:QuestDialogueUsesDialogueWindow", "true");
+        let c = s.cl(cid).unwrap();
+        c.data_loaded = true;
+        c.combat.target = Some(nid);
+        hand_platinum(&mut s, cid, nid, 3).await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        );
+    }
+
+    /// QuestManager::givecash (questmgr.cpp:1420). Before, a call for no coin cleared the hand-in's note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn give_cash_of_nothing_leaves_the_note() {
+        let (mut s, cid, _nid) = setup("function event_trade(e) end");
+        s.handin_money_noted.insert(cid);
+        s.quest_pending.push(crate::quest::Action::Do(
+            eq_quest_lua::HostAction::GiveCash {
+                client: u32::from(cid),
+                copper: 0,
+                silver: 0,
+                gold: 0,
+                platinum: 0,
+            },
+        ));
+        s.quest_flush().await;
+        assert!(s.handin_money_noted.contains(&cid));
+    }
+
+    /// EVENT_TASK_COMPLETE runs at once upstream, so coin its script gives during a hand-in keeps the handed coin; a
+    /// script's own return before the step still pays both. Before, the handed coin came back as well.
+    #[tokio::test(flavor = "current_thread")]
+    async fn coin_from_an_event_raised_in_a_hand_in_keeps_the_handed_coin() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        let step = "e.other:UpdateTaskActivity(7, 0, 1)";
+        for (body, platinum) in [
+            (step.to_string(), 9),
+            (format!("e.self:ReturnHandinItems(e.other) {step}"), 12),
+        ] {
+            let (mut s, cid, nid, dir) = setup_in(&format!("function event_trade(e) {body} end"));
+            std::fs::write(
+                dir.join("testzone").join("player_v0.lua"),
+                "function event_task_complete(e) e.self:AddPlatinum(2) end",
+            )
+            .unwrap();
+            s.tasks.tasks.insert(
+                7,
+                TaskInformation {
+                    id: 7,
+                    type_: TaskType::Quest,
+                    title: "T".into(),
+                    activity_count: 1,
+                    activities: vec![ActivityInformation {
+                        activity_type: TaskActivityType::Kill,
+                        goal_count: 1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            s.accept_task(cid, 7, nid, false).await;
+            hand_platinum(&mut s, cid, nid, 3).await;
+            assert_eq!({ s.entity.clients[&cid].pp.platinum }, platinum, "{body}");
+        }
+    }
+
+    /// A script thread that panics (during EVENT_TRADE, or before the hand-in) gives everything back. Before,
+    /// every hand-in from then on lost its items and coin until the zone restarted.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dead_script_thread_returns_the_hand_in() {
+        let (mut s, cid, nid, dir) = setup_in("function event_trade(e) die() end");
+        s.quests = Some(Quests::start_with(
+            vec![dir],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            HashMap::new(),
+            (1, 0, "Test".into()),
+            Some(Arc::new(|lua: &eq_quest_lua::mlua::Lua, _: &_| {
+                use eq_quest_lua::mlua;
+                let die = lua.create_function(|_, ()| -> mlua::Result<()> { panic!("test") });
+                lua.globals().set("die", die.unwrap()).unwrap();
+            })),
+            None,
+        ));
+        for item_id in [1234, 1235] {
+            s.cl(cid).unwrap().items.inv.put_item(3000, item(item_id));
+            hand_platinum(&mut s, cid, nid, 3).await;
+            let c = &s.entity.clients[&cid];
+            assert_eq!({ c.pp.platinum }, 10, "{item_id}");
+            assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(item_id));
+            assert!(c.items.inv.get(3000).is_none() && s.handin_items.is_empty());
+            // the next pass looks at its own item
+            s.cl(cid)
+                .unwrap()
+                .items
+                .inv
+                .pop_item(crate::inventory_profile::invslot::slotCursor);
+        }
+    }
+
+    /// The script thread can panic serving anything, not only an event: here a reload. Before, the zone did not
+    /// notice, and the next hand-in lost its items and coin.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_thread_lost_in_a_reload_returns_the_next_hand_in() {
+        let (mut s, cid, nid, dir) = setup_in("function event_trade(e) end");
+        let loaded = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = loaded.clone();
+        s.quests = Some(Quests::start_with(
+            vec![dir],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            HashMap::new(),
+            (1, 0, "Test".into()),
+            Some(Arc::new(move |_: &eq_quest_lua::mlua::Lua, _: &_| {
+                assert!(
+                    !seen.swap(true, std::sync::atomic::Ordering::SeqCst),
+                    "reload"
+                );
+            })),
+            None,
+        ));
+        let q = s.quests.as_ref().unwrap();
+        q.reload(false);
+        // the thread is still unwinding when the reply channel closes: let it finish
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!({ c.pp.platinum }, 10);
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+    }
+
+    /// A player killed by the script during their own hand-in has a new entity id; NPC::ReturnHandinItems holds the
+    /// client (npc.cpp:4611). Before, the items and coin vanished.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_player_killed_during_a_hand_in_still_gets_it_back() {
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:Damage(e.self, 100000, 0, 4) end");
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.cl(cid).unwrap().current_hp = 1;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        assert!(!s.entity.clients.contains_key(&cid), "died and was rekeyed");
+        let c = s.entity.clients.values().next().unwrap();
+        assert_eq!({ c.pp.platinum }, 10);
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+        assert!(s.handin_items.is_empty() && s.handin_coin_back.is_empty());
+    }
+
+    /// Client::SummonItem notes what it gives (inventory.cpp:658): a task reward of the item handed in is that item
+    /// given back, so ReturnHandinItems gives no item. Before, the player got both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_task_item_reward_during_a_hand_in_counts_as_the_item_returned() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:UpdateTaskActivity(7, 0, 1) end");
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Classes = 0xffff;
+        d.Races = 0xffff;
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.tasks.tasks.insert(
+            7,
+            TaskInformation {
+                id: 7,
+                type_: TaskType::Quest,
+                title: "T".into(),
+                reward_id_list: "1234".into(),
+                reward_method: crate::tasks::TaskMethodType::SingleId,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Kill,
+                    goal_count: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        s.accept_task(cid, 7, nid, false).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        let slot = crate::inventory_profile::invslot::slotCursor;
+        let c = &s.entity.clients[&cid];
+        // the reward in the first general slot, and no handed item on the cursor
+        assert_eq!(c.items.inv.get(23).map(|i| i.id()), Some(1234));
+        assert!(c.items.inv.get(slot).is_none(), "nothing else");
     }
 
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the

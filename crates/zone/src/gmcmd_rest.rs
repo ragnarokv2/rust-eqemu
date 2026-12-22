@@ -669,7 +669,8 @@ impl Server {
         }
     }
 
-    /// Client::SendDisciplineTimer
+    /// `Client::SendDisciplineTimer` (effects.cpp:1015-1027): `DisciplineTimer_Struct` is `TimerID`, `Duration` and
+    /// `Unknown08`, which stays 0
     pub(crate) fn send_discipline_timer(&mut self, id: u16, timer_id: u32, duration: u32) {
         if timer_id >= MAX_DISCIPLINE_TIMERS {
             return;
@@ -677,6 +678,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             let mut p = timer_id.to_le_bytes().to_vec();
             p.extend(duration.to_le_bytes());
+            p.extend(0u32.to_le_bytes());
             c.queue(eq_rof2::ops::OP_DisciplineTimer, p);
         }
     }
@@ -1217,7 +1219,13 @@ pub(crate) mod tests {
         assert!((298..=300).contains(&sent[0].1), "{sent:?}");
         s.send_discipline_timer(id, 19, 5);
         s.send_discipline_timer(id, 20, 5);
-        assert_eq!(s.cl(id).unwrap().outbox.len(), 1);
+        let out = &s.cl(id).unwrap().outbox;
+        assert_eq!(out.len(), 1);
+        // DisciplineTimer_Struct: TimerID, Duration, Unknown08
+        assert_eq!(
+            out[0].1.to_vec(),
+            [19u32.to_le_bytes(), 5u32.to_le_bytes(), [0; 4]].concat()
+        );
     }
 
     pub(crate) fn said(s: &mut Server, id: u16) -> Vec<String> {

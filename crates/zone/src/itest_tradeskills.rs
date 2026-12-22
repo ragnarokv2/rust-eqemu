@@ -434,6 +434,27 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
         "only one match"
     );
 
+    // ---- a recipe disabled while the zone runs (#disablerecipe, a script's recipe_disable) is gone from
+    // the same search at once. (Before, the zone answered from its first read until it restarted.)
+    for enabled in [0, 1] {
+        db.conn()
+            .await
+            .unwrap()
+            .query_drop(format!(
+                "UPDATE {P}tradeskill_recipe SET enabled = {enabled} WHERE id = 9002"
+            ))
+            .await
+            .unwrap();
+        a.got.clear();
+        a.send(ops::OP_RecipesSearch, &search(15, 2001, 0, 100, "Flat"));
+        a.pump(300).await;
+        let found = a.got.iter().filter(|g| g.0 == ops::OP_RecipeReply).count();
+        assert_eq!(
+            found, enabled,
+            "recipes named Flat with enabled = {enabled}"
+        );
+    }
+
     // ---- recipe details: the id and the component items in network byte order, FFFFs first
     a.send(ops::OP_RecipeDetails, &9001u32.to_le_bytes());
     let (_, d) = a.wait_for(ops::OP_RecipeDetails).await;

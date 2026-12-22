@@ -382,7 +382,7 @@ async fn what_leaves_the_container_is_saved_before_the_container_is() {
         let j = s.writer.journal.lock().unwrap().clone();
         assert_eq!(j, ["flour saved", "container"], "take out: {take_out}");
         if !take_out {
-            s.cl(id).unwrap().items.inv.pop_item(22);
+            s.cl(id).unwrap().items.inv.pop_item(23);
             s.handle_click_object(id, &click(id, oid)).await;
         }
     }

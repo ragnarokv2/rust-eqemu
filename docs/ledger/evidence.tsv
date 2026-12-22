@@ -1638,7 +1638,6 @@ functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura:
 functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)
 functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	(`AELocationSpell` was called on it)
 functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
-functions	zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	// StopFleeing (no spell fear or blindness here)
 functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
 functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
 functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
@@ -4334,7 +4333,7 @@ functions	zone/bot.cpp Bot::Sit	present	crates/zone/src/bot/ai.rs	fn bot_set_sit
 functions	zone/bot.cpp Bot::Stand	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
-functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, bonus: f32, hand: i32)
+functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, dex: i32, bonus: f32, hand: i32)
 functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	pub(crate) fn fist_of(
 lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
 lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
@@ -4366,7 +4365,7 @@ functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs
 functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	Name::Surname => b.surname = text.clone()
 functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()
 functions	zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	Name::Suffix => b.suffix = text.clone()
-functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	e.expansion_bitmask = b.expansion_bitmask
+functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/aas.rs	fn bot_expansions
 functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/aas.rs	pub(crate) fn bot_set_expansion_bitmask
 functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
 functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id

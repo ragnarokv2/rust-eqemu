@@ -251,6 +251,9 @@ impl Server {
             for inst in inv.cursor.iter_mut() {
                 hit |= repoint(inst, src, &changed);
             }
+            for (_, inst) in c.bonus_items.iter_mut() {
+                hit |= repoint(inst, src, &changed);
+            }
             if hit {
                 c.calc_bonuses(&self.combat_data, &self.rules);
             }
@@ -372,6 +375,25 @@ mod tests {
                 .contains("none changed")
         );
         assert_eq!(s.content_gen, 1);
+    }
+
+    /// An item a fork only counts bonuses from (`Client::bonus_items`) takes the reloaded
+    /// row too. Before, it kept the old stats until the owner zoned.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reload_repoints_the_bonus_items() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let rules = s.rules.clone();
+        s.items.source.absorb(&[row(5, "Rusty Shield")], &rules);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let old = s.items.source.get_item(5).unwrap();
+        c.bonus_items
+            .push((14, ItemInstance::new(old, 0, &mut s.items.serials)));
+        let id = s.entity.add_client(c);
+        s.apply_items(&[row(5, "Keen Shield")]);
+        assert_eq!(
+            s.entity.clients[&id].bonus_items[0].1.item.name(),
+            "Keen Shield"
+        );
     }
 
     /// `#reload items` points a scaling item at the new row the way a scaling does: the row is the unscaled one, scaled again by the

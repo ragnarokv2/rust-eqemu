@@ -2441,6 +2441,46 @@ mod tests {
         assert_eq!(sell_3, 2850);
     }
 
+    /// The Merchant price rules: client_packet.cpp:14237-14241 (buy), :14435-14455 (sell) and client.cpp:4239
+    /// `CalcNewPriceMod` with its charisma slopes and caps. An item of 1000 copper, a merchant's 1.0 sell rate.
+    #[test]
+    fn merchant_price_rules() {
+        let with = |name: &str, value: &str| {
+            let mut r = Rules::default();
+            assert!(r.set(name, value), "{name}");
+            r
+        };
+        // buy with a price modifier of 1.5, sell with one of 0.5
+        let buy = |r: &Rules| calc_buy_price(1000, 1.0, 1, 1, 1.5, r);
+        let sell = |r: &Rules| calc_sell_price(1000, 1, 0.5, r);
+        for (name, value, bought, sold) in [
+            ("Merchant:SellCostMod", "1.05", 1575, 475),
+            ("Merchant:SellCostMod", "2.0", 3000, 475),
+            ("Merchant:BuyCostMod", "0.5", 1575, 250),
+            ("Merchant:UsePriceMod", "false", 1050, 950),
+            // the classic price formula replaces both cost modifiers
+            ("Merchant:UseClassicPriceMod", "true", 1500, 500),
+        ] {
+            let r = with(name, value);
+            assert_eq!((buy(&r), sell(&r)), (bought, sold), "{name} {value}");
+        }
+        // (charisma, faction level): 10 over the neutral 103 of an apprehensive one, 10 under it, and the same
+        // around the 75 of the rest; 4 percent is the most either way
+        for (name, value, cha, faction, expected) in [
+            ("Merchant:ChaBonusMod", "3.45", 113, 6, 0.986_2),
+            ("Merchant:ChaBonusMod", "20", 113, 6, 0.96),
+            ("Merchant:PriceBonusPct", "8", 133, 6, 0.92),
+            ("Merchant:PriceBonusPct", "8", 105, 5, 0.92),
+            ("Merchant:ChaPenaltyMod", "1.52", 93, 6, 1.006_08),
+            ("Merchant:ChaPenaltyMod", "20", 93, 6, 1.04),
+            ("Merchant:PricePenaltyPct", "8", 33, 6, 1.08),
+            ("Merchant:PricePenaltyPct", "8", 5, 5, 1.08),
+        ] {
+            let got = calc_new_price_mod(cha, faction, false, &with(name, value));
+            assert!((got - expected).abs() < 1e-4, "{name} {value}: {got}");
+        }
+    }
+
     #[test]
     fn test_money_helpers() {
         let rules = Rules::default();

@@ -56,8 +56,8 @@ Set a switch to `false` for a program you keep running on its own: two of them c
   hosted zone whose zone shuts down ends its thread instead of going back to sleep, so every boot starts
   from a fresh `Server`; the host tops the spares up again (`src/zones.rs`).
 - **Shared content** (`rust_zone::host::ContentCache`): the rules, variables, zone table, spells, combat
-  tables and AA tables are read from the database by the first zone only. The large ones (spells, combat
-  and AA tables) are one copy in memory for all zones; the small ones (rules, variables, zone table) are
+  tables, evolving item rows and AA tables are read from the database by the first zone only. The large ones
+  (spells, combat tables, evolving item rows and AA tables) are one copy in memory for all zones; the small ones (rules, variables, zone table) are
   copied into each zone, which may reload its own. Before a
   zone takes the shared copy it asks the database for `CHECKSUM TABLE` of the source tables, so a zone that
   starts after an edit reads again, as a new zone process would. Content read while a query failed is not

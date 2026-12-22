@@ -226,9 +226,10 @@ impl Server {
             }
             18 => {
                 // ZoneDatabase::ClearNPCSpells, and the effect lists (the C++ keeps those until the zone process ends)
-                if let Some(z) = self.zone.as_mut() {
-                    z.spawns.spell_lists = Default::default();
-                }
+                let old = self
+                    .zone
+                    .as_mut()
+                    .map(|z| std::mem::take(&mut z.spawns.spell_lists));
                 // entity_list.GetNPCList: no bots or mercenaries, which have lists of their own
                 let ids: Vec<u16> = self
                     .entity
@@ -238,11 +239,37 @@ impl Server {
                     .map(|(id, _)| *id)
                     .collect();
                 for id in ids {
-                    if let Some(mut n) = self.entity.npcs.remove(&id) {
-                        // NPC::ReloadSpells
-                        self.npc_add_spell_effects(&mut n).await;
-                        self.npc_load_spell_list(&mut n).await;
-                        self.entity.npcs.insert(id, n);
+                    let Some(mut n) = self.entity.npcs.remove(&id) else {
+                        continue;
+                    };
+                    let before = (
+                        n.spell_ai.take(),
+                        std::mem::take(&mut n.spell_effects),
+                        n.innate_procs,
+                    );
+                    // NPC::ReloadSpells
+                    self.npc_add_spell_effects(&mut n).await;
+                    self.npc_load_spell_list(&mut n).await;
+                    let t = &n.npc_type;
+                    let failed = self.zone.as_ref().is_some_and(|z| {
+                        z.spawns
+                            .spell_lists
+                            .unread(t.npc_spells_id, t.npc_spells_effects_id)
+                    });
+                    if failed {
+                        (n.spell_ai, n.spell_effects, n.innate_procs) = before;
+                    }
+                    self.entity.npcs.insert(id, n);
+                    if failed {
+                        // Guard: the C++ leaves the NPCs without spells. This one, the rest and the next to spawn keep the old
+                        // lists
+                        if let (Some(z), Some(old)) = (self.zone.as_mut(), old) {
+                            z.spawns.spell_lists = old;
+                        }
+                        return vec![
+                            "NPC spells could not be read from the database: some or all NPCs keep the old ones, reload again"
+                                .to_string(),
+                        ];
                     }
                 }
                 done("NPC spells")

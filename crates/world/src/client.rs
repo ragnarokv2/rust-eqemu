@@ -1310,6 +1310,10 @@ impl World {
             }
         );
         if seen {
+            // (guard, the C++ waits for ever) a zone that never answers: the client gets zone unavailable
+            if let Some(c) = self.client_mut(id) {
+                c.autobootup_timeout.restart();
+            }
             let w = WorldToZone_Struct {
                 account_id: acct,
                 response: 0,
@@ -1398,6 +1402,9 @@ impl World {
             { zsi.port }
         );
         self.queue(id, op::OP_ZoneServerInfo, to_vec(&zsi));
+        if let Some(c) = self.client_mut(id) {
+            c.autobootup_timeout.disable();
+        }
         if let Some(cle) = self.client(id).and_then(|c| c.cle) {
             self.cle_set_online(cle, Status::Zoning);
         }

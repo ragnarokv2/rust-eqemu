@@ -212,6 +212,7 @@ async fn flow(pool: mysql_async::Pool) {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let db = Db::with_scratch_prefix(pool.clone(), &PREFIX.to_string());
     let mut w = World::new(cfg, Rules::default(), db, tx.clone());
+    w.rules.set("World:ZoneAutobootTimeoutMS", "3000", false);
     w.zone_rows = w.db.zones().await;
     assert!(!w.zone_rows.is_empty(), "zone table copied");
     w.load_char_create().await;
@@ -438,6 +439,9 @@ async fn flow(pool: mysql_async::Pool) {
     set_cstr(&mut ew.name, name.as_bytes());
     cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
     cl.expect(op::OP_MOTD).await;
+    // the zone never answers AcceptWorldEntrance (it went to sleep): the client is not left waiting
+    zone.expect(ops::AcceptWorldEntrance).await;
+    cl.expect(op::OP_ZoneUnavail).await;
 
     world.abort();
 }

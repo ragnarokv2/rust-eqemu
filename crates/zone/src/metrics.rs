@@ -309,6 +309,9 @@ impl ZoneMetrics {
         };
         if !same {
             if let Some((name, id, _)) = w.zone.take() {
+                // the ticks in the window were that zone's
+                w.queue.clear();
+                w.us = 0;
                 let id = id.to_string();
                 self.registry
                     .remove(WORST_TICK, &[("zone", &name), ("instance", &id)]);
@@ -468,7 +471,10 @@ mod tests {
         m.update_worst(Some(("qeynos2", 0)));
         let t = m.registry.render();
         assert!(!t.contains("zone=\"qeynos\""), "{t}");
-        assert!(t.contains("zone=\"qeynos2\""), "{t}");
+        assert!(
+            t.contains("zone_tick_worst_microseconds{zone=\"qeynos2\",instance=\"0\"} 0\n"),
+            "{t}"
+        );
         m.update_worst(None);
         assert!(
             !m.registry

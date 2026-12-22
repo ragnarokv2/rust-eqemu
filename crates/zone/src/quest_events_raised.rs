@@ -263,3 +263,103 @@ async fn merchant_events_reach_the_player_script() {
     assert!(!s.quest_merchant_presell(cid, nid, 31, &thing(9201)));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// What a script asks for happens before any client's next packet, as upstream runs a script call at once. A
+// client's packets of one frame are handled one after the other with no tick between them: here each pair goes
+// through `handle_packet`, and `quest_flush` (the tick) comes only after.
+
+const TAKEN: &str = "e.self:DeleteItemInInventory(23, 0, true)";
+
+/// The client of `world`, carrying one item in slot 23.
+fn carrying(script: &str) -> (Server, u16, PathBuf) {
+    let (mut s, cid, _, dir) = world(&[("global/player.lua", script)]);
+    let inst = thing(9100);
+    let c = s.cl(cid).unwrap();
+    c.character_id = 9;
+    c.items.loaded = true;
+    c.items.inv.put_item(23, inst);
+    (s, cid, dir)
+}
+
+/// OP_MoveItem of the item in slot 23 to slot 24, then the tick: where is it now?
+async fn move_then_tick(s: &mut Server, cid: u16) -> (bool, bool) {
+    let mv: Vec<u8> = [23u32, 24, 0]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_MoveItem, &mv).await;
+    s.quest_flush().await;
+    let inv = &s.entity.clients[&cid].items.inv;
+    (inv.get(23).is_some(), inv.get(24).is_some())
+}
+
+fn say(text: &str) -> Vec<u8> {
+    use eq_rof2::structs::emu::ChannelMessage_Struct;
+    let mut cm: ChannelMessage_Struct = eq_rof2::pod::zeroed();
+    cm.chan_num = u32::from(crate::chat::CHAN_SAY);
+    let size = std::mem::size_of::<ChannelMessage_Struct>();
+    let mut m = eq_rof2::pod::to_vec(&cm);
+    m.truncate(std::mem::offset_of!(ChannelMessage_Struct, message));
+    m.extend(text.as_bytes());
+    m.push(0);
+    m.resize(m.len().max(size), 0);
+    m
+}
+
+/// The control: with no script acting, the move is made.
+#[tokio::test]
+async fn an_item_moves_when_no_script_takes_it() {
+    let (mut s, cid, dir) = carrying("function event_say(e) end");
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, true));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_hash_command_script_has_acted_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_command(e) {TAKEN} end"));
+    s.handle_packet(cid, eq_rof2::ops::OP_ChannelMessage, &say("#stash"))
+        .await;
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_popup_response_script_has_acted_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_popup_response(e) {TAKEN} end"));
+    let answer: Vec<u8> = [0u32, 7].iter().flat_map(|v| v.to_le_bytes()).collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &answer)
+        .await;
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An event raised outside a packet (a timer, a signal, another client's action) before this client's packet.
+#[tokio::test]
+async fn a_script_action_already_waiting_is_done_before_the_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Removing a client drops what is queued for it: it is done first, so what a script took is not still saved.
+#[tokio::test]
+async fn a_script_action_is_done_before_its_client_is_removed() {
+    let mut saves = vec![];
+    for script in [
+        "function event_say(e) end".into(),
+        format!("function event_say(e) {TAKEN} end"),
+    ] {
+        let (mut s, cid, dir) = carrying(&script);
+        s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+        let before = s.writer.submitted(9);
+        s.client_destroy(cid).await;
+        saves.push(s.writer.submitted(9) - before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    assert_eq!(
+        saves[1],
+        saves[0] + 1,
+        "the removal of the item is saved: {saves:?}"
+    );
+}

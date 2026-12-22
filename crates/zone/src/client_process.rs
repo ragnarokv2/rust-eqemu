@@ -1002,6 +1002,8 @@ impl Server {
         }
         let hooks = self.hooks.clone();
         hooks.client_dropped(self, id).await;
+        // removing the client drops what is queued for it: it is done first
+        self.run_script_actions().await;
         if let Some(c) = self.cl(id)
             && c.conn_state != ConnState::ClientConnectFinished
         {

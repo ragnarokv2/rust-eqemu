@@ -155,6 +155,11 @@ impl Server {
             OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {
                 self.world_depop_player_corpses(op, d)
             }
+            OP_ZONE_ENDING => {
+                if self.retire_decide() {
+                    self.defer(Deferred::ZoneShutdown);
+                }
+            }
             OP_SHUTDOWN_ALL => {
                 self.defer(Deferred::ShutdownAll);
             }

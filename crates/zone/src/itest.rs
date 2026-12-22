@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
 use eq_servertalk::{FrameReader, MESSAGE, frame, message, parse_message};
@@ -164,6 +164,77 @@ fn set_zone(zone_id: u32, instance_id: u16, is_static: bool) -> Vec<u8> {
     pod::to_vec(&z)
 }
 
+/// An idle zone asks world before it shuts down: somebody world sent meanwhile keeps it up, an admission
+/// never used does not keep it up for ever, a silent world is not waited for, and a forced shutdown does
+/// not wait for anyone.
+#[tokio::test]
+async fn an_idle_zone_asks_world_before_it_shuts_down() {
+    let (mut s, _rx) = server(1, dead_db(), vec![test_zone_row()]);
+    s.skip_npc_load = true;
+    let (tx, mut out) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    s.world.on_event(&LinkEvent::Connected(tx));
+    // the ServerOP_ZoneEnding states sent since the last call
+    let mut told = move || {
+        let mut v = vec![];
+        while let Ok(f) = out.try_recv() {
+            let (op, d) = parse_message(&f[5..]).unwrap();
+            if op == OP_ZONE_ENDING {
+                v.push(d[0]);
+            }
+        }
+        v
+    };
+    async fn idle(s: &mut Server) -> bool {
+        s.zone.as_mut().unwrap().autoshutdown_timer.trigger();
+        s.zone_process().await
+    }
+    async fn from_world(s: &mut Server, op: u16, d: &[u8]) {
+        s.world_handle_message(op, d);
+        s.run_deferred().await;
+    }
+    let mut client: ServerZoneIncomingClient_Struct = pod::zeroed();
+    client.zoneid = 2;
+    client.lsid = 5;
+
+    // world sent someone before it heard that the zone is ending: the zone stays
+    s.zone_bootup(2, 0, false).await;
+    assert!(idle(&mut s).await);
+    assert_eq!(told(), [1]);
+    from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;
+    from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
+    assert!(s.zone.is_some());
+    assert_eq!(told(), [0]);
+
+    // the admission is never used: the zone does not ask while it lasts, and sleeps once it expired
+    assert!(idle(&mut s).await);
+    assert!(told().is_empty());
+    for _ in 0..2 {
+        let z = s.zone.as_mut().unwrap();
+        z.clientauth_timer.trigger();
+        z.process_auth();
+    }
+    assert!(idle(&mut s).await);
+    assert_eq!(told(), [1]);
+    from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
+    assert!(s.zone.is_none());
+
+    // no answer: the zone does not wait for ever
+    s.zone_bootup(2, 0, false).await;
+    told();
+    assert!(idle(&mut s).await);
+    s.zone.as_mut().unwrap().retiring = Instant::now().checked_sub(Duration::from_secs(3));
+    assert!(!s.zone_process().await);
+    s.zone_shutdown(false).await;
+
+    // #zoneshutdown and the like end at once, and say so before the zone is gone
+    s.zone_bootup(2, 0, false).await;
+    from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;
+    told();
+    s.zone_shutdown(false).await;
+    assert!(s.zone.is_none());
+    assert_eq!(told(), [1]);
+}
+
 #[tokio::test]
 async fn boot_lifecycle_against_a_fake_world() {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -252,6 +323,7 @@ async fn boot_lifecycle_against_a_fake_world() {
     w.send(OP_ZONE_SHUTDOWN, pod::bytes(&b)).await;
     let em = w.expect(OP_EMOTE_MESSAGE).await;
     assert!(String::from_utf8_lossy(&em[74..]).starts_with("Zone Shutdown | PID ("));
+    assert_eq!(w.expect(OP_ZONE_ENDING).await, vec![1]);
     assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(0, 0, false));
 
     // asleep: ZoneShutdown just reports SetZone(0)
@@ -284,6 +356,7 @@ async fn boot_lifecycle_against_a_fake_world() {
 
     // ServerOP_ShutdownAll ends the process
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
+    assert_eq!(w.expect(OP_ZONE_ENDING).await, vec![2]);
     assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(0, 0, false));
     let code = tokio::time::timeout(Duration::from_secs(10), task)
         .await

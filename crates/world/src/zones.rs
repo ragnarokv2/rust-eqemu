@@ -34,8 +34,13 @@ const CHAN_UCS_RELAY: u16 = 20;
 const VOICE_MACRO_TELL: u32 = 1;
 pub const ZONE_BAZAAR: u32 = 151;
 
+/// ServerOP_ZoneEnding, Rust only (both ways): a zone's one state byte, and world's echo of it
+pub const ZONE_ENDING: u16 = 0x5A5A;
+
 #[derive(Clone, Debug)]
 pub struct ZoneServer {
+    /// `ZONE_ENDING`: 0 staying, 1 ending and then asleep, 2 ending and then gone
+    pub ending: u8,
     /// `ServertalkServerConnection::GetUUID`: a uuid of the connection
     pub uuid: String,
     pub id: u32,
@@ -326,6 +331,7 @@ impl World {
             client_address: vec![],
             client_local_address: vec![],
             client_port: 0,
+            ending: 0,
             is_booting_up: false,
             is_static: false,
             num_players: 0,
@@ -349,14 +355,17 @@ impl World {
         let Some(i) = self.zs.iter().position(|z| z.conn == conn) else {
             return;
         };
-        let (id, port, zone_id, inst) = {
+        let (id, port, zone_id, inst, ending) = {
             let z = &self.zs[i];
-            (z.id, z.client_port, z.zone_id, z.instance_id)
+            (z.id, z.client_port, z.zone_id, z.instance_id, z.ending)
         };
         if zone_id == ZONE_BAZAAR {
             self.db.clear_bazaar_zone(zone_id, inst).await;
         }
         self.zs.remove(i);
+        if ending != 0 {
+            self.release_held_clients(id);
+        }
         if self.run {
             self.cle_remove_zs_ref(id);
         }
@@ -505,6 +514,15 @@ impl World {
                 z.num_players = 0;
             }
             self.zone_ls_sleep_update(id, prev);
+            if let Some(z) = self.zone_mut(id)
+                && z.ending != 0
+            {
+                // 2 stays: the process is going, it must never be picked again
+                if z.ending == 1 {
+                    z.ending = 0;
+                }
+                self.release_held_clients(id);
+            }
         }
         let Some(z) = self.zone_mut(id) else { return };
         z.is_static = is_static;
@@ -513,6 +531,27 @@ impl World {
         self.clients_zone_bootup(id);
         if let Some(z) = self.zone_mut(id) {
             z.boot_timer.restart();
+        }
+    }
+
+    /// `ZONE_ENDING`: a zone about to shut down. Its clients wait here until it has let go of the
+    /// zone (`zone_set_zone`), then boot it like any sleeping one. The echo tells the zone that
+    /// whatever world sent it before has arrived.
+    fn zone_ending(&mut self, id: u32, state: u8) {
+        let Some(z) = self.zone_mut(id) else { return };
+        z.ending = state;
+        if state == 0 {
+            self.clients_zone_bootup(id);
+        } else {
+            self.zone_send(id, ZONE_ENDING, &[state]);
+        }
+    }
+
+    fn release_held_clients(&mut self, zs: u32) {
+        let held = self.clients.iter_mut();
+        for c in held.filter(|c| c.zone_waiting_for_bootup == zs) {
+            c.zone_waiting_for_bootup = 0;
+            self.clients_pending_enter.push(c.id);
         }
     }
 
@@ -555,7 +594,7 @@ impl World {
         let Some(id) = self
             .zs
             .iter()
-            .find(|z| z.zone_id == 0 && !z.is_booting_up)
+            .find(|z| z.zone_id == 0 && !z.is_booting_up && z.ending == 0)
             .map(|z| z.id)
         else {
             return 0;
@@ -1032,6 +1071,7 @@ impl World {
                 let m: ServerMultiLineMsg_Struct = read_padded(p);
                 self.cl_send_packet(&cstr(&m.to), op, p);
             }
+            ZONE_ENDING => self.zone_ending(zs, p.first().copied().unwrap_or(0)),
             ops::SetZone => {
                 if n != sz!(SetZone_Struct) {
                     return;
@@ -2012,6 +2052,7 @@ pub(crate) mod barter_route_tests {
             client_address: vec![],
             client_local_address: vec![],
             client_port: 0,
+            ending: 0,
             is_booting_up: false,
             is_static: false,
             num_players: 0,
@@ -2045,6 +2086,76 @@ pub(crate) mod barter_route_tests {
         p[12..16].copy_from_slice(&7u32.to_le_bytes());
         p[108..108 + seller.len()].copy_from_slice(seller.as_bytes());
         p
+    }
+
+    /// The opcodes a zone was sent
+    fn ops_sent(rx: &mut Rx) -> Vec<u16> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|f| eq_servertalk::parse_message(&f[5..]).map(|(op, _)| op))
+            .collect()
+    }
+
+    /// A zone that is ending takes nobody. Two players wait for it, and when it has let go it is booted
+    /// once: in another process when this one is exiting, never in two.
+    #[tokio::test]
+    async fn an_ending_zone_holds_its_clients_and_boots_once() {
+        for state in [1u8, 2] {
+            let mut w = world();
+            let mut free = add_zone(&mut w, 1, 0, 0);
+            let mut ending = add_zone(&mut w, 2, 10, 0);
+            w.attach_client_socket(std::sync::Arc::new(
+                tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+            ));
+            w.zone_handle_message(2, ZONE_ENDING, &[state]).await;
+            assert_eq!(ops_sent(&mut ending), [ZONE_ENDING], "the echo");
+            let ids: Vec<u64> = (1..=2u32)
+                .map(|n| {
+                    let id = w.add_test_client(n as u16, n);
+                    let c = w.client_mut(id).unwrap();
+                    (c.zone_id, c.charid) = (10, n);
+                    id
+                })
+                .collect();
+            for &id in &ids {
+                w.client_enter_world(id, true).await;
+                assert_eq!(w.client(id).unwrap().zone_waiting_for_bootup, 2);
+            }
+            assert_eq!(w.zones_trigger_bootup(10, 0), 2, "still the one copy");
+            assert!(ops_sent(&mut free).is_empty() && ops_sent(&mut ending).is_empty());
+            w.zone_set_zone(2, 0, 0, false);
+            w.clients_pending().await;
+            let boots = |rx: &mut Rx| {
+                ops_sent(rx)
+                    .iter()
+                    .filter(|o| **o == ops::ZoneBootup)
+                    .count()
+            };
+            assert_eq!((boots(&mut free), boots(&mut ending)), (1, 0), "{state}");
+            // an exiting process is never picked again, a sleeping one is
+            assert_eq!(
+                w.zones_trigger_bootup(20, 0),
+                if state == 1 { 2 } else { 0 }
+            );
+        }
+    }
+
+    /// A zone that finds somebody on the way after all stays, and takes them.
+    #[tokio::test]
+    async fn a_zone_that_stays_takes_the_clients_it_held() {
+        let mut w = world();
+        let mut zone = add_zone(&mut w, 1, 10, 0);
+        w.attach_client_socket(std::sync::Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+        ));
+        w.zone_handle_message(1, ZONE_ENDING, &[1]).await;
+        let id = w.add_test_client(1, 10);
+        let c = w.client_mut(id).unwrap();
+        (c.zone_id, c.charid) = (10, 100);
+        w.client_enter_world(id, true).await;
+        ops_sent(&mut zone);
+        w.zone_handle_message(1, ZONE_ENDING, &[0]).await;
+        w.clients_pending().await;
+        assert!(ops_sent(&mut zone).contains(&ops::ZoneIncClient));
     }
 
     /// A refused bazaar parcel purchase carries the buyer's coin: while the buyer is between zones it waits,

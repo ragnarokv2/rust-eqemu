@@ -948,7 +948,7 @@ impl Server {
     /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. The plain regen
     /// includes the `HPRegen` of what the NPC wears.
     pub(crate) fn npc_regen_tick(&mut self) {
-        let ooc = i64::from(self.rules.i("NPC:OOCRegen"));
+        let rule = i64::from(self.rules.i("NPC:OOCRegen"));
         let mut hurt = vec![];
         for n in self.entity.npcs.values_mut() {
             // a bot regenerates in Bot::Process (bot/process.rs), a merc in Merc::Process (merc_calc.rs), and an aura's
@@ -982,6 +982,7 @@ impl Server {
             let item_regen = n.item_bonuses.as_ref().map_or(0, |b| b.hp_regen);
             let plain = base_regen + item_regen + n.buffs.stats.hp_regen;
             let sitting = if n.appearance == 1 { 3 } else { 0 };
+            let ooc = n.ooc_regen.unwrap_or(rule);
             let ooc_calc = if ooc > 0 { n.max_hp * ooc / 100 } else { 0 };
             let engaged = !n.combat.hate.is_empty();
             let gain = if engaged {

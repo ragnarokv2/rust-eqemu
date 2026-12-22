@@ -2118,6 +2118,29 @@ mod barter_route_tests {
         assert_eq!(got(&mut rx), 2);
     }
 
+    /// A player who drops on the way into a zone and logs in again at once: the entry left behind
+    /// still has the character's name, and it must not take the tells for the new one.
+    #[tokio::test]
+    async fn entering_the_world_takes_over_the_entry_the_character_left_behind() {
+        let mut w = world();
+        let _zone = add_zone(&mut w, 1, 10, 0);
+        w.attach_client_socket(std::sync::Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+        ));
+        let mut old = Cle::blank(1);
+        (old.account_id, old.char_id, old.online) = (10, 100, Status::Zoning);
+        old.name = b"Alice".to_vec();
+        old.tell_queue = vec![b"a queued tell".to_vec()];
+        w.cles.push(old);
+        let id = w.add_test_client(1, 10);
+        let c = w.client_mut(id).unwrap();
+        (c.zone_id, c.charid, c.char_name) = (10, 100, b"Alice".to_vec());
+        let cle = c.cle.unwrap();
+        w.client_enter_world(id, false).await;
+        assert_eq!(w.find_character(b"Alice"), Some(cle));
+        assert_eq!(w.cle(cle).unwrap().tell_queue, [b"a queued tell".to_vec()]);
+    }
+
     /// The answer of a barter sale goes to the zone and instance that asked, not to wherever the seller has
     /// moved since; with no zone named it falls back to the seller's name.
     #[tokio::test]

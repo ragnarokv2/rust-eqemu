@@ -91,6 +91,39 @@ fn no_connection() -> mysql_async::Error {
     mysql_async::DriverError::PoolDisconnected.into()
 }
 
+/// Writes a send: the row and, for a bag, its contents in one transaction, so a parcel never sits in a
+/// mailbox without them. Returns the row's id. The reply to a COMMIT can be lost after it was made: then
+/// the row says.
+/// shortcut: a row that cannot be read back (the database still gone) counts as not sent; if it was
+/// written after all, what it carries is doubled
+async fn write_parcel(
+    db: &crate::db::Db,
+    c: &mut Conn,
+    parcel: CharacterParcels,
+    mut contents: Vec<CharacterParcelsContainers>,
+) -> Result<u32, mysql_async::Error> {
+    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+    let repo = db.repo::<CharacterParcels>();
+    let id = repo.insert_one(&mut tx, parcel).await?.id;
+    if id != 0 && !contents.is_empty() {
+        contents.iter_mut().for_each(|e| e.parcels_id = id);
+        db.repo::<CharacterParcelsContainers>()
+            .insert_many(&mut tx, &contents)
+            .await?;
+    }
+    let Err(e) = tx.commit().await else {
+        return Ok(id);
+    };
+    // a connection of its own: this one is broken, and the pool may have no other
+    let Ok(mut c) = db.own_conn().await else {
+        return Err(e);
+    };
+    match repo.find_one(&mut c, id).await {
+        Ok(row) if row.id == id => Ok(id),
+        _ => Err(e),
+    }
+}
+
 fn u32le(d: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]])
 }
@@ -717,47 +750,33 @@ impl Server {
                 let contents: Vec<(u8, &ItemInstance)> =
                     inst.contents.iter().map(|(k, v)| (*k, v)).collect();
                 let bag = inst.is_none_empty_container();
+                let entries: Vec<CharacterParcelsContainers> = contents
+                    .iter()
+                    .filter(|_| bag)
+                    .map(|(slot, i)| {
+                        let a = i.augment_ids();
+                        CharacterParcelsContainers {
+                            slot_id: u32::from(*slot),
+                            item_id: i.id(),
+                            aug_slot_1: a[0],
+                            aug_slot_2: a[1],
+                            aug_slot_3: a[2],
+                            aug_slot_4: a[3],
+                            aug_slot_5: a[4],
+                            aug_slot_6: a[5],
+                            quantity: if i.charges >= 0 { i.charges as u32 } else { 1 },
+                            evolve_amount: i.evolving.current_amount as u32,
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
                 let r = async {
                     let c = conn.as_mut().map_err(|_| no_connection())?;
-                    // the row and its container rows together: a parcel never sits in a mailbox without the
-                    // contents of its bag
-                    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
-                    let row = db
-                        .repo::<CharacterParcels>()
-                        .insert_one(&mut tx, out.clone())
-                        .await?;
-                    if bag && row.id != 0 {
-                        let entries: Vec<CharacterParcelsContainers> = contents
-                            .iter()
-                            .map(|(slot, i)| {
-                                let a = i.augment_ids();
-                                CharacterParcelsContainers {
-                                    parcels_id: row.id,
-                                    slot_id: u32::from(*slot),
-                                    item_id: i.id(),
-                                    aug_slot_1: a[0],
-                                    aug_slot_2: a[1],
-                                    aug_slot_3: a[2],
-                                    aug_slot_4: a[3],
-                                    aug_slot_5: a[4],
-                                    aug_slot_6: a[5],
-                                    quantity: if i.charges >= 0 { i.charges as u32 } else { 1 },
-                                    evolve_amount: i.evolving.current_amount as u32,
-                                    ..Default::default()
-                                }
-                            })
-                            .collect();
-                        db.repo::<CharacterParcelsContainers>()
-                            .insert_many(&mut tx, &entries)
-                            .await?;
-                    }
-                    tx.commit().await?;
-                    Ok::<_, mysql_async::Error>(row)
+                    write_parcel(&db, c, out.clone(), entries).await
                 }
                 .await;
                 let t_insert = started.elapsed();
-                let row_id = r.as_ref().map_or(0, |r| r.id);
-                if row_id == 0 {
+                if r.unwrap_or(0) == 0 {
                     log!(
                         Error,
                         "Failed to add parcel to database.  From {} to {} item {} quantity {}",
@@ -890,12 +909,10 @@ impl Server {
                 };
                 let r = async {
                     let c = conn.as_mut().map_err(|_| no_connection())?;
-                    db.repo::<CharacterParcels>()
-                        .insert_one(c, out.clone())
-                        .await
+                    write_parcel(&db, c, out.clone(), Vec::new()).await
                 }
                 .await;
-                if r.as_ref().map_or(0, |r| r.id) == 0 {
+                if r.unwrap_or(0) == 0 {
                     log!(
                         Error,
                         "Failed to add parcel to database.  From {} to {} item {} quantity {}",
@@ -1671,5 +1688,36 @@ mod integrity_tests {
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         crate::timer::set_for_test(7001);
         assert!(c.parcel.timer.check());
+    }
+
+    /// The COMMIT is made and its reply lost: the parcel is there, so the send went through.
+    #[tokio::test]
+    async fn a_parcel_whose_commit_reply_is_lost_is_sent() {
+        let tables: &[(&str, &str)] = &[
+            ("character_parcels", ""),
+            ("character_parcels_containers", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let mut c = through.conn().await.unwrap();
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            let parcel = CharacterParcels {
+                char_id: 7,
+                item_id: 1001,
+                ..Default::default()
+            };
+            let bag = vec![CharacterParcelsContainers::default()];
+            let id = write_parcel(&through, &mut c, parcel, bag).await.unwrap();
+            assert!(id != 0);
+            assert!(
+                !faults
+                    .lose_commit_reply
+                    .load(std::sync::atomic::Ordering::SeqCst),
+                "a reply was lost"
+            );
+        })
+        .await;
     }
 }

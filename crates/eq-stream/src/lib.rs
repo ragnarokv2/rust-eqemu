@@ -6,6 +6,8 @@
 //! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
 //! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
 
+mod quick;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -921,8 +923,8 @@ pub fn decompress(p: &mut Vec<u8>, offset: usize) {
 
 /// ReliableStreamConnection::Compress: deflate (zlib, level Z_BEST_SPEED) bodies over 30 bytes, unless
 /// that is not smaller; else the 0xa5 "uncompressed" flag.
-/// shortcut: the deflate bytes come from miniz_oxide, not zlib: the stream differs from the
-/// C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
+/// shortcut: the deflate bytes are zlib-rs's (see [`quick`]), not C zlib's: the stream differs from
+/// the C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
 pub fn compress(p: &mut Vec<u8>, offset: usize) {
     if p.len() < offset {
         return;
@@ -958,21 +960,21 @@ fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
 
 /// zlib deflate (level 1) with Z_FINISH into `cap` bytes; empty when it does not fit.
 fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
-    // One compressor per thread, reset for each packet: a new one allocates and zeroes about 300 KB,
-    // which cost more than compressing a 400 byte body (the bytes are the same either way).
-    thread_local! {
-        static C: std::cell::RefCell<flate2::Compress> =
-            std::cell::RefCell::new(flate2::Compress::new(flate2::Compression::new(1), true));
+    if input.len() > quick::MAX_INPUT {
+        return deflate_zlib(input, cap);
     }
-    C.with(|c| {
-        let mut c = c.borrow_mut();
-        c.reset();
-        let mut out = Vec::with_capacity(cap);
-        match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
-            Ok(flate2::Status::StreamEnd) => out,
-            _ => vec![],
-        }
-    })
+    let out = quick::deflate(input);
+    if out.len() > cap { vec![] } else { out }
+}
+
+/// [`deflate`] by zlib-rs: for inputs no datagram reaches, and what `quick` is tested against.
+fn deflate_zlib(input: &[u8], cap: usize) -> Vec<u8> {
+    let mut c = flate2::Compress::new(flate2::Compression::new(1), true);
+    let mut out = Vec::with_capacity(cap);
+    match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
+        Ok(flate2::Status::StreamEnd) => out,
+        _ => vec![],
+    }
 }
 
 /// ReliableStreamConnection::Encode: XOR with a running key (the previous output word), then the
@@ -1039,6 +1041,7 @@ pub fn session_request(code: u32, max: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::Rng;
 
     pub fn with_crc(mut p: Vec<u8>, key: u32) -> Vec<u8> {
         let c = crc32_keyed(&p, key) as u16;
@@ -1092,6 +1095,101 @@ mod tests {
         p.extend(seq.to_be_bytes());
         p.extend_from_slice(app);
         with_crc(p, 0xdeadbeef)
+    }
+
+    /// Pseudo packets of every kind a datagram carries: zero-heavy structs, repeats, text, noise.
+    fn sample(rng: &mut impl rand::Rng, n: usize) -> Vec<u8> {
+        let kind = rng.random_range(0..6);
+        let mut v = Vec::with_capacity(n);
+        while v.len() < n {
+            match kind {
+                0 => v.push(rng.random()),
+                1 => v.push(if rng.random_range(0..8) == 0 {
+                    rng.random()
+                } else {
+                    0
+                }),
+                2 => v.push(rng.random_range(b'a'..b'e')),
+                3 => v.extend(b"Soandso says, 'hail' "),
+                // position updates: the same frame, a few bytes of it different
+                4 => {
+                    v.extend([0, 9, 0, rng.random(), 0x8f, 0x12, rng.random(), 0]);
+                    v.extend([0, 0, 0x80, 0x3f, 0, 0, rng.random(), rng.random(), 0, 0]);
+                }
+                _ => {
+                    let back = rng.random_range(1..=v.len().max(1)).min(v.len());
+                    let len = rng.random_range(1..300);
+                    for i in 0..len {
+                        let b = if back == 0 { 7 } else { v[v.len() - back] };
+                        v.push(if i == len - 1 { rng.random() } else { b });
+                    }
+                }
+            }
+        }
+        v.truncate(n);
+        v
+    }
+
+    #[test]
+    fn quick_deflate_writes_what_zlib_writes() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(1);
+        for n in (0..=600).cycle().take(40_000) {
+            let v = sample(&mut rng, n);
+            assert_eq!(quick::deflate(&v), deflate_zlib(&v, 8192), "{v:?}");
+        }
+        for n in (601..=quick::MAX_INPUT).step_by(7) {
+            let v = sample(&mut rng, n);
+            assert_eq!(deflate(&v, 2048), deflate_zlib(&v, 2048), "{n} bytes");
+        }
+    }
+
+    /// The datagrams of a mix of queued packets are the ones zlib alone would have made: undo each
+    /// one and encode it again the old way.
+    #[test]
+    fn datagrams_are_those_of_zlib() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(2);
+        let now = Instant::now();
+        let mut c = server(now);
+        c.encode_passes = [ENCODE_COMPRESSION, ENCODE_XOR];
+        c.outgoing.clear();
+        let mut compressed = 0;
+        for i in 0..3000 {
+            let n = if i % 50 == 0 {
+                rng.random_range(400..3000)
+            } else {
+                rng.random_range(2..80)
+            };
+            c.queue_packet(&sample(&mut rng, n), now);
+            if i % 7 == 0 {
+                c.flush(now);
+            }
+            for wire in c.outgoing.drain(..) {
+                let off = if wire[0] == 0 { 2 } else { 1 };
+                let mut plain = wire[..wire.len() - 2].to_vec();
+                xor_decode(&mut plain, off, 0xdeadbeef);
+                let flag = plain[off];
+                compressed += usize::from(flag == 0x5a);
+                decompress(&mut plain, off);
+                let body = &plain[off..];
+                let mut old = plain[..off].to_vec();
+                let z = if body.len() > 30 {
+                    deflate_zlib(body, 2048)
+                } else {
+                    vec![]
+                };
+                if body.len() > 30 && z.len() < body.len() {
+                    old.push(0x5a);
+                    old.extend(z);
+                } else {
+                    old.push(0xa5);
+                    old.extend_from_slice(body);
+                }
+                xor_encode(&mut old, off, 0xdeadbeef);
+                old.extend((crc32_keyed(&old, 0xdeadbeef) as u16).to_be_bytes());
+                assert_eq!(wire, old);
+            }
+        }
+        assert!(compressed > 100, "{compressed} datagrams compressed");
     }
 
     #[test]

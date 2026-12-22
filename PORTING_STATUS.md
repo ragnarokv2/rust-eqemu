@@ -2024,9 +2024,8 @@ can have it back.", and FinishTrade returns whatever no script returned when `It
 EVENT_TRADE and with no quest engine). An item summoned (`SummonItem`) or coin given (`GiveCash`, `QuestReward`) during the event counts as returned by
 the script, as upstream, and suppresses that half of the return. The popped item instances wait in `Server::handin_items` until the flush.
 Deviations: a required item id is not checked against the item table (upstream drops unknown ids; here the hand-in fails); items QuestReward gives are not
-recorded as returned (upstream only records SummonItem's fallback); the external-return record is taken when the script calls, not when the item lands.
-Kept C++ bugs: a hand-in whose items match but whose coin does not keeps the item counts used (later checks see them as taken); ReturnHandinItems
-called twice gives the coin back twice. Multi-quest NPCs are ported (W4c, see the Lua section). Not ported: guildmaster discipline tomes, the NPC_HANDIN player
+recorded as returned (upstream only records SummonItem's fallback); a hand-in refused for its coin keeps its items (upstream counts them as taken); the external-return record is taken when the script calls, not when the item lands.
+Multi-quest NPCs are ported (W4c, see the Lua section). Not ported: guildmaster discipline tomes, the NPC_HANDIN player
 event, pets taking items, task hand-ins, coin conversion between types.
 **Not bound when this slice landed** (top of the usage list; all of them are bound now except `CastedSpellFinished` and Perl): data buckets, proximities, task calls,
 `ModifyNPCStat`, `SetSpecialAbility`, `ModSkillDmgTaken`, `FindDoor`, `MovePCInstance`, timer pause/resume, `eq.get_zone`, `get_initiator`, `get_owner`, `spawn_condition`.

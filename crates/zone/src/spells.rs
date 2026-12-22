@@ -1791,7 +1791,7 @@ impl Server {
                 && spell.formula.detrimental
                 && !crate::spell_hate::is_harmony_spell(spell)
                 && spell.formula.target_type != crate::spell_targets::st::TARGET_OPTIONAL
-                && !self.melee_los(a, b)
+                && (!self.melee_los(a, b) || !self.check_water_los(a, b))
             {
                 return Err(CANT_SEE_TARGET);
             }
@@ -4896,6 +4896,7 @@ mod knight_tests {
         let n = s.entity.npcs.get_mut(&npc).unwrap();
         n.class_ = 5;
         n.combat.target = Some(client);
+        n.combat.timers.timed_for = Some(client);
         crate::timer::set_for_test(11_100);
         n.combat.timers.primary.start(60_000);
         s.npc_melee_tick(npc).await;
@@ -5009,6 +5010,31 @@ mod cast_check_tests {
         s.spell_finished(caster, npc, &nuke).await;
         assert!(!s.spell_finished_false, "in range goes on");
         assert!(said(&mut s).is_empty());
+        // CheckWaterLoS: a target in water from dry land (the water is x > 20). Before, the spell landed.
+        let mut w = b"EQEMUWATER".to_vec();
+        w.extend([1u32, 2].iter().flat_map(|v| v.to_le_bytes()));
+        // node 1 splits at loc.x = 20 (the lookup swaps x and y), node 2 is its water leaf
+        for (number, normal_y, split, special, left) in
+            [(1, 1.0f32, -20.0f32, 0, 2), (2, 0.0, 0.0, 1, 0)]
+        {
+            w.extend(i32::to_le_bytes(number));
+            w.extend(
+                [0.0, normal_y, 0.0, split]
+                    .iter()
+                    .flat_map(|v: &f32| v.to_le_bytes()),
+            );
+            w.extend(
+                [0, special, left, 0]
+                    .iter()
+                    .flat_map(|v: &i32| v.to_le_bytes()),
+            );
+        }
+        s.zone.as_mut().unwrap().spawns.water =
+            Some(eq_map::water::WaterMap::from_bytes(&w).unwrap());
+        s.spell_finished_false = false;
+        s.spell_finished(caster, npc, &nuke).await;
+        assert!(s.spell_finished_false, "into water from dry land");
+        assert_eq!(said(&mut s), vec![(super::CANT_SEE_TARGET, red)]);
     }
 
     /// Spells:UseSpellImpliedTargeting for an item click (`CastSpell`, upstream spells.cpp:173-192): every click goes through it, a

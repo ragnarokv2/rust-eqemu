@@ -99,7 +99,7 @@ impl Server {
             lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&n.lastname)).into_owned(),
             bot_id: n.bot.as_deref().map_or(0, |b| b.bot_id),
             bot_owner_character_id: n.bot.as_deref().map_or(0, |b| b.owner_character_id),
-            bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| b.expansion_bitmask),
+            bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| self.bot_expansions(b)),
             // a bot's worn items as `Bot::GetInv()` holds them (the Lua `Inventory` reads of a bot)
             slot_items: n.bot.as_deref().map_or_else(Vec::new, |b| {
                 b.worn

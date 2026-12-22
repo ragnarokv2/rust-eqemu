@@ -77,7 +77,7 @@ pub(crate) fn is_door_between(door: [f32; 4], a: [f32; 3], c: [f32; 3], size: f3
 
 impl Server {
     /// `Mob::CheckWaterLoS(other)`: with `Spells:WaterMatchRequiredForLoS` both stand in liquid or neither does.
-    fn check_water_los(&self, a: Body, b: Body) -> bool {
+    pub(crate) fn check_water_los(&self, a: Body, b: Body) -> bool {
         let water: Option<&WaterMap> = self.zone.as_ref().and_then(|z| z.spawns.water.as_ref());
         match water {
             Some(w) if self.rules.b("Spells:WaterMatchRequiredForLoS") => {

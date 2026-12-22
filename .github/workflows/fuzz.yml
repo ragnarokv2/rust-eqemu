@@ -83,42 +83,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      # the programs need these libraries to run, cached or built here: always installed. Before any `hashFiles` over
-      # diff/linux-shims: its include/cereal/external/rapidjson is a link to /usr/include/rapidjson, and a dangling
-      # link fails the whole expression (the step ends with "The template is not valid")
-      - name: C++ build tools and runtime libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      # the built servers themselves are cached (the programs the diff scenarios start), the object files (ccache) only
-      # when the programs have to be built again
-      - uses: actions/cache@v4
-        id: cppbin
-        with:
-          path: .acceptance/cpp-build/bin
-          key: cppbin-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-      - uses: actions/cache/restore@v4
-        id: ccache
-        if: steps.cppbin.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        if: steps.cppbin.outputs.cache-hit != 'true'
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.cppbin.outputs.cache-hit != 'true' && steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       # the zone map for the live shards (EQEmu/maps, which upstream's README lists): only the fuzz zone's files, at a pinned commit
       - uses: actions/cache@v4
         id: maps

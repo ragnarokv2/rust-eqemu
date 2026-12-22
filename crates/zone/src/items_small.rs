@@ -206,7 +206,13 @@ impl Server {
         else {
             return;
         };
-        if !self.entity.clients.contains_key(&initiator16) {
+        // both sides: an entity id is given out again
+        if self
+            .entity
+            .clients
+            .get(&initiator16)
+            .is_none_or(|c| c.duel_target != id)
+        {
             return;
         }
         let Some(me) = self.entity.clients.get(&id) else {
@@ -260,7 +266,9 @@ impl Server {
             _ if id == entity16 => target16,
             _ => return,
         };
-        if self.cl(id).is_none_or(|c| c.duel_target != other) {
+        if self.cl(id).is_none_or(|c| c.duel_target != other)
+            || self.cl(other).is_none_or(|c| c.duel_target != id)
+        {
             return;
         }
         // the target is the entity of the second field of the C++ (GetID(target_id), GetID(entity_id))

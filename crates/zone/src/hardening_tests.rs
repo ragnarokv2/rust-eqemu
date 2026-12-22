@@ -561,3 +561,19 @@ async fn an_invitation_does_not_outlive_a_membership() {
     })
     .await;
 }
+/// Both players must still point at each other: an entity id is given out again.
+#[test]
+fn a_duel_needs_both_sides() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let a = connected(&mut s, b"Asker", 1);
+    let b = connected(&mut s, b"Asked", 2);
+    let (wa, wb) = (u32::from(a), u32::from(b));
+    s.handle_request_duel(a, &words(&[wb, wb]));
+    // the id `a` is another player now
+    s.cl(a).unwrap().duel_target = 0;
+    s.handle_duel_accept(b, &words(&[wa, wb]));
+    assert!(!s.cl(a).unwrap().dueling && !s.cl(b).unwrap().dueling);
+    s.cl(a).unwrap().dueling = true;
+    s.handle_duel_decline(b, &words(&[wa, wb, 0]));
+    assert!(s.cl(a).unwrap().dueling, "not b's duel");
+}

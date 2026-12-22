@@ -6,12 +6,12 @@ OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs tests/diff_stat
 OP_CharacterCreateRequest	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x6773
 OP_CrashDump	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_DeleteCharacter	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x1808
-OP_EnterWorld	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x578f
+OP_EnterWorld	present	crates/world/src/client.rs	src/bot.rs tests/compare_cpp.rs	RoF2 0x578f
 OP_LoginComplete	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_LoginUnknown1	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_LoginUnknown2	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_RandomNameGenerator	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x5954
-OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x7a09
+OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs tests/compare_cpp.rs	RoF2 0x7a09
 OP_WearChange	present	crates/world/src/client.rs	tests/coverage.rs tests/g7c/lua_mob_npc.rs tests/scenarios/bot_commands_more.rs	RoF2 0x7994
 OP_WorldClientReady	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x23c1
 OP_WorldComplete	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x4493
@@ -19,4 +19,4 @@ OP_WorldLogout	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 numb
 OP_World_Client_CRC1	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x0f13
 OP_World_Client_CRC2	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x4b8d
 OP_World_Client_CRC3	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x298d
-OP_ZoneChange	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x2d18
+OP_ZoneChange	present	crates/world/src/client.rs	src/bot.rs tests/compare_cpp.rs	RoF2 0x2d18

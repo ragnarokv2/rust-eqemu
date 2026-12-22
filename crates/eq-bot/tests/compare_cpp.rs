@@ -1164,3 +1164,182 @@ fn rust_server_zone_scaling() {
         std::process::exit(0);
     });
 }
+
+// ---- how long zoning takes ----------------------------------------------------------------------------
+
+/// The packets of one zoning as the client sees them, in order: (link, sent by the bot, opcode).
+const ZONING_STEPS: &[(&str, bool, eq_rof2::EmuOp)] = {
+    use eq_rof2::ops::*;
+    &[
+        ("zone", true, OP_ZoneChange),
+        ("zone", false, OP_ZoneChange),
+        ("world", true, OP_SendLoginInfo),
+        ("world", false, OP_EnterWorld),
+        ("world", true, OP_EnterWorld),
+        ("world", false, OP_ZoneServerInfo),
+        ("zone", true, OP_ZoneEntry),
+        ("zone", false, OP_PlayerProfile),
+        ("zone", false, OP_NewZone),
+        ("zone", true, OP_ReqClientSpawn),
+        ("zone", false, OP_WorldObjectsSent),
+        ("zone", true, OP_WorldObjectsSent),
+        ("zone", true, OP_ClientReady),
+    ]
+};
+
+fn median(v: &mut [f64]) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied().unwrap_or(f64::NAN)
+}
+
+/// Zones one character from the start zone to its neighbour and back, `EQBOT_ZONING_HOPS` (20) hops, against
+/// the Rust release programs, and prints the median time of each step as the client sees it, plus one line
+/// per hop into a zone that had to boot. The character's coin, experience and inventory rows must be the same
+/// after the last hop as before the first.
+/// `cargo test -p eq-bot --test compare_cpp zoning_latency -- --ignored --nocapture`
+#[test]
+#[ignore = "manual: how long zoning takes (crates/eq-bot/COMPARE.md)"]
+fn zoning_latency() {
+    rust_world::run_big_stack(async {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
+            return;
+        };
+        let c = creds(&dir);
+        let admin = pool(&c, &c.db);
+        let Ok(mut conn) = admin.get_conn().await else {
+            eq_db_repos::conn::database_unreachable("the zoning timing");
+        };
+        let soak =
+            SoakConfig::default_for(SocketAddr::from(([127, 0, 0, 1], 0)), 0, Duration::ZERO);
+        let (start_zone, neighbour) = (soak.start_zone_id as u16, soak.neighbour_zone_id as u16);
+        let spec = pick_spec(&mut conn, soak.start_zone_id).await;
+        drop(conn);
+        let scratch = format!("test_eqbot_cmp_{}_zoning", std::process::id());
+        seed(&admin, &c.db, &scratch, spec.class).await;
+        let scratch_pool = pool(&c, &scratch);
+        let mut db = scratch_pool.get_conn().await.unwrap();
+        // an emptied zone stays up: every hop after the first into a zone finds it running
+        db.query_drop("UPDATE zone SET shutdowndelay = 3600000")
+            .await
+            .unwrap();
+        let tmp = std::env::temp_dir().join(format!("eqbot-zoning-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let bin = rust_bin();
+        let stack = start(Kind::Rust, &bin, &tmp, &c, &scratch, 3, None, None).await;
+
+        let mut cfg = eq_bot::Config::new(SocketAddr::from(([127, 0, 0, 1], stack.world_udp)));
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], stack.login_udp)));
+        cfg.timeout = Duration::from_secs(20);
+        // a real client is far slower to the zone than world's admission; the server must not count on it
+        cfg.zone_connect_delay = Duration::ZERO;
+        let capture: eq_bot::net::Capture = Default::default();
+        cfg.capture = Some(capture.clone());
+        let mut bot = eq_bot::Bot::connect(cfg).await.expect("bot");
+        let mut spec = spec;
+        spec.name = "Zonetimer".into();
+        bot.login("zonetimer", "zonetimer").await.expect("login");
+        bot.create_character(&spec).await.expect("create");
+        let id: u32 = db
+            .exec_first(
+                "SELECT id FROM character_data WHERE name = ?",
+                (&spec.name,),
+            )
+            .await
+            .unwrap()
+            .expect("the character");
+        // coin to lose or double: read at the zone-in, saved again at every zoning
+        db.query_drop(format!(
+            "REPLACE INTO character_currency (id, platinum, gold, silver, copper, platinum_bank) VALUES ({id}, 11, 22, 33, 44, 55)"
+        ))
+        .await
+        .unwrap();
+        bot.enter_world(&spec.name).await.expect("enter world");
+        let holdings = format!(
+            "SELECT CONCAT_WS('/', (SELECT exp FROM character_data WHERE id = {id}), \
+             (SELECT CONCAT_WS(',', platinum, gold, silver, copper, platinum_bank) FROM character_currency WHERE id = {id}), \
+             (SELECT GROUP_CONCAT(CONCAT_WS(':', slot_id, item_id, charges) ORDER BY slot_id) FROM inventory WHERE character_id = {id}))"
+        );
+        let hops = env_num("EQBOT_ZONING_HOPS", 20);
+        let mut runs: Vec<(u16, Vec<f64>)> = Vec::new();
+        let mut before: Option<String> = None;
+        for hop in 0..hops {
+            tokio::time::sleep(Duration::from_millis(1500 + hop * 7 % 32)).await;
+            let target = if hop % 2 == 0 { neighbour } else { start_zone };
+            let from = capture.lock().unwrap().len();
+            let mut ev = bot.events();
+            bot.zone_to(target, 0);
+            ev.wait_for(
+                |e| matches!(e, eq_bot::Event::ZonedIn),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("zoned in");
+            assert_eq!(bot.with_model(|m| m.me.zone_id), target, "hop {hop}");
+            let seen = capture.lock().unwrap()[from..].to_vec();
+            let mut rest = seen.iter();
+            let mut at = Vec::new();
+            for (link, sent, op) in ZONING_STEPS {
+                let wire = eq_rof2::opcodes().emu_to_eq(*op);
+                let p = rest
+                    .find(|p| p.link == *link && p.sent == *sent && p.wire == wire)
+                    .unwrap_or_else(|| panic!("hop {hop}: no {} {sent}", op.name()));
+                at.push(p.at);
+            }
+            let ms: Vec<f64> = at
+                .windows(2)
+                .map(|w| w[1].duration_since(w[0]).as_secs_f64() * 1000.0)
+                .collect();
+            runs.push((target, ms));
+            if hop == 0 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                before = db.query_first(&holdings).await.unwrap();
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let after: Option<String> = db.query_first(&holdings).await.unwrap();
+        assert_eq!(
+            before, after,
+            "experience / coin / inventory after {hops} hops"
+        );
+        let before = before.expect("holdings");
+        assert!(before.contains("11,22,33,44,55"), "{before}");
+
+        let names: Vec<String> = ZONING_STEPS[1..]
+            .iter()
+            .map(|(l, s, op)| format!("{l} {} {}", if *s { "send" } else { "recv" }, op.name()))
+            .collect();
+        // hop 0 boots the neighbour zone; the start zone is up from the first enter world
+        let (boot, warm) = runs.split_at(1);
+        println!("hop into a zone that had to boot (ms):");
+        for (n, v) in names.iter().zip(&boot[0].1) {
+            println!("  {n:40} {v:8.1}");
+        }
+        println!("  {:40} {:8.1}", "total", boot[0].1.iter().sum::<f64>());
+        println!("hops into a running zone, median of {} (ms):", warm.len());
+        for (i, n) in names.iter().enumerate() {
+            let mut v: Vec<f64> = warm.iter().map(|r| r.1[i]).collect();
+            println!("  {n:40} {:8.1}", median(&mut v));
+        }
+        let mut total: Vec<f64> = warm.iter().map(|r| r.1.iter().sum()).collect();
+        let med = median(&mut total);
+        println!(
+            "  {:40} {med:8.1}   min {:.1}  max {:.1}",
+            "total",
+            total[0],
+            total[total.len() - 1]
+        );
+
+        drop(bot);
+        drop(stack.procs);
+        drop(db);
+        scratch_pool.disconnect().await.ok();
+        if let Ok(mut conn) = admin.get_conn().await {
+            let _ = conn
+                .query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
+                .await;
+        }
+        admin.disconnect().await.ok();
+        eprintln!("zoning: server logs in {}", tmp.display());
+    });
+}

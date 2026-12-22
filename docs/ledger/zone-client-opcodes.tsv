@@ -52,7 +52,7 @@ OP_ClickDoor	present	crates/zone/src/client_packet.rs	src/bot.rs tests/diff_item
 OP_ClickObject	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x4aa1; upstream's handler tests app->size!=sizeof(ClickObject_Struct)
 OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs tests/diff_items/tradeskill.rs tests/diff_trade/recipe.rs tests/scenarios/gm_events_click_object.rs tests/scenarios/gm_events_combine.rs	connected; RoF2 0x0c1e; upstream's handler tests app->size==0
 OP_ClientError	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected connecting; no RoF2 number
-OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x345d; upstream's handler reads nothing
+OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs tests/compare_cpp.rs	connecting; RoF2 0x345d; upstream's handler reads nothing
 OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_ClientUpdate	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/scenarios/gm_events_warp.rs	connected connecting; RoF2 0x7dfc; upstream's handler tests app->size!=sizeof(PlayerPositionUpdateClient_Struct)
 OP_CombatAbility	present	crates/zone/src/client_packet.rs	tests/diff_fuzz/mod.rs tests/diff_melee/mod.rs tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3eba; upstream's handler tests app->size!=sizeof(CombatAbility_Struct)
@@ -245,7 +245,7 @@ OP_ReloadUI	present	crates/zone/src/ops_ad.rs	tests/ops_eq/zone_opcodes.rs	conne
 OP_RemoveBlockedBuffs	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0de7; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(BlockedBuffs_Struct)
 OP_RemoveTrap	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x71da; upstream's handler tests app->size!=4
 OP_Report	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6f14
-OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x35fa; upstream's handler reads nothing
+OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs tests/compare_cpp.rs	connecting; RoF2 0x35fa; upstream's handler reads nothing
 OP_ReqNewZone	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs	connecting; RoF2 0x7887; upstream's handler reads nothing
 OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs tests/scenarios/gm_events_duel.rs	connected; RoF2 0x3af1; upstream's handler tests app->size!=sizeof(Duel_Struct)
 OP_RequestGuildTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x4d5e; upstream's handler reads nothing
@@ -322,12 +322,12 @@ OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone
 OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x17fd; upstream's handler tests app->size!=sizeof(VoiceMacroIn_Struct)
 OP_WearChange	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/g7c/lua_mob_npc.rs tests/scenarios/bot_commands_more.rs	connected connecting; RoF2 0x7994; upstream's handler tests app->size!=sizeof(WearChange_Struct)
 OP_WhoAllRequest	present	crates/zone/src/client_packet.rs	tests/diff_economy/who.rs tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x674b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Who_All_Struct)
-OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x5ae2; upstream's handler reads nothing
+OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	src/bot.rs tests/compare_cpp.rs	connecting; RoF2 0x5ae2; upstream's handler reads nothing
 OP_WorldUnknown001	present	crates/zone/src/ops_ad.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2301; upstream's handler reads nothing
 OP_XTargetAutoAddHaters	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected connecting; RoF2 0x672f; upstream's handler tests app->size!=1
 OP_XTargetOpen	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x61df; upstream's handler tests app->size!=4
 OP_XTargetRequest	present	crates/zone/src/client_packet.rs	src/bot.rs	connected connecting; RoF2 0x3763; upstream's handler tests app->size<12
 OP_YellForHelp	present	crates/zone/src/ops_ad.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4e56; upstream's handler reads nothing
-OP_ZoneChange	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x2d18; decoded by the RoF2 patch
+OP_ZoneChange	present	crates/zone/src/client_packet.rs	src/bot.rs tests/compare_cpp.rs	connected; RoF2 0x2d18; decoded by the RoF2 patch
 OP_ZoneComplete	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connecting; no RoF2 number; upstream's handler reads nothing
-OP_ZoneEntry	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connecting; RoF2 0x5089; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ClientZoneEntry_Struct)
+OP_ZoneEntry	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/compare_cpp.rs	connecting; RoF2 0x5089; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ClientZoneEntry_Struct)

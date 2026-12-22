@@ -609,6 +609,20 @@ mod tests {
         );
     }
 
+    /// Mob::Mesmerize interrupts `bardsong`, with no persistent casting roll (spells.cpp:5833).
+    #[tokio::test]
+    async fn a_mez_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        let mut mez = crate::spell_effects::tests::spell(805, 31, 1, 3, false);
+        mez.formula.max_value[0] = 100;
+        s.spells.insert_for_test(song.clone());
+        s.spells.insert_for_test(mez);
+        s.start_song(id, &Arc::new(song), 0, id);
+        assert!(s.spell_on_target(id, id, 805).await);
+        assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
+    }
+
     /// Mob::Stun returns early on a longer stun (spells.cpp:5771): no interrupt, no new time. Client::Stun
     /// still sends OP_Stun with the short one.
     #[tokio::test]

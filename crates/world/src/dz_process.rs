@@ -8,8 +8,8 @@
 //!
 //! Deviation (world keeps no dz cache, see dz.rs; only who is in the game, `dz_in_game`): the leader is changed
 //! when a zone reports the leader offline (`dz_member_status_changed`) and by looking at the leader once per pass
-//! instead of on each member status change, and only to a member that is online (upstream falls back to any
-//! member, which here would pass the lead around every pass); a dynamic zone is judged by its instance's start time
+//! instead of on each member status change, and only to a member that is online and in a zone (upstream falls back
+//! to any member, which here would pass the lead around every pass); a dynamic zone is judged by its instance's start time
 //! and duration (a never-expiring instance never expires, `GetStaleIDs`).
 
 use crate::cle::{Cle, Status};
@@ -197,10 +197,16 @@ impl World {
         status: u8,
     ) {
         const OFFLINE: u8 = 2;
+        const LINKDEAD: u8 = 4;
         if status == OFFLINE {
             self.dz_online.remove(&character_id);
         } else {
             self.dz_online.insert(character_id);
+        }
+        if status == OFFLINE || status == LINKDEAD {
+            self.dz_away.insert(character_id);
+        } else {
+            self.dz_away.remove(&character_id);
         }
         let rows = self
             .db
@@ -240,10 +246,12 @@ impl World {
             .iter()
             .map(|r| num(r, 0) as u32)
             .collect();
-        let Some(new_leader) = members
-            .into_iter()
-            .find(|m| *m != leader && self.dz_in_game(*m))
-        else {
+        // ChooseNewLeader: IsOnline() (not linkdead) and a character list entry in a zone
+        let Some(new_leader) = members.into_iter().find(|m| {
+            *m != leader
+                && !self.dz_away.contains(m)
+                && self.dz_cle(*m).is_some_and(|c| c.online == Status::InZone)
+        }) else {
             return;
         };
         if self.dz_set_new_leader(dz_id, new_leader).await {
@@ -491,6 +499,15 @@ mod tests {
             };
             w.dz_member_status_changed(2, 22, 2).await;
             assert_eq!(leader(&w).await, 21);
+            // only a member who is online and in a zone can take the lead: not a linkdead one, not a zoning one
+            w.dz_member_status_changed(2, 22, 4).await;
+            w.dz_member_status_changed(2, 21, 2).await;
+            assert_eq!(leader(&w).await, 21, "22 is linkdead");
+            w.dz_member_status_changed(2, 22, 1).await;
+            w.cles[1].online = Status::Zoning;
+            w.dz_member_status_changed(2, 21, 2).await;
+            assert_eq!(leader(&w).await, 21, "22 is zoning");
+            w.cles[1].online = Status::InZone;
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 22);
             // a member between zones has no character list entry and is still in the game, until a zone says offline

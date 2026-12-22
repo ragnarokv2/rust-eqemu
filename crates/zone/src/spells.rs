@@ -4886,6 +4886,23 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
     }
 
+    /// `Mob::AI_Process` calls `NPC::DoClassAttacks` on every tick in reach, after both hands (mob_ai.cpp:1315), so a knight's Harm
+    /// Touch does not wait for the main hand. Before, it was cast only in a tick whose primary timer was up.
+    #[tokio::test]
+    async fn an_npc_knights_touch_does_not_wait_for_its_swing() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.class_ = 5;
+        n.combat.target = Some(client);
+        crate::timer::set_for_test(11_100);
+        n.combat.timers.primary.start(60_000);
+        s.npc_melee_tick(npc).await;
+        // the touch's 250, plus what the off hand may hit for
+        assert!(s.entity.clients[&client].combat_hp() <= 1000 - 250);
+    }
+
     /// Handle_OP_CastSpell (client_packet.cpp:4388): gem 9 needs a rank of Mnemonic Retention (AA 1071); without it the
     /// cast is refused with a red line, with it the line is not sent.
     #[tokio::test]

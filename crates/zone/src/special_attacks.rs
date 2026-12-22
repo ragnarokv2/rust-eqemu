@@ -3856,8 +3856,6 @@ impl Server {
         }
     }
 
-    /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
-    /// class. Harm touch and lay on hands are `npc_knight_attack`, the pet taunt is `pet_taunt`.
     /// The `ka_time` part of `NPC::DoClassAttacks`: a Shadow Knight casts Harm Touch at its target, a Paladin
     /// below 20 percent casts Lay on Hands on itself; the knight timer then waits the spell's reuse time
     /// (4300 s), a minute at least a second, a Paladin that is healthy looks again in two seconds.
@@ -3925,7 +3923,10 @@ impl Server {
         self.taunt(id, target, false, 0, false, 0).await;
     }
 
+    /// `NPC::DoClassAttacks`: the knight's touch (`npc_knight_attack`), the pet taunt (`pet_taunt`), then kick, bash, backstab,
+    /// frenzy and the monk specials for an NPC of that class.
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
+        Box::pin(self.npc_knight_attack(id, target)).await;
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

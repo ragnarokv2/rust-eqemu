@@ -2913,6 +2913,7 @@ impl Server {
     /// for it by id follows it.
     pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
         self.quest_prox_rekey(old, new);
+        self.handin_rekey(old, new);
         if let Some(q) = self.quests.as_ref()
             && let Ok(t) = q.tx.lock()
         {

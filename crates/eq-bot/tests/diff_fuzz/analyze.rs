@@ -26,10 +26,6 @@ pub const MIN_MEAN_GAP: f64 = 0.05;
 
 /// Ops whose number per window is a roll or a timer: the deterministic compare does not count them.
 const COUNT_FREE: &[&str] = &[
-    // the buff list goes out again whenever a buff lands, fades or ticks into a new list (an NPC's debuff, a fade a tick apart)
-    "OP_BuffCreate",
-    // sent as the aggro count and the rest timer change (client.cpp:5435-5494): when the NPC drops us depends on its rolls
-    "OP_RestState",
     "OP_Damage",
     "OP_Animation",
     "OP_HPUpdate",
@@ -42,8 +38,6 @@ const COUNT_FREE: &[&str] = &[
     "OP_SpecialMesg",
     "OP_DeleteSpawn",
     "OP_Death",
-    // (an NPC's stun ability is a roll: how many reach the character)
-    "OP_Stun",
     "OP_SpawnAppearance",
 ];
 
@@ -181,6 +175,21 @@ pub fn about_us(e: &Entry, ids: &[u16], names: &[String]) -> bool {
         return !other || names.iter().any(|n| text.contains(n.as_str()));
     }
     true
+}
+
+/// The window as the runner takes it: of the packets since the action began, those that concern the actors. `me_before` is
+/// our id before the action: a death and its zone-in inside the window give another, and the OP_Death names the old one.
+pub fn window(
+    action: &Action,
+    me_before: u16,
+    actors: &[u16],
+    names: &[String],
+    mut entries: Vec<Entry>,
+) -> WinRec {
+    let mut mine = actors.to_vec();
+    mine.push(me_before);
+    entries.retain(|e| about_us(e, &mine, names));
+    record(action, me_before, entries)
 }
 
 /// The record of one window: the packets the zone sent the bot (noise filtered by the caller) and who the bot is.
@@ -619,9 +628,17 @@ pub fn fold_numbers(e: &mut Entry) {
         let sayer = args.next().map_or(0, <[u8]>::len);
         let id = args.next().unwrap_or_default();
         if matches!(id, b"1144" | b"1145" | b"1146" | b"1147" | b"1148") {
-            e.body.truncate(from);
+            // (the merchant stays)
+            e.body.truncate(from + sayer + 1);
             return;
         }
+    }
+    // a pet's name is a draw: the first argument of what it says becomes "pet" (strings 554 and 5501)
+    super::super::diff_cast::normalize(e);
+    if e.op == "OP_FormattedMessage" && e.body[4..8] == 554u32.to_le_bytes() {
+        let mut args = e.body[from..].split(|&b| b == 0);
+        let sayer = args.next().map_or(0, <[u8]>::len);
+        let id = args.next().unwrap_or_default();
         said = from + sayer + 1..from + sayer + 1 + id.len();
     }
     let mut out = e.body[..from].to_vec();
@@ -2074,6 +2091,51 @@ mod tests {
         );
         // one did not die
         assert_eq!(sigs(side(&["respawn"], &[]), side(&[], &[])), ["cut death"]);
+    }
+
+    #[test]
+    fn our_death_is_seen_though_its_zone_in_gave_us_another_id() {
+        // the character was 7 before the action and is 30 after it: the OP_Death names 7
+        let death = entry("OP_Death", &with(32, &[(0, 7)]));
+        let w = window(&Action::Cast(1), 7, &[30, 9], &[], vec![death]);
+        assert!(w.tokens.contains("respawn"), "{:?}", w.tokens);
+    }
+
+    #[test]
+    fn a_pets_name_is_blanked_and_a_merchants_is_kept() {
+        let say = |args: &[&str]| {
+            let mut b = with(12, &[(4, 554), (8, 10)]);
+            for a in args {
+                b.extend(a.bytes());
+                b.push(0);
+            }
+            entry("OP_FormattedMessage", &b)
+        };
+        let one = |c: &[&str], r: &[&str]| found(&Action::PetCmd(2), vec![say(c)], vec![say(r)]);
+        assert_eq!(
+            one(&["Gabaner", "1196"], &["Vasekn", "1196"]),
+            Vec::<String>::new()
+        );
+        let greet = |name, id| [name, id, "Me", "a Bread"];
+        assert_eq!(
+            one(&greet("Innkeep", "1145"), &greet("Innkeep", "1148")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            one(&greet("Innkeep", "1145"), &greet("Banker", "1145")).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn how_often_a_buff_list_the_rest_state_and_a_stun_went_out_is_compared() {
+        for op in ["OP_BuffCreate", "OP_RestState", "OP_Stun"] {
+            let n = |k: usize| vec![entry(op, &[0; 8]); k];
+            assert_eq!(
+                found(&Action::Melee(5), n(2), n(1)),
+                [format!("det melee {op} count")]
+            );
+        }
     }
 
     #[test]

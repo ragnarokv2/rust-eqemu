@@ -1,0 +1,50 @@
+name: C++ servers
+description: >-
+  Upstream source at CPP_SHA and its built programs in .acceptance/cpp-build/bin: from the cache when the commit,
+  the build script, the shims and the patches did not change, else built here (ccache keeps the objects).
+  Needs CPP_SHA, CCACHE_DIR and CCACHE_MAXSIZE in the job's env.
+runs:
+  using: composite
+  steps:
+    # before any `hashFiles` over diff/linux-shims: its include/cereal/external/rapidjson is a link to
+    # /usr/include/rapidjson, and a dangling link fails the whole expression
+    - name: C++ build tools and runtime libraries
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
+          libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
+    - name: Upstream source at the pinned commit
+      shell: bash
+      run: |
+        mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
+        git init -q
+        git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
+        git checkout -q FETCH_HEAD
+    # the same key as fuzz.yml
+    - uses: actions/cache/restore@v4
+      id: cppbin
+      with:
+        path: .acceptance/cpp-build/bin
+        key: cppbin-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
+    - uses: actions/cache/restore@v4
+      id: ccache
+      if: steps.cppbin.outputs.cache-hit != 'true'
+      with:
+        path: .acceptance/ccache
+        key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
+        restore-keys: ccache-${{ env.CPP_SHA }}-
+    - name: Build the C++ servers
+      if: steps.cppbin.outputs.cache-hit != 'true'
+      shell: bash
+      run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
+    - uses: actions/cache/save@v4
+      if: steps.cppbin.outputs.cache-hit != 'true' && steps.ccache.outputs.cache-hit != 'true'
+      with:
+        path: .acceptance/ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
+    - uses: actions/cache/save@v4
+      if: steps.cppbin.outputs.cache-hit != 'true'
+      with:
+        path: .acceptance/cpp-build/bin
+        key: ${{ steps.cppbin.outputs.cache-primary-key }}

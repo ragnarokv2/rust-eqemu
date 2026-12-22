@@ -1831,6 +1831,29 @@ mod tests {
         assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
     }
 
+    /// doors.cpp:250: with Doors:RequireKeyOnCursor a key in a bag slot does not open the door, the cursor's does.
+    #[tokio::test]
+    async fn the_key_on_cursor_rule_needs_the_key_in_hand() {
+        for (rule, slot, opens) in [
+            ("false", 23, true),
+            ("true", 23, false),
+            ("true", invslot::slotCursor, true),
+        ] {
+            let (mut s, id) = zone_server();
+            s.rules.set("Doors:RequireKeyOnCursor", rule);
+            s.add_door(Door::new(row(|r| r.keyitem = 1234)));
+            let mut key: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            key.ID = 1234;
+            let mut serials = crate::item_instance::Serials::default();
+            let key = ItemInstance::create_base(std::sync::Arc::new(key), 1, &mut serials);
+            let inv = &mut s.entity.clients.get_mut(&id).unwrap().items.inv;
+            inv.put_item(slot, key);
+            s.handle_click_door(id, &click(7)).await;
+            let opened = !sent(&mut s, id, OP_MoveDoor).is_empty();
+            assert_eq!(opened, opens, "rule {rule}, slot {slot}");
+        }
+    }
+
     /// `Doors::HandleClick`: a guild door tells an outsider "Only members of the <guild> guild may enter here." and a
     /// GM that "Your GM flag allows you to use this door assigned to the <guild> guild.". Before, it said the door was
     /// locked by an unknown guild, and a GM was told nothing.

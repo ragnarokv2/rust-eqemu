@@ -166,36 +166,53 @@ jobs:
         shell: bash
         run: |
           cargo test -p rust-zone -p rust-world -p rust-login -p rust-ucs -p rust-queryserv -p eq-db-repos --no-fail-fast -- --nocapture 2>&1 | tee .acceptance/db-tests.log
+          cargo test -p eq-devtools --test content_audit -- --nocapture 2>&1 | tee -a .acceptance/db-tests.log
           if grep -a "skipping" .acceptance/db-tests.log | grep -v "maps/base\|EQEMU_CPP_DIR"; then
             echo "a database test skipped"
             exit 1
           fi
 
 
-  # crates/eq-bot/tests/diff_cpp.rs: the same scripted bot sessions against the vanilla C++ servers (same pinned
-  # build and ccache as the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
+  # the C++ servers, built at most once per run: the jobs that start them wait for this one and then find them
+  # in the cache (without it every one of those jobs built them, 8 to 13 minutes each)
+  cpp:
+    name: C++ servers (linux-arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
+      CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
+      CCACHE_MAXSIZE: 1500M
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/cpp-servers
+
+  # crates/eq-bot/tests/diff_cpp.rs: the same scripted bot sessions against the vanilla C++ servers (the pinned
+  # build of the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
   # are compared after the masks. Its own job so that the performance comparison keeps its time.
   diff-cpp:
+    needs: cpp
     name: differential, C++ vs Rust (linux-arm64-${{ matrix.name }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        # one process ran all of it and was cancelled at its limit on every push (the plain scenarios and the melee ones take
-        # about 75 and 40 minutes, the spell scenarios over two hours, the nine activated-AA tests about 20 minutes each,
-        # and the env-gated scenario kinds below one to two hours between them): every shard has to end inside its 150
-        # minutes. `args` are the filters after `--` (a test runs when its name has any of the plain filters and none of
-        # the --skip ones); a shard with an `extra` runs that group of env-gated steps below and no filter of its own
+        # one process runs a shard's tests one after another, so the shards are cut from measured test times (about 45
+        # minutes each; the longest single test takes about 36). `args` are the filters after `--` (a test runs when its
+        # name has any of the plain filters and none of the --skip ones). A shard with an `extra` runs those groups of
+        # env-gated steps below and no filter of its own; `world` and `gm` are the filters of the two groups that are
+        # split. Of each split, one side only skips what the other names: a new test lands in it
         include:
           - name: scenarios
-            args: "--skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_"
+            args: "--skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_ --skip _aas"
+          - name: scenarios-aas
+            args: "_aas --skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_"
           - name: melee
             args: "agree_on_melee_"
-          # the spell scenarios (DIFF_SPELLS.md): about 20 minutes per buff stacking test, the effect batches between them
+          # the spell scenarios (DIFF_SPELLS.md): about 8 minutes per buff stacking test, the effect batches between them
           - name: spells-stacking
             args: "diff_spells::cpp_and_rust_agree_on_buff_stacking"
-          # (four batches took 141 and 131 minutes in one shard, two batches take about 70)
           - name: spells-effects-1
             args: "spell_effects_batch_0 spell_effects_batch_1"
           - name: spells-effects-2
@@ -204,21 +221,31 @@ jobs:
             args: "spell_effects_batch_4 spell_effects_batch_5"
           - name: spells-effects-4
             args: "spell_effects_batch_6 spell_effects_batch_7 resist_rates the_buff_list the_stats_popup"
-          # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md): about 45 minutes, apart so the scenarios shard keeps its margin
+          # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md)
           - name: social
             args: "diff_social::"
           - name: aas-1
-            args: "activated_aas_of_a_bard activated_aas_of_a_beastlord activated_aas_of_a_berserker"
+            args: "activated_aas_of_a_shadow_knight activated_aas_of_a_warrior"
           - name: aas-2
-            args: "activated_aas_of_a_monk activated_aas_of_a_paladin activated_aas_of_a_ranger"
+            args: "activated_aas_of_a_beastlord activated_aas_of_a_berserker"
           - name: aas-3
-            args: "activated_aas_of_a_rogue activated_aas_of_a_shadow_knight activated_aas_of_a_warrior"
-          - name: world
-            extra: world
-          - name: death-economy-trade
-            extra: death-economy-trade
-          - name: zoning-pets-gm
-            extra: zoning-pets-gm
+            args: "activated_aas_of_a_ranger activated_aas_of_a_rogue"
+          - name: aas-4
+            args: "activated_aas_of_a_bard activated_aas_of_a_monk activated_aas_of_a_paladin"
+          - name: pets
+            extra: pets
+          - name: zoning-death
+            extra: zoning death
+          - name: world-trade
+            extra: world trade
+            world: "diff_world_ --skip non_combat_skills --skip grids_and_wander_types --skip spawns_at_boot"
+          - name: world-gm
+            extra: world gm
+            world: "diff_world_non_combat_skills diff_world_grids_and_wander_types diff_world_spawns_at_boot"
+            gm: "diff_gm --skip of_a_player --skip player_chat --skip on_spawns_the_zone --skip of_a_guide"
+          - name: gm-economy
+            extra: gm economy
+            gm: "diff_gm_commands_of_a_player diff_gm_player_chat diff_gm_commands_of_a_gm_on_spawns_the_zone diff_gm_commands_of_a_guide"
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
@@ -263,30 +290,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: More database connections for one process that runs every scenario
         # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
         # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
@@ -303,14 +307,14 @@ jobs:
           mkdir -p .acceptance/diff/packets
           cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.args }}
       - name: Death, experience, faction and hand-in scenarios (DIFF_DEATH.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'death')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_DEATH: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_death_ -- --nocapture --test-threads 1
       - name: World state and non-combat skills scenarios (DIFF_WORLD.md)
-        if: matrix.extra == 'world'
+        if: contains(matrix.extra, 'world')
         # spawns at boot, respawn timers, spawn conditions, grids, zone time and weather, and the skills of a rogue, monk,
         # ranger and warrior over many attempts; shorter than a local run (more bots and seconds: the knobs in DIFF_WORLD.md)
         env:
@@ -322,30 +326,30 @@ jobs:
           EQBOT_WORLD_SECS: "200"
           EQBOT_WORLD_WEATHER_SECS: "260"
           EQBOT_WORLD_ATTEMPTS: "14"
-        run: cargo test -p eq-bot --test diff_cpp diff_world_ -- --nocapture --test-threads 1
+        run: cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.world }}
       - name: Economy and instance scenarios (DIFF_ECONOMY.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'economy')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ECONOMY: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_economy_ -- --nocapture --test-threads 1
       - name: Merchant and tradeskill scenarios (DIFF_TRADE.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'trade')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_TRADE: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_trade_ -- --nocapture --test-threads 1
       - name: Zoning, bind, teleport, respawn, camp and instance scenarios (DIFF_ZONING.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'zoning')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ZONING: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_zoning_ -- --nocapture --test-threads 1
       - name: Pet scenarios (DIFF_PETS.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'pets')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
@@ -354,12 +358,12 @@ jobs:
           EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
         run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - name: GM commands, status gates and player chat scenarios (DIFF_GM.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'gm')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_GM: "1"
-        run: cargo test -p eq-bot --test diff_cpp diff_gm -- --nocapture --test-threads 1
+        run: cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.gm }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -369,6 +373,7 @@ jobs:
   # crates/eq-bot/DIFF_STATS.md: character creation, character stats and regeneration, C++ against Rust. The same C++ build
   # and database as the job above; its own jobs because the scenarios take about two hours between them (two shards).
   diff-stats:
+    needs: cpp
     name: differential stats, C++ vs Rust (linux-arm64${{ matrix.suffix }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -378,10 +383,10 @@ jobs:
         # the six scenarios did not end inside 150 minutes in one process (the gear one alone took over an hour)
         include:
           - suffix: "-1"
-            args: "diff_stats_character_creation diff_stats_first_zone_in diff_stats_one_item diff_stats_regeneration diff_stats::the_"
-          # (the two vitals scenarios took 124 minutes of the 150 in one shard: the gear one is the slow one)
+            args: "diff_stats_one_item diff_stats::the_"
+          # (one item and the gear window take over half an hour each, the other four about half an hour between them)
           - suffix: "-2"
-            args: "diff_stats_vitals_and_stats_window_by_race"
+            args: "diff_stats_vitals_and_stats_window_by_race diff_stats_character_creation diff_stats_first_zone_in diff_stats_regeneration"
           - suffix: "-3"
             args: "diff_stats_vitals_and_stats_window_with_gear"
     env:
@@ -428,30 +433,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: More database connections for one process that runs every scenario
         # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
         # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
@@ -472,13 +454,14 @@ jobs:
           path: .acceptance/diff
 
   # crates/eq-bot/tests/compare_cpp.rs: the vanilla upstream C++ servers (EQEmu/Server at CPP_SHA, with the test
-  # patch of crates/eq-bot/DIFF.md, built by crates/eq-bot/diff/build-linux.sh, ccache kept in actions/cache) and
+  # patch of crates/eq-bot/DIFF.md, built by the `cpp` job) and
   # the Rust release build under the same five bots, on this runner and this database. scripts/compare_rounds.sh
   # runs a discarded warm-up of each, then three rounds of C++, Rust, C++, Rust ... (servers on CPUs 2-3, bots and
   # database on the rest) and reports medians with the spread of the runs. The table goes to the job summary and
   # to a notice, the files to the artifact. The job fails only when the harness breaks (no bot finishes a loop,
   # a build or a stack that does not start); how the numbers compare is never a failure.
   compare:
+    needs: cpp
     name: comparison, C++ and Rust (linux-arm64)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
@@ -529,30 +512,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: Release build of the Rust servers and the harness
         run: |
           cargo build --release -p rust-login -p rust-world -p rust-zone

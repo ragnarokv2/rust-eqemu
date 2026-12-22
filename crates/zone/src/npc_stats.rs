@@ -15,6 +15,7 @@ impl Npc {
         // NPC::ModifyNPCStat: `SetEntityVariable("modify_stat_<stat>", value)` first (the caller stores it with the id)
         self.modified_stats
             .push((format!("modify_stat_{stat}"), value.to_string()));
+        self.combat.timers.timed_for = None;
         let i = to_int(value);
         let f = to_float(value);
         match stat.as_str() {

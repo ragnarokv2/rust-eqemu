@@ -322,6 +322,8 @@ pub struct Npc {
     /// `Mob::pseudo_rooted`: stands its ground (no walk or run speed); set by the NPCChaseDistance band of
     /// CombatRange or a script's SetPseudoRoot
     pub pseudo_rooted: bool,
+    /// the movement stand-in of a feared or charmed client (client_fear.rs): `IsClient()` to the speed formulas
+    pub client_stand_in: bool,
     /// `Mob::aa_ranks` a script gave it (`SetAA`): ability id -> (rank value, charges)
     /// (read by `GetAA` and the AA effect lookups); `aa.bonuses` is its `CalcAABonuses`
     /// (boxed and only there once a script sets a rank: an `Npc` is moved by value on deep paths)
@@ -339,6 +341,8 @@ pub struct Npc {
     pub next_inc_hp_event: i32,
     /// the spell list and casting state (npc_spells.rs)
     pub spell_ai: Option<Box<crate::npc_spells::NpcAi>>,
+    /// its spawn path gave it `NpcHooks::extra_spell_lists` (a pet, a swarm pet or a script's `create_npc` gets none)
+    pub(crate) gets_extra_spells: bool,
     /// `AIspellsEffects`: (spell effect id, base, limit, max) from `npc_spells_effects`
     pub spell_effects: Vec<(u16, i32, i32, i32)>,
     /// the spell list's attack, ranged and defensive procs (`PermaProcs`, `RangedProcs`, `DefensiveProcs`)
@@ -712,6 +716,7 @@ impl Npc {
             time_until_can_move: 0,
             last_fighting_delay_zero: false,
             pseudo_rooted: false,
+            client_stand_in: false,
             aa: None,
             loot_items: vec![],
             loot_coin: Default::default(),
@@ -720,6 +725,7 @@ impl Npc {
             next_hp_event: -1,
             next_inc_hp_event: -1,
             spell_ai: None,
+            gets_extra_spells: false,
             spell_effects: vec![],
             innate_procs: Default::default(),
             poison_proc: None,
@@ -758,21 +764,53 @@ impl Npc {
         (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
     }
 
-    /// (`Mob::_GetWalkSpeed` for an NPC; a client's walk speed is not ported, see run_speed.rs)
-    /// Mob::GetWalkspeed / GetRunspeed without buffs (movement.rs adds the buffs' speed modifier).
-    pub fn walkspeed_int(&self) -> i32 {
-        if self.base_walkspeed < 1 {
-            0
-        } else {
-            self.base_walkspeed
-        }
+    /// Rooted, stunned, mezzed or pseudo rooted: no walk, run or fear speed.
+    pub(crate) fn immobile(&self) -> bool {
+        self.held() || self.pseudo_rooted
     }
-    pub fn runspeed_int(&self) -> i32 {
-        if self.base_runspeed < 1 {
-            0
-        } else {
-            self.base_runspeed
+    /// What also stops a fleeing NPC (`_GetFearSpeed`, mob.cpp:892-896, does not ask for a pseudo root)
+    pub(crate) fn held(&self) -> bool {
+        self.is_rooted() || self.combat.stun.is_active() || self.mob.buffs.mezzed
+    }
+    /// `Mob::_GetWalkSpeed` of an NPC or a bot: the movement buffs take their percent of
+    /// the run speed, at most -85. shortcut: a bot's run speed cap is not applied.
+    pub fn walkspeed_int(&self) -> i32 {
+        if self.immobile() {
+            return 0;
         }
+        let movemod = self.mob.buffs.speed.max(-85);
+        (self.base_walkspeed + self.base_runspeed * movemod / 100).max(0)
+    }
+    /// `Mob::_GetRunSpeed`: a client or a bot scales by the percent; an NPC loses half the percent
+    /// (not below 8), or gains its walk speed and 3 or 7 more.
+    pub fn runspeed_int(&self) -> i32 {
+        if self.immobile() {
+            return 0;
+        }
+        let movemod = self.mob.buffs.speed.max(-85);
+        let mut speed = self.base_runspeed;
+        if movemod != 0 {
+            if self.bot.is_some() || self.client_stand_in {
+                speed += speed * movemod / 100;
+            } else if movemod < 0 {
+                speed += 50 * movemod / 100;
+                if speed < 1 {
+                    return 0;
+                }
+                if speed < 8 {
+                    return 8;
+                }
+            } else {
+                speed += self.base_walkspeed;
+                if movemod > 50 {
+                    speed += 4;
+                }
+                if movemod > 40 {
+                    speed += 3;
+                }
+            }
+        }
+        speed.max(0)
     }
     /// Mob::GetMovespeed
     pub fn movespeed(&self) -> f32 {
@@ -1311,6 +1349,30 @@ mod tests {
         let r = crate::rules::Rules::default();
         class_last_name(&mut ns, &r);
         assert_eq!(pod::cstr(&ns.spawn.lastName), b"Banker");
+    }
+
+    /// `Mob::_GetRunSpeed` / `_GetWalkSpeed` of an NPC: a snare takes half its percent off the run speed
+    /// (not below 8), haste adds the walk speed, a walk loses the percent of the run speed. Before, both
+    /// speeds were scaled by the percent.
+    #[test]
+    fn npc_speed_under_movement_buffs() {
+        let mut t = npc_type();
+        t.runspeed = 2.25;
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        assert_eq!((n.runspeed_int(), n.walkspeed_int()), (90, 33));
+        for (buff, run, walk) in [
+            (-55, 63, 0),
+            (-85, 48, 0),
+            (-100, 48, 0),
+            (-10, 85, 24),
+            (45, 126, 73),
+        ] {
+            n.mob.buffs.speed = buff;
+            assert_eq!((n.runspeed_int(), n.walkspeed_int()), (run, walk), "{buff}");
+        }
+        n.mob.buffs.speed = 0;
+        n.mob.buffs.rooted = true;
+        assert_eq!((n.runspeed_int(), n.walkspeed_int()), (0, 0));
     }
 
     #[test]

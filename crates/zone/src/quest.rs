@@ -557,6 +557,29 @@ impl ThreadHost {
     }
 }
 
+impl ThreadHost {
+    /// True when the database answers that there is no such NPC type (a type the zone has loaded is
+    /// not looked up again); false when it cannot be asked.
+    fn npc_type_missing(&self, npc_type: u32) -> bool {
+        let Some((false, table)) = self.ask(move |s| {
+            let loaded = s
+                .zone
+                .as_ref()
+                .is_some_and(|z| z.spawns.npctable.contains_key(&npc_type));
+            (loaded, s.db.t("npc_types"))
+        }) else {
+            return false;
+        };
+        self.instances
+            .sql(eq_quest_lua::SqlCall {
+                conn: eq_quest_lua::SqlConn::Default,
+                query: format!("SELECT id FROM {table} WHERE id = {npc_type}"),
+                params: vec![],
+            })
+            .is_some_and(|r| r.rows.is_empty())
+    }
+}
+
 impl QuestHost for ThreadHost {
     fn zone_short_name(&self) -> String {
         self.zone.clone()
@@ -577,6 +600,10 @@ impl QuestHost for ThreadHost {
         }
     }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
+        // QuestManager::spawn2 / unique_spawn: nil for a type without a npc_types row
+        if self.npc_type_missing(npc_type) {
+            return None;
+        }
         self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten()
     }
@@ -1032,14 +1059,25 @@ impl QuestHost for ThreadHost {
             enforce_level_requirement,
         });
     }
+    /// `QuestInterface::AddError` (quest_interface.h:370-373): in both categories. Quests is off by default, QuestErrors goes to
+    /// the console and to the GMs' chat.
     fn log_quest_error(&self, msg: &str) {
-        log!(Quests, "{}", msg.trim());
+        log!(Quests, "{msg}");
+        log!(QuestErrors, "{}", msg.trim());
     }
     fn log_line(&self, category: &str, msg: &str) {
         match category {
             "combat" => log!(Combat, "{}", msg.trim()),
             "spells" => log!(Spells, "{}", msg.trim()),
+            "error" => log!(Error, "{}", msg.trim()),
             _ => log!(Quests, "{}", msg.trim()),
+        }
+    }
+    fn log_debug(&self, level: i32, msg: &str) {
+        match level {
+            1 => eq_log::log!(General, QuestDebug, "{msg}"),
+            2 => eq_log::log!(Detail, QuestDebug, "{msg}"),
+            _ => {}
         }
     }
     fn timing_on(&self) -> bool {
@@ -1881,6 +1919,7 @@ impl Quests {
             .chain(lua_module_dirs.iter())
             .cloned()
             .collect();
+        let log_events = crate::api_service::zone_log_events();
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
         let thread_slot = instance_slot.clone();
@@ -1902,9 +1941,12 @@ impl Quests {
         });
         let start = Instant::now();
         let zone = zone.to_string();
+        let log_scope = eq_log::instance().thread_scope();
         let spawned = std::thread::Builder::new()
             .name("quests".into())
             .spawn(move || {
+                // in `rust-server` a script's error is this zone's: its name, its file and its GMs only
+                eq_log::instance().join_thread_scope(log_scope);
                 let host = Rc::new(ThreadHost {
                     zone,
                     version,
@@ -1923,6 +1965,8 @@ impl Quests {
                     back: RefCell::new(None),
                     metrics,
                 });
+                // the zone's websocket subscribers get this thread's lines too
+                crate::api_service::join_zone_log_events(log_events);
                 engine_thread(
                     rx,
                     host,
@@ -3674,6 +3718,35 @@ end"#,
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// In `rust-server` the zone thread has a log scope of its own, and its quest thread logs as the same zone: a script's
+    /// error goes to that zone's GMs, not through the process's (world's) handler to the GMs of every zone.
+    #[test]
+    fn a_hosted_zones_script_error_goes_to_that_zones_gms() {
+        let heard = std::thread::spawn(|| {
+            let ls = eq_log::instance();
+            ls.enter_thread_scope(eq_log::Platform::Zone);
+            let heard = Arc::new(Mutex::new(Vec::<String>::new()));
+            let h = heard.clone();
+            ls.set_gmsay_handler(Arc::new(move |_, _, m| h.lock().unwrap().push(m.into())));
+            let (q, dir) = quests(&[(
+                "testzone/Orc_Pawn.lua",
+                "function event_say(e) error('only here') end",
+            )]);
+            npc_event(
+                &q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            );
+            drop(q);
+            let _ = std::fs::remove_dir_all(dir);
+            heard.lock().unwrap().clone()
+        })
+        .join()
+        .unwrap();
+        assert!(heard.iter().any(|m| m.contains("only here")), "{heard:?}");
+    }
+
     #[test]
     fn lua_errors_do_not_stop_later_events() {
         let (q, dir) = quests(&[
@@ -3696,6 +3769,24 @@ end"#,
         assert_eq!(r.ret, 0);
         let r = npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
         assert_eq!(r.actions.len(), 1, "still alive");
+        // the error is on the console with the default log settings (QuestInterface::AddError, quest_interface.h:373). The capture
+        // is the process's: a fuzz test that sets its own meanwhile costs a try
+        let shown = (0..5).any(|_| {
+            let sink = Arc::new(Mutex::new(Vec::<String>::new()));
+            let before = eq_log::instance().capture_console(Some(sink.clone()));
+            npc_event(
+                &q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            );
+            eq_log::instance().capture_console(before);
+            let lines = sink.lock().unwrap();
+            lines
+                .iter()
+                .any(|l| l.contains("QuestError") && l.contains("nope"))
+        });
+        assert!(shown, "the script's error is on the console");
         drop(q);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -3909,6 +4000,37 @@ function event_trade(e) error('boom') end",
         s.quest_flush().await;
         assert_eq!(*h.0.lock().unwrap(), vec!["mark 9 [\"a\"]".to_string()]);
         assert!(crate::hooks::Vanilla.lua_extension().is_none());
+    }
+
+    /// `rust-server`: a zone thread's script thread sends its lines to that zone's websocket subscribers.
+    #[test]
+    fn a_script_error_reaches_its_zones_websocket_subscribers() {
+        use eq_log::Category::Quests;
+        let ls = eq_log::instance();
+        let before = ls.settings_of(Quests);
+        let mut shown = before;
+        (shown.log_to_console, shown.is_category_enabled) = (1, 1);
+        ls.set_settings_of(Quests, shown);
+        let (s, _rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        s.follow_log();
+        let mut lines = crate::api_service::zone_log_events().unwrap().subscribe();
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            "function event_say(e) error('only here') end",
+        )]);
+        npc_event(
+            &q,
+            Event::Say,
+            vec![npc(10, "Orc_Pawn", 42), client(20)],
+            "x",
+        );
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+        eq_log::instance().set_settings_of(Quests, before);
+        let heard: Vec<String> = std::iter::from_fn(|| lines.try_recv().ok())
+            .map(|(_, frame)| frame)
+            .collect();
+        assert!(heard.iter().any(|l| l.contains("only here")), "{heard:?}");
     }
 }
 

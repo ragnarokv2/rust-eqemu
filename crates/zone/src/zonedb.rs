@@ -871,6 +871,43 @@ impl Db {
         ok(r, "SaveCharacterCurrency");
     }
 
+    /// Coin onto the purse of a character this zone does not hold. Relative, so it carries an id
+    /// (`move_id`), which the statement that adds the coin marks used: a run after a reply that was lost
+    /// adds nothing.
+    pub async fn add_character_copper(&self, cid: u32, cp: u64, move_id: u64) {
+        use eq_db_repos::repo::query_affected;
+        let (buckets, key) = (self.t("data_buckets"), format!("rust-coin-{move_id}"));
+        let forget = format!("DELETE FROM {buckets} WHERE `key` = '{key}'");
+        let r: R<()> = async {
+            let mut c = self.conn().await?;
+            query_affected(
+                &mut c,
+                &format!(
+                    "INSERT IGNORE INTO {buckets} (`key`, value, expires) \
+                     VALUES ('{key}', '', UNIX_TIMESTAMP() + 604800)"
+                ),
+            )
+            .await?;
+            query_affected(
+                &mut c,
+                &format!(
+                    "UPDATE {} c, {buckets} b SET c.copper = c.copper + {cp}, b.value = '1' \
+                     WHERE c.id = {cid} AND b.`key` = '{key}' AND b.value = ''",
+                    self.t("character_currency")
+                ),
+            )
+            .await?;
+            forget_later(c, forget);
+            Ok(())
+        }
+        .await;
+        // no `data_buckets`: the coin was not added, and will not be at the next try either
+        if r.as_ref().is_err_and(is_missing_table) {
+            note_refused();
+        }
+        ok(r, "AddCharacterCopper");
+    }
+
     /// ZoneDatabase::SaveCharacterBinds: the set binds renumbered 0.. (kept C++ behavior).
     pub async fn save_character_binds(&self, cid: u32, pp: &PlayerProfile_Struct) {
         let v: Vec<CharacterBind> = pp

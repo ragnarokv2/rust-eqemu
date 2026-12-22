@@ -182,8 +182,77 @@ mod tests {
         items.insert(item);
         s.items.source = Box::new(items);
         assert!(!s.gearup_usable(bot, true, 9001));
+        // GetBaseRace: an illusion does not change what it may wear
+        s.entity.npcs.get_mut(&bot).unwrap().race = 2;
+        assert!(!s.gearup_usable(bot, true, 9001));
         s.rules.set("Bots:AllowBotEquipAnyRaceGear", "true");
         assert!(s.gearup_usable(bot, true, 9001));
-        assert!(!s.gearup_usable(me, false, 9001), "the rule is the bot's");
+        assert!(!s.gearup_usable(bot, false, 9001), "the rule is the bot's");
+    }
+
+    /// gearup.cpp:71-190: `#gearup` on a bot puts the best rows of the bot's class and level on the bot and into
+    /// `bot_inventories`, replaces what it wore there and gives the caller nothing.
+    /// (A second run puts the next best chest on, as upstream: a slot counts as filled only by what this run equips.)
+    #[tokio::test]
+    async fn gearup_puts_the_rows_on_the_bot_and_into_the_database() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            let table = db.t(super::TABLE);
+            let mut sql = eq_db_repos::bot_scratch::statements(&prefix);
+            sql.push(format!("DROP TABLE IF EXISTS `{table}`"));
+            sql.push(format!(
+                "CREATE TABLE `{table}` (`class` INT, `level` INT, `slot` INT, `item_id` INT, `score` INT, `expansion` INT)"
+            ));
+            // the bot is a level 10 warrior: two chests (the better one is worn), a pair of wrists, another class
+            sql.push(format!(
+                "INSERT INTO `{table}` VALUES (1,10,17,9001,5,0), (1,10,17,9002,9,0), (1,10,9,9003,5,0), \
+                 (1,10,9,9004,4,0), (2,10,13,9005,9,0), (1,11,13,9005,9,0)"
+            ));
+            for q in &sql {
+                assert!(db.raw_ok(q).await.is_some(), "{q}");
+            }
+            let (mut s, me, _) = zone_fixture();
+            s.db = db.clone();
+            let mut items = crate::item_data::DbItems::default();
+            for id in 9001..=9005 {
+                let mut item: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+                item.ID = id;
+                item.Classes = 65535;
+                item.Races = 65535;
+                item.Slots = 0x7f_ffff;
+                items.insert(item);
+            }
+            s.items.source = Box::new(items);
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 1,
+                class_: 1,
+                race: 1,
+                level: 10,
+                hp: 100,
+                ..Default::default()
+            };
+            let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+            s.entity.clients.get_mut(&me).unwrap().combat.target = Some(bot);
+            s.bot_add_item(bot, 17, 9001, -1, false, [0; 6]).await;
+            s.cmd_gearup(me, &crate::gmcmd::Sep::new(b"#gearup")).await;
+            let mut worn = vec![];
+            for r in db
+                .raw(&format!(
+                    "SELECT slot_id, item_id FROM `{prefix}bot_inventories` WHERE bot_id = 1 ORDER BY slot_id"
+                ))
+                .await
+            {
+                let n = |i| crate::db::cell(&r, i).unwrap().parse::<u32>().unwrap();
+                worn.push((n(0), n(1)));
+            }
+            assert_eq!(worn, [(9, 9003), (10, 9004), (17, 9002)]);
+            assert!(s.bot_has_item(bot, 9002) == 17 && s.bot_has_item(bot, 9001) == -1);
+            let inv = &s.entity.clients[&me].items.inv;
+            assert_eq!(inv.has_item(9002, 1, 0xff), -1, "not the caller's");
+        })
+        .await;
     }
 }

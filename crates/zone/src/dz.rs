@@ -686,15 +686,23 @@ impl Server {
                 is_raid: true,
                 leader: raid.leader.clone(),
                 names: members.iter().map(|m| m.name.clone()).collect(),
+                leader_group: None,
             };
         }
         let Some(group) = self.groups.get_group_by_client_name(name) else {
             return Party::solo(name);
         };
-        let leader = if group.leader_name.is_empty() {
-            name.to_string()
-        } else {
+        // another zone's make-leader or leave does not rename the leader here
+        let member = group.has_member(&group.leader_name);
+        let here = member
+            && self
+                .entity
+                .by_name(group.leader_name.as_bytes())
+                .is_some_and(|id| self.entity.clients.contains_key(&id));
+        let leader = if member {
             group.leader_name.clone()
+        } else {
+            name.to_string()
         };
         let mut names = vec![leader.clone()];
         names.extend(
@@ -708,6 +716,7 @@ impl Server {
             is_raid: false,
             leader,
             names,
+            leader_group: (!here).then_some(group.id),
         }
     }
 
@@ -3049,6 +3058,12 @@ mod tests {
         assert!(!p.is_raid);
         assert_eq!(p.leader, "Bb");
         assert_eq!(p.names, ["Bb", "Aa"]);
+        // Bb is not in this zone: the database is asked who leads
+        assert_eq!(p.leader_group, Some(3));
+        // Bb left from another zone, which leaves the name behind
+        s.groups.get_group_mut(3).unwrap().remove_member("Bb");
+        let p = s.dz_party("Aa");
+        assert_eq!((p.leader.as_str(), p.names), ("Aa", vec!["Aa".to_string()]));
     }
 
     /// The expedition of the character, the way the map window's expedition button finds it.

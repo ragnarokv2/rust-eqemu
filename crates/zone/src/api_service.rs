@@ -52,7 +52,7 @@ pub struct ApiCall {
 }
 
 /// A zone's log lines for its subscribed connections: (event, frame).
-type LogEvents = broadcast::Sender<(usize, String)>;
+pub(crate) type LogEvents = broadcast::Sender<(usize, String)>;
 
 /// The zone loop's end of the API: the calls of every connection, and whether the listener was opened.
 pub struct ApiService {
@@ -92,8 +92,13 @@ struct LoginStatus {
 }
 
 // The console handler is one per process, but a C++ zone is a process and its subscribers get its own lines:
-// the lines a thread logs go to the zone that runs on it (a zone of `rust-server` is one thread).
+// the lines a thread logs go to the zone that runs on it (a zone of `rust-server` is one thread, and hands its
+// channel to the threads it starts).
 thread_local!(static ZONE_EVENTS: RefCell<Option<LogEvents>> = const { RefCell::new(None) });
+
+// The shared save queue runs the jobs of every zone on one thread, many at a time: the zone's channel is a
+// job's, not the thread's.
+tokio::task_local!(static JOB_EVENTS: Option<LogEvents>);
 
 /// `rust-zone`: the process is the one zone, so its other threads log to it too.
 static PROCESS_EVENTS: OnceLock<LogEvents> = OnceLock::new();
@@ -109,7 +114,11 @@ pub fn register_api_log_event() {
             if let Some(p) = &prev {
                 p(c, msg);
             }
-            let zone = ZONE_EVENTS.try_with(|z| z.borrow().clone()).ok().flatten();
+            let zone = JOB_EVENTS
+                .try_with(Clone::clone)
+                .ok()
+                .flatten()
+                .or_else(|| ZONE_EVENTS.try_with(|z| z.borrow().clone()).ok().flatten());
             let Some(tx) = zone.as_ref().or_else(|| PROCESS_EVENTS.get()) else {
                 return;
             };
@@ -127,6 +136,14 @@ pub fn register_api_log_event() {
 /// Where this thread's lines go, to give to a thread a zone starts (`join_zone_log_events`).
 pub(crate) fn zone_log_events() -> Option<LogEvents> {
     ZONE_EVENTS.with_borrow(Clone::clone)
+}
+
+/// Runs `job` with its lines going to the zone that `events` came from.
+pub(crate) async fn with_zone_log_events<F: Future>(
+    events: Option<LogEvents>,
+    job: F,
+) -> F::Output {
+    JOB_EVENTS.scope(events, job).await
 }
 
 /// Sends this thread's lines to the zone that `events` came from.
@@ -339,6 +356,11 @@ impl Server {
             )
             .await;
         });
+    }
+
+    /// The zone's log lines from now on, as its websocket connections get them: (event, frame).
+    pub fn subscribe_log(&self) -> broadcast::Receiver<(usize, String)> {
+        self.api.events.subscribe()
     }
 
     /// The log lines of this thread go to this zone's subscribers from now on: before the zone boots, so

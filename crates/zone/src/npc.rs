@@ -810,6 +810,20 @@ impl Npc {
         h
     }
 
+    /// Mob::GetEquipmentColor: the NPC type's tint of the texture slot, else the colour of the item worn there
+    pub fn equipment_color(&self, slot: u8) -> u32 {
+        let tint = self.armor_tint.get(usize::from(slot)).copied().unwrap_or(0);
+        if tint != 0 {
+            return tint;
+        }
+        let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
+        usize::try_from(inv)
+            .ok()
+            .and_then(|i| self.equipment.get(i))
+            .and_then(|e| e.as_ref())
+            .map_or(0, |item| item.Color)
+    }
+
     /// NPC::GetEquipmentMaterial: the texture profile's material first, then a worn loot item goes to
     /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
@@ -919,7 +933,7 @@ impl Npc {
                 sl.Material = self.equipment_material(i);
                 sl.EliteModel = 0;
                 sl.HerosForgeModel = self.heros_forge_model(i);
-                s.equipment_tint.Slot[i as usize].Color = self.armor_tint[i as usize];
+                s.equipment_tint.Slot[i as usize].Color = self.equipment_color(i);
             }
         }
         #[allow(clippy::needless_range_loop)]
@@ -1223,6 +1237,29 @@ mod tests {
         assert_eq!(p[104..108], 1u32.to_le_bytes());
         assert_eq!(p[108..112], [41, 0x16, 0x06, 0x24]);
         assert_eq!(crate::zone_npcs::findable_packet(&n, true)[0], 1);
+    }
+
+    /// `Mob::GetEquipmentColor` (mob_appearance.cpp:255): an NPC without a tint wears its items' colours, in the spawn and
+    /// in a wear change. Before, both sent no colour (the differential run: `ff07` in the C++ against `0007`).
+    #[test]
+    fn an_untinted_npc_shows_the_colour_of_what_it_wears() {
+        let mut t = npc_type();
+        t.race = 1;
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.equipment[13] = Some(crate::item_instance::test_item(5, |d| {
+            d.Color = 0xFF12_3456
+        }));
+        assert_eq!(
+            { n.fill_spawn_struct(None, false).spawn.equipment_tint.Slot[7].Color },
+            0xFF12_3456
+        );
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let id = s.add_npc(n);
+        let w = s.npc_wear_change_packet(id, 7, None).expect("an NPC");
+        let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(&w).unwrap();
+        assert_eq!({ w.color.Color }, 0xFF12_3456);
+        s.entity.npcs.get_mut(&id).unwrap().armor_tint[7] = 0xFF00_0001;
+        assert_eq!(s.entity.npcs[&id].equipment_color(7), 0xFF00_0001);
     }
 
     #[test]

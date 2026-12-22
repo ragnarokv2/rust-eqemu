@@ -201,7 +201,9 @@ impl Server {
                 done("AA Data")
             }
             6 => {
-                self.content.reload_content_flags(&self.db).await;
+                if !self.content.reload_content_flags(&self.db).await {
+                    return kept("Content Flags");
+                }
                 done("Content Flags")
             }
             3 | 10 | 25 => {
@@ -240,8 +242,12 @@ impl Server {
                     .collect();
                 ids.sort_unstable();
                 ids.dedup();
+                let mut failed = false;
                 for m in ids {
-                    self.load_new_merchant_data(m).await;
+                    failed |= !self.load_new_merchant_data(m).await;
+                }
+                if failed {
+                    return kept("Merchants");
                 }
                 done("Merchants")
             }
@@ -721,5 +727,24 @@ mod tests {
         s.bot_commands.loaded = true;
         let said = s.reload_type_rest(5).await;
         assert!(said[0].contains("not reloaded"), "{said:?}");
+    }
+
+    #[tokio::test]
+    async fn a_failed_content_flag_or_merchant_reload_says_so() {
+        let (mut s, _, _) = gm();
+        let t = crate::npc_types::NpcType {
+            merchanttype: 77,
+            ..Default::default()
+        };
+        s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(t),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        for kind in [6, 16] {
+            let said = s.reload_type_rest(kind).await;
+            assert!(said[0].contains("not reloaded"), "{kind}: {said:?}");
+        }
     }
 }

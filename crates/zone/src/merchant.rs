@@ -1954,18 +1954,19 @@ impl Server {
     }
 
     /// Zone::LoadNewMerchantData (zone/zone.cpp:622).
-    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) {
+    /// False: the read failed, and the list the zone had stays.
+    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) -> bool {
         let db = self.db.clone();
         let filter = self.content.filter_criteria();
         let query = format!("`merchantid` = {merchant_id} {filter} ORDER BY `slot`");
-        let entries = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<Merchantlist>().get_where(&mut c, &query).await
-            }
-            .await,
-            "LoadNewMerchantData",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Merchantlist>().get_where(&mut c, &query).await
+        }
+        .await;
+        let Some(entries) = ok(r.map(Some), "LoadNewMerchantData") else {
+            return false;
+        };
         // the new list replaces the old one; an empty answer keeps it
         if !entries.is_empty() {
             self.merchants.permanent.remove(&merchant_id);
@@ -1973,6 +1974,7 @@ impl Server {
         for e in entries {
             self.merchants.add_permanent(e);
         }
+        true
     }
 
     /// On-demand load temporary merchant data for a single NPC.

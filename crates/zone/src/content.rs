@@ -44,7 +44,8 @@ impl WorldContent {
     }
 
     /// ReloadContentFlags (+ LoadStaticGlobalZoneInstances; the caller reloads the ZoneStore).
-    pub async fn reload_content_flags(&mut self, db: &Db) {
+    /// False: the read failed, and the running flags stay.
+    pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
         let r = async {
             let mut c = db.conn().await?;
             let f = db.repo::<ContentFlags>().all(&mut c).await?;
@@ -57,7 +58,7 @@ impl WorldContent {
         .await;
         // a failed read keeps the flags that are running
         let Some((flags, inst)) = ok(r.map(Some), "ReloadContentFlags") else {
-            return;
+            return false;
         };
         for f in &flags {
             log!(
@@ -74,6 +75,7 @@ impl WorldContent {
         self.content_flags = flags;
         log!(Info, "Loaded [{}] zone_instances", inst.len());
         self.static_instances = inst;
+        true
     }
 
     /// WorldContentService::SetContentFlag: the flag's row is updated (or inserted), then the flags reload

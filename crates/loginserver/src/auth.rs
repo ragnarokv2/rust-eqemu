@@ -191,7 +191,7 @@ pub async fn create_account_from_context(
     a.id = if login_account_id > 0 {
         login_account_id
     } else {
-        log_err("free id", db.free_account_id(loginserver).await).unwrap_or(0)
+        log_err("free id", db.free_account_id(loginserver).await)?
     };
     a.account_name = user.to_string();
     a.account_email = if email.is_empty() {

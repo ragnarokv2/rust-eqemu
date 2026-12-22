@@ -277,12 +277,27 @@ impl Db {
     /// `dz_load_all`, but None when a query failed: "no dynamic zones" and "could not read them" are different
     /// answers for the cache (a failed read must not empty it).
     pub async fn dz_load_all_checked(&self) -> Option<Vec<Dz>> {
+        self.dz_load_rows(None).await
+    }
+
+    /// The dynamic zone even when its instance has expired: a script that holds it still changes it
+    /// (the C++ changes its own object).
+    pub async fn dz_load_any(&self, dz_id: u32) -> Option<Dz> {
+        self.dz_load_rows(Some(dz_id)).await?.pop()
+    }
+
+    async fn dz_load_rows(&self, id: Option<u32>) -> Option<Vec<Dz>> {
         let r = async {
             let mut c = self.conn().await?;
-            let dzs = self
-                .repo::<DynamicZones>()
-                .all_with_instance_not_expired(&mut c, &self.t("instance_list"))
-                .await?;
+            let repo = self.repo::<DynamicZones>();
+            let instances = self.t("instance_list");
+            let dzs = match id {
+                Some(id) => repo.with_instance_by_id(&mut c, &instances, id).await?,
+                None => {
+                    repo.all_with_instance_not_expired(&mut c, &instances)
+                        .await?
+                }
+            };
             let members = self
                 .repo::<DynamicZoneMembers>()
                 .all_with_names(&mut c, &self.t("character_data"))

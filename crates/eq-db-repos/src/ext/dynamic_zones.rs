@@ -86,11 +86,29 @@ impl Repo<DynamicZones> {
         db: &mut impl Queryable,
         instance_list_table: &str,
     ) -> R<Vec<DynamicZoneInstance>> {
-        let rows = query_raw(
+        self.instances(
             db,
             &self.all_with_instance_not_expired_sql(instance_list_table),
         )
-        .await?;
+        .await
+    }
+
+    /// One dynamic zone, whether or not its instance has expired.
+    pub async fn with_instance_by_id(
+        &self,
+        db: &mut impl Queryable,
+        instance_list_table: &str,
+        dz_id: u32,
+    ) -> R<Vec<DynamicZoneInstance>> {
+        let sql = format!(
+            "{} WHERE dynamic_zones.id = {dz_id}",
+            self.select_dynamic_zone_join_instance_sql(instance_list_table)
+        );
+        self.instances(db, &sql).await
+    }
+
+    async fn instances(&self, db: &mut impl Queryable, sql: &str) -> R<Vec<DynamicZoneInstance>> {
+        let rows = query_raw(db, sql).await?;
         Ok(rows
             .iter()
             .map(|r| {

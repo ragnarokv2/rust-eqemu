@@ -272,7 +272,7 @@ async fn hire_and_dismiss_a_mercenary() {
         })];
         // suspend: the merc is gone from the zone and its row says so
         s.cl(owner).unwrap().outbox.clear();
-        s.handle_mercenary_suspend_request(owner, &30u32.to_le_bytes())
+        s.handle_mercenary_suspend_request(owner, &[30])
             .await;
         assert!(s.get_merc(owner).is_none() || s.entity.npcs[&merc].p_depop);
         assert!(s.entity.npcs[&merc].p_depop);
@@ -296,7 +296,7 @@ async fn hire_and_dismiss_a_mercenary() {
         assert!(s.groups.get_group_by_client_name("Zztestalpha").is_none());
         // unsuspending at once is refused: the suspend timer runs
         s.cl(owner).unwrap().outbox.clear();
-        s.handle_mercenary_suspend_request(owner, &30u32.to_le_bytes())
+        s.handle_mercenary_suspend_request(owner, &[30])
             .await;
         assert!(s.get_merc(owner).is_none());
         assert!(
@@ -311,7 +311,7 @@ async fn hire_and_dismiss_a_mercenary() {
             .unwrap()
             .ptimers
             .clear(crate::merc_mob::PTIMER_MERC_SUSPEND);
-        s.handle_mercenary_suspend_request(owner, &30u32.to_le_bytes())
+        s.handle_mercenary_suspend_request(owner, &[30])
             .await;
         let back = s.get_merc(owner).expect("unsuspended");
         assert_ne!(back, merc);

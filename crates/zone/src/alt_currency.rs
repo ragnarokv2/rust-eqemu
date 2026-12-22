@@ -537,20 +537,13 @@ impl Server {
             if have == 0 || count == 0 {
                 return;
             }
-            // the amount comes off first; what is summoned is what came off
-            let give = count.min(have);
+            // the amount comes off first; what is summoned is what came off. One stack holds less than
+            // 32767 charges (stored, that number means unlimited): the rest stays on the balance
+            let give = count.min(have).min(i16::MAX as u32 - 1);
             self.set_alt_currency(id, currency, have - give).await;
             let to_slot = invslot::slotCursor as u16;
             if !self
-                .summon_item(
-                    id,
-                    item_id,
-                    give.min(i16::MAX as u32) as i16,
-                    [0; 6],
-                    false,
-                    to_slot,
-                    (0, 0, 0),
-                )
+                .summon_item(id, item_id, give as i16, [0; 6], false, to_slot, (0, 0, 0))
                 .await
             {
                 // nothing was handed out: the currency goes back
@@ -797,6 +790,20 @@ mod tests {
             };
         }
         n
+    }
+
+    /// A reclaim gives at most what one stack can hold as saved charges (32767 is stored for "unlimited"): the
+    /// rest stays on the balance.
+    #[tokio::test]
+    async fn a_large_reclaim_keeps_what_it_cannot_hand_out() {
+        let (mut s, id, _npc) = world();
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 100_000);
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 100_000, 0]))
+            .await;
+        let items = count_of(&mut s, id, CURRENCY_ITEM);
+        let left = s.alt_currency_value(id, CURRENCY).await;
+        assert_eq!(items + i64::from(left), 100_000, "{items} + {left}");
+        assert!(items < i64::from(i16::MAX), "{items}");
     }
 
     /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.

@@ -508,7 +508,7 @@ impl Server {
                     self.adv_message(id, chat_color::RED, "You cannot afford that item.");
                     return;
                 }
-                // the theme's own points must cover it too
+                // the theme's own points are asked for too, but only asked (below)
                 let (theme, points) = match Self::item_theme(item.LDoNTheme) {
                     crate::ldon::theme::TAK => ("Takish-Hiz", c.pp.ldon_points_tak),
                     crate::ldon::theme::RUJ => ("Rujarkian Hills", c.pp.ldon_points_ruj),
@@ -539,7 +539,11 @@ impl Server {
                 chat_color::RED,
                 &format!("You need at least {cost} {what} to purchase this item."),
             );
-            return;
+            // as upstream, a theme that is short only says so: the total pays. The other currencies stop
+            // here (upstream takes them below zero)
+            if kind != 1 {
+                return;
+            }
         }
         if self
             .entity
@@ -1980,6 +1984,27 @@ mod tests {
         s.handle_adventure_merchant_purchase(a, &buy(npc, LORE_WARE, 1))
             .await;
         assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 500);
+    }
+
+    /// A theme that is short is only a message: the points of the other themes pay.
+    #[tokio::test]
+    async fn another_themes_points_buy_with_a_warning() {
+        let (mut s, _rx, a, _) = world();
+        stock(&mut s, 70);
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        s.load_items(vec![WARE]).await;
+        s.set_ldon_points(a, crate::ldon::theme::GUK, 100);
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1))
+            .await;
+        // the total pays, and no theme's own count moves (upstream passes theme 6)
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 60);
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_guk }, 100);
+        assert_eq!(count(&mut s, a, OP_SpecialMesg), 1);
+        assert!(
+            s.cl(a).unwrap().items.inv.has_item(WARE, 0, 0xFF)
+                != crate::inventory_profile::INVALID_INDEX
+        );
     }
 
     /// Crystals buy with the count, never below zero, and never an item for free.

@@ -674,19 +674,27 @@ impl Server {
         };
         let (a, b): (Body, Body) = (n.into(), v.into());
         let reach = crate::combat::in_range(a, b, self.rules.r("Combat:HitBoxMod"), true);
-        // Mob::IsPetAggroExempt (aggro.cpp:575-600): a client's pet by Aggro:AggroPlayerPets, a
-        // bot's by Aggro:AggroBotPets
-        let owner = v.pet.as_ref().map(|p| p.owner);
-        let victim_pet_exempt = owner.is_some_and(|o| {
-            let (rule, gm) = if let Some(c) = self.entity.clients.get(&o) {
-                ("Aggro:AggroPlayerPets", c.get_gm())
+        // `Mob::GetOwner()`: a pet's or swarm pet's owner (mob.cpp:4526-4539), a merc's client
+        let owner_of = |n: &crate::npc::Npc| {
+            Self::owner_of_npc(n).or_else(|| n.merc.as_deref().map(|m| m.owner))
+        };
+        // Mob::IsPetAggroExempt (aggro.cpp:575-600): a client's pet or merc by
+        // Aggro:AggroPlayerPets, a bot's pet by Aggro:AggroBotPets, either when the client at the
+        // top (GetUltimateOwner) is a GM
+        let victim_pet_exempt = owner_of(v).is_some_and(|o| {
+            let (rule, client) = if self.entity.clients.contains_key(&o) {
+                ("Aggro:AggroPlayerPets", Some(o))
             } else if self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some()) {
-                ("Aggro:AggroBotPets", false)
+                ("Aggro:AggroBotPets", self.bot_get_owner(o))
             } else {
                 return false;
             };
+            let gm = client
+                .and_then(|c| self.entity.clients.get(&c))
+                .is_some_and(|c| c.get_gm());
             pet_aggro_exempt(self.rules.b(rule), gm, v.ai.special[AGGRO_IMMUNITY] != 0)
         });
+        let npc_owned = owner_of(n).is_some();
         let w = WillAggro {
             victim_client: false,
             victim_blocked: crate::spell_invis::is_invisible(
@@ -696,7 +704,7 @@ impl Server {
                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
                 v.combat.sneaking && crate::combat::behind(b, a),
             ),
-            npc_owned: n.pet.is_some(),
+            npc_owned,
             victim_pet_exempt,
             victim_npc_immune: v.ai.special[NPC_AGGRO_IMMUNITY] != 0,
             victim_is_owner: n.pet.as_ref().is_some_and(|p| p.owner == victim),
@@ -1064,10 +1072,12 @@ mod tests {
         assert!(finds > 20, "the scan finds victims here: {finds}");
     }
 
-    /// aggro.cpp:406 and 575-583: an NPC passes over a bot's pet unless Aggro:AggroBotPets is on.
-    /// Before, the rule was never read and a bot's pet was attacked like any NPC.
+    /// aggro.cpp:400-410 and 575-600: an NPC passes over a bot's pet or swarm pet unless
+    /// Aggro:AggroBotPets is on, a merc unless Aggro:AggroPlayerPets is, and over both when the
+    /// client behind them is a GM; a bot's swarm pet scans for nobody. Before, the rules did not
+    /// reach a swarm pet or a merc, and the GM flag did not reach a bot's pet.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_bots_pet_is_attacked_only_with_aggro_bot_pets() {
+    async fn the_pets_of_bots_and_clients_are_attacked_by_their_rules() {
         let (mut s, _rx) = crate::itest::server(
             0,
             crate::itest::dead_db(),
@@ -1086,26 +1096,62 @@ mod tests {
                 ..Default::default()
             };
             t.combat.faction = faction;
-            crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None)
+            let mut n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+            (n.spawned, n.npc_aggro) = (true, true);
+            n
         };
         let scanner = s.add_npc(npc(1));
-        let n = s.entity.npcs.get_mut(&scanner).unwrap();
-        (n.spawned, n.npc_aggro) = (true, true);
+        let client = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let client = s.entity.add_client(client);
         let row = eq_db_repos::tables::bot_data::BotData {
             bot_id: 7,
             class_: 1,
             level: 20,
             ..Default::default()
         };
-        let bot = s.add_npc(crate::bot::spawn::bot_from_data(&row, None));
-        let pet = s.add_npc(npc(-4));
-        let p = s.entity.npcs.get_mut(&pet).unwrap();
-        p.spawned = true;
-        p.pet = Some(crate::pets::PetState::new(bot, vec![], 1, 0, 0));
-        for on in [false, true] {
-            s.rules.set("Aggro:AggroBotPets", &on.to_string());
-            assert_eq!(s.npc_will_aggro_npc(scanner, pet), on, "AggroBotPets {on}");
+        let mut bot = crate::bot::spawn::bot_from_data(&row, None);
+        bot.bot.as_deref_mut().expect("a bot").owner = Some(client);
+        let bot = s.add_npc(bot);
+        let pet = crate::pets::PetState::new(bot, vec![], 1, 0, 0);
+        let swarm = || crate::pet_kinds::SwarmInfo {
+            owner: bot,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::disabled(),
+            target: 0,
+        };
+        let mut victim = npc(-4);
+        victim.pet = Some(pet);
+        let bot_pet = s.add_npc(victim);
+        let mut victim = npc(-4);
+        victim.swarm = Some(swarm());
+        let bot_swarm = s.add_npc(victim);
+        let mut victim = npc(-4);
+        victim.merc = Some(Box::new(crate::merc::MercState {
+            owner: client,
+            ..Default::default()
+        }));
+        let merc = s.add_npc(victim);
+        for (victim, rule) in [
+            (bot_pet, "Aggro:AggroBotPets"),
+            (bot_swarm, "Aggro:AggroBotPets"),
+            (merc, "Aggro:AggroPlayerPets"),
+        ] {
+            for (on, gm, attacked) in [(false, 0, false), (true, 0, true), (true, 1, false)] {
+                s.rules.set(rule, &on.to_string());
+                s.entity.clients.get_mut(&client).unwrap().pp.gm = gm;
+                let got = s.npc_will_aggro_npc(scanner, victim);
+                assert_eq!(got, attacked, "{victim} {rule}={on} gm {gm}");
+            }
         }
+        let mut hunter = npc(1);
+        hunter.swarm = Some(swarm());
+        let hunter = s.add_npc(hunter);
+        let prey = s.add_npc(npc(-4));
+        assert!(s.npc_will_aggro_npc(scanner, prey));
+        assert!(
+            !s.npc_will_aggro_npc(hunter, prey),
+            "an owned mob never scans"
+        );
     }
 
     /// The NPC-to-NPC scan is part of the idle branch of `AI_Process`, after `if (IsCasting()) return;` (mob_ai.cpp:973, :1391): a

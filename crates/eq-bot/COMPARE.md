@@ -133,3 +133,18 @@ Raise MariaDB's `max_connections` for 32 zones (`set global max_connections=1000
 fail with error 1040 (see the connection numbers above). Two micro benchmarks time the shared pieces on their
 own: `cargo test -p eq-log --release --lib -- --ignored --nocapture log_lines_of_scoped_threads` and
 `cargo test -p rust-zone --release --lib -- --ignored --nocapture shared_queue_submit_cost`.
+
+## A crowd in one zone (`crowd_in_one_zone`)
+
+25, 50, 100 and 200 level 60 clerics in North Qeynos against release programs: a raid that melees and nukes
+four dummies (half), walkers that talk (a quarter), buffers (a quarter). Per step of one minute it prints the
+zone's tick times (`#perf`), the time from an OP_Consider to its answer, datagrams and bytes the zone sends
+(an iptables counter, needs root), CPU and memory, and from `/metrics` the tick phases and opcodes that cost
+most. Pin the servers to one CPU and the bots (and the database) to the others:
+
+```
+EQEMU_SERVER_DIR=<server folder> EQBOT_RUST_BIN=<release programs> EQBOT_COMPARE_SERVER_CPUS=0 \
+  taskset -c 1-3 cargo test --release -p eq-bot --test compare_cpp -- --ignored --nocapture crowd
+```
+
+`EQBOT_CROWD_STEPS` (25,50,100,200) and `EQBOT_CROWD_SECS` (60) change the steps.

@@ -1720,7 +1720,19 @@ impl Server {
         if rank.ability.is_none() || !env.can_purchase(&c.aa, c.pp.aapoints, rank, true, true) {
             return;
         }
+        let before = (c.aa.clone(), c.pp.aapoints, c.pp.aapoints_spent);
         if c.finish_aa_purchase(&env, rank_id, false, true) {
+            // the rows first: points spent on a rank that is not stored are gone at the next login
+            if !self.save_aa(id).await && !self.db.is_none() {
+                if let Some(c) = self.cl(id) {
+                    (c.aa, c.pp.aapoints, c.pp.aapoints_spent) = before;
+                    c.message(chat_color::RED, "The purchase could not be saved.");
+                }
+                self.send_aa_table(id);
+                self.send_aa_points(id);
+                self.send_aa_stats(id);
+                return;
+            }
             self.aa_bought_event(id, rank, false);
             let Some(c) = self.entity.clients.get_mut(&id) else {
                 return;
@@ -1732,7 +1744,6 @@ impl Server {
             if rank.cost != 0 {
                 self.notify_new_aa_title(id).await;
             }
-            self.save_aa(id).await;
         }
     }
 

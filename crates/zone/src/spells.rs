@@ -1332,6 +1332,13 @@ impl Server {
             && !entry.cast_not_standing)
             || c.buffs.feared
         {
+            // Divine Aura alone is refused with InterruptSpell, which ends a pulsing song without a word
+            // (spells.cpp:565); stun, mez, fear and silence are refused first and leave it
+            if c.buffs.divine_aura
+                && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared || c.buffs.silenced)
+            {
+                self.end_song(id, false);
+            }
             self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }

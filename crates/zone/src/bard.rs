@@ -609,6 +609,37 @@ mod tests {
         );
     }
 
+    /// Divine Aura refuses a cast with InterruptSpell, which ends the song without a word (spells.cpp:565);
+    /// a silenced bard is refused before that and keeps the song.
+    #[tokio::test]
+    async fn a_cast_refused_by_divine_aura_ends_the_song_and_one_by_silence_does_not() {
+        for (silenced, ends) in [(true, false), (false, true)] {
+            let (mut s, id) = bard_fixture();
+            let song = heal_song(801, 10);
+            s.spells.insert_for_test(song.clone());
+            s.spells.insert_for_test(heal_song(802, 1));
+            s.start_song(id, &Arc::new(song), 0, id);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.pp.mem_spells[0] = 802;
+            c.buffs.divine_aura = true;
+            c.buffs.silenced = silenced;
+            c.outbox.clear();
+            let packet: Vec<u8> = [0u32, 802, 0, 0, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .chain([0; 16])
+                .collect();
+            s.cast_spell_request(id, &packet).await;
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.casting.song.is_none(), ends, "silenced {silenced}");
+            assert!(
+                c.outbox
+                    .iter()
+                    .all(|(o, _)| *o != eq_rof2::ops::OP_InterruptCast)
+            );
+        }
+    }
+
     /// Mob::Mesmerize interrupts `bardsong`, with no persistent casting roll (spells.cpp:5833).
     #[tokio::test]
     async fn a_mez_ends_a_pulsing_song() {

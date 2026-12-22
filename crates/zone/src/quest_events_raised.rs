@@ -407,3 +407,106 @@ async fn a_signal_from_a_script_waits_for_the_tick() {
     assert!(var(&s, cid, "n").is_some());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Hooks that count the packets they are offered, and take them.
+struct Seen(std::sync::atomic::AtomicUsize);
+
+impl crate::hooks::ZoneHooks for Seen {
+    fn client_packet<'a>(
+        &'a self,
+        _z: &'a mut Server,
+        _client: u16,
+        _op: eq_rof2::EmuOp,
+        _d: &'a [u8],
+    ) -> crate::hooks::Fut<'a, bool> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async { true })
+    }
+}
+
+/// The death gives the client a new entity id: its packet under the old one reaches no handler and no hook.
+#[tokio::test]
+async fn a_client_a_waiting_script_killed_has_its_packet_dropped() {
+    let (mut s, cid, dir) =
+        carrying("function event_say(e) e.self:Damage(e.self, 100000, 0, 4) end");
+    s.cl(cid).unwrap().level = 20; // Character:DeathItemLossLevel: a corpse, so a new client id
+    let seen = std::sync::Arc::new(Seen(Default::default()));
+    s.hooks = seen.clone();
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    let alive = s
+        .handle_packet(cid, eq_rof2::ops::OP_MoveItem, &[0; 12])
+        .await;
+    assert!(!s.entity.clients.contains_key(&cid), "not killed");
+    assert!(!alive);
+    assert_eq!(seen.0.load(std::sync::atomic::Ordering::Relaxed), 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A packet a hook handles is also followed by what its script asked for, and preceded by what waited.
+#[tokio::test]
+async fn a_packet_handled_by_a_hook_gets_the_waiting_actions_done_first() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    s.hooks = std::sync::Arc::new(Seen(Default::default()));
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.handle_packet(cid, eq_rof2::ops::OP_MoveItem, &[0; 12])
+        .await;
+    assert!(s.entity.clients[&cid].items.inv.get(23).is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// One client's packet has a script take another client's item: it is gone before that client's next packet.
+#[tokio::test]
+async fn a_script_takes_from_another_client_before_that_clients_packet() {
+    let (mut s, cid, dir) = carrying(
+        "function event_popup_response(e)\n\
+           eq.get_entity_list():GetClientByName('Other'):DeleteItemInInventory(23, 0, true)\n\
+         end\n\
+         function event_say(e) end",
+    );
+    let mut other = crate::client::Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+    other.name = b"Other".to_vec();
+    other.client_state = crate::client::ClientState::Connected;
+    other.items.loaded = true;
+    other.items.inv.put_item(23, thing(9100));
+    let other = s.entity.add_client(other);
+    let answer: Vec<u8> = [0u32, 7].iter().flat_map(|v| v.to_le_bytes()).collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &answer)
+        .await;
+    assert_eq!(move_then_tick(&mut s, other).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Two events of one packet's frame: the second one's actions come after the first one's.
+#[tokio::test]
+async fn the_actions_of_two_events_run_in_their_order() {
+    let (mut s, cid, dir) = carrying(
+        "function event_say(e) e.self:DeleteItemInInventory(23, 0, true) end\n\
+         function event_popup_response(e) e.self:SummonItem(9101) end",
+    );
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.quest_event_player(crate::quest::Event::PopupResponse, cid, "7");
+    let first: Vec<bool> = s
+        .quest_pending
+        .iter()
+        .map(|a| matches!(a, crate::quest::Action::Summon(..)))
+        .collect();
+    assert_eq!(first, [false, true]);
+    s.run_script_actions().await;
+    assert!(s.entity.clients[&cid].items.inv.get(23).is_none());
+    assert!(s.quest_pending.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A trade's items that are waiting to come back are not left behind because no script action waits.
+#[tokio::test]
+async fn trade_items_waiting_to_return_come_back_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying("function event_say(e) end");
+    let slot = crate::inventory_profile::invslot::TRADE_BEGIN;
+    let c = s.cl(cid).unwrap();
+    c.items.inv.put_item(slot, thing(9102));
+    c.trade.return_items = true;
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &[0; 8])
+        .await;
+    assert!(s.entity.clients[&cid].items.inv.get(slot).is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}

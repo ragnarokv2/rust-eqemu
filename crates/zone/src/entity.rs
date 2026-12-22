@@ -283,6 +283,7 @@ impl Server {
     /// and stream) do that around this call.
     pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
         let r = self.detach_entity(id);
+        self.quest_mob_removed(id);
         if r.npc.is_some() || r.client.is_some() || r.corpse.is_some() || r.object.is_some() {
             match decay {
                 Some(d) => self.release_entity_id(id, d),
@@ -293,7 +294,8 @@ impl Server {
     }
 
     /// First half of `remove_entity`: out of the maps and scrubbed, the id still taken (a corpse
-    /// takes an NPC's id over; `release_entity_id` finishes it).
+    /// takes an NPC's id over; `release_entity_id` finishes it). The quest side (entity variables,
+    /// timers) stays for the death events: the caller ends it with `quest_mob_removed`.
     pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
         // Bot::~Bot and Mob::~Mob: the heal rotations it was in
         self.heal_rotation_entity_gone(id);
@@ -325,7 +327,6 @@ impl Server {
         self.raids_unmark_npc(id);
         self.xtarget_mob_removed(id);
         self.bazaar_forget(id);
-        self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {
             // EntityList::RemoveMobFromCloseLists

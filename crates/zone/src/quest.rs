@@ -3836,6 +3836,7 @@ impl Server {
         spell: Option<u16>,
     ) {
         if self.quests.is_none() {
+            self.quest_mob_removed(n.id);
             return;
         }
         let k = killer.unwrap_or(0);

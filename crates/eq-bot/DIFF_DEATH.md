@@ -83,11 +83,6 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
   effects of the calls above it. The return values (nil), the faction lines and the final experience, money, faction and
   inventory rows agree. Listed in `KNOWN` so the
   test passes; a change of the engine's execution model is out of this branch's reach.
-- **Summon Corpse by spell** (a `dsummon` scenario was written and dropped): the harness's necromancer casting spell 3
-  at itself gets no `OP_BeginCast` at all from the C++ zone, the Rust zone begins the cast and interrupts it (string 439).
-  The cause on the C++ side was not found; the Rust effect is covered by `spell_corpse::tests::summon_corpse_moves_the_corpse`.
-  Explained by `DIFF_ZONING.md` (`zcorpse`): a death forgets the memorized spells on both stacks (the gem was empty, so the C++ zone had nothing to cast;
-  the Rust zone had forgotten it in memory only and begun the cast: fixed), and the spell needs its reagent, a Jade Inlaid Coffin.
 - **Respawn from hover**: C++ saves `character_data.cur_hp` as -100 (4294967196) at the respawn and the next zone-in of a
   warrior shows the berserker frenzy message (string 1027) to itself and bystanders; Rust saves the maximum. Cause: the
   C++ `Death` -> `Save` timing; `DIFF.md` already masks the profile's `cur_hp`. Not changed. Traced in `DIFF_ZONING.md` (Open): `RestoreHealth` is a no-op
@@ -98,14 +93,6 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 - The group and raid scenarios use two members only; a split among six or more is not played.
 - The rez scenario checks the 90 % spell; the percent of experience given back by other rez spells and the GM `#rez` are
   not played.
-- **Tribute on other level changes** (parity review): `Client::SetLevel` calls `DoTributeUpdate` for every caller; Rust
-  does it only for a level change by experience, so `#set level`, `#level` and the quests' `SetLevel` still send no
-  `OP_TributeUpdate`/`OP_TributeTimer`.
-- **`client_set_exp`** (quest `AddEXP`, `#set exp`) lacks the max-level clamp of exp.cpp:832-838 that `finish_set_exp`
-  has (older than this branch).
-- **Corpse items on the cursor**: `make_player_corpse` sends `OP_MoveItem` for every removed slot; C++
-  `DeleteItemInInventory` sends `OP_DeleteItem`/`OP_DeleteCharge` instead when another item queued on the cursor is
-  still in the slot afterwards. A death with two or more cursor items is not played.
 - The unit test `the_action_of_a_rez_goes_to_the_caster_alone` also counts `OP_Damage` (the empty damage line of the
   success sequence is not sent for a corpse, spells.cpp:4698), but passes without that guard too, so it is not a proof
   of it.

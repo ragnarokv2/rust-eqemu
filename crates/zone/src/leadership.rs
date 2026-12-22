@@ -852,7 +852,8 @@ impl Server {
 
     /// The leaders' ranks and what each raid member in this zone was last told: whoever is behind (a
     /// new member, a moved member, a changed rank) is sent `raidSetLeaderAbilities`; the bonuses follow.
-    /// Upstream sends at each of these events; the comparison finds the same ones.
+    /// Upstream sends at its events instead; the comparison's steps find the same packets. A member that only left
+    /// its raid group is sent nothing: neither the move nor the group update has ranks for it (raids.cpp:1297, :1446).
     pub(crate) async fn raid_sync_leadership(&mut self) {
         let rids: Vec<u32> = self.raids.raids.keys().copied().collect();
         let mut in_raid = std::collections::HashSet::new();
@@ -881,7 +882,12 @@ impl Server {
                     },
                     r.raid_aa,
                 );
-                if self.entity.clients[&id].lead_sent != Some(want) {
+                let told = self.entity.clients[&id].lead_sent;
+                if gid >= crate::raids::MAX_RAID_GROUPS && told.is_some_and(|t| t.2 == want.2) {
+                    if let Some(c) = self.cl(id) {
+                        c.lead_sent = Some(want);
+                    }
+                } else if told != Some(want) {
                     self.raid_send_leadership_aa(rid, id);
                 }
             }

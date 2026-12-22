@@ -72,8 +72,5 @@ fn script(c: &mut Ctx) -> Fut<'_> {
 
 #[test]
 fn cpp_and_rust_agree_on_a_raid() {
-    let mut sc = Scenario::new("rd", 3, script);
-    // one OP_RaidUpdate more when a member leaves its raid group (DIFF_SOCIAL.md, "Open")
-    sc.open = &["move_c_groupless"];
-    agree(sc);
+    agree(Scenario::new("rd", 3, script));
 }

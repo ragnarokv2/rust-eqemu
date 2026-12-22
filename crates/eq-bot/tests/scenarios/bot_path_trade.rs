@@ -264,3 +264,80 @@ fn a_failed_save_neither_loses_nor_doubles_a_bots_item() {
         expect_caps(&st, (1, 0)).await;
     });
 }
+
+/// An attuneable item given to a bot's worn slot is attuned, in the bot's row and after a camp and a spawn
+/// (`BotDatabase::LoadItems`, bot_database.cpp:1033-1039): it comes back attuned. Before, a camp unattuned it,
+/// and the owner could trade it away again.
+#[test]
+fn an_item_a_bot_wore_stays_attuned() {
+    /// Magnetic Helm: attuneable, no level needed
+    const HELM: u32 = 72110;
+    run_with(tweaks(), |st| async move {
+        let mut owner = st.new_character("attowner", "Attowner").await;
+        give(&st, "Attowner", 33, HELM, 1).await;
+        st.enter(&mut owner, "Attowner").await;
+        let hear = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(10),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        let spawned =
+            |m: &eq_bot::Model| m.spawns.values().any(|s| s.info.name.starts_with("Botone"));
+        owner.say("^create Botone 1 1 male");
+        hear("Bot Created").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(spawned, Duration::from_secs(10))
+            .await
+            .expect("the bot is in the zone");
+        owner.say("^inventorygive byname Botone");
+        hear("I have accepted").await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let worn: Option<u8> = c
+            .query_first(format!(
+                "SELECT inst_no_drop FROM {p}bot_inventories WHERE item_id = {HELM}"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(worn, Some(1), "the bot's row is attuned");
+        owner.say("^camp spawned");
+        owner
+            .wait_until(move |m| !spawned(m), Duration::from_secs(10))
+            .await
+            .expect("the bot is camped");
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(spawned, Duration::from_secs(10))
+            .await
+            .expect("the bot is back");
+        owner.say("^inventoryremove 2 byname Botone");
+        hear("I have unequipped").await;
+        let mut mine = None;
+        for _ in 0..50 {
+            mine = c
+                .query_first::<u8, _>(format!(
+                    "SELECT instnodrop FROM {p}inventory WHERE item_id = {HELM}"
+                ))
+                .await
+                .unwrap();
+            if mine.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(mine, Some(1), "it comes back attuned");
+    });
+}

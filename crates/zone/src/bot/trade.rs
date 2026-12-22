@@ -691,8 +691,16 @@ impl Server {
         // the slots of items whose row did not save: theirs to keep, also from the script below
         let mut kept = vec![];
         for t in client_trade {
+            // attuned in a worn slot when it can be, and the row says so (upstream writes the unattuned item and
+            // attunes it again at the load)
+            let mut inst = t.inst.clone();
+            if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&t.to_bot_slot)
+                && inst.item.Attuneable != 0
+            {
+                inst.attuned = true;
+            }
             let saved = self
-                .bot_move_item(client, bot_id, t.to_bot_slot, Some(&t.inst), |inv| {
+                .bot_move_item(client, bot_id, t.to_bot_slot, Some(&inst), |inv| {
                     if t.from_client_slot == invslot::slotCursor {
                         InvOp::Cursor(inv.cursor.iter().skip(1).cloned().collect())
                     } else {
@@ -714,14 +722,6 @@ impl Server {
                 bot,
                 &format!("I have accepted {}.", item_link_inst(&t.inst)),
             );
-            let mut inst = t.inst.clone();
-            // the database has the unattuned item; the bot's copy is attuned when the slot is an equipment slot
-            // and the item can be (upstream does it after the add; the effect is the same)
-            if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&t.to_bot_slot)
-                && inst.item.Attuneable != 0
-            {
-                inst.attuned = true;
-            }
             self.bot_put_item(bot, t.to_bot_slot, &inst);
             self.bot_add_equip_item(bot, t.to_bot_slot, inst.id());
             self.bot_item_event(bot, crate::quest::Event::EquipItemBot, &inst, t.to_bot_slot);

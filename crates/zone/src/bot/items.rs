@@ -175,7 +175,10 @@ impl Server {
             }
         }
         inst.color = r.inst_color;
-        inst.attuned = r.inst_no_drop != 0;
+        // BotDatabase::LoadItems (bot_database.cpp:1033-1039): attuned by the row, or by being worn
+        let worn =
+            (invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32).contains(&r.slot_id);
+        inst.attuned = r.inst_no_drop != 0 || (item.Attuneable != 0 && worn);
         inst.ornament_icon = r.ornament_icon;
         inst.ornament_idfile = r.ornament_id_file;
         inst.ornament_hero_model = r.ornament_hero_model as u32;
@@ -979,6 +982,14 @@ mod tests {
                 (-1, 0x112233, true)
             );
             assert_eq!(back.augment_item_id(1), 5002);
+            // an attuneable item of a worn slot loads attuned, whatever the row says (a row from before)
+            let mut loose = row.clone();
+            loose.inst_no_drop = 0;
+            let mut attuneable = (*item).clone();
+            attuneable.Attuneable = 1;
+            let attuneable = std::sync::Arc::new(attuneable);
+            assert!(s.bot_instance_from_row(&attuneable, &loose).attuned);
+            assert!(!s.bot_instance_from_row(&item, &loose).attuned);
         })
         .await;
     }

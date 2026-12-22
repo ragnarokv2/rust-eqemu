@@ -1236,7 +1236,7 @@ fn zoning_latency() {
         let tmp = std::env::temp_dir().join(format!("eqbot-zoning-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let bin = rust_bin();
-        let stack = start(Kind::Rust, &bin, &tmp, &c, &scratch, 3, None, None).await;
+        let stack = start(Kind::Rust, &bin, &tmp, &c, &scratch, 3, None, None, None).await;
 
         let mut cfg = eq_bot::Config::new(SocketAddr::from(([127, 0, 0, 1], stack.world_udp)));
         cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], stack.login_udp)));

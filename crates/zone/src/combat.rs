@@ -3695,13 +3695,19 @@ impl Server {
         // NPCs that can be on a hate list (a pet's fight, an NPC that fights NPCs): only looked up when an NPC is
         // a pet or has one on its list. With where each stands (a rooted NPC takes the closest one), whether it is
         // critically wounded and whether it has `SpecialAbility::AllowedToTank`.
-        let npc_fights = self.entity.npcs.values().any(|n| {
-            n.pet.is_some()
-                || n.combat
-                    .hate
-                    .ids()
-                    .any(|h| !self.entity.clients.contains_key(&h))
-        });
+        // Nothing looks one up with no client due, nothing hated and no ImprovedTaunt: a quiet or empty zone.
+        let quiet = scanning.is_empty()
+            && self.entity.npcs.values().all(|n| {
+                n.combat.hate.is_empty() && crate::npc::improved_taunt_caster(n).is_none()
+            });
+        let npc_fights = !quiet
+            && self.entity.npcs.values().any(|n| {
+                n.pet.is_some()
+                    || n.combat
+                        .hate
+                        .ids()
+                        .any(|h| !self.entity.clients.contains_key(&h))
+            });
         let alive: std::collections::HashMap<u16, Hated> = if npc_fights {
             self.entity
                 .npcs

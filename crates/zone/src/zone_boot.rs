@@ -737,6 +737,9 @@ impl Server {
         self.entity = crate::entity::EntityList::default();
         self.npcs = crate::zone_npcs::NpcList::default();
         self.merchants = Default::default();
+        // Zone::Init reads them again (zone.cpp:1206)
+        self.alt_currency_list = None;
+        self.vet_rewards = None;
         self.dzs.clear();
         self.groups.groups.clear();
         self.raids.raids.clear();

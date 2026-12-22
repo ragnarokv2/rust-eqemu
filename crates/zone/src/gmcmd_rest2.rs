@@ -124,6 +124,8 @@ impl Server {
             }
             let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
             let faction_id = crate::strings::to_unsigned_int(&filter) as i32;
+            // a faction hit still queued would undo the reset
+            self.writer.flush(cid).await;
             // ZoneDatabase::SetCharacterFactionLevel(char, faction, 0, 0)
             let sql = format!(
                 "INSERT INTO `{}` (`char_id`, `faction_id`, `current_value`, `temp`) VALUES ({cid}, {faction_id}, 0, 0) ON DUPLICATE KEY UPDATE `current_value`=0,`temp`=0",

@@ -535,10 +535,10 @@ fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     o
 }
 
-/// The range item `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
+/// The item of `slot` that `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
 /// and a type it can swing. `ItemInstance::is_weapon` is not it: that one lets an arrow without a delay through, and any type.
-fn timed_range_item(c: &Client) -> Option<&crate::item_instance::ItemInstance> {
-    c.items.inv.get(invslot::slotRange).filter(|i| {
+pub(crate) fn timed_item(c: &Client, slot: i16) -> Option<&crate::item_instance::ItemInstance> {
+    c.items.inv.get(slot).filter(|i| {
         let t = i.item.ItemType;
         i.item.ItemClass == 0
             && i.item.Damage != 0
@@ -557,7 +557,7 @@ pub(crate) fn ranged_timer_ms(
     rules: &Rules,
 ) -> u32 {
     let m = client_mob(c, data, rules);
-    let item = timed_range_item(c);
+    let item = timed_item(c, invslot::slotRange);
     let delay = item.map_or_else(
         || crate::combat::fist(c, rules).1,
         |i| i32::from(i.item.Delay),
@@ -3575,7 +3575,13 @@ impl Server {
     }
 
     /// `ProcessAttackRounds(target, opts, rampage)` for an NPC.
-    async fn npc_attack_rounds(&mut self, id: u16, target: u16, ctx: AttackCtx, rampage: bool) {
+    pub(crate) async fn npc_attack_rounds(
+        &mut self,
+        id: u16,
+        target: u16,
+        ctx: AttackCtx,
+        rampage: bool,
+    ) {
         let saved = std::mem::replace(&mut self.attack_ctx, ctx);
         Box::pin(self.npc_main_hand_rounds(id, target, rampage)).await;
         let Some(m) = self.fighter(id) else {
@@ -3584,7 +3590,11 @@ impl Server {
         };
         let live = self.rules.b("Combat:UseLiveCombatRounds");
         let dual = m.get_skill(skill::DUAL_WIELD) > 0
-            && (m.special[8] != 0 || (live && m.special[7] != 0));
+            && self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| crate::combat::npc_dual_wields(n, &m, live));
         if dual
             && self.rules.f().check_dual_wield(
                 &m,
@@ -3600,7 +3610,7 @@ impl Server {
                 if d {
                     Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY))
                         .await;
-                    Box::pin(self.pet_double_attack_flurry(id, target)).await;
+                    Box::pin(self.pet_double_attack_flurry(id)).await;
                 }
             }
         }
@@ -3760,7 +3770,7 @@ impl Server {
                 )
             {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                Box::pin(self.pet_double_attack_flurry(id, target)).await;
+                Box::pin(self.pet_double_attack_flurry(id)).await;
             }
             return;
         }
@@ -3787,9 +3797,13 @@ impl Server {
         }
     }
 
-    /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that landed a double attack (the live combat rounds) may
-    /// flurry, by the chance of its own buffs.
-    async fn pet_double_attack_flurry(&mut self, id: u16, target: u16) {
+    /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that made a double attack (an off hand one, or the main hand of the live
+    /// combat rounds) may flurry, by the chance of its own buffs.
+    pub(crate) async fn pet_double_attack_flurry(&mut self, id: u16) {
+        // `Mob::Flurry` hits `GetTarget()` (mob_ai.cpp:1985), in an area rampage too
+        let Some(target) = self.entity.npcs.get(&id).and_then(|n| n.combat.target) else {
+            return;
+        };
         if self.pet_bonus_owner(id).is_none() {
             return;
         }
@@ -3841,11 +3855,6 @@ impl Server {
                 p[2] = dmg_mod;
                 Box::pin(self.npc_rampage(id, p)).await;
             }
-            // SPA 465 on the pet: the same chance roll, and the C++ calls `Rampage` for it (kept)
-            let (chance, _) = self.pc_pet_ae_rampage(id);
-            if chance != 0 && self.roll(chance) {
-                Box::pin(self.npc_rampage(id, [0; 9])).await;
-            }
         }
         if rampage.0 != 0 && !specialed {
             let p = rampage.1;
@@ -3853,6 +3862,13 @@ impl Server {
             if self.roll(chance) {
                 Box::pin(self.npc_rampage(id, p)).await;
                 specialed = true;
+            }
+        }
+        // SPA 465 on the pet (after Rampage, mob_ai.cpp:1262): the same chance roll, and the C++ calls `Rampage` for it (kept)
+        if self.pet_bonus_owner(id).is_some() {
+            let (chance, _) = self.pc_pet_ae_rampage(id);
+            if chance != 0 && self.roll(chance) {
+                Box::pin(self.npc_rampage(id, [0; 9])).await;
             }
         }
         if area.0 != 0 && !specialed {
@@ -3868,8 +3884,6 @@ impl Server {
         }
     }
 
-    /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
-    /// class. Harm touch and lay on hands are `npc_knight_attack`, the pet taunt is `pet_taunt`.
     /// The `ka_time` part of `NPC::DoClassAttacks`: a Shadow Knight casts Harm Touch at its target, a Paladin
     /// below 20 percent casts Lay on Hands on itself; the knight timer then waits the spell's reuse time
     /// (4300 s), a minute at least a second, a Paladin that is healthy looks again in two seconds.
@@ -3880,7 +3894,7 @@ impl Server {
         if !n.combat.knightattack.check_reset(false) {
             return;
         }
-        let class = n.class_;
+        let class = player_class(n.class_);
         if !matches!(class, class::SHADOW_KNIGHT | class::PALADIN)
             || !self.attack_allowed(id, target)
         {
@@ -3888,12 +3902,16 @@ impl Server {
         }
         let mut reuse = 1000;
         if class == class::SHADOW_KNIGHT {
-            if let Some(spell) = self.spells.get(SPELL_NPC_HARM_TOUCH).cloned() {
+            if let Some(spell) = self.spells.get(SPELL_NPC_HARM_TOUCH).cloned()
+                && self.npc_knight_may_cast(id, target, &spell)
+            {
                 Box::pin(self.spell_finished(id, target, &spell)).await;
                 reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
             }
         } else if self.fighter_hp_ratio(id) < 20.0 {
-            if let Some(spell) = self.spells.get(crate::spells::SPELL_LAY_ON_HANDS).cloned() {
+            if let Some(spell) = self.spells.get(crate::spells::SPELL_LAY_ON_HANDS).cloned()
+                && self.npc_knight_may_cast(id, id, &spell)
+            {
                 Box::pin(self.spell_finished(id, id, &spell)).await;
                 reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
             }
@@ -3903,6 +3921,29 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.knightattack = crate::timer::Timer::new(reuse);
         }
+    }
+
+    /// The refusals of `Mob::CastSpell` (spells.cpp:163-204) for a knight's cast: a cast in progress, the caster's state and
+    /// requirement, the target's restriction. A refusal ends in `StopCastSpell`.
+    fn npc_knight_may_cast(
+        &mut self,
+        id: u16,
+        target: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> bool {
+        let casting = self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.mob.casting.is_casting());
+        let refused = casting
+            || self.caster_state_stops(id, spell)
+            || self.caster_requirement_fails(id, spell)
+            || self.target_restriction_fails(id, target, spell);
+        if refused {
+            self.npc_stop_cast_spell(id);
+        }
+        !refused
     }
 
     /// The pet taunt of `NPC::DoClassAttacks`: a taunting pet (not a target lock one) with an owner taunts a
@@ -3937,7 +3978,10 @@ impl Server {
         self.taunt(id, target, false, 0, false, 0).await;
     }
 
+    /// `NPC::DoClassAttacks`: the knight's touch (`npc_knight_attack`), the pet taunt (`pet_taunt`), then kick, bash, backstab,
+    /// frenzy and the monk specials for an NPC of that class.
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
+        Box::pin(self.npc_knight_attack(id, target)).await;
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -3970,7 +4014,7 @@ impl Server {
         let mut reuse = TAUNT_REUSE * 1000;
         let bash_kick = self.rules.i("Combat:NPCBashKickLevel");
         let weapon_ok = |s: &Self| s.slot_weapon_damage(id, target, None) > 0;
-        match m.class {
+        match player_class(m.class) {
             class::ROGUE if level >= 10 => {
                 reuse = BACKSTAB_REUSE * 1000;
                 Box::pin(self.try_backstab(id, target, reuse)).await;
@@ -4033,9 +4077,12 @@ impl Server {
                 let max_dmg = self.base_skill_damage_of(id, sk::FRENZY);
                 self.do_anim(id, ANIM_2H_SLASHING);
                 let chance = level * 2 + m.get_skill(sk::FRENZY);
-                for _ in 0..2 {
-                    if self.roll_int(0, 449) < chance {
-                        rounds += 1;
+                // the case is shared with BerserkerGM, the extra rounds are not (special_attacks.cpp:1981)
+                if m.class == class::BERSERKER {
+                    for _ in 0..2 {
+                        if self.roll_int(0, 449) < chance {
+                            rounds += 1;
+                        }
                     }
                 }
                 for _ in 0..rounds {
@@ -4420,6 +4467,14 @@ impl Server {
             self.check_increase_skill(source, sk::THROWING, against, 0);
             Box::pin(self.flush_skill_saves()).await;
         }
+    }
+}
+
+/// The class a guildmaster class (`Class::WarriorGM` 20 to `BerserkerGM` 35) shares its `switch` cases with
+fn player_class(class_: u8) -> u8 {
+    match class_ {
+        20..=35 => class_ - 19,
+        c => c,
     }
 }
 
@@ -8672,6 +8727,113 @@ mod tests {
         s.quest_act_npc(n, eq_quest_lua::NpcOp::DoClassAttacks(u32::from(c)))
             .await;
         assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
+    }
+
+    /// `NPC::SetAttackTimer` (attack.cpp:6727) disables the off hand timer of an NPC with a two hander (`HasTwoHanderEquipped`),
+    /// unless it has the quadruple attack. Before, the off hand ran with a two hander in the primary slot.
+    #[tokio::test]
+    async fn an_npc_with_a_two_hander_has_no_off_hand_timer() {
+        for (item_type, special, off_hand) in [
+            (0, "", true),
+            (1, "", false),
+            (4, "", false),
+            (35, "", false),
+            (1, "7,1", true),
+        ] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, special, npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.combat.target = Some(c);
+            npc.equipment[13] = Some(test_item(1, |d| d.ItemType = item_type));
+            s.npc_melee_tick(n).await;
+            assert_eq!(
+                s.entity.npcs[&n].combat.timers.secondary.enabled(),
+                off_hand,
+                "type {item_type} '{special}'"
+            );
+        }
+    }
+
+    /// `ProcessAttackRounds` in a rampage reaches `Mob::DoOffHandAttackRounds` (attack.cpp:6946), where a weapon in the secondary
+    /// slot opens the off hand like the DualWield ability. Before, a rampage used the off hand only with the ability.
+    #[tokio::test]
+    async fn an_npcs_rampage_swings_its_off_hand_weapon() {
+        let mut swings = [0; 2];
+        for (i, armed) in [false, true].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            if armed {
+                s.entity.npcs.get_mut(&n).unwrap().equipment[14] =
+                    Some(test_item(1, |d| d.Damage = 1));
+            }
+            s.npc_attack_rounds(n, c, extra_options(&[0; 9], false, Special::Rampage), true)
+                .await;
+            swings[i] = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+        }
+        assert_eq!(swings[1], swings[0] + 1, "{swings:?}");
+    }
+
+    /// `Class::WarriorGM` (20) shares the warrior's case in `NPC::DoClassAttacks` (special_attacks.cpp:1948). Before, a
+    /// guildmaster made no class attack.
+    #[tokio::test]
+    async fn a_guildmaster_warrior_kicks_or_bashes() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().class_ = 20;
+        crate::timer::set_for_test(10_000 + 1_100);
+        s.npc_class_attacks(n, c).await;
+        assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
+    }
+
+    /// `Class::BerserkerGM` (35) shares the berserker's case, but only `Class::Berserker` rolls for more rounds of
+    /// frenzy (special_attacks.cpp:1981-1988). Every scripted roll here passes.
+    #[tokio::test]
+    async fn a_guildmaster_berserker_makes_one_frenzy_round() {
+        for (npc_class, rounds) in [(class::BERSERKER, 3), (35, 1)] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.class_ = npc_class;
+            npc.combat.target = Some(c);
+            crate::timer::set_for_test(10_000 + 1_100);
+            s.npc_class_attacks(n, c).await;
+            let made = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+            assert_eq!(made, rounds, "class {npc_class}");
+        }
+    }
+
+    /// `AreaRampage` reaches the off hand too (`ProcessAttackRounds`), where a secondary weapon opens it. Before, only the
+    /// DualWield ability did.
+    #[tokio::test]
+    async fn an_npcs_area_rampage_swings_its_off_hand_weapon() {
+        let mut swings = [0; 2];
+        for (i, armed) in [false, true].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.combat.hate.add(c, 10, 0);
+            npc.combat.target = Some(c);
+            if armed {
+                npc.equipment[14] = Some(test_item(1, |d| d.Damage = 1));
+            }
+            s.npc_area_rampage(n, [0; 9]).await;
+            swings[i] = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+        }
+        assert!(swings[1] > swings[0], "{swings:?}");
     }
 
     #[tokio::test]

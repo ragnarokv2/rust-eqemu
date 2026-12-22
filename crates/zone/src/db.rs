@@ -111,6 +111,30 @@ pub async fn unread<T>(read: impl std::future::Future<Output = T>) -> (T, bool) 
         .await
 }
 
+/// `retry!(what, op)` runs `op` (an `R<T>` future, made anew for each try) up to three times: a
+/// deadlock or a dropped connection passes. `Some` its value; `None` when the last try failed,
+/// which is counted (`note_err`) and logged. (A macro: an async closure here is not `Send`.)
+macro_rules! retry {
+    ($what:expr, $op:expr) => {{
+        let mut attempt = 1;
+        loop {
+            match $op.await {
+                Ok(v) => break Some(v),
+                Err(e) if attempt == 3 => {
+                    $crate::db::note_err(&e);
+                    $crate::log!(Error, "MySQL query failed ({}): {e}", $what);
+                    break None;
+                }
+                Err(_) => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+            }
+        }
+    }};
+}
+pub(crate) use retry;
+
 impl Db {
     /// The pool of a process: how many connections it keeps (`min`), the most it opens (`max`) and how long it
     /// keeps an idle one above the minimum. mysql_async's own default closes a connection above the minimum the

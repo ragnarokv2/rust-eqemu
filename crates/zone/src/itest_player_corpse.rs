@@ -1103,3 +1103,148 @@ async fn removing_the_owner_or_a_stale_id_keeps_the_corpse() {
     s.process_clients().await;
     assert!(s.entity.corpses.contains_key(&old));
 }
+
+async fn sql(db: &Db, q: String) {
+    db.conn().await.unwrap().query_drop(q).await.unwrap();
+}
+
+async fn number(db: &Db, q: String) -> i64 {
+    let mut c = db.conn().await.unwrap();
+    c.query_first(q).await.unwrap().unwrap_or(0)
+}
+
+/// A corpse write that fails changes nothing: the death save is all or nothing, a corpse row that
+/// could not be deleted is written over, and a corpse whose row could not be unburied, moved or
+/// marked as resurrected is not handed out.
+#[tokio::test]
+async fn a_failed_corpse_write_neither_loses_nor_duplicates() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        let cid = s.entity.clients[&c].character_id;
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+        sql(
+            &db,
+            format!("INSERT INTO {money} (id, platinum) VALUES ({cid}, 7)"),
+        )
+        .await;
+        sql(
+            &db,
+            format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES ({cid}, 23, 1001)"),
+        )
+        .await;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+            cl.pp.platinum = 0;
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.entity
+            .corpses
+            .get_mut(&id)
+            .unwrap()
+            .player
+            .as_mut()
+            .unwrap()
+            .changed = true;
+        let platinum = format!("SELECT platinum FROM {money} WHERE id = {cid}");
+        let held = format!("SELECT COUNT(*) FROM {inv} WHERE character_id = {cid}");
+
+        // ---- the death save: the items' insert fails
+        sql(
+            &db,
+            format!("ALTER TABLE {items} RENAME COLUMN attuned TO gone"),
+        )
+        .await;
+        s.save_player_corpse(id).await;
+        assert_eq!(
+            number(&db, format!("SELECT COUNT(*) FROM {corpses}")).await,
+            0
+        );
+        assert_eq!(
+            number(&db, held.clone()).await,
+            1,
+            "the item stays in the inventory"
+        );
+        assert_eq!(number(&db, platinum.clone()).await, 7, "the coin stays");
+        sql(
+            &db,
+            format!("ALTER TABLE {items} RENAME COLUMN gone TO attuned"),
+        )
+        .await;
+        s.save_player_corpse(id).await;
+        assert_eq!(
+            number(&db, format!("SELECT COUNT(*) FROM {items}")).await,
+            1
+        );
+        assert_eq!(number(&db, held).await, 0);
+        assert_eq!(number(&db, platinum).await, 0);
+        let db_id = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        assert_ne!(db_id, 0);
+
+        // ---- the row cannot be marked as resurrected: no experience, and it can be tried again
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_rez CHECK (is_rezzed = 0)"),
+        )
+        .await;
+        {
+            let cl = s.cl(c).unwrap();
+            cl.pending_rezz_exp = 1000;
+            cl.pending_rezz_corpse_db_id = db_id;
+        }
+        let exp = { s.entity.clients[&c].pp.exp };
+        s.rezz_answer(c, 1, 392, 2, 0, [0.0; 3]).await;
+        assert_eq!({ s.entity.clients[&c].pp.exp }, exp);
+        assert_eq!(s.entity.clients[&c].pending_rezz_exp, -1);
+
+        // ---- the row cannot be deleted: it keeps its id, so the depop's save writes it
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN id TO gone"),
+        )
+        .await;
+        s.delete_player_corpse(id).await;
+        let p = s.entity.corpses[&id].player.as_ref().unwrap();
+        assert!(p.db_id == db_id && p.changed);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN gone TO id"),
+        )
+        .await;
+
+        // ---- a buried corpse whose row stays buried is not put up
+        s.entity.corpses.clear();
+        sql(&db, format!("UPDATE {corpses} SET is_buried = 1")).await;
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_buried CHECK (is_buried = 1)"),
+        )
+        .await;
+        s.quest_summon_buried_corpse(cid, [0.0; 4]).await;
+        assert!(s.entity.corpses.is_empty(), "unburied");
+        // nor one whose row cannot be moved here
+        assert_eq!(s.summon_all_corpses(c, [0.0; 4]).await, 0);
+        assert!(s.entity.corpses.is_empty(), "summoned");
+    })
+    .await;
+}

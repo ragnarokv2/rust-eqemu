@@ -337,6 +337,88 @@ fn corpse_equipment_color(tint: u32, item: Option<&crate::item_data::ItemData>) 
     item.map_or(0, |it| if tint >> 24 != 0 { tint } else { it.Color })
 }
 
+/// One try of Corpse::Save, in one transaction: a new corpse's row, its items and the death's
+/// inventory and coin writes (`death`), or the row of a saved one. The row's id.
+async fn write_corpse(
+    db: &crate::db::Db,
+    owner_character: u32,
+    death: Option<&DeathSave>,
+    row: &CharacterCorpses,
+    items: &[CharacterCorpseItems],
+) -> crate::db::R<u32> {
+    use eq_db_repos::repo::query_affected;
+    let mut conn = db.conn().await?;
+    query_affected(&mut conn, "START TRANSACTION").await?;
+    // Fixed vs C++: a statement that fails takes the whole transaction with it. Committed without
+    // one, the items are gone (no corpse rows) or in both places (still in the inventory)
+    let w: crate::db::R<u32> = async {
+        let corpses = db.repo::<CharacterCorpses>();
+        if row.id != 0 {
+            // UpdateCharacterCorpse changes the columns it lists and keeps the rest
+            let old = corpses.find_one(&mut conn, row.id).await?;
+            if old.id != 0 {
+                let e = CharacterCorpses {
+                    time_of_death: old.time_of_death,
+                    is_rezzed: old.is_rezzed,
+                    is_buried: old.is_buried,
+                    was_at_graveyard: old.was_at_graveyard,
+                    rezzable: old.rezzable,
+                    rez_time: old.rez_time,
+                    killed_by: old.killed_by,
+                    gm_exp: old.gm_exp,
+                    entity_variables: old.entity_variables,
+                    ..row.clone()
+                };
+                corpses.update_one(&mut conn, &e).await?;
+            }
+            return Ok(row.id);
+        }
+        if let Some(ds) = death {
+            for op in &ds.inv {
+                match op {
+                    crate::inventory::InvOp::Slot(s, inst) => {
+                        db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
+                            .await?
+                    }
+                    crate::inventory::InvOp::Cursor(cur) => {
+                        db.save_cursor(&mut conn, owner_character, cur).await?
+                    }
+                };
+            }
+            let v = ds.coin.map(|c| c.max(0));
+            query_affected(
+                &mut conn,
+                &format!(
+                    "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
+                    db.t("character_currency"),
+                    v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
+                ),
+            )
+            .await?;
+        }
+        // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
+        // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
+        let row = CharacterCorpses {
+            entity_variables: String::new(),
+            ..row.clone()
+        };
+        let id = corpses.insert_one(&mut conn, row).await?.id;
+        let mut items = items.to_vec();
+        for i in &mut items {
+            i.corpse_id = id;
+        }
+        if !items.is_empty() {
+            db.repo::<CharacterCorpseItems>()
+                .replace_many(&mut conn, &items)
+                .await?;
+        }
+        Ok(id)
+    }
+    .await;
+    query_affected(&mut conn, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+    w
+}
+
 impl Server {
     /// Corpse::Corpse(Client*, rez_exp, killed_by): the corpse of client `id`, taking what the
     /// C++ moves off the player (coin unless RespawnFromHover, every possession and bag content)
@@ -718,119 +800,20 @@ impl Server {
         // exactly one of them
         self.writer.flush(owner_character).await;
         let db = self.db.clone();
-        let mut conn = match db.conn().await {
-            Ok(c) => c,
-            Err(e) => {
-                log!(Error, "MySQL connection failed (corpse save): {e}");
-                // the death's saves stay for the next try: without them the corpse would be written with
-                // the items and the character's own rows would still hold them
-                if let Some(p) = self
-                    .entity
-                    .corpses
-                    .get_mut(&id)
-                    .and_then(|c| c.player.as_mut())
-                {
-                    p.death_save = death_save;
-                }
-                return;
+        let Some(new_id) = crate::db::retry!("SaveCharacterCorpse", async {
+            write_corpse(&db, owner_character, death_save.as_ref(), &row, &items).await
+        }) else {
+            // nothing of it is written: the character's rows keep what the death took, and the next
+            // save of the corpse tries again
+            if let Some(p) = self
+                .entity
+                .corpses
+                .get_mut(&id)
+                .and_then(|c| c.player.as_mut())
+            {
+                p.death_save = death_save;
             }
-        };
-        let corpses = db.repo::<CharacterCorpses>();
-        let new_id = if row.id == 0 {
-            // the death's inventory and coin writes go in the corpse's transaction
-            if let Some(ds) = &death_save {
-                let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
-                crate::db::ok(tx.map(|_| ()), "TransactionBegin");
-                for op in &ds.inv {
-                    let r = match op {
-                        crate::inventory::InvOp::Slot(s, inst) => {
-                            db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
-                                .await
-                        }
-                        crate::inventory::InvOp::Cursor(cur) => {
-                            db.save_cursor(&mut conn, owner_character, cur).await
-                        }
-                    };
-                    crate::db::ok(r, "SaveInventory");
-                }
-                let v = ds.coin.map(|c| c.max(0));
-                let r = eq_db_repos::repo::query_affected(
-                    &mut conn,
-                    &format!(
-                        "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
-                        db.t("character_currency"),
-                        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
-                    ),
-                )
-                .await;
-                crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
-            }
-            // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
-            // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
-            let row = CharacterCorpses {
-                entity_variables: String::new(),
-                ..row
-            };
-            let r = crate::db::ok(
-                corpses.insert_one(&mut conn, row).await,
-                "SaveCharacterCorpse",
-            );
-            if r.id == 0 {
-                if death_save.is_some() {
-                    // nothing of the death is written: the character keeps it in the database, and the next
-                    // save of the corpse tries again
-                    let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
-                    if let Some(p) = self
-                        .entity
-                        .corpses
-                        .get_mut(&id)
-                        .and_then(|c| c.player.as_mut())
-                    {
-                        p.death_save = death_save;
-                    }
-                }
-                return;
-            }
-            let mut items = items;
-            for i in &mut items {
-                i.corpse_id = r.id;
-            }
-            if !items.is_empty() {
-                crate::db::ok(
-                    db.repo::<CharacterCorpseItems>()
-                        .replace_many(&mut conn, &items)
-                        .await,
-                    "SaveCharacterCorpse items",
-                );
-            }
-            if death_save.is_some() {
-                let r = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
-                crate::db::ok(r.map(|_| ()), "TransactionCommit");
-            }
-            r.id
-        } else {
-            // UpdateCharacterCorpse changes the columns it lists and keeps the rest
-            let id = row.id;
-            let old = crate::db::ok(corpses.find_one(&mut conn, id).await, "FindOne");
-            if old.id != 0 {
-                let e = CharacterCorpses {
-                    time_of_death: old.time_of_death,
-                    is_rezzed: old.is_rezzed,
-                    is_buried: old.is_buried,
-                    was_at_graveyard: old.was_at_graveyard,
-                    rezzable: old.rezzable,
-                    rez_time: old.rez_time,
-                    killed_by: old.killed_by,
-                    gm_exp: old.gm_exp,
-                    entity_variables: old.entity_variables,
-                    ..row
-                };
-                crate::db::ok(
-                    corpses.update_one(&mut conn, &e).await,
-                    "UpdateCharacterCorpse",
-                );
-            }
-            id
+            return;
         };
         if let Some(p) = self
             .entity
@@ -855,19 +838,25 @@ impl Server {
             return;
         }
         let db = self.db.clone();
-        if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpses>()
-                    .delete_one(&mut conn, db_id)
-                    .await,
-                "DeleteCharacterCorpse",
-            );
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
-                    .await,
-                "DeleteCharacterCorpse items",
-            );
+        let deleted = crate::db::retry!("DeleteCharacterCorpse", async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterCorpses>()
+                .delete_one(&mut conn, db_id)
+                .await?;
+            db.repo::<CharacterCorpseItems>()
+                .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
+                .await
+        });
+        if deleted.is_none()
+            && let Some(p) = self
+                .entity
+                .corpses
+                .get_mut(&id)
+                .and_then(|c| c.player.as_mut())
+        {
+            // the row stays: the depop's save writes what is left (the coin that was taken) over it
+            p.db_id = db_id;
+            p.changed = true;
         }
     }
 
@@ -953,16 +942,10 @@ impl Server {
                 continue;
             };
             corpse.decay = Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
-            let id = self.add_player_corpse(corpse, None);
-            if let Some(c) = self.entity.corpses.get(&id) {
-                let spawn = c.spawn;
-                self.entity
-                    .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
-            }
-            let Ok(mut conn) = db.conn().await else {
-                return;
-            };
-            let unburied = crate::db::ok(
+            // Fixed vs C++ (which puts it up first): a corpse whose row stays buried could be
+            // summoned a second time
+            let unburied = crate::db::retry!("UnburyCharacterCorpse", async {
+                let mut conn = db.conn().await?;
                 db.repo::<CharacterCorpses>()
                     .unbury_corpse(
                         &mut conn,
@@ -975,15 +958,21 @@ impl Server {
                         pos[3],
                         None,
                     )
-                    .await,
-                "UnburyCharacterCorpse",
-            );
-            if unburied == 0 {
+                    .await
+            });
+            if unburied.unwrap_or(0) == 0 {
                 log!(
                     Error,
                     "Unable to unbury a summoned player corpse_id [{}] for character_id [{char_id}]",
                     cc.id
                 );
+                continue;
+            }
+            let id = self.add_player_corpse(corpse, None);
+            if let Some(c) = self.entity.corpses.get(&id) {
+                let spawn = c.spawn;
+                self.entity
+                    .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
             }
         }
     }
@@ -999,19 +988,20 @@ impl Server {
             return;
         }
         let db = self.db.clone();
-        if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(
-                        &mut conn,
-                        &format!(
-                            "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
-                        ),
-                    )
-                    .await,
-                "DeleteItemOffCharacterCorpse",
-            );
-        }
+        let what = format!(
+            "DeleteItemOffCharacterCorpse: item [{item_id}] stays in the rows of corpse [{db_id}]"
+        );
+        crate::db::retry!(&what, async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterCorpseItems>()
+                .delete_where(
+                    &mut conn,
+                    &format!(
+                        "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
+                    ),
+                )
+                .await
+        });
     }
 
     /// Corpse::LoadCharacterCorpse: the corpse entity a `character_corpses` row describes
@@ -1950,13 +1940,21 @@ impl Server {
         if action == 1 {
             // marked in the database in case the corpse has buried or the zone shut down
             let db = self.db.clone();
-            if let Ok(mut conn) = db.conn().await {
-                crate::db::ok(
-                    db.repo::<CharacterCorpses>()
-                        .resurrect_corpse(&mut conn, db_id)
-                        .await,
-                    "MarkCorpseAsResurrected",
-                );
+            let marked = crate::db::retry!("MarkCorpseAsResurrected", async {
+                let mut conn = db.conn().await?;
+                db.repo::<CharacterCorpses>()
+                    .resurrect_corpse(&mut conn, db_id)
+                    .await
+            });
+            // Fixed vs C++: an unmarked corpse can be resurrected again, for the experience again
+            // (without a row, or without experience to give, there is nothing to get twice)
+            if marked.is_none() && db_id != 0 && pending > 0 {
+                if let Some(c) = self.cl(id) {
+                    c.pending_rezz_exp = -1;
+                    c.pending_rezz_spell_id = 0;
+                    c.message(chat::RED, "The resurrection failed. Please try again.");
+                }
+                return;
             }
             let percent = self
                 .spells

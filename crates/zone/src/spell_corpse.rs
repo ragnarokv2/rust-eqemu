@@ -258,6 +258,16 @@ impl Server {
             let Some(mut corpse) = self.corpse_from_row(&cc).await else {
                 continue;
             };
+            // Fixed vs C++: put up with its row still elsewhere, the corpse would come up there too
+            let moved = crate::db::retry!("SummonAllCharacterCorpses", async {
+                let mut conn = db.conn().await?;
+                db.repo::<CharacterCorpses>()
+                    .update_one(&mut conn, &cc)
+                    .await
+            });
+            if moved.is_none() {
+                continue;
+            }
             corpse.decay =
                 crate::timer::Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
             let cid = self.add_player_corpse(corpse, None);
@@ -267,14 +277,6 @@ impl Server {
                     .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
             }
             count += 1;
-            if let Ok(mut conn) = db.conn().await {
-                crate::db::ok(
-                    db.repo::<CharacterCorpses>()
-                        .update_one(&mut conn, &cc)
-                        .await,
-                    "SummonAllCharacterCorpses",
-                );
-            }
         }
         count
     }

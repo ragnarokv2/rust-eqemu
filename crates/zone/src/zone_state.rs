@@ -283,22 +283,12 @@ impl Server {
         let n = spawns.len();
         // Fixed vs C++: the old rows are replaced in one transaction (the C++ deletes them first, and
         // loses the saved corpses and loot when the insert then fails)
-        for attempt in 1..=3 {
-            match self.replace_zone_state(zone_id, instance_id, &spawns).await {
-                Ok(()) => {
-                    log!(Info, "Saved [{n}] zone state spawns");
-                    return;
-                }
-                Err(e) if attempt == 3 => {
-                    crate::db::note_err(&e);
-                    log!(
-                        Error,
-                        "Zone state of zone [{zone_id}] instance [{instance_id}] not saved, the \
-                         previous one stays: {e}"
-                    );
-                }
-                Err(_) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
-            }
+        let saved = crate::db::retry!(
+            "SaveZoneState: not saved, the previous state stays",
+            async { self.replace_zone_state(zone_id, instance_id, &spawns).await }
+        );
+        if saved.is_some() {
+            log!(Info, "Saved [{n}] zone state spawns");
         }
     }
 

@@ -17,7 +17,8 @@ Finds behaviour differences between the upstream C++ servers (1d9cb5c) and the R
 3. **Comparison** (`analyze.rs`):
    - *deterministic*: a window whose outcome tokens (opcodes, message ids, kinds of swing) are the same on both stacks is
      compared packet by packet with `diff::compare` and the masks of `diff_cpp` (`masks()`) and `diff_melee` (damage folded);
-     the rows the character leaves (book, gems, buffs) are compared too;
+     the rows the character leaves (book, gems, buffs, inventory, coin, level and experience, pet, pet buffs and pet
+     items) and its mates' inventory and coin are compared too;
    - *random outcomes*: per cell (the action and its spell or skill, and the action kind as a whole) the rate of each token,
      the swing outcomes and the mean of the damage are tested between the stacks over the whole run: two-proportion z or
      Welch z, `|z| > 4`, at least 8 samples (30 for a mean) per side, a gap of 10 % (5 % for a mean).
@@ -79,7 +80,10 @@ a file with one episode>`. The test fails only when no batch could run; differen
   compared when the stacks differ in whether it cast or swung. `episodes.txt` and the report say which mode ran. A character that dies stops there (`died` is a token like any other).
 - Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a resist, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
-  (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.
+  (gems, buffs, pet and corpse rows) is not compared in that episode, coin only after a death, experience after a death or a
+  kill, and inventory also when a spell of the episode uses a reagent or makes an item. A corpse row counts as a death the
+  bot did not see. A death in a window is an OP_Death naming the character; a zone-in on one stack only, with nothing dead, is
+  a difference.
 - The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).
 - Skills are set to `5 * level + 5` or the class's cap at the level, whichever is less, and only the skills the class has a cap for (`Client::HasSkill`, client.cpp:3171-3187, wants a cap, so no real character has more). The character walks 200 units away from the NPC before it camps, so a death in the 30 s of the camp is rarer. Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that

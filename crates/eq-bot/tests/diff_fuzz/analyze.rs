@@ -235,15 +235,12 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             _ => {}
         }
     }
-    // a character that dies is put at its bind point by a zone-in of its own (the profile again, in a window that is not one
-    // of the harness's zone-ins): a death like any other, and the window is the dice's, not a byte compare's
-    // (the burst can straddle two windows: the death that opens it, an OP_Death naming our own character, counts too. Its
-    // OP_PreLogoutReply cannot be the sign: RoF2 has no number for it, so it arrives unmapped and is dropped as noise)
-    if !matches!(action, Action::Zone | Action::Enter)
-        && (w.tokens.contains("op:OP_PlayerProfile")
-            || entries
-                .iter()
-                .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) == u32::from(me)))
+    // our own death (OP_Death naming us) puts us at the bind point by a zone-in of its own: what follows is the dice's, not a
+    // byte compare's. (OP_PreLogoutReply cannot be the sign: RoF2 has no number for it. A profile without a death is no death
+    // either: `det_diffs` reports it)
+    if entries
+        .iter()
+        .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) == u32::from(me))
     {
         w.tokens.insert("respawn".into());
     }
@@ -595,23 +592,23 @@ pub fn fold_numbers(e: &mut Entry) {
     if e.body.len() <= from {
         return;
     }
-    // a merchant's greeting ("%1 says '%T2'", string 554) names a handy item of its list at random (client_process.cpp:998)
+    // "%1 says '%T2'" (string 554): the sayer, then the id of what is said (`Mob::SayString`, mob.cpp:5064-5108), which is
+    // compared as it is. Only a merchant's greeting, an id of 1144 to 1148 drawn at random with a handy item
+    // (client_process.cpp:999-1004), is cut
+    let mut said = 0..0;
     if e.op == "OP_FormattedMessage" && e.body[4..8] == 554u32.to_le_bytes() {
-        e.body.truncate(from);
-        return;
-    }
-    // "Your %1 flickers with a pale light" ... "grows dim" (1230-1238): a worn item's message, which of the six and of the items
-    // is a roll
-    if e.op == "OP_FormattedMessage"
-        && (1230..=1238).contains(&u32::from_le_bytes(e.body[4..8].try_into().unwrap()))
-    {
-        e.body.truncate(from);
-        e.body[4..8].copy_from_slice(&1230u32.to_le_bytes());
-        return;
+        let mut args = e.body[from..].split(|&b| b == 0);
+        let sayer = args.next().map_or(0, <[u8]>::len);
+        let id = args.next().unwrap_or_default();
+        if matches!(id, b"1144" | b"1145" | b"1146" | b"1147" | b"1148") {
+            e.body.truncate(from);
+            return;
+        }
+        said = from + sayer + 1..from + sayer + 1 + id.len();
     }
     let mut out = e.body[..from].to_vec();
-    for &b in &e.body[from..] {
-        if b.is_ascii_digit() {
+    for (i, &b) in e.body.iter().enumerate().skip(from) {
+        if b.is_ascii_digit() && !said.contains(&i) {
             if out.last() != Some(&b'#') {
                 out.push(b'#');
             }
@@ -660,7 +657,7 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
 }
 
 /// Seconds-scale noise of a buff's time left: the stacks cast at different moments.
-const TICK_SLACK: i32 = 2;
+const TICK_SLACK: i32 = 1;
 
 /// Where each entry's ticks are in an OP_BuffCreate or OP_TargetBuffs (rof2.cpp `ENCODE(OP_BuffCreate)`): 11 bytes of
 /// header, then per entry slot, spell, ticks, hits and the caster's name.
@@ -680,7 +677,7 @@ fn buff_ticks(b: &[u8]) -> Vec<usize> {
     out
 }
 
-/// What the n-th packets of an op may differ in that a mask of one body cannot tell: a tick or two of a buff's time left,
+/// What the n-th packets of an op may differ in that a mask of one body cannot tell: a tick of a buff's time left,
 /// and an id that neither stack has a name for (a pet that came after the window). `b` takes `a`'s bytes there.
 fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
@@ -816,6 +813,18 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         if other_life {
             continue;
         }
+        // a zone-in (the profile again) that one stack sent and the other did not, with nothing dead, is no roll
+        let zoned = |w: &WinRec| w.tokens.contains("op:OP_PlayerProfile");
+        if zoned(a) != zoned(b) {
+            let show = |w: &WinRec| format!("{} profile", usize::from(zoned(w)));
+            out.push(Det {
+                sig: format!("{} OP_PlayerProfile count", a.kind),
+                cpp: show(a),
+                rust: show(b),
+            });
+            other_life = true;
+            continue;
+        }
         if matches!(
             a.kind,
             "group" | "disband" | "raid" | "lead" | "shop" | "trade"
@@ -872,26 +881,37 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             }
         }
     }
-    // the rows the character left. When a roll took the two stacks different ways its buffs, gems and corpse are not
-    // compared (`stats` has the rolls as rates); what it carries and its coin only when something died or a spell of the
-    // episode eats or makes items
+    // the rows the character and its mates left. When a roll took the two stacks different ways their buffs, gems, pets and
+    // corpses are not compared (`stats` has the rolls as rates); coin only after a death, experience after a death or a kill,
+    // and what is carried also when a spell of the episode eats or makes items
     let rolled = !same_dice(p);
-    let items_rolled = rolled
-        && (p.cpp.items_roll
-            || p.rust.items_roll
-            || [&p.cpp, &p.rust]
-                .iter()
-                .any(|r| dice(r).contains("died") || dice(r).contains("a kill")));
+    let any_side = |what: &str| dice(&p.cpp).contains(what) || dice(&p.rust).contains(what);
+    let died = rolled && any_side("died");
+    let killed = died || (rolled && any_side("a kill"));
+    let items_rolled = killed || (rolled && (p.cpp.items_roll || p.rust.items_roll));
     let (ca, cb): (BTreeSet<&String>, BTreeSet<&String>) =
         (p.cpp.rows.iter().collect(), p.rust.rows.iter().collect());
     for r in ca.symmetric_difference(&cb) {
         let table = r.split(':').next().unwrap_or("?");
-        let skip = match table {
-            "character_buffs" | "character_memmed_spells" | "character_corpses" => rolled,
-            "inventory" | "character_currency" => items_rolled,
+        // (a mate's rows are "mate0 inventory:...": the same table, and nothing to compare once a mate died)
+        let (mate, name) = table.rsplit_once(' ').unwrap_or(("", table));
+        let mate_died = !mate.is_empty() && {
+            let corpse = format!("{mate} character_corpses:");
+            ca.iter().chain(&cb).any(|r| r.starts_with(&corpse))
+        };
+        let skip = match name {
+            "character_buffs"
+            | "character_memmed_spells"
+            | "character_corpses"
+            | "character_pet_info"
+            | "character_pet_buffs"
+            | "character_pet_inventory" => rolled,
+            "inventory" => items_rolled,
+            "character_currency" => died,
+            "character_data" => killed,
             _ => false,
         };
-        if skip {
+        if skip || mate_died {
             continue;
         }
         out.push(Det {
@@ -1495,13 +1515,24 @@ mod tests {
                 ..EpRes::default()
             }
         };
-        let p = Pair {
+        let pair = |rust: EpRes| Pair {
             ep: ep(1, vec![a.clone()]),
             cpp: mk(false),
-            rust: mk(true),
+            rust,
         };
+        // a death (it is the episode's character, id 1) and its zone-in: nothing to compare
+        let mut died = mk(true);
+        let mut entries = died.wins[0].entries.clone();
+        entries.insert(0, entry("OP_Death", &with(32, &[(0, 1)])));
+        died.wins = vec![record(&a, 1, entries)];
+        let p = pair(died);
         assert!(p.rust.wins[0].tokens.contains("respawn"));
         assert!(det_diffs(&p, &[], &[]).is_empty());
+        // a zone-in with nothing dead, on one side only: a difference
+        let p = pair(mk(true));
+        assert!(!p.rust.wins[0].tokens.contains("respawn"));
+        let d = det_diffs(&p, &[], &[]);
+        assert_eq!(d[0].sig, "raid OP_PlayerProfile count");
     }
 
     #[test]
@@ -1709,7 +1740,8 @@ mod tests {
             b
         };
         for op in ["OP_BuffCreate", "OP_TargetBuffs"] {
-            assert_eq!(one(op, &buffs(60, 0), &buffs(62, 0)), none);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(61, 0)), none);
+            assert_eq!(one(op, &buffs(60, 0), &buffs(62, 0)).len(), 1);
             assert_eq!(one(op, &buffs(60, 0), &buffs(600, 0)).len(), 1);
             assert_eq!(one(op, &buffs(60, 0), &buffs(61, 5)).len(), 1);
         }
@@ -1776,6 +1808,10 @@ mod tests {
         let a = Action::Cast(1);
         let rows = |n: u32| {
             [
+                "character_data",
+                "character_pet_info",
+                "character_pet_buffs",
+                "character_pet_inventory",
                 "inventory",
                 "character_currency",
                 "character_spells",
@@ -1804,16 +1840,24 @@ mod tests {
                 .collect()
         };
         let set = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
-        let kept = set(&["inventory", "character_currency", "character_spells"]);
+        let kept = set(&[
+            "inventory",
+            "character_currency",
+            "character_data",
+            "character_spells",
+        ]);
         assert_eq!(tables(&["fmsg:425"], false), kept);
-        for (toks, items_roll) in [("fmsg:425", true), ("died", false), ("op:OP_Death", false)] {
-            assert_eq!(
-                tables(&[toks], items_roll),
-                set(&["character_spells"]),
-                "{toks}"
-            );
-        }
-        assert_eq!(tables(&[], false).len(), 6, "the same dice: everything");
+        // coin goes only with a death
+        assert_eq!(
+            tables(&["fmsg:425"], true),
+            set(&["character_currency", "character_data", "character_spells"])
+        );
+        assert_eq!(
+            tables(&["op:OP_Death"], false),
+            set(&["character_currency", "character_spells"])
+        );
+        assert_eq!(tables(&["died"], false), set(&["character_spells"]));
+        assert_eq!(tables(&[], false).len(), 10, "the same dice: everything");
     }
 
     #[test]
@@ -1830,6 +1874,72 @@ mod tests {
         assert!(
             d.contains(&"det group OP_CancelTrade count".to_string()),
             "{d:?}"
+        );
+    }
+
+    #[test]
+    fn what_an_npc_or_pet_says_is_compared_but_a_merchants_greeting() {
+        // OP_FormattedMessage: unknown, string id 554, chat type, then the arguments as NUL strings
+        let say = |args: &[&str]| {
+            let mut b = with(12, &[(4, 554), (8, 10)]);
+            for a in args {
+                b.extend(a.bytes());
+                b.push(0);
+            }
+            b
+        };
+        let one = |c: &[&str], r: &[&str]| {
+            let m = "OP_FormattedMessage";
+            found(
+                &Action::PetCmd(2),
+                vec![entry(m, &say(c))],
+                vec![entry(m, &say(r))],
+            )
+        };
+        let none = Vec::<String>::new();
+        // "Following you, Master." against "As you wish, Oh great one."
+        assert_eq!(one(&["Pet", "1196"], &["Pet", "1198"]).len(), 1);
+        assert_eq!(one(&["Pet", "1196"], &["Pet", "1196"]), none);
+        // a greeting draws its line and the item it praises
+        let greet = |id, item| ["Merchant", id, "Me", item];
+        assert_eq!(
+            one(&greet("1145", "a Bread"), &greet("1148", "a Torch")),
+            none
+        );
+        assert_eq!(
+            one(&greet("1145", "a Bread"), &["Merchant", "1196"]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_mates_rows_are_compared_until_a_mate_dies() {
+        let a = Action::Cast(1);
+        let diffs = |cpp: &[&str], rust: &[&str]| -> Vec<String> {
+            let side = |rows: &[&str]| EpRes {
+                wins: vec![win(&a, &[], &[])],
+                rows: rows.iter().map(|r| r.to_string()).collect(),
+                ..EpRes::default()
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(cpp),
+                rust: side(rust),
+            };
+            det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect()
+        };
+        assert_eq!(
+            diffs(&["mate0 inventory:23,5,1"], &[]),
+            ["rows mate0 inventory"]
+        );
+        let dead = ["mate0 character_corpses:1"];
+        assert_eq!(
+            diffs(&["mate0 inventory:23,5,1"], &dead),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            diffs(&["mate1 inventory:23,5,1"], &dead),
+            ["rows mate1 inventory"]
         );
     }
 

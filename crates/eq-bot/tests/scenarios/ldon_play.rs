@@ -202,7 +202,7 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let script = format!(
-        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100) end\nend\n"
+        "function event_say(e)\n  if e.message == \"stone\" then e.self:SummonItem({STONE}); e.self:SetSkill(28, 100); e.self:SetSkill(33, 100); e.self:SetSkill(35, 100) end\n  if e.message == \"appraise\" then e.self:SpellFinished(4252, e.self:GetTarget()) end\n  if e.message == \"discombobulate\" then e.self:SpellFinished(4264, e.self:GetTarget()) end\nend\n"
     );
     run_with_quests(tweaks, &[("global/global_player.lua", script)], f)
 }
@@ -1307,5 +1307,158 @@ fn ldon_walking_out_and_dying_keep_the_adventure() {
         assert_eq!(mate.with_model(|m| m.me.instance), instance);
         kill(&mate, "Witness").await;
         won(&st, KILL, [lead, mate], names).await;
+    });
+}
+
+/// The traps, locks and loot are PEQ's (gukc's barrels and chests, trap template 43, loottable 90198); only the
+/// trap's blow is made survivable (and the two chest spells unresistable), and every class may learn to pick locks,
+/// as a rogue does.
+/// RoF2 has no packet that senses or disarms a chest (upstream's patch file maps neither), so those two are the
+/// appraisal and discombobulation spells; picking and opening are the client's packets.
+#[test]
+fn ldon_a_treasure_chest_is_sensed_disarmed_picked_opened_and_looted() {
+    let d = KILL;
+    let mut tweaks = tables(&[d]);
+    let [x, y, z] = d.dest;
+    for (id, npc, at) in [
+        (1_900_200, 239_195, [x + 11.0, y, z]),
+        (1_900_201, 239_205, [x, y + 20.0, z]),
+    ] {
+        tweaks.push(format!(
+            "INSERT IGNORE INTO {{p}}npc_types SELECT * FROM npc_types WHERE id = {npc}"
+        ));
+        tweaks.extend(placed(id, npc, d.short, 1, at));
+    }
+    let drops = "SELECT lootdrop_id FROM loottable_entries WHERE loottable_id = 90198";
+    for (table, of) in [
+        ("loottable", "id = 90198".to_string()),
+        ("loottable_entries", "loottable_id = 90198".to_string()),
+        ("lootdrop", format!("id IN ({drops})")),
+        ("lootdrop_entries", format!("lootdrop_id IN ({drops})")),
+        (
+            "items",
+            format!("id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({drops}))"),
+        ),
+        ("spells_new", "id IN (4252, 4264, 4450)".to_string()),
+        ("ldon_trap_templates", "id = 43".to_string()),
+    ] {
+        tweaks.push(format!(
+            "INSERT IGNORE INTO {{p}}{table} SELECT * FROM {table} WHERE {of}"
+        ));
+    }
+    tweaks.extend(
+        [
+            "UPDATE {p}spells_new SET effect_base_value1 = -20 WHERE id = 4450",
+            "UPDATE {p}spells_new SET resisttype = 0 WHERE id IN (4252, 4264)",
+            "DELETE FROM {p}ldon_trap_entries WHERE id = 8",
+            "INSERT INTO {p}ldon_trap_entries (id, trap_id) VALUES (8, 43)",
+            "UPDATE {p}rule_values SET rule_value = '0' WHERE rule_name = 'Adventure:LDoNBaseTrapDifficulty'",
+            "DELETE FROM {p}skill_caps WHERE skill_id = 35 AND class_id <> 9",
+            "INSERT INTO {p}skill_caps (skill_id, class_id, level, cap, class_) SELECT s.skill_id, c.class_id, \
+             s.level, s.cap, s.class_ FROM skill_caps s JOIN (SELECT DISTINCT class_id FROM skill_caps WHERE \
+             class_id <> 9) c WHERE s.class_id = 9 AND s.skill_id = 35",
+        ]
+        .map(String::from),
+    );
+    run_ldon(tweaks, |st| async move {
+        let names = ["Picklead", "Pickmate"];
+        let [lead, _mate] = started(&st, KILL, names).await;
+        // "<string id> <chest>" lines the zone sent
+        async fn told_of(bot: &Bot, string_id: u32, chest: &str) {
+            bot.wait_until(
+                |m| {
+                    m.formatted
+                        .iter()
+                        .any(|(id, args)| *id == string_id && args.iter().any(|a| a == chest))
+                },
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                let got = bot.with_model(|m| m.formatted.clone());
+                panic!("no {string_id} of {chest}: {e} (got {got:?})")
+            });
+        }
+        async fn at_chest(bot: &Bot, name: &str, at: [f32; 3]) -> u16 {
+            let id = seen(bot, name).await;
+            bot.move_to_and_wait(at[0] - 2.0, at[1], at[2], Duration::from_secs(10))
+                .await
+                .expect("beside it");
+            bot.target_id(id);
+            bot.wait_until(|m| m.target == Some(id), Duration::from_secs(5))
+                .await
+                .expect("targeted");
+            id
+        }
+        async fn opens(bot: &Bot, chest: u16) {
+            let mut ev = bot.events();
+            bot.send_raw(ops::OP_LDoNOpen, Vec::new());
+            ev.wait_for(
+                |e| {
+                    *e == Event::Death {
+                        spawn_id: chest.into(),
+                    }
+                },
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("the chest opens");
+        }
+        let [x, y, z] = KILL.dest;
+
+        let barrel = "a rotting barrel";
+        let chest = at_chest(&lead, "rotting_barrel", [x + 11.0, y, z]).await;
+        lead.say("appraise");
+        told_of(&lead, 7557, barrel).await;
+        lead.say("discombobulate");
+        told_of(&lead, 7553, barrel).await;
+        lead.send_raw(ops::OP_LDoNPickLock, Vec::new());
+        told_of(&lead, 7560, barrel).await;
+        let exp = lead.op_count(ops::OP_ExpUpdate);
+        let since = lead.op_count(ops::OP_ItemPacket);
+        opens(&lead, chest).await;
+        assert!(
+            lead.wait_op(ops::OP_ExpUpdate, exp, Duration::from_secs(5))
+                .await,
+            "a chest that was trapped pays experience"
+        );
+        assert!(
+            lead.with_model(|m| m.damage_seen.iter().all(|d| d.2 != 4450)),
+            "a disarmed trap does not fire"
+        );
+        lead.loot_request(chest.into());
+        assert!(
+            lead.wait_op(ops::OP_ItemPacket, since, Duration::from_secs(5))
+                .await,
+            "loot in the barrel"
+        );
+        lead.loot_item(chest.into(), 23);
+        lead.wait_until(
+            |m| m.inv.values().any(|i| (41_001..41_200).contains(i)),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("an item of the Deepest Guk chests");
+        lead.end_loot(chest.into());
+
+        let moldy = "a moldy chest";
+        let chest = at_chest(&lead, "moldy_chest", [x, y + 20.0, z]).await;
+        lead.send_raw(ops::OP_LDoNOpen, Vec::new());
+        // the trap fires, and the lock still holds
+        lead.wait_until(|m| m.messages.contains(&7556), Duration::from_secs(5))
+            .await
+            .expect("the trap goes off");
+        told_of(&lead, 7562, moldy).await;
+        lead.wait_until(
+            |m| m.damage_seen.iter().any(|d| d.2 == 4450),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the trap's blow");
+        lead.say("appraise");
+        told_of(&lead, 7558, moldy).await;
+        lead.send_raw(ops::OP_LDoNPickLock, Vec::new());
+        told_of(&lead, 7560, moldy).await;
+        opens(&lead, chest).await;
     });
 }

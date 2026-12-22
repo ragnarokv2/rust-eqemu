@@ -1790,7 +1790,7 @@ Mob:GetSpecialAbilityParam	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	
 Mob:GetSpecializeSkillValue	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetSpellBonuses	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Mob:GetSpellHPBonuses	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:GetTarget	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs tests/scenarios/merc_fight.rs	method
+Mob:GetTarget	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs tests/scenarios/ldon_play.rs tests/scenarios/merc_fight.rs	method
 Mob:GetTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs	method
 Mob:GetTimerDurationMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetTimers	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
@@ -1947,7 +1947,7 @@ Mob:SetTimerMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:Shout	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method, 2 overloads
 Mob:Signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs tests/scenarios/bot_lua_spells.rs	method
 Mob:SpellEffect	present	crates/eq-quest-lua	tests/g7c/lua_mob_misc.rs	method
-Mob:SpellFinished	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_spell_finished_mana.rs	method, 6 overloads
+Mob:SpellFinished	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_spell_finished_mana.rs tests/scenarios/ldon_play.rs	method, 6 overloads
 Mob:Spin	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:StopAllTimers	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:StopNavigation	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method

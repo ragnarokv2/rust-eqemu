@@ -178,8 +178,8 @@ OP_KickPlayers	present	crates/zone/src/client_packet.rs	tests/diff_economy/dz.rs
 OP_LDoNButton	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/ldon_play.rs	connected; RoF2 0x5327; upstream's handler tests app->size<sizeof(bool)
 OP_LDoNDisarmTraps	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_LDoNInspect	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_env_inspect.rs tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0438; upstream's handler reads nothing
-OP_LDoNOpen	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3d5c; upstream's handler reads nothing
-OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x9be3; upstream's handler reads nothing
+OP_LDoNOpen	present	crates/zone/src/client_packet.rs	tests/scenarios/ldon_play.rs tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3d5c; upstream's handler reads nothing
+OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	tests/scenarios/ldon_play.rs tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x9be3; upstream's handler reads nothing
 OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_LFGCommand	present	crates/zone/src/client_packet.rs	tests/diff_gm/chat.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6060; upstream's handler tests app->size!=sizeof(LFG_Struct)
 OP_LFGGetMatchesRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0340; upstream's handler tests app->size!=sizeof(LFGGetMatchesRequest_Struct)

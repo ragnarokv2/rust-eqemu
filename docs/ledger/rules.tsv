@@ -651,7 +651,7 @@ Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
-Aggro:AggroBotPets	excluded	S1 bots: read only for bot pets	-	evidence.tsv
+Aggro:AggroBotPets	present	crates/zone/src/aggro.rs	-	bool
 TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool

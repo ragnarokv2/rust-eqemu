@@ -1531,3 +1531,133 @@ async fn a_loot_request_saves_an_unsaved_corpse_only_when_it_may_loot_it() {
     })
     .await;
 }
+
+/// Coin the owner has spent some of since the death is not in the purse to take: the late corpse
+/// gets none, whether they are gone or here in another session.
+#[tokio::test]
+async fn a_late_death_save_gets_no_coin_from_a_purse_that_changed() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    for here in [false, true] {
+        let t = [
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+            ("character_currency", ""),
+            ("inventory", ""),
+        ];
+        with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.cl(c).unwrap().character_id = 9;
+            s.cl(c).unwrap().items.loaded = true;
+            s.cl(c).unwrap().pp.platinum = 7;
+            let (corpses, money) = (db.t("character_corpses"), db.t("character_currency"));
+            sql(
+                &db,
+                format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+            )
+            .await;
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+            )
+            .await;
+            s.save_player_corpse(id).await;
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN gone TO charname"),
+            )
+            .await;
+
+            // loaded again, or away: 4 of the 7 platinum are spent
+            sql(&db, format!("UPDATE {money} SET platinum = 3 WHERE id = 9")).await;
+            if here {
+                let cl = s.cl(c).unwrap();
+                cl.death_stamp = 0;
+                cl.pp.platinum = 3;
+            } else {
+                s.remove_entity(c, None);
+                s.entity
+                    .corpses
+                    .get_mut(&id)
+                    .unwrap()
+                    .player
+                    .as_mut()
+                    .unwrap()
+                    .owner_online = false;
+            }
+            s.save_player_corpse(id).await;
+            let stored = format!("SELECT platinum FROM {money} WHERE id = 9");
+            assert_eq!(number(&db, stored).await, 3);
+            assert_eq!(
+                number(&db, format!("SELECT platinum FROM {corpses}")).await,
+                0,
+                "here: {here}"
+            );
+            assert!(s.entity.corpses[&id].loot.coin.is_empty());
+        })
+        .await;
+    }
+}
+
+/// An owner here in another session keeps the coin until the late corpse is written.
+#[tokio::test]
+async fn a_late_death_save_takes_the_coin_only_when_it_is_written() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        s.cl(c).unwrap().items.loaded = true;
+        s.cl(c).unwrap().pp.platinum = 7;
+        let (corpses, money) = (db.t("character_corpses"), db.t("character_currency"));
+        sql(
+            &db,
+            format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+        )
+        .await;
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+        )
+        .await;
+        s.save_player_corpse(id).await;
+        // loaded again from the rows the death never reached
+        let cl = s.cl(c).unwrap();
+        cl.death_stamp = 0;
+        cl.pp.platinum = 7;
+        s.save_player_corpse(id).await;
+        assert_eq!(
+            { s.entity.clients[&c].pp.platinum },
+            7,
+            "nothing written yet"
+        );
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} RENAME COLUMN gone TO charname"),
+        )
+        .await;
+        s.save_player_corpse(id).await;
+        assert_eq!({ s.entity.clients[&c].pp.platinum }, 0);
+        let stored = format!("SELECT platinum FROM {money} WHERE id = 9");
+        assert_eq!(number(&db, stored).await, 0);
+        assert_eq!(
+            number(&db, format!("SELECT platinum FROM {corpses}")).await,
+            7
+        );
+    })
+    .await;
+}

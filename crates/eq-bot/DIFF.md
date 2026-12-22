@@ -251,13 +251,13 @@ below that name a mask for a roll are history:
   inventory: a monk with bare hands carries a junk item.
 - A stock arrow (`slots` bit 21) does not stay in the ammo slot 22 of RoF2 on either stack: the clone has bits 21 and 22.
 - The AA melee tests no longer poison each other's statics after one failure (a `PoisonError` had turned the rest of the job red).
-- The job was one process that never finished: cancelled at its 90 minute limit on every push of main, and still cancelled at 240 with
-  the new scenarios (the scenarios take an hour, the nine activated-AA tests about 20 minutes each with their retry). It is now four
-  jobs, `differential, C++ vs Rust (linux-arm64-scenarios | -aas-1 | -aas-2 | -aas-3)`, each with its own C++ build (cached) and a
-  150 minute limit. That was still too little: the scenarios shard alone took 132 minutes without starting its env-gated steps, and
-  the stats job did not finish its six scenarios either. The shards are now `scenarios`, `melee`, `spells-stacking`,
-  `spells-effects-1..4`, `social`, `aas-1..3`, `world`, `death-economy-trade` and `zoning-pets-gm` (the filters are in
-  the matrix of `acceptance.yml`), and the stats scenarios run as `differential stats ... (linux-arm64-1 | -2 | -3)`.
+- The job was one process that never finished: cancelled at its 90 minute limit on every push of main, and still cancelled at 240
+  with the new scenarios. It is now a matrix of `differential, C++ vs Rust (linux-arm64-<shard>)` jobs with a 150 minute limit
+  each; the shards and their filters are in the matrix of `diff-cpp` in `acceptance.yml`. The C++ servers are built by the job
+  `C++ servers` (`.github/actions/cpp-servers`) and come from the cache. The env-gated groups of a shard all run, also after one
+  of them failed. The stats scenarios run as `differential stats ... (linux-arm64-1 | -2 | -3)`.
+- `.github/check-diff-shards.py` (run by the CI workflow) fails when a name of `diff_cpp -- --list` is not selected by exactly
+  one step, counting for a test that needs `EQBOT_<AREA>` only the steps that set it. A `--skip` therefore names tests in full.
 - The melee scenarios seed every skill at 600 (a tiger claw was skilled up from 250: the cap of a level 60 monk is higher).
 - The spell scenarios seed the casting skills at 600 (Evocation 24 included) and no specialization: Ignite Blood (level 47) at 200 still fizzled one cast in five, on both stacks, which spoiled a try.
 

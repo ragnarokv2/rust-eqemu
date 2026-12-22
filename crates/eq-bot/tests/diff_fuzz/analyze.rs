@@ -273,7 +273,7 @@ pub struct Tally {
 pub type Tallies = BTreeMap<(String, String), Tally>;
 
 /// The dice-driven outcomes of a whole episode that make the state it leaves (gems, corpses, experience, buffs) not comparable:
-/// a death, a level-up, a kill, a fizzle, a cast cut short.
+/// a death, a level-up, a kill, a fizzle, a resist, a cast cut short.
 pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
     let mut d: BTreeSet<&'static str> = r.wins.iter().flat_map(window_dice).collect();
     if r.died {
@@ -290,6 +290,8 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
         ("op:OP_Death", "a kill"),
         ("msg:173", "fizzled"),
         ("msg:180", "fizzled"),
+        // TARGET_RESISTED (spells.cpp:4492, 5188): no buff on the NPC, and no recourse on the caster
+        ("fmsg:425", "resisted"),
         ("op:OP_InterruptCast", "interrupted"),
         ("died", "died"),
         ("respawn", "died"),
@@ -1459,6 +1461,21 @@ mod tests {
             ..EpRes::default()
         };
         assert!(dice(&swing).contains("the NPC swung"));
+    }
+
+    #[test]
+    fn a_resist_is_a_roll() {
+        let a = Action::Cast(1);
+        let side = |toks: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["fmsg:425"]),
+            rust: side(&["op:OP_BuffCreate"]),
+        };
+        assert!(dice(&p.cpp).contains("resisted") && !same_dice(&p));
     }
 
     #[test]

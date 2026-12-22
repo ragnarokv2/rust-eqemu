@@ -440,9 +440,9 @@ impl UserData for Group {
 
 /// `Lua_Inventory` of a client (`Client:GetInventory()`): HasItem reads the live inventory
 pub(crate) struct Inventory {
-    host: Rc<dyn QuestHost>,
+    pub(crate) host: Rc<dyn QuestHost>,
     /// 0 = a null inventory (its calls answer 0, Lua_Safe_Call_Int)
-    client: u32,
+    pub(crate) client: u32,
 }
 
 impl UserData for Inventory {

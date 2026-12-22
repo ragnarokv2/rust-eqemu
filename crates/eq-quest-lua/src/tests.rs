@@ -1381,6 +1381,32 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
+/// The `luabind::constructor`s of the lua_*.cpp classes: `Spell(id)`, `Item(id)` and
+/// `ItemInst(id[, charges])` make the object, the empty forms a null one. Before, only `Client()`,
+/// `NPC()`, `Mob()`, `Entity()`, `Merc()`, `Corpse()`, `Packet` and `Database` could be called.
+#[test]
+fn class_constructors_match_upstream() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  assert(Spell(2000).valid and Spell(2000):ID() == 2000 and Spell(2000):Name() == "Smite")
+  assert(Spell(1).null and Spell(-1).null and Spell().null)
+  assert(Item(1001):valid() and Item(1001):Name() == "Item1001" and Item():null())
+  local i = ItemInst(1001, 3)
+  assert(i.valid and i:GetID() == 1001 and i:GetCharges() == 3 and i:GetName() == "Item1001")
+  assert(ItemInst(1001):GetCharges() == 0 and ItemInst().null and ItemInst(0).null)
+  assert(Bot().null and Group():GroupCount() == 0 and Raid():RaidCount() == 0)
+  assert(Buff().null and Object().null and Door().null and Spawn().null)
+  assert(StatBonuses().null and Expedition().null and Inventory().null)
+  function Door:Hi() return "hi" end
+  assert(Door():Hi() == "hi")
+  e.self:Say("ok")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("ok"), "{:?}", host.calls());
+}
+
 #[test]
 fn zone_controller_script_name() {
     let d = Dir::new();

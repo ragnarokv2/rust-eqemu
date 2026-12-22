@@ -19,6 +19,7 @@ mod buff_api;
 pub mod check;
 mod constants;
 mod create_npc_api;
+mod ctor;
 pub mod cz_api;
 mod data_api;
 mod database_api;

@@ -13,8 +13,8 @@ use crate::host::{DzLocArg, DzOpKind, EntKind, ExpCall, HostAction, QuestHost};
 
 /// Lua's `Expedition`
 pub(crate) struct Expedition {
-    host: Rc<dyn QuestHost>,
-    id: u32,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) id: u32,
 }
 
 fn num(v: &Value) -> f64 {

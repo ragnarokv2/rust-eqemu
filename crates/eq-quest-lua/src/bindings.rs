@@ -380,8 +380,11 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         for c in CLASSES {
             g.set(c, lua.create_table()?)?;
         }
+        if let Some(inn) = me.upgrade() {
+            crate::ctor::install(lua, inn.host.clone())?;
+        }
         // luabind::constructor<>(): `Client()`, `NPC()`, `Mob()` ... make a null object
-        for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"] {
+        for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse", "Bot"] {
             let Some(inn) = me.upgrade() else { break };
             let host = inn.host.clone();
             let mt = lua.create_table()?;

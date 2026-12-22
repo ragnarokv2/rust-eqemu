@@ -2925,6 +2925,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A move into a trade slot with no trade partner (a merchant that did not answer). The C++ summons the item again,
+    /// which a lore item refuses, and deletes the cursor one (`Client::SwapItem`, inventory.cpp:2012-2013): ours keeps it.
+    #[tokio::test]
+    async fn a_lore_item_moved_to_a_trade_slot_without_a_partner_stays_on_the_cursor() {
+        let (mut s, id) = server_with_client();
+        let lore = test_item(4848, |d| d.LoreGroup = -1);
+        put(&mut s, id, invslot::slotCursor, lore, 1);
+        let mut mi = MoveItem {
+            from_slot: invslot::slotCursor as u32,
+            to_slot: invslot::TRADE_BEGIN as u32,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(4848));
+        assert!(inv.get(invslot::TRADE_BEGIN).is_none());
+    }
+
     #[tokio::test]
     async fn swap_rules_and_stacking_in_memory() {
         let (mut s, id) = server_with_client();

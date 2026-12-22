@@ -1129,7 +1129,6 @@ impl Server {
             });
             self.put_item_in_inventory(id, free, inst, true).await;
         }
-        self.client_save(id, 0).await;
     }
 
     /// Takes a bought item back from a buyer whose copy was not saved. The saves this makes run after the
@@ -1352,6 +1351,8 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
+        // SendTraderItem's Save, after `landed`: a refused row of another table is not the item's
+        self.client_save(id, 0).await;
         if self.rules.b("Bazaar:AuditTrail") {
             self.bazaar_audit_trail(
                 &trader_name,
@@ -2627,22 +2628,29 @@ mod tests {
     /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
-        bazaar_buy_not_saved_by("SIGNAL SQLSTATE '45000'").await;
+        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'").await;
     }
 
     /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
-        bazaar_buy_not_saved_by("DO SLEEP(3)").await;
+        bazaar_buy_refused_by("inventory", "DO SLEEP(3)").await;
     }
 
-    async fn bazaar_buy_not_saved_by(fault: &'static str) {
+    /// A row of the buyer's that has nothing to do with the purchase does not undo it.
+    #[tokio::test]
+    async fn a_bazaar_buy_stands_when_another_save_of_the_buyer_is_refused() {
+        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'").await;
+    }
+
+    async fn bazaar_buy_refused_by(table: &'static str, fault: &'static str) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
         let tables = [
             ("trader", ""),
             ("inventory", ""),
             ("character_currency", ""),
+            ("character_data", ""),
         ];
         crate::itest::with_scratch(&tables, move |db| async move {
             let (mut s, _rx) = server(0, db.clone(), vec![]);
@@ -2680,8 +2688,15 @@ mod tests {
             t.bazaar.trader = true;
             t.items.inv.put_item(invslot::GENERAL_BEGIN, satchel);
             t.items.inv.put_item(slot, ware);
-            s.cl(buyer).unwrap().pp.platinum = 10;
+            let c = s.cl(buyer).unwrap();
+            c.pp.platinum = 10;
+            (c.client_data_loaded, c.data_loaded, c.account_id) = (true, true, 2);
+            let column = if table == "inventory" { "character_id" } else { "id" };
             for q in [
+                format!(
+                    "INSERT INTO {} (id, account_id, name) VALUES (991002, 2, 'b')",
+                    db.t("character_data")
+                ),
                 format!(
                     "INSERT INTO {} (char_id, item_id, item_sn, item_charges, item_cost) VALUES (991001, 2, {serial}, 1, 100)",
                     db.t("trader")
@@ -2691,8 +2706,8 @@ mod tests {
                     db.t("inventory")
                 ),
                 format!(
-                    "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.character_id = 991002 THEN {fault}; END IF; END",
-                    t = db.t("inventory")
+                    "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.{column} = 991002 THEN {fault}; END IF; END",
+                    t = db.t(table)
                 ),
             ] {
                 db.raw(&q).await;
@@ -2705,6 +2720,17 @@ mod tests {
             super::pod::strn0cpy(&mut buy.serial_number, serial.to_string().as_bytes());
             s.buy_trader_item(buyer, &mut buy, trader).await;
             let _ = s.writer.hold_all().await;
+            let mut c = db.conn().await.unwrap();
+            let owners = format!("SELECT character_id FROM {}", db.t("inventory"));
+            if table != "inventory" {
+                assert_eq!(
+                    (coin(&mut s, trader), coin(&mut s, buyer)),
+                    (before.0 + 100, before.1 - 100)
+                );
+                let rows: Vec<u32> = c.query(owners).await.unwrap();
+                assert_eq!(rows, [991002]);
+                return;
+            }
             assert_eq!((coin(&mut s, trader), coin(&mut s, buyer)), before);
             assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
             assert!(
@@ -2715,11 +2741,7 @@ mod tests {
                     .get(invslot::GENERAL_BEGIN)
                     .is_none()
             );
-            let mut c = db.conn().await.unwrap();
-            let rows: Vec<u32> = c
-                .query(format!("SELECT character_id FROM {}", db.t("inventory")))
-                .await
-                .unwrap();
+            let rows: Vec<u32> = c.query(owners).await.unwrap();
             assert_eq!(rows, [991001]);
         })
         .await;

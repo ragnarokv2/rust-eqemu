@@ -14,6 +14,7 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::*;
 
 use crate::chat::CHAN_GROUP;
+use crate::db::{R, ok};
 /// `FilterGroupChat` (eq_constants.h): the client's filter of group chat, 0 hides it
 pub(crate) const FILTER_GROUP_CHAT: usize = 3;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
@@ -440,74 +441,82 @@ pub fn send_group_acknowledge(client: &mut crate::client::Client) {
     client.queue(OP_GroupAcknowledge, vec![0u8; 4]);
 }
 
-// Database operations
+// Database operations. These run as jobs of the save queue: a failure, no connection included, is
+// counted (`ok`), so the job waits for the database and runs again.
 async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            let row = GroupId {
-                group_id: gid,
-                name: name.to_string(),
-                character_id: char_id,
-                bot_id: 0,
-                merc_id: 0,
-            };
-            let _ = db.repo::<GroupId>().replace_one(&mut conn, &row).await;
-        }
+    let row = GroupId {
+        group_id: gid,
+        name: name.to_string(),
+        character_id: char_id,
+        bot_id: 0,
+        merc_id: 0,
+    };
+    let r = async {
+        let mut c = db.conn().await?;
+        db.repo::<GroupId>().replace_one(&mut c, &row).await
     }
+    .await;
+    ok(r, "GroupAddMember");
 }
 
 async fn db_remove_member(db: &crate::db::Db, char_id: u32, name: &str) {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            // every bot and merc row has character_id 0: without an id the row is the one of the name
-            let which = if char_id == 0 {
-                format!("name = '{}' AND bot_id = 0 AND merc_id = 0", escape(name))
-            } else {
-                format!("character_id = {char_id}")
-            };
-            let _ = db.repo::<GroupId>().delete_where(&mut conn, &which).await;
-        }
+    let r = async {
+        let mut c = db.conn().await?;
+        // every bot and merc row has character_id 0: without an id the row is the one of the name
+        let which = if char_id == 0 {
+            format!("name = '{}' AND bot_id = 0 AND merc_id = 0", escape(name))
+        } else {
+            format!("character_id = {char_id}")
+        };
+        db.repo::<GroupId>().delete_where(&mut c, &which).await
     }
+    .await;
+    ok(r, "GroupRemoveMember");
 }
 
 async fn db_clear_group(db: &crate::db::Db, gid: u32) {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            let _ = db
-                .repo::<GroupId>()
-                .delete_where(&mut conn, &format!("group_id = {gid}"))
-                .await;
-            let _ = db
-                .repo::<GroupLeaders>()
-                .delete_where(&mut conn, &format!("gid = {gid}"))
-                .await;
-        }
+    let r: R<()> = async {
+        let mut c = db.conn().await?;
+        // both or neither; READ COMMITTED: a delete takes no gap locks
+        let mut opts = mysql_async::TxOpts::default();
+        opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+        let mut tx = c.start_transaction(opts).await?;
+        db.repo::<GroupId>()
+            .delete_where(&mut tx, &format!("group_id = {gid}"))
+            .await?;
+        db.repo::<GroupLeaders>()
+            .delete_where(&mut tx, &format!("gid = {gid}"))
+            .await?;
+        tx.commit().await
     }
+    .await;
+    ok(r, "ClearGroup");
 }
 
 /// Database::SetGroupLeaderName
 async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
     use mysql_async::prelude::Queryable;
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            // update the row when there is one: a REPLACE would drop the roles kept in it
-            let t = db.t("group_leaders");
-            let esc = escape(leader_name);
-            let _ = conn
-                .query_drop(format!(
-                    "UPDATE {t} SET leadername = '{esc}' WHERE gid = {gid} LIMIT 1"
-                ))
-                .await;
-            if conn.affected_rows() == 0 {
-                let row = GroupLeaders {
-                    gid: gid as i32,
-                    leadername: leader_name.to_string(),
-                    ..Default::default()
-                };
-                let _ = db.repo::<GroupLeaders>().replace_one(&mut conn, &row).await;
-            }
+    let r: R<()> = async {
+        let mut c = db.conn().await?;
+        // update the row when there is one: a REPLACE would drop the roles kept in it
+        let t = db.t("group_leaders");
+        let esc = escape(leader_name);
+        c.query_drop(format!(
+            "UPDATE {t} SET leadername = '{esc}' WHERE gid = {gid} LIMIT 1"
+        ))
+        .await?;
+        if c.affected_rows() == 0 {
+            let row = GroupLeaders {
+                gid: gid as i32,
+                leadername: leader_name.to_string(),
+                ..Default::default()
+            };
+            db.repo::<GroupLeaders>().replace_one(&mut c, &row).await?;
         }
+        Ok(())
     }
+    .await;
+    ok(r, "SetGroupLeaderName");
 }
 
 /// `Database::GetGroupID`: 0 = no group, None = the read failed
@@ -1337,7 +1346,9 @@ impl Server {
             }
             None => {
                 // the rows read here include the group writes still queued (a join just before the zone-in)
-                self.writer.flush_at(GROUP_KEY, "group_load").await;
+                if self.writer.flush_at(GROUP_KEY, "group_load").await.is_err() {
+                    return;
+                }
                 let Some(gid) = db_get_client_group_id(&self.db, &name).await else {
                     return;
                 };
@@ -1864,7 +1875,7 @@ impl Server {
                     self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
 
                     // the invitee's zone reads the rows on the ack (worldserver.cpp:1219): they are written first
-                    self.writer.flush_at(GROUP_KEY, "group_ack").await;
+                    let _ = self.writer.flush_at(GROUP_KEY, "group_ack").await;
                     let mut ack: ServerGroupFollowAck_Struct = pod::zeroed();
                     strcpy(&mut ack.name, invitee_name.as_bytes());
                     self.world
@@ -1919,19 +1930,19 @@ impl Server {
         self.group_log.note(0, 0, "");
         self.writer
             .submit(GROUP_KEY, move |db| async move {
-                let Some(pool) = &db.pool else { return };
-                let Ok(mut conn) = pool.get_conn().await else {
-                    return;
-                };
-                let _ = db
-                    .repo::<GroupId>()
-                    .delete_where(
-                        &mut conn,
-                        &format!(
-                            "`character_id` = 0 AND `bot_id` = {bot_id} AND `merc_id` = {merc_id}"
-                        ),
-                    )
-                    .await;
+                let r = async {
+                    let mut c = db.conn().await?;
+                    db.repo::<GroupId>()
+                        .delete_where(
+                            &mut c,
+                            &format!(
+                                "`character_id` = 0 AND `bot_id` = {bot_id} AND `merc_id` = {merc_id}"
+                            ),
+                        )
+                        .await
+                }
+                .await;
+                ok(r, "GroupRemoveNpcMember");
             })
             .await;
     }
@@ -1961,14 +1972,15 @@ impl Server {
         self.group_log.note(gid, 0, "");
         self.writer
             .submit(GROUP_KEY, move |db| async move {
-                let Ok(mut conn) = db.conn().await else {
-                    return;
-                };
                 let mut blob: Vec<u8> = ranks.iter().flat_map(|r| r.to_le_bytes()).collect();
-                let _ = db
-                    .repo::<GroupLeaders>()
-                    .update_leadership_aa(&mut conn, &mut blob, gid)
-                    .await;
+                let r = async {
+                    let mut c = db.conn().await?;
+                    db.repo::<GroupLeaders>()
+                        .update_leadership_aa(&mut c, &mut blob, gid)
+                        .await
+                }
+                .await;
+                ok(r, "SaveGroupLeaderAA");
             })
             .await;
     }
@@ -2676,5 +2688,140 @@ mod log_tests {
         let gj: GroupJoin_Struct = pod::read(&d).unwrap();
         assert_eq!(gj.yourname[0], b'A' as i8);
         assert!(gj.membername.iter().all(|b| *b == 0));
+    }
+}
+
+/// The jobs of the save queue that once took "no connection" or a failed statement for written.
+#[cfg(test)]
+mod save_tests {
+    use std::time::Duration;
+
+    use mysql_async::prelude::Queryable;
+
+    use super::*;
+    use crate::client::Client;
+    use crate::db::Db;
+    use crate::itest::{server, with_scratch};
+    use crate::task_manager::TaskManager;
+
+    const CASES: u32 = 10;
+
+    async fn queue(s: &mut Server, case: u32) {
+        match case {
+            0 => s.q_add_member(1, "a", 7).await,
+            1 => s.q_remove_npc_member(1, 0).await,
+            2 => s.q_remove_member(7, "Zz").await,
+            3 => s.q_clear_group(1).await,
+            4 => s.q_save_group_aa(1, [0; 16]).await,
+            5 => s.q_set_leader(1, "a").await,
+            6 => s.group_add_to_group_row(1, "a", 7, 0, 0).await,
+            7 => {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.character_id = 7;
+                c.ptimers.start(1, 100_000, 50);
+                let id = s.entity.add_client(c);
+                s.queue_ptimer_save(id).await;
+            }
+            8 => {
+                s.writer
+                    .submit(7, |db| async move {
+                        TaskManager::queued_delete_client_tasks(&db, 7, &[1]).await;
+                    })
+                    .await;
+            }
+            _ => {
+                s.writer
+                    .submit(7, |db| async move {
+                        db.set_instance_safe_return(7, (1, 2), None).await;
+                    })
+                    .await;
+            }
+        }
+    }
+
+    /// With no connection to be had every one of them waits: none is taken as written.
+    #[tokio::test]
+    async fn queued_saves_wait_for_a_database_that_cannot_be_reached() {
+        for case in 0..CASES {
+            let dead = Db::connect(&crate::config::DbCfg {
+                host: "127.0.0.1".into(),
+                port: 1,
+                user: "nobody".into(),
+                name: "none".into(),
+                ..Default::default()
+            });
+            let (mut s, _rx) = server(0, dead, vec![]);
+            s.writer.set_sync(false);
+            queue(&mut s, case).await;
+            let done = tokio::time::timeout(Duration::from_millis(300), s.writer.hold_all()).await;
+            assert!(done.is_err(), "case {case} was taken as written");
+        }
+    }
+
+    async fn rows(db: &Db, table: &str) -> u32 {
+        let mut c = db.conn().await.unwrap();
+        c.query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    /// A job of several statements that fails part way leaves the rows as they were.
+    #[tokio::test]
+    async fn a_save_that_fails_part_way_changes_nothing() {
+        let tables: &[(&str, &str)] = &[
+            ("group_id", ""),
+            ("group_leaders", ""),
+            ("timers", ""),
+            ("character_tasks", ""),
+            ("character_activities", ""),
+        ];
+        with_scratch(tables, |db| async move {
+            let fail = |table: &str, when: &str| {
+                let t = db.t(table);
+                format!(
+                    "CREATE TRIGGER {t}_fail BEFORE {when} ON {t} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+                )
+            };
+            for sql in [
+                format!(
+                    "INSERT INTO {} (group_id, name, character_id) VALUES (3, 'a', 7)",
+                    db.t("group_id")
+                ),
+                format!(
+                    "INSERT INTO {} (gid, leadername, mentoree) VALUES (3, 'a', '')",
+                    db.t("group_leaders")
+                ),
+                format!(
+                    "INSERT INTO {} (char_id, type, start, duration, enable) VALUES (7, 1, 1, 1, 1)",
+                    db.t("timers")
+                ),
+                format!(
+                    "INSERT INTO {} (charid, taskid, slot) VALUES (7, 1, 0)",
+                    db.t("character_tasks")
+                ),
+                format!(
+                    "INSERT INTO {} (charid, taskid, activityid) VALUES (7, 1, 0)",
+                    db.t("character_activities")
+                ),
+                fail("group_leaders", "DELETE"),
+                fail("timers", "INSERT"),
+                fail("character_activities", "DELETE"),
+            ] {
+                db.conn().await.unwrap().query_drop(sql).await.unwrap();
+            }
+            db_clear_group(&db, 3).await;
+            assert_eq!(rows(&db, "group_id").await, 1, "the member stays");
+            let timer = eq_db_repos::tables::timers::Timers {
+                char_id: 7,
+                r#type: 2,
+                ..Default::default()
+            };
+            crate::ptimer::PTimers::write_store(&db, 7, vec![1], vec![timer]).await;
+            assert_eq!(rows(&db, "timers").await, 1, "the old timer stays");
+            TaskManager::queued_delete_client_tasks(&db, 7, &[1]).await;
+            assert_eq!(rows(&db, "character_tasks").await, 1, "the task stays");
+        })
+        .await;
     }
 }

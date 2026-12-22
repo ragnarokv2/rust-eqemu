@@ -308,6 +308,8 @@ pub mod pet_rename;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;
+#[cfg(test)]
+mod pool_tests;
 pub mod procs;
 pub mod ptimer;
 pub mod quest;
@@ -664,6 +666,9 @@ pub struct Server {
     pub saves_unflushed: std::collections::HashSet<u32>,
     /// this zone's side of the hand over of characters between the zones of one process (`rust-server`)
     pub handoffs: Option<host::ZoneHandoffs>,
+    /// the database outages (`DbWriter::outage`) the players were told of, and were let go for
+    told_outage: u64,
+    kicked_outage: u64,
     /// OP_ZoneEntry reads on their way (zone_entry.rs): the token of each client's task, the results,
     /// and the NoRentExpired answer kept for the inventory packets
     pub zone_entry_token: u64,
@@ -737,6 +742,8 @@ impl Server {
             answers: Default::default(),
             saves_unflushed: Default::default(),
             handoffs: None,
+            told_outage: 0,
+            kicked_outage: 0,
             zone_entry_token: 0,
             zone_entry_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(
                 zone_entry::MAX_READS,
@@ -1059,8 +1066,50 @@ impl Server {
         true
     }
 
+    /// Players are told of a database outage once, and let go when the held saves are as many as memory
+    /// should hold (`writer::MAX_QUEUED`).
+    pub(crate) async fn watch_database_outage(&mut self) {
+        let Some(n) = self.writer.outage() else {
+            return;
+        };
+        if self.told_outage != n {
+            self.told_outage = n;
+            for c in self.entity.clients.values_mut() {
+                c.message(
+                    inventory::chat_color::RED,
+                    "The database is unavailable. What you do is kept and saved when it is back; banks, parcels and zoning wait until then.",
+                );
+            }
+        }
+        if self.kicked_outage != n
+            && !self.entity.clients.is_empty()
+            && self.writer.queued() >= writer::MAX_QUEUED
+        {
+            self.kicked_outage = n;
+            log!(
+                Error,
+                "The database is still unavailable and {} saves are held in memory: disconnecting the players",
+                self.writer.queued()
+            );
+            self.save_and_world_kick_all().await;
+        }
+    }
+
+    /// Says (and refuses) what cannot be done while the database is away.
+    pub(crate) fn refused_for_outage(&mut self, id: u16) -> bool {
+        let away = self.writer.outage().is_some();
+        if away && let Some(c) = self.cl(id) {
+            c.message(
+                inventory::chat_color::RED,
+                "The database is unavailable: try again later.",
+            );
+        }
+        away
+    }
+
     pub async fn process(&mut self) {
         let t = self.timed().then(Instant::now);
+        self.watch_database_outage().await;
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
         let identified = match self.net.as_mut() {
@@ -1552,6 +1601,29 @@ pub async fn serve(
     // a hosted zone has no signal handler of its own: its host passes the signal on
     let shutdown = host::shutdown(s.hosted.as_ref());
     tokio::pin!(shutdown);
+    // The limit of the shutdown starts with the signal, not when the loop gets to it: a handler may be
+    // waiting for a save then. A second signal to a zone process ends the waits at once.
+    let (writer, stop, hosted) = (
+        s.writer.clone(),
+        host::shutdown(s.hosted.as_ref()),
+        s.hosted.is_some(),
+    );
+    tokio::spawn(async move {
+        stop.await;
+        if writer.outage().is_some() {
+            log!(
+                Error,
+                "Shutting down while the database is unavailable: {} save(s) are waiting {}; up to {:?} more for it",
+                writer.queued(),
+                writer.unwritten().unwrap_or_default(),
+                writer::SHUTDOWN_FLUSH
+            );
+        }
+        writer.close(writer::SHUTDOWN_FLUSH);
+        if !hosted {
+            hurry_on_signal(&writer, eq_servertalk::shutdown_signal).await;
+        }
+    });
     let status = s.hosted.as_ref().map(|h| h.status.clone());
     let mut was_loaded = false;
     while s.running {
@@ -1650,15 +1722,61 @@ pub async fn serve(
         }
     }
     if s.is_zone_loaded() {
-        s.zone_shutdown(true).await;
+        s.zone_shutdown_at_exit().await;
     }
     s.log_unhandled_opcodes();
-    s.writer.flush_all().await;
+    let _ = s.writer.hold_all().await;
+    // a hosted zone's queue is its host's, which may still write it and says what it could not
+    if s.hosted.is_none()
+        && let Some(lost) = s.writer.unwritten()
+    {
+        log!(Error, "Saves not written at shutdown, lost: {lost}");
+    }
     if let Some(st) = &status {
         st.set_state(host::State::Stopped);
     }
     log!(Info, "Proper zone shutdown complete.");
     0
+}
+
+/// A second signal to a zone process ends the waits at once. Not a SIGTERM again: eqlaunch sends one
+/// more after 10 s to a zone that is still writing.
+async fn hurry_on_signal<F: std::future::Future<Output = i32>>(
+    writer: &writer::DbWriter,
+    next: impl Fn() -> F,
+) {
+    const SIGTERM: i32 = 15;
+    while next().await == SIGTERM {}
+    writer.close(Duration::ZERO);
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_sigterm_again_does_not_end_the_waits_for_the_saves() {
+        let w = writer::DbWriter::new(db::Db::none());
+        w.submit(7, |_| async { db::note_fail() }).await;
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let rx = std::sync::Arc::new(tokio::sync::Mutex::new(rx));
+        let hurry = w.clone();
+        tokio::spawn(async move {
+            let next = || {
+                let rx = rx.clone();
+                async move { rx.lock().await.recv().await.unwrap_or(2) }
+            };
+            hurry_on_signal(&hurry, next).await;
+            // holds the channel's sender side alive until here
+        });
+        tx.send(15).unwrap();
+        let wait = Duration::from_millis(300);
+        let held = tokio::time::timeout(wait, w.hold_at(7, "test")).await;
+        assert!(held.is_err(), "still waiting for the save");
+        tx.send(2).unwrap();
+        let held = tokio::time::timeout(wait * 10, w.hold_at(7, "test")).await;
+        assert!(held.is_ok(), "SIGINT ends the wait");
+    }
 }
 
 /// Sends a packet that a task built to the loop: it is queued for the client `id` when that

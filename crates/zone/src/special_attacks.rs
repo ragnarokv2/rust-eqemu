@@ -9061,7 +9061,7 @@ mod slow_skill_save {
                 .await
                 .expect("the loop does not wait for the write");
             lock.query_drop("UNLOCK TABLES").await.unwrap();
-            s.writer.flush(4244).await;
+            s.writer.flush(4244).await.unwrap();
             let rows = db
                 .raw(&format!("SELECT value FROM {table} WHERE id = 4244"))
                 .await;

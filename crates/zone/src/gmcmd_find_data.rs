@@ -423,7 +423,9 @@ impl Server {
             return;
         }
         let name = sep.a(2);
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let rows = self
             .db
             .raw(&format!(
@@ -464,7 +466,9 @@ impl Server {
     /// still goes on to the "0 Bots found" line.
     async fn find_bot(&mut self, id: u16, sep: &Sep) {
         let t = self.db.t("bot_data");
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         if sep.is_number(2) {
             let bid = u32::try_from(to_int(&sep.a(2)).max(0)).unwrap_or(0);
             let rows = self
@@ -524,7 +528,9 @@ impl Server {
 
     async fn find_character(&mut self, id: u16, sep: &Sep) {
         let t = self.db.t("character_data");
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         if sep.is_number(2) {
             let cid = u32::try_from(to_int(&sep.a(2)).max(0)).unwrap_or(0);
             let rows = self

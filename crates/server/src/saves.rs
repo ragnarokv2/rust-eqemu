@@ -12,6 +12,9 @@ use rust_zone::config::DbCfg;
 use rust_zone::db::Db;
 use rust_zone::writer::DbWriter;
 
+/// How long the ended queue's thread is waited for.
+const JOIN_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
+
 pub struct Saves {
     /// what every zone gets a clone of
     pub writer: DbWriter,
@@ -64,18 +67,25 @@ impl Saves {
     /// Waits for everything queued (at most `wait`), then ends the thread. `false`: saves were still
     /// queued after `wait` and are lost.
     pub async fn stop(self, wait: Duration) -> bool {
-        let written = tokio::time::timeout(wait, self.writer.flush_all())
-            .await
-            .is_ok();
-        if !written {
+        // not `flush_all`: the zones' shutdown limit ends that one, written or not
+        let written = tokio::time::timeout(wait, async {
+            while self.writer.queued() > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .is_ok();
+        if let Some(lost) = self.writer.unwritten() {
             eq_log::error!(
-                "[host] [{}] queued save(s) were not written within {wait:?} and are lost",
+                "[host] [{}] queued save(s) were not written within {wait:?} and are lost: {lost}",
                 self.writer.queued()
             );
         }
         let _ = self.stop.send(());
-        // the runtime ends with whatever still runs on it; joining it may take a query's time
-        let _ = tokio::task::spawn_blocking(move || self.thread.join()).await;
+        // the runtime ends with whatever still runs on it; joining it may take a query's time, and is
+        // not waited for past a limit (the process's end takes the thread)
+        let join = tokio::task::spawn_blocking(move || self.thread.join());
+        let _ = tokio::time::timeout(JOIN_WAIT, join).await;
         written
     }
 }
@@ -132,5 +142,32 @@ mod tests {
             vec![0, 1, 2]
         );
         assert!(ran.iter().all(|(_, on)| on.as_deref() == Some("saves")));
+    }
+
+    /// The zones' own limit has passed (their flushes end) and the database is away: `stop` waits for
+    /// the writes all the same and says they are not made.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_queue_that_cannot_write_is_not_taken_as_written() {
+        let saves = Saves::start(nowhere()).unwrap();
+        saves
+            .writer
+            .submit(7, |_| async { rust_zone::db::note_fail() })
+            .await;
+        saves.writer.close(Duration::ZERO);
+        assert!(!saves.stop(Duration::from_millis(300)).await);
+    }
+
+    /// A job that holds the thread (no await to leave at) does not hold the host's shutdown.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_thread_that_does_not_end_is_not_waited_for_for_ever() {
+        let saves = Saves::start(nowhere()).unwrap();
+        saves
+            .writer
+            .submit(7, |_| async { std::thread::sleep(Duration::from_secs(6)) })
+            .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let t0 = std::time::Instant::now();
+        assert!(!saves.stop(Duration::from_millis(100)).await);
+        assert!(t0.elapsed() < Duration::from_secs(4), "{:?}", t0.elapsed());
     }
 }

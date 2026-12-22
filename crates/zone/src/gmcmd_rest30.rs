@@ -534,7 +534,9 @@ impl Server {
     /// `Client::GotoPlayer`: a character that logged in within ten minutes, wherever it is (the rows are read,
     /// no world server involved)
     pub(crate) async fn client_goto_player(&mut self, id: u16, name: &str) -> bool {
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return false;
+        }
         let rows = self
             .db
             .raw(&format!(

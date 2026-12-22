@@ -7711,7 +7711,7 @@ zone/oriented_bounding_box.cpp CreateTranslateMatrix	present	crates/eq-map/src/w
 zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/parcels.cpp Client::AddParcel	excluded	no caller (only its declaration in client.h; grep zone/ world/ common/, Lua included); the parcel rows are inserted by do_parcel_send (parcels.rs)	-	evidence.tsv
-zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	-	evidence.tsv
+zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelRetrieve	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelSend	present	crates/zone/src/parcels.rs	-	

@@ -1334,7 +1334,7 @@ impl Server {
         let trader_out = self.take_held_saves(true);
         let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let (buyer_cid, trader_cid) = (cid(self, id), cid(self, trader));
-        self.writer.flush_at(buyer_cid, "bazaar buy").await;
+        self.writer.order(buyer_cid, trader_cid).await;
         self.submit_held_saves(trader_cid, trader_out).await;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {

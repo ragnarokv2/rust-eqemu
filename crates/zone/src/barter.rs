@@ -1931,8 +1931,8 @@ impl Server {
         // what each side received is saved; then what left each side
         let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
-        self.writer.flush_at(buyer_cid, "barter").await;
-        self.writer.flush_at(seller_cid, "barter").await;
+        self.writer.order(buyer_cid, seller_cid).await;
+        self.writer.order(seller_cid, buyer_cid).await;
         self.submit_held_saves(seller_cid, seller_out).await;
         self.submit_held_saves(buyer_cid, buyer_out).await;
         // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),

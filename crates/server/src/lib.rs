@@ -21,8 +21,16 @@ use std::time::Duration;
 pub use link::LocalLinks;
 pub use zones::{HostConfig, Supervisor, ZoneInfo, ZoneMain, ZoneStart};
 
-/// How long the zones get to save their clients and flush their writes at shutdown, and world after them.
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(60);
+/// The whole shutdown ends within this: a service manager kills after 90 s, and then nothing says what
+/// was lost.
+const SHUTDOWN_LIMIT: Duration = Duration::from_secs(75);
+
+/// Of that, how long the zones get to save their clients and flush their writes (more than
+/// `rust_zone::writer::SHUTDOWN_FLUSH`, their own limit), and how long the save queue gets after them.
+const ZONE_WAIT: Duration = Duration::from_secs(45);
+const SAVE_WAIT: Duration = Duration::from_secs(15);
+
+const _: () = assert!(ZONE_WAIT.as_secs() + SAVE_WAIT.as_secs() < SHUTDOWN_LIMIT.as_secs());
 
 /// How long one of the other server programs gets to end.
 const SERVICE_WAIT: Duration = Duration::from_secs(10);
@@ -243,20 +251,21 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
 
     // the zones first: they tell world about their clients while they save and kick them
     eq_log::info!("[host] Shutting down the zones");
-    let zones_ended = zones.stop_all(SHUTDOWN_WAIT).await;
+    let limit = std::time::Instant::now() + SHUTDOWN_LIMIT;
+    let left = || limit.saturating_duration_since(std::time::Instant::now());
+    let zones_ended = zones.stop_all(ZONE_WAIT).await;
     // each zone waited for its saves; what a zone that did not end left queued is written now
     let saves_written = match saves {
-        Some(s) => s.stop(SHUTDOWN_WAIT).await,
+        Some(s) => s.stop(SAVE_WAIT).await,
         None => true,
     };
     eq_log::info!("[host] Shutting down world");
     let _ = world_events.send(rust_world::Ev::Shutdown);
-    let end = std::time::Instant::now() + SHUTDOWN_WAIT;
-    while !world.is_finished() && std::time::Instant::now() < end {
+    while !world.is_finished() && !left().is_zero() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     if !world.is_finished() {
-        eq_log::error!("[host] World did not end in {SHUTDOWN_WAIT:?}");
+        eq_log::error!("[host] World did not end within the shutdown's {SHUTDOWN_LIMIT:?}");
         return 1;
     }
     if world.join().is_err() {
@@ -267,7 +276,7 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     // while they stopped
     for s in services.into_iter().rev() {
         eq_log::info!("[host] Stopping [{}]", s.name);
-        s.stop(SERVICE_WAIT).await;
+        s.stop(SERVICE_WAIT.min(left())).await;
     }
     eq_log::info!("[host] Shutdown complete");
     if zones_ended && saves_written { 0 } else { 1 }

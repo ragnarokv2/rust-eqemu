@@ -688,7 +688,7 @@ impl Server {
 
     /// Raid::LearnMembers + GetRaidDetails: replace our copy with what the database says.
     /// False when there is no database (or no such raid).
-    async fn raid_reload(&mut self, rid: u32) -> bool {
+    pub(crate) async fn raid_reload(&mut self, rid: u32) -> bool {
         let Ok(mut conn) = self.db.conn().await else {
             return false;
         };
@@ -756,6 +756,8 @@ impl Server {
         }
         // EntityList::AddRaid
         self.raids.raids.insert(rid, raid);
+        // the leadership read takes a connection of its own
+        drop(conn);
         self.raid_load_leadership(rid).await;
         true
     }

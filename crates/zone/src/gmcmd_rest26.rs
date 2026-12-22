@@ -2537,8 +2537,10 @@ impl Server {
             .by_name(src.as_bytes())
             .and_then(|e| self.cl(e))
             .map(|c| c.character_id)
+            && self.writer.flush(cid).await.is_err()
         {
-            self.writer.flush(cid).await;
+            self.gm_msg(id, "Not done: the character's saves are not written yet.");
+            return;
         }
         let ok = self.copy_character(&src, &dst, &acct).await;
         self.gm_msg(
@@ -3449,7 +3451,9 @@ impl Server {
         let plural = |n: i64| if n == 1 { "" } else { "s" };
         match sub.as_str() {
             "capture" => {
-                self.writer.flush(cid).await;
+                if !self.gm_saves_written(id).await {
+                    return;
+                }
                 let db = self.db.clone();
                 let ok = match db.conn().await {
                     Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
@@ -3679,7 +3683,9 @@ impl Server {
         ts: u32,
         interval: i32,
     ) {
-        self.writer.flush(cid).await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let db = self.db.clone();
         let saved = match db.conn().await {
             Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),

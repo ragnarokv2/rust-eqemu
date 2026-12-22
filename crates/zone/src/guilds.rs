@@ -2042,12 +2042,12 @@ fn process_guild_member_row(row: &[Option<Vec<u8>>]) -> CharGuildInfo {
 impl crate::Server {
     /// GuildManager::GetCharInfo: other characters' rows are read after the queued saves.
     pub(crate) async fn char_info(&self, char_id: u32) -> Option<CharGuildInfo> {
-        self.writer.flush_all().await;
+        self.writer.flush_all().await.ok()?;
         GuildManager::get_char_info(&self.db, char_id).await
     }
 
     pub(crate) async fn char_info_by_name(&self, name: &str) -> Option<CharGuildInfo> {
-        self.writer.flush_all().await;
+        self.writer.flush_all().await.ok()?;
         GuildManager::get_char_info_by_name(&self.db, name).await
     }
 }

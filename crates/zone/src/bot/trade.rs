@@ -171,7 +171,10 @@ impl Server {
             return false;
         }
         let (cid, op) = (c.character_id, owner(&c.items.inv));
-        self.writer.flush_at(cid, "bot_move_item").await;
+        // not written (or a save lost): the move would land before them, or on top of what they never wrote
+        if self.writer.flush_at(cid, "bot_move_item").await.is_err() {
+            return false;
+        }
         let item = bot_item.map_or_else(
             || entity.map_or(0, |b| self.bot_item_by_slot(b, bot_slot)),
             |i| i.id(),

@@ -536,6 +536,21 @@ impl Server {
         }
     }
 
+    /// Hands world's yes back to `zone_to_zone_reply` once the character's saves are written. Never
+    /// when the process goes down before that: the client is not sent on.
+    fn grant_when_saved(&self, cid: u32, ztz: &ZoneToZone_Struct) {
+        let (w, ev) = (self.writer.clone(), self.events.clone());
+        let reply = pod::bytes(ztz).to_vec();
+        tokio::spawn(async move {
+            if w.hold_at(cid, "zone reply (background)").await.is_ok() {
+                let _ = ev.send((
+                    "zone_granted",
+                    crate::servertalk::LinkEvent::Message(0, reply),
+                ));
+            }
+        });
+    }
+
     /// ServerOP_ZoneToZoneRequest answered by world for one of our clients.
     pub async fn zone_to_zone_reply(&mut self, ztz: &ZoneToZone_Struct) {
         let Some(id) = self.entity.by_name(&pod::cstr(&ztz.name)) else {
@@ -576,15 +591,7 @@ impl Server {
                 if !self.client_save(id, 0).await {
                     self.client_save_character_data(id).await;
                 }
-                let (w, ev) = (self.writer.clone(), self.events.clone());
-                let reply = pod::bytes(ztz).to_vec();
-                tokio::spawn(async move {
-                    w.flush_at(cid, "zone reply (background)").await;
-                    let _ = ev.send((
-                        "zone_granted",
-                        crate::servertalk::LinkEvent::Message(0, reply),
-                    ));
-                });
+                self.grant_when_saved(cid, ztz);
                 return;
             }
             self.client_update_who(id, 1);
@@ -612,7 +619,14 @@ impl Server {
         self.client_save_character_data(id).await;
         if response > 0 && !self.writer.is_shared() {
             let cid = self.cl(id).map_or(0, |c| c.character_id);
-            self.writer.flush_at(cid, "zone reply").await;
+            // not written (an outage, a slow or lost save): the client is not sent on yet
+            if self.writer.flush_at(cid, "zone reply").await.is_err() {
+                if let Some(c) = self.cl(id) {
+                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                }
+                self.grant_when_saved(cid, ztz);
+                return;
+            }
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;

@@ -90,6 +90,16 @@ impl Server {
         format!("{} ({})", self.gm_name(t), t.id())
     }
 
+    /// For the `#` commands that read what queued saves hold: false (the GM is told) when they cannot
+    /// be written now.
+    pub(crate) async fn gm_saves_written(&mut self, id: u16) -> bool {
+        let written = self.writer.flush_all().await.is_ok();
+        if !written {
+            self.gm_msg(id, "The database is unavailable.");
+        }
+        written
+    }
+
     pub(crate) fn gm_msg(&mut self, id: u16, m: &str) {
         if let Some(c) = self.cl(id) {
             c.message(WHITE, m);
@@ -529,7 +539,9 @@ impl Server {
         let mut t = Some(Tgt::Client(id));
         if args == 1 {
             let name = sep.a(1);
-            self.writer.flush_all().await;
+            if !self.gm_saves_written(id).await {
+                return;
+            }
             let rows = self
                 .db
                 .raw(&format!(
@@ -1861,7 +1873,9 @@ impl Server {
 
     /// #show who: characters that logged in during the last 10 minutes (no saylinks)
     async fn show_who(&mut self, id: u16, sep: &Sep) {
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let rows = self
             .db
             .raw(&format!(

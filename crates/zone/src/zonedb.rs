@@ -23,7 +23,7 @@ use eq_db_repos::tables::character_tribute::CharacterTribute;
 use eq_db_repos::tables::zone_flags::ZoneFlags;
 use eq_db_repos::{latin1_encode, now};
 
-use crate::db::{Db, R, cell, ok};
+use crate::db::{Db, R, cell, is_missing_table, note_refused, ok};
 use crate::pod::{strcpy, strn0cpy};
 use crate::rules::Rules;
 use crate::structs::emu::{ExtendedProfile_Struct, PlayerProfile_Struct};
@@ -808,18 +808,41 @@ impl Db {
     /// SaveCharacterCurrency and the account's `sharedplat` change of the same coin move as one
     /// transaction: a crash or a failed write between the two must not take platinum out of one place
     /// without putting it into the other. A failed write rolls both back (the writer then runs it again).
+    /// The change is relative, so it carries an id (`move_id`), written in the same transaction: a run after
+    /// a COMMIT whose reply was lost finds it and changes nothing.
     pub async fn save_character_currency_and_shared_platinum(
         &self,
         cid: u32,
         pp: &mut PlayerProfile_Struct,
         account_id: u32,
         change: i64,
+        move_id: u64,
     ) {
         use eq_db_repos::repo::query_affected;
         let e = Self::currency_row(cid, pp);
+        let (buckets, key) = (self.t("data_buckets"), format!("rust-coin-{move_id}"));
+        let forget = format!("DELETE FROM {buckets} WHERE `key` = '{key}'");
         let r: R<u64> = async {
             let mut c = self.conn().await?;
+            // the pool does not reset a connection it takes back: this one, until the transaction
+            // has ended, so that no exit (a failed statement, a cut attempt) hands on an open one
+            c.reset_connection(true);
             query_affected(&mut c, "START TRANSACTION").await?;
+            // no row: an earlier run of this move was committed (the insert waits for one still open)
+            let new = query_affected(
+                &mut c,
+                &format!(
+                    "INSERT IGNORE INTO {buckets} (`key`, value, expires) \
+                     VALUES ('{key}', '', UNIX_TIMESTAMP() + 604800)"
+                ),
+            )
+            .await?;
+            if new == 0 {
+                query_affected(&mut c, "ROLLBACK").await?;
+                c.reset_connection(false);
+                forget_later(c, forget);
+                return Ok(0);
+            }
             let w: R<u64> = async {
                 query_affected(
                     &mut c,
@@ -833,9 +856,18 @@ impl Db {
             }
             .await;
             query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            c.reset_connection(false);
+            // the id has done its work once the reply to COMMIT is here
+            if w.is_ok() {
+                forget_later(c, forget);
+            }
             w
         }
         .await;
+        // no `data_buckets`: the move was not made, and will not be at the next try either
+        if r.as_ref().is_err_and(is_missing_table) {
+            note_refused();
+        }
         ok(r, "SaveCharacterCurrency");
     }
 
@@ -920,8 +952,32 @@ impl Db {
         tx.commit().await
     }
 
-    /// CompleteConnect's first-login / last_login update of character_data.
-    pub async fn update_login_times(&self, cid: u32) -> (u32, u32, bool) {
+    /// Whether the character (`account`: any character of its account) has entered a zone after `at` (unix
+    /// seconds). `last_login` says so: a zone writes it at CompleteConnect and with every character save,
+    /// each with the time the save was queued.
+    pub async fn entered_a_zone_since(
+        &self,
+        c: &mut mysql_async::Conn,
+        cid: u32,
+        at: i64,
+        account: bool,
+    ) -> R<bool> {
+        let t = self.t("character_data");
+        let whose = if account {
+            format!("`account_id` = (SELECT `account_id` FROM `{t}` WHERE `id` = {cid})")
+        } else {
+            format!("`id` = {cid}")
+        };
+        let n: Option<u32> = mysql_async::prelude::Queryable::query_first(
+            c,
+            format!("SELECT COUNT(*) FROM `{t}` WHERE {whose} AND `last_login` > {at}"),
+        )
+        .await?;
+        Ok(n.unwrap_or(0) > 0)
+    }
+
+    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.
+    pub async fn update_login_times(&self, cid: u32, at: u32) -> (u32, u32, bool) {
         let r: R<(u32, u32, bool)> = async {
             let mut c = self.conn().await?;
             let repo = self.rp::<CharacterData>();
@@ -929,9 +985,9 @@ impl Db {
             let first = e.first_login == 0;
             let last = e.last_login;
             if first {
-                e.first_login = now() as u32;
+                e.first_login = at;
             }
-            e.last_login = now() as u32;
+            e.last_login = at;
             let n = repo.update_one(&mut c, &e).await?;
             if n == 0 {
                 log!(
@@ -944,6 +1000,14 @@ impl Db {
         .await;
         ok(r, "CompleteConnect login times")
     }
+}
+
+/// Deletes the id of a coin move off the job: an attempt cut while it waits for the delete's reply
+/// would run again and, the id gone, change the shared platinum twice.
+fn forget_later(mut c: mysql_async::Conn, sql: String) {
+    tokio::spawn(async move {
+        let _ = eq_db_repos::repo::query_affected(&mut c, &sql).await;
+    });
 }
 
 #[cfg(test)]
@@ -1024,7 +1088,11 @@ mod shared_platinum_tests {
         const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
         crate::itest::with_scratch_at(
             P,
-            &[("account", ""), ("character_currency", "")],
+            &[
+                ("account", ""),
+                ("character_currency", ""),
+                ("data_buckets", ""),
+            ],
             |db| async move {
                 let (acct, cur) = (format!("{P}account"), format!("{P}character_currency"));
                 let mut c = db.conn().await.unwrap();
@@ -1035,7 +1103,7 @@ mod shared_platinum_tests {
                 .unwrap();
                 let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
                 pp.platinum = 7;
-                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40)
+                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 1)
                     .await;
                 let got: Vec<(u32, u32)> = c
                     .query(format!(
@@ -1051,7 +1119,7 @@ mod shared_platinum_tests {
                 .await
                 .unwrap();
                 pp.platinum = 1;
-                db.save_character_currency_and_shared_platinum(10, &mut pp, 5, -60)
+                db.save_character_currency_and_shared_platinum(10, &mut pp, 5, -60, 2)
                     .await;
                 let (sp, n): (u32, u32) = c
                     .query_first(format!(
@@ -1063,6 +1131,107 @@ mod shared_platinum_tests {
                 assert_eq!((sp, n), (140, 1));
             },
         )
+        .await;
+    }
+
+    /// The id of the move is held by another transaction until the lock wait gives up: the connection
+    /// goes back to the pool without an open transaction, or every later save on it would vanish.
+    #[tokio::test]
+    async fn a_coin_move_that_gives_up_on_a_lock_leaves_no_transaction_open() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[
+            ("account", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let one = crate::itest::pool_of_one(&db);
+            one.raw("SET SESSION innodb_lock_wait_timeout = 1").await;
+            let mut other = db.own_conn().await.unwrap();
+            other.query_drop("START TRANSACTION").await.unwrap();
+            other
+                .query_drop(format!(
+                    "INSERT INTO {P}data_buckets (`key`, value) VALUES ('rust-coin-3', '')"
+                ))
+                .await
+                .unwrap();
+            let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+            one.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 3)
+                .await;
+            pp.platinum = 7;
+            one.save_character_currency(9, &mut pp).await;
+            other.query_drop("ROLLBACK").await.unwrap();
+            let plat: Option<u32> = other
+                .query_first(format!(
+                    "SELECT platinum FROM {P}character_currency WHERE id = 9"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(plat, Some(7), "the later save is there for others to see");
+        })
+        .await;
+    }
+
+    /// Without `data_buckets` the move is not made, and is not taken as written.
+    #[tokio::test]
+    async fn a_coin_move_without_data_buckets_is_refused() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[("account", ""), ("character_currency", "")];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let fails = crate::db::WRITE_FAILS
+                .scope(Default::default(), async {
+                    let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+                    db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 3)
+                        .await;
+                    crate::db::WRITE_FAILS.with(|c| c.get())
+                })
+                .await;
+            assert_eq!((fails.all, fails.refused), (1, 1));
+        })
+        .await;
+    }
+
+    /// The writer runs a job again when the reply to its COMMIT was lost: the shared platinum changes once.
+    #[tokio::test]
+    async fn a_coin_move_run_again_after_its_commit_changes_the_shared_platinum_once() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        let tables: &[(&str, &str)] = &[
+            ("account", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch_at(P, tables, |db| async move {
+            let acct = format!("{P}account");
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {acct} (id, name, sharedplat) VALUES (5, 'zzsp', 100)"
+            ))
+            .await
+            .unwrap();
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let w = crate::writer::DbWriter::new(through);
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            w.submit(9, move |db| async move {
+                let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40, 77)
+                    .await;
+            })
+            .await;
+            w.hold_at(9, "test").await.unwrap();
+            assert!(
+                !faults
+                    .lose_commit_reply
+                    .load(std::sync::atomic::Ordering::SeqCst),
+                "a reply was lost"
+            );
+            let sp: Option<u32> = c
+                .query_first(format!("SELECT sharedplat FROM {acct} WHERE id = 5"))
+                .await
+                .unwrap();
+            assert_eq!(sp, Some(140));
+        })
         .await;
     }
 }

@@ -736,7 +736,13 @@ impl Server {
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    if !w.flush_handover(cid, lost, HANDOVER_PATIENCE).await {
+                    let held = w.flush_handover(cid, lost, HANDOVER_PATIENCE).await;
+                    // its own queue not written (the process is going down): the next zone would read
+                    // old rows
+                    if !held && !w.is_shared() && w.pending(cid) {
+                        return;
+                    }
+                    if !held {
                         log!(
                             Error,
                             "Character [{cid}] is not wholly saved (the database is failing), world is asked for the next zone anyway"

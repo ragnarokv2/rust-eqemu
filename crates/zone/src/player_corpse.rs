@@ -21,6 +21,7 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::Resurrect_Struct;
 
 use crate::Server;
+use crate::db::Db;
 use crate::death::Corpse;
 use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 use crate::log;
@@ -112,6 +113,10 @@ pub struct PlayerCorpseData {
     /// a resurrection was completed: `CompleteResurrection` ends with `Save()` (corpse.cpp:2036), which the next
     /// corpse pass does (the world message that completes it is not async)
     pub save_now: bool,
+    /// the new corpse waits in the owner's save queue for the database: its row id, once written
+    pub(crate) queued: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    /// a save that found the database away is tried again
+    pub(crate) retry: Timer,
 }
 
 impl PlayerCorpseData {
@@ -147,6 +152,8 @@ impl PlayerCorpseData {
             owner_online: false,
             changed: false,
             save_now: false,
+            queued: None,
+            retry: Timer::disabled(),
         }
     }
 
@@ -726,6 +733,20 @@ impl Server {
         else {
             return;
         };
+        if let Some(p) = self
+            .entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+            && let Some(row) = &p.queued
+        {
+            // nothing to update before the queued row is there
+            let new = row.load(std::sync::atomic::Ordering::SeqCst);
+            if new == 0 {
+                return;
+            }
+            (p.db_id, p.queued) = (new, None);
+        }
         let Some(c) = self.entity.corpses.get(&id) else {
             return;
         };
@@ -742,63 +763,39 @@ impl Server {
             .get_mut(&id)
             .and_then(|c| c.player.as_mut())
             .and_then(|p| p.death_save.take());
-        // the owner's earlier queued saves land first; a new corpse's death save (the inventory and coin the
-        // death took) goes in one transaction with the corpse rows, so a crash leaves the items and coin on
-        // exactly one of them
-        self.writer.flush(owner_character).await;
+        // a new corpse's first save: what the death took from the character goes in one transaction with
+        // the corpse rows, so a crash leaves the items and coin on exactly one of them
+        if row.id == 0
+            && let Some(death) = death_save
+        {
+            self.queue_new_corpse(id, owner_character, row, items, death)
+                .await;
+            return;
+        }
+        // the owner's earlier queued saves land first
+        let written = self.writer.flush(owner_character).await;
         let db = self.db.clone();
-        let mut conn = match db.conn().await {
+        let conn = match written {
+            Ok(()) => db.conn().await.map_err(|e| e.to_string()),
+            Err(_) => Err("the owner's queued saves are not written".to_string()),
+        };
+        let mut conn = match conn {
             Ok(c) => c,
             Err(e) => {
                 log!(Error, "MySQL connection failed (corpse save): {e}");
-                // the death's saves stay for the next try: without them the corpse would be written with
-                // the items and the character's own rows would still hold them
                 if let Some(p) = self
                     .entity
                     .corpses
                     .get_mut(&id)
                     .and_then(|c| c.player.as_mut())
                 {
-                    p.death_save = death_save;
+                    p.retry.start(2000);
                 }
                 return;
             }
         };
         let corpses = db.repo::<CharacterCorpses>();
         let new_id = if row.id == 0 {
-            // the death's inventory and coin writes go in the corpse's transaction
-            if let Some(ds) = &death_save {
-                let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
-                crate::db::ok(tx.map(|_| ()), "TransactionBegin");
-                for op in &ds.inv {
-                    let r = match op {
-                        crate::inventory::InvOp::Slot(s, inst) => {
-                            db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
-                                .await
-                        }
-                        crate::inventory::InvOp::Cursor(cur) => {
-                            db.save_cursor(&mut conn, owner_character, cur).await
-                        }
-                        crate::inventory::InvOp::Sql(sql) => {
-                            eq_db_repos::repo::query_affected(&mut conn, sql)
-                                .await
-                                .map(|_| true)
-                        }
-                    };
-                    crate::db::ok(r, "SaveInventory");
-                }
-                let v = ds.coin.map(|c| c.max(0));
-                let r = eq_db_repos::repo::query_affected(
-                    &mut conn,
-                    &format!(
-                        "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
-                        db.t("character_currency"),
-                        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
-                    ),
-                )
-                .await;
-                crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
-            }
             // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
             // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
             let row = CharacterCorpses {
@@ -810,19 +807,6 @@ impl Server {
                 "SaveCharacterCorpse",
             );
             if r.id == 0 {
-                if death_save.is_some() {
-                    // nothing of the death is written: the character keeps it in the database, and the next
-                    // save of the corpse tries again
-                    let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
-                    if let Some(p) = self
-                        .entity
-                        .corpses
-                        .get_mut(&id)
-                        .and_then(|c| c.player.as_mut())
-                    {
-                        p.death_save = death_save;
-                    }
-                }
                 return;
             }
             let mut items = items;
@@ -836,10 +820,6 @@ impl Server {
                         .await,
                     "SaveCharacterCorpse items",
                 );
-            }
-            if death_save.is_some() {
-                let r = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
-                crate::db::ok(r.map(|_| ()), "TransactionCommit");
             }
             r.id
         } else {
@@ -874,6 +854,50 @@ impl Server {
         {
             p.db_id = new_id;
             p.changed = false;
+        }
+    }
+
+    /// A new corpse's first save, as a job of the owner's save queue: whatever the owner picks up from
+    /// here on is written after it, also when it waits for the database.
+    async fn queue_new_corpse(
+        &mut self,
+        id: u16,
+        owner: u32,
+        row: CharacterCorpses,
+        items: Vec<CharacterCorpseItems>,
+        death: DeathSave,
+    ) {
+        let made = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let job = std::sync::Arc::new((row, items, death));
+        let (rows, row_id) = (job.clone(), made.clone());
+        self.writer
+            .submit(owner, move |db| {
+                let (rows, row_id) = (rows.clone(), row_id.clone());
+                async move {
+                    let r = write_new_corpse(&db, owner, &rows.0, &rows.1, &rows.2).await;
+                    if let Some(new) = crate::db::ok(r.map(Some), "SaveCharacterCorpse") {
+                        row_id.store(new, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+            })
+            .await;
+        let _ = self.writer.flush(owner).await;
+        let new = made.load(std::sync::atomic::Ordering::SeqCst);
+        let Some(p) = self
+            .entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+        else {
+            return;
+        };
+        if new != 0 {
+            (p.db_id, p.changed) = (new, false);
+        } else if self.writer.is_sync() {
+            // a test's writer runs the job once: the death's writes are kept for the next save
+            p.death_save = std::sync::Arc::into_inner(job).map(|j| j.2);
+        } else {
+            (p.queued, p.changed) = (Some(made), false);
         }
     }
 
@@ -1032,20 +1056,7 @@ impl Server {
         if db_id == 0 {
             return;
         }
-        let db = self.db.clone();
-        if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(
-                        &mut conn,
-                        &format!(
-                            "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
-                        ),
-                    )
-                    .await,
-                "DeleteItemOffCharacterCorpse",
-            );
-        }
+        delete_corpse_item_row(&self.db, db_id, equip_slot, item_id).await;
     }
 
     /// Corpse::LoadCharacterCorpse: the corpse entity a `character_corpses` row describes
@@ -1314,6 +1325,16 @@ impl Server {
                     save = true;
                 }
                 if std::mem::take(&mut p.save_now) {
+                    save = true;
+                }
+                if p.retry.check() {
+                    p.retry.disable();
+                    save = true;
+                }
+                if p.queued
+                    .as_ref()
+                    .is_some_and(|q| q.load(std::sync::atomic::Ordering::SeqCst) != 0)
+                {
                     save = true;
                 }
                 to_graveyard = p.graveyard_timer.check();
@@ -2225,6 +2246,93 @@ pub(crate) fn rezz_player_packet(
     b
 }
 
+/// The death's inventory and coin writes, the corpse row and its items, all or nothing. Returns the
+/// row's id, also when an earlier run made it and its COMMIT's reply was lost (one corpse a second per
+/// character).
+async fn write_new_corpse(
+    db: &Db,
+    owner: u32,
+    row: &CharacterCorpses,
+    items: &[CharacterCorpseItems],
+    death: &DeathSave,
+) -> crate::db::R<u32> {
+    use eq_db_repos::repo::query_affected;
+    let mut c = db.conn().await?;
+    let corpses = db.repo::<CharacterCorpses>();
+    let newest = format!("`charid` = {owner} ORDER BY `id` DESC LIMIT 1");
+    if let Some(old) = corpses.get_where(&mut c, &newest).await?.first()
+        && old.time_of_death == row.time_of_death
+    {
+        return Ok(old.id);
+    }
+    // as in the currency save: no exit hands the pool an open transaction
+    c.reset_connection(true);
+    query_affected(&mut c, "START TRANSACTION").await?;
+    let made: crate::db::R<u32> = async {
+        for op in &death.inv {
+            match op {
+                crate::inventory::InvOp::Slot(s, inst) => {
+                    db.save_inventory(&mut c, owner, inst.as_ref(), *s).await?
+                }
+                crate::inventory::InvOp::Cursor(cur) => db.save_cursor(&mut c, owner, cur).await?,
+                crate::inventory::InvOp::Sql(sql) => query_affected(&mut c, sql).await.map(|_| true)?,
+            };
+        }
+        let v = death.coin.map(|c| c.max(0));
+        query_affected(
+            &mut c,
+            &format!(
+                "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner}",
+                db.t("character_currency"),
+                v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
+            ),
+        )
+        .await?;
+        let row = CharacterCorpses {
+            entity_variables: String::new(),
+            ..row.clone()
+        };
+        let id = db.repo::<CharacterCorpses>().insert_one(&mut c, row).await?.id;
+        let mut items = items.to_vec();
+        for i in &mut items {
+            i.corpse_id = id;
+        }
+        if !items.is_empty() {
+            db.repo::<CharacterCorpseItems>()
+                .replace_many(&mut c, &items)
+                .await?;
+        }
+        Ok(id)
+    }
+    .await;
+    // (a connection that is gone has rolled back by itself)
+    let end = if made.is_ok() { "COMMIT" } else { "ROLLBACK" };
+    let ended = query_affected(&mut c, end).await;
+    if ended.is_ok() {
+        c.reset_connection(false);
+    }
+    let id = made?;
+    ended?;
+    Ok(id)
+}
+
+/// The stored item of a player corpse; a failure is counted (a job of the save queue runs again).
+pub(crate) async fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) {
+    let r = async {
+        let mut conn = db.conn().await?;
+        db.repo::<CharacterCorpseItems>()
+            .delete_where(
+                &mut conn,
+                &format!(
+                    "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
+                ),
+            )
+            .await
+    }
+    .await;
+    crate::db::ok(r, "DeleteItemOffCharacterCorpse");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2565,6 +2673,106 @@ mod tests {
         let p = s.entity.corpses[&id].player.as_ref().unwrap();
         assert!(p.death_save.is_some(), "the death save is kept");
         assert!(p.changed, "the corpse is still to be saved");
+    }
+
+    /// A death while the database is away: the corpse and what the death took wait in the owner's save
+    /// queue, so an item picked up into an emptied slot afterwards is not deleted by them.
+    #[tokio::test]
+    async fn a_death_during_an_outage_does_not_delete_what_is_picked_up_later() {
+        use mysql_async::prelude::Queryable;
+        use std::sync::atomic::Ordering;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let put = |item: u32| {
+                format!(
+                    "REPLACE INTO {} (character_id, slot_id, item_id, charges) VALUES (7, 23, {item}, 1)",
+                    db.t("inventory")
+                )
+            };
+            let mut admin = db.conn().await.unwrap();
+            admin.query_drop(put(1001)).await.unwrap();
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = through.clone();
+            s.writer = crate::writer::DbWriter::new(through);
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            let inst = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            {
+                let cl = s.cl(c).unwrap();
+                cl.character_id = 7;
+                cl.items.loaded = true;
+                cl.items.inv.put_item(23, inst);
+            }
+            faults.down.store(true, Ordering::SeqCst);
+            // any waiting save tells the queue that the database is away
+            s.writer
+                .submit(8, |db| async move {
+                    db.raw("SELECT 1").await;
+                })
+                .await;
+            let _ = s.writer.hold_at(9, "test").await;
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                while s.writer.outage().is_none() {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            let player = |s: &mut crate::Server| {
+                let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap();
+                p.changed = true;
+            };
+            player(&mut s);
+            s.save_player_corpse(id).await;
+            // nothing is looted from a corpse that is not written yet, its coin included
+            s.make_loot_request_packets(c, id, &[0; 4]).await;
+            assert_eq!(s.entity.corpses[&id].loot.being_looted_by, None);
+            // then the owner picks something else up into the slot the death emptied
+            let later = put(1002);
+            s.writer
+                .submit(7, move |db| {
+                    let later = later.clone();
+                    async move {
+                        db.raw(&later).await;
+                    }
+                })
+                .await;
+            faults.down.store(false, Ordering::SeqCst);
+            s.writer.hold_all().await.unwrap();
+            player(&mut s);
+            s.save_player_corpse(id).await;
+            s.writer.hold_all().await.unwrap();
+            let held: Vec<u32> = admin
+                .query(format!("SELECT item_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
+            assert_eq!(held, [1002], "the new item stays");
+            let rows: Vec<(u32, u32)> = admin
+                .query(format!(
+                    "SELECT c.id, i.item_id FROM {} c JOIN {} i ON i.corpse_id = c.id",
+                    db.t("character_corpses"),
+                    db.t("character_corpse_items")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 1, "one corpse with the item of the death");
+            assert_eq!(rows[0].1, 1001);
+            let p = s.entity.corpses[&id].player.as_ref().unwrap();
+            assert_eq!(p.db_id, rows[0].0);
+        })
+        .await;
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

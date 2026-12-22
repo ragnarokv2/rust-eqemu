@@ -192,9 +192,7 @@ pub async fn read_connect(
         },
         async {
             // the rows include the group writes still queued (a join just before the zone-in)
-            writer
-                .flush_at(crate::groups::GROUP_KEY, "group_load")
-                .await;
+            let _ = writer.hold_at(crate::groups::GROUP_KEY, "group_load").await;
             // None = a read failed
             let gid = crate::groups::db_get_client_group_id(db, name).await?;
             if gid == 0 {
@@ -486,18 +484,27 @@ pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 
         .map_or(0, |n| n as u8)
 }
 
+/// A zone-in this soon after a database outage waits for every held save, not only the character's.
+const AFTER_OUTAGE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.
-async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec<Items>) {
+pub(crate) async fn read_inventory(
+    db: &Db,
+    cid: u32,
+) -> (Result<InventoryRaw, String>, Vec<Items>) {
     let r = async {
         let mut c = db.conn().await?;
         db.clear_old_recast_timestamps(&mut c, cid).await?;
         let mut raw = db.read_inventory_raw(&mut c, cid).await?;
+        // `item_rows` takes a connection of its own
+        drop(c);
         let items = crate::item_data::item_rows(db, raw.item_ids()).await?;
         let evo: std::collections::HashMap<u32, u32> = items
             .iter()
             .filter(|i| i.evoitem != 0)
             .map(|i| (i.id as u32, i.evoid as u32))
             .collect();
+        let mut c = db.conn().await?;
         db.ensure_evolving_rows(&mut c, &mut raw, cid, |id| evo.get(&id).copied())
             .await?;
         Ok::<_, mysql_async::Error>((raw, items))
@@ -576,7 +583,7 @@ impl Server {
         if self.writer.is_sync() || self.db.pool.is_none() {
             // tests: the writer runs inline, so does this
             if flush_first || self.writer.is_shared() {
-                self.writer.flush_at(job.cid, "zone_entry").await;
+                let _ = self.writer.hold_at(job.cid, "zone_entry").await;
             }
             let reads = read_zone_entry(job).await;
             Box::pin(self.finish_zone_entry(id, reads)).await;
@@ -618,11 +625,20 @@ impl Server {
                     crate::host::HANDOFF_PATIENCE
                 );
             }
-            let _slot = gate.acquire_owned().await;
-            // the saves of this character's last session are in the tables before they are read
+            // the saves of this character's last session are in the tables before they are read: the
+            // login is held through an outage (and after one, for every character's held saves: a
+            // shared bank and a trade partner's rows are read too)
             if flush_first {
-                writer.flush_at(cid, "zone_entry").await;
+                let written = if writer.outage_within(AFTER_OUTAGE) {
+                    writer.hold_all().await
+                } else {
+                    writer.hold_at(cid, "zone_entry").await
+                };
+                if written.is_err() {
+                    return;
+                }
             }
+            let _slot = gate.acquire_owned().await;
             // the task's own count of failed queries says whether a read came back empty because its
             // query failed
             let (mut reads, failed) = crate::db::ENTRY_FAILS
@@ -728,6 +744,53 @@ mod tests {
         let mut event = id.to_le_bytes().to_vec();
         event.extend(5u64.to_le_bytes());
         (s, id, event)
+    }
+
+    /// A relogin while the character's saves wait for the database: nothing is read until they are written.
+    #[tokio::test]
+    async fn a_login_is_held_until_the_characters_waiting_saves_are_written() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (mut s, id, _) = waiting_client().await;
+        s.zone_entry_mailbox.lock().unwrap().clear();
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        s.db = crate::pool_tests::nowhere();
+        s.writer = crate::writer::DbWriter::new(s.db.clone());
+        let (back, written) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (b, w) = (back.clone(), written.clone());
+        s.writer
+            .submit(7, move |_| {
+                let (b, w) = (b.clone(), w.clone());
+                async move {
+                    if b.load(Ordering::SeqCst) {
+                        w.store(true, Ordering::SeqCst);
+                    } else {
+                        crate::db::note_fail();
+                    }
+                }
+            })
+            .await;
+        s.start_zone_entry_reads(id, job, true).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(s.zone_entry_mailbox.lock().unwrap().is_empty(), "held");
+        back.store(true, Ordering::SeqCst);
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            while s.zone_entry_mailbox.lock().unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("read");
+        assert!(written.load(Ordering::SeqCst), "after the save");
     }
 
     /// The codex review's question: the client disconnects while its zone-in reads run. The late completion must find

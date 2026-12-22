@@ -2777,9 +2777,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    // shortcut: only an NPC dies (a client's death is not driven from a script)
+    // `Corpse::Death` does nothing
     m.add_method("Kill", |_, e, ()| {
-        if e.r.kind == EntKind::Npc {
+        if matches!(e.r.kind, EntKind::Npc | EntKind::Client) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::Kill,

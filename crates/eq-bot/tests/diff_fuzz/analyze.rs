@@ -293,6 +293,11 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
     d
 }
 
+/// A `cut` whose end is the character's own death (`Action::Cut`: the last digit is how).
+fn asked_to_die(w: &WinRec) -> bool {
+    w.kind == "cut" && w.cell.ends_with('1')
+}
+
 /// The dice of one window (see `dice`).
 fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
     let mut d = BTreeSet::new();
@@ -310,6 +315,10 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
         if w.tokens.contains(tok) {
             d.insert(name);
         }
+    }
+    // (a death the episode asked for is no roll)
+    if asked_to_die(w) {
+        d.remove("died");
     }
     // what the NPC does of its own accord: its casts (an NPC debuff lands in the buffs, even while the character camps) and
     // its swings, which a live NPC starts when it aggros
@@ -852,6 +861,15 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        let dead = |w: &WinRec| w.tokens.contains("respawn");
+        if !other_life && asked_to_die(a) && dead(a) != dead(b) {
+            let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
+            out.push(Det {
+                sig: format!("{} death", a.kind),
+                cpp: show(a),
+                rust: show(b),
+            });
+        }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {
             continue;
@@ -950,6 +968,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             "character_buffs"
             | "character_memmed_spells"
             | "character_corpses"
+            | "character_corpse_items"
             | "character_pet_info"
             | "character_pet_buffs"
             | "character_pet_inventory" => rolled,
@@ -2086,6 +2105,37 @@ mod tests {
                 [format!("det melee {op} count")]
             );
         }
+    }
+
+    #[test]
+    fn a_death_the_episode_asked_for_is_no_roll_and_both_must_die() {
+        let a = Action::Cut(21);
+        let side = |toks: &[&str], rows: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            ..EpRes::default()
+        };
+        let sigs = |c: EpRes, r: EpRes| -> Vec<String> {
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: c,
+                rust: r,
+            };
+            det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect()
+        };
+        // both died of it: an item twice over (still carried, and on the corpse) is found
+        assert_eq!(
+            sigs(
+                side(&["respawn"], &["character_corpse_items:23,5,1"]),
+                side(
+                    &["respawn"],
+                    &["character_corpse_items:23,5,1", "inventory:23,5,1"]
+                )
+            ),
+            ["rows inventory"]
+        );
+        // one did not die
+        assert_eq!(sigs(side(&["respawn"], &[]), side(&[], &[])), ["cut death"]);
     }
 
     #[test]

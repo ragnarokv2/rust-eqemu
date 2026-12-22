@@ -1602,6 +1602,7 @@ impl crate::Server {
                     return;
                 }
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                self.guilds.guilds.remove(&gid);
                 let list = self.guilds.make_guild_list();
                 let ids: Vec<u16> = self
                     .entity
@@ -1624,8 +1625,10 @@ impl crate::Server {
                         c.message_string(259, 1377);
                         c.queue(OP_GuildsList, list.clone());
                     }
+                    // Client::RefreshGuildInfo: the tag goes, and /who hears it
+                    self.send_appearance(id, APPEARANCE_GUILD_ID, GUILD_NONE, true);
+                    self.client_update_who(id, 0);
                 }
-                self.guilds.guilds.remove(&gid);
             }
             // ServerOP_GuildRankUpdate: EntityList::SendGuildMemberRankAltBanker
             OP_GUILD_RANK_UPDATE => {
@@ -2183,6 +2186,46 @@ mod tests {
         p[84..91].copy_from_slice(b"Keepers");
         s.handle_guild_update(id, &p).await;
         assert_eq!(s.guilds.get_guild(5).unwrap().rank_names[3], "Keepers");
+    }
+
+    /// `ServerOP_DeleteGuild` (guild_mgr.cpp:386-420) is what clears a deleted guild's members, in the deleting zone
+    /// too. Before, that zone cleared them first, so they got no delete packet and kept the guild tag.
+    #[tokio::test(flavor = "current_thread")]
+    async fn deleting_a_guild_leaves_the_members_to_worlds_message() {
+        use crate::client::{Client, ClientState, ConnState};
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_ranks", "1 = 0"),
+            ("guild_permissions", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("guild_bank", "1 = 0"),
+            ("guild_tributes", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db, vec![]);
+            s.guilds.guilds.insert(
+                5,
+                Guild {
+                    id: 5,
+                    ..Default::default()
+                },
+            );
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.guild_id = 5;
+            c.guildrank = GUILD_LEADER;
+            let id = s.entity.add_client(c);
+            s.handle_guild_delete(id, &[]).await;
+            s.world_handle_guild_message(crate::servertalk::OP_DELETE_GUILD, &5u32.to_le_bytes())
+                .await;
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.guild_id, GUILD_NONE);
+            let ops: Vec<_> = c.outbox.iter().map(|o| o.0).collect();
+            assert!(ops.contains(&OP_GuildDeleteGuild));
+            assert!(ops.contains(&OP_SpawnAppearance), "the tag goes");
+        })
+        .await;
     }
 
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told

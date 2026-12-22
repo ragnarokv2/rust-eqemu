@@ -2861,14 +2861,9 @@ impl Server {
             return;
         }
         crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
-        let list = self.guilds.make_guild_list();
-        for c in self.entity.clients.values_mut() {
-            if c.guild_id == gid {
-                c.guild_id = crate::guilds::GUILD_NONE;
-                c.guildrank = crate::guilds::GUILD_RANK_NONE;
-                c.message(chat::WHITE, "Guild successfully deleted.");
-                c.queue(OP_GuildsList, list.clone());
-            }
+        // the members, here too, are told by world's ServerOP_DeleteGuild
+        if let Some(c) = self.cl(id) {
+            c.message(chat::WHITE, "Guild successfully deleted.");
         }
     }
 

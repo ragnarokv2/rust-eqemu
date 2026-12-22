@@ -95,6 +95,8 @@ Each fix cites the C++ in a comment and has a unit test.
 | `#set level` saved nothing | the lowered skills are saved with the character | `Client::SetSkill` |
 | `#npcspawn create` then `delete` | the NPC takes the new NPC type id, so `delete` removes the rows `create` made (and not the type it was copied from) | `ZoneDatabase::CreateNewNPCCommand` |
 | an NPC's death to the GMs | `CombatRecord::Stop` logs its summary (the `[CombatRecord] [Stop] [Summary] ...` line goes to the GMs' say when the settings say so) | `CombatRecord::Stop` |
+| a GM's `/camp` saved nothing at the camp: the character stayed connected and was saved only once its stream had dropped | `client_process.rs` `handle_camp` saves, answers once that is written and disconnects | `Client::OnDisconnect` ends in `Disconnect()` |
+| `#set exp aa`, `#set aa_exp aa` only wrote the number: no message, no ability points | `gmcmd_cmds.rs` `gm_set_aa_exp` calls the zone's `Client::SetEXP` | `set_exp.cpp`, `set_aa_exp.cpp`, `Client::SetEXP` |
 | `#show aggro` of a scaled NPC | the `modify_stat_<name>` variables `ScaleNPC` sets are kept: the " *" after a scaled stat; run and walk speed printed as integers | `NpcScaleManager::ScaleNPC`, `Mob::DisplayInfo` |
 
 Each row has a unit test next to its code (`cargo test -p rust-zone --lib`, `-p eq-rof2`, `-p rust-world`).
@@ -114,17 +116,15 @@ Each row has a unit test next to its code (`cargo test -p rust-zone --lib`, `-p 
 
 ## Open
 
-- **Database after the scenario** (`DB_KNOWN`): `gma` (status 100) and `gmg` (status 50) end with a player the C++ has saved and
-  the Rust zone has not (`character_currency` rows, `air_remaining`, `tribute_time_remaining`; the `gm` flag the C++ saved set):
-  the GM camps with the flag on (`Client::OnDisconnect` at once). The cause is not found; it may be the harness (the Rust writer
-  and the end of the scenario) and it may be a real loss of the GM's last changes. `gmz`: the experience of `#killallnpcs` differs
-  by a little (the order in which the C++ kills the NPCs is that of an `unordered_map`).
+- **Database after the scenario** (`DB_KNOWN`): `gmg` (status 50) ends with the GM flag set in the C++ rows and clear in the
+  Rust ones, deliberately: the Rust zone counts a saved GM flag only on an account of status 80 and over (`client_packet.rs`),
+  upstream trusts it. `gmz`: the experience of `#killallnpcs` differs by a little (the order in which the C++ kills the NPCs is
+  that of an `unordered_map`).
 
 - **Saylinks and item links in GM replies.** The C++ writes a command's results with saylinks (`#list`, `#find`, `#show`, `#set ...`
   "is now located under", `#summonitem`, `#giveitem`, ...); the Rust zone writes plain text (`gmcmd.rs`, "Not ported: saylinks in
   messages"; only `#help` is ported). Such steps are counted as `saylinks` in the `GMSUM` line and listed, **not failed**: they
   also hide any other difference inside them. Porting them is one change per command (`data_bucket::saylink_text`).
-- **AA experience of `#set exp aa` / `#set aa_exp`**: `Client::SetEXP`'s AA half (the AA experience messages) is not ported.
 - **The entity info window** (a GM over `GMMgmt` with dev tools targeting something): the `Hp Regen` of a player the C++ has
   not computed yet reads 0.
 - **`#show xtargets`** prints a heap address in the C++; **`#show zone_status`** prints ports and a process id.

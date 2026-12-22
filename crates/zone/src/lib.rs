@@ -236,6 +236,8 @@ pub mod race_appearance;
 pub mod raid_roles;
 pub mod respawn;
 mod run_speed;
+#[cfg(test)]
+mod social_fix_tests;
 pub mod spatial_grid;
 pub mod special_attacks;
 pub mod spell_bonuses;
@@ -622,11 +624,20 @@ pub struct Server {
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// Some while the actions run between a client's packets: what has to wait for the tick is put here
+    pub(crate) held_for_tick: Option<Vec<eq_quest_lua::HostAction>>,
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
     /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
     /// the coin a hand-in gave back to each client (the NPC_HANDIN player event)
     pub handin_coin_back: HashMap<u16, [u32; 4]>,
+    /// `Client::m_external_handin_money_returned` for coin the zone gives (`Client::AddMoneyToPP`: a task reward, a money
+    /// split, a pickpocket): the clients whose last such call was not zero. `FinishTrade` clears it before EVENT_TRADE.
+    pub handin_money_noted: std::collections::HashSet<u16>,
+    /// `m_external_handin_items_returned` (`Client::SummonItem`): the items given to a client during a hand-in.
+    pub handin_items_noted: std::collections::HashSet<(u16, u32)>,
+    /// The new entity id of a client that died during its own hand-in: the C++ holds the pointer.
+    pub handin_moved: HashMap<u16, u16>,
     /// the item ids already in `discovered_items` (discovery.rs)
     pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
@@ -812,8 +823,12 @@ impl Server {
             ai_gates: HashMap::new(),
             quests: None,
             quest_pending: vec![],
+            held_for_tick: None,
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
+            handin_money_noted: Default::default(),
+            handin_items_noted: Default::default(),
+            handin_moved: HashMap::new(),
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
             pending_task_selectors: Vec::new(),
@@ -947,15 +962,25 @@ impl Server {
             // a zone request after the character row is written (Client::DoZoneSuccess): world is
             // asked, then the client gets its logout packets and goes to world
             "zone_request" => {
-                if let LinkEvent::Message(id, d) = e {
-                    self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                if let LinkEvent::Message(_, d) = e {
+                    // by name: a death while the row was written gave the client another entity id
                     let name = d.get(..64).map(pod::cstr_u8);
-                    // the entity id may have been reused while the row was written
-                    if let Some(c) = self.cl(id)
-                        && name.as_deref() == Some(&c.name[..])
-                    {
+                    let id = name.and_then(|n| self.entity.by_name(&n));
+                    let c = id.and_then(|id| self.entity.clients.get_mut(&id));
+                    // the client that asked may be gone, and the character back in a new session
+                    if let Some(c) = c.filter(|c| c.zone_request.waiting()) {
+                        self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                        c.zone_request = client::ZoneRequest::Asked(std::time::Instant::now());
                         c.send_logout_packets();
                     }
+                }
+            }
+            // world's yes, after what was saved since the request is written
+            "zone_granted" => {
+                if let LinkEvent::Message(_, d) = e
+                    && let Some(ztz) = pod::read(&d)
+                {
+                    self.defer(worldserver::Deferred::ZoneToZoneReply(Box::new(ztz)));
                 }
             }
             "zone_entry" => {
@@ -963,11 +988,12 @@ impl Server {
                     self.defer(worldserver::Deferred::ZoneEntry(d));
                 }
             }
-            "logout" => {
+            "logout" | "camp" => {
                 if let LinkEvent::Message(_, d) = e
                     && let Ok(b) = <[u8; 6]>::try_from(d.as_slice())
                 {
-                    self.logout_reply(
+                    self.reply_after_saves(
+                        name,
                         u16::from_le_bytes([b[0], b[1]]),
                         u32::from_le_bytes([b[2], b[3], b[4], b[5]]),
                     );
@@ -1109,6 +1135,8 @@ impl Server {
             self.update_frame_time();
             self.sync_evolving_delay();
             self.check_spawn_queue();
+            // MobProcess's idle rule, before any pass over the NPCs
+            self.update_sleepers().await;
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();
@@ -1646,6 +1674,7 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
+                Box::pin(s.zoning_datagram(a, &mut rx)).await;
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;
@@ -1656,6 +1685,7 @@ pub async fn serve(
                 let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 s.on_link_event(name, e);
                 s.run_deferred().await;
+                s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);

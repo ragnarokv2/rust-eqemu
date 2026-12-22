@@ -1305,6 +1305,108 @@ function event_encounter_unload(e) eq.register_player_event(Event.say, function(
     assert_eq!(q.event_player(Event::EnterZone, CLIENT, "", 0), 0);
 }
 
+/// lua_general.cpp:208-291: a handler that is not a function registers nothing and the script goes on. Before,
+/// "register_npc_event: no matching overload" stopped the encounter's load there.
+#[test]
+fn registering_a_nil_handler_does_nothing() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.load_encounter('boss') end",
+    );
+    d.put(
+        "global/encounters/boss.lua",
+        r#"function event_encounter_load(e)
+  eq.register_npc_event(Event.say, 100, nil)
+  eq.register_npc_event('boss', Event.say, 100, nil)
+  eq.register_item_event(Event.say, 100, nil)
+  eq.register_spell_event(Event.say, 100, nil)
+  eq.register_player_event(Event.enter_zone, nil)
+  eq.register_player_event('boss', Event.enter_zone, 'not a function')
+  eq.register_npc_event(Event.spawn, -1, function(ev) ev.self:Emote("still here") end)
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    q.event_npc(Event::Spawn, 8, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(h.calls().contains(&"emote 8 still here".to_string()));
+    // a handler left out altogether is still no overload
+    for call in [
+        "eq.register_npc_event('boss', Event.say, 100)",
+        "eq.register_player_event('boss', Event.say)",
+    ] {
+        d.put(
+            "global/encounters/boss.lua",
+            &format!("function event_encounter_load(e) {call} end"),
+        );
+        q.reload_quests(false);
+        q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+        assert!(
+            q.errors()
+                .iter()
+                .any(|e| e.contains("no matching overload")),
+            "{call}: {:?}",
+            q.errors()
+        );
+    }
+}
+
+/// lua_general.cpp's register_*_event take any object as the handler and skip one that is not a
+/// function; the ids are `int` and the name is `std::string`, so nil there matches no overload.
+/// Before, a nil handler raised and a nil id registered for id 0.
+#[test]
+fn register_event_skips_a_handler_that_is_not_a_function() {
+    let (q, _host, _d) = setup(
+        r#"function event_say(e)
+  eq.register_npc_event(Event.say, 100, nil)
+  eq.register_npc_event("x", Event.say, 100, nil)
+  eq.register_item_event(Event.item_click, 5, 7)
+  eq.register_spell_event("x", Event.spell_effect, 5, "no")
+  eq.register_player_event(Event.enter_zone, nil)
+  eq.register_player_event("x", Event.enter_zone, nil)
+  for _, f in ipairs({
+    function() eq.register_npc_event(nil, 100, print) end,
+    function() eq.register_npc_event(Event.say, nil, print) end,
+    function() eq.register_npc_event(nil, Event.say, 100, print) end,
+    function() eq.register_player_event(nil, print) end,
+    function() eq.unregister_npc_event(Event.say, nil) end,
+    function() eq.unregister_player_event(nil) end,
+  }) do
+    assert(not pcall(f))
+  end
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// The `luabind::constructor`s of the lua_*.cpp classes: `Spell(id)`, `Item(id)` and
+/// `ItemInst(id[, charges])` make the object, the empty forms a null one. Before, only `Client()`,
+/// `NPC()`, `Mob()`, `Entity()`, `Merc()`, `Corpse()`, `Packet` and `Database` could be called.
+#[test]
+fn class_constructors_match_upstream() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  assert(Spell(2000).valid and Spell(2000):ID() == 2000 and Spell(2000):Name() == "Smite")
+  assert(Spell(1).null and Spell(-1).null and Spell().null)
+  assert(Item(1001):valid() and Item(1001):Name() == "Item1001" and Item():null())
+  local i = ItemInst(1001, 3)
+  assert(i.valid and i:GetID() == 1001 and i:GetCharges() == 3 and i:GetName() == "Item1001")
+  assert(ItemInst(1001):GetCharges() == 0 and ItemInst().null and ItemInst(0).null)
+  assert(Bot().null and Group():GroupCount() == 0 and Raid():RaidCount() == 0)
+  assert(Buff().null and Object().null and Door().null and Spawn().null)
+  assert(StatBonuses().null and Expedition().null and Inventory().null)
+  function Door:Hi() return "hi" end
+  assert(Door():Hi() == "hi")
+  e.self:Say("ok")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("ok"), "{:?}", host.calls());
+}
+
 #[test]
 fn zone_controller_script_name() {
     let d = Dir::new();
@@ -1690,6 +1792,7 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     let c = Some(EntRef::client(CLIENT));
     q.event_npc(Event::Combat, NPC, c, "1", 0, &[]);
     q.event_npc(Event::Combat, NPC, c, "0", 0, &[]);
+    // ConvertLuaEvent: no Lua handler runs for EVENT_AGGRO (lua_parser.cpp:1599-1601)
     q.event_npc(Event::Aggro, NPC, c, "", 0, &[]);
     q.event_npc(Event::Slay, NPC, c, "", 0, &[]);
     q.event_npc(Event::Signal, NPC, None, "42", 0, &[]);
@@ -1705,7 +1808,6 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
         vec![
             "say 7 combat true mob3",
             "say 7 combat false mob3",
-            "say 7 aggro mob3",
             "say 7 slay mob3",
             "say 7 signal 42",
             "say 7 wp 5",
@@ -1717,6 +1819,8 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
+/// The reward's coin is added with `update_client` false, as `Client::QuestReward`: the reward window carries it.
+/// Before, an OP_MoneyUpdate went out too.
 #[test]
 fn trade_table_has_items_and_coin() {
     let (q, host, _d) = setup(
@@ -1751,12 +1855,13 @@ end"#,
     assert_eq!(
         host.actions(),
         vec![
-            HostAction::GiveCash {
+            HostAction::AddMoneyToPP {
                 client: 3,
                 copper: 1,
                 silver: 2,
                 gold: 3,
-                platinum: 4
+                platinum: 4,
+                update_client: false
             },
             HostAction::QuestReward {
                 client: 3,
@@ -2000,15 +2105,20 @@ fn coin_a_script_gave_back_is_not_returned_again() {
         "AddPlatinum(7, true)",
         "CashReward(0, 0, 0, 7)",
         "GiveCash(0, 0, 0, 7)",
+        "QuestReward(e.self, 0, 0, 0, 7)",
     ] {
         let (q, host, _d) = setup(&format!("function event_trade(e) e.other:{refund} end"));
         let trade = trade_of([None, None, None, None], 7);
         q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
         assert!(q.errors().is_empty(), "{refund}: {:?}", q.errors());
         let actions = host.actions();
-        assert_eq!(actions.len(), 1, "{refund}: {actions:?}");
+        // QuestReward also sends its reward window
+        let n = 1 + usize::from(refund.starts_with("QuestReward"));
+        assert_eq!(actions.len(), n, "{refund}: {actions:?}");
         assert!(
-            !matches!(actions[0], HostAction::ReturnHandin { .. }),
+            !actions
+                .iter()
+                .any(|a| matches!(a, HostAction::ReturnHandin { .. })),
             "{refund}: {actions:?}"
         );
     }
@@ -8544,7 +8654,7 @@ function event_use_skill(e) e.self:Message(6, e.skill_id .. " " .. e.skill_level
     d.put(
         "testzone/Guard-Bob.lua",
         r#"function event_damage_given(e) e.self:Say("gave " .. e.damage .. " to " .. e.entity_id .. " " .. e.other:GetID()) end
-function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
+function event_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
     let (q, host) = engine(&d);
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
@@ -12722,4 +12832,86 @@ end",
     let said = host.calls().join("\n");
     // two NPCs (the speaker and the orc), three mobs, no NPC 9, a mob 9 that is no NPC, an NPC 8
     assert!(said.contains("2 3 true false false true"), "{said}");
+}
+
+/// NPC::Death asks `HasQuestSub(EVENT_NPC_SLAY)` before the event (attack.cpp:2948): script files are asked for
+/// `event_slay` (`ConvertLuaEvent`), encounter registrations for the id as raised (`NPCHasEncounterSub`). So an
+/// `Event.slay` handler alone does not hear an NPC's kill, and does once an `Event.npc_slay` registration or an
+/// `event_slay` script opens the event; the `Event.npc_slay` handler itself never runs. Before, the `Event.slay`
+/// handler heard every NPC kill.
+#[test]
+fn an_npcs_kill_reaches_slay_registrations_only_when_the_event_is_asked_for() {
+    let run = |npc_slay: &str, script: &str| {
+        let d = Dir::new();
+        d.put("testzone/Guard-Bob.lua", script);
+        d.put(
+            "global/encounters/boss.lua",
+            &format!(
+                "function event_encounter_load(e)\n\
+                   eq.register_npc_event(Event.slay, 100, function(ev) ev.self:Say('enc slay') end)\n\
+                   {npc_slay}\n\
+                 end"
+            ),
+        );
+        let (q, host) = engine(&d);
+        host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+        q.load_encounter("boss", None);
+        let has = q.has_quest_sub(100, Event::NpcSlay);
+        q.event_npc(Event::NpcSlay, NPC, None, "", 0, &[]);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        (has, host.calls().join("|"))
+    };
+    let (has, said) = run("", "");
+    assert!(!has && said.is_empty(), "{said}");
+    let (has, said) = run(
+        "eq.register_npc_event(Event.npc_slay, 100, function(ev) ev.self:Say('enc npc_slay') end)",
+        "",
+    );
+    assert!(
+        has && said.contains("enc slay") && !said.contains("npc_slay"),
+        "{said}"
+    );
+    let (has, said) = run("", "function event_slay(e) e.self:Say('own slay') end");
+    assert!(
+        has && said.contains("own slay") && said.contains("enc slay"),
+        "{said}"
+    );
+}
+
+/// Bot and merc scripts go through `ConvertLuaEvent` too: an NPC kill runs `event_slay`, a hit runs nothing.
+#[test]
+fn bot_and_merc_events_are_converted_as_the_npc_ones() {
+    let d = Dir::new();
+    let script = "function event_slay(e) e.self:Say('slay') end\n\
+                  function event_npc_slay(e) e.self:Say('npc_slay') end\n\
+                  function event_attack(e) e.self:Say('attack') end";
+    d.put("testzone/bot.lua", script);
+    d.put("testzone/merc.lua", script);
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Botty", [0.0; 4]);
+    for bot in [true, false] {
+        host.calls.borrow_mut().clear();
+        let has = |e| {
+            if bot {
+                q.bot_has_sub(e)
+            } else {
+                q.merc_has_sub(e)
+            }
+        };
+        assert!(has(Event::NpcSlay) && !has(Event::Attack), "bot {bot}");
+        for event in [Event::NpcSlay, Event::Attack] {
+            if bot {
+                q.event_bot(event, 9, None, "", 0, &[], vec![]);
+            } else {
+                q.event_merc(event, 9, None, "", 0, &[]);
+            }
+        }
+        let said = host.calls().join("|");
+        assert!(
+            said.matches("slay").count() == 1
+                && !said.contains("npc_slay")
+                && !said.contains("attack"),
+            "bot {bot}: {said}"
+        );
+    }
 }

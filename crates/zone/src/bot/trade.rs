@@ -3,15 +3,14 @@
 //! slot it fits (in the order of the slots, or the slot asked for), what was there comes back to the owner, and
 //! the bot's stats are worked out again.
 //!
-//! As upstream, a trade from the window is cancelled whatever it holds: `FinishTrade` returns at once when the
-//! client's trade is still in the `Trading` state, which it is when the accept click arrives. Not done: the bot
+//! Each item moves with its row in one transaction (`bot_move_item`). Done: the bot
 //! quest events are raised (`EVENT_TRADE` takes the items no slot takes when a bot script has it, `EVENT_EQUIP_ITEM_BOT`,
 //! `EVENT_UNEQUIP_ITEM_BOT`). Not done: the partial stack rule that upstream marks as not implemented, and
 //! `m_inv.PopItem` keeping the instance (the instance a bot returns is the one it holds).
 
 use super::db;
 use crate::Server;
-use crate::inventory::item_link_inst;
+use crate::inventory::{InvOp, item_link_inst};
 use crate::inventory_profile::{InventoryProfile, invaug, invbag, invslot};
 use crate::item_instance::ItemInstance;
 
@@ -39,6 +38,12 @@ fn is_1h(t: u8) -> bool {
         t,
         TYPE_1H_BLUNT | TYPE_1H_SLASH | TYPE_1H_PIERCING | TYPE_MARTIAL
     )
+}
+
+// A unit test's failed write: `bot_move_item` writes nothing for (bot slot, is it a save to the bot).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FAIL_MOVE: std::cell::Cell<Option<(i16, bool)>> = const { std::cell::Cell::new(None) };
 }
 
 /// `Bot::BotTradeType`
@@ -80,12 +85,17 @@ impl Server {
         let Some(c) = self.entity.clients.get(&client) else {
             return;
         };
-        // `GetOwner() != client`, a tradeskill object, `trade->state == Trading`
+        // `GetOwner() != client`, a tradeskill object, `trade->state == Trading`. The C++ resets the caller's side only;
+        // here both sides are given back, so a partner is told that its window is closed
+        let with_player = c
+            .trade
+            .with
+            .is_some_and(|w| self.entity.clients.contains_key(&w));
         if owner != Some(client)
             || self.tradeskills.objects.contains_key(&client)
             || c.trade.phase == crate::trade::TradePhase::Trading
         {
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, with_player).await;
             return;
         }
         match trade_type {
@@ -108,6 +118,90 @@ impl Server {
                     chosen_slot,
                 )
                 .await;
+            }
+        }
+    }
+
+    /// `CalcBotStats(client->GetBotOption(Client::booStatsUpdate))`
+    fn bot_recalc_for(&mut self, bot: u16, client: u16) {
+        let cid = self
+            .entity
+            .clients
+            .get(&client)
+            .map_or(0, |c| c.character_id);
+        let text = self.bot_commands.owner_opts.get(&(cid, 1)) == Some(&true);
+        self.bot_calc_bot_stats(bot, text);
+    }
+
+    /// An item between the owner's inventory and the bot's slot, written as one transaction
+    /// (`db::move_item`) behind the owner's queued saves; `owner` is the owner's side of it. False: nothing
+    /// was written and the caller moves nothing.
+    pub(crate) async fn bot_move_item(
+        &mut self,
+        client: u16,
+        bot_id: u32,
+        bot_slot: i16,
+        bot_item: Option<&ItemInstance>,
+        owner: impl FnOnce(&InventoryProfile) -> InvOp,
+    ) -> bool {
+        let entity = self.bot_by_bot_id(bot_id);
+        let closed = entity
+            .and_then(|b| self.entity.npcs.get(&b))
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.closed_slots.contains(&bot_slot));
+        if closed {
+            return false;
+        }
+        #[cfg(test)]
+        if FAIL_MOVE.get() == Some((bot_slot, bot_item.is_some())) {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get(&client) else {
+            return false;
+        };
+        // `lock_character` drops the queued saves; this write goes past the queue
+        if self.writer.is_locked(c.character_id) {
+            return false;
+        }
+        #[cfg(test)]
+        if self.db.is_none() {
+            return true; // a unit test's database: nothing to write
+        }
+        if !c.items.loaded {
+            return false;
+        }
+        let (cid, op) = (c.character_id, owner(&c.items.inv));
+        // not written (or a save lost): the move would land before them, or on top of what they never wrote
+        if self.writer.flush_at(cid, "bot_move_item").await.is_err() {
+            return false;
+        }
+        let item = bot_item.map_or_else(
+            || entity.map_or(0, |b| self.bot_item_by_slot(b, bot_slot)),
+            |i| i.id(),
+        );
+        match db::move_item(
+            &self.db,
+            bot_id,
+            bot_slot as u32,
+            bot_item,
+            Some((cid, &op)),
+        )
+        .await
+        {
+            db::Moved::Yes => true,
+            db::Moved::No => false,
+            db::Moved::Unknown => {
+                if let Some(b) = entity
+                    .and_then(|b| self.entity.npcs.get_mut(&b))
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.closed_slots.push(bot_slot);
+                }
+                crate::log!(
+                    Error,
+                    "Bot item write unknown: character [{cid}] bot [{bot_id}] slot [{bot_slot}] item [{item}]: no reply to the COMMIT and the row cannot be read. Check the character's and the bot's rows"
+                );
+                false
             }
         }
     }
@@ -153,7 +247,7 @@ impl Server {
                 WHITE,
                 "You are not the owner of this bot, the trade has been cancelled.",
             );
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
         let cancel_text = |text: &str| text.to_string();
@@ -172,7 +266,7 @@ impl Server {
         };
         if let Some(t) = illegal {
             self.client_msg(client, WHITE, &cancel_text(t));
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
         let client_engaged = self
@@ -187,7 +281,7 @@ impl Server {
                 YELLOW,
                 "You may not perform a trade while engaged, the trade has been cancelled!",
             );
-            self.trade_cancel_for(client, true).await;
+            self.trade_cancel_for(client, false).await;
             return;
         }
 
@@ -226,7 +320,7 @@ impl Server {
                     WHITE,
                     "Trade hack detected, the trade has been cancelled.",
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if stack_min != -1 {
@@ -246,7 +340,7 @@ impl Server {
                             "{link} is too small of a stack, you need atleast {stack_min}, the trade has been cancelled!"
                         ),
                     );
-                    self.trade_cancel_for(client, true).await;
+                    self.trade_cancel_for(client, false).await;
                     return;
                 }
             } else if inst.is_stackable() && inst.charges < inst.item.StackSize {
@@ -257,7 +351,7 @@ impl Server {
                         "{link} is only a partially stacked item, the trade has been cancelled!"
                     ),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             for m in 0..invaug::SOCKET_COUNT {
@@ -273,7 +367,7 @@ impl Server {
                     YELLOW,
                     &format!("{name} already has {alink}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if self.bot_check_lore_conflict(bot, &inst.item) {
@@ -290,7 +384,7 @@ impl Server {
                     YELLOW,
                     &format!("This bot already has {link}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if !inst.is_class_common() {
@@ -302,14 +396,16 @@ impl Server {
                     });
                     continue;
                 }
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
-            let class_ok = u32::from(crate::item_data::player_class_bit(u16::from(class)))
-                & inst.item.Classes
-                != 0;
-            let race_ok =
-                u32::from(crate::item_data::player_race_bit(base_race)) & inst.item.Races != 0;
+            // ItemInstance::IsClassEquipable / IsRaceEquipable: never for an item with no slot
+            let class_ok = inst.item.Slots != 0
+                && u32::from(crate::item_data::player_class_bit(u16::from(class)))
+                    & inst.item.Classes
+                    != 0;
+            let race_ok = inst.item.Slots != 0
+                && u32::from(crate::item_data::player_race_bit(base_race)) & inst.item.Races != 0;
             if (!class_ok && !any_class_gear)
                 || level < inst.item.ReqLevel
                 || (!race_ok && !any_race_gear)
@@ -322,7 +418,7 @@ impl Server {
                     });
                     continue;
                 }
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             client_trade.push(ClientTrade {
@@ -354,7 +450,7 @@ impl Server {
                         WHITE,
                         "Trade hack detected, the trade has been cancelled.",
                     );
-                    self.trade_cancel_for(client, true).await;
+                    self.trade_cancel_for(client, false).await;
                     return;
                 }
             }
@@ -471,7 +567,7 @@ impl Server {
                     YELLOW,
                     &format!("You already have {link}, the trade has been cancelled!"),
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
             if client_return[ri].from_bot_slot == invslot::slotCursor {
@@ -480,10 +576,11 @@ impl Server {
                 let mut general = invslot::GENERAL_BEGIN;
                 let mut bag = invbag::SLOT_BEGIN as u8;
                 loop {
+                    // an empty slot: the C++ puts a returned stack over the owner's part stack and destroys it
                     let test = self.entity.clients.get(&client).map_or(INVALID, |c| {
                         c.items
                             .inv
-                            .find_free_slot_for_trade_item(&inst, general, bag)
+                            .find_empty_slot_for_trade_item(&inst, general, bag)
                     });
                     if test == INVALID {
                         break;
@@ -518,30 +615,43 @@ impl Server {
                     YELLOW,
                     "You do not have room to complete this trade, the trade has been cancelled!",
                 );
-                self.trade_cancel_for(client, true).await;
+                self.trade_cancel_for(client, false).await;
                 return;
             }
         }
 
         // perform the actual trades: the returns first
+        let mut taken_off = false;
         for r in client_return {
             if r.from_bot_slot == invslot::slotCursor {
                 // a failed trade return: no movement
             } else if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&r.from_bot_slot) {
-                self.put_item_in_inventory(client, r.to_client_slot, r.inst.clone(), false)
-                    .await;
-                self.send_item_packet(
-                    client,
-                    r.to_client_slot,
-                    &r.inst,
-                    crate::inventory::packet_type::TRADE,
-                );
-                self.delete_item_in_inventory(client, r.from_bot_slot, 0, false, true)
-                    .await;
+                let popped = self
+                    .entity
+                    .clients
+                    .get_mut(&client)
+                    .and_then(|c| c.items.inv.pop_item(r.from_bot_slot));
+                if let Some(inst) = popped {
+                    self.return_trade_item(client, r.from_bot_slot, r.to_client_slot, inst, true)
+                        .await;
+                }
             } else {
                 // a successful trade return: the bot's item (m_inv.PopItem)
                 let popped = self.bot_worn_instance(bot, r.from_bot_slot);
-                if !db::delete_item_by_slot(&self.db, bot_id, r.from_bot_slot as u32).await {
+                if let Some(back) = &popped
+                    && !self
+                        .bot_move_item(client, bot_id, r.from_bot_slot, None, |inv| {
+                            if r.to_client_slot == invslot::slotCursor {
+                                let mut cursor = inv.cursor.clone();
+                                cursor.push_back(back.clone());
+                                InvOp::Cursor(cursor)
+                            } else {
+                                InvOp::Slot(r.to_client_slot, Some(back.clone()))
+                            }
+                        })
+                        .await
+                {
+                    // the bot keeps it, so nothing more goes into the bot's slots
                     self.bot_owner_message(
                         bot,
                         &format!(
@@ -549,7 +659,13 @@ impl Server {
                             r.from_bot_slot
                         ),
                     );
+                    if taken_off {
+                        self.bot_recalc_for(bot, client);
+                    }
+                    self.trade_cancel_for(client, false).await;
+                    return;
                 }
+                taken_off |= popped.is_some();
                 if let Some(b) = self
                     .entity
                     .npcs
@@ -579,26 +695,41 @@ impl Server {
         }
 
         // the trades now go in as empty slot inserts
-        let accepted = client_trade.len();
+        let mut accepted = 0;
+        // the slots of items whose row did not save: theirs to keep, also from the script below
+        let mut kept = vec![];
         for t in client_trade {
-            if !db::save_item_by_slot(&self.db, bot_id, t.to_bot_slot as u32, Some(&t.inst)).await {
-                self.bot_owner_message(
-                    bot,
-                    &format!("Failed to save item by slot to slot {}.", t.to_bot_slot),
-                );
-            }
-            self.bot_owner_message(
-                bot,
-                &format!("I have accepted {}.", item_link_inst(&t.inst)),
-            );
+            // attuned in a worn slot when it can be, and the row says so (upstream writes the unattuned item and
+            // attunes it again at the load)
             let mut inst = t.inst.clone();
-            // the database has the unattuned item; the bot's copy is attuned when the slot is an equipment slot
-            // and the item can be (upstream does it after the add; the effect is the same)
             if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&t.to_bot_slot)
                 && inst.item.Attuneable != 0
             {
                 inst.attuned = true;
             }
+            let saved = self
+                .bot_move_item(client, bot_id, t.to_bot_slot, Some(&inst), |inv| {
+                    if t.from_client_slot == invslot::slotCursor {
+                        InvOp::Cursor(inv.cursor.iter().skip(1).cloned().collect())
+                    } else {
+                        InvOp::Slot(t.from_client_slot, None)
+                    }
+                })
+                .await;
+            if !saved {
+                // the item stays with the owner (the C++ takes it, and it is then nowhere)
+                self.bot_owner_message(
+                    bot,
+                    &format!("Failed to save item by slot to slot {}.", t.to_bot_slot),
+                );
+                kept.push(t.from_client_slot);
+                continue;
+            }
+            accepted += 1;
+            self.bot_owner_message(
+                bot,
+                &format!("I have accepted {}.", item_link_inst(&t.inst)),
+            );
             self.bot_put_item(bot, t.to_bot_slot, &inst);
             self.bot_add_equip_item(bot, t.to_bot_slot, inst.id());
             self.bot_item_event(bot, crate::quest::Event::EquipItemBot, &inst, t.to_bot_slot);
@@ -611,20 +742,9 @@ impl Server {
             )
             .await;
         }
-        if accepted > 0 {
-            let text = self
-                .bot_commands
-                .owner_opts
-                .get(&(
-                    self.entity
-                        .clients
-                        .get(&client)
-                        .map_or(0, |c| c.character_id),
-                    1,
-                ))
-                .copied()
-                .unwrap_or(false);
-            self.bot_calc_bot_stats(bot, text);
+        // `if (accepted_count)` upstream, where a return always comes with one; here a save can have failed
+        if accepted > 0 || taken_off {
+            self.bot_recalc_for(bot, client);
         }
         if !event_trade.is_empty() {
             // the items of the trade slots (the cursor for ^inventorygive), null where empty, go to the script and
@@ -640,6 +760,7 @@ impl Server {
                     .entity
                     .clients
                     .get(&client)
+                    .filter(|_| !kept.contains(&i))
                     .and_then(|c| c.items.inv.get(i).cloned());
                 items.push(inst.as_ref().map(crate::item_scripts::item_info));
                 if inst.is_some() {

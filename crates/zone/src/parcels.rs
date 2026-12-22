@@ -9,8 +9,7 @@
 //! the parcel item packet); a client sends coin by moving it into the trade slot (`OP_MoveCoin`).
 //!
 //! Not ported: evolving item amounts
-//! beyond the instance field, the parcel timer's phase (it starts at the first use, not at
-//! the client's creation). The player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`) are `pe_parcel`.
+//! beyond the instance field. The player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`) are `pe_parcel`.
 
 use crate::transfer_check::Transfer;
 use std::collections::BTreeMap;
@@ -69,15 +68,16 @@ pub struct ParcelState {
     pub timer: Timer,
 }
 
-impl Default for ParcelState {
-    fn default() -> Self {
+impl ParcelState {
+    /// Client::Client: `parcel_timer(RuleI(Parcel, ParcelDeliveryDelay))`, running from the client's creation
+    pub(crate) fn new(rules: &crate::rules::Rules) -> Self {
         ParcelState {
             coin: [0; 4],
             count: 0,
             enabled: true,
             engaged: false,
             parcels: BTreeMap::new(),
-            timer: Timer::new(30_000),
+            timer: Timer::new(rules.i("Parcel:ParcelDeliveryDelay").max(0) as u32),
         }
     }
 }
@@ -590,11 +590,7 @@ impl Server {
             return;
         }
 
-        let delay = self.rules.i("Parcel:ParcelDeliveryDelay").max(0) as u32;
         if let Some(c) = self.cl(id) {
-            if c.parcel.timer.duration() != delay {
-                c.parcel.timer.set_timer(delay);
-            }
             if c.parcel.timer.check() {
                 c.parcel.enabled = true;
             }
@@ -1662,5 +1658,18 @@ mod integrity_tests {
         let in_trade = put(&mut s, invslot::TRADE_BEGIN, 9, &mut serials);
         assert_eq!(s.serial_quantity(id, in_trade), 0);
         assert_eq!(s.serial_quantity(id, 123_456), 0);
+    }
+
+    /// `Client::Client`'s `parcel_timer(RuleI(Parcel, ParcelDeliveryDelay))`: a client keeps the delay the rule had when
+    /// it was made, timed from then. Before, it was made with 30 s and took the rule's delay at each send (a 0 was not
+    /// taken).
+    #[test]
+    fn the_parcel_timer_runs_from_the_clients_creation() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        assert!(s.rules.set("Parcel:ParcelDeliveryDelay", "6000"));
+        crate::timer::set_for_test(1000);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        crate::timer::set_for_test(7001);
+        assert!(c.parcel.timer.check());
     }
 }

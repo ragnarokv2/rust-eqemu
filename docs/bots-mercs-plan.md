@@ -75,3 +75,48 @@ C++ lines: bots 36k (`zone/bot.cpp` 13.5k, `botspellsai.cpp` 2.9k, `bot_database
   `docs/plans/`), works by `test-driven-development`, and ends with `verification-before-completion`
   (the four CI commands of CLAUDE.md). Without it, the repo's `port-fix` skill does the same job.
 - C++ questions go to `/home/user/eqemu/eqemu` at 1d9cb5c, never to a newer upstream.
+
+## State, 2026-12-22: the player's path end to end
+
+"Works" means an `eq-bot` scenario or a unit test drives it against this server. None of it was tried with a real
+RoF2 client, and no C++/Rust differential flow turns bots or mercenaries on. The ledger has 803 bot and mercenary
+functions `present`, none `missing` or `unknown`, and 114 `excluded` with a reason.
+
+### Works
+
+| Bots (`Bots:Enabled`) | Mercenaries (`Mercs:AllowMercs`) |
+|---|---|
+| create and spawn all 16 classes, list, camp, delete | hire, the price and the upkeep |
+| invite into the group, zone with the owner (grouped bots come, the others camp) | suspend, unsuspend, dismiss; suspended stays suspended across zoning |
+| the owner is dropped without a camp, or dies (grouped bots then leave until the next zone-in, as in C++) | the merc zones with its owner; saved and removed when the owner leaves, suspended when the owner dies |
+| equip by trade window or `^inventorygive`, `^inventorylist`, `^inventoryremove` | stances, melee and caster fighting, heals, buffs |
+| attack, follow, guard, hold, pull; heals, heal rotations, buffs, cures, mez, root, stun, fear, charm, rez | appearance from its gear tables |
+| pets, raids, Lua bindings and events | Lua bindings and events; an item traded to it comes back |
+
+### Works differently from the C++
+
+| What | Here | C++ |
+|---|---|---|
+| give, return and `^inventoryremove` | one transaction per item: a failed write or a crash leaves that item where it was; what the same trade moved before it stays moved | writes one table after the other: a failed save loses the item, a failed delete doubles it |
+| a stack that comes back to the owner | goes to an empty slot | put over the owner's part stack of the same item, which is destroyed |
+| a bot's slot rewritten (item click charges) | delete and insert in one transaction | a failed insert loses the item |
+| coin left in a bot's trade window | comes back | dropped |
+| merc spell casting | starts like an NPC's cast (`shortcut:` in `merc_cast.rs`) | `Mob::CastSpell` |
+| merc weapon procs | one innate proc slot (`merc_mob.rs`) | several |
+| merc run animation speed | not modelled | `SetRunAnimSpeed` |
+| bot buff applied by a script with a `level` | the level is not passed on (`bot/apply_spell.rs`) | used |
+| bot heroic data buckets | read on the next tic | at every `CalcBonuses` |
+
+Same as the C++, though a player may not expect it: `^delete` removes the bot and its gear with it (kept in the
+database with `Bots:BotSoftDeletes`, but not given back), so take the gear off first; the GM command `^botclone`
+copies the gear; a partial stack rule is unimplemented on both.
+
+### Missing or not checked
+
+| What | Why it matters |
+|---|---|
+| a real RoF2 client | window layouts and client-side behaviour are only checked through the test client |
+| a differential run against C++ with bots or mercs on | numbers (stats, damage, spell choice) are checked against the C++ source, not against a running C++ server |
+| a restart of the zone process in a scenario | covered only as far as a new login: state is read from the same rows |
+| a process killed in the middle of a write | the guarantee is the database transaction; only a failing statement is tested |
+| a COMMIT whose reply is lost, the rows unreadable through every retry | nobody knows where the item is: the zone keeps it with the owner, closes the bot's slot until the bot is loaded again and logs character, bot, slot and item. If the write was applied, the owner's next save puts a second copy in the database; for an item taken off the bot it is the other way round: the zone does not know that the owner has it, and the next save of that slot or of the cursor removes it. An operator has to look |

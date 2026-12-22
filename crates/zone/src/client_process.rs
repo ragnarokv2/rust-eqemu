@@ -289,6 +289,10 @@ impl Server {
         if self.client_ai_controlled(id) {
             return;
         }
+        // client_packet.cpp:4836: nor does a dead one
+        if self.cl(id).is_some_and(|c| c.combat.dead) {
+            return;
+        }
         let sz = size_of::<PlayerPositionUpdateClient_Struct>();
         if d.len() != sz && d.len() != sz + 1 {
             log!(
@@ -426,9 +430,10 @@ impl Server {
                 self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
             }
         }
-        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is not
-        // here: the buyer toggle is async), hide is broken unless the client is sneaking and the others are told it is
-        // visible again (AT_Invis 0) when it was not invisible besides, and the /rewind lockout starts
+        // client_packet.cpp:4978-5003, a step (x or y changed): a trader stops trading (4980; a buyer's end, 4984, is in
+        // the OP_ClientUpdate arm of client_packet.rs, as the buyer toggle is async), hide is broken unless the client is
+        // sneaking and the others are told it is visible again (AT_Invis 0) when it was not invisible besides, and the
+        // /rewind lockout starts
         if self
             .cl(id)
             .is_some_and(|c| cy != c.position[1] || cx != c.position[0])
@@ -585,7 +590,10 @@ impl Server {
             if fast_gm {
                 c.camp_timer.start(100);
             } else {
-                self.on_disconnect(id, true).await;
+                // Client::OnDisconnect(true), which ends in Disconnect(): the GM is saved, and as after OP_Logout the
+                // reply waits for the save
+                Box::pin(self.disconnect_cleanup(id, true)).await;
+                crate::client_packet::heap(|| self.save_then_reply(id, "camp")).await;
             }
         } else {
             c.camp_timer.start(29000);
@@ -601,13 +609,27 @@ impl Server {
 
     /// Client::OnDisconnect
     pub async fn on_disconnect(&mut self, id: u16, hard: bool) {
+        Box::pin(self.disconnect_cleanup(id, hard)).await;
+        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
+        // here held the loop 12 s in 3 minutes)
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LogoutReply, vec![]);
+        }
+    }
+
+    /// `Client::OnDisconnect` without its OP_LogoutReply (a GM's /camp sends that once the saves are written)
+    async fn disconnect_cleanup(&mut self, id: u16, hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // only a hard disconnect leaves the group: a client that zones keeps it
         if hard && self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
+        if hard {
+            // client_process.cpp:697-700: GetMerc()->Save(), Depop()
+            Box::pin(self.merc_save_and_depop(id)).await;
+        }
         self.remove_all_auras(id).await;
-        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+        // a raid holds its members by name (nothing for MemberZoned to clear)
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
         self.writer
@@ -646,11 +668,6 @@ impl Server {
             Box::pin(self.client_save(id, 0)).await;
         }
         self.record_stats(id).await;
-        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
-        // here held the loop 12 s in 3 minutes)
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_LogoutReply, vec![]);
-        }
     }
 
     /// The OP_MobHealth part of Mob::SendHPUpdate: whoever targets this client
@@ -843,11 +860,28 @@ impl Server {
             }
         }
         let Some(c) = self.cl(id) else { return false };
+        // Fixed vs C++: a client whose zone change was granted leaves as a zoning client however its end is
+        // seen first: its OP_DeleteSpawn (below, in the packets), its stream closing, or world's drop. It goes
+        // on to world as soon as world answers, which may be before this tick: the branches here are a hard
+        // disconnect, which takes it out of its group and leaves its bots and mercenary behind.
+        let departing = c.zoning && matches!(c.zone_request, ZoneRequest::Granted(_));
         match c.client_state {
+            _ if departing => {}
             ClientState::Kicked => {
                 Box::pin(self.client_save(id, 0)).await;
                 Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=k): {}", self.name_of(id));
+                return false;
+            }
+            // an OP_Logout or GM camp whose saves were written since: upstream disconnects inside the packet's own
+            // Process, whose end (client_process.cpp:622-671) takes a camped, zoning or GM client out without the
+            // instant camp check below
+            ClientState::Disconnected
+                if c.logout_saved && (c.instalog || c.zoning || c.get_gm()) =>
+            {
+                let zoning = c.zoning;
+                self.group_hears_it_go(id, zoning).await;
+                Box::pin(self.on_disconnect(id, false)).await;
                 return false;
             }
             ClientState::Disconnected => {
@@ -864,7 +898,7 @@ impl Server {
             _ => {}
         }
         let Some(c) = self.cl(id) else { return false };
-        if c.client_state != ClientState::LinkDead && !established {
+        if !departing && c.client_state != ClientState::LinkDead && !established {
             let admin = c.admin;
             Box::pin(self.on_disconnect(id, true)).await;
             log!(Info, "Client linkdead: {}", self.name_of(id));
@@ -889,40 +923,13 @@ impl Server {
             Some(c) => c.addr,
             None => return false,
         };
-        let mut valid = true;
-        loop {
-            let p = self.net.as_mut().and_then(|n| n.pop(&addr));
-            let Some((op, d, wire)) = p else { break };
-            let t = self.timed().then(std::time::Instant::now);
-            let cpu0 = self
-                .loop_stats
-                .is_some()
-                .then(crate::loop_stats::thread_cpu);
-            let ok = self.handle_packet_wire(id, op, &d, wire).await;
-            if let Some(t) = t {
-                let us = t.elapsed().as_micros() as u32;
-                if let Some(st) = &self.loop_stats {
-                    let mut st = st.lock().unwrap();
-                    st.handlers.entry(op.0).or_default().push(us);
-                    if let Some(cpu0) = cpu0 {
-                        st.handlers_cpu.entry(op.0).or_default().push(
-                            crate::loop_stats::thread_cpu()
-                                .saturating_sub(cpu0)
-                                .as_micros() as u32,
-                        );
-                    }
-                }
-                if let Some(m) = &self.metrics {
-                    m.opcode_in(op.name(), us as u64);
-                }
-            }
-            if !ok {
-                valid = false;
-                break;
-            }
-            self.pump_client(id);
+        // (a dropped client's packets are not read)
+        if self
+            .cl(id)
+            .is_some_and(|c| c.client_state != ClientState::Kicked)
+        {
+            self.client_packets(id, None).await;
         }
-        let _ = valid;
         self.phase("cp: packets", t_cp);
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
         let Some(c) = self.cl(id) else { return false };
@@ -979,13 +986,17 @@ impl Server {
 
     /// The group part of `Client::Process` for a client that zones, logs out or is a GM whose connection ended:
     /// the group hears it; a client that logs out leaves the group, one that zones keeps its place (`MemberZoned`).
-    async fn group_hears_it_go(&mut self, id: u16, zoning: bool) {
+    pub(crate) async fn group_hears_it_go(&mut self, id: u16, zoning: bool) {
         let name = self.name_of(id);
         if self.groups.get_group_by_client_name(&name).is_none() {
             return;
         }
         if zoning {
             self.message_group_type(id, 15, &format!("{name} left the zone."));
+            // the merc comes back with its owner in the next zone
+            if let Some(m) = self.get_merc(id) {
+                self.merc_leave_group(m).await;
+            }
         } else {
             self.message_group_type(id, 15, &format!("{name} logged out."));
             self.client_leave_group(id).await;
@@ -1000,8 +1011,18 @@ impl Server {
         if !self.entity.clients.contains_key(&id) {
             return;
         }
+        // removing the client drops what is queued for it: that is done first, and again after the hook. Either
+        // can kill the client, which leaves this id to its corpse; a later pass of the client removes it
+        self.run_script_actions().await;
+        if !self.entity.clients.contains_key(&id) {
+            return;
+        }
         let hooks = self.hooks.clone();
         hooks.client_dropped(self, id).await;
+        self.run_script_actions().await;
+        if !self.entity.clients.contains_key(&id) {
+            return;
+        }
         if let Some(c) = self.cl(id)
             && c.conn_state != ConnState::ClientConnectFinished
         {
@@ -1042,6 +1063,10 @@ impl Server {
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider
         self.set_horse_id(id, 0);
+        // ~Client: and the mercenary with its owner (camp and linkdead have saved it already)
+        if let Some(m) = self.get_merc(id) {
+            self.merc_depop(m).await;
+        }
         // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once
         let Some(c) = self.remove_entity(id, Some(1)).client else {
             return;
@@ -1096,6 +1121,60 @@ impl Server {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
             self.pump_client(id);
+        }
+    }
+
+    /// The packet loop of Client::Process: what the client's stream holds, in order, up to and including
+    /// the first `until`.
+    pub(crate) async fn client_packets(&mut self, id: u16, until: Option<eq_rof2::EmuOp>) {
+        let Some(addr) = self.cl(id).map(|c| c.addr) else {
+            return;
+        };
+        loop {
+            // Fixed vs C++: while world has not answered the zone request, the client's packets stay in the
+            // stream. OP_DeleteSpawn's OP_LogoutReply would end the client before world's OP_ZoneChange; an
+            // item move would save behind the flush the request waits for, and the next zone process would
+            // read the item where it was; a later zone change (bind, summon) runs if world refuses.
+            let request = self.cl(id).map(|c| c.zone_request);
+            if request.is_some_and(|r| r.open()) {
+                break;
+            }
+            let p = self.net.as_mut().and_then(|n| n.pop(&addr));
+            let Some((op, d, wire)) = p else { break };
+            // granted: the client only leaves. A repeated OP_ZoneChange would be a cheat report and a cancel.
+            if request.is_some_and(|r| r.just_granted()) && op != OP_DeleteSpawn {
+                continue;
+            }
+            let t = self.timed().then(std::time::Instant::now);
+            let cpu0 = self
+                .loop_stats
+                .is_some()
+                .then(crate::loop_stats::thread_cpu);
+            let ok = self.handle_packet_wire(id, op, &d, wire).await;
+            if let Some(t) = t {
+                let us = t.elapsed().as_micros() as u32;
+                if let Some(st) = &self.loop_stats {
+                    let mut st = st.lock().unwrap();
+                    st.handlers.entry(op.0).or_default().push(us);
+                    if let Some(cpu0) = cpu0 {
+                        st.handlers_cpu.entry(op.0).or_default().push(
+                            crate::loop_stats::thread_cpu()
+                                .saturating_sub(cpu0)
+                                .as_micros() as u32,
+                        );
+                    }
+                }
+                if let Some(m) = &self.metrics {
+                    m.opcode_in(op.name(), us as u64);
+                }
+            }
+            if !ok {
+                break;
+            }
+            self.pump_client(id);
+            if Some(op) == until {
+                break;
+            }
         }
     }
 
@@ -1258,6 +1337,38 @@ mod tests {
         assert!(s.entity.clients[&a].tracking.rewind_timer.enabled());
     }
 
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4836) does nothing for a dead client. Before, it moved it.
+    #[tokio::test]
+    async fn a_dead_clients_position_update_is_ignored() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().combat.dead = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        ppu.y_pos = 3.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert_eq!(s.entity.clients[&a].position[1], 0.0);
+    }
+
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4984): a step ends buyer mode; turning does not. Before, a buyer who
+    /// walked away stayed in buyer mode.
+    #[tokio::test]
+    async fn a_step_ends_buyer_mode() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().client_state = ClientState::Connected;
+        s.cl(a).unwrap().buyer.active = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(s.entity.clients[&a].buyer.active, "no step");
+        ppu.y_pos = 3.0;
+        s.handle_connected(a, eq_rof2::ops::OP_ClientUpdate, pod::bytes(&ppu))
+            .await;
+        assert!(!s.entity.clients[&a].buyer.active, "a step ends it");
+    }
+
     /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond
     /// Range:ClientPositionUpdates still gets the update, a stranger that far does not.
     /// Before, only the clients in range were sent it.
@@ -1380,6 +1491,31 @@ mod flush_tests {
 
     use crate::itest::{dead_db, server};
 
+    /// A GM's /camp too answers once the character is written: world reads the rows at character select, and another zone
+    /// process could load old ones. Before, OP_LogoutReply went out before the save was queued.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gms_reply_waits_for_the_saves() {
+        use eq_rof2::ops::OP_LogoutReply;
+        let (mut s, mut rx) = server(0, dead_db(), vec![]);
+        s.writer.set_sync(false);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        (c.character_id, c.pp.gm) = (77, 1);
+        c.client_state = crate::client::ClientState::Connected;
+        let replied = |s: &mut crate::Server| {
+            let c = s.cl(id).unwrap();
+            c.outbox.iter().any(|(op, _)| *op == OP_LogoutReply)
+        };
+        s.writer
+            .submit(77, |_| tokio::time::sleep(Duration::from_millis(60)))
+            .await;
+        s.handle_camp(id).await;
+        assert!(!replied(&mut s), "the save is still queued");
+        let (name, e) = rx.recv().await.unwrap();
+        s.on_link_event(name, e);
+        assert!(replied(&mut s));
+    }
+
     /// A slow writer: OP_Logout answers (and disconnects) only once the character's queued saves
     /// are written, without holding the loop; a drop afterwards does not wait.
     #[tokio::test(flavor = "current_thread")]
@@ -1430,7 +1566,7 @@ mod flush_tests {
         );
         // a drop afterwards queues no second save and does not wait
         s.client_destroy(id).await;
-        s.writer.flush(77).await.unwrap();
+        assert!(!s.writer.pending(77));
     }
 }
 
@@ -1703,6 +1839,17 @@ mod zone_line_tests {
         assert!(s.quest_pending.is_empty());
     }
 
+    /// `Handle_OP_Camp` of a GM: `OnDisconnect(true)` ends in `Disconnect()`, so the same `Process` saves the character
+    /// (client_process.cpp:622-628). Before, the client stayed connected and was saved only once its stream had dropped.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_camping_gm_is_disconnected_and_saved() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Camper");
+        s.cl(a).unwrap().pp.gm = 1;
+        s.handle_camp(a).await;
+        assert_eq!(s.cl(a).unwrap().client_state, ClientState::Disconnected);
+    }
+
     /// `Client::Process`: the fishing timer is checked inside the tic and never while dead. Before, a dead client's
     /// line came in (and its timer, checked on every pass, ran out of step with the tic).
     #[tokio::test(flavor = "current_thread")]
@@ -1777,12 +1924,22 @@ mod handoff_tests {
         let arrives = |z: &crate::Server| z.handoffs.as_ref().unwrap().arrival(77, short);
 
         // world says no: the character stays, nothing is held
+        asked(&mut a, id);
         a.zone_to_zone_reply(&reply(b"Tester", 0)).await;
+        assert_eq!(
+            a.entity.clients[&id].zone_request,
+            crate::client::ZoneRequest::Idle
+        );
         assert!(all.is_empty());
         assert!(arrives(&b).await);
 
         // world says yes: the client is told to go, and zone B waits
+        asked(&mut a, id);
         a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(matches!(
+            a.entity.clients[&id].zone_request,
+            crate::client::ZoneRequest::Granted(_)
+        ));
         assert_eq!(all.len(), 1);
         assert!(!arrives(&b).await, "zone A has not saved the character yet");
         // the client's connection to zone A ends: the last save is queued, zone B may go on
@@ -1798,10 +1955,173 @@ mod handoff_tests {
             c.name = b"Tester".to_vec();
             c.client_state = crate::client::ClientState::Connected;
         }
+        asked(&mut a, id);
         a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
         assert!(!arrives(&b).await);
         drop(a);
         assert!(arrives(&b).await);
+    }
+
+    fn asked(a: &mut crate::Server, id: u16) {
+        a.cl(id).unwrap().zone_request =
+            crate::client::ZoneRequest::Asked(std::time::Instant::now());
+    }
+
+    fn tester(a: &mut crate::Server) -> u16 {
+        let id = a.client_new("127.0.0.1:1".parse().unwrap());
+        let c = a.cl(id).unwrap();
+        c.character_id = 77;
+        c.name = b"Tester".to_vec();
+        c.client_state = crate::client::ClientState::Connected;
+        asked(a, id);
+        id
+    }
+
+    fn sent_on(a: &crate::Server, id: u16) -> bool {
+        let outbox = &a.entity.clients[&id].outbox;
+        outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_ZoneChange)
+    }
+
+    /// The character logged in again while its old session was still being saved: neither the old request
+    /// nor world's answer to it touches the new session, which would lose its zone-in packets.
+    #[tokio::test]
+    async fn an_answer_for_a_session_that_is_gone_is_dropped() {
+        for response in [0, 1] {
+            let (mut a, _rx) = server(0, dead_db(), vec![]);
+            let id = tester(&mut a);
+            a.cl(id).unwrap().zone_request = crate::client::ZoneRequest::Idle;
+            let old = pod::bytes(&reply(b"Tester", response)).to_vec();
+            a.on_link_event(
+                "zone_request",
+                crate::servertalk::LinkEvent::Message(9, old),
+            );
+            a.zone_to_zone_reply(&reply(b"Tester", response)).await;
+            assert!(!sent_on(&a, id));
+            assert_eq!(
+                a.entity.clients[&id].zone_request,
+                crate::client::ZoneRequest::Idle
+            );
+        }
+    }
+
+    /// A process for each zone: the save made at world's yes is written when the client is sent on.
+    #[tokio::test]
+    async fn the_save_at_the_yes_is_written_before_the_client_is_sent_on() {
+        let (mut a, _rx) = server(0, dead_db(), vec![]);
+        a.writer.set_sync(false);
+        let id = tester(&mut a);
+        a.cl(id).unwrap().data_loaded = true; // it is saved
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(sent_on(&a, id));
+        assert!(!a.writer.pending(77));
+    }
+
+    /// The zones of one process, a database that takes no saves: world's yes does not wait for them once
+    /// more, the next zone does.
+    #[tokio::test]
+    async fn the_yes_does_not_wait_for_a_database_that_was_given_up_on() {
+        let (mut a, _rx) = server(0, dead_db(), vec![]);
+        a.writer = crate::writer::DbWriter::shared(
+            crate::db::Db::none(),
+            tokio::runtime::Handle::current(),
+        );
+        let id = tester(&mut a);
+        a.writer
+            .submit(77, |_| async { crate::db::note_fail() })
+            .await;
+        a.writer.hold_at(77, "test").await.unwrap();
+        assert_ne!(a.writer.lost(77), 0);
+        a.writer.submit(77, |_| std::future::pending::<()>()).await;
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(sent_on(&a, id));
+    }
+
+    /// A save queued since the request (a death, a share of coin) is written before the client is sent on.
+    #[tokio::test]
+    async fn the_yes_waits_for_what_was_saved_since_the_request() {
+        let (mut a, mut rx) = server(0, dead_db(), vec![]);
+        a.writer.set_sync(false);
+        let id = tester(&mut a);
+        let (go, gate) = tokio::sync::watch::channel(false);
+        a.writer
+            .submit(77, move |_| {
+                let mut gate = gate.clone();
+                async move {
+                    let _ = gate.wait_for(|g| *g).await;
+                }
+            })
+            .await;
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(!sent_on(&a, id), "not while a save is queued");
+        assert!(a.entity.clients[&id].zone_request.open());
+        go.send(true).unwrap();
+        let (name, e) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        a.on_link_event(name, e);
+        a.run_deferred().await;
+        assert!(sent_on(&a, id));
+        // nothing queued: no wait. A request that was still waiting leaves no zone mode behind.
+        let c = a.cl(id).unwrap();
+        c.outbox.clear();
+        c.zone_mode = crate::client::ZoneMode::GMSummon;
+        asked(&mut a, id);
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(sent_on(&a, id));
+        assert_eq!(
+            a.entity.clients[&id].zone_mode,
+            crate::client::ZoneMode::ZoneUnsolicited
+        );
+    }
+
+    /// A process for each zone, the database gone when world says yes: the client is not sent on to a
+    /// zone that would read old rows.
+    #[tokio::test]
+    async fn the_yes_is_held_while_its_own_save_cannot_be_written() {
+        let (mut a, _rx) = server(0, crate::pool_tests::nowhere(), vec![]);
+        a.writer.set_sync(false);
+        a.writer
+            .submit(5, |_| async { crate::db::note_fail() })
+            .await;
+        while a.writer.outage().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let id = tester(&mut a);
+        a.cl(id).unwrap().data_loaded = true;
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(!sent_on(&a, id));
+        assert!(a.entity.clients[&id].zone_request.waiting());
+    }
+
+    #[tokio::test]
+    async fn a_yes_that_comes_after_the_stream_was_lost() {
+        let all = Handoffs::new();
+        let (mut a, _rx) = server(0, dead_db(), vec![]);
+        a.handoffs = Some(all.zone());
+        let id = tester(&mut a);
+        {
+            let c = a.cl(id).unwrap();
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.zoning = true;
+            c.zone_request = crate::client::ZoneRequest::Asked(std::time::Instant::now());
+        }
+        // no socket: the stream is gone while world has not answered
+        assert!(a.client_process(id).await);
+        assert_eq!(
+            a.entity.clients[&id].client_state,
+            crate::client::ClientState::LinkDead
+        );
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(a.client_process(id).await, "still linkdead here");
+        a.cl(id).unwrap().linkdead_timer.start(1);
+        crate::timer::set_for_test(crate::timer::current_time() + 10);
+        assert!(!a.client_process(id).await, "the linkdead time ends it");
+        assert!(!all.is_empty(), "held until the last save");
+        a.client_destroy(id).await;
+        assert!(all.is_empty());
     }
 }
 
@@ -1870,5 +2190,56 @@ mod virtual_zone_line_tests {
         assert_eq!(u16::from_le_bytes([d[0], d[1]]), 4);
         let f = |at: usize| f32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
         assert_eq!((f(4), f(8), f(12), f(16)), (2.0, 1.0, 3.0, 64.0));
+    }
+}
+
+#[cfg(test)]
+mod departing_tests {
+    use crate::client::{ClientState, ConnState, ZoneRequest};
+    use crate::itest::{dead_db, server};
+
+    /// What `Client::Process` does with a client in a group whose end it sees: whether the member is still
+    /// in the group afterwards.
+    async fn stays_grouped(request: ZoneRequest, state: ClientState) -> bool {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        c.name = b"Traveller".to_vec();
+        c.client_state = state;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.zoning = true;
+        // set by Client::DoZoneSuccess before world is asked
+        c.lock_save_position = true;
+        c.zone_request = request;
+        let mut g = crate::groups::Group::new(1, "Leader".to_string());
+        for (i, n) in ["Leader", "Traveller", "Third"].iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).to_string(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        // no socket: the stream is gone
+        s.client_process(id).await;
+        s.groups.get_group_by_client_name("Traveller").is_some()
+    }
+
+    #[tokio::test]
+    async fn a_granted_zoning_client_keeps_its_group_however_it_is_seen_to_end() {
+        for state in [
+            ClientState::Connected,
+            ClientState::Disconnected,
+            ClientState::Kicked,
+        ] {
+            assert!(
+                stays_grouped(ZoneRequest::Granted(std::time::Instant::now()), state).await,
+                "{state:?}"
+            );
+            // while world has not answered it may still refuse: an end then is what it was
+            let open = ZoneRequest::Asked(std::time::Instant::now());
+            assert!(!stays_grouped(open, state).await, "open, {state:?}");
+        }
     }
 }

@@ -382,7 +382,8 @@ impl World {
             | ops::GuildURL
             | ops::GuildMembersList => self.zones_send_with_guild(gid(p), op, p),
             ops::GuildMemberRemove => {
-                let id = gid(p);
+                // the zones first: with RealTimeCalculateGuilds they are picked by the members' guild ids
+                self.zones_send_with_guild(gid(p), op, p);
                 if p.len() == size::<ServerOP_GuildMessage_Struct>() {
                     let s: ServerOP_GuildMessage_Struct = read_padded(p);
                     let name = crate::pod::cstr(&s.player_name);
@@ -392,7 +393,6 @@ impl World {
                         c.guild_id = 0;
                     }
                 }
-                self.zones_send_with_guild(id, op, p);
             }
             ops::GuildMemberAdd => {
                 let id = gid(p);
@@ -618,5 +618,28 @@ mod tests {
         assert_eq!(&b[80..84], &3u32.to_le_bytes());
         assert_eq!(&b[84..92], &2u64.to_le_bytes());
         assert_eq!(&b[92..], b"Ab");
+    }
+
+    /// With `World:RealTimeCalculateGuilds` the zones are picked from the members' guild ids: the removed
+    /// member's zone is picked before its id is cleared.
+    #[tokio::test]
+    async fn the_removed_members_zone_is_told() {
+        let mut w = crate::adventure::tests::world();
+        w.rules.set("World:RealTimeCalculateGuilds", "true", false);
+        let mut rx = crate::adventure::tests::add_zone(&mut w, 1, 22, 0);
+        let mut c = crate::cle::Cle::blank(1);
+        c.name = b"Gone".to_vec();
+        c.guild_id = 5;
+        c.online = crate::cle::Status::InZone;
+        c.server = Some(1);
+        w.cles.push(c);
+        let mut m: ServerOP_GuildMessage_Struct = crate::pod::zeroed();
+        m.guild_id = 5;
+        for (d, b) in m.player_name.iter_mut().zip(b"Gone") {
+            *d = *b as _;
+        }
+        w.guild_zone_packet(ops::GuildMemberRemove, crate::pod::bytes(&m))
+            .await;
+        assert!(rx.try_recv().is_ok());
     }
 }

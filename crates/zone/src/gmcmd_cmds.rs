@@ -299,7 +299,7 @@ impl Server {
             "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
             "SetSkill" => Box::pin(self.set_skill_cmd(id, sep)).await,
             "SetEXP" => Box::pin(self.set_exp_cmd(id, sep)).await,
-            "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
+            "SetAAEXP" => Box::pin(self.set_aa_exp_cmd(id, sep)).await,
             "SetTime" => self.set_time_cmd(id, sep),
             "SetWeather" => self.set_weather_cmd(id, sep),
             "FindItem" => Box::pin(self.find_item(id, sep)).await,
@@ -967,7 +967,19 @@ impl Server {
         }
     }
 
-    fn set_aa_exp_cmd(&mut self, id: u16, sep: &Sep) {
+    /// `SetEXP(ExpSource::GM, GetEXP(), amount)`: the AA experience of `#set exp aa` and `#set aa_exp aa`
+    async fn gm_set_aa_exp(&mut self, t: u16, amount: u32) {
+        let Some(exp) = self.entity.clients.get(&t).map(|c| c.pp.exp) else {
+            return;
+        };
+        let (source, exp) = (crate::death::EXP_SOURCE_GM, u64::from(exp));
+        crate::client_packet::heap(|| {
+            self.client_set_exp_and_aa(t, source, exp, u64::from(amount), false)
+        })
+        .await;
+    }
+
+    async fn set_aa_exp_cmd(&mut self, id: u16, sep: &Sep) {
         let usage = "Usage: #set aa_exp [aa|group|raid] [Amount]";
         if sep.argnum < 3 || !sep.is_number(3) {
             self.gm_msg(id, usage);
@@ -985,9 +997,7 @@ impl Server {
         let amount = to_int(&sep.a(3)) as u32;
         let group = match kind.as_str() {
             "aa" => {
-                if let Some(c) = self.entity.clients.get_mut(&t) {
-                    c.pp.expAA = amount;
-                }
+                self.gm_set_aa_exp(t, amount).await;
                 ""
             }
             "group" | "raid" => {
@@ -1360,37 +1370,10 @@ impl Server {
             _ => id,
         };
         let flag = to_bool(&sep.a(2));
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(admin) = self.entity.clients.get(&t).map(|c| c.admin) else {
             return;
         };
-        c.gm_hide_me = flag;
-        c.tellsoff = flag && self.rules.b("Command:HideMeCommandDisablesTells");
-        let (account, admin) = (c.account_id, c.admin);
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
-        // players below this status lose sight of the client (or get it back)
-        if flag {
-            // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`
-            self.remove_from_targets(t, 0, false);
-            let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
-                spawn_id: u32::from(t),
-                Decay: 0,
-            };
-            for (&cid, o) in self.entity.clients.iter_mut() {
-                if cid != t && o.admin < admin {
-                    o.queue_connected(
-                        eq_rof2::ops::OP_DeleteSpawn,
-                        eq_rof2::pod::bytes(&ds).to_vec(),
-                    );
-                }
-            }
-        }
+        self.set_hide_me(t, flag).await;
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
             id,
@@ -1516,9 +1499,7 @@ impl Server {
         }
         let amount = to_int(&sep.a(3)) as u32;
         if is_aa {
-            if let Some(c) = self.entity.clients.get_mut(&t) {
-                c.pp.expAA = amount;
-            }
+            self.gm_set_aa_exp(t, amount).await;
         } else {
             self.client_set_exp(t, amount, crate::death::EXP_SOURCE_GM)
                 .await;

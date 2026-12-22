@@ -302,7 +302,7 @@ const NOISE: &[&str] = &[
     "OP_TargetHoTT",
     // `EntityList::SendZoneAppearance` sends a size appearance for every mob whose size is not its base size (an NPC row
     // with size 0 gets the race's default height after the base size was taken, npc.cpp:149); the spawn packet carries
-    // the size anyway. Not ported (DIFF_ZONING.md)
+    // the size anyway. Ported since (`send_zone_appearance`), not compared here yet
     "OP_ChangeSize",
     // the swings of a fight, and the state of it: rolls and timing
     "OP_Damage",
@@ -589,14 +589,6 @@ fn masks(kind: &str) -> Vec<diff::Mask> {
         from: 0,
         len: 0,
         after_name: false,
-        custom: Some(blank_corpse_light),
-        why: "the light of a player corpse's spawn (3 upstream, 0 here, for a carried lantern); open",
-    });
-    v.push(diff::Mask {
-        op: "OP_ZoneEntry",
-        from: 0,
-        len: 0,
-        after_name: false,
         custom: Some(blank_zone_controller),
         why: "the zone controller's z: -9999.875 upstream (the NPC is lifted by its size), -10000 here; it is a hidden NPC",
     });
@@ -674,17 +666,6 @@ fn blank_killer_heading(b: &mut [u8]) {
     if b.starts_with(b"Zkiller") && b.len() == 432 {
         b[359..361].fill(0);
         b[39] = 0;
-    }
-}
-
-/// The light byte of a player corpse's spawn (85 bytes after the name): upstream says 3 for a character that carried a Gloomingdeep
-/// Lantern (light 11, in a general slot), the Rust zone 0; not traced (DIFF_ZONING.md, Open).
-fn blank_corpse_light(b: &mut [u8]) {
-    if let Some(n) = b.iter().position(|&c| c == 0)
-        && b[..n].windows(7).any(|w| w == b"'s corp")
-        && let Some(x) = b.get_mut(n + 1 + 85)
-    {
-        *x = 0;
     }
 }
 

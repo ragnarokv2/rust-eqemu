@@ -557,9 +557,9 @@ impl Server {
     }
 
     /// EVENT_CAST_BEGIN of `Mob::CastSpell` ("spell, caster, caster level, target"; the target mob as the
-    /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again; an NPC's
-    /// script gets the event and its answer is ignored (spells.cpp:262). Raised for a client's gem, item and AA casts
-    /// and an NPC's script cast. Shortcut: not for an NPC's AI casts; a discipline's timer is not reset on a cancel.
+    /// extra): a script of a client that answers non-zero cancels the cast, and a discipline's timer is cleared on the
+    /// client where any other spell gets its spell bar back (spells.cpp:255-263); an NPC's script gets the event and its
+    /// answer is ignored. Raised for a client's gem, item and AA casts and an NPC's script and AI casts.
     pub(crate) fn cast_begin_cancels(&mut self, caster: u16, target: u16, spell: u16) -> bool {
         let is_client = self.entity.clients.contains_key(&caster);
         if !(is_client || self.entity.npcs.contains_key(&caster))
@@ -589,7 +589,15 @@ impl Server {
         {
             return false;
         }
-        self.send_spell_bar_enable(caster, i32::from(spell));
+        let discipline = self
+            .spells
+            .get(spell)
+            .filter(|s| crate::quest_spell_preds::is_discipline_spell(s))
+            .map(|s| s.extra.ints.endur_timer_index as u32);
+        match discipline {
+            Some(timer) => self.send_discipline_timer(caster, timer, 0),
+            None => self.send_spell_bar_enable(caster, i32::from(spell)),
+        }
         true
     }
 }
@@ -877,12 +885,34 @@ mod tests {
         let skill = s.entity.clients[&cid].pp.skills[3];
         assert_eq!(skill, 100, "no skill-up");
         assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("3:")));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
         assert!(s.cast_begin_cancels(cid, nid, 5));
         s.quest_flush().await;
         assert_eq!(
             var(&s, cid, "begin").as_deref(),
             Some(format!("false{nid}").as_str())
         );
+        // a cancelled discipline clears its timer instead of enabling the spell bar (spells.cpp:258-262)
+        let sent = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&cid).unwrap();
+            c.outbox
+                .drain(..)
+                .map(|(op, b)| (op, b.to_vec()))
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            sent(&mut s)
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
+        );
+        let mut disc = crate::spell_effects::tests::spell(4400, 0, 0, 0, false);
+        disc.formula.mana = 0;
+        disc.formula.endurance_cost = 10;
+        disc.extra.ints.endur_timer_index = 7;
+        s.spells.insert_for_test(disc);
+        assert!(s.cast_begin_cancels(cid, nid, 4400));
+        let timer = [7u32.to_le_bytes(), [0; 4], [0; 4]].concat();
+        assert_eq!(sent(&mut s), [(eq_rof2::ops::OP_DisciplineTimer, timer)]);
         let _ = std::fs::remove_dir_all(&dir);
     }
     /// EVENT_CAST_BEGIN, EVENT_CAST and EVENT_CAST_ON of an NPC's script cast reach the NPC's script with the spell target as

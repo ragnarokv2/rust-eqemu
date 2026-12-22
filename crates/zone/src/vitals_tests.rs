@@ -996,3 +996,34 @@ fn an_item_gone_without_calc_bonuses_counts_until_the_next() {
     c.calc_bonuses(d, r);
     assert_eq!((c.max_end, c.max_hp), (end - 100, hp - 50));
 }
+
+/// `Mob::ApplySpellsBonuses` adds a worn effect's CurrentHP, CurrentMana and CurrentEndurance to `itembonuses`, which the
+/// regenerations read (client_mods.cpp:230, :694, :1721). Before, a Flowing Thought item regenerated nothing.
+#[test]
+fn a_worn_effects_regeneration_is_regenerated() {
+    let (mut c, s) = client(20, 6);
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.vitals.stats[0] = 100; // not encumbered
+    let regen = |c: &Client| {
+        (
+            c.calc_hp_regen(d, r, true),
+            c.calc_mana_regen(r, true),
+            c.calc_end_regen(d, r, true),
+        )
+    };
+    let (hp, mana, end) = regen(&c);
+    c.vitals.worn_all = [(0, 5), (15, 3), (417, 1), (189, 2), (0, -4)]
+        .into_iter()
+        .map(|(id, value)| crate::spell_bonuses::Fx {
+            id,
+            value,
+            limit: 0,
+            base: 0,
+            max: 0,
+            spell: 1,
+            slot: -1,
+            additive: false,
+        })
+        .collect();
+    assert_eq!(regen(&c), (hp + 5, mana + 4, end + 2));
+}

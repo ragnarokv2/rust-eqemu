@@ -1977,12 +1977,12 @@ impl Server {
             }
         }
         // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
-        let npc_owners: std::collections::HashSet<u16> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| !n.p_depop && n.current_hp > 0)
-            .map(|(&id, _)| id)
+        // (of the pets' owners only: a zone without pets collects nothing)
+        let npcs = &self.entity.npcs;
+        let npc_owners: std::collections::HashSet<u16> = npcs
+            .values()
+            .filter_map(|n| n.pet.as_ref().map(|p| p.owner))
+            .filter(|o| npcs.get(o).is_some_and(|n| !n.p_depop && n.current_hp > 0))
             .collect();
         let clients = &self.entity.clients;
         let assist_cap = self.rules.i("Combat:NPCAssistCap");
@@ -1995,6 +1995,7 @@ impl Server {
             if n.pet
                 .as_ref()
                 .is_some_and(|p| p.pet_type != pet_type::CHARMED)
+                && !n.asleep
                 && n.ai.assist_timer.check()
                 && n.combat.target.is_none()
                 && !n.combat.hate.is_empty()
@@ -2779,6 +2780,45 @@ mod tests {
     use super::*;
     use crate::random::Scripted;
     use std::sync::Arc;
+
+    /// NPC::Death's SetPet(0): the pet of an NPC that is dead or gone depops, one of a live NPC stays, and a
+    /// pet of PetType::None is then a pet no more.
+    #[tokio::test]
+    async fn an_npcs_pet_leaves_when_its_owner_is_dead_or_gone() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let npc = |s: &mut crate::Server, hp: i64| {
+            let mut n = crate::npc::Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            n.current_hp = hp;
+            s.add_npc(n)
+        };
+        let alive = npc(&mut s, 10);
+        let dead = npc(&mut s, 0);
+        let cases = [
+            (alive, pet_type::NORMAL),
+            (dead, pet_type::NORMAL),
+            (999, pet_type::NORMAL),
+            (999, pet_type::NONE),
+        ];
+        let pets = cases.map(|(owner, t)| {
+            let id = npc(&mut s, 10);
+            s.entity.npcs.get_mut(&id).unwrap().pet =
+                Some(PetState::new(owner, b"Owner".to_vec(), t, 1234, 0));
+            id
+        });
+        s.pets_tick();
+        let left = pets.map(|id| {
+            let n = &s.entity.npcs[&id];
+            (n.p_depop, n.pet.is_some())
+        });
+        assert_eq!(
+            left,
+            [(false, true), (true, true), (true, true), (false, false)]
+        );
+    }
 
     fn state(t: u8) -> PetState {
         PetState::new(7, b"Owner".to_vec(), t, 1234, 0)
@@ -3804,6 +3844,154 @@ mod tests {
         assert_eq!(s.pc_pet_rampage(pet), (30, 200));
         put(&mut s, pet, 7005, 466, 40, 0);
         assert_eq!(s.pc_pet_flurry_chance(pet), 40);
+    }
+
+    /// `Mob::DoOffHandAttackRounds` (attack.cpp:6956): after an off hand double attack a client's pet may flurry by SPA 466, on
+    /// its AI tick as well as in a flurry or rampage. Before, the tick's off hand never did.
+    #[tokio::test]
+    async fn a_pets_off_hand_double_attack_on_its_tick_may_flurry() {
+        use crate::client::{ClientState, ConnState};
+        use crate::spell_data::SpellData;
+        let (mut s, owner, _other, pet) = fixture();
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        z.spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        s.zone = Some(z);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let mut d = SpellData::from_row(Default::default(), 7005);
+        d.formula.effect_id = [254; 12];
+        d.formula.effect_id[0] = 466;
+        d.formula.base_value[0] = 100;
+        d.formula.formula[0] = 100;
+        s.spells.insert_for_test(d);
+        let buff = crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 7005,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        s.buffs_mut(pet).unwrap().slots = vec![Some(buff)];
+        let t = crate::npc_types::NpcType {
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let mob = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 0.0, 0.0, 0.0], None));
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        (n.level, n.class_) = (50, 1);
+        n.equipment[14] = Some(crate::item_instance::test_item(1, |d| d.Damage = 1));
+        n.combat.target = Some(mob);
+        // (not a new target, which would time the swings anew)
+        n.combat.timers.timed_for = Some(mob);
+        // the main hand is not up: only the off hand swings
+        n.combat.timers.primary.start(60_000);
+        n.combat.timers.secondary.start(1);
+        n.combat.timers.secondary.trigger();
+        s.npc_melee_tick(pet).await;
+        let flurried = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage && p.len() > 12 && p[4..8] == 1045u32.to_le_bytes()
+        });
+        assert!(flurried);
+    }
+
+    /// `Mob::AI_Process` (mob_ai.cpp:1218-1305) rolls a pet's SPA 464, then its Rampage, then SPA 465, then area rampage.
+    /// Before, SPA 465 was rolled before Rampage.
+    #[tokio::test]
+    async fn a_pet_rolls_its_rampage_before_the_spa_465_one() {
+        use crate::spell_data::SpellData;
+        let (mut s, owner, _other, pet) = fixture();
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        // the first roll passes Rampage's 80 and not the buff's 30; the second passes neither
+        z.spawns.random = Box::new(crate::random::Scripted::new(&[50.0, 99.0]));
+        s.zone = Some(z);
+        let mut d = SpellData::from_row(Default::default(), 7004);
+        d.formula.effect_id = [254; 12];
+        d.formula.effect_id[0] = 465;
+        d.formula.base_value[0] = 30;
+        d.formula.formula[0] = 100;
+        s.spells.insert_for_test(d);
+        let buff = crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 7004,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        s.buffs_mut(pet).unwrap().slots = vec![Some(buff)];
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).special_abilities = "3,1,80".into();
+        s.npc_special_round(pet, pet).await;
+        let rampaged = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage && p.len() > 12 && p[4..8] == 1044u32.to_le_bytes()
+        });
+        assert!(rampaged);
+    }
+
+    /// The flurry after a pet's off hand double attack is `Mob::Flurry`, which hits `GetTarget()` (mob_ai.cpp:1985) and not
+    /// the mob a rampage is swinging at. Before, it hit the latter.
+    #[tokio::test]
+    async fn a_pets_off_hand_flurry_hits_its_own_target() {
+        use crate::client::{ClientState, ConnState};
+        use crate::spell_data::SpellData;
+        let (mut s, owner, _other, pet) = fixture();
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        z.spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        s.zone = Some(z);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let mut d = SpellData::from_row(Default::default(), 7005);
+        d.formula.effect_id = [254; 12];
+        d.formula.effect_id[0] = 466;
+        d.formula.base_value[0] = 100;
+        d.formula.formula[0] = 100;
+        s.spells.insert_for_test(d);
+        let buff = crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 7005,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        s.buffs_mut(pet).unwrap().slots = vec![Some(buff)];
+        let mut mob = |name: &str, pos| {
+            let t = crate::npc_types::NpcType {
+                name: name.into(),
+                max_hp: 100_000,
+                current_hp: 100_000,
+                ..Default::default()
+            };
+            s.add_npc(Npc::new(Arc::new(t), 0, pos, None))
+        };
+        let tank = mob("Tank", [3.0, 0.0, 0.0, 0.0]);
+        let near = mob("Near", [0.0, 3.0, 0.0, 0.0]);
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        (n.level, n.class_) = (50, 1);
+        n.equipment[14] = Some(crate::item_instance::test_item(1, |d| d.Damage = 1));
+        n.combat.target = Some(tank);
+        s.npc_attack_rounds(pet, near, Default::default(), false)
+            .await;
+        // the flurry's line names who it swings at
+        let named = |s: &Server, id: u16| {
+            let name = s.clean_name(id);
+            s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+                *o == OP_FormattedMessage
+                    && p.len() > 12
+                    && p[4..8] == 1045u32.to_le_bytes()
+                    && p.windows(name.len()).any(|w| w == name)
+            })
+        };
+        assert!(named(&s, tank) && !named(&s, near));
     }
 
     /// Client::SuspendMinion / GetPetState: the pet's mana goes with it (`m_suspendedminion.Mana`).

@@ -59,6 +59,15 @@ impl Server {
         };
         let (mut spawned, mut by_class) = (0i64, [0i64; 16]);
         for bot_id in ids {
+            // here already (it never left, or an earlier zone-in loaded it): one of a bot is all there is
+            if self
+                .entity
+                .npcs
+                .values()
+                .any(|n| !n.p_depop && n.bot.as_deref().is_some_and(|b| b.bot_id == bot_id))
+            {
+                continue;
+            }
             let Some(npc) = self.bot_load(bot_id).await else {
                 continue;
             };
@@ -67,7 +76,8 @@ impl Server {
             if (total_limit >= 0 && spawned >= total_limit)
                 || (class_limits[ci] >= 0 && by_class[ci] >= class_limits[ci])
             {
-                self.remove_group_member(gid, &bot_name).await;
+                self.remove_group_npc_member(gid, &bot_name, bot_id, 0)
+                    .await;
                 continue;
             }
             let Some(id) = self.bot_spawn(npc, owner).await else {
@@ -203,6 +213,15 @@ mod tests {
                 "following its owner, id {id}"
             );
             assert!(s.groups.get_group(gid).unwrap().has_member(&name));
+            // a bot that is here already is not loaded again
+            s.bot_load_and_spawn_zoned(owner).await;
+            let here = s
+                .entity
+                .npcs
+                .values()
+                .filter(|n| n.bot.as_deref().is_some_and(|b| b.bot_id == 7))
+                .count();
+            assert_eq!(here, 1);
         })
         .await;
     }

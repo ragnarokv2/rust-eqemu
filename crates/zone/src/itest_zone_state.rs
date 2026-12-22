@@ -68,6 +68,120 @@ where
     with_scratch_at(Scratch("zz_"), &tables, body).await
 }
 
+/// An idle zone (booted, no client) still respawns: `Zone::Process` runs the spawn points whatever the NPCs do, and
+/// the NPC that comes back sleeps like the rest.
+#[tokio::test]
+async fn an_idle_zone_respawns_a_dead_npc_which_sleeps_too() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        crate::timer::set_for_test(1000);
+        let mut s = boot(&db).await;
+        s.process().await;
+        let (id, spawn2_id) = s
+            .entity
+            .npcs
+            .values()
+            .find(|n| n.spawn2_id != 0 && n.asleep)
+            .map(|n| (n.id, n.spawn2_id))
+            .expect("a sleeping NPC with a spawn point");
+        s.npc_depop(id, true).await;
+        s.process().await;
+        assert!(!s.entity.npcs.contains_key(&id), "removed while asleep");
+        let mut now = 1000;
+        // the spawn point's respawn time passes; it looks once a second
+        for _ in 0..100 {
+            now += 3_600_000;
+            crate::timer::set_for_test(now);
+            s.process().await;
+            if spawned(&s, spawn2_id).is_some_and(|n| n.id != id) {
+                break;
+            }
+        }
+        assert!(spawned(&s, spawn2_id).is_some(), "respawned");
+        s.process().await;
+        assert!(spawned(&s, spawn2_id).unwrap().asleep);
+    })
+    .await;
+}
+
+/// `CheckToClearTraderAndBuyerTables`: a Bazaar that goes idle drops the trader and buyer rows of its instance and no
+/// others, and keeps them when a client is back before the settle time ends.
+#[tokio::test]
+async fn a_bazaar_that_goes_idle_drops_its_traders_and_buyers() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let tables = [
+        ("trader", ""),
+        ("buyer", ""),
+        ("buyer_buy_lines", ""),
+        ("buyer_trade_items", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let mut c = db.conn().await.unwrap();
+        // (row id, character, zone, instance): character 1 has a buyer in another instance of the Bazaar too, and
+        // row 4 is a stale one of no character
+        for (id, char_id, zone, instance) in [(1, 1, 151, 0), (2, 2, 4, 0), (3, 1, 151, 1), (4, 0, 151, 0)] {
+            for sql in [
+                format!(
+                    "INSERT INTO {} (char_id, item_id, char_zone_id, char_zone_instance_id, slot_id) VALUES ({char_id}, 1001, {zone}, {instance}, {id})",
+                    db.t("trader")
+                ),
+                format!(
+                    "INSERT INTO {} (id, char_id, char_zone_id, char_zone_instance_id) VALUES ({id}, {char_id}, {zone}, {instance})",
+                    db.t("buyer")
+                ),
+                format!(
+                    "INSERT INTO {} (id, buyer_id, char_id) VALUES ({id}, {id}, {char_id})",
+                    db.t("buyer_buy_lines")
+                ),
+                format!(
+                    "INSERT INTO {} (id, buyer_buy_lines_id) VALUES ({id}, {id})",
+                    db.t("buyer_trade_items")
+                ),
+            ] {
+                c.query_drop(sql).await.unwrap();
+            }
+        }
+        let rows = [
+            ("trader", "slot_id"),
+            ("buyer", "id"),
+            ("buyer_buy_lines", "id"),
+            ("buyer_trade_items", "id"),
+        ]
+        .map(|(table, column)| (table, format!("SELECT {column} FROM {} ORDER BY 1", db.t(table))));
+        crate::timer::set_for_test(1000);
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 151, 0, 0, "bazaar", 0, 0);
+        z.seconds_before_idle = 60;
+        z.spawns.old_client_count = 1;
+        s.zone = Some(z);
+        // the client leaves, and is back before the sixty seconds end
+        for (now, numclients) in [(1000, 0), (30_000, 1), (62_000, 1)] {
+            crate::timer::set_for_test(now);
+            s.numclients = numclients;
+            s.update_sleepers().await;
+        }
+        for (table, sql) in &rows {
+            let left: Vec<u32> = c.query(sql).await.unwrap();
+            assert_eq!(left, [1, 2, 3, 4], "{table}, client back");
+        }
+        // it leaves for good
+        s.numclients = 0;
+        for now in [63_000, 124_000] {
+            crate::timer::set_for_test(now);
+            s.update_sleepers().await;
+        }
+        for (table, sql) in &rows {
+            let left: Vec<u32> = c.query(sql).await.unwrap();
+            assert_eq!(left, [2, 3], "{table}");
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_saved_zone_state_is_restored_and_a_repop_clears_it() {
     if db_pool().await.is_none() {

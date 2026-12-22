@@ -131,6 +131,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         base,
         base_ac,
         worn: vec![],
+        closed_slots: vec![],
         process: Default::default(),
         show_helm: true,
         spawn_status: false,
@@ -533,6 +534,7 @@ impl Server {
         let id = self.entity.get_free_id();
         n.id = id;
         n.spawned = true;
+        self.ai_init_gates(id);
         let ns = n.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
         self.npcs.spawn_queue.push(ns);
         if self.npcs.ts_first_spawn.is_none() {

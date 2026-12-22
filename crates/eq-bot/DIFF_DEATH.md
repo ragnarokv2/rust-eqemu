@@ -72,6 +72,7 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 | `Mob::GMMove(x, y, z)` turns the mob to heading 0.01: a summoned or dragged corpse | `player_corpse.rs` `gm_move_corpse_to` | `a_corpse_that_is_summoned_or_dragged_turns_to_heading_point_zero_one` |
 | a spell cast at a corpse: `SpellOnTarget` sends the cast action and then the success action, and since a corpse has no close mobs (`EntityList::ScanCloseMobs` scans clients, NPCs, bots) the caster alone receives them | `spell_effects.rs` `land_spell_full`, `send_spell_action`, `send_spell_success_action` | `spell_corpse::tests::a_rez_spell_cast_at_a_corpse_sends_the_cast_and_the_success_action`, `the_action_of_a_rez_goes_to_the_caster_alone` |
 | `Client::QuestReward` puts its items in with `SummonItemIntoInventory`: no lore check (`PutItemInInventoryWithStacking`, inventory.cpp:4673), the charges as given (-1 stays -1); Rust used `SummonItem` and refused a lore duplicate | `inventory.rs` `summon_item_into_inventory` (also for `Client:SummonItemIntoInventory` of Lua), `eq-quest-lua` `QuestReward` | `inventory::tests::summon_into_inventory_puts_a_second_lore_item_in_with_the_charges_as_given`, `eq-quest-lua` `quest_reward_table_items_and_faction` |
+| `Client::QuestReward` adds its coin with `update_client` false (client.cpp:9023): the reward window carries it; Rust also sent an `OP_MoneyUpdate` | `eq-quest-lua` `QuestReward` | `eq-quest-lua` `trade_table_has_items_and_coin` |
 
 ## Open
 
@@ -80,13 +81,8 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
   the script returns; the C++ acts at once. A script that reads `GetEXP`, `GetCarriedMoney` or `CountItem` right after such
   a call sees the old value in Rust (`exp=nil/25000051` against `25000178`), and the probe's own `Say` is queued before the
   effects of the calls above it. The return values (nil), the faction lines and the final experience, money, faction and
-  inventory rows agree. The Rust zone also sends one more `OP_MoneyUpdate` for the same event. Listed in `KNOWN` so the
+  inventory rows agree. Listed in `KNOWN` so the
   test passes; a change of the engine's execution model is out of this branch's reach.
-- **Summon Corpse by spell** (a `dsummon` scenario was written and dropped): the harness's necromancer casting spell 3
-  at itself gets no `OP_BeginCast` at all from the C++ zone, the Rust zone begins the cast and interrupts it (string 439).
-  The cause on the C++ side was not found; the Rust effect is covered by `spell_corpse::tests::summon_corpse_moves_the_corpse`.
-  Explained by `DIFF_ZONING.md` (`zcorpse`): a death forgets the memorized spells on both stacks (the gem was empty, so the C++ zone had nothing to cast;
-  the Rust zone had forgotten it in memory only and begun the cast: fixed), and the spell needs its reagent, a Jade Inlaid Coffin.
 - **Respawn from hover**: C++ saves `character_data.cur_hp` as -100 (4294967196) at the respawn and the next zone-in of a
   warrior shows the berserker frenzy message (string 1027) to itself and bystanders; Rust saves the maximum. Cause: the
   C++ `Death` -> `Save` timing; `DIFF.md` already masks the profile's `cur_hp`. Not changed. Traced in `DIFF_ZONING.md` (Open): `RestoreHealth` is a no-op
@@ -97,16 +93,6 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 - The group and raid scenarios use two members only; a split among six or more is not played.
 - The rez scenario checks the 90 % spell; the percent of experience given back by other rez spells and the GM `#rez` are
   not played.
-- **Tribute on other level changes** (parity review): `Client::SetLevel` calls `DoTributeUpdate` for every caller; Rust
-  does it only for a level change by experience, so `#set level`, `#level` and the quests' `SetLevel` still send no
-  `OP_TributeUpdate`/`OP_TributeTimer`.
-- **`client_set_exp`** (quest `AddEXP`, `#set exp`) lacks the max-level clamp of exp.cpp:832-838 that `finish_set_exp`
-  has (older than this branch).
-- **The extra `OP_MoneyUpdate`** of the hand-in window is probably a divergence of its own, not part of the timing story;
-  not traced.
-- **Corpse items on the cursor**: `make_player_corpse` sends `OP_MoveItem` for every removed slot; C++
-  `DeleteItemInInventory` sends `OP_DeleteItem`/`OP_DeleteCharge` instead when another item queued on the cursor is
-  still in the slot afterwards. A death with two or more cursor items is not played.
 - The unit test `the_action_of_a_rez_goes_to_the_caster_alone` also counts `OP_Damage` (the empty damage line of the
   success sequence is not sent for a corpse, spells.cpp:4698), but passes without that guard too, so it is not a proof
   of it.

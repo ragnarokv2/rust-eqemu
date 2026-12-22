@@ -102,6 +102,9 @@ pub struct BotState {
     pub base_ac: i32,
     /// `m_inv`: the worn items (`BotDatabase::LoadItems`, slots 0..=22 only), by slot
     pub worn: Vec<WornItem>,
+    /// slots whose last write nobody can tell the outcome of (`db::Moved::Unknown`): nothing is given to or
+    /// taken from them until the bot is loaded again
+    pub closed_slots: Vec<i16>,
     /// what `Bot::Process` keeps (process.rs)
     pub process: process::ProcessState,
     /// `_botStance`

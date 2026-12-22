@@ -134,7 +134,15 @@ impl Server {
     /// `ClientTaskState::AddReplayTimer` (a solo task, at its completion): the old replay timer of the task or its
     /// group is replaced.
     pub(crate) async fn add_replay_timer(&mut self, client_id: u16, task: &TaskInformation) {
-        if task.type_ == TaskType::Shared || task.replay_timer_seconds == 0 {
+        // world adds a shared task's timers
+        if task.type_ != TaskType::Shared {
+            self.restart_replay_timer(client_id, task).await;
+        }
+    }
+
+    /// `ClientTaskState::AddReplayTimer` itself, for any type
+    pub(crate) async fn restart_replay_timer(&mut self, client_id: u16, task: &TaskInformation) {
+        if task.replay_timer_seconds == 0 {
             return;
         }
         let Some(char_id) = self.cl(client_id).map(|c| c.character_id) else {

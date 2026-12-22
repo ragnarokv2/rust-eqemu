@@ -315,6 +315,24 @@ fn corpse_entity_name(owner: &[u8], id: u16) -> Vec<u8> {
     name
 }
 
+/// What `Mob::FillSpawnStruct` of a player's `Corpse` gives before its race, looks and worn items (`Corpse::FillSpawnStruct`,
+/// corpse.cpp:1804). Nothing comes from the player's own spawn: no GM, anonymous or AFK flag, title, surname or speed.
+fn player_corpse_spawn_struct() -> NewSpawn_Struct {
+    let mut spawn: NewSpawn_Struct = pod::zeroed();
+    let s = &mut spawn.spawn;
+    s.NPC = 2;
+    s.max_hp = 120;
+    s.bodytype = 1; // BodyType::Humanoid
+    s.guildrank = 0xFF;
+    s.set_to_0xFF = [0xFF; 8];
+    s.mount_color = 0xFF;
+    s.StandState = crate::client::ANIM_STAND;
+    s.targetable_with_hotkey = 1;
+    s.untargetable = 1; // `IsTargetable()`: without it the client cannot target the corpse
+    s.flymode = crate::npc::GRAVITY_WATER as u8; // the `Mob` constructor's GravityBehavior::Water
+    spawn
+}
+
 fn set_spawn_position(c: &mut Corpse) {
     use crate::client::{float_to_eq12, float_to_eq19};
     let s = &mut c.spawn.spawn;
@@ -377,15 +395,27 @@ impl Server {
                 .map_or(0, |g| g.id)
         };
         let c = self.entity.clients.get_mut(&id)?;
-        let mut spawn: NewSpawn_Struct = c.fill_spawn_struct(false);
-        // Corpse::Corpse(Client*) takes `c->GetSize()` (corpse.cpp:205): the race's size, not the 0 a player's own spawn carries
-        spawn.spawn.size = c.size;
-        // a corpse's spawn is `Mob::FillSpawnStruct` of the corpse and the NPC / max_hp / light fields (corpse.cpp:1804): the
-        // `show_name` a client's own spawn sets (client.cpp:2531) is not set for it, so the name is not shown over the corpse
-        spawn.spawn.show_name = 0;
-        // `Corpse::Corpse(Client*)` passes runspeed 0 to Mob (walkspeed is half of it): the corpse does not carry the player's
-        spawn.spawn.runspeed = 0.0;
-        spawn.spawn.walkspeed = 0.0;
+        let mut spawn = player_corpse_spawn_struct();
+        {
+            let s = &mut spawn.spawn;
+            s.race = c.race as u32;
+            s.gender = c.gender;
+            s.class_ = c.class_;
+            s.deity = c.deity as u16;
+            s.level = c.level;
+            // `Corpse::Corpse(Client*)` takes `c->GetSize()` (corpse.cpp:205): the race's size
+            s.size = c.size;
+            s.haircolor = c.pp.haircolor;
+            s.beardcolor = c.pp.beardcolor;
+            s.eyecolor1 = c.pp.eyecolor1;
+            s.eyecolor2 = c.pp.eyecolor2;
+            s.hairstyle = c.pp.hairstyle;
+            s.face = c.pp.face;
+            s.beard = c.pp.beard;
+            s.drakkin_heritage = c.pp.drakkin_heritage;
+            s.drakkin_tattoo = c.pp.drakkin_tattoo;
+            s.drakkin_details = c.pp.drakkin_details;
+        }
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
@@ -469,9 +499,6 @@ impl Server {
         let name = corpse_entity_name(&owner, corpse_id);
         pod::strcpy(&mut spawn.spawn.name, &name);
         spawn.spawn.spawnId = u32::from(corpse_id);
-        spawn.spawn.NPC = 2;
-        spawn.spawn.max_hp = 120;
-        spawn.spawn.curHp = 0;
         let mut corpse = Corpse {
             position: c.position,
             spawn,
@@ -536,6 +563,8 @@ impl Server {
                 s.equipment.Slot[m as usize].Material =
                     crate::npc::item_slot_material(item, m) as _;
                 s.equipment.Slot[m as usize].HerosForgeModel = corpse_heros_forge_model(item, m);
+                // Mob::IsEliteMaterialItem
+                s.equipment.Slot[m as usize].EliteModel = item.EliteMaterial;
             }
             s.equipment_tint.Slot[m as usize].Color =
                 corpse_equipment_color(tint[m as usize], item.as_deref());
@@ -1134,7 +1163,7 @@ impl Server {
             .clients
             .values()
             .any(|c| c.character_id == cc.charid);
-        let mut spawn: NewSpawn_Struct = pod::zeroed();
+        let mut spawn = player_corpse_spawn_struct();
         {
             let s = &mut spawn.spawn;
             s.race = cc.race;
@@ -1153,12 +1182,6 @@ impl Server {
             s.drakkin_heritage = cc.drakkin_heritage;
             s.drakkin_tattoo = cc.drakkin_tattoo;
             s.drakkin_details = cc.drakkin_details;
-            s.NPC = 2;
-            s.max_hp = 120;
-            s.bodytype = 1;
-            s.guildrank = 0xFF;
-            s.set_to_0xFF = [0xFF; 8];
-            s.mount_color = 0xFF;
         }
         let (duel, res) = (
             self.rules.i("Character:DuelCorpseResTime").max(0) as u32,
@@ -2503,6 +2526,24 @@ mod tests {
             at[..2],
             "the corpse follows"
         );
+    }
+
+    /// `Corpse::FillSpawnStruct` is `Mob::FillSpawnStruct` of the corpse: none of the player's GM, anonymous or AFK flags, title or
+    /// surname, and it sinks in water (flymode 3). Before, the corpse was the player's own spawn with a few fields changed.
+    #[tokio::test]
+    async fn a_player_corpse_carries_nothing_of_the_players_own_spawn() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let cl = s.cl(c).unwrap();
+        cl.pp.gm = 1;
+        cl.pp.anon = 1;
+        cl.is_afk = true;
+        cl.lastname = b"Surname".to_vec();
+        cl.pp.title[0] = b'T' as _;
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let sp = corpse.spawn.spawn;
+        assert_eq!((sp.gm, sp.anon, sp.afk, sp.flymode), (0, 0, 0, 3));
+        assert_eq!((sp.lastName[0], sp.title[0]), (0, 0));
+        assert_eq!((sp.targetable_with_hotkey, sp.untargetable), (1, 1));
     }
 
     /// `Corpse::FillSpawnStruct` does not set `show_name` (only a client's and an NPC's own spawn do): no name over the corpse.

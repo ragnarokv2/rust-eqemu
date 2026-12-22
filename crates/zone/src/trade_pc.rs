@@ -579,7 +579,7 @@ impl Server {
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
         if !same && coin_in != [0; 4] {
-            self.save_coin_moved(with).await;
+            Box::pin(self.save_coin_moved(with)).await;
         }
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;

@@ -43,7 +43,8 @@ the harness: `alternate_currency` was one).
 
 ## Masks
 
-Everything of `masks()` in `diff_cpp.rs`, and in `diff_stats/mod.rs`:
+Everything of `masks()` in `diff_cpp.rs` (with the 4 unused bytes of an evolving item, uninitialised in the C++), and in
+`diff_stats/mod.rs`:
 
 - `OP_SendCharInfo`: `LastLogin` of each character in the list (the time it was made). The harness's own mask of that op
   (283, 4) only holds for a one character list with a name of nine letters, and zeroes the start of the next name, so this
@@ -61,6 +62,8 @@ Everything of `masks()` in `diff_cpp.rs`, and in `diff_stats/mod.rs`:
 
 | what | C++ | Rust | test |
 |---|---|---|---|
+| an item whose regeneration is a worn effect regenerated nothing (hit points, mana, endurance), and the stats window showed 0 | `Mob::ApplySpellsBonuses` adds worn CurrentHP / CurrentMana / CurrentEndurance to `itembonuses` (bonuses.cpp:1916-1925, 2034) | the regenerations read the items' own fields (`vitals.rs` `worn_regen`) | `vitals_tests::a_worn_effects_regeneration_is_regenerated` |
+| the stats window's item regen column showed what the items add up to (37 for a cap of 30) | `Mob::ProcessItemCaps` holds a client's `itembonuses` regens to their caps (bonuses.cpp:226-228) | capped only where the regeneration is calculated (`stats_window.rs`) | `nondefault_rules_tests::the_stats_window_shows_the_capped_item_regen` |
 | the zone-in's `OP_AltCurrency` list carried icon 1000 and stack size 1000 for every currency | `SendAltCurrencies` (client.cpp:7311) reads the item (`database.GetItem`, every item is in shared memory) | the item source holds what was loaded: the zone-in did not load the currencies' items first (`alt_currency_zone_in`) | `alt_currency::tests::the_currency_list_carries_the_icon_of_an_item_nobody_read_yet` |
 | a new character's zone-in sent `OP_DisciplineUpdate` | `LoadCharacterDisciplines` returns at an empty list before `SendDisciplineUpdate` (zonedb.cpp:703) | sent it with every slot 0 (`load_character_disciplines`) | `client_packet::disciplines_tests::a_character_without_disciplines_gets_no_discipline_update` |
 | a character with no expedition got `OP_DzExpeditionInfo` and `OP_DzMemberList` (empty) at zone-in | `SendDynamicZoneUpdates` sends the compass to everybody and `SendClientWindowUpdate` only to a member of an expedition (client.cpp:10166) | `dz_send_window` always sent all three | `dz::tests::the_zone_in_sends_the_expedition_window_to_members_only` |
@@ -81,20 +84,25 @@ Run on 2026-12-14 (x86-64, C++ 1d9cb5c built from source, the PEQ dump of that w
 | `sprofile` | 67 (a sample of the combinations) | 200 / 0 |
 | `sstat` | 96 (16 classes x 5 levels, 16 races) | 288 / 0 |
 | `sitem` | 46 items one at a time on a level 65 warrior and wizard (the first 24 items of the warrior also at level 20) | 116 / 0 (30 / 6 at level 20: the six are the order of the intermediate maximum reports, see the note in the code; the stats windows agree) |
-| `sregen` | 11 | 32 / 3 (open, below) |
-| `sgear` | 24 | 69 / 99, all of them the open item below (`KNOWN`) |
+| `sregen` | 11 | 35 / 0 (run on 2026-12-22) |
+| `sgear` | 24 | 159 / 9 on 2026-12-22: the worn regeneration of one character (6, fixed since, its 7 first characters run again: 48 / 1) and an evolving item's unused bytes (3, masked since) |
 
 Before the fixes `sstat` had 80 observations that differed (the zone-in experience bar), `sitem` 92 (the stats window's base race line, the offense, the AC), `screate` none after the character select clock was masked (the first run: 639, all `LastLogin`).
 
-The world side agrees completely: every row written for 641 new characters (`character_data` with its stats, position, bind and start zone, the skills, languages, materials, currency, starting inventory, faction rows), the packets for the creations and for the 15 refusals, the answer to forged requests (a refused race, class, create without approval, wrong size), and the character list of an account with more characters than the client shows. The regeneration of hit points, mana and endurance (standing, sitting, fighting, rested, with regeneration gear and buffs, the troll and iksar race bonus), and hunger and thirst (the 46 second timer, 92 for a monk, eating and drinking, a full stomach) agree except for the open endurance maximum.
+The world side agrees completely: every row written for 641 new characters (`character_data` with its stats, position, bind and start zone, the skills, languages, materials, currency, starting inventory, faction rows), the packets for the creations and for the 15 refusals, the answer to forged requests (a refused race, class, create without approval, wrong size), and the character list of an account with more characters than the client shows. The regeneration of hit points, mana and endurance (standing, sitting, fighting, rested, with regeneration gear and buffs, the troll and iksar race bonus), and hunger and thirst (the 46 second timer, 92 for a monk, eating and drinking, a full stomach) agree.
 
 ## Open
 
-1. **A full set of worn gear at zone-in** (`sgear`, `KNOWN`). A level 20 human warrior in the best items for stats gets, in C++, 3,706 hit points, 2,913 endurance, 257 in every stat and 40 to 55 more of each resist than in Rust (2,857, 2,026, AGI 229, DEX 236...). Every one of the 46 properties alone agrees (`sitem`), a full set of 22 items agrees after the character changes equipment (the window after the four equips is SAME); levels 65 and 100 show the same kind of difference. Also in the sets: in `OP_CharInventory` and `OP_ItemPacket` the items of the charm slot (item type 52, found with slot 0 and 23 in the first runs) leave the Rust zone with every resist, stat, HP, mana, endurance, AC and regen field zero where C++ has the item's values; the gear sets skip the charm slot now, the difference stayed. Not traced.
-2. **The endurance maximum with a full set of regeneration gear** (`sregen`, `KNOWN`): a level 65 dwarf warrior has 6891 in C++ and 6321 in Rust (the hit points agree). Probably the same cause as 1.
-3. The zone controller's z (-9999.875 against -10000), masked, open since DIFF.md's first runs.
-4. `OP_HPUpdate` after an equipment change: Rust sends one at once (`send_hp_update(true)` in `equipment_changed`), C++ with its next report (the 2 second `hpupdate_timer`, client_process.cpp:108). The maximums agree once the report came; `sitem` compares the last report only.
-5. `Client::SwapItem` returns before step 8 on some paths (destroying an item, a tradeskill container, a trade slot, inventory.cpp:1677, 1718, 1723, 1918, 1986, 2010): Rust recalculates after every successful move.
-6. `OP_MoveItem` of a non-stackable item with a count of 1 from a general slot to a worn slot (no client does it): both servers answer with the inventory desynchronization messages, C++ with a destination line more.
-7. `send_exp_bar` (death.rs) clamps the experience to the level's range where `exp.cpp:865` does not.
-8. At zone-in a member of an expedition gets the compass after the window in Rust, before it in C++ (the order within one tick, not compared).
+Closed: the totals of a full set of gear at zone-in and the endurance maximum with regeneration gear (`sgear`, `sregen`)
+came from characters that held the same lore item twice (both wrists, both rings). Both servers delete the second copy at
+zone-in after the bonuses are calculated (`CalcBonuses`, client_packet.cpp:1655, before `RemoveDuplicateLore` in
+`BulkSendInventoryItems`, :1791) and count it until the next calculation; the Rust zone does the same
+(`vitals_tests::an_item_gone_without_calc_bonuses_counts_until_the_next`). The gear sets hold no lore conflict, except the
+first of `sgear` and the one of `sregen`, which take the best item of every slot, copies included, so this stays compared.
+The charm slot's item packet was fixed by sending the unscaled item (`item_instance::tests::a_charm_file_item_is_sent_unscaled`).
+
+1. The zone controller's z (-9999.875 against -10000), masked, open since DIFF.md's first runs.
+2. `OP_HPUpdate` after an equipment change: Rust sends one at once (`send_hp_update(true)` in `equipment_changed`), C++ with its next report (the 2 second `hpupdate_timer`, client_process.cpp:108). The maximums agree once the report came; `sitem` compares the last report only.
+3. `Client::SwapItem` returns before step 8 on some paths (destroying an item, a tradeskill container, a trade slot, inventory.cpp:1677, 1718, 1723, 1918, 1986, 2010): Rust recalculates after every successful move.
+4. `OP_MoveItem` of a non-stackable item with a count of 1 from a general slot to a worn slot (no client does it): both servers answer with the inventory desynchronization messages, C++ with a destination line more.
+5. At zone-in a member of an expedition gets the compass after the window in Rust, before it in C++ (the order within one tick, not compared).

@@ -123,7 +123,7 @@ pub struct ConnectReads {
     pub zone_flags: Vec<u32>,
     pub disciplines:
         Result<Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>, String>,
-    pub group: Option<GroupReads>,
+    pub group: Option<Option<GroupReads>>,
     /// where the group log was when the reads began (a change of this group or character after it: read again)
     pub group_seq: u64,
     /// `Server::connect_seq` when the reads began: the raid, shared task and dynamic zone reads below are stale
@@ -132,13 +132,36 @@ pub struct ConnectReads {
     /// the character's `total_tribute` of the guild tribute zone-in message (a guild member only)
     pub total_tribute: Option<u32>,
     /// the `raid_members` row of the character: its raid id, None for no raid
-    pub raid_id: Option<u32>,
+    pub raid_id: Option<Option<u32>>,
     /// the shared task rows of the zone-in (None: the task system is off)
     pub shared_task: Option<SharedTaskRows>,
     pub dz_lockouts: Vec<crate::dz_db::DzLockout>,
     /// the character's `character_parcels` rows (None: the parcel system is off). A parcel delivery or prune
     /// that arrives after the read moves `connect_seq`, so the rows are read again.
     pub parcels: Option<Vec<eq_db_repos::tables::character_parcels::CharacterParcels>>,
+}
+
+#[cfg(test)]
+impl ConnectReads {
+    /// Nothing read but the shared task's rows.
+    pub(crate) fn shared_task_for_test(
+        seq: u64,
+        task: Vec<Vec<Option<Vec<u8>>>>,
+        activities: Vec<Vec<Option<Vec<u8>>>>,
+    ) -> Self {
+        Self {
+            zone_flags: Default::default(),
+            disciplines: Err(String::new()),
+            group: None,
+            group_seq: 0,
+            seq,
+            total_tribute: None,
+            raid_id: None,
+            shared_task: Some(SharedTaskRows { task, activities }),
+            dz_lockouts: Default::default(),
+            parcels: None,
+        }
+    }
 }
 
 /// The raw rows `load_shared_task_state` reads: the character's task, and its activity states.
@@ -157,38 +180,41 @@ pub async fn read_connect(
     (group_seq, seq): (u64, u64),
     (task_system, parcels): (bool, bool),
 ) -> ConnectReads {
-    let zone_flags = db.zone_flags(cid).await;
-    let disciplines = async {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        db.repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
-            .get_where(&mut conn, &format!("`id` = {cid}"))
-            .await
-            .map_err(|e| e.to_string())
-    }
-    .await;
-    // the rows include the group writes still queued (a join just before the zone-in)
-    let _ = writer.hold_at(crate::groups::GROUP_KEY, "group_load").await;
-    let gid = crate::groups::db_get_client_group_id(db, name).await;
-    let group = if gid == 0 {
-        None
-    } else {
-        let rows = crate::groups::db_load_members(db, gid).await;
-        let leader = crate::groups::db_get_leader_row(db, gid).await;
-        Some(GroupReads { gid, rows, leader })
-    };
-    let total_tribute = if in_guild {
-        crate::guilds::GuildManager::get_char_info(db, cid)
-            .await
-            .map(|g| g.total_tribute)
-    } else {
-        None
-    };
-    // Database::GetRaidID
-    let raid_id = {
-        use eq_db_repos::tables::raid_members::RaidMembers;
-        match db.conn().await {
-            Ok(mut conn) => db
-                .repo::<RaidMembers>()
+    // independent reads, run together: each was a round trip the zone-in waited for in turn
+    let (zone_flags, disciplines, group, total_tribute, raid_id, shared_task, dz_lockouts, parcels) = tokio::join!(
+        db.zone_flags(cid),
+        async {
+            let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+            db.repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+                .get_where(&mut conn, &format!("`id` = {cid}"))
+                .await
+                .map_err(|e| e.to_string())
+        },
+        async {
+            // the rows include the group writes still queued (a join just before the zone-in)
+            let _ = writer.hold_at(crate::groups::GROUP_KEY, "group_load").await;
+            // None = a read failed
+            let gid = crate::groups::db_get_client_group_id(db, name).await?;
+            if gid == 0 {
+                return Some(None);
+            }
+            let rows = crate::groups::db_load_members(db, gid).await?;
+            let leader = crate::groups::db_get_leader_row(db, gid).await;
+            Some(Some(GroupReads { gid, rows, leader }))
+        },
+        async {
+            if !in_guild {
+                return None;
+            }
+            crate::guilds::GuildManager::get_char_info(db, cid)
+                .await
+                .map(|g| g.total_tribute)
+        },
+        // Database::GetRaidID
+        async {
+            use eq_db_repos::tables::raid_members::RaidMembers;
+            let mut conn = db.conn().await.ok()?;
+            db.repo::<RaidMembers>()
                 .get_where(
                     &mut conn,
                     &format!("name = '{}' LIMIT 1", eq_db_repos::escape(name)),
@@ -196,21 +222,24 @@ pub async fn read_connect(
                 .await
                 .inspect_err(crate::db::note_err)
                 .ok()
-                .and_then(|r| r.first().map(|m| m.raidid as u32)),
-            Err(_) => None,
-        }
-    };
-    let shared_task = if task_system {
-        read_shared_task_rows(db, cid).await
-    } else {
-        None
-    };
-    let dz_lockouts = db.dz_character_lockouts(cid).await;
-    let parcels = if parcels {
-        Some(crate::parcels::read_parcel_rows(db, cid).await)
-    } else {
-        None
-    };
+                .map(|r| r.first().map(|m| m.raidid as u32))
+        },
+        async {
+            if task_system {
+                read_shared_task_rows(db, cid).await
+            } else {
+                None
+            }
+        },
+        db.dz_character_lockouts(cid),
+        async {
+            if parcels {
+                Some(crate::parcels::read_parcel_rows(db, cid).await)
+            } else {
+                None
+            }
+        },
+    );
     ConnectReads {
         zone_flags,
         disciplines,
@@ -845,6 +874,21 @@ mod tests {
         assert!(c.outbox.is_empty(), "nothing was sent to it");
     }
 
+    /// The connect reads run together: their failed queries still count for the zone-in's task, so a client
+    /// with such reads is refused.
+    #[tokio::test]
+    async fn failed_connect_reads_are_counted() {
+        let (s, _id, _) = waiting_client().await;
+        let failed = crate::db::ENTRY_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                let c = read_connect(&s.db, &s.writer, 7, "Late", true, (0, 0), (true, true)).await;
+                assert!(c.disciplines.is_err() && c.group.is_none() && c.raid_id.is_none());
+                crate::db::ENTRY_FAILS.with(std::cell::Cell::get)
+            })
+            .await;
+        assert!(failed >= 3, "{failed}");
+    }
+
     /// A `calc_max_hp` formula that scales the hit points with a rising maximum, on the stock one: the hit points follow a maximum that rises.
     struct RaisesWithMax;
 
@@ -1013,11 +1057,11 @@ mod tests {
         ConnectReads {
             zone_flags: vec![],
             disciplines: Ok(vec![]),
-            group: None,
+            group: Some(None),
             group_seq: s.group_log.seq(),
             seq: s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
             total_tribute: None,
-            raid_id: None,
+            raid_id: Some(None),
             shared_task: None,
             dz_lockouts: vec![],
             parcels: None,
@@ -1119,5 +1163,90 @@ mod tests {
         .await
         .expect("the group connect did not wait for the write queue");
         let _ = go.send(true);
+    }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:977): with a shared task the member list is asked of world at
+    /// every zone-in. Before, only when the character's own task row was missing, so the window had no members.
+    #[tokio::test]
+    async fn a_zone_in_with_a_shared_task_asks_for_its_members() {
+        let (mut s, id, _) = waiting_client().await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.cl(id).unwrap().tasks.active_shared_task.task_id = 7;
+        let row = ["99", "7", "1"]
+            .map(|v| Some(v.as_bytes().to_vec()))
+            .to_vec();
+        let mut c = nothing_read(&s);
+        c.shared_task = Some(SharedTaskRows {
+            task: vec![row],
+            activities: vec![],
+        });
+        s.zone_in_connect.insert(id, c);
+        s.load_shared_task_state(id).await;
+        let mut asked = false;
+        while let Ok(f) = rx.try_recv() {
+            let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            asked |= op == crate::shared_tasks::OP_SHARED_TASK_REQUEST_MEMBERLIST;
+        }
+        assert!(asked);
+    }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:1622, `Group::LearnMembers`): the zone's group is what the rows
+    /// say. Before, a cached member kept the id 0 it was learned with from another zone (leaving then deleted the
+    /// wrong rows), a member who had left stayed, and so did an old leader.
+    #[tokio::test]
+    async fn a_zone_in_reads_the_group_as_the_rows_have_it() {
+        use eq_db_repos::tables::group_id::GroupId;
+        use eq_db_repos::tables::group_leaders::GroupLeaders;
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back", "Gone"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        let row = |name: &str, character_id| GroupId {
+            group_id: 7,
+            name: name.into(),
+            character_id,
+            ..Default::default()
+        };
+        let mut c = nothing_read(&s);
+        c.group = Some(Some(GroupReads {
+            gid: 7,
+            rows: vec![row("Old", 1), row("Back", 2)],
+            leader: Some(GroupLeaders {
+                gid: 7,
+                leadername: "Back".into(),
+                ..Default::default()
+            }),
+        }));
+        s.zone_in_connect.insert(id, c);
+        s.client_connect_group(id).await;
+        let g = &s.groups.groups[&7];
+        assert_eq!(g.leader_name, "Back");
+        let got: Vec<_> = g
+            .members
+            .iter()
+            .map(|m| (m.name.as_str(), m.character_id))
+            .collect();
+        assert_eq!(got, [("Old", 1), ("Back", 2)]);
+    }
+
+    /// A character the rows have in no group (world drops them at a fresh login after a crash) is in none of the
+    /// zone's groups either. Before, it stayed a member there: refused invites and took a share of experience.
+    #[tokio::test]
+    async fn a_zone_in_with_no_group_row_leaves_the_cached_group() {
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Back".to_vec();
+        let mut g = crate::groups::Group::new(7, "Old".into());
+        for n in ["Old", "Back"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(7, g);
+        s.zone_in_connect.insert(id, nothing_read(&s));
+        s.client_connect_group(id).await;
+        assert!(s.groups.get_group_by_client_name("Back").is_none());
     }
 }

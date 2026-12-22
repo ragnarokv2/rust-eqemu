@@ -154,6 +154,11 @@ fn note_no_conn() {
     QUERY_FAILS.with(|c| c.set(c.get() + 1));
 }
 
+/// Counts on this thread the failures another thread met while it read for this one.
+pub fn add_query_fails(n: u64) {
+    QUERY_FAILS.with(|c| c.set(c.get() + n));
+}
+
 /// How many queries have failed on this thread: a count that moved across a read says the result may be
 /// the empty default of a failed query and not what the tables hold.
 pub fn query_fails() -> u64 {

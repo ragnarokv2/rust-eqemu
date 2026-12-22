@@ -206,6 +206,21 @@ impl Server {
             );
             return;
         }
+        let bot_id = self.bot_id_of_entity(bot);
+        let moved = self
+            .bot_move_item(id, bot_id, slot as i16, None, |inv| {
+                let mut cursor = inv.cursor.clone();
+                cursor.push_back(inst.clone());
+                crate::inventory::InvOp::Cursor(cursor)
+            })
+            .await;
+        if !moved {
+            self.bot_owner_message(
+                bot,
+                &format!("Failed to delete item by slot from slot {slot}."),
+            );
+            return;
+        }
         self.push_item_on_cursor(id, inst.clone(), true).await;
         if matches!(
             slot as i16,

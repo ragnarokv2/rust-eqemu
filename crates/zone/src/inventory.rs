@@ -394,11 +394,9 @@ impl Server {
         } else {
             let ops = std::sync::Arc::new(vec![op]);
             let job = move |db| write_inventory(db, cid, ops.clone(), false);
-            match &self.items.behind {
-                Some(first) => self.writer.submit_behind(first.clone(), cid, job).await,
-                None if self.items.moving => self.writer.submit_always(cid, job).await,
-                None => self.writer.submit(cid, job).await,
-            }
+            let (moving, behind) = (self.items.moving, self.items.behind.clone());
+            // boxed: a save deep in a quest or a death adds nothing to the frames above it
+            Box::pin(self.writer.submit_item(cid, job, moving, behind)).await;
         }
         true
     }
@@ -578,8 +576,8 @@ impl Server {
                 "Incomplete Trade Transaction: Moving [{}] from slot [{slot}] to [{free}]",
                 inst.item.name()
             );
-            self.put_item_in_inventory(id, free, inst, false).await;
-            self.inv_save(id, Save::Clear(slot)).await;
+            // the bulk send below shows it
+            self.return_trade_item(id, slot, free, inst, false).await;
         }
         tm.step("trade slots");
         let name = self.cl(id).map(|c| c.name.clone()).unwrap_or_default();
@@ -1021,6 +1019,8 @@ impl Server {
             self.put_item_in_inventory(id, to_slot as i16, inst, true)
                 .await;
         }
+        // inventory.cpp:658: a hand-in does not return an item given meanwhile
+        self.handin_items_noted.insert((id, item_id));
         true
     }
 

@@ -156,6 +156,58 @@ impl Net {
         gone
     }
 
+    /// Puts what the stream of `addr` has to send on the wire; `held` sends the packets waiting to be
+    /// combined at the next stream tick too.
+    pub fn send_now(&mut self, addr: &SocketAddr, held: bool) {
+        let Some(p) = self.peers.get_mut(addr) else {
+            return;
+        };
+        if held {
+            p.conn.flush_held(Instant::now());
+        }
+        for d in p.conn.outgoing.drain(..) {
+            let _ = self.sock.try_send_to(&d, *addr);
+        }
+    }
+
+    /// A stream not identified yet (EQStreamIdentifier still holds it).
+    pub fn waiting(&self, addr: &SocketAddr) -> bool {
+        self.peers
+            .get(addr)
+            .is_some_and(|p| p.ident == Ident::Waiting)
+    }
+
+    /// Whether an application packet waits to be popped from the stream of `addr`.
+    pub fn has_input(&self, addr: &SocketAddr) -> bool {
+        self.peers
+            .get(addr)
+            .is_some_and(|p| !p.conn.incoming.is_empty())
+    }
+
+    /// Whether the next packet of the stream of `addr` is an `op`.
+    pub fn next_is(&self, addr: &SocketAddr, op: EmuOp) -> bool {
+        let wire = self.ops.emu_to_eq(op).to_le_bytes();
+        self.peers
+            .get(addr)
+            .and_then(|p| p.conn.incoming.front())
+            .is_some_and(|a| a.starts_with(&wire))
+    }
+
+    /// The decoded body of an `op` waiting in the stream of `addr`; it stays in the queue.
+    pub fn queued(&self, addr: &SocketAddr, op: EmuOp) -> Option<Vec<u8>> {
+        let wire = self.ops.emu_to_eq(op).to_le_bytes();
+        let p = self.peers.get(addr)?;
+        // shortcut: the first 64 only, so a flood costs no scan of its whole backlog at every datagram;
+        // a request behind them waits for the tick
+        let app = p
+            .conn
+            .incoming
+            .iter()
+            .take(64)
+            .find(|a| a.starts_with(&wire))?;
+        eq_rof2::decode_emu(op, &app[2..]).ok().map(|(_, d)| d)
+    }
+
     /// The largest `Connection::backlog` over the peers.
     pub fn backlog_max(&self) -> usize {
         self.peers
@@ -175,10 +227,7 @@ impl Net {
 
     /// EQStreamIdentifier::Process: match the first packet against the RoF2 signatures.
     pub fn identify(&mut self) {
-        let ack = self.ops.emu_to_eq(ops::OP_AckPacket);
-        let zone_entry = self.ops.emu_to_eq(ops::OP_ZoneEntry);
-        let login_info = self.ops.emu_to_eq(ops::OP_SendLoginInfo);
-        let zone_entry_len = size_of::<crate::structs::rof2::ClientZoneEntry_Struct>();
+        let want = Signatures::of(&self.ops);
         for (addr, p) in self.peers.iter_mut() {
             if p.ident != Ident::Waiting {
                 continue;
@@ -194,51 +243,17 @@ impl Net {
                 p.ident = Ident::Released;
                 continue;
             }
-            match p.conn.status {
-                Status::Connecting => continue,
-                Status::Connected => {}
-                _ => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Unable to identify stream from [{}:{}] before it closed",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    p.ident = Ident::Released;
-                    continue;
-                }
-            }
-            // RoF2_world (OP_SendLoginInfo) then RoF2_zone (OP_ZoneEntry, skipping one OP_AckPacket)
-            let world = signature(&p.conn, 0, login_info, ROF2_LOGIN_INFO_SIZE);
-            let zone = signature(&p.conn, ack, zone_entry, zone_entry_len);
-            let name = match (world, zone) {
-                (Match::Yes, _) => Some("RoF2_world"),
-                (_, Match::Yes) => Some("RoF2_zone"),
-                (Match::NotReady, _) | (_, Match::NotReady) => continue,
-                _ => None,
-            };
-            match name {
-                Some(n) => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Identified stream [{}:{}] with signature [{n}]",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    p.ident = Ident::Identified;
-                    self.identified.push(*addr);
-                }
-                None => {
-                    log!(
-                        Netcode,
-                        "[StreamIdentify] Unable to identify stream from [{}:{}], no match found",
-                        addr.ip(),
-                        addr.port()
-                    );
-                    // ReleaseFromUse: nobody owns the stream now; it idles out
-                    p.ident = Ident::Released;
-                }
-            }
+            match_signature(&want, *addr, p, &mut self.identified);
+        }
+    }
+
+    /// `identify` for the stream of `addr` alone, between ticks (the timeout is the tick's).
+    pub fn identify_one(&mut self, addr: &SocketAddr) {
+        let want = Signatures::of(&self.ops);
+        if let Some(p) = self.peers.get_mut(addr)
+            && p.ident == Ident::Waiting
+        {
+            match_signature(&want, *addr, p, &mut self.identified);
         }
     }
 
@@ -345,6 +360,84 @@ impl Net {
         self.peers
             .get(addr)
             .is_some_and(|p| p.conn.status == Status::Connected)
+    }
+}
+
+/// The wire opcodes (and the entry's size) a stream is identified by.
+struct Signatures {
+    ack: u16,
+    zone_entry: u16,
+    login_info: u16,
+    zone_entry_len: usize,
+}
+
+impl Signatures {
+    fn of(ops: &OpcodeMap) -> Signatures {
+        Signatures {
+            ack: ops.emu_to_eq(ops::OP_AckPacket),
+            zone_entry: ops.emu_to_eq(ops::OP_ZoneEntry),
+            login_info: ops.emu_to_eq(ops::OP_SendLoginInfo),
+            zone_entry_len: size_of::<crate::structs::rof2::ClientZoneEntry_Struct>(),
+        }
+    }
+}
+
+fn match_signature(
+    want: &Signatures,
+    addr: SocketAddr,
+    p: &mut Peer,
+    identified: &mut Vec<SocketAddr>,
+) {
+    let &Signatures {
+        ack,
+        zone_entry,
+        login_info,
+        zone_entry_len,
+    } = want;
+    match p.conn.status {
+        Status::Connecting => return,
+        Status::Connected => {}
+        _ => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Unable to identify stream from [{}:{}] before it closed",
+                addr.ip(),
+                addr.port()
+            );
+            p.ident = Ident::Released;
+            return;
+        }
+    }
+    // RoF2_world (OP_SendLoginInfo) then RoF2_zone (OP_ZoneEntry, skipping one OP_AckPacket)
+    let world = signature(&p.conn, 0, login_info, ROF2_LOGIN_INFO_SIZE);
+    let zone = signature(&p.conn, ack, zone_entry, zone_entry_len);
+    let name = match (world, zone) {
+        (Match::Yes, _) => Some("RoF2_world"),
+        (_, Match::Yes) => Some("RoF2_zone"),
+        (Match::NotReady, _) | (_, Match::NotReady) => return,
+        _ => None,
+    };
+    match name {
+        Some(n) => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Identified stream [{}:{}] with signature [{n}]",
+                addr.ip(),
+                addr.port()
+            );
+            p.ident = Ident::Identified;
+            identified.push(addr);
+        }
+        None => {
+            log!(
+                Netcode,
+                "[StreamIdentify] Unable to identify stream from [{}:{}], no match found",
+                addr.ip(),
+                addr.port()
+            );
+            // ReleaseFromUse: nobody owns the stream now; it idles out
+            p.ident = Ident::Released;
+        }
     }
 }
 

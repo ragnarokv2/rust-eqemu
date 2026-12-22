@@ -153,12 +153,8 @@ What a combine consumes is compared exactly: the rows after the run (the stacks 
 
 ### Open (from the parity review of the branch; not scenario failures)
 
-- The wear change cache is kept by the receiver, keyed by the sender's entity id (`Client::last_seen_wearchange`); the C++ keeps
-  it in the sending mob. An id the pool hands out again inherits the old mob's entries until the 10 minute clear (rare, mild).
 - Only the player path of `send_wear_change` uses the cache. NPC and bot sends (`quest_mob_more.rs`, `bot/commands/dye.rs`) and
-  `send_illusion_wear_changes` (C++: `SendWearChange(slot, client)`, cached) send directly and repeat what the C++ drops.
-- The key holds only the low byte of `color * 17` (upstream's, mob_appearance.cpp:408-411): a dye that changes only red or
-  green of a slot already seen is not sent again. A race 0 mob (key 0) is never sent. Both are upstream's behaviour.
+  `send_illusion_wear_changes` (C++: `SendWearChange(slot, client)`, cached) send directly and repeat what the C++ drops (the same packet again; nothing on screen changes).
 - `handle_augment_item` skips the second item packet of a refused slot whose number does not fit an `i16` (the C++ truncates);
   no test covers the packet of an occupied refused slot (the bank item). `move_item_to_inventory(update_client = true)` is
   tested for a free slot and a grown stack, not for a bag slot or the cursor push.

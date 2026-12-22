@@ -543,16 +543,12 @@ async fn run_zone_in(
     let (_, sm) = a.wait_for(ops::OP_SimpleMessage).await;
     assert_eq!(&sm[..4], &5029u32.to_le_bytes(), "WHOALL_NO_RESULTS");
 
-    // ---- camp (at once for a GM), then logout: who-list removal, despawn, saved position
+    // ---- camp (at once for a GM, which disconnects it: `OnDisconnect`, an OP_Logout after it is not read): the
+    // OP_LogoutReply, who-list removal, despawn, saved position. Both logout replies are 0x0000 in patch_RoF2.conf, so
+    // they arrive with wire opcode 0.
     a.send(ops::OP_Camp, &[]);
     a.pump(400).await;
-    a.send(ops::OP_Logout, &[]);
-    a.pump(100).await;
-    // SendLogoutPackets: OP_CancelTrade, OP_PreLogoutReply; then OP_LogoutReply. Both replies are
-    // 0x0000 in patch_RoF2.conf, so they arrive with wire opcode 0.
-    a.wait_for(ops::OP_CancelTrade).await;
     let zero = eq_rof2::opcodes().eq_to_emu(0);
-    a.wait_for(zero).await;
     a.wait_for(zero).await;
     let rm: ServerClientList_Struct = pod::read(&w.expect_any(OP_CLIENT_LIST).await).unwrap();
     assert_eq!(
@@ -572,6 +568,12 @@ async fn run_zone_in(
     // EQ12toFloat(512) = 128
     assert_eq!(row, Some((10.5, -20.25, 3.0, 128.0, zone_id, 0)));
     drop(c);
+    // ---- logout: SendLogoutPackets (OP_CancelTrade, OP_PreLogoutReply), then OP_LogoutReply
+    b.send(ops::OP_Logout, &[]);
+    b.pump(100).await;
+    b.wait_for(ops::OP_CancelTrade).await;
+    b.wait_for(zero).await;
+    b.wait_for(zero).await;
     w.send(OP_SHUTDOWN_ALL, &[0]).await;
     let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
 }

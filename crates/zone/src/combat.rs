@@ -706,6 +706,26 @@ pub(crate) fn bot_slot_units(n: &Npc, m: &Mob, rules: &Rules, slot: usize) -> i3
     100 * w.map_or(hth, |w| i32::from(w.Delay))
 }
 
+/// `HasTwoHanderEquipped` in `NPC::SetAttackTimer` (attack.cpp:6727), which the quadruple attack overrides. `Bot::SetAttackTimer`
+/// (bot.cpp:5794) has no such override.
+fn two_hander_blocks_off_hand(n: &Npc) -> bool {
+    let quad = crate::special_attacks::spec::QUADRUPLE_ATTACK;
+    n.has_two_hander()
+        && (n.bot.is_some()
+            || crate::combat_data::ability(&n.npc_type.special_abilities, quad).0 == 0)
+}
+
+/// An NPC (no bot) whose swing timers run and are not due swings nothing this pass, so it needs no formula snapshot: the
+/// delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
+fn npc_swings_nothing(n: &mut Npc, data: &CombatData) -> bool {
+    if n.bot.is_some() || !n.combat.timers.primary.waiting() {
+        return false;
+    }
+    let dual = (n.level > 3 || data.cap(n.class_, n.level, skill::DUAL_WIELD) > 0)
+        && !two_hander_blocks_off_hand(n);
+    !dual || n.combat.timers.secondary.waiting()
+}
+
 /// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
 /// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
@@ -1631,8 +1651,7 @@ impl Server {
         let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
             let units = 100
-                * weapon(c, hand)
-                    .filter(|w| w.is_weapon())
+                * crate::special_attacks::timed_item(c, hand as i16)
                     .map_or(fist_delay, |w| i32::from(w.item.Delay));
             hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp)
         };
@@ -2308,14 +2327,10 @@ impl Server {
         }
         // An NPC whose swing timers run and are not due swings nothing this pass, so it needs no snapshot: its
         // delays are read only to start a timer. `dual` is `get_skill(DUAL_WIELD) > 0` of `npc_mob`.
-        if n.bot.is_none() && n.combat.timers.primary.waiting() {
-            let dual =
-                n.level > 3 || self.combat_data.cap(n.class_, n.level, skill::DUAL_WIELD) > 0;
-            if !dual || n.combat.timers.secondary.waiting() {
-                self.npc_engaged_start(id);
-                Box::pin(self.npc_class_attacks(id, target)).await;
-                return;
-            }
+        if npc_swings_nothing(n, &self.combat_data) {
+            self.npc_engaged_start(id);
+            Box::pin(self.npc_class_attacks(id, target)).await;
+            return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
         // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
@@ -2362,15 +2377,9 @@ impl Server {
             n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
-        // NPC::SetAttackTimer: the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`; an NPC
-        // never has a two hander equipped, `has_two_hander_equipped`); a bot's too, unless its primary is a two hander
-        // (`Bot::SetAttackTimer`, bot.cpp:5794), and it needs no item in the off hand
-        let primary_2h = is_bot
-            && n.equipment
-                .get(SLOT_PRIMARY as usize)
-                .and_then(|e| e.as_ref())
-                .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
+        // NPC::SetAttackTimer (attack.cpp:6727): the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`) that no
+        // two hander blocks
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !two_hander_blocks_off_hand(n);
         if dual && !n.combat.timers.secondary.enabled() {
             if is_bot {
                 n.combat.timers.secondary.start(delay2);
@@ -2394,7 +2403,6 @@ impl Server {
         if primary {
             Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
             Box::pin(self.trigger_defensive_procs(id, target, SLOT_PRIMARY)).await;
-            Box::pin(self.npc_knight_attack(id, target)).await;
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }
@@ -2408,6 +2416,7 @@ impl Server {
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.level > 35 && doubles && self.npc_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                Box::pin(self.pet_double_attack_flurry(id)).await;
             }
         }
         // now the special attacks (kick, bash, ...)
@@ -3695,13 +3704,19 @@ impl Server {
         // NPCs that can be on a hate list (a pet's fight, an NPC that fights NPCs): only looked up when an NPC is
         // a pet or has one on its list. With where each stands (a rooted NPC takes the closest one), whether it is
         // critically wounded and whether it has `SpecialAbility::AllowedToTank`.
-        let npc_fights = self.entity.npcs.values().any(|n| {
-            n.pet.is_some()
-                || n.combat
-                    .hate
-                    .ids()
-                    .any(|h| !self.entity.clients.contains_key(&h))
-        });
+        // Nothing looks one up with no client due, nothing hated and no ImprovedTaunt: a quiet or empty zone.
+        let quiet = scanning.is_empty()
+            && self.entity.npcs.values().all(|n| {
+                n.combat.hate.is_empty() && crate::npc::improved_taunt_caster(n).is_none()
+            });
+        let npc_fights = !quiet
+            && self.entity.npcs.values().any(|n| {
+                n.pet.is_some()
+                    || n.combat
+                        .hate
+                        .ids()
+                        .any(|h| !self.entity.clients.contains_key(&h))
+            });
         let alive: std::collections::HashMap<u16, Hated> = if npc_fights {
             self.entity
                 .npcs
@@ -3740,7 +3755,10 @@ impl Server {
             .entity
             .npcs
             .values_mut()
-            .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0 && n.aura.is_none())
+            // (the target is picked in AI_Process: not for a sleeping NPC)
+            .filter(|n| {
+                n.spawned && !n.p_depop && !n.asleep && n.current_hp > 0 && n.aura.is_none()
+            })
         {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
@@ -5078,6 +5096,56 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = false;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Client::SetAttackTimer` (attack.cpp:6668-6680) times a common item with damage and delay only when it is of a weapon type
+    /// (up to large throwing, martial, 2H piercing); any other gives the hand to hand delay. Before, any item with a damage and a
+    /// delay gave its own.
+    #[test]
+    fn an_item_of_no_weapon_type_swings_at_the_fist_delay() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 20;
+        c.combat.auto_attack = true;
+        let id = s.entity.add_client(c);
+        let mut serials = crate::item_instance::Serials::default();
+        // 11: miscellaneous; a 1H slasher (0) for the control
+        for (item_type, delay) in [(11, 3500), (45, 2000), (0, 2000)] {
+            let item = crate::item_instance::test_item(1, |d| {
+                (d.ItemType, d.Damage, d.Delay) = (item_type, 5, 20);
+            });
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.items.inv.put_item(
+                SLOT_PRIMARY as _,
+                crate::item_instance::ItemInstance::new(item, 0, &mut serials),
+            );
+            s.refresh_client_attack_timers(id);
+            let got = s.entity.clients[&id].combat.timers.primary.at_trigger();
+            assert_eq!(got, delay, "type {item_type}");
+        }
+    }
+
+    /// The off hand timer of a two handed NPC is never started, so it must not count as a swing that is due. Before, such an NPC
+    /// built the formula snapshot on every pass in reach.
+    #[test]
+    fn a_two_handed_npc_between_swings_needs_no_snapshot() {
+        crate::timer::set_for_test(1000);
+        let data = CombatData::default();
+        let t = crate::npc_types::NpcType {
+            level: 50,
+            ..Default::default()
+        };
+        let mut n = Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+        n.level = 50;
+        n.combat.timers.primary.start(5000);
+        assert!(!npc_swings_nothing(&mut n, &data), "an off hand to start");
+        n.equipment[13] = Some(crate::item_instance::test_item(1, |d| d.ItemType = 1));
+        assert!(npc_swings_nothing(&mut n, &data));
     }
 
     /// `Client::Handle_OP_AutoAttack` + `Client::SetAttackTimer` (client_packet.cpp:3537, attack.cpp:6625): `Timer::SetAtTrigger`

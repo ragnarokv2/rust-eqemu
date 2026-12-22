@@ -923,11 +923,8 @@ impl Server {
         }
         // CastSpell's Spells:UseSpellImpliedTargeting pass-through (spells.cpp:173-192): every click goes through CastSpell
         // except a bard's instant one. No spell bar enable when an item click is instant (spells.cpp:159-161)
-        if !(bard_path && cast_time == 0)
-            && self.rules.b("Spells:UseSpellImpliedTargeting")
-            && let Some(mob) = self.spell_mob_for(caster, entry)
-        {
-            match self.implied_target(caster, target, entry, &mob) {
+        if !(bard_path && cast_time == 0) && self.rules.b("Spells:UseSpellImpliedTargeting") {
+            match self.implied_target(caster, target, entry) {
                 Some(t) => target = t,
                 None => {
                     // StopCastSpell: no enable only for an instant item click (`item_slot != -1 && cast_time == 0`)
@@ -984,13 +981,29 @@ impl Server {
             return;
         }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
-        let run_time = match self.spell_mob(caster) {
-            Some(mob) if cast_time != 0 && item_slot != -1 => self
-                .rules
-                .f()
-                .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
-                .max(0) as u32,
-            _ => cast_time,
+        let run_time = if cast_time != 0 && item_slot != -1 {
+            // the focus limits ask which item is clicked (SE 415)
+            let mut clicked = |slot| {
+                let c = self.entity.clients.get_mut(&caster)?;
+                Some(std::mem::replace(&mut c.casting.item_cast_slot, slot))
+            };
+            let before = clicked(Some(item_slot)).flatten();
+            let mob = crate::spell_mods::with_focus_reads(
+                true,
+                crate::spell_mods::CAST_TIME_FOCI,
+                || self.spell_mob_for(caster, entry),
+            );
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.casting.item_cast_slot = before;
+            }
+            mob.map_or(cast_time, |mob| {
+                self.rules
+                    .f()
+                    .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
+                    .max(0) as u32
+            })
+        } else {
+            cast_time
         };
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
@@ -1221,12 +1234,8 @@ impl Server {
         };
         let requested_target = u16::try_from(request.target_id).unwrap_or(0);
         let entry = self.project_illusion_spell(id, requested_target, entry);
-        // the cast time's focus says so now (DoCastSpell); the others when their number is used, as the cast finishes
-        let Some(mob) =
-            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
-                self.spell_mob_for(id, &entry)
-            })
-        else {
+        // no focus is read yet: a cast the checks below refuse says nothing of one and costs it no hit
+        let Some(mob) = self.spell_mob(id) else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1382,10 +1391,11 @@ impl Server {
         // Spells:UseSpellImpliedTargeting: a spell passes through a target that does not suit it to the target's
         // target (CastSpell, before the casting checks)
         if self.rules.b("Spells:UseSpellImpliedTargeting") {
-            match self.implied_target(id, requested, &entry, &mob) {
+            match self.implied_target(id, requested, &entry) {
                 Some(t) => requested = t,
                 None => {
-                    self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+                    // StopCastSpell (spells.cpp:186)
+                    self.send_spell_bar_enable(id, i32::from(spell_id));
                     return;
                 }
             }
@@ -1476,6 +1486,15 @@ impl Server {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
             return;
         }
+        // the cast time's focus says so here (DoCastSpell: after the refusals and the fizzle, before the mana,
+        // spells.cpp:381, :423); the others when their number is used, as the cast finishes
+        let Some(mob) = crate::spell_mods::with_focus_reads(
+            true,
+            crate::spell_mods::cast_time_foci(f.cast_time),
+            || self.spell_mob_for(id, &entry),
+        ) else {
+            return;
+        };
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
         // (Mob::DoSpellInterrupt)
         if i64::from(mana) > self.entity.clients[&id].mana {
@@ -1710,19 +1729,7 @@ impl Server {
         Arc::new(e)
     }
 
-    fn cast_center(
-        &self,
-        caster: u16,
-        requested: u16,
-        spell: &SpellData,
-        mob: &Mob,
-        item: bool,
-    ) -> Option<u16> {
-        self.cast_center_why(caster, requested, spell, mob, item)
-            .ok()
-    }
-
-    /// `cast_center`, with the string SpellFinished tells the caster when the target is refused (0: none):
+    /// `DetermineSpellTargets` for a cast's target, with the string SpellFinished tells the caster when the target is refused (0: none):
     /// CANT_SEE_TARGET for a detrimental spell out of sight (unless npc_no_los, a harmony or a target optional
     /// spell), TARGET_OUT_OF_RANGE past the spell's range plus the size mod (GetRangeDistTargetSizeMod),
     /// TARGET_TOO_CLOSE inside its min_range.
@@ -2143,11 +2150,11 @@ impl Server {
             self.tell_others_regain_cast(id);
         }
         // (the cast time's focus spoke when the cast began)
-        let Some(mob) = crate::spell_mods::with_focus_messages(
-            false,
-            crate::spell_mods::CAST_TIME_FOCI,
-            || self.spell_mob_for(id, entry),
-        ) else {
+        let Some(mob) =
+            crate::spell_mods::with_focus_reads(false, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, entry)
+            })
+        else {
             return false;
         };
         // CastedSpellFinished: the components go before SpellFinished's range, sight and target checks
@@ -2558,9 +2565,6 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
-        let Some(mob) = self.spell_mob_for(id, &entry) else {
-            return false;
-        };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
@@ -2584,14 +2588,10 @@ impl Server {
         if self.cast_target_unresolved(requested, &entry) {
             return false;
         }
-        let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
-            Ok(t) => t,
-            Err(why) => {
-                self.tell_cast_refused(id, why);
-                self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
-                return false;
-            }
-        };
+        // no range, sight or kind here (spells.cpp:196-228): those are SpellFinished's, with the focused range
+        let target = self
+            .spell_aim_slot(id, requested, &entry, false)
+            .unwrap_or(requested);
         // DoCastingChecksOnTarget
         if self.target_restriction_fails(id, target, &entry) {
             return false;
@@ -2605,6 +2605,14 @@ impl Server {
         if self.cast_begin_cancels(id, target, entry.id) {
             return false;
         }
+        // DoCastSpell: the cast time's focus, before the mana
+        let Some(mob) = crate::spell_mods::with_focus_reads(
+            true,
+            crate::spell_mods::cast_time_foci(f.cast_time),
+            || self.spell_mob_for(id, &entry),
+        ) else {
+            return false;
+        };
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -2668,7 +2676,6 @@ impl Server {
         caster: u16,
         requested: u16,
         spell: &SpellData,
-        mob: &eq_formulas::Mob,
     ) -> Option<u16> {
         let targets_of = |id: u16| {
             self.entity
@@ -2680,22 +2687,18 @@ impl Server {
         let Some(Some(next)) = targets_of(requested) else {
             return Some(requested);
         };
-        // IsOfClientBot, or a pet of a client
-        let player_side = self.entity.clients.contains_key(&requested)
+        // IsOfClientBot, or one's pet or mercenary (`HasOwner`: a swarm pet has no owner id there)
+        let player_side = self.is_of_client_bot(requested)
             || self.entity.npcs.get(&requested).is_some_and(|n| {
-                n.pet
-                    .as_ref()
-                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                n.merc.is_some()
+                    || n.pet.as_ref().is_some_and(|p| {
+                        p.pet_type != crate::pets::pet_type::SWARM && self.is_of_client_bot(p.owner)
+                    })
             });
         let beneficial = spell.is_beneficial();
         if (beneficial && !player_side) || (!beneficial && player_side) {
-            if self.cast_center(caster, next, spell, mob, false).is_some()
-                && !self.target_restriction_fails(caster, next, spell)
-            {
-                Some(next)
-            } else {
-                None
-            }
+            // no range, sight or kind: those are the finished cast's
+            (!self.target_restriction_fails(caster, next, spell)).then_some(next)
         } else {
             Some(requested)
         }
@@ -3851,6 +3854,170 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
     }
 
+    /// SpellOnTarget (spells.cpp:3915-3924) asks all of `IsAttackAllowed`: a player's nuke on their own bot (aggro.cpp:766,
+    /// `Bot::IsBotAttackAllowed`) or on a mount (:759) says SPELL_NO_HOLD, sends no cast action, lands nothing and still takes
+    /// the mana. Before, only the PVP matrix, the damage immunities and the own pet were asked: the nuke hit the bot.
+    #[tokio::test]
+    async fn a_detrimental_spell_on_an_own_bot_or_a_mount_does_not_take_hold() {
+        for mount in [false, true] {
+            let (mut s, client, npc) = world(5);
+            let mut nuke = spell(717, -100, 0, true);
+            nuke.formula.mana = 5;
+            s.spells.insert_for_test(nuke);
+            let victim = if mount {
+                s.entity.npcs.get_mut(&npc).unwrap().is_horse = true;
+                npc
+            } else {
+                let row = eq_db_repos::tables::bot_data::BotData {
+                    name: "Ownbot".into(),
+                    race: 1,
+                    class_: 1,
+                    level: 20,
+                    hp: 500,
+                    ..Default::default()
+                };
+                let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+                let n = s.entity.npcs.get_mut(&bot).unwrap();
+                n.bot.as_mut().unwrap().owner = Some(client);
+                n.position = [1.0, 1.0, 0.0, 0.0];
+                bot
+            };
+            let hp = s.entity.npcs[&victim].current_hp;
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.gm = 0;
+            c.pp.mem_spells[0] = 717;
+            c.max_mana = 100;
+            c.mana = 100;
+            c.outbox.clear();
+            s.zone.as_mut().unwrap().spawns.random =
+                Box::new(crate::random::Scripted::new(&[100.0; 64]));
+            s.handle_cast_spell(client, &gem_cast(0, 717, victim)).await;
+            let c = &s.entity.clients[&client];
+            let has = |op, first: Option<u32>| {
+                c.outbox
+                    .iter()
+                    .any(|(o, b)| *o == op && first.is_none_or(|f| b[..4] == f.to_le_bytes()))
+            };
+            assert!(
+                has(eq_rof2::ops::OP_SimpleMessage, Some(263)),
+                "SPELL_NO_HOLD, mount {mount}"
+            );
+            assert!(
+                !has(eq_rof2::ops::OP_Action, None),
+                "no cast action, mount {mount}"
+            );
+            assert_eq!(c.mana, 95, "the mana is taken, mount {mount}");
+            assert_eq!(s.entity.npcs[&victim].current_hp, hp, "mount {mount}");
+        }
+    }
+
+    /// A bot's pet answers through its bot, which is no NPC to `IsAttackAllowed`'s matrix (bot.h:326,
+    /// `Bot::IsBotAttackAllowed` bot.cpp:5663): no player, and no bot, may attack it, nor it them, without the PVP flags; an
+    /// NPC may. Before, the pet counted as its own owner: a player's nuke and melee hit it, and its spells the player.
+    #[test]
+    fn a_bots_pet_is_attacked_as_its_bot_is() {
+        let (mut s, client, npc) = world(5);
+        let row = |name: &str| eq_db_repos::tables::bot_data::BotData {
+            name: name.into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let [bot, other] = ["Ownbot", "Otherbot"].map(|name| {
+            let id = s.add_bot(crate::bot::spawn::bot_from_data(&row(name), None));
+            s.entity
+                .npcs
+                .get_mut(&id)
+                .unwrap()
+                .bot
+                .as_mut()
+                .unwrap()
+                .owner = Some(client);
+            id
+        });
+        let pet = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(bot, Vec::new(), 0, 0, 0));
+        assert!(!s.attack_allowed_rules(client, pet), "a player on the pet");
+        assert!(!s.attack_allowed_rules(pet, client), "the pet on a player");
+        assert!(!s.attack_allowed_rules(other, pet), "a bot on the pet");
+        assert!(s.attack_allowed_rules(npc, pet), "an NPC on the pet");
+        assert!(s.attack_allowed_rules(pet, npc), "the pet on an NPC");
+        s.entity.clients.get_mut(&client).unwrap().pp.pvp = 1;
+        assert!(s.attack_allowed_rules(client, pet), "both flagged");
+    }
+
+    /// aggro.cpp:730 asks the zone before :739's "you can attack yourself": where no combat is done, a detrimental spell on
+    /// oneself does not take hold either, nor does an NPC's on a player (`SpellOnTarget` asks every caster). Before, both
+    /// landed.
+    #[tokio::test]
+    async fn a_detrimental_spell_on_oneself_needs_a_combat_zone() {
+        for can_combat in [false, true] {
+            let (mut s, client, npc) = world(5);
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+            let nuke = spell(719, -100, 0, true);
+            s.spells.insert_for_test(nuke.clone());
+            let mob = s.spell_mob(client).unwrap();
+            assert_eq!(
+                s.land_spell(client, client, &mob, &nuke).await,
+                can_combat,
+                "combat {can_combat}"
+            );
+            let mob = s.spell_mob(npc).unwrap();
+            assert_eq!(
+                s.land_spell(npc, client, &mob, &nuke).await,
+                can_combat,
+                "an NPC, combat {can_combat}"
+            );
+        }
+    }
+
+    /// An implied target that fails the checks is `StopCastSpell` (spells.cpp:186): the spell bar is freed, nothing is
+    /// interrupted. Before, the client read that its spell was interrupted.
+    #[tokio::test]
+    async fn a_refused_implied_target_is_not_an_interrupt() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Spells:UseSpellImpliedTargeting", "true");
+        let mut nuke = spell(720, -100, 0, true);
+        nuke.pcnpc_only = 2;
+        s.spells.insert_for_test(nuke);
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.combat.target = Some(client);
+        let friend = s.entity.add_client(c);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 720;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 720, friend)).await;
+        let c = &s.entity.clients[&client];
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast),
+            "no interrupt"
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_ManaChange),
+            "the spell bar is enabled"
+        );
+    }
+
     /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why
     /// (ONLY_ONE_PET) and `StopCastSpell(spell_id, true)` frees the spell bar: no OP_InterruptCast and no "Your spell is
     /// interrupted". Before, the interrupt went out too.
@@ -4349,8 +4516,8 @@ mod knight_tests {
             .collect();
         assert_eq!(
             timer,
-            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes()].concat()],
-            "timer 2, 60 seconds"
+            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes(), 0u32.to_le_bytes()].concat()],
+            "timer 2, 60 seconds: the 12 bytes of Client::SendDisciplineTimer (effects.cpp:1015-1027)"
         );
         let now = crate::unix_now() as u32;
         assert_eq!(c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now), 60);
@@ -4886,6 +5053,68 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
     }
 
+    /// `Mob::AI_Process` calls `NPC::DoClassAttacks` on every tick in reach, after both hands (mob_ai.cpp:1315), so a knight's Harm
+    /// Touch does not wait for the main hand. Before, it was cast only in a tick whose primary timer was up.
+    #[tokio::test]
+    async fn an_npc_knights_touch_does_not_wait_for_its_swing() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.class_ = 5;
+        n.combat.target = Some(client);
+        n.combat.timers.timed_for = Some(client);
+        crate::timer::set_for_test(11_100);
+        n.combat.timers.primary.start(60_000);
+        s.npc_melee_tick(npc).await;
+        // the touch's 250, plus what the off hand may hit for
+        assert!(s.entity.clients[&client].combat_hp() <= 1000 - 250);
+    }
+
+    /// The knight's casts are `CastSpell`s (special_attacks.cpp:1882, 1889): a silenced or feared knight is refused
+    /// (spells.cpp:536-570) and tries again in a second. Before, the spell landed anyway.
+    #[tokio::test]
+    async fn a_silenced_or_feared_knight_keeps_its_touch_and_tries_again() {
+        for feared in [false, true] {
+            // Harm Touch on the client, then Lay on Hands on the Paladin itself
+            for (class, spell_id, value, detrimental) in [(5, 929, -250, true), (3, 87, 500, false)]
+            {
+                let (mut s, client, npc) = world(1);
+                s.spells
+                    .insert_for_test(spell(spell_id, value, 5, detrimental));
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                n.class_ = class;
+                n.current_hp = 1000;
+                (n.buffs.feared, n.buffs.silenced) = (feared, !feared);
+                let hp = |s: &Server| match class {
+                    5 => s.entity.clients[&client].combat_hp(),
+                    _ => s.entity.npcs[&npc].current_hp,
+                };
+                let before = hp(&s);
+                crate::timer::set_for_test(11_100);
+                s.npc_knight_attack(npc, client).await;
+                assert_eq!(hp(&s), before, "class {class} feared {feared}");
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                (n.buffs.feared, n.buffs.silenced) = (false, false);
+                crate::timer::set_for_test(12_200);
+                s.npc_knight_attack(npc, client).await;
+                assert_ne!(hp(&s), before, "class {class} feared {feared}");
+            }
+        }
+    }
+
+    /// `Class::ShadowKnightGM` (24) and `PaladinGM` (22) share their class's case in `NPC::DoClassAttacks`
+    /// (special_attacks.cpp:1881, 1887). Before, a guildmaster never touched.
+    #[tokio::test]
+    async fn a_guildmaster_knight_touches_too() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 24;
+        crate::timer::set_for_test(11_100);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 1000 - 250);
+    }
+
     /// Handle_OP_CastSpell (client_packet.cpp:4388): gem 9 needs a rank of Mnemonic Retention (AA 1071); without it the
     /// cast is refused with a red line, with it the line is not sent.
     #[tokio::test]
@@ -5161,14 +5390,83 @@ mod cast_check_tests {
         let mut heal = spell(502, 254, 10, 0, false);
         heal.formula.detrimental = false;
         heal.formula.good_effect = 1;
-        let mob = s.spell_mob_for(caster, &heal).unwrap();
-        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(npc));
+        // a single target spell with a range
+        heal.formula.target_type = 5;
+        heal.range = 100.0;
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(npc));
         s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
-        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(caster));
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(caster));
+        // the target's target out of the spell's range is taken all the same (`DoCastingChecksOnTarget` asks no range)
+        use crate::client::{Client, ClientState, ConnState};
+        let mut far = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        far.client_state = ClientState::Connected;
+        far.conn_state = ConnState::ClientConnectFinished;
+        far.position = [5000.0, 0.0, 0.0, 0.0];
+        let far = s.entity.add_client(far);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(far);
+        assert_eq!(s.implied_target(caster, npc, &heal), Some(far));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
         // a detrimental spell at the NPC suits it already
         let nuke = spell(503, 254, -10, 0, true);
-        let mob = s.spell_mob_for(caster, &nuke).unwrap();
-        assert_eq!(s.implied_target(caster, npc, &nuke, &mob), Some(npc));
+        assert_eq!(s.implied_target(caster, npc, &nuke), Some(npc));
+    }
+
+    /// Implied targeting counts a bot, a bot's pet and a mercenary as the players' side (`IsOfClientBot`, spells.cpp:180): a
+    /// nuke aimed at one passes to its target. Before, only a client and a client's pet did.
+    #[test]
+    fn implied_targeting_passes_through_bots_and_mercenaries() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let (mut s, caster, npc) = zone_fixture();
+        let add = |s: &mut crate::Server| {
+            s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    level: 10,
+                    ..Default::default()
+                }),
+                0,
+                [1.0; 4],
+                None,
+            ))
+        };
+        let nuke = spell(503, 254, -10, 0, true);
+        let row = eq_db_repos::tables::bot_data::BotData {
+            name: "Ownbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let pet = add(&mut s);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(bot, Vec::new(), 0, 0, 0));
+        let merc = add(&mut s);
+        s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::default());
+        for (who, name) in [(bot, "bot"), (pet, "bot's pet"), (merc, "mercenary")] {
+            s.entity.npcs.get_mut(&who).unwrap().combat.target = Some(npc);
+            assert_eq!(s.implied_target(caster, who, &nuke), Some(npc), "{name}");
+        }
+        // a swarm pet has no owner id, so `HasOwner` is false for it: the nuke stays on it
+        let swarm = add(&mut s);
+        let n = s.entity.npcs.get_mut(&swarm).unwrap();
+        n.pet = Some(crate::pets::PetState::new(
+            bot,
+            Vec::new(),
+            crate::pets::pet_type::SWARM,
+            0,
+            0,
+        ));
+        n.combat.target = Some(npc);
+        assert_eq!(
+            s.implied_target(caster, swarm, &nuke),
+            Some(swarm),
+            "swarm pet"
+        );
     }
 
     /// `Mob::CheckSpellLevelRestriction`: a beneficial buff of a high level spell needs a recipient of the

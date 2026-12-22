@@ -402,7 +402,8 @@ impl Server {
                 if let Some(n) = npc {
                     return Some(match key {
                         "GetEquipmentMaterial" => f64::from(n.equipment_material(slot as u8)),
-                        _ => f64::from(n.armor_tint[slot]),
+                        "GetArmorTint" => f64::from(n.armor_tint[slot]),
+                        _ => f64::from(n.equipment_color(slot as u8)),
                     });
                 }
                 let c = c?;
@@ -559,9 +560,23 @@ impl Server {
             "GetFlurryChance" => b(fm()?.special_param[5][0]),
             "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
             "GetResist" => b(f.get_resist(&*fm()?, args[0] as i64 as u8)),
+            // Client::GetMR is the total of CalcResists, Mob::GetMR the base and the bonuses (mob.h:625)
+            "GetMR" => b(fm()?.mr),
+            "GetFR" => b(fm()?.fr),
+            "GetCR" => b(fm()?.cr),
+            "GetPR" => b(fm()?.pr),
+            "GetDR" => b(fm()?.dr),
             "GetPhR" => b(fm()?.phr),
             "GetCorruption" => b(fm()?.corrup),
-            "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
+            // GetLevelCon(other) from the mob's own level, or GetLevelCon(my, other) (a missing argument reads 0)
+            "GetLevelCon" => {
+                let (my, other) = (args[0] as i64 as u8, args[1] as i64 as u8);
+                b(if other == 0 {
+                    f.level_con(r, ms?.level, my)
+                } else {
+                    f.level_con(r, my, other)
+                })
+            }
             "IsAIControlled" => b(fm()?.ai_controlled),
             "IsRoamer" => b(npc?.wp.roamer),
             "IsMoving" => b(ms?.moving),
@@ -573,7 +588,8 @@ impl Server {
             "IsBoat" => b(npc?.is_boat),
             "IsDestructibleObject" => b(npc?.destructible),
             "IsFindable" => b(npc?.findable),
-            "IsTrackable" => b(t?.trackable),
+            // `Mob::trackable` starts true: only an npc_types row turns it off
+            "IsTrackable" => b(t.map_or(c.map(|_| true), |t| Some(t.trackable))?),
             // PetType::Charmed / Familiar
             "IsCharmed" => b(npc?.pet.as_ref()?.pet_type == 3),
             "IsFamiliar" => b(npc?.pet.as_ref()?.pet_type == 0),
@@ -583,7 +599,11 @@ impl Server {
             "IsIntelligenceCasterClass" => b(matches!(class?, 5 | 8 | 11..=14)),
             "IsWisdomCasterClass" => b(matches!(class?, 2 | 3 | 4 | 6 | 10 | 15)),
             "HasShieldEquipped" => b(fm()?.shield),
-            "HasTwoHanderEquipped" => b(fm()?.two_hander),
+            // (the formula snapshot of an NPC does not carry it)
+            "HasTwoHanderEquipped" => b(match npc.filter(|n| n.bot.is_none()) {
+                Some(n) => n.has_two_hander(),
+                None => fm()?.two_hander,
+            }),
             "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
             "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&*fm()?)),
             "CanThisClassParry" => b(f.can_this_class_parry(&*fm()?)),
@@ -2159,8 +2179,7 @@ impl Server {
         };
         match key {
             "MultiQuestEnable" => Arc::make_mut(&mut n.npc_type).multiquest_enabled = true,
-            // NPC::AddSpellEffectToNPCList(id, base, limit, max): a zero id does nothing. shortcut: the
-            // list is kept, the bonuses are not recalculated from it (CalcBonuses of AI effects is not ported).
+            // NPC::AddSpellEffectToNPCList(id, base, limit, max, apply_bonus = true): a zero id does nothing, else CalcBonuses
             "AddAISpellEffect" => {
                 if a[0] as i64 as u16 != 0 {
                     n.spell_effects.push((
@@ -2169,10 +2188,14 @@ impl Server {
                         a[2] as i64 as i32,
                         a[3] as i64 as i32,
                     ));
+                    self.recalculate_buffs(id);
                 }
             }
-            // NPC::RemoveSpellEffectFromNPCList
-            "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
+            // NPC::RemoveSpellEffectFromNPCList(id, apply_bonus = true)
+            "RemoveAISpellEffect" => {
+                n.spell_effects.retain(|e| f64::from(e.0) != a[0]);
+                self.recalculate_buffs(id);
+            }
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
             // NPC::pet_spell_id: every NPC has it; a pet's own state is kept in step
             "SetSpellFocusDMG" => n.spell_focus.0 = a[0] as i64 as i32,
@@ -3213,6 +3236,29 @@ mod tests {
     /// level 50: ceil(((50 - 5.0) - 1.0) - ((50 - 45.0) / 2.0))
     fn ceil_minx_50() -> i32 {
         (((50.0f64 - 5.0) - 1.0) - ((50.0 - 45.0) / 2.0)).ceil() as i32
+    }
+
+    /// `Lua_NPC::AddAISpellEffect` / `RemoveAISpellEffect` pass `apply_bonus`, so `CalcBonuses` runs and a haste (SE 11) counts
+    /// at once. Before, the list changed and the bonuses did not.
+    #[test]
+    fn a_scripted_ai_spell_effect_counts_at_once() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let haste = |s: &Server| s.entity.npcs[&id].buffs.stats.haste;
+        s.quest_mob_set(id, "AddAISpellEffect", [11.0, 150.0, 0.0, 0.0]);
+        assert_eq!(haste(&s), 50);
+        s.quest_mob_set(id, "RemoveAISpellEffect", [11.0, 0.0, 0.0, 0.0]);
+        assert_eq!(haste(&s), 0);
+    }
+
+    /// `Lua_Mob::HasTwoHanderEquipped` of an NPC with a two hander. Before, false.
+    #[test]
+    fn an_npc_knows_it_holds_a_two_hander() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let has = |s: &Server| s.quest_mob_get(id, "HasTwoHanderEquipped", [0.0; 2]);
+        assert_eq!(has(&s), Some(0.0));
+        s.entity.npcs.get_mut(&id).unwrap().equipment[13] =
+            Some(crate::item_instance::test_item(1, |d| d.ItemType = 4));
+        assert_eq!(has(&s), Some(1.0));
     }
 
     #[test]

@@ -242,6 +242,31 @@ impl World {
         }
     }
 
+    /// The client's packets are handled when its datagram arrives, not at the next 32 ms process tick: a
+    /// zoning client asks world twice in a row and waits for each answer.
+    pub(crate) async fn client_datagram(&mut self, addr: SocketAddr) {
+        let Some(p) = self.net.as_ref().and_then(|n| n.peers.get(&addr)) else {
+            return;
+        };
+        if p.conn.incoming.is_empty() {
+            return;
+        }
+        if p.ident.is_some() {
+            self.identify_streams().await;
+        }
+        let Some(id) = self
+            .net
+            .as_ref()
+            .and_then(|n| n.peers.get(&addr))
+            .and_then(|p| p.client)
+        else {
+            return;
+        };
+        if !Box::pin(self.client_process(id)).await {
+            self.client_remove(id).await;
+        }
+    }
+
     /// the stream manager tick (60 Hz)
     pub fn net_tick(&mut self) {
         let Some(net) = self.net.as_mut() else { return };
@@ -361,6 +386,7 @@ impl World {
                 c.outbox.clear();
                 continue;
             };
+            let answered = !c.outbox.is_empty();
             for (o, data) in c.outbox.drain(..) {
                 match eq_rof2::encode(&ctx, o, &data) {
                     Ok(pk) => {
@@ -372,6 +398,10 @@ impl World {
                     }
                     Err(e) => eq_log::error!("[client] encode {o:?} failed: {e}"),
                 }
+            }
+            // not held for the next stream tick
+            if answered {
+                p.conn.flush_held(now);
             }
             if c.close {
                 p.conn.close(now);
@@ -1560,6 +1590,32 @@ impl World {
 #[cfg(test)]
 mod udp_queue_tests {
     use super::*;
+
+    /// A client's packet is handled when its datagram is, not at the next process tick.
+    #[tokio::test]
+    async fn a_clients_packet_is_handled_when_its_datagram_arrives() {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+            "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+            "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let rules = crate::rules::Rules::default();
+        let mut w = World::new(cfg, rules, crate::db::Db::offline(), tx);
+        w.attach_client_socket(Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap()));
+        // not logged in: any packet but the login info ends it
+        let id = w.add_test_client(1, 0);
+        let addr: SocketAddr = ([127, 0, 0, 1], 40001).into();
+        let p = w.net.as_mut().unwrap().peers.get_mut(&addr).unwrap();
+        assert_eq!(p.conn.status, NetStatus::Connected);
+        let wire = eq_rof2::opcodes().emu_to_eq(op::OP_EnterWorld);
+        p.conn.incoming.push_back(wire.to_le_bytes().to_vec());
+        let data = vec![0, eq_stream::OP_KEEPALIVE];
+        w.on_event(Ev::Udp { addr, data }).await;
+        assert!(w.client(id).is_none());
+    }
 
     #[tokio::test]
     async fn udp_flood_is_dropped_when_the_queue_is_full() {

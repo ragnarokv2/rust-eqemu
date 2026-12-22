@@ -33,12 +33,12 @@ impl Server {
     /// `Handle_OP_FeignDeath`.
     pub(crate) fn handle_feign_death(&mut self, id: u16) {
         let reduction = self.skill_reuse_time(id, SKILL_FEIGN_DEATH);
+        if !self.has_skill(id, SKILL_FEIGN_DEATH) {
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.pp.skills[SKILL_FEIGN_DEATH] == 0 {
-            return;
-        }
         if c.combat.feign.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
@@ -80,6 +80,8 @@ impl Server {
             if self.rules.b("Character:FeignKillsPet") {
                 self.depop_pet_of(id);
             }
+            // CastToClient()->SetHorseId(0) (mob.cpp:8072)
+            self.set_horse_id(id, 0);
             self.clear_feign_aggro(id);
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.combat.forget = Some(crate::timer::Timer::new(FEIGN_MEMORY_DURATION as u32));
@@ -308,6 +310,19 @@ mod tests {
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
 
+    /// `Mob::SetFeigned(true)` dismounts (`SetHorseId(0)`, mob.cpp:8072). Before, a feigned rider stayed mounted.
+    #[test]
+    fn feigning_dismounts() {
+        let (mut s, client, npc) = world(10);
+        s.entity.clients.get_mut(&client).unwrap().horse_id = npc;
+        s.set_feigned(client, true);
+        assert_eq!(s.entity.clients[&client].horse_id, 0);
+        assert!(
+            s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+            "the mount goes"
+        );
+    }
+
     fn world(npc_level: u8) -> (Server, u16, u16) {
         crate::timer::set_for_test(10_000);
         let (mut s, _) = crate::itest::server(
@@ -344,6 +359,7 @@ mod tests {
             .hate
             .add(client, 100, 0);
         s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(client);
+        crate::player_skills::cap_every_skill(&mut s, client);
         (s, client, npc)
     }
 

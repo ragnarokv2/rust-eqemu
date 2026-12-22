@@ -237,8 +237,8 @@ impl Server {
         let far = dist2_no_z(&c.position, &npc.position)
             > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32;
         let name = String::from_utf8_lossy(&crate::npc::remove_numbers(&npc.name)).to_string();
-        if let Some((_, what)) = need_skill {
-            if skill_value.unwrap_or(0) <= 0 {
+        if let Some((s, what)) = need_skill {
+            if !self.has_skill(id, s) {
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat_color::RED,
@@ -905,6 +905,7 @@ mod tests {
             None,
         ));
         s.cl(id).unwrap().combat.target = Some(npc);
+        crate::player_skills::cap_every_skill(&mut s, id);
         (s, id, npc)
     }
 

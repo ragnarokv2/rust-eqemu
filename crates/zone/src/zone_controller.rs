@@ -100,15 +100,18 @@ impl Server {
         data: &str,
         extra: &[EntRef],
     ) -> i32 {
-        let Some(c) = self.zone_controller_entity() else {
+        let Some(c) = self.zone_controller_for(event, init) else {
             return 0;
         };
-        if init.is_some_and(|i| self.is_zone_controller(i.id as u16))
-            || !self.zone_controller_listens(c, event)
-        {
-            return 0;
-        }
         self.quest_event_npc(event, c, init, data, 0, extra)
+    }
+
+    /// The controller that hears `event` about `init`, if there is one with a script for it
+    pub(crate) fn zone_controller_for(&self, event: Event, init: Option<EntRef>) -> Option<u16> {
+        let c = self.zone_controller_entity()?;
+        (!init.is_some_and(|i| self.is_zone_controller(i.id as u16))
+            && self.zone_controller_listens(c, event))
+        .then_some(c)
     }
 
     /// `Corpse::LootItem`'s `EVENT_LOOT_ZONE` for the controller: true when its script stops the loot.

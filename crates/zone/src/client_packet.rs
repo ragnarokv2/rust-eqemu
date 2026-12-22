@@ -55,8 +55,50 @@ impl Server {
     pub(crate) fn logout_reply(&mut self, id: u16, cid: u32) {
         if let Some(c) = self.cl(id).filter(|c| c.character_id == cid) {
             c.send_logout_packets();
+        }
+        self.camp_reply(id, cid);
+    }
+
+    /// The OP_LogoutReply of a GM's /camp (`Client::OnDisconnect`, no logout packets) and the disconnect
+    pub(crate) fn camp_reply(&mut self, id: u16, cid: u32) {
+        if let Some(c) = self.cl(id).filter(|c| c.character_id == cid) {
             c.queue(OP_LogoutReply, vec![]);
             c.disconnect();
+        }
+    }
+
+    /// The reply a "logout" or "camp" event stands for
+    pub(crate) fn reply_after_saves(&mut self, event: &str, id: u16, cid: u32) {
+        if event == "camp" {
+            self.camp_reply(id, cid);
+        } else {
+            self.logout_reply(id, cid);
+        }
+    }
+
+    /// The client goes to character select on OP_LogoutReply and world reads the rows there: the C++ has saved by then
+    /// (synchronously), so the reply (`event`: "logout" or "camp") waits for the queued saves, without holding the loop
+    /// (the writer reports back through the event)
+    pub(crate) async fn save_then_reply(&mut self, id: u16, event: &'static str) {
+        self.client_save(id, 0).await;
+        let Some(c) = self.cl(id) else { return };
+        c.logout_saved = true;
+        let cid = c.character_id;
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+            .await;
+        if self.writer.is_sync() {
+            self.reply_after_saves(event, id, cid);
+        } else {
+            let (w, ev) = (self.writer.clone(), self.events.clone());
+            tokio::spawn(async move {
+                // the character is read again once this is answered
+                if w.hold_at(cid, "logout (background)").await.is_err() {
+                    return;
+                }
+                let b = [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()].concat();
+                let _ = ev.send((event, crate::servertalk::LinkEvent::Message(0, b)));
+            });
         }
     }
 
@@ -143,6 +185,10 @@ impl Server {
         if op == OP_AckPacket {
             return true;
         }
+        // what scripts asked for is done before a packet of any client, and after it (upstream runs a script
+        // call at once): a timer, a signal or another client's event may have queued something since
+        self.run_script_actions().await;
+        // read after it: a death run by it gave the client a new id, and this packet reaches nothing
         let Some(state) = self.cl(id).map(|c| c.client_state) else {
             return false;
         };
@@ -158,6 +204,7 @@ impl Server {
                     .cl(id)
                     .is_some_and(|c| c.client_state == ClientState::Kicked)
                 {
+                    self.run_script_actions().await;
                     return false;
                 }
             }
@@ -167,12 +214,36 @@ impl Server {
             }
             _ => {}
         }
+        self.run_script_actions().await;
         // the skill-ups this packet earned are saved at once (SetSkill -> SaveCharacterSkill upstream), not at the
         // next fight: a skill raised by Sense Heading, a cast or a tradeskill reaches the database before camping
         if !self.skill_saves.is_empty() {
             self.flush_skill_saves().await;
         }
         true
+    }
+
+    /// The item, coin and other actions scripts left for the database (`quest_pending`, and a mod's) are run
+    /// now, and a trade's returns. Kicks and signals stay for the tick (`waits_for_tick`).
+    pub(crate) async fn run_script_actions(&mut self) {
+        if let Some(a) = self
+            .quests
+            .as_ref()
+            .map(crate::quest::Quests::take_mod_actions)
+            && !a.is_empty()
+        {
+            self.quest_apply(a);
+        }
+        if !self.quest_pending.is_empty()
+            || self.entity.clients.values().any(|c| c.trade.return_items)
+        {
+            // held by `quest_do`, not filtered here: a flushed action can raise an event that asks for one
+            let outer = self.held_for_tick.replace(Vec::new());
+            Box::pin(self.quest_flush()).await;
+            let held = std::mem::replace(&mut self.held_for_tick, outer);
+            self.quest_pending
+                .extend(held.into_iter().flatten().map(crate::quest::Action::Do));
+        }
     }
 
     /// ConnectingOpcodes. False when the C++ has no handler (or this port has not ported it).
@@ -450,44 +521,26 @@ impl Server {
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => {
+                // client_packet.cpp:4984: a step ends buyer mode (here, as the toggle is async and the handler is not),
+                // upstream while the position is still the old one: a step out of the stall says nothing about stalls
+                let buyer = self.cl(id).filter(|c| c.buyer.active);
+                let was = buyer.map(|c| (c.position[0], c.position[1]));
+                let in_space = was.is_some() && self.is_in_buyer_space(id);
                 self.handle_client_update(id, d);
+                if let Some(was) = was
+                    && self
+                        .cl(id)
+                        .is_some_and(|c| (c.position[0], c.position[1]) != was)
+                {
+                    heap(|| self.set_buyer_mode(id, false, in_space)).await;
+                }
                 self.drag_after_update(id).await;
             }
             OP_Camp => heap(|| self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
-                // the client goes to character select on the reply and world reads the rows there:
-                // the C++ has saved by then (synchronously), so the reply waits for the queued
-                // saves, without holding the loop (the writer reports back through an event)
-                heap(|| self.client_save(id, 0)).await;
-                if let Some(c) = self.cl(id) {
-                    c.logout_saved = true;
-                }
-                if let Some(cid) = self.cl(id).map(|c| c.character_id) {
-                    self.writer
-                        .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
-                        .await;
-                    if self.writer.is_sync() {
-                        self.logout_reply(id, cid);
-                    } else {
-                        let (w, ev) = (self.writer.clone(), self.events.clone());
-                        tokio::spawn(async move {
-                            // the character is read again once this is answered
-                            if w.hold_at(cid, "logout (background)").await.is_err() {
-                                return;
-                            }
-                            let _ = ev.send((
-                                "logout",
-                                crate::servertalk::LinkEvent::Message(
-                                    0,
-                                    [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()]
-                                        .concat(),
-                                ),
-                            ));
-                        });
-                    }
-                }
+                heap(|| self.save_then_reply(id, "logout")).await;
             }
             OP_Save | OP_SaveOnZoneReq => {
                 heap(|| self.client_save(id, 0)).await;
@@ -2710,9 +2763,27 @@ impl Server {
             }
             return;
         }
-        let new_rank = demote.rank as u8;
+        let Some(new_rank) = crate::guilds::demoted_rank(gci.rank, demote.rank) else {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!("{target_str} cannot be demoted any further!"),
+                );
+            }
+            return;
+        };
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
+            .await;
+        // the banker flag goes with the rank
+        let banker = self.guilds.get_guild_banker_status(gid, new_rank);
+        self.db
+            .raw(&format!(
+                "UPDATE {} SET `banker` = {} WHERE `char_id` = {}",
+                self.db.t("guild_members"),
+                u8::from(banker),
+                gci.char_id
+            ))
             .await;
         if let Some(tid) = self.entity.by_name(&target_name) {
             if let Some(tc) = self.cl(tid) {
@@ -2730,7 +2801,7 @@ impl Server {
             gid,
             &target_name,
             new_rank,
-            gci.banker,
+            banker,
             gci.alt,
         );
         self.send_guild_members_list_to_guild(gid).await;
@@ -2793,47 +2864,24 @@ impl Server {
             }
             return;
         }
+        // world's echo clears the member, here too, and tells the guild (SendGuildMemberRemove)
         self.guilds.remove_member(&self.db, gci.char_id).await;
+        self.send_guild_member_remove(gid, gci.char_name.as_bytes());
         if let Some(tid) = self.entity.by_name(&othername) {
             let empty_motd = self
                 .guilds
                 .make_guild_motd(crate::guilds::GUILD_NONE, &othername);
-            let list = self.guilds.make_guild_list();
             if let Some(tc) = self.cl(tid) {
-                tc.guild_id = crate::guilds::GUILD_NONE;
-                tc.guildrank = crate::guilds::GUILD_RANK_NONE;
                 tc.message(chat::YELLOW, "You have been removed from the guild.");
                 tc.queue(OP_GuildMOTD, empty_motd);
-                tc.queue(OP_GuildsList, list);
             }
-            self.send_appearance(
-                tid,
-                crate::guilds::APPEARANCE_GUILD_ID,
-                crate::guilds::GUILD_NONE,
-                true,
-            );
-            self.send_appearance(
-                tid,
-                crate::guilds::APPEARANCE_GUILD_RANK,
-                crate::guilds::GUILD_RANK_NONE as u32,
-                true,
-            );
-            self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_SHOW, 0, true);
-            self.client_update_who(tid, 0);
         }
-        crate::guilds::GuildManager::send_char_refresh(
-            &self.world,
-            gid,
-            crate::guilds::GUILD_NONE,
-            gci.char_id,
-        );
-        self.send_guild_members_list_to_guild(gid).await;
     }
 
     pub async fn handle_guild_delete(&mut self, id: u16, _d: &[u8]) {
-        let Some((gid, guildrank, admin, in_guild)) = self
+        let Some((gid, admin, in_guild)) = self
             .cl(id)
-            .map(|c| (c.guild_id, c.guildrank, c.admin, c.is_in_a_guild()))
+            .map(|c| (c.guild_id, c.admin, c.is_in_a_guild()))
         else {
             return;
         };
@@ -2843,7 +2891,10 @@ impl Server {
             }
             return;
         }
-        if guildrank != crate::guilds::GUILD_LEADER && admin < crate::chat::STATUS_GM_ADMIN {
+        // IsGuildLeader (client_packet.cpp:8052): the guild's leader id, not the rank
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let leads = self.guilds.get_guild(gid).is_some_and(|g| g.leader == cid);
+        if !leads && admin < crate::chat::STATUS_GM_ADMIN {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat::RED,
@@ -2852,16 +2903,19 @@ impl Server {
             }
             return;
         }
-        self.guilds.delete_guild(&self.db, gid).await;
-        crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
-        let list = self.guilds.make_guild_list();
-        for c in self.entity.clients.values_mut() {
-            if c.guild_id == gid {
-                c.guild_id = crate::guilds::GUILD_NONE;
-                c.guildrank = crate::guilds::GUILD_RANK_NONE;
-                c.message(chat::WHITE, "Guild successfully deleted.");
-                c.queue(OP_GuildsList, list.clone());
+        if !self.guilds.delete_guild(&self.db, gid).await {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "Guild delete failed. Do you have items in the Guild Bank?",
+                );
             }
+            return;
+        }
+        crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+        // the members, here too, are told by world's ServerOP_DeleteGuild
+        if let Some(c) = self.cl(id) {
+            c.message(chat::WHITE, "Guild successfully deleted.");
         }
     }
 
@@ -3009,9 +3063,13 @@ impl Server {
                 }
                 return;
             }
-            if d.len() >= 8 {
-                let rank = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-                let rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+            // GuildUpdateUCPStruct: action, 76 unused bytes, then the payload {rank, rank_name[76]}
+            if d.len() >= 84 {
+                let rank = u32::from_le_bytes([d[80], d[81], d[82], d[83]]);
+                let rank_name_bytes = crate::pod::cstr_u8(&d[84..d.len().min(160)]);
+                if rank > u32::from(crate::guilds::GUILD_MAX_RANK) || rank_name_bytes.is_empty() {
+                    return;
+                }
                 let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()

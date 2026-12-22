@@ -229,7 +229,7 @@ async fn mortal_coil_triggers_mortal_residue_and_the_residue_blocks_the_coil() {
     assert!(!has_buff(&s, client, 11297), "blocked by the Residue");
 }
 
-/// What `Hooks::aa_timer_slots` of the NMS overlay does (one slot per ability it is asked about, in order).
+/// What `Hooks::aa_timer_slots` of an overlay does (one slot per ability it is asked about, in order).
 struct Slots(std::sync::atomic::AtomicI32);
 impl crate::hooks::ZoneHooks for Slots {
     fn aa_timer_slots(

@@ -262,7 +262,7 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     eq_log::info!("[host] Shutting down world");
     let _ = world_events.send(rust_world::Ev::Shutdown);
     while !world.is_finished() && !left().is_zero() {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
     if !world.is_finished() {
         eq_log::error!("[host] World did not end within the shutdown's {SHUTDOWN_LIMIT:?}");

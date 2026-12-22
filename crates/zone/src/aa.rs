@@ -1098,11 +1098,8 @@ impl Server {
             }
         }
         // Spells:UseSpellImpliedTargeting: `CastSpell` of an AA's spell passes through a target that does not suit it
-        if !toggle
-            && self.rules.b("Spells:UseSpellImpliedTargeting")
-            && let Some(mob) = self.spell_mob_for(id, &entry)
-        {
-            match self.implied_target(id, target_id, &entry, &mob) {
+        if !toggle && self.rules.b("Spells:UseSpellImpliedTargeting") {
+            match self.implied_target(id, target_id, &entry) {
                 Some(t) => target_id = t,
                 None => return,
             }
@@ -1363,7 +1360,7 @@ impl Server {
     }
 
     /// Client::SetAppearance(eaStanding)
-    fn stand_up(&mut self, id: u16) {
+    pub(crate) fn stand_up(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
             c.combat.sitting = false;
         }

@@ -61,6 +61,7 @@ pub const OP_DZ_ADD_PLAYER: u16 = 0x0465;
 pub const OP_DZ_DURATION_UPDATE: u16 = 0x0453;
 pub const OP_DZ_EXPIRE_WARNING: u16 = 0x045b;
 pub const OP_DZ_DELETED: u16 = 0x045d;
+pub const OP_DZ_MAKE_LEADER: u16 = 0x0468;
 
 /// a client's invitation to an expedition (Client::SetPendingDzInvite)
 #[derive(Clone, Debug, Default)]
@@ -461,10 +462,17 @@ impl Server {
 
     /// Tell the other zones a dynamic zone changed (they reload it from the database)
     pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+        self.dz_announce_member(op, dz_id, (0, status::UNKNOWN));
+    }
+
+    /// `dz_announce` with the (character id, status) of the member it is about
+    fn dz_announce_member(&mut self, op: u16, dz_id: u32, member: (u32, u8)) {
         let (zone, inst) = self.dz_zone_ident();
         let mut b = dz_id.to_le_bytes().to_vec();
         b.extend(zone.to_le_bytes());
         b.extend(inst.to_le_bytes());
+        b.extend(member.0.to_le_bytes());
+        b.push(member.1);
         b.resize(200, 0);
         self.world.send(op, &b);
     }
@@ -472,12 +480,16 @@ impl Server {
     /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
     /// in this zone it concerns (its old and new members).
     pub async fn dz_reload(&mut self, dz_id: u32) {
+        self.dz_reload_with(dz_id, None).await;
+    }
+
+    async fn dz_reload_with(&mut self, dz_id: u32, member: Option<(u32, u8)>) {
         // a failed read keeps the cached dynamic zone: dropping it would take the expedition away from every member here
         // until the next message about it
         let Some(loaded) = self.db.dz_load_checked(dz_id).await else {
             return;
         };
-        self.dz_apply(dz_id, loaded);
+        self.dz_apply_with(dz_id, loaded, member);
     }
 
     /// `ServerOP_DzDeleted` (dynamic_zone.cpp:673): world deleted the dynamic zone, so it leaves the cache and its members
@@ -488,17 +500,27 @@ impl Server {
 
     /// The cache and the windows of this zone after a dynamic zone changed: `loaded` is its new state (None = gone).
     fn dz_apply(&mut self, dz_id: u32, loaded: Option<Dz>) {
+        self.dz_apply_with(dz_id, loaded, None);
+    }
+
+    /// `member`: the (character id, status) the message about the change came with
+    fn dz_apply_with(&mut self, dz_id: u32, loaded: Option<Dz>, member: Option<(u32, u8)>) {
         let before = self.dzs.get(&dz_id).cloned();
         let old: Vec<u32> = before
             .as_ref()
             .map(|d| d.members.iter().map(|m| m.id).collect())
             .unwrap_or_default();
-        let old_status: HashMap<u32, u8> = before
+        let mut old_status: HashMap<u32, u8> = before
             .as_ref()
             .map(|d| d.members.iter().map(|m| (m.id, m.status)).collect())
             .unwrap_or_default();
+        old_status.extend(member);
         match loaded {
             Some(mut d) => {
+                // one first seen that is not here: its status is world's to say
+                let unseen = d.members.iter().any(|m| {
+                    !old_status.contains_key(&m.id) && self.dz_client_by_char(m.id).is_none()
+                });
                 for m in &mut d.members {
                     m.status = old_status.get(&m.id).copied().unwrap_or(status::UNKNOWN);
                     if self.dz_client_by_char(m.id).is_some() {
@@ -509,6 +531,9 @@ impl Server {
                     d.leader.name = m.name.clone();
                 }
                 self.dzs.insert(dz_id, d);
+                if unseen {
+                    self.dz_request_member_statuses(dz_id);
+                }
             }
             None => {
                 self.dzs.remove(&dz_id);
@@ -555,7 +580,22 @@ impl Server {
     fn dz_member_changes(&mut self, before: &Dz, after: &Dz, old: &[u32], new: &[u32]) {
         let expedition = after.kind == DZ_TYPE_EXPEDITION;
         let dz_name = after.name.clone();
+        if expedition && before.leader.id != after.leader.id {
+            let p = Self::dz_leader_name_packet(after);
+            let always = self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange");
+            for m in &after.members {
+                let cid = self.dz_client_by_char(m.id);
+                if let Some(c) = cid.and_then(|id| self.cl(id)) {
+                    c.queue(OP_DzSetLeaderName, p.clone());
+                    if always && m.id == after.leader.id {
+                        c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
+                    }
+                }
+            }
+        }
+        // the instance zone sends a removed member out whoever removed it (dynamic_zone.cpp:743-751)
         for m in before.members.iter().filter(|m| !new.contains(&m.id)) {
+            self.dz_kick_if_inside(after, m.id);
             if let Some(cid) = self.dz_client_by_char(m.id) {
                 let compass = self.dz_compass_packet(m.id, None);
                 let own = self
@@ -590,6 +630,7 @@ impl Server {
         }
         for m in after.members.iter().filter(|m| !old.contains(&m.id)) {
             if let Some(cid) = self.dz_client_by_char(m.id) {
+                self.set_dz_removal_timer(cid, false);
                 let compass = self.dz_compass_packet(m.id, None);
                 let own = self
                     .cl(cid)
@@ -715,6 +756,24 @@ impl Server {
         }
     }
 
+    /// `DynamicZone::SendLeaderMessage`: the leader here (`local`), else by name through world
+    fn dz_leader_message(
+        &mut self,
+        dz: &Dz,
+        local: Option<u16>,
+        color: u32,
+        id: u32,
+        args: &[&str],
+    ) {
+        match local.and_then(|l| self.entity.clients.get_mut(&l)) {
+            Some(c) => text(c, color, id, args),
+            None => {
+                let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+                self.world_tell_by_name(color, &dz.leader.name, id, &args);
+            }
+        }
+    }
+
     // ---- what scripts do to a dynamic zone ----
 
     /// A script made an expedition (the backend wrote it): load it here and tell the zones
@@ -747,7 +806,12 @@ impl Server {
                 return;
             }
             for (id, args) in msgs {
-                self.world_tell_by_name(&name, *id, args);
+                let color = if *id == str_id::DZ_AVAILABLE {
+                    SYSTEM
+                } else {
+                    RED
+                };
+                self.world_tell_by_name(color, &name, *id, args);
             }
             return;
         };
@@ -768,23 +832,18 @@ impl Server {
 
     /// One leader message through world: a text (`id` 0) as CZMessage_Struct, a string id as
     /// CZClientMessageString_Struct (packed: string_id, u16 chat_type, client_name[64], args_size, args)
-    fn world_tell_by_name(&mut self, name: &str, id: u32, args: &[String]) {
+    fn world_tell_by_name(&mut self, color: u32, name: &str, id: u32, args: &[String]) {
         let n = name.len().min(63);
         if id == 0 {
             let text = args.first().map_or("", String::as_str);
             let mut b = vec![0u8; 588];
             b[0] = 5;
-            b[8..12].copy_from_slice(&RED.to_le_bytes());
+            b[8..12].copy_from_slice(&color.to_le_bytes());
             let t = text.len().min(511);
             b[12..12 + t].copy_from_slice(&text.as_bytes()[..t]);
             b[524..524 + n].copy_from_slice(&name.as_bytes()[..n]);
             self.world.send(crate::czww::OP_CZ_MESSAGE, &b);
         } else {
-            let color = if id == str_id::DZ_AVAILABLE {
-                SYSTEM
-            } else {
-                RED
-            };
             let mut a = vec![];
             for s in args {
                 a.extend_from_slice(s.as_bytes());
@@ -1086,7 +1145,13 @@ impl Server {
             return false;
         }
         self.db.dz_add_member(&dz, add.id).await;
-        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
+        // ServerDzMember_Struct carries the status, so the other zones list the member with it
+        let status = if self.dz_client_by_char(add.id).is_some() {
+            status::ONLINE
+        } else {
+            add.status
+        };
+        self.dz_announce_member(OP_DZ_ADD_REMOVE_MEMBER, dz_id, (add.id, status));
         self.dz_reload(dz_id).await;
         // a member added back does not get sent out
         if let Some(id) = self.dz_client_by_char(add.id) {
@@ -1198,42 +1263,11 @@ impl Server {
         self.db.dz_set_leader(dz_id, char_id).await;
         self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
         self.dz_reload(dz_id).await;
-        // ServerOP_DzMakeLeader tells the new leader unless Expedition:AlwaysNotifyNewLeaderOnChange: then
-        // SendLeaderNameToZoneMembers does (below)
-        let always = self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange");
-        if !always
-            && let (Some(_), Some(id)) = (
-                self.dzs.get(&dz_id).cloned(),
-                self.dz_client_by_char(char_id),
-            )
-            && let Some(c) = self.cl(id)
+        // the members here got the name in `dz_member_changes`
+        if !self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange")
+            && let Some(c) = self.dz_client_by_char(char_id).and_then(|id| self.cl(id))
         {
             c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
-        }
-        let p = self
-            .dzs
-            .get(&dz_id)
-            .map(Self::dz_leader_name_packet)
-            .unwrap_or_default();
-        let ids: Vec<u16> = self
-            .dzs
-            .get(&dz_id)
-            .map(|d| {
-                d.members
-                    .iter()
-                    .filter_map(|m| self.dz_client_by_char(m.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let leader = self.dzs.get(&dz_id).map(|d| d.leader.id);
-        for id in ids {
-            let is_leader = leader.is_some_and(|l| self.dz_client_by_char(l) == Some(id));
-            if let Some(c) = self.cl(id) {
-                c.queue(OP_DzSetLeaderName, p.clone());
-                if is_leader && always {
-                    c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
-                }
-            }
         }
     }
 
@@ -1572,25 +1606,17 @@ impl Server {
             problems.push((if p == dz.id { 3593 } else { 3594 }, vec![tname.clone()]));
         }
         if !problems.is_empty() {
-            if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
-                for (id, args) in &problems {
-                    let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                    text(c, RED, *id, &a);
-                }
-                if swap.is_empty() {
-                    text(c, RED, 3511, &[&tname]);
-                }
+            for (id, args) in &problems {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                self.dz_leader_message(dz, leader, RED, *id, &a);
+            }
+            if swap.is_empty() {
+                self.dz_leader_message(dz, leader, RED, 3511, &[&tname]);
             }
             return;
         }
-        if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
-            text(
-                c,
-                YELLOW,
-                if swap.is_empty() { 3508 } else { 3517 },
-                &[&tname],
-            );
-        }
+        let sent = if swap.is_empty() { 3508 } else { 3517 };
+        self.dz_leader_message(dz, leader, YELLOW, sent, &[&tname]);
         // DynamicZone::SendClientInvite
         let packet = Self::dz_invite_packet(dz, inviter, swap);
         if let Some(c) = self.entity.clients.get_mut(&target) {
@@ -1656,9 +1682,7 @@ impl Server {
         let name = self.name_of(id);
         let leader = self.dz_client_by_char(dz.leader.id);
         let tell = |s: &mut Self, color: u32, sid: u32, args: &[&str]| {
-            if let Some(c) = leader.and_then(|l| s.entity.clients.get_mut(&l)) {
-                text(c, color, sid, args);
-            }
+            s.dz_leader_message(&dz, leader, color, sid, args);
         };
         if !accepted {
             tell(self, RED, str_id::DZ_INVITE_DECLINED, &[&name]);
@@ -1713,18 +1737,21 @@ impl Server {
         if replay_added {
             self.dz_send_lockout_timers(id).await;
         }
-        if !swap.is_empty()
-            && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
-        {
-            self.dz_remove_member(dz.id, old).await;
-        }
         let add = DzMember {
             id: char_id,
             name: name.clone(),
             status: status::ONLINE,
         };
         // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED
-        if self.dz_add_member(dz.id, add).await {
+        let added = self.dz_add_member(dz.id, add).await;
+        // the new member first (dynamic_zone_manager.cpp:349): a leader who leaves hands on to it
+        if added
+            && !swap.is_empty()
+            && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
+        {
+            self.dz_remove_member(dz.id, old).await;
+        }
+        if added {
             tell(self, YELLOW, str_id::DZ_ADDED, &[&name, &dz.name]);
         }
     }
@@ -1773,7 +1800,8 @@ impl Server {
         self.dz_remove_member(dz.id, char_id).await;
     }
 
-    /// `DynamicZone::SendWorldMakeLeaderRequest`: the zone checks the new leader and `dz_set_leader` tells world
+    /// `DynamicZone::DzMakeLeader`: only world changes the leader (`SendWorldMakeLeaderRequest`), it knows where
+    /// every member is; its answer is in `world_handle_dz_message`.
     pub async fn handle_dz_make_leader(&mut self, id: u16, d: &[u8]) {
         let name = Self::dz_command_name(d);
         let Some(dz) = self.dz_of_client(id) else {
@@ -1782,35 +1810,21 @@ impl Server {
         if !self.dz_leader_check(id, &dz) {
             return;
         }
-        let new = dz
-            .member_by_name(&name)
-            .filter(|m| self.dz_client_by_char(m.id).is_some())
-            .map(|m| m.id);
-        // the answer world gives (dynamic_zone.cpp:704): DZ_LEADER_NAME to the old leader on success, else DZ_NOT_MEMBER for
-        // a character that is online and DZ_LEADER_OFFLINE for one that is not. Only this zone is looked at (world knows
-        // every zone): a member online elsewhere is still answered as offline, as before
-        let online = self.entity.by_name(name.as_bytes()).is_some();
-        match new {
-            Some(n) => {
-                self.dz_set_leader(dz.id, n).await;
-                let shown = dz
-                    .member_by_name(&name)
-                    .map_or(name.clone(), |m| m.name.clone());
-                if let Some(c) = self.cl(id) {
-                    text(c, YELLOW, str_id::DZ_LEADER_NAME, &[&shown]);
-                }
+        if name.is_empty() {
+            if let Some(c) = self.cl(id) {
+                text(c, RED, str_id::DZ_LEADER_OFFLINE, &[&name]);
             }
-            None => {
-                if let Some(c) = self.cl(id) {
-                    let which = if online {
-                        str_id::DZ_NOT_MEMBER
-                    } else {
-                        str_id::DZ_LEADER_OFFLINE
-                    };
-                    text(c, RED, which, &[&name]);
-                }
-            }
+            return;
         }
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        // ServerDzCommandMakeLeader_Struct {dz_id, requester_id, is_online u8, is_success u8, name[64]}
+        let mut b = dz.id.to_le_bytes().to_vec();
+        b.extend(char_id.to_le_bytes());
+        b.resize(74, 0);
+        let new = dz_format_name(&name);
+        let n = new.len().min(63);
+        b[10..10 + n].copy_from_slice(&new.as_bytes()[..n]);
+        self.world.send(OP_DZ_MAKE_LEADER, &b);
     }
 
     pub async fn handle_dz_swap_player(&mut self, id: u16, d: &[u8]) {
@@ -2003,6 +2017,31 @@ impl Server {
                 }
             }
             OP_DZ_DELETED => self.dz_deleted(dz_id),
+            OP_DZ_MAKE_LEADER => {
+                if d.len() < 74 {
+                    return;
+                }
+                let requester = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+                let (online, success) = (d[8] != 0, d[9] != 0);
+                let name = String::from_utf8_lossy(&pod::cstr_u8(&d[10..74])).to_string();
+                if let Some(c) = self.dz_client_by_char(requester).and_then(|id| self.cl(id)) {
+                    let (color, sid) = if success {
+                        (YELLOW, str_id::DZ_LEADER_NAME)
+                    } else if online {
+                        (RED, str_id::DZ_NOT_MEMBER)
+                    } else {
+                        (RED, str_id::DZ_LEADER_OFFLINE)
+                    };
+                    text(c, color, sid, &[&name]);
+                }
+                if success
+                    && !self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange")
+                    && let Some(id) = self.entity.by_name(name.as_bytes())
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
+                }
+            }
             OP_DZ_DURATION_UPDATE => {
                 // ServerDzSetDuration_Struct { dz_id, seconds }: the new duration from the original start time
                 let Some(seconds) = d
@@ -2082,7 +2121,7 @@ impl Server {
                 if sz == zone && si == inst {
                     return;
                 }
-                self.dz_reload(dz_id).await;
+                self.dz_reload_with(dz_id, announced_member(op, d)).await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
                     let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
                     for id in ids {
@@ -2092,6 +2131,13 @@ impl Server {
             }
         }
     }
+}
+
+/// The member `dz_announce_member` wrote into the message
+fn announced_member(op: u16, d: &[u8]) -> Option<(u32, u8)> {
+    d.get(10..15)
+        .filter(|b| op == OP_DZ_ADD_REMOVE_MEMBER && b[4] != status::UNKNOWN)
+        .map(|b| (u32::from_le_bytes([b[0], b[1], b[2], b[3]]), b[4]))
 }
 
 /// What `Client::CreateTaskDynamicZone` asks world for.
@@ -2822,8 +2868,9 @@ mod tests {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         s.world.on_event(&LinkEvent::Connected(tx));
-        s.world_tell_by_name("Lead", 0, &["plain text".into()]);
+        s.world_tell_by_name(RED, "Lead", 0, &["plain text".into()]);
         s.world_tell_by_name(
+            RED,
             "Lead",
             str_id::DZ_EVENT_TIMER,
             &["Two".into(), "Boss".into()],
@@ -2967,5 +3014,132 @@ mod tests {
         let out = &s.cl(client).unwrap().outbox;
         assert!(out.iter().any(|(op, _)| *op == OP_DzCompass));
         assert!(out.iter().any(|(op, _)| *op == OP_DzExpeditionInfo));
+    }
+
+    /// ServerOP_DzAddRemoveMember in the instance (dynamic_zone.cpp:743-751): a member removed from another zone or
+    /// by world is sent out, and not once added back. Before, only the zone that made the change sent them out.
+    #[test]
+    fn a_member_removed_elsewhere_is_sent_out_of_the_instance() {
+        let (mut s, id) = expedition_of_client();
+        let (zone, _) = s.dz_zone_ident();
+        s.zone.as_mut().unwrap().instance_id = 9;
+        let full = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            zone_id: zone,
+            instance_id: 9,
+            ..dz()
+        };
+        let mut lone = full.clone();
+        lone.members.retain(|m| m.id == 1);
+        s.dzs.insert(5, full.clone());
+        s.dz_apply(5, Some(lone));
+        assert!(s.entity.clients[&id].dz_removal_timer.enabled());
+        s.dz_apply(5, Some(full));
+        assert!(!s.entity.clients[&id].dz_removal_timer.enabled());
+    }
+
+    /// `DynamicZone::SendLeaderMessage` (dynamic_zone.cpp:326): the leader hears the answer to an invitation from any
+    /// zone. Before, a leader elsewhere heard nothing.
+    #[tokio::test]
+    async fn a_leader_elsewhere_hears_a_declined_invite() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.cl(client).unwrap().pending_dz_invite = Some(PendingDzInvite {
+            dz_id: 5,
+            inviter: "Lead".into(),
+            swap_name: String::new(),
+        });
+        s.handle_dz_invite_response(client, &[0; 80]).await;
+        let f = rx.try_recv().expect("sent through world");
+        let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(op, 0x4509);
+        assert_eq!(pod::cstr_u8(&b[6..70]), b"Lead");
+    }
+
+    /// `DynamicZone::SendWorldMakeLeaderRequest` (dynamic_zone.cpp:585) and its answer (704): world knows every zone.
+    /// Before, a member in another zone was answered as offline and nobody could be made leader across zones.
+    #[tokio::test]
+    async fn leadership_is_handed_to_a_member_elsewhere_through_world() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.dzs.get_mut(&5).unwrap().leader = dz().members[1].clone();
+        s.cl(client).unwrap().outbox.clear();
+        let mut cmd = vec![0u8; 72];
+        cmd[8..12].copy_from_slice(b"LEAD");
+        s.handle_dz_make_leader(client, &cmd).await;
+        let f = rx.try_recv().expect("sent to world");
+        let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!((op, b.len()), (0x0468, 74));
+        assert_eq!(pod::cstr_u8(&b[10..]), b"Lead");
+        assert!(s.cl(client).unwrap().outbox.is_empty(), "world answers");
+        let mut reply = b.to_vec();
+        reply[8] = 1;
+        reply[9] = 1;
+        s.world_handle_dz_message(0x0468, &reply).await;
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 1);
+    }
+
+    /// `DynamicZone::ProcessLeaderChanged` (dynamic_zone.cpp:1332): a leader world picked, or one set from another
+    /// zone, reaches the members' windows. Before, only the zone that set the leader sent the name.
+    #[test]
+    fn a_leader_changed_elsewhere_is_shown_to_the_members() {
+        let (mut s, client) = expedition_of_client();
+        let mut new = s.dzs[&5].clone();
+        new.leader = new.members[1].clone();
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_apply(5, Some(new));
+        let out = &s.cl(client).unwrap().outbox;
+        assert!(out.iter().any(|(op, _)| *op == OP_DzSetLeaderName));
+    }
+
+    /// `ServerOP_DzAddRemoveMember` carries the member's status: the list is sent once with it
+    /// (dynamic_zone.cpp:1255), not again after asking world.
+    #[test]
+    fn a_member_added_elsewhere_is_listed_once() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut new = s.dzs[&5].clone();
+        new.members.push(DzMember {
+            id: 3,
+            name: "Three".into(),
+            status: status::UNKNOWN,
+        });
+        s.cl(client).unwrap().outbox.clear();
+        // as the other zone sends it
+        s.dz_announce_member(OP_DZ_ADD_REMOVE_MEMBER, 5, (3, status::ONLINE));
+        let f = rx.try_recv().expect("announced");
+        let (op, d) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        let member = announced_member(op, d);
+        assert_eq!(member, Some((3, status::ONLINE)));
+        s.dz_apply_with(5, Some(new), member);
+        assert!(rx.try_recv().is_err(), "nothing to ask world");
+        assert_eq!(s.dzs[&5].members.last().unwrap().status, status::ONLINE);
+        let out = &s.cl(client).unwrap().outbox;
+        assert_eq!(
+            out.iter().filter(|(op, _)| *op == OP_DzMemberList).count(),
+            1
+        );
+    }
+
+    /// `DynamicZone::UpdateMembers` (dynamic_zone.cpp:1297): a member first seen from another zone has its status
+    /// asked of world. Before, it showed as unknown until the status next changed.
+    #[test]
+    fn a_new_member_elsewhere_has_its_status_asked() {
+        let (mut s, _client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut new = s.dzs[&5].clone();
+        new.members.push(DzMember {
+            id: 3,
+            name: "Three".into(),
+            status: status::UNKNOWN,
+        });
+        s.dz_apply(5, Some(new));
+        let f = rx.try_recv().expect("asked");
+        let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(op, OP_DZ_GET_MEMBER_STATUSES);
     }
 }

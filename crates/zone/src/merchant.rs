@@ -769,7 +769,7 @@ impl Server {
         };
 
         // Must be merchant class
-        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+        if npc_class != 41 {
             log!(
                 Merchants,
                 "OP_ShopRequest from [{id}] ignored: NPC [{}] is class [{npc_class}], not a merchant",
@@ -826,6 +826,14 @@ impl Server {
             action = MERCHANT_CLOSE;
         }
 
+        // `GetFeigned() || IsInvisible()`: IsInvisible() without a mob is always false (mob.cpp:701)
+        if self.is_feigned(id) {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::WHITE, "You cannot use a merchant right now.");
+            }
+            action = MERCHANT_CLOSE;
+        }
+
         // Faction check
         let primary_faction = self
             .combat_data
@@ -865,6 +873,19 @@ impl Server {
                 u16::try_from(mc.npc_id).unwrap_or(u16::MAX),
                 primary_faction,
             );
+            action = MERCHANT_CLOSE;
+        }
+
+        // tmp->Charmed()
+        if self
+            .entity
+            .npcs
+            .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
+            .is_some_and(|n| {
+                n.pet.as_ref().map(|p| p.pet_type).or(n.loose_pet_type)
+                    == Some(crate::pets::pet_type::CHARMED)
+            })
+        {
             action = MERCHANT_CLOSE;
         }
 
@@ -2353,6 +2374,40 @@ mod tests {
             s.entity.npcs[&npc].combat.hate.target().is_none(),
             "the hate entry of a client that left is gone: the merchant is not busy for ever"
         );
+    }
+
+    /// `Handle_OP_ShopRequest` (client_packet.cpp:14643, 14658): a feigned customer and a charmed merchant get the
+    /// window closed, and only a merchant class opens one. Before, both got the window.
+    #[tokio::test]
+    async fn a_feigned_customer_and_a_charmed_merchant_get_no_window() {
+        let (mut s, a, npc) = reject_fixture(&[]);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).merchanttype =
+            7;
+        let mut m: MerchantClick_Struct = pod::zeroed();
+        m.npc_id = u32::from(npc);
+        let click = pod::to_vec(&m);
+        s.entity.clients.get_mut(&a).unwrap().combat.feigned = true;
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "feigned");
+        s.entity.clients.get_mut(&a).unwrap().combat.feigned = false;
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
+            a,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::CHARMED,
+            0,
+            0,
+        ));
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed");
+        // `Charmed()` is the pet type, which a script can set on an NPC that is no pet
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.pet, n.loose_pet_type) = (None, Some(crate::pets::pet_type::CHARMED));
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed type");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.loose_pet_type, n.class_) = (None, 61);
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), None, "not a merchant class");
     }
 
     #[test]

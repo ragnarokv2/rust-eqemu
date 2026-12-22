@@ -3033,6 +3033,8 @@ async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         let bot = spawned(&mut s, id, 1, "Bota", 1);
+        // a player's detrimental spell reaches their own bot only as a GM's (spells.cpp:3915-3924, aggro.cpp:766)
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
         let dot = spell(100, 0, -7, 5, true);
         s.spells.insert_for_test(dot.clone());
         let dir = if script {

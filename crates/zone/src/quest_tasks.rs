@@ -3,7 +3,12 @@
 //! `gettaskname`) and the changes (`enabletask`, `disabletask`, `resettaskactivity`). All of them are
 //! no-ops / defaults while `TaskSystem:EnableTaskSystem` is off, as in the C++.
 
+use eq_quest_lua::{HostAction, MobOp};
+
 use crate::Server;
+use crate::quest::Action;
+use crate::task_manager::unlock_activities_internal;
+use crate::tasks::{ActivityState, ClientTaskInformation, ClientTaskState, TaskType};
 
 impl Server {
     fn task_system_on(&self) -> bool {
@@ -135,6 +140,161 @@ impl Server {
         }
     }
 
+    /// Runs a quest read with `view`, the client's task state as the script's queued changes will
+    /// leave it, in place of the live one.
+    pub(crate) fn with_task_view<T>(
+        &mut self,
+        id: u16,
+        view: &mut ClientTaskState,
+        f: impl FnOnce(&mut Server) -> T,
+    ) -> T {
+        let swap = |s: &mut Server, view: &mut ClientTaskState| {
+            if let Some(c) = s.entity.clients.get_mut(&id) {
+                std::mem::swap(&mut c.tasks, view);
+            }
+        };
+        swap(self, view);
+        let r = f(self);
+        swap(self, view);
+        r
+    }
+
+    /// Upstream changes the task state inside the script's call. Here the change is queued (it saves,
+    /// rewards and raises events), so its effect on the state is worked out now, on `view`, for the
+    /// script's later reads. World makes a shared task's changes, there and here.
+    ///
+    /// shortcut: a task with a replay or request timer is not predicted as assigned (the lockout is a
+    /// database read); predict it once the timers are held in memory.
+    pub(crate) fn quest_task_predict(&mut self, a: &Action) {
+        if !self.task_system_on() {
+            return;
+        }
+        match a {
+            Action::AssignTask {
+                client_id,
+                task_id,
+                enforce_level_requirement,
+                ..
+            } => {
+                let record = self.rules.b("TaskSystem:RecordCompletedTasks");
+                let Some(c) = self.entity.clients.get_mut(&(*client_id as u16)) else {
+                    return;
+                };
+                let Some(task) = self.tasks.get_task(*task_id) else {
+                    return;
+                };
+                let timed = task.replay_timer_seconds > 0
+                    || task.request_timer_seconds > 0
+                    || task.replay_timer_group > 0
+                    || task.request_timer_group > 0;
+                if task.type_ == TaskType::Shared
+                    || timed
+                    || !c.tasks.has_slot_for_task(task)
+                    || (task.type_ == TaskType::Quest && c.tasks.is_task_active(*task_id))
+                    || (*enforce_level_requirement && !self.tasks.validate_level(*task_id, c.level))
+                    || (!task.repeatable && c.tasks.is_task_completed_client(*task_id, record))
+                {
+                    return;
+                }
+                if let Some(t) = c.tasks.accept_task_slot(task, crate::unix_now() as u32) {
+                    unlock_activities_internal(task, t);
+                }
+            }
+            Action::Do(HostAction::TaskActivity {
+                client,
+                task_id,
+                activity_id,
+                count,
+            }) => self.predict_activity(*client as u16, *task_id, *activity_id as usize, *count),
+            Action::Do(HostAction::MobOp {
+                id,
+                op: MobOp::Set { key, args },
+            }) => {
+                let (id, task_id) = (*id as u16, args[0] as i64 as u32);
+                match *key {
+                    "CompleteTask" => {
+                        let goals: Vec<i32> = self.tasks.get_task(task_id).map_or(vec![], |t| {
+                            t.activities.iter().map(|a| a.goal_count).collect()
+                        });
+                        for (activity, goal) in goals.into_iter().enumerate() {
+                            self.predict_activity(id, task_id, activity, goal);
+                        }
+                    }
+                    "ResetTaskActivity" => {
+                        let activity = args[1] as i64 as usize;
+                        let done = self
+                            .entity
+                            .clients
+                            .get(&id)
+                            .and_then(|c| c.tasks.get_task(task_id))
+                            .and_then(|t| t.activity.get(activity))
+                            .map(|a| a.done_count);
+                        if let Some(done) = done {
+                            self.predict_activity(id, task_id, activity, -done);
+                        }
+                    }
+                    "FailTask" => {
+                        let Some(c) = self.entity.clients.get_mut(&id) else {
+                            return;
+                        };
+                        if task_id == 0 || c.tasks.active_shared_task.task_id == task_id {
+                            return;
+                        }
+                        let quest = c.tasks.active_task.task_id != task_id;
+                        if let Some(t) = c.tasks.get_task_mut(task_id) {
+                            *t = ClientTaskInformation {
+                                slot: t.slot,
+                                ..Default::default()
+                            };
+                            c.tasks.active_task_count -= usize::from(quest);
+                        }
+                    }
+                    "UncompleteTask" => {
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The state part of `ClientTaskState::IncrementDoneCount`, behind `UpdateTaskActivity`'s checks
+    fn predict_activity(&mut self, id: u16, task_id: u32, activity: usize, count: i32) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let Some(task) = self.tasks.get_task(task_id) else {
+            return;
+        };
+        let Some(goal) = task.activities.get(activity).map(|a| a.goal_count) else {
+            return;
+        };
+        let Some(t) = c.tasks.get_task_mut(task_id) else {
+            return;
+        };
+        let Some(a) = t.activity.get_mut(activity) else {
+            return;
+        };
+        if a.activity_state == ActivityState::Hidden {
+            return;
+        }
+        a.done_count = a.done_count.saturating_add(count).min(goal);
+        // a shared task's count is taken here at once, its state when world answers
+        if task.type_ == TaskType::Shared {
+            return;
+        }
+        if a.done_count < goal {
+            return;
+        }
+        a.activity_state = ActivityState::Completed;
+        if unlock_activities_internal(task, t) {
+            c.tasks.complete_task(task_id, 0, task);
+        }
+    }
+
     /// `TaskManager::TaskSetSelector`; the offer rules of the quest selector apply to the set's entries
     /// (the request cooldown timer is not kept: shortcut as `handle_task_quest_set_selector`)
     pub(crate) fn task_set_selector(
@@ -167,5 +327,108 @@ impl Server {
             .map(|&t| t as u32)
             .collect();
         self.handle_task_quest_set_selector(id, mob_id, &offers, ignore_cooldown);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::client::Client;
+    use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+
+    /// UpdateTaskActivity, AssignTask, ResetTaskActivity, CompleteTask, UncompleteTask and FailTask act
+    /// inside the call upstream, so the script's next line reads the new state. Before, every read
+    /// answered with the state from before the event.
+    #[tokio::test]
+    async fn a_script_reads_its_own_task_changes() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.rules.set("TaskSystem:RecordCompletedTasks", "true");
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 21;
+        c.name = b"Alice".to_vec();
+        let id = s.entity.add_client(c);
+        let act = |step| ActivityInformation {
+            activity_type: TaskActivityType::Kill,
+            goal_count: 2,
+            req_activity_id: -1,
+            step,
+            ..Default::default()
+        };
+        for task_id in [8, 9] {
+            s.tasks.tasks.insert(
+                task_id,
+                TaskInformation {
+                    id: task_id,
+                    type_: TaskType::Task,
+                    title: "A task".into(),
+                    repeatable: true,
+                    duration: 600,
+                    activity_count: 2,
+                    activities: vec![act(1), act(2)],
+                    ..Default::default()
+                },
+            );
+        }
+        let dir = std::env::temp_dir().join(format!("zz_task_view_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            r#"function event_say(e)
+              local out = {}
+              local function see(...) for _, v in ipairs({...}) do out[#out + 1] = tostring(v) end end
+              see(eq.is_task_active(8))
+              eq.assign_task(8)
+              see(eq.is_task_active(8), eq.is_task_activity_active(8, 0), eq.is_task_activity_active(8, 1))
+              eq.update_task_activity(8, 0, 1)
+              see(eq.get_task_activity_done_count(8, 0))
+              eq.reset_task_activity(8, 0)
+              see(eq.get_task_activity_done_count(8, 0))
+              eq.update_task_activity(8, 0, 2)
+              see(eq.is_task_activity_active(8, 0), eq.is_task_activity_active(8, 1))
+              e.self:CompleteTask(8)
+              see(eq.is_task_active(8), eq.is_task_completed(8))
+              eq.uncomplete_task(8)
+              see(eq.is_task_completed(8))
+              eq.assign_task(9)
+              see(eq.task_time_left(9) > 590)
+              eq.fail_task(9)
+              eq.fail_task(0)
+              see(eq.is_task_active(9))
+              e.self:Message(15, "seen " .. table.concat(out, " "))
+            end"#,
+        )
+        .unwrap();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_event_player(crate::quest::Event::Say, id, "go");
+        s.quest_flush().await;
+        let said = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .find_map(|t| {
+                t.find("seen ")
+                    .map(|at| t[at..].trim_end_matches('\0').to_string())
+            });
+        assert_eq!(
+            said.as_deref(),
+            Some("seen false true true false 1 0 false true false 1 0 true false")
+        );
+        // the queued changes then apply once: 8 done and uncompleted, 9 failed
+        let t = &s.entity.clients[&id].tasks;
+        assert!(!t.is_task_active(8) && !t.is_task_active(9) && !t.is_task_completed(8));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

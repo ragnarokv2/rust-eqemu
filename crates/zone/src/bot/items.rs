@@ -78,12 +78,18 @@ impl Server {
         if item.LoreFlag == 0 || item.LoreGroup == 0 {
             return false;
         }
-        let worn = self.bot_state_worn(bot);
+        // what is worn and the augments in it (HasItem / HasItemByLoreGroup over m_worn)
+        let mut worn = self.bot_state_worn(bot).iter().flat_map(|w| {
+            let augments = w
+                .inst
+                .iter()
+                .flat_map(|i| (0..6).filter_map(|s| i.augment(s)));
+            std::iter::once(&*w.item).chain(augments.map(|a| &*a.item))
+        });
         if item.LoreGroup == -1 {
-            // standard lore items: look at what is worn
-            return worn.iter().any(|w| w.item.ID == item.ID);
+            return worn.any(|i| i.ID == item.ID);
         }
-        worn.iter().any(|w| w.item.LoreGroup == item.LoreGroup)
+        worn.any(|i| i.LoreGroup == item.LoreGroup)
     }
 
     /// `Bot::BotAddEquipItem(slot_id, item_id)`: the item goes to the NPC equipment only for a slot that shows (a
@@ -169,7 +175,10 @@ impl Server {
             }
         }
         inst.color = r.inst_color;
-        inst.attuned = r.inst_no_drop != 0;
+        // BotDatabase::LoadItems (bot_database.cpp:1033-1039): attuned by the row, or by being worn
+        let worn =
+            (invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32).contains(&r.slot_id);
+        inst.attuned = r.inst_no_drop != 0 || (item.Attuneable != 0 && worn);
         inst.ornament_icon = r.ornament_icon;
         inst.ornament_idfile = r.ornament_id_file;
         inst.ornament_hero_model = r.ornament_hero_model as u32;
@@ -523,10 +532,324 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// bot.cpp:4266: a trade from the window is cancelled as upstream (the trade is `Trading`), a stranger's trade
-    /// is too, and an engaged owner may not trade.
+    /// A stack that comes back to the owner goes to a free slot: `FindFreeSlotForTradeItem` offers a part stack of
+    /// the same item, and the return is put there whole. Before, the owner's stack was destroyed (as in the C++).
     #[tokio::test]
-    async fn a_window_trade_is_cancelled_like_upstream() {
+    async fn a_returned_stack_does_not_overwrite_the_owners_part_stack() {
+        let in_bag =
+            crate::inventory_profile::InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        for (held, window) in [
+            (invslot::GENERAL_BEGIN, false),
+            (in_bag, false),
+            (invslot::GENERAL_BEGIN, true),
+            (in_bag, true),
+        ] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            for id in [5010, 5011] {
+                let mut arrows = item(id, 1 << invslot::slotAmmo, 27);
+                arrows.Stackable = 1;
+                arrows.StackSize = 100;
+                src.insert(arrows);
+            }
+            let mut bag = item(5012, 0, 0);
+            bag.ItemClass = 1;
+            bag.BagSlots = 4;
+            bag.BagSize = 4;
+            src.insert(bag);
+            s.items.source = Box::new(src);
+            s.load_items(vec![5010, 5011, 5012]).await;
+            let make = |s: &mut Server, id, n| {
+                let item = s.get_item(id).unwrap();
+                ItemInstance::create_base(item, n, &mut s.items.serials)
+            };
+            if held == in_bag {
+                let bag = make(&mut s, 5012, 0);
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::GENERAL_BEGIN, bag);
+            }
+            let five = make(&mut s, 5010, 5);
+            s.cl(owner).unwrap().items.inv.put_item(held, five);
+            let full = make(&mut s, 5010, 100);
+            if window {
+                // two full stacks in the window: the second has no slot on the bot and comes back
+                let other = make(&mut s, 5010, 100);
+                let c = s.cl(owner).unwrap();
+                c.items.inv.put_item(invslot::TRADE_BEGIN, full);
+                c.items.inv.put_item(invslot::TRADE_BEGIN + 1, other);
+                c.trade = crate::trade::TradeState {
+                    with: Some(bot),
+                    phase: crate::trade::TradePhase::Accepted,
+                    ..Default::default()
+                };
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+                    .await;
+            } else {
+                // ^inventorygive of another kind: the arrows the bot wears come back
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::slotCursor, full);
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                    .await;
+                let b = make(&mut s, 5011, 100);
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::slotCursor, b);
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                    .await;
+                assert_eq!(s.bot_item_by_slot(bot, invslot::slotAmmo), 5011);
+            }
+            let inv = &s.cl(owner).unwrap().items.inv;
+            let owned: i32 = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .chain((0..4).map(|b| {
+                    crate::inventory_profile::InventoryProfile::calc_slot_id2(
+                        invslot::GENERAL_BEGIN,
+                        b,
+                    )
+                }))
+                .filter_map(|slot| inv.get(slot))
+                .filter(|i| i.id() == 5010)
+                .map(|i| i32::from(i.charges))
+                .sum();
+            assert_eq!(owned, 105, "held in {held}, window {window}");
+        }
+    }
+
+    /// item_instance.cpp:236-252: an item with no slot is equipable by no class and no race, so it cancels the
+    /// whole trade. Before, the rest of the window was equipped and it came back.
+    #[tokio::test]
+    async fn an_item_with_no_slot_cancels_the_trade() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5001, 1 << invslot::slotPrimary, 0));
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5001, 5020]).await;
+        for (slot, id) in [
+            (invslot::TRADE_BEGIN, 5001),
+            (invslot::TRADE_BEGIN + 1, 5020),
+        ] {
+            let item = s.get_item(id).unwrap();
+            let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+            s.cl(owner).unwrap().items.inv.put_item(slot, inst);
+        }
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert!(inv.has_item(5001, 0, !0) != -1 && inv.has_item(5020, 0, !0) != -1);
+    }
+
+    fn event_trade_script(s: &mut Server, name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("zz_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            "function event_trade(e) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        dir
+    }
+
+    /// An item whose row did not save stays with the owner: the `EVENT_TRADE` hand-over takes what is left in the
+    /// trade slots, not this one. Before, the script got it (and the owner lost it).
+    #[tokio::test]
+    async fn an_item_that_did_not_save_is_not_handed_to_the_script() {
+        let (mut s, bot, owner) = gear().await;
+        give(&mut s, bot, owner, 5004, -1).await;
+        let dir = event_trade_script(&mut s, "botfail");
+        // the sword (its save fails) and a second lore ring (the script's)
+        for (slot, id) in [
+            (invslot::TRADE_BEGIN, 5001),
+            (invslot::TRADE_BEGIN + 1, 5004),
+        ] {
+            let item = s.get_item(id).unwrap();
+            let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+            s.cl(owner).unwrap().items.inv.put_item(slot, inst);
+        }
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        super::super::trade::FAIL_MOVE.set(Some((invslot::slotPrimary, true)));
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        super::super::trade::FAIL_MOVE.set(None);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.get(invslot::TRADE_BEGIN).map(|i| i.id()), Some(5001));
+        assert!(
+            inv.get(invslot::TRADE_BEGIN + 1).is_none(),
+            "the script has the ring"
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A trade that fails part way has taken items off the bot: its stats are worked out again (`CalcBotStats`,
+    /// bot.cpp:4894-4897, where a return always comes with an accepted item). Before, they were not.
+    #[tokio::test]
+    async fn a_partly_failed_trade_recalculates_the_bot() {
+        // (the write that fails, what is given, the bot's items that stay)
+        for (fail, given, stay) in [
+            ((invslot::slotPrimary, true), 5005, vec![5002]),
+            ((invslot::slotPrimary, false), 5003, vec![5001]),
+        ] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            for (id, slot, ty) in [
+                (5001, invslot::slotPrimary, 0),
+                (5002, invslot::slotSecondary, 8),
+                (5003, invslot::slotPrimary, 1),
+                (5005, invslot::slotPrimary, 0),
+            ] {
+                src.insert(item(id, 1 << slot, ty));
+            }
+            s.items.source = Box::new(src);
+            s.load_items(vec![5001, 5002, 5003, 5005]).await;
+            give(&mut s, bot, owner, 5001, -1).await;
+            give(&mut s, bot, owner, 5002, -1).await;
+            // the owner's option to be told of each recalculation
+            let c = s.cl(owner).unwrap();
+            c.outbox.clear();
+            let cid = c.character_id;
+            s.bot_commands.owner_opts.insert((cid, 1), true);
+            super::super::trade::FAIL_MOVE.set(Some(fail));
+            give(&mut s, bot, owner, given, -1).await;
+            super::super::trade::FAIL_MOVE.set(None);
+            let worn: Vec<u32> = s.bot_state_worn(bot).iter().map(|w| w.item.ID).collect();
+            assert_eq!(worn, stay);
+            assert!(
+                s.entity.clients[&owner]
+                    .outbox
+                    .iter()
+                    .any(|(_, d)| String::from_utf8_lossy(d).contains("Updating ")),
+                "{fail:?}: recalculated"
+            );
+        }
+    }
+
+    /// `Bot::CheckLoreConflict` reads `m_inv.HasItem` / `HasItemByLoreGroup` (inventory_profile.cpp:1492), which
+    /// look into the augments of what is worn. Before, a lore augment could be had twice.
+    #[tokio::test]
+    async fn a_lore_augment_in_a_worn_item_is_a_conflict() {
+        // (LoreGroup of the augment and of the ring given): a standard lore item, a lore group
+        for group in [-1, 9] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            src.insert(item(5001, 1 << invslot::slotPrimary, 0));
+            let mut aug = item(5030, 1 << 15, 10);
+            (aug.LoreFlag, aug.LoreGroup) = (1, group);
+            src.insert(aug);
+            let mut ring = item(5031, 1 << 15, 10);
+            (ring.LoreFlag, ring.LoreGroup) = (1, group);
+            src.insert(ring);
+            s.items.source = Box::new(src);
+            s.load_items(vec![5001, 5030, 5031]).await;
+            let mut sword =
+                ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let gem = ItemInstance::create_base(s.get_item(5030).unwrap(), 0, &mut s.items.serials);
+            sword.put_augment(0, gem);
+            s.cl(owner)
+                .unwrap()
+                .items
+                .inv
+                .put_item(invslot::slotCursor, sword);
+            s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                .await;
+            assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 5001);
+            // the same lore item alone (standard), or one of its group
+            let given = if group == -1 { 5030 } else { 5031 };
+            give(&mut s, bot, owner, given, -1).await;
+            assert_eq!(s.bot_item_by_slot(bot, 15), 0, "group {group}");
+        }
+    }
+
+    /// `DbWriter::lock_character` drops a character's saves: a bot trade, which writes past the queue, moves
+    /// nothing for it either.
+    #[tokio::test]
+    async fn a_locked_character_trades_nothing_to_a_bot() {
+        let (mut s, bot, owner) = gear().await;
+        let cid = s.cl(owner).unwrap().character_id;
+        s.writer.lock_character(cid);
+        give(&mut s, bot, owner, 5001, -1).await;
+        assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(5001));
+    }
+
+    /// A refused window trade ends with OP_FinishTrade and `ResetTrade`, which sends no cancel. Before, an
+    /// OP_CancelTrade followed.
+    #[tokio::test]
+    async fn a_refused_window_trade_sends_no_cancel() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5020]).await;
+        let item = s.get_item(5020).unwrap();
+        let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
+        let c = s.cl(owner).unwrap();
+        c.items.inv.put_item(invslot::TRADE_BEGIN, inst);
+        c.trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Trading,
+            ..Default::default()
+        };
+        c.outbox.clear();
+        s.handle_trade_accept_click(owner, &[]).await;
+        let ops: Vec<_> = s.cl(owner).unwrap().outbox.iter().map(|o| o.0).collect();
+        assert!(ops.contains(&eq_rof2::ops::OP_FinishTrade));
+        assert!(!ops.contains(&eq_rof2::ops::OP_CancelTrade), "{ops:?}");
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert!(inv.has_item(5020, 0, !0) != -1);
+    }
+
+    /// bot.cpp:4376: with a bot script that has `event_trade`, an item with no slot goes to the script instead of
+    /// cancelling the trade.
+    #[tokio::test]
+    async fn an_item_with_no_slot_goes_to_the_bot_script() {
+        let (mut s, bot, owner) = gear().await;
+        let mut src = DbItems::default();
+        src.insert(item(5020, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5020]).await;
+        let dir = event_trade_script(&mut s, "botnoslot");
+        give(&mut s, bot, owner, 5020, -1).await;
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.has_item(5020, 0, !0), -1, "the script has it");
+        assert!(s.bot_state_worn(bot).is_empty());
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
+    /// not trade.
+    #[tokio::test]
+    async fn a_trade_not_accepted_is_cancelled() {
         let (mut s, bot, owner) = gear().await;
         let item = s.get_item(5001).unwrap();
         let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);
@@ -563,7 +886,7 @@ mod tests {
     /// equipment refused, a replaced slot, the colors, deletion by bot id.
     #[tokio::test]
     async fn the_item_rows_of_a_bot() {
-        let tables: &[(&str, &str)] = &[];
+        let tables: &[(&str, &str)] = &[("inventory", "character_id = 77")];
         crate::itest::with_scratch(tables, |db| async move {
             let prefix = db.t("");
             for t in eq_db_repos::bot_scratch::tables() {
@@ -628,6 +951,60 @@ mod tests {
                 ),
                 (i16::MAX as u16, 0x112233, 1, 5002)
             );
+            // an insert that fails keeps the row that was there (before, the slot was left empty)
+            db.raw_ok(&format!(
+                "ALTER TABLE `{prefix}bot_inventories` ADD CONSTRAINT `{prefix}no_shield` CHECK (item_id <> 5002)"
+            ))
+            .await
+            .expect("the constraint");
+            let shield =
+                ItemInstance::create_base(s.get_item(5002).unwrap(), 0, &mut s.items.serials);
+            assert!(!db::save_item_by_slot(&db, 7, 13, Some(&shield)).await);
+            assert_eq!(slot_item(7, 13).await, Some(5001));
+            // a COMMIT whose reply is lost has moved the item all the same: the rows say so (before, it counted
+            // as not moved, and the owner kept the item the bot's row now held too)
+            db::LOSE_REPLY.set(true);
+            assert_eq!(db::move_item(&db, 7, 15, Some(&inst), None).await, db::Moved::Yes);
+            assert_eq!(db::move_item(&db, 7, 15, None, None).await, db::Moved::Yes);
+            db::LOSE_REPLY.set(false);
+            assert_eq!(slot_item(7, 15).await, Some(0));
+            // the owner's side is in the same transaction: written too when the reply is lost
+            let mine = ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let op = crate::inventory::InvOp::Slot(24, Some(mine));
+            db::LOSE_REPLY.set(true);
+            assert_eq!(
+                db::move_item(&db, 7, 18, Some(&inst), Some((77, &op))).await,
+                db::Moved::Yes
+            );
+            db::LOSE_REPLY.set(false);
+            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77 AND slot_id = 24");
+            use mysql_async::prelude::Queryable;
+            let n: Option<u32> = db.conn().await.unwrap().query_first(owned).await.unwrap();
+            assert_eq!(n, Some(1));
+            // a lost reply and rows that cannot be read: where the item is, nobody knows, so the bot's slot is
+            // closed until the bot is loaded again (before, the next trade wrote over it)
+            s.cl(_owner).unwrap().items.loaded = true;
+            db::LOSE_REPLY.set(true);
+            db::FAIL_READ.set(true);
+            let take = |_: &crate::inventory_profile::InventoryProfile| {
+                crate::inventory::InvOp::Slot(25, None)
+            };
+            assert!(!s.bot_move_item(_owner, 7, 16, Some(&inst), take).await);
+            db::LOSE_REPLY.set(false);
+            db::FAIL_READ.set(false);
+            assert!(!s.bot_move_item(_owner, 7, 16, Some(&inst), take).await, "closed");
+            assert!(s.bot_move_item(_owner, 7, 17, Some(&inst), take).await, "only that slot");
+            // taking an item off a bot that has none there is refused and writes nothing on the owner's side
+            // either (before, a second holder of the same bot could give the owner the item once more)
+            let item = ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let op = crate::inventory::InvOp::Slot(23, Some(item));
+            assert_eq!(
+                db::move_item(&db, 7, 3, None, Some((77, &op))).await,
+                db::Moved::No
+            );
+            let owned = format!("SELECT COUNT(*) FROM {prefix}inventory WHERE character_id = 77 AND slot_id = 23");
+            let n: Option<u32> = db.conn().await.unwrap().query_first(owned).await.unwrap();
+            assert_eq!(n, Some(0));
             // colors: one slot, then the armor slots (-2), a bad slot refused
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);
@@ -650,6 +1027,14 @@ mod tests {
                 (-1, 0x112233, true)
             );
             assert_eq!(back.augment_item_id(1), 5002);
+            // an attuneable item of a worn slot loads attuned, whatever the row says (a row from before)
+            let mut loose = row.clone();
+            loose.inst_no_drop = 0;
+            let mut attuneable = *item.as_ref();
+            attuneable.Attuneable = 1;
+            let attuneable = std::sync::Arc::new(attuneable);
+            assert!(s.bot_instance_from_row(&attuneable, &loose).attuned);
+            assert!(!s.bot_instance_from_row(&item, &loose).attuned);
         })
         .await;
     }

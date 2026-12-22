@@ -307,7 +307,7 @@ impl UserData for Door {
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
-            crate::bindings::class_lookup(lua, &["Doors"], key)
+            crate::bindings::class_lookup(lua, &["Door", "Doors"], key)
         });
         macro_rules! read {
             ($name:literal, $default:expr, |$i:ident| $body:expr) => {

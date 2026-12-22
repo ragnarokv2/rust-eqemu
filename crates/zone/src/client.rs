@@ -25,6 +25,47 @@ pub enum ClientState {
     Error,
 }
 
+/// How long world is given to answer a zone request before the client's packets are served anyway, and how
+/// long after its yes only the client's leaving is served.
+const ZONE_REPLY_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the save before the request may take, for the client's packets to wait for it.
+const ZONE_SAVE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The request of Client::DoZoneSuccess for the next zone (the C++ keeps no state of it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneRequest {
+    Idle,
+    /// the character is being saved; world is asked when it is
+    Saving(std::time::Instant),
+    /// world was asked then
+    Asked(std::time::Instant),
+    /// the OP_ZoneChange that sends the client on is queued
+    Granted(std::time::Instant),
+}
+
+impl ZoneRequest {
+    /// Not answered, and still worth waiting for.
+    pub fn open(self) -> bool {
+        match self {
+            ZoneRequest::Saving(t) => t.elapsed() < ZONE_SAVE_PATIENCE,
+            ZoneRequest::Asked(t) => t.elapsed() < ZONE_REPLY_PATIENCE,
+            ZoneRequest::Idle | ZoneRequest::Granted(_) => false,
+        }
+    }
+
+    /// The save or world's answer is still to come, however late: an event for a client that waits for
+    /// none belongs to a session of the character that is gone.
+    pub fn waiting(self) -> bool {
+        matches!(self, ZoneRequest::Saving(_) | ZoneRequest::Asked(_))
+    }
+
+    /// Granted a moment ago: the client is on its way out.
+    pub fn just_granted(self) -> bool {
+        matches!(self, ZoneRequest::Granted(t) if t.elapsed() < ZONE_REPLY_PATIENCE)
+    }
+}
+
 /// ClientConnectState (only reported in logs)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnState {
@@ -238,6 +279,7 @@ pub struct Client {
     pub zone_summon_location: [f32; 4],
     pub zoning: bool,
     pub lock_save_position: bool,
+    pub zone_request: ZoneRequest,
     /// the first OP_ClientUpdate after the zone-in was logged
     pub first_update_logged: bool,
     pub instalog: bool,
@@ -493,7 +535,7 @@ impl Client {
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),
-            parcel: Default::default(),
+            parcel: crate::parcels::ParcelState::new(rules),
             become_npc: None,
             env_damage_at: [0; 4],
             trapid: 0,
@@ -532,6 +574,7 @@ impl Client {
             zone_summon_location: [-2.0; 4],
             zoning: false,
             lock_save_position: false,
+            zone_request: ZoneRequest::Idle,
             first_update_logged: false,
             instalog: false,
             logout_saved: false,

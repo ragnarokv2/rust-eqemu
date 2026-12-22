@@ -745,7 +745,8 @@ impl Server {
             .entity
             .npcs
             .iter()
-            .filter(|(_, n)| n.aura.is_some())
+            // (a sleeping one is only removed when it depops)
+            .filter(|(_, n)| n.aura.is_some() && (!n.asleep || n.p_depop))
             .map(|(&i, _)| i)
             .collect();
         for id in ids {

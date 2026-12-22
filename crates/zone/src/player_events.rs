@@ -795,6 +795,20 @@ mod tests {
         assert_eq!(frame(&mut qrx).unwrap().0, OP_PLAYER_EVENT);
     }
 
+    /// A camp's OP_Logout, answered after the saves: upstream's `Process` takes the camped client out at its end, without
+    /// the instant camp check. Before, the next pass recorded a possible hack for every camp.
+    #[tokio::test]
+    async fn a_camped_logout_is_not_a_possible_hack() {
+        let (mut s, mut rx, id) = setup();
+        enable(&mut s, &[kind::POSSIBLE_HACK]);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.instalog, c.logout_saved) = (true, true);
+        let cid = c.character_id;
+        s.logout_reply(id, cid);
+        assert!(!s.client_process(id).await);
+        assert!(frame(&mut rx).is_none());
+    }
+
     fn enable(s: &mut Server, evs: &[i32]) {
         let mut p = PlayerEvents::new();
         for ev in evs {

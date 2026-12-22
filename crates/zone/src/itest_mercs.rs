@@ -335,7 +335,33 @@ async fn hire_and_dismiss_a_mercenary() {
             .await
             .unwrap();
         assert_eq!(left, [7001]);
-        let merc = back;
+        // a zone change (worldserver.cpp:426) and a hard disconnect (Client::OnDisconnect) save the merc's
+        // hit points, mana and upkeep timer
+        for (exit, hp, mana, timer) in [("zone change", 123, 7, 4321), ("disconnect", 77, 3, 1234)] {
+            let merc = s.get_merc(owner).expect("a merc");
+            let n = s.entity.npcs.get_mut(&merc).unwrap();
+            (n.current_hp, n.mana) = (hp, mana);
+            let cl = s.cl(owner).unwrap();
+            cl.merc_info[cl.merc_slot as usize].merc_timer_remaining = timer;
+            if exit == "disconnect" {
+                s.on_disconnect(owner, true).await;
+            } else {
+                let mut z: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
+                crate::pod::strn0cpy(&mut z.name, b"Zztestalpha");
+                z.response = 1;
+                s.cl(owner).unwrap().zone_request =
+                    crate::client::ZoneRequest::Asked(std::time::Instant::now());
+                s.zone_to_zone_reply(&z).await;
+            }
+            assert!(s.get_merc(owner).is_none(), "{exit}: the merc is gone");
+            let row: Vec<(u32, u32, u32)> = c
+                .query(format!("SELECT HP, Mana, TimerRemaining FROM {PREFIX}mercs"))
+                .await
+                .unwrap();
+            assert_eq!(row, [(hp as u32, mana as u32, timer)], "{exit}");
+            s.spawn_merc_on_zone(owner).await;
+        }
+        let merc = s.get_merc(owner).expect("a merc");
 
         // dismiss
         s.handle_mercenary_dismiss(owner, &[]).await;

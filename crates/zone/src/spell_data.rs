@@ -3,10 +3,20 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use eq_db_repos::Entity;
 use eq_db_repos::tables::spells_new::SpellsNew;
 use eq_formulas::spells::Spell;
 
 use crate::db::{Db, cell};
+
+/// What one reader of `Spells::load_in_lanes` brings back.
+#[derive(Default)]
+struct Lane {
+    spells: Vec<SpellData>,
+    failed_reads: u32,
+    query_fails: u64,
+    errors: Vec<String>,
+}
 
 #[derive(Clone, Default)]
 pub struct Spells {
@@ -65,7 +75,7 @@ pub struct SpellInts {
     pub max_dist_mod: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct SpellData {
     pub extra: Box<SpellExtra>,
     pub id: u16,
@@ -468,10 +478,65 @@ impl Spells {
     /// Tries of one read of the load before it counts as failed.
     const READ_TRIES: u32 = 3;
 
+    /// Every `lanes`th block of `starts` from the `k`th on, on a connection of its own. May run on a
+    /// thread of the blocking pool, so what failed goes back to the caller: the reads that failed for
+    /// good, the thread's count of failed queries and the lines for the log (which is the caller's).
+    async fn load_blocks(db: &Db, starts: &[u32], k: usize, lanes: usize) -> Lane {
+        let before = crate::db::query_fails();
+        let repo = db.repo::<SpellsNew>();
+        let mut conn = None;
+        let mut lane = Lane::default();
+        for &start in starts.iter().skip(k).step_by(lanes) {
+            let end = (start + 1023).min(u32::from(u16::MAX) - 1);
+            let filter = format!("id BETWEEN {start} AND {end} AND player_1 <> ''");
+            let sql = repo.get_where_sql(&filter);
+            let mut rows = None;
+            for attempt in 1..=Self::READ_TRIES {
+                if conn.is_none() {
+                    conn = db.conn().await.ok();
+                }
+                let Some(c) = conn.as_mut() else { continue };
+                match eq_db_repos::repo::query_raw(c, &sql).await {
+                    Ok(r) => {
+                        rows = Some(r);
+                        break;
+                    }
+                    Err(e) => {
+                        crate::db::note_err(&e);
+                        lane.errors.push(format!(
+                            "MySQL query failed (LoadSpellData {start}-{end}, try {attempt} of {}): {e}",
+                            Self::READ_TRIES
+                        ));
+                        // the connection may be the cause: the next try takes a new one
+                        conn = None;
+                    }
+                }
+            }
+            let Some(rows) = rows else {
+                lane.failed_reads += 1;
+                continue;
+            };
+            lane.spells.extend(rows.iter().map(|r| {
+                let r = SpellsNew::from_row(&eq_db_repos::Cells(r));
+                let id = r.id as u16;
+                SpellData::from_row(r, id)
+            }));
+        }
+        lane.query_fails = crate::db::query_fails() - before;
+        lane
+    }
+
+    pub async fn load(db: &Db) -> Self {
+        Self::load_in_lanes(db, 1).await
+    }
+
     /// Fixed vs C++: a block whose read fails is read again (on a new connection) before it is given
     /// up, and the reads that failed for good are counted. A table without a block lacks up to 1024
     /// spells: they cannot be cast and the buffs of them are dropped at zone-in.
-    pub async fn load(db: &Db) -> Self {
+    ///
+    /// The blocks of 1024 are read by `lanes` readers at once: each takes a connection and a thread,
+    /// which is where the time goes (decoding the rows).
+    pub async fn load_in_lanes(db: &Db, lanes: usize) -> Self {
         let mut failed_reads = 0;
         let max = match db
             .raw_ok(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
@@ -488,14 +553,13 @@ impl Spells {
             .and_then(|row| cell(row, 0))
             .map_or(0, |v| crate::strings::to_unsigned_int(&v).saturating_add(1));
         let mut entries = HashMap::new();
-        let repo = db.repo::<SpellsNew>();
-        let mut conn = db.conn().await.ok();
+        let conn = db.conn().await.ok();
         // SharedDatabase::LoadDamageShieldTypes
         let mut ds_types = HashMap::new();
-        if let Some(c) = conn.as_mut() {
+        if let Some(mut c) = conn {
             match db
                 .repo::<eq_db_repos::tables::damageshieldtypes::Damageshieldtypes>()
-                .all(c)
+                .all(&mut c)
                 .await
             {
                 Ok(rows) => ds_types.extend(rows.into_iter().map(|r| (r.spellid, r.r#type))),
@@ -505,42 +569,46 @@ impl Spells {
                 }
             }
         }
-        // Limit how many full database rows are in memory at once.
-        for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
-            let end = (start + 1023).min(u32::from(u16::MAX) - 1);
-            let filter = format!("id BETWEEN {start} AND {end} AND player_1 <> ''");
-            let mut rows = None;
-            for attempt in 1..=Self::READ_TRIES {
-                if conn.is_none() {
-                    conn = db.conn().await.ok();
-                }
-                let Some(c) = conn.as_mut() else { continue };
-                match repo.get_where(c, &filter).await {
-                    Ok(r) => {
-                        rows = Some(r);
-                        break;
-                    }
-                    Err(e) => {
-                        crate::db::note_err(&e);
-                        crate::log!(
-                            Error,
-                            "MySQL query failed (LoadSpellData {start}-{end}, try {attempt} of {}): {e}",
-                            Self::READ_TRIES
-                        );
-                        // the connection may be the cause: the next try takes a new one
-                        conn = None;
-                    }
+        // Limit how many full database rows are in memory at once: a block per lane.
+        let starts: Arc<Vec<u32>> = Arc::new(
+            (2..records.min(u32::from(u16::MAX)))
+                .step_by(1024)
+                .collect(),
+        );
+        // One reader runs where the caller is (a zone that stops during a `#reload` drops it there).
+        let mut done = Vec::new();
+        if lanes == 1 {
+            let mut lane = Self::load_blocks(db, &starts, 0, 1).await;
+            // counted on this thread already
+            lane.query_fails = 0;
+            done.push(lane);
+        } else {
+            let readers: Vec<_> = (0..lanes)
+                .map(|k| {
+                    let (db, starts) = (db.clone(), starts.clone());
+                    let rt = tokio::runtime::Handle::current();
+                    tokio::task::spawn_blocking(move || {
+                        rt.block_on(Self::load_blocks(&db, &starts, k, lanes))
+                    })
+                })
+                .collect();
+            for reader in readers {
+                // a panic in a reader stays the caller's panic
+                match reader.await {
+                    Ok(lane) => done.push(lane),
+                    Err(e) => std::panic::resume_unwind(e.into_panic()),
                 }
             }
-            let Some(rows) = rows else {
-                failed_reads += 1;
-                continue;
-            };
-            entries.extend(rows.into_iter().map(|r| {
-                let id = r.id as u16;
-                let mut s = SpellData::from_row(r, id);
-                s.damage_shield_type = ds_types.get(&u32::from(id)).copied().unwrap_or(0);
-                (id, Arc::new(s))
+        }
+        for lane in done {
+            for line in &lane.errors {
+                crate::log!(Error, "{line}");
+            }
+            crate::db::add_query_fails(lane.query_fails);
+            failed_reads += lane.failed_reads;
+            entries.extend(lane.spells.into_iter().map(|mut s| {
+                s.damage_shield_type = ds_types.get(&u32::from(s.id)).copied().unwrap_or(0);
+                (s.id, Arc::new(s))
             }));
         }
         if failed_reads == 0 {
@@ -621,5 +689,71 @@ mod short_buff_tests {
         assert!(!SpellData::from_row(row(1, 8, 1, 0), 1).formula.detrimental);
         assert!(!SpellData::from_row(row(0, 41, 0, 0), 2).formula.detrimental);
         assert!(SpellData::from_row(row(0, 5, 0, 0), 3).formula.detrimental);
+    }
+}
+
+#[cfg(test)]
+mod lane_tests {
+    use super::*;
+
+    /// Readers that run side by side load what one reader loads: every named spell of the table, with
+    /// its damage shield type.
+    #[tokio::test(flavor = "current_thread")]
+    async fn spells_read_in_lanes_are_the_table() {
+        // the real tables, read only
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let dir = std::env::var("EQEMU_SERVER_DIR").unwrap();
+        let cfg = crate::config::Config::load(std::path::Path::new(&dir)).unwrap();
+        let db = Db::connect(&cfg.db);
+        let (one, four) = (Spells::load(&db).await, Spells::load_in_lanes(&db, 4).await);
+        assert_eq!((one.failed_reads, four.failed_reads), (0, 0));
+        assert_eq!(one.records, four.records);
+        let want: std::collections::BTreeSet<u16> = db
+            .raw_ok(&format!(
+                "SELECT id FROM {} WHERE id BETWEEN 2 AND 65534 AND player_1 <> ''",
+                db.t("spells_new")
+            ))
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| crate::strings::to_unsigned_int(&cell(r, 0).unwrap()) as u16)
+            .collect();
+        assert!(want.len() > 1024, "more than one block");
+        let got: std::collections::BTreeSet<u16> = four.entries.keys().copied().collect();
+        assert_eq!(got, want);
+        for (id, s) in one.entries.iter() {
+            assert_eq!(format!("{s:?}"), format!("{:?}", four.entries[id]), "{id}");
+        }
+    }
+
+    /// A reader runs on another thread: its failed reads still count on the caller's thread, which is
+    /// what keeps a partial table from being shared with the other zones.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_block_in_a_lane_counts_on_the_callers_thread() {
+        crate::itest::with_scratch(&[], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await.unwrap();
+            let t = db.t("spells_new");
+            // ids, but no column a block asks for
+            for sql in [
+                format!("DROP TABLE IF EXISTS {t}"),
+                format!("CREATE TABLE {t} (id INT PRIMARY KEY)"),
+                format!("INSERT INTO {t} VALUES (3000)"),
+            ] {
+                c.query_drop(sql).await.unwrap();
+            }
+            let before = crate::db::query_fails();
+            let s = Spells::load_in_lanes(&db, 4).await;
+            c.query_drop(format!("DROP TABLE {t}")).await.unwrap();
+            assert_eq!(s.failed_reads, 3, "one per block");
+            assert!(s.is_empty());
+            assert!(
+                crate::db::query_fails() >= before + 9,
+                "3 tries of 3 blocks"
+            );
+        })
+        .await;
     }
 }

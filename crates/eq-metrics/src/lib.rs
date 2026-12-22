@@ -27,6 +27,11 @@ impl Counter {
     }
 }
 
+/// Zone threads of this process's host (`rust-server`) that ended in a panic, and that it had to start again.
+/// Every zone's endpoint shows them; a zone that is its own process leaves them at 0.
+pub static HOST_ZONE_PANICS: Counter = Counter(AtomicU64::new(0));
+pub static HOST_ZONE_RESTARTS: Counter = Counter(AtomicU64::new(0));
+
 #[derive(Default)]
 pub struct Gauge(AtomicI64);
 
@@ -155,6 +160,16 @@ impl Registry {
         match self.get(name, help, labels, || Kind::Histogram(Default::default())) {
             Kind::Histogram(h) => h,
             _ => panic!("metric {name} is not a histogram"),
+        }
+    }
+
+    /// Takes a series out again (a label value that no longer applies).
+    pub fn remove(&self, name: &str, labels: Labels) {
+        if let Some(f) = self.families.lock().unwrap().get_mut(name) {
+            f.series.retain(|s| {
+                let have = s.labels.iter().map(|(k, v)| (k.as_str(), v.as_str()));
+                !have.eq(labels.iter().copied())
+            });
         }
     }
 

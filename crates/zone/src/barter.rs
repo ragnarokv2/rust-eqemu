@@ -983,6 +983,11 @@ impl Server {
     /// `ToggleBuyerMode`
     pub(crate) async fn toggle_buyer_mode(&mut self, id: u16, status: bool) {
         let in_space = self.is_in_buyer_space(id);
+        self.set_buyer_mode(id, status, in_space).await;
+    }
+
+    /// `toggle_buyer_mode` for where the client stood when it was asked (`IsInBuyerSpace`)
+    pub(crate) async fn set_buyer_mode(&mut self, id: u16, status: bool, in_space: bool) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
@@ -3293,6 +3298,42 @@ mod tests {
         // an action nobody knows
         s.handle_barter(buyer, &77u32.to_le_bytes()).await;
         s.handle_barter(buyer, &[1, 2]).await;
+    }
+
+    /// `Handle_OP_ClientUpdate` ends buyer mode before it takes the new position (client_packet.cpp:4984), so walking
+    /// out of the stall does not also say a stall is needed. Before, it did.
+    #[tokio::test]
+    async fn walking_out_of_the_stall_ends_buyer_mode_without_a_complaint() {
+        let (mut s, _rx, buyer, _) = world();
+        let row = eq_db_repos::tables::doors::Doors {
+            opentype: DOOR_BUYER_STALL,
+            size: 10_000,
+            ..Default::default()
+        };
+        let mut door = crate::doors::Door::new(row);
+        door.entity_id = 1;
+        s.entity.doors.insert(1, door);
+        s.cl(buyer).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        s.handle_barter(buyer, &act::BUYER_MODE_ON.to_le_bytes())
+            .await;
+        s.cl(buyer).unwrap().outbox.clear();
+        let mut ppu: crate::structs::emu::PlayerPositionUpdateClient_Struct = crate::pod::zeroed();
+        (ppu.spawn_id, ppu.x_pos, ppu.y_pos) = (buyer, 1000.0, 1.0);
+        s.handle_connected(
+            buyer,
+            eq_rof2::ops::OP_ClientUpdate,
+            crate::pod::bytes(&ppu),
+        )
+        .await;
+        let c = s.cl(buyer).unwrap();
+        assert!(!c.buyer.active);
+        let said = |t: &[u8]| {
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(t.len()).any(|w| w == t))
+        };
+        assert!(said(b"Barter Mode OFF"));
+        assert!(!said(b"must be in a Barter Stall"));
     }
 
     // ---- a seller in another zone ----

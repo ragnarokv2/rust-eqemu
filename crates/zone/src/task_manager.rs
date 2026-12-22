@@ -1488,7 +1488,9 @@ impl Server {
                 ca.activity_state = ActivityState::Completed;
             }
 
-            let is_task_complete = unlock_activities_internal(&task, ti);
+            // IncrementDoneCount (task_client_state.cpp:892): only an activity that reaches its goal can complete the task,
+            // so an optional one's steps after a shared task's completion raise no second EVENT_TASK_COMPLETE
+            let is_task_complete = is_act_complete && unlock_activities_internal(&task, ti);
             let is_stage_complete = is_act_complete
                 && ti.activity.iter().enumerate().all(|(i, a)| {
                     if i >= task.activities.len() {
@@ -1737,6 +1739,150 @@ impl Server {
         true
     }
 
+    /// ClientTaskState::RewardTask: the task's rewards, once (`was_rewarded`: a shared task stays in its
+    /// slot and can complete again)
+    pub(crate) async fn reward_task(&mut self, client_id: u16, task: &TaskInformation) {
+        if self
+            .cl(client_id)
+            .and_then(|c| c.tasks.get_task_mut(task.id))
+            .is_some_and(|t| t.was_rewarded)
+        {
+            return;
+        }
+        // Emote
+        if !task.completion_emote.is_empty()
+            && let Some(c) = self.cl(client_id)
+        {
+            c.message(crate::worldserver::chat::YELLOW, &task.completion_emote);
+        }
+        // Cash
+        if task.cash_reward > 0 {
+            let mut copper = task.cash_reward;
+            let plat = copper / 1000;
+            copper -= plat * 1000;
+            let gold = copper / 100;
+            copper -= gold * 100;
+            let silver = copper / 10;
+            copper -= silver * 10;
+            // Client::CashReward: the coin (saved with the character), then the OP_CashReward window
+            self.add_money_to_pp_update(
+                client_id,
+                crate::loot::Coin {
+                    copper,
+                    silver,
+                    gold,
+                    platinum: plat,
+                },
+                false,
+            )
+            .await;
+            if let Some(c) = self.cl(client_id) {
+                let b: Vec<u8> = [copper, silver, gold, plat]
+                    .iter()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect();
+                c.queue(eq_rof2::ops::OP_CashReward, b);
+            }
+        }
+        // Exp
+        if task.experience_reward > 0 {
+            self.client_add_exp_con(
+                client_id,
+                task.experience_reward as u32,
+                0xFF,
+                crate::death::EXP_SOURCE_TASK,
+            )
+            .await;
+        } else if task.experience_reward < 0 {
+            // a negative reward: the percent of a level's experience, held to a level: -(level * 100 + percent),
+            // 101..25699 (the minimum, 101, is 1 percent at level 1)
+            let pos = task.experience_reward.unsigned_abs();
+            if pos > 100 && pos < 25700 {
+                let max_level = (pos / 100) as u8;
+                let percent = (pos - u32::from(max_level) * 100) as u8;
+                let ignore = self.rules.b("TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods");
+                self.client_add_level_based_exp(
+                    client_id,
+                    percent,
+                    max_level,
+                    ignore,
+                    crate::death::EXP_SOURCE_TASK,
+                )
+                .await;
+            }
+        }
+        // Items
+        if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {
+            for item_entry in task.reward_id_list.split('|') {
+                let (item_id, charges) = reward_entry(item_entry);
+                if item_id > 0 {
+                    self.load_items(vec![item_id]).await;
+                    // upstream gives an item only when it exists: stacked onto what the player has, else
+                    // into a free slot (the cursor when there is none)
+                    let Some(item) = self.get_item(item_id) else {
+                        continue;
+                    };
+                    self.check_item_discoverability(client_id, item_id).await;
+                    let mut inst = crate::item_instance::ItemInstance::create_base(
+                        item.clone(),
+                        charges,
+                        &mut self.items.serials,
+                    );
+                    if !Box::pin(self.try_stacking_buy(client_id, &mut inst)).await {
+                        let free = self.cl(client_id).map_or(-1, |c| {
+                            c.items.inv.find_free_slot(
+                                crate::item_data::ItemDataExt::is_class_bag(&*item),
+                                true,
+                                item.Size,
+                                false,
+                            )
+                        });
+                        let slot = if free < 0 {
+                            crate::inventory_profile::invslot::slotCursor
+                        } else {
+                            free
+                        };
+                        self.summon_item(
+                            client_id,
+                            item_id,
+                            charges,
+                            [0; 6],
+                            false,
+                            slot as u16,
+                            (0, 0, 0),
+                        )
+                        .await;
+                    }
+                    // YOU_HAVE_BEEN_GIVEN: "You have been given: %1."
+                    if let Some(name) = self
+                        .get_item(item_id)
+                        .map(|i| crate::pod::cstr(&i.Name).to_vec())
+                        && let Some(c) = self.cl(client_id)
+                    {
+                        c.message_string_args(
+                            crate::worldserver::chat::YELLOW,
+                            u32::from(YOU_HAVE_BEEN_GIVEN),
+                            &[&name],
+                        );
+                    }
+                }
+            }
+        }
+        Box::pin(self.reward_task_faction_and_points(client_id, task)).await;
+        // the experience is in memory only until the character is saved
+        if task.experience_reward != 0 {
+            Box::pin(self.client_save_character_data(client_id)).await;
+        }
+        // marked after the rewards, so a crash between the two pays again rather than never
+        if let Some(t) = self
+            .cl(client_id)
+            .and_then(|c| c.tasks.get_task_mut(task.id))
+        {
+            t.was_rewarded = true;
+            t.updated = true;
+        }
+    }
+
     /// `last`: the done count and id of the activity that completed the task, for EVENT_TASK_COMPLETE
     /// (ClientTaskState::DispatchEventTaskComplete)
     pub async fn complete_task(&mut self, client_id: u16, task_id: u32, last: (i32, usize)) {
@@ -1755,133 +1901,13 @@ impl Server {
 
         // If event returns 0, give rewards
         if event_res == 0 {
-            // Emote
-            if !task.completion_emote.is_empty()
-                && let Some(c) = self.cl(client_id)
-            {
-                c.message(crate::worldserver::chat::YELLOW, &task.completion_emote);
-            }
-            // Cash
-            if task.cash_reward > 0 {
-                let mut copper = task.cash_reward;
-                let plat = copper / 1000;
-                copper -= plat * 1000;
-                let gold = copper / 100;
-                copper -= gold * 100;
-                let silver = copper / 10;
-                copper -= silver * 10;
-                // Client::CashReward: the coin (saved with the character), then the OP_CashReward window
-                self.add_money_to_pp_update(
-                    client_id,
-                    crate::loot::Coin {
-                        copper,
-                        silver,
-                        gold,
-                        platinum: plat,
-                    },
-                    false,
-                )
-                .await;
-                if let Some(c) = self.cl(client_id) {
-                    let b: Vec<u8> = [copper, silver, gold, plat]
-                        .iter()
-                        .flat_map(|v| v.to_le_bytes())
-                        .collect();
-                    c.queue(eq_rof2::ops::OP_CashReward, b);
-                }
-            }
-            // Exp
-            if task.experience_reward > 0 {
-                self.client_add_exp_con(
-                    client_id,
-                    task.experience_reward as u32,
-                    0xFF,
-                    crate::death::EXP_SOURCE_TASK,
-                )
-                .await;
-            } else if task.experience_reward < 0 {
-                // a negative reward: the percent of a level's experience, held to a level: -(level * 100 + percent),
-                // 101..25699 (the minimum, 101, is 1 percent at level 1)
-                let pos = task.experience_reward.unsigned_abs();
-                if pos > 100 && pos < 25700 {
-                    let max_level = (pos / 100) as u8;
-                    let percent = (pos - u32::from(max_level) * 100) as u8;
-                    let ignore = self.rules.b("TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods");
-                    self.client_add_level_based_exp(
-                        client_id,
-                        percent,
-                        max_level,
-                        ignore,
-                        crate::death::EXP_SOURCE_TASK,
-                    )
-                    .await;
-                }
-            }
-            // Items
-            if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {
-                for item_entry in task.reward_id_list.split('|') {
-                    let (item_id, charges) = reward_entry(item_entry);
-                    if item_id > 0 {
-                        self.load_items(vec![item_id]).await;
-                        // upstream gives an item only when it exists: stacked onto what the player has, else
-                        // into a free slot (the cursor when there is none)
-                        let Some(item) = self.get_item(item_id) else {
-                            continue;
-                        };
-                        self.check_item_discoverability(client_id, item_id).await;
-                        let mut inst = crate::item_instance::ItemInstance::create_base(
-                            item.clone(),
-                            charges,
-                            &mut self.items.serials,
-                        );
-                        if !Box::pin(self.try_stacking_buy(client_id, &mut inst)).await {
-                            let free = self.cl(client_id).map_or(-1, |c| {
-                                c.items.inv.find_free_slot(
-                                    crate::item_data::ItemDataExt::is_class_bag(&*item),
-                                    true,
-                                    item.Size,
-                                    false,
-                                )
-                            });
-                            let slot = if free < 0 {
-                                crate::inventory_profile::invslot::slotCursor
-                            } else {
-                                free
-                            };
-                            self.summon_item(
-                                client_id,
-                                item_id,
-                                charges,
-                                [0; 6],
-                                false,
-                                slot as u16,
-                                (0, 0, 0),
-                            )
-                            .await;
-                        }
-                        // YOU_HAVE_BEEN_GIVEN: "You have been given: %1."
-                        if let Some(name) = self
-                            .get_item(item_id)
-                            .map(|i| crate::pod::cstr(&i.Name).to_vec())
-                            && let Some(c) = self.cl(client_id)
-                        {
-                            c.message_string_args(
-                                crate::worldserver::chat::YELLOW,
-                                u32::from(YOU_HAVE_BEEN_GIVEN),
-                                &[&name],
-                            );
-                        }
-                    }
-                }
-            }
-            Box::pin(self.reward_task_faction_and_points(client_id, &task)).await;
+            self.reward_task(client_id, &task).await;
         }
 
         // a shared task lingers at the completion step; world records it and adds the timers
         if task.type_ == TaskType::Shared {
             let slot = crate::tasks::TASKSLOTSHAREDTASK;
             if let Some(c) = self.entity.clients.get_mut(&client_id) {
-                c.tasks.active_shared_task.was_rewarded = true;
                 let pkt = self.tasks.build_task_activity_complete(
                     slot,
                     TaskType::Shared,
@@ -1892,6 +1918,8 @@ impl Server {
                 );
                 c.queue(OP_TaskActivityComplete, pkt);
             }
+            // IncrementDoneCount ends with SaveClientState
+            self.queue_task_state(client_id).await;
             return;
         }
 

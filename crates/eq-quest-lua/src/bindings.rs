@@ -143,10 +143,12 @@ impl UserData for Ent {
         });
         // Lua_Safe_Call_*: a null object returns the type's default (host is not asked).
         m.add_method("GetName", |_, e, ()| {
-            Ok(if e.live() {
-                e.host.mob_name(e.r.id)
-            } else {
+            Ok(if !e.live() {
                 String::new()
+            } else if let Some(name) = crate::api::dying_corpse_name(e) {
+                name
+            } else {
+                e.host.mob_name(e.r.id)
             })
         });
         // a dying NPC that left a corpse has had its id zeroed in its death events (`SetID(0)`)
@@ -380,8 +382,11 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         for c in CLASSES {
             g.set(c, lua.create_table()?)?;
         }
+        if let Some(inn) = me.upgrade() {
+            crate::ctor::install(lua, inn.host.clone())?;
+        }
         // luabind::constructor<>(): `Client()`, `NPC()`, `Mob()` ... make a null object
-        for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"] {
+        for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse", "Bot"] {
             let Some(inn) = me.upgrade() else { break };
             let host = inn.host.clone();
             let mt = lua.create_table()?;
@@ -676,7 +681,8 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         // register_npc_event([name,] evt, npc_id, func) / register_player_event([name,] evt, func):
         // the name-less forms use the encounter that is currently running (quest_manager.GetEncounter()).
         // register_spell_event / unregister_spell_event and register_item_event / unregister_item_event have the
-        // npc forms' shape (`spell_<id>`, `item_<id>`)
+        // npc forms' shape (`spell_<id>`, `item_<id>`). A handler that is not a function (nil) registers nothing
+        // (lua_general.cpp:208-291, `luabind::type(func) == LUA_TFUNCTION`).
         for kind in ["npc", "spell", "item"] {
             let i = inner.clone();
             eq.set(
@@ -684,11 +690,11 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 lua.create_function(move |_, args: Variadic<Value>| {
                     let inn = i(&format!("register_{kind}_event"))?;
                     let (name, evt, npc, func) = match &args[..] {
-                        [Value::String(n), e, p, Value::Function(f)] => {
-                            (n.to_str()?.to_string(), num(e), num(p), f.clone())
+                        [Value::String(n), e, p, f] if numbers(&[e, p]) => {
+                            (n.to_str()?.to_string(), num(e), num(p), f)
                         }
-                        [e, p, Value::Function(f)] => {
-                            (inn.running_encounter(), num(e), num(p), f.clone())
+                        [e, p, f] if numbers(&[e, p]) => {
+                            (inn.running_encounter(), num(e), num(p), f)
                         }
                         _ => {
                             return Err(mlua::Error::runtime(format!(
@@ -696,7 +702,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                             )));
                         }
                     };
-                    inn.register_event(&format!("{kind}_{npc}"), &name, evt, func);
+                    // lua_general.cpp: only a function is registered
+                    if let Value::Function(f) = func {
+                        inn.register_event(&format!("{kind}_{npc}"), &name, evt, f.clone());
+                    }
                     Ok(())
                 })?,
             )?;
@@ -706,8 +715,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 lua.create_function(move |_, args: Variadic<Value>| {
                     let inn = i(&format!("unregister_{kind}_event"))?;
                     let (name, evt, npc) = match &args[..] {
-                        [Value::String(n), e, p] => (n.to_str()?.to_string(), num(e), num(p)),
-                        [e, p] => (inn.running_encounter(), num(e), num(p)),
+                        [Value::String(n), e, p] if numbers(&[e, p]) => {
+                            (n.to_str()?.to_string(), num(e), num(p))
+                        }
+                        [e, p] if numbers(&[e, p]) => (inn.running_encounter(), num(e), num(p)),
                         _ => {
                             return Err(mlua::Error::runtime(format!(
                                 "unregister_{kind}_event: no matching overload"
@@ -725,17 +736,19 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             lua.create_function(move |_, args: Variadic<Value>| {
                 let inn = i("register_player_event")?;
                 let (name, evt, func) = match &args[..] {
-                    [Value::String(n), e, Value::Function(f)] => {
-                        (n.to_str()?.to_string(), num(e), f.clone())
+                    [Value::String(n), e, f] if numbers(&[e]) => {
+                        (n.to_str()?.to_string(), num(e), f)
                     }
-                    [e, Value::Function(f)] => (inn.running_encounter(), num(e), f.clone()),
+                    [e, f] if numbers(&[e]) => (inn.running_encounter(), num(e), f),
                     _ => {
                         return Err(mlua::Error::runtime(
                             "register_player_event: no matching overload",
                         ));
                     }
                 };
-                inn.register_event("player", &name, evt, func);
+                if let Value::Function(f) = func {
+                    inn.register_event("player", &name, evt, f.clone());
+                }
                 Ok(())
             })?,
         )?;
@@ -745,8 +758,8 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             lua.create_function(move |_, args: Variadic<Value>| {
                 let inn = i("unregister_player_event")?;
                 let (name, evt) = match &args[..] {
-                    [Value::String(n), e] => (n.to_str()?.to_string(), num(e)),
-                    [e] => (inn.running_encounter(), num(e)),
+                    [Value::String(n), e] if numbers(&[e]) => (n.to_str()?.to_string(), num(e)),
+                    [e] if numbers(&[e]) => (inn.running_encounter(), num(e)),
                     _ => {
                         return Err(mlua::Error::runtime(
                             "unregister_player_event: no matching overload",
@@ -790,6 +803,12 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         // cannot happen with a fresh state; surfaced rather than swallowed
         eprintln!("[quests] installing the Lua bindings failed: {e}");
     }
+}
+
+/// luabind's `int` takes a number only
+fn numbers(v: &[&Value]) -> bool {
+    v.iter()
+        .all(|v| matches!(v, Value::Integer(_) | Value::Number(_)))
 }
 
 fn num(v: &Value) -> i32 {

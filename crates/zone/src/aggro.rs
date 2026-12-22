@@ -582,6 +582,7 @@ impl Server {
                 // the idle branch of `AI_Process`: not engaged, not casting
                 if !n.npc_aggro
                     || n.bot.is_some()
+                    || n.asleep
                     || !n.spawned
                     || n.p_depop
                     || n.pet.is_some()

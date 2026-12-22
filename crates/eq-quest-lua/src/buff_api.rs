@@ -35,9 +35,9 @@ const GETTERS: &[(&str, &str, u8)] = &[
 
 /// A slot of a mob's buffs; `slot` is `u32::MAX` for the null buff.
 pub(crate) struct Buff {
-    host: Rc<dyn QuestHost>,
-    mob: u32,
-    slot: u32,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) mob: u32,
+    pub(crate) slot: u32,
 }
 
 impl UserData for Buff {

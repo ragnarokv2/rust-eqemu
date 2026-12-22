@@ -143,11 +143,11 @@ a pick pocket and a beggar's silver, and the message ids of every outcome.
    `player_skills.rs::handle_begging` (one `melee_swing`); test `an_offended_npc_swings_once_and_does_not_hate_the_beggar`.
    The NPC's `SetTarget(beggar)` is left out (a Rust NPC with a target pursues it, a C++ one needs a hate list).
 
+4. **A step did not end buyer mode** (client_packet.cpp:4984 `ToggleBuyerMode(false)`): a buyer who walked away kept
+   buying. Fix in the `OP_ClientUpdate` arm of `client_packet.rs`; test `a_step_ends_buyer_mode`.
+
 ### Left open
 
-- **A buyer's mode does not end on a step** (client_packet.cpp:4984 `ToggleBuyerMode(false)`): the Rust buyer toggle is
-  `async` and `handle_client_update` is not; making it async touches twenty call sites and tests of other workers. Not
-  compared by the differential run.
 - The swim and dismount block of `handle_client_update` runs before the position broadcast in Rust and after it in C++ (a
   swimming rider sees the horse and buff-fade packets before the position update). Not observable by the scenarios here.
 - Not compared: swimming skill-ups (the C++ needs a water map and the test servers have none), the item route of pick pockets

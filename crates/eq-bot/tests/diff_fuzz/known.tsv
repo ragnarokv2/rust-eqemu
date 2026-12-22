@@ -2,4 +2,5 @@
 # A signature is "det <action> <op> @<byte offset>", "det <action> <op> count", "det rows <table>" or
 # "stat <action> <metric>". The report lists what these hide, with their counts, so they stay visible.
 # Add a line only with the reason, and say where upstream does it.
-det zone OP_ExpUpdate @*	the fuzzer sets a level without the experience of it: the C++ zone reports the (negative) experience into the level, the Rust zone 0; seed the experience in `seed` to look at it
+# The offset of a det signature is the first differing byte of the first differing packet: a line for it also hides every
+# later byte and packet. A field that may differ belongs in `masks()` of mod.rs (or `settle` of analyze.rs) instead.

@@ -215,10 +215,7 @@ impl Server {
         self.interrupt_active_spell(target);
         self.remove_debuffs_by(target);
         self.remove_from_hate_lists(target);
-        if let Some(n) = self.entity.npcs.get_mut(&target) {
-            n.combat.hate = Default::default();
-            n.combat.target = None;
-        }
+        self.npc_wipe_hate_list(target);
         // caster->SetPet(this), PetOrder::Follow, standing, PetType::Charmed, SetPetSpellID(0)
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             n.pet = Some(PetState::new(caster, owner_name, pet_type::CHARMED, 0, 0));
@@ -357,12 +354,12 @@ impl Server {
         self.replace_with_target(id, owner);
         self.remove_from_hate_lists_if_ownerless(id, owner_alive);
         let pet_refuses_owner = self.hate_refused(id, owner);
-        if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.combat.hate = Default::default();
-            n.combat.target = None;
-            if owner_alive && !pet_refuses_owner {
-                n.combat.hate.add(owner, 1, 0);
-            }
+        self.npc_wipe_hate_list(id);
+        if owner_alive
+            && !pet_refuses_owner
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.combat.hate.add(owner, 1, 0);
         }
         self.npc_appearance_packet(id, crate::npc::EA_STANDING, false);
         if owner_alive {
@@ -956,7 +953,8 @@ impl Server {
         for n in self.entity.npcs.values_mut() {
             // a bot regenerates in Bot::Process (bot/process.rs), a merc in Merc::Process (merc_calc.rs), and an aura's
             // `Aura::Process` takes the place of `NPC::Process`: it never regenerates
-            if n.p_depop
+            if n.asleep
+                || n.p_depop
                 || n.current_hp <= 0
                 || n.bot.is_some()
                 || n.merc.is_some()
@@ -1026,7 +1024,9 @@ impl Server {
             .collect();
         for n in self.entity.npcs.values_mut() {
             let Some(s) = n.swarm.as_mut() else { continue };
-            if !n.p_depop && (s.duration.check() || !alive.contains(&s.owner)) {
+            // only the timer sleeps: a mob that goes takes its swarm pets along (`~Mob`, `DestroyTempPets`)
+            let expired = !n.asleep && s.duration.check();
+            if !n.p_depop && (expired || !alive.contains(&s.owner)) {
                 n.p_depop = true;
             }
         }

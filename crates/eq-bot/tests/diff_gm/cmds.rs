@@ -564,22 +564,7 @@ pub const KNOWN: &[(&str, &str)] = &[
     ("#depop 1", "the aggro meter packets of the next target"),
     ("#npcspawn create", "the entity info window of the NPC"),
     ("#npcspawn bogus", "the entity info window of the NPC"),
-    (
-        "#set exp exp 1000",
-        "the AA half of Client::SetEXP is not ported (gmcmd_cmds.rs client_set_exp)",
-    ),
-    (
-        "#set exp aa 100",
-        "the AA half of Client::SetEXP (see #set exp exp)",
-    ),
-    (
-        "#set aa_exp aa 10",
-        "the AA half of Client::SetEXP (see #set exp exp)",
-    ),
-    (
-        "#set exp exp 50",
-        "the experience loss of a player (see #set exp exp)",
-    ),
+    ("#set exp exp 50", "the experience loss of a player"),
     (
         "#castspell 99999",
         "upstream reads a spell past the end of its table and casts whatever is there; the Rust zone refuses",
@@ -620,23 +605,14 @@ pub const KNOWN: &[(&str, &str)] = &[
 /// Database differences that stay open (a substring of the difference, and why); they are printed as `GMDBKNOWN`.
 pub const DB_KNOWN: &[(&str, &str)] = &[
     (
-        "character_currency: 2 row(s) in C++",
-        "status 100 and over, the GM flag on at the end: the C++ has saved the characters (a currency row, the air and tribute \
-         timers of a saved profile), the Rust rows are those of their creation; not found out yet (see DIFF_GM.md, Open)",
+        "character_data[0].gm: C++ Some(\"'1'\") vs Rust Some(\"'0'\") name='Scatgmgx'",
+        "gmg, status 50: a deliberate deviation, the Rust zone clears the saved GM flag of an account below status 80 at \
+         zone-in (client_packet.rs), upstream trusts it",
     ),
     (
-        ".air_remaining:",
-        "as above (the characters of the GM flag scenarios)",
+        "character_data[1].gm: C++ Some(\"'1'\") vs Rust Some(\"'0'\") name='Scbtgmgx'",
+        "as above",
     ),
-    (
-        ".tribute_time_remaining:",
-        "as above (the characters of the GM flag scenarios)",
-    ),
-    (
-        "character_data[0].gm:",
-        "status 50: the C++ saved the GM flag set, the Rust saved it clear; not found out yet (see DIFF_GM.md, Open)",
-    ),
-    ("character_data[1].gm:", "as above"),
     (
         "].exp:",
         "#killallnpcs: the C++ walks an unordered_map in an order the Rust zone only approximates (newest first), so the level \

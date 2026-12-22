@@ -77,6 +77,9 @@ that differ) and `SPDETAIL` lines with the packets of the opcodes that differ (`
     disciplines after it (Hundred Fists, Aggressive, Innerflame) faded at the next upkeep (`Client::DoEnduranceUpkeep`, `client_process.cpp:2023`): "Your hands slow down." in the window.
     They were listed as timing. `gmcmd_cmds.rs` `cmd_castspell`; test `castspell_takes_the_endurance_cost`.
 
+13. **A NegateAttacks buff (Blessing of Tarew Marr) showed its hit count at once**: `AddBuff` sends the buff window before
+    the effect's case sets `hit_number` (spell_effects.cpp:1951). Test `a_negate_attacks_buff_is_announced_before_its_hit_count`.
+
 ## Results of the last full pass
 
 | part | runs | same | differ |
@@ -91,19 +94,22 @@ cast and the messages are equal. The 3 that differ are in "Left open".
 
 ### Left open (each one is a difference the scenario shows; not yet traced to a cause unless it says so)
 
-Real or probably real:
-- **Beguile Animals (22, charm)**: C++ sends two `OP_PlayerStateRemove` (Aggressive and Stunned come off the charmed NPC), an `OP_TargetBuffs` and no `OP_TargetHoTT`; Rust sends none of the first two and a HoTT.
-- **Whirl till you hurl (64)**: C++ announces one player state of the Dummy (stunned), Rust two (stunned and aggressive); not traced.
-- **Serpent Sight (65), Doppelganger (300)**: `OP_PlayerStateAdd` C++ 1, Rust 0 (the illusion spells; the state upstream adds is not traced).
-- **Phantasmal Shift (156, SE_IllusionCopy on oneself)**: Rust sends 7 `OP_WearChange` that the C++ run does not (C++ sends `OP_Illusion`, `OP_ChangeSize`, `OP_DeleteSpawn`). `SpellEffect::IllusionCopy` (`spell_effects.cpp:1497`) calls `SendWearChange` for each slot; why the C++ run shows none is not traced.
-- **Blessing of Tarew Marr (244)**: the `OP_BuffCreate` entry's hit counter is 1 in Rust, 0 in C++.
-- **Aegolism, Focus of Spirit, Wunshi's Focusing** (an HP buff with a heal): two `OP_HPUpdate` in C++ (the heal, then the maximum changing), one in Rust.
-- **Champion's Aura (351)**: the order of the cast actions on the aura's targets differs (the aura packet's name was the other difference, fixed); not traced.
-- **Flare (24), Visage of the Daft Trickster (340), Illusion: Iksar Skeleton, the Drakkin pair (stacking)**: a float of the spawned object or the illusion differs in its last digits or a texture byte; not traced.
-- **Feign Death (74), Test1 (194)**: the member's `OP_XTargetResponse` has the NPC's name in C++ and none in Rust (the extended target slot's name after the target stops fighting).
-- **Fire of Solusek Ro (430)**: a message in the stats window in Rust only.
+Run again since and now the same (struck from this list): Whirl till you hurl, Serpent Sight, Phantasmal Shift,
+Aegolism, Focus of Spirit, Wunshi's Focusing, Flare, Feign Death, Test1, Illusion: Iksar Skeleton (the table above is
+the older pass).
+
+Still different:
+- **Beguile Animals (22, charm)**: C++ puts the NPC on the caster's extended targets and takes it off again within the
+  cast (two `OP_XTargetResponse`, `OP_RestState` in and out with a 30 s rest timer); Rust counts aggro once a pass and never
+  sees it. For the player: after a charm on an NPC that was not fighting, C++ waits 30 s before rest regeneration.
+- **Doppelganger (300)**: `OP_PlayerStateAdd` (aggressive) C++ 1, Rust 0: a temporary pet's state when it engages; not traced.
+- **Champion's Aura (351)**: the order of the cast actions on the aura's targets differs (the entity walk, not behaviour), and
+  Rust sends one `OP_PetBuffWindow` for a mob the aura buffs that C++ does not; not traced.
+- **The Drakkin pair (stacking)**: a byte of the illusion differs; not traced. (Visage of the Daft Trickster, 340, casts one
+  of three spells at random: its two runs differ by the roll.)
+- **Fire of Solusek Ro (430)**: "Your spell is too powerful for your intended target." in the stats window in Rust only;
+  not traced.
 - **Unflinching Will Discipline then Sanctification Discipline (stacking)**: an extra `OP_Buff` in C++ (a buff fading inside the window: see timing).
-- **Bind Affinity, Shrink and Swiftness on the Dummy** now agree (fix 8); the real cast path (`finish_client_spell`) still does not send the cast action and SPELL_NO_HOLD for a beneficial spell on an enemy (found in review; only `SpellFinished` has it).
 
 Timing (a buff or DoT tic, a fade, or a regen tic falling in or out of the 2.5 s window; the masks above take the common ones out):
 Rapid Kick (a discipline that fades in the window in C++: "You lose the rapport with your weapons."; perhaps the endurance of fix 12, not checked again),
@@ -140,6 +146,7 @@ resist 100 and 200 (all six resists set to it). Three runs of ten bots (`EQBOT_R
 The rate falls with the level gap and with the resist value the same way on both stacks (full resists, partial resists and the level 60 falloff included); the five types that pass are
 the formula of `ResistSpell` (`spells.cpp:5282`, `eq_formulas::spells::resist_spell`) as a whole.
 
-**Open: chromatic.** On Rust the chromatic bots land about 74 casts (the first 37 s, every cast) and none after that, in every config including resist 200, while they keep casting and receiving
-packets (9.9 thousand, as many as the bots that land); the C++ bots land throughout. A run of the magic nuke alone, or of ten bots, does not show it; the first four magic bots of the thirty-bot run showed it too, so it is
-not the chromatic formula (`min` of the five resists is the same code as `get_resist` for the others) but something that stops a bot's casts from landing at a fixed time after the fight begins. Not traced.
+**Chromatic (fixed).** The Rust bots landed about 74 casts and none after that: Chromastrike has a pushback, the zone pushed
+the test NPC (run speed 0, so perma-rooted upstream and never pushed, spells.cpp:4656) about a unit a nuke, and a
+stationary NPC does not walk back. Without the pushback every cast landed. Test
+`a_pushing_spell_leaves_a_rooted_npc_where_it_stands`. Why the casts stop at that distance in particular is not traced.

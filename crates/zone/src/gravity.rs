@@ -121,7 +121,7 @@ impl Server {
             }
         }
         for n in self.entity.npcs.values_mut() {
-            if !n.mob.buffs.slots.is_empty() && n.mob.buffs.gravity.check() {
+            if !n.asleep && !n.mob.buffs.slots.is_empty() && n.mob.buffs.gravity.check() {
                 due.push(n.mob.id);
             }
         }

@@ -52,7 +52,7 @@ machine of the session, both stacks on the same database, C++ first.
 | area | stat compared | verdict |
 |---|---|---|
 | 1 player melee | hit, miss, block, parry, riposte, dodge, damage (mean and histogram), crits, double, triple | **pass**, every row (the four configs) |
-| 2 NPC melee | the same numbers the other way round | **pass** in the last run; the level 60 rows moved between runs (below); the special attack NPC (enrage, rampage, flurry) never used them on either stack |
+| 2 NPC melee | the same numbers the other way round, and the special attacks' messages | **pass**, every row (the five configs; run again with one NPC name per slot) |
 | 3 NPC spells | casts per second, which spell, landed per cast, damage of a landed nuke | **pass** |
 | 4 hate and aggro | whom the NPC swings at, in phases of 30 s | **pass**, every phase (the phase where the second player's hate passes the first's: 7.6 % against 6.7 %); flee threshold and leash not measured (below) |
 | 5 per kill | item rates, coin, respawn delay, experience, faction, kills | **pass**: 225,736 experience and -5 faction per kill on both stacks, equal loot, coin and respawn delay |
@@ -116,18 +116,12 @@ keeps a dead NPC's entry (deaths and respawns are read from `OP_Death` and `OP_Z
 
 ### Open, not explained
 
-- **Run to run spread of the level 60 melee rows** (area 2): over three runs of the same code the NPC's hit rate on the
-  level 60 monk was 49.3 / 43.9 / 46.0 % on C++ and 41.6 / 46.6 / 44.2 % on Rust (n about 9000 each: a spread of 0.5 point
-  is chance, the real one is 3 to 5 points). So the swings are not independent between bots of one run; something that
-  varies from run to run (which NPC stands where, a bot that has an NPC in melee range or not, the order of the logins)
-  moves a whole stack. The first run's 5-8 point gap (Rust lower) was the unscaled NPC (bug 4); since it, no run
-  separates the stacks twice in the same direction, but a difference under about 5 points is not excluded.
-  The `DoAttack` log of the C++ zone (`EQBOT_COMBAT_CPP_LOG_CATS=6`) and the level 60 monk's ACSum (176 on both stacks:
-  `Mob::ACSum`, `GetClassRaceACBonus` and the soft cap read the same) were compared; they are equal.
-- **NPC special attacks** (area 2): the NPC with enrage, rampage and flurry never used them on either stack in 240 s (no
-  `OP_Damage` with the rampage flag, no message of the NPC special strings), so nothing about them is compared.
-- In area 2's last run the C++ bot of the special attack NPC made 6 swings (its fight did not start); that row is "not
-  judged". It was fine in the run before.
+- **NPC name clash, found later**: `npc_name` took the slot modulo 26 and area 2 has 33 slots, so seven bots picked
+  another bot's NPC. Until it was fixed, NPC enrage, rampage and flurry had no comparison (the special NPC was not fought,
+  or fought by the wrong bot), and the "swings per second" of the warrior rows and the run to run spread reported for the
+  level 60 melee rows came from that run. The area 2 table below is from the run with one name per slot.
+- **Enrage** never started on either stack: the special NPC has 100 million hit points and never gets low enough, so
+  enrage still has no comparison. Rampage and flurry do.
 
 ### Not done
 
@@ -137,9 +131,9 @@ keeps a dead NPC's entry (deaths and respawns are read from `OP_Death` and `OP_Z
 - **Leash and return home** (a mobile NPC chasing a player away from its spawn point) are not scripted.
 - A tolerance of 6 points cannot see a bug of 2 points; a bigger run (`EQBOT_COMBAT_SECS`, `EQBOT_COMBAT_BOTS`) narrows it
   with the square root of the samples.
-- The NPC's attack timer is not retimed at every `SetTarget` as `NPC::SetAttackTimer` does (haste or slow after the first
-  fight), and a dual wielding client's off hand timer in its first 2 s differs (a client swings its off hand at once,
-  benign); the reviews noted both.
+- A dual wielding client's off hand timer in its first 2 s differs (a client swings its off hand at once, benign); the
+  reviews noted it. (The NPC's swing timers are retimed as `NPC::SetAttackTimer` does: on a buff change, new target,
+  charm, item or `ModifyNPCStat`.)
 
 ## Cost
 
@@ -233,74 +227,75 @@ that nothing dies.
 
 | config | statistic | C++ | Rust | test | p | smallest difference seen 4 times in 5 | verdict |
 |---|---|---|---|---|---|---|---|
-| warrior20 | swings per second per bot | 1.99 | 1.01 | - | - | - | info |
-| warrior20 | hit rate (damage > 0 of all swings) | 773/1434 = 53.91 % | 395/724 = 54.56 % | z (2 proportions) | 0.774 | 9.4 points | pass |
-| warrior20 | miss (damage 0) | 520/1434 = 36.26 % | 265/724 = 36.60 % | z (2 proportions) | 0.877 | 9.1 points | pass |
-| warrior20 | blocked by the player | 0/1434 = 0.00 % | 0/724 = 0.00 % | z (2 proportions) | 1.000 | 1.9 points | pass |
-| warrior20 | parried by the player | 60/1434 = 4.18 % | 24/724 = 3.31 % | z (2 proportions) | 0.324 | 3.6 points | pass |
-| warrior20 | riposted by the player | 26/1434 = 1.81 % | 13/724 = 1.80 % | z (2 proportions) | 0.977 | 2.5 points | pass |
-| warrior20 | dodged by the player | 55/1434 = 3.84 % | 27/724 = 3.73 % | z (2 proportions) | 0.903 | 3.6 points | pass |
-| warrior20 | damage of a hit: mean | n 773 min 1 max 28 mean 23.17 | n 395 min 4 max 28 mean 23.05 | Welch | 0.775 | 1.75 of the mean | pass |
-| warrior20 | damage of a hit: histogram of 10 buckets over 1..28 | 4 13 31 30 31 49 46 80 49 440 | 0 11 13 21 14 28 25 33 23 227 | chi-square, 8 df | 0.891 | - | pass |
-| warrior20 | double attack (a tick of 2 or more swings per tick) | 251/1177 = 21.33 % | 126/594 = 21.21 % | z (2 proportions) | 0.956 | 8.5 points | pass |
-| warrior20 | triple attack (a tick of 3 or more swings per tick) | 6/1177 = 0.51 % | 4/594 = 0.67 % | z (2 proportions) | 0.664 | 2.1 points | pass |
-| warrior20 | swings per tick: 1 / 2 / 3 / 4+ | [926, 245, 6, 0] | [468, 122, 4, 0] | - | - | - | info |
+| warrior20 | swings per second per bot | 2.96 | 3.06 | - | - | - | info |
+| warrior20 | hit rate (damage > 0 of all swings) | 1134/2129 = 53.26 % | 1190/2205 = 53.97 % | z (2 proportions) | 0.642 | 6.3 points | pass |
+| warrior20 | miss (damage 0) | 779/2129 = 36.59 % | 794/2205 = 36.01 % | z (2 proportions) | 0.691 | 6.0 points | pass |
+| warrior20 | blocked by the player | 0/2129 = 0.00 % | 0/2205 = 0.00 % | z (2 proportions) | 1.000 | 1.2 points | pass |
+| warrior20 | parried by the player | 84/2129 = 3.95 % | 81/2205 = 3.67 % | z (2 proportions) | 0.640 | 2.4 points | pass |
+| warrior20 | riposted by the player | 37/2129 = 1.74 % | 56/2205 = 2.54 % | z (2 proportions) | 0.069 | 1.8 points | pass |
+| warrior20 | dodged by the player | 95/2129 = 4.46 % | 84/2205 = 3.81 % | z (2 proportions) | 0.280 | 2.5 points | pass |
+| warrior20 | damage of a hit: mean | n 1134 min 2 max 28 mean 23.21 | n 1190 min 2 max 28 mean 23.16 | Welch | 0.866 | 1.15 of the mean | pass |
+| warrior20 | damage of a hit: histogram of 10 buckets over 2..28 | 11 21 19 52 72 88 57 78 73 663 | 10 29 23 59 62 79 69 104 70 685 | chi-square, 9 df | 0.604 | - | pass |
+| warrior20 | double attack (a tick of 2 or more swings per tick) | 362/1758 = 20.59 % | 421/1773 = 23.75 % | z (2 proportions) | 0.024 | 5.8 points | pass |
+| warrior20 | triple attack (a tick of 3 or more swings per tick) | 9/1758 = 0.51 % | 11/1773 = 0.62 % | z (2 proportions) | 0.668 | 1.4 points | pass |
+| warrior20 | swings per tick: 1 / 2 / 3 / 4+ | [1396, 353, 9, 0] | [1352, 410, 11, 0] | - | - | - | info |
 | warrior20 | swings with the rampage flag | 0 | 0 | - | - | - | info |
-| warrior60 | swings per second per bot | 3.98 | 1.34 | - | - | - | info |
-| warrior60 | hit rate (damage > 0 of all swings) | 1480/2864 = 51.68 % | 494/963 = 51.30 % | z (2 proportions) | 0.839 | 7.7 points | pass |
-| warrior60 | miss (damage 0) | 823/2864 = 28.74 % | 269/963 = 27.93 % | z (2 proportions) | 0.633 | 7.0 points | pass |
-| warrior60 | blocked by the player | 0/2864 = 0.00 % | 0/963 = 0.00 % | z (2 proportions) | 1.000 | 1.5 points | pass |
-| warrior60 | parried by the player | 189/2864 = 6.60 % | 72/963 = 7.48 % | z (2 proportions) | 0.350 | 3.9 points | pass |
-| warrior60 | riposted by the player | 175/2864 = 6.11 % | 47/963 = 4.88 % | z (2 proportions) | 0.158 | 3.6 points | pass |
-| warrior60 | dodged by the player | 197/2864 = 6.88 % | 81/963 = 8.41 % | z (2 proportions) | 0.113 | 4.0 points | pass |
-| warrior60 | damage of a hit: mean | n 1480 min 4 max 60 mean 24.56 | n 494 min 4 max 60 mean 24.45 | Welch | 0.767 | 1.60 of the mean | pass |
-| warrior60 | damage of a hit: histogram of 10 buckets over 4..60 | 42 139 189 170 907 4 2 0 1 26 | 18 47 54 63 302 0 2 3 1 4 | chi-square, 6 df | 0.393 | - | pass |
-| warrior60 | double attack (a tick of 2 or more swings per tick) | 1059/1763 = 60.07 % | 363/595 = 61.01 % | z (2 proportions) | 0.685 | 9.6 points | pass |
-| warrior60 | triple attack (a tick of 3 or more swings per tick) | 42/1763 = 2.38 % | 5/595 = 0.84 % | z (2 proportions) | 0.020 | 2.7 points | pass |
-| warrior60 | swings per tick: 1 / 2 / 3 / 4+ | [704, 1017, 42, 0] | [232, 358, 5, 0] | - | - | - | info |
+| warrior60 | swings per second per bot | 3.98 | 4.04 | - | - | - | info |
+| warrior60 | hit rate (damage > 0 of all swings) | 1461/2867 = 50.96 % | 1506/2912 = 51.72 % | z (2 proportions) | 0.564 | 5.4 points | pass |
+| warrior60 | miss (damage 0) | 808/2867 = 28.18 % | 828/2912 = 28.43 % | z (2 proportions) | 0.832 | 4.9 points | pass |
+| warrior60 | blocked by the player | 0/2867 = 0.00 % | 0/2912 = 0.00 % | z (2 proportions) | 1.000 | 1.1 points | pass |
+| warrior60 | parried by the player | 219/2867 = 7.64 % | 196/2912 = 6.73 % | z (2 proportions) | 0.181 | 2.8 points | pass |
+| warrior60 | riposted by the player | 184/2867 = 6.42 % | 175/2912 = 6.01 % | z (2 proportions) | 0.520 | 2.6 points | pass |
+| warrior60 | dodged by the player | 195/2867 = 6.80 % | 207/2912 = 7.11 % | z (2 proportions) | 0.646 | 2.8 points | pass |
+| warrior60 | damage of a hit: mean | n 1461 min 4 max 60 mean 24.73 | n 1506 min 4 max 60 mean 24.73 | Welch | 0.985 | 1.21 of the mean | pass |
+| warrior60 | damage of a hit: histogram of 10 buckets over 4..60 | 49 135 173 172 894 1 2 3 1 31 | 50 130 175 183 934 2 2 2 2 26 | chi-square, 6 df | 0.989 | - | pass |
+| warrior60 | double attack (a tick of 2 or more swings per tick) | 1066/1759 = 60.60 % | 1096/1773 = 61.82 % | z (2 proportions) | 0.459 | 6.8 points | pass |
+| warrior60 | triple attack (a tick of 3 or more swings per tick) | 42/1759 = 2.39 % | 43/1773 = 2.43 % | z (2 proportions) | 0.942 | 2.1 points | pass |
+| warrior60 | swings per tick: 1 / 2 / 3 / 4+ | [693, 1024, 42, 0] | [677, 1053, 43, 0] | - | - | - | info |
 | warrior60 | swings with the rampage flag | 0 | 0 | - | - | - | info |
-| monk20 | swings per second per bot | 3.00 | 3.01 | - | - | - | info |
-| monk20 | hit rate (damage > 0 of all swings) | 4538/8628 = 52.60 % | 4566/8679 = 52.61 % | z (2 proportions) | 0.986 | 3.1 points | pass |
-| monk20 | miss (damage 0) | 3095/8628 = 35.87 % | 3114/8679 = 35.88 % | z (2 proportions) | 0.991 | 3.0 points | pass |
-| monk20 | blocked by the player | 508/8628 = 5.89 % | 519/8679 = 5.98 % | z (2 proportions) | 0.798 | 1.5 points | pass |
-| monk20 | parried by the player | 0/8628 = 0.00 % | 0/8679 = 0.00 % | z (2 proportions) | 1.000 | 0.6 points | pass |
-| monk20 | riposted by the player | 173/8628 = 2.01 % | 156/8679 = 1.80 % | z (2 proportions) | 0.317 | 0.9 points | pass |
-| monk20 | dodged by the player | 314/8628 = 3.64 % | 324/8679 = 3.73 % | z (2 proportions) | 0.743 | 1.2 points | pass |
-| monk20 | damage of a hit: mean | n 4538 min 1 max 29 mean 21.26 | n 4566 min 1 max 29 mean 21.21 | Welch | 0.792 | 0.75 of the mean | pass |
-| monk20 | damage of a hit: histogram of 10 buckets over 1..29 | 190 180 215 269 287 322 382 369 322 2002 | 178 169 227 268 295 391 360 357 348 1973 | chi-square, 9 df | 0.364 | - | pass |
-| monk20 | double attack (a tick of 2 or more swings per tick) | 1514/7063 = 21.44 % | 1532/7116 = 21.53 % | z (2 proportions) | 0.892 | 2.9 points | pass |
-| monk20 | triple attack (a tick of 3 or more swings per tick) | 51/7063 = 0.72 % | 31/7116 = 0.44 % | z (2 proportions) | 0.025 | 0.7 points | pass |
-| monk20 | swings per tick: 1 / 2 / 3 / 4+ | [5549, 1463, 51, 0] | [5584, 1501, 31, 0] | - | - | - | info |
+| monk20 | swings per second per bot | 3.01 | 3.02 | - | - | - | info |
+| monk20 | hit rate (damage > 0 of all swings) | 4490/8665 = 51.82 % | 4580/8693 = 52.69 % | z (2 proportions) | 0.252 | 3.1 points | pass |
+| monk20 | miss (damage 0) | 3199/8665 = 36.92 % | 3129/8693 = 35.99 % | z (2 proportions) | 0.206 | 3.0 points | pass |
+| monk20 | blocked by the player | 503/8665 = 5.80 % | 479/8693 = 5.51 % | z (2 proportions) | 0.401 | 1.4 points | pass |
+| monk20 | parried by the player | 0/8665 = 0.00 % | 0/8693 = 0.00 % | z (2 proportions) | 1.000 | 0.6 points | pass |
+| monk20 | riposted by the player | 169/8665 = 1.95 % | 170/8693 = 1.96 % | z (2 proportions) | 0.980 | 0.9 points | pass |
+| monk20 | dodged by the player | 304/8665 = 3.51 % | 335/8693 = 3.85 % | z (2 proportions) | 0.227 | 1.2 points | pass |
+| monk20 | damage of a hit: mean | n 4490 min 1 max 29 mean 21.34 | n 4580 min 1 max 29 mean 21.14 | Welch | 0.275 | 0.76 of the mean | pass |
+| monk20 | damage of a hit: histogram of 10 buckets over 1..29 | 188 157 195 254 313 386 329 354 329 1985 | 183 185 235 264 322 351 338 383 324 1995 | chi-square, 9 df | 0.485 | - | pass |
+| monk20 | double attack (a tick of 2 or more swings per tick) | 1587/7033 = 22.57 % | 1564/7090 = 22.06 % | z (2 proportions) | 0.470 | 2.9 points | pass |
+| monk20 | triple attack (a tick of 3 or more swings per tick) | 45/7033 = 0.64 % | 38/7090 = 0.54 % | z (2 proportions) | 0.419 | 0.7 points | pass |
+| monk20 | swings per tick: 1 / 2 / 3 / 4+ | [5446, 1542, 45, 0] | [5526, 1526, 37, 1] | - | - | - | info |
 | monk20 | swings with the rampage flag | 0 | 0 | - | - | - | info |
-| monk60 | swings per second per bot | 2.91 | 3.51 | - | - | - | info |
-| monk60 | hit rate (damage > 0 of all swings) | 3862/8394 = 46.01 % | 4470/10116 = 44.19 % | z (2 proportions) | 0.013 | 3.0 points | pass |
-| monk60 | miss (damage 0) | 2387/8394 = 28.44 % | 2978/10116 = 29.44 % | z (2 proportions) | 0.135 | 2.8 points | pass |
-| monk60 | blocked by the player | 1075/8394 = 12.81 % | 1401/10116 = 13.85 % | z (2 proportions) | 0.038 | 2.1 points | pass |
-| monk60 | parried by the player | 0/8394 = 0.00 % | 0/10116 = 0.00 % | z (2 proportions) | 1.000 | 0.6 points | pass |
-| monk60 | riposted by the player | 497/8394 = 5.92 % | 637/10116 = 6.30 % | z (2 proportions) | 0.288 | 1.5 points | pass |
-| monk60 | dodged by the player | 573/8394 = 6.83 % | 630/10116 = 6.23 % | z (2 proportions) | 0.100 | 1.5 points | pass |
-| monk60 | damage of a hit: mean | n 3862 min 1 max 63 mean 22.23 | n 4470 min 1 max 63 mean 22.25 | Welch | 0.932 | 0.88 of the mean | pass |
-| monk60 | damage of a hit: histogram of 10 buckets over 1..63 | 351 454 539 537 1921 3 9 5 6 37 | 405 520 628 613 2229 6 7 9 5 48 | chi-square, 8 df | 0.995 | - | pass |
-| monk60 | double attack (a tick of 2 or more swings per tick) | 2980/5300 = 56.23 % | 3481/6521 = 53.38 % | z (2 proportions) | 0.002 | 3.8 points | pass |
-| monk60 | triple attack (a tick of 3 or more swings per tick) | 112/5300 = 2.11 % | 112/6521 = 1.72 % | z (2 proportions) | 0.117 | 1.0 points | pass |
-| monk60 | swings per tick: 1 / 2 / 3 / 4+ | [2320, 2868, 110, 2] | [3040, 3369, 110, 2] | - | - | - | info |
+| monk60 | swings per second per bot | 4.03 | 4.03 | - | - | - | info |
+| monk60 | hit rate (damage > 0 of all swings) | 5602/11605 = 48.27 % | 5664/11610 = 48.79 % | z (2 proportions) | 0.434 | 2.7 points | pass |
+| monk60 | miss (damage 0) | 2983/11605 = 25.70 % | 2970/11610 = 25.58 % | z (2 proportions) | 0.830 | 2.4 points | pass |
+| monk60 | blocked by the player | 1584/11605 = 13.65 % | 1562/11610 = 13.45 % | z (2 proportions) | 0.664 | 1.9 points | pass |
+| monk60 | parried by the player | 0/11605 = 0.00 % | 0/11610 = 0.00 % | z (2 proportions) | 1.000 | 0.5 points | pass |
+| monk60 | riposted by the player | 655/11605 = 5.64 % | 679/11610 = 5.85 % | z (2 proportions) | 0.504 | 1.3 points | pass |
+| monk60 | dodged by the player | 781/11605 = 6.73 % | 735/11610 = 6.33 % | z (2 proportions) | 0.218 | 1.3 points | pass |
+| monk60 | damage of a hit: mean | n 5602 min 1 max 63 mean 22.77 | n 5664 min 1 max 63 mean 22.56 | Welch | 0.238 | 0.75 of the mean | pass |
+| monk60 | damage of a hit: histogram of 10 buckets over 1..63 | 464 588 754 880 2796 11 10 11 6 82 | 450 610 826 847 2831 15 12 8 2 63 | chi-square, 8 df | 0.331 | - | pass |
+| monk60 | double attack (a tick of 2 or more swings per tick) | 4404/7033 = 62.62 % | 4357/7093 = 61.43 % | z (2 proportions) | 0.144 | 3.4 points | pass |
+| monk60 | triple attack (a tick of 3 or more swings per tick) | 167/7033 = 2.37 % | 159/7093 = 2.24 % | z (2 proportions) | 0.599 | 1.0 points | pass |
+| monk60 | swings per tick: 1 / 2 / 3 / 4+ | [2629, 4237, 166, 1] | [2736, 4198, 158, 1] | - | - | - | info |
 | monk60 | swings with the rampage flag | 0 | 0 | - | - | - | info |
-| warrior60special | swings per second per bot | 0.01 | 1.35 | - | - | - | info |
-| warrior60special | hit rate (damage > 0 of all swings) | 4/6 = 66.67 % | 517/971 = 53.24 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | miss (damage 0) | 2/6 = 33.33 % | 256/971 = 26.36 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | blocked by the player | 0/6 = 0.00 % | 0/971 = 0.00 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | parried by the player | 0/6 = 0.00 % | 78/971 = 8.03 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | riposted by the player | 0/6 = 0.00 % | 61/971 = 6.28 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | dodged by the player | 0/6 = 0.00 % | 59/971 = 6.08 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | damage of a hit: mean | n 4 min 17 max 28 mean 23.00 | n 517 min 4 max 60 mean 25.29 | Welch | - | - | not judged (too few) |
-| warrior60special | double attack (a tick of 2 or more swings per tick) | 2/2 = 100.00 % | 363/593 = 61.21 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | triple attack (a tick of 3 or more swings per tick) | 2/2 = 100.00 % | 15/593 = 2.53 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | swings per tick: 1 / 2 / 3 / 4+ | [0, 0, 2, 0] | [230, 348, 15, 0] | - | - | - | info |
+| warrior60special | swings per second per bot | 2.09 | 2.14 | - | - | - | info |
+| warrior60special | hit rate (damage > 0 of all swings) | 772/1504 = 51.33 % | 803/1542 = 52.08 % | z (2 proportions) | 0.681 | 7.5 points | pass |
+| warrior60special | miss (damage 0) | 420/1504 = 27.93 % | 441/1542 = 28.60 % | z (2 proportions) | 0.680 | 6.7 points | pass |
+| warrior60special | blocked by the player | 0/1504 = 0.00 % | 0/1542 = 0.00 % | z (2 proportions) | 1.000 | 1.5 points | pass |
+| warrior60special | parried by the player | 119/1504 = 7.91 % | 115/1542 = 7.46 % | z (2 proportions) | 0.638 | 4.0 points | pass |
+| warrior60special | riposted by the player | 83/1504 = 5.52 % | 79/1542 = 5.12 % | z (2 proportions) | 0.627 | 3.4 points | pass |
+| warrior60special | dodged by the player | 110/1504 = 7.31 % | 104/1542 = 6.74 % | z (2 proportions) | 0.539 | 3.8 points | pass |
+| warrior60special | damage of a hit: mean | n 772 min 4 max 60 mean 25.49 | n 803 min 4 max 60 mean 25.42 | Welch | 0.870 | 1.83 of the mean | pass |
+| warrior60special | damage of a hit: histogram of 10 buckets over 4..60 | 25 66 84 98 466 1 1 2 2 27 | 30 56 88 90 504 2 6 5 1 21 | chi-square, 7 df | 0.394 | - | pass |
+| warrior60special | double attack (a tick of 2 or more swings per tick) | 495/769 = 64.37 % | 497/773 = 64.29 % | z (2 proportions) | 0.976 | 10.1 points | pass |
+| warrior60special | triple attack (a tick of 3 or more swings per tick) | 150/769 = 19.51 % | 163/773 = 21.09 % | z (2 proportions) | 0.440 | 8.5 points | pass |
+| warrior60special | swings per tick: 1 / 2 / 3 / 4+ | [274, 345, 62, 88] | [276, 334, 57, 106] | - | - | - | info |
 | warrior60special | swings with the rampage flag | 0 | 0 | - | - | - | info |
-| warrior60special | message 'enrage start' (1042) per NPC round | 0/2 = 0.00 % | 0/593 = 0.00 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | message 'enrage end' (1043) per NPC round | 0/2 = 0.00 % | 0/593 = 0.00 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | message 'rampage' (1044) per NPC round | 0/2 = 0.00 % | 0/593 = 0.00 % | z (2 proportions) | - | - | not judged (too few) |
-| warrior60special | message 'flurry' (1045) per NPC round | 0/2 = 0.00 % | 0/593 = 0.00 % | z (2 proportions) | - | - | not judged (too few) |
+| warrior60special | message 'enrage start' (1042) per NPC round | 0/769 = 0.00 % | 0/773 = 0.00 % | z (2 proportions) | 1.000 | 2.1 points | pass |
+| warrior60special | message 'enrage end' (1043) per NPC round | 0/769 = 0.00 % | 0/773 = 0.00 % | z (2 proportions) | 1.000 | 2.1 points | pass |
+| warrior60special | message 'rampage' (1044) per NPC round | 122/769 = 15.86 % | 117/773 = 15.14 % | z (2 proportions) | 0.693 | 7.6 points | pass |
+| warrior60special | message 'flurry' (1045) per NPC round | 133/769 = 17.30 % | 155/773 = 20.05 % | z (2 proportions) | 0.165 | 8.2 points | pass |
 
 Wall clock: C++ 261 s, Rust 288 s (stack start, 240 s fights).
 

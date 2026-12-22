@@ -515,11 +515,14 @@ HP update. So each activation of a class that regenerates mana starts just after
 
 ## What still differs (not fixed)
 
-- Mounts (Valiant Steed, Abyssal Steed, Unholy Warhorse): in C++ the mount buff fades and the horse is deleted inside the
-  first seconds (`OP_ColoredText`, `OP_DeleteSpawn`); the Rust zone keeps the mount. Not traced to its cause.
-- An extra `OP_ManaChange` of keepcasting 1 with the AA's spell in Rust (Staunch Recovery, Fading Memories) or one fewer
-  (Lesson of the Devoted of a berserker): where the regen of mana and endurance is reported relative to the cast. Not traced.
-- Halt the Dead (paladin): C++ lands it only on the second activation; Rust on the first. Shackles of Tunare: resist roll.
+Paladin (59 of 59), bard (38 of 38) and shadow knight run again against C++: the mounts (Valiant Steed, Abyssal Steed,
+Holy and Unholy Warhorse), Halt the Dead, Shackles of Tunare, Staunch Recovery and Fading Memories send the same packets
+on both now (struck from this list; the tables above are the older pass).
+
+- Shadow knight: the rows that differed in that run differ by one `OP_Damage` or `OP_HPUpdate` on one side (a hit of the
+  Dummy or a regen tic in one stack's window) or, Armor of Experience, by a buff window of the tic. Not traced one by one.
+- One `OP_ManaChange` of keepcasting 1 fewer in Rust (Lesson of the Devoted of a berserker): where the regen of mana and
+  endurance is reported relative to the cast. Not run again.
 - Armor of Experience, Summon Clockwork Banker, Beastlord `OP_BuffCreate` tics: a buff tic or a fade falling on either
   side of the window (timing).
 - `OP_SkillUpdate`, `OP_HPUpdate` counts: skill-up rolls and regen tics.

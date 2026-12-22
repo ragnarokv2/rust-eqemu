@@ -459,12 +459,16 @@ async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
     ok(r, "GroupAddMember");
 }
 
-async fn db_remove_member(db: &crate::db::Db, char_id: u32) {
+async fn db_remove_member(db: &crate::db::Db, char_id: u32, name: &str) {
     let r = async {
         let mut c = db.conn().await?;
-        db.repo::<GroupId>()
-            .delete_where(&mut c, &format!("character_id = {char_id}"))
-            .await
+        // every bot and merc row has character_id 0: without an id the row is the one of the name
+        let which = if char_id == 0 {
+            format!("name = '{}' AND bot_id = 0 AND merc_id = 0", escape(name))
+        } else {
+            format!("character_id = {char_id}")
+        };
+        db.repo::<GroupId>().delete_where(&mut c, &which).await
     }
     .await;
     ok(r, "GroupRemoveMember");
@@ -515,38 +519,27 @@ async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
     ok(r, "SetGroupLeaderName");
 }
 
-/// `Database::GetGroupID`
-pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> u32 {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            let esc = escape(name);
-            if let Ok(rows) = db
-                .repo::<GroupId>()
-                .get_where(&mut conn, &format!("name = '{esc}' LIMIT 1"))
-                .await
-            {
-                if let Some(row) = rows.first() {
-                    return row.group_id;
-                }
-            }
-        }
-    }
-    0
+/// `Database::GetGroupID`: 0 = no group, None = the read failed
+pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> Option<u32> {
+    let mut conn = db.pool.as_ref()?.get_conn().await.ok()?;
+    let esc = escape(name);
+    let rows = db
+        .repo::<GroupId>()
+        .get_where(&mut conn, &format!("name = '{esc}' LIMIT 1"))
+        .await
+        .inspect_err(crate::db::note_err)
+        .ok()?;
+    Some(rows.first().map_or(0, |r| r.group_id))
 }
 
-pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
-    if let Some(pool) = &db.pool {
-        if let Ok(mut conn) = pool.get_conn().await {
-            if let Ok(rows) = db
-                .repo::<GroupId>()
-                .get_where(&mut conn, &format!("group_id = {gid}"))
-                .await
-            {
-                return rows;
-            }
-        }
-    }
-    vec![]
+/// None = the read failed
+pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Option<Vec<GroupId>> {
+    let mut conn = db.pool.as_ref()?.get_conn().await.ok()?;
+    db.repo::<GroupId>()
+        .get_where(&mut conn, &format!("group_id = {gid}"))
+        .await
+        .inspect_err(crate::db::note_err)
+        .ok()
 }
 
 /// Database::GetGroupLeaderName
@@ -723,6 +716,14 @@ impl Server {
         if !invited || !self.merc_only_or_no_group(id) {
             return;
         }
+        // client_packet.cpp:7390: joining another group ends your own Looking For Players
+        if self.cl(id).is_some_and(|c| c.lfp) {
+            self.stop_lfp(id);
+            if let Some(c) = self.cl(id) {
+                c.lfp = false;
+            }
+            self.set_lfg_flag(invitee_char_id, None, Some(false)).await;
+        }
         // Client::GroupFollow: an inviter in a raid takes the invitee into its raid group (the
         // ungrouped when that group is full); within the same raid it is a move. (The auto
         // XTarget haters are not merged into the raid's.)
@@ -840,7 +841,10 @@ impl Server {
                 self.merc_join_client_group(m).await;
             }
         } else {
-            // Cross-zone follow
+            // Cross-zone follow: out of the merc's group first (client_packet.cpp:7413 LeaveGroup)
+            if let Some(m) = self.get_merc(id) {
+                self.merc_leave_group(m).await;
+            }
             let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
             sgf.character_id = invitee_char_id;
             strcpy(&mut sgf.gf.name1, inviter_name.as_bytes());
@@ -941,23 +945,33 @@ impl Server {
             }
         });
 
-        if member_count < 3 || (is_leader && target_id.is_none()) {
+        if member_count < 3 {
             self.disband_group(gid, true).await;
+            if let Some(m) = self.get_merc(id) {
+                self.merc_suspend(m).await;
+            }
+        } else if is_leader && target_id.is_none() {
+            // three or more: the leader's mercenary starts the group again
+            self.disband_group(gid, true).await;
+            self.merc_follow_owner(id).await;
         } else if is_leader
             && (target_id == Some(id) || member_to_disband.as_deref() == Some(&client_name))
         {
             // LeaveGroup: the leader going takes the group with it (Group::DelMember disbands for its leader)
             self.client_leave_group(id).await;
+            self.merc_follow_owner(id).await;
         } else if let Some(member) = member_to_disband {
             if is_leader {
                 // the group leader can kick other members out of the group: a client (`memberToDisband->IsClient()`);
                 // a bot stays, and a merc is only suspended (mercs are not ported)
-                if self.entity.by_name(member.as_bytes()).is_some() {
+                if let Some(kicked) = self.entity.by_name(member.as_bytes()) {
                     self.remove_group_member(gid, &member).await;
+                    self.merc_follow_owner(kicked).await;
                 }
             } else {
                 // other members can only remove themselves
                 self.remove_group_member(gid, &client_name).await;
+                self.merc_follow_owner(id).await;
             }
         } else {
             log!(
@@ -967,6 +981,15 @@ impl Server {
         }
         // a player that looks for players is listed alone from here
         self.update_lfp(id).await;
+    }
+
+    /// `Merc::MercJoinClientGroup` for a client whose group changed: its merc leaves the group it was in and
+    /// joins the owner's.
+    async fn merc_follow_owner(&mut self, owner: u16) {
+        if let Some(m) = self.get_merc(owner) {
+            self.merc_leave_group(m).await;
+            self.merc_join_client_group(m).await;
+        }
     }
 
     /// `Handle_OP_GroupDisband`'s raid branch (client_packet.cpp:7207-7253): the member to disband is the player, or, for a raid
@@ -1239,7 +1262,7 @@ impl Server {
 
         match npc_row {
             Some((bot_id, merc_id)) => self.q_remove_npc_member(bot_id, merc_id).await,
-            None => self.q_remove_member(char_id).await,
+            None => self.q_remove_member(char_id, member_name).await,
         }
 
         if should_disband {
@@ -1261,12 +1284,39 @@ impl Server {
             let Some(group) = self.groups.get_group(gid).cloned() else {
                 return;
             };
-            if group.count() < 3 || group.is_leader(&client_name) {
+            // Client::LeaveGroup: the leaver's own bots do not count, and go with it (`RemoveClientsBots`)
+            let bots = self.bots_in_group_of(id, &group).await;
+            if group.count() - bots.len() < 3 || group.is_leader(&client_name) {
                 self.disband_group(gid, true).await;
             } else {
                 self.remove_group_member(gid, &client_name).await;
+                for (name, bot_id) in bots {
+                    self.remove_group_npc_member(gid, &name, bot_id, 0).await;
+                }
             }
         }
+    }
+
+    /// The bots of the client among the group's members, in a zone or not: (name, bot id)
+    async fn bots_in_group_of(&mut self, id: u16, group: &Group) -> Vec<(String, u32)> {
+        if !self.rules.b("Bots:Enabled") {
+            return vec![];
+        }
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let sql = format!(
+            "SELECT name, bot_id FROM {} WHERE owner_id = {cid}",
+            self.db.t("bot_data")
+        );
+        self.db
+            .raw(&sql)
+            .await
+            .iter()
+            .filter_map(|r| {
+                let text = |i: usize| r.get(i)?.as_deref().map(eq_db_repos::latin1_decode);
+                Some((text(0)?, text(1)?.parse().ok()?))
+            })
+            .filter(|(name, _)| group.has_member(name))
+            .collect()
     }
 
     pub async fn client_connect_group(&mut self, id: u16) {
@@ -1274,29 +1324,40 @@ impl Server {
         let name = String::from_utf8_lossy(&c.name).to_string();
         // the rows were read at zone entry on a task (zone_entry.rs); a client that got here another way reads them now
         let cid = self.cl(id).map_or(0, |c| c.character_id);
+        // a prefetch whose read failed counts as none: read again
         let prefetched = self.zone_in_connect.get(&id).and_then(|c| {
-            let gid = c.group.as_ref().map_or(0, |g| g.gid);
+            let group = c.group.as_ref()?;
+            let gid = group.as_ref().map_or(0, |g| g.gid);
             // a change of its group or of the character since the read: read again
             (!self.group_log.touched_since(c.group_seq, gid, cid, &name)).then(|| {
-                c.group
+                group
                     .as_ref()
                     .map(|g| (g.gid, g.rows.clone(), g.leader.clone()))
             })
         });
         let (gid, rows, row) = match prefetched {
             Some(Some(g)) => g,
-            // read at zone entry: the character is in no group
-            Some(None) => return,
+            // read at zone entry: the character is in no group, so none of this zone's either
+            Some(None) => {
+                for g in self.groups.groups.values_mut() {
+                    g.remove_member(&name);
+                }
+                return;
+            }
             None => {
                 // the rows read here include the group writes still queued (a join just before the zone-in)
                 if self.writer.flush_at(GROUP_KEY, "group_load").await.is_err() {
                     return;
                 }
-                let gid = db_get_client_group_id(&self.db, &name).await;
+                let Some(gid) = db_get_client_group_id(&self.db, &name).await else {
+                    return;
+                };
                 if gid == 0 {
                     return;
                 }
-                let rows = db_load_members(&self.db, gid).await;
+                let Some(rows) = db_load_members(&self.db, gid).await else {
+                    return;
+                };
                 if rows.is_empty() {
                     return;
                 }
@@ -1316,12 +1377,23 @@ impl Server {
             .groups
             .entry(gid)
             .or_insert_with(|| Group::new(gid, leader_name.clone()));
-        if group.leader_name.is_empty() && !leader_name.is_empty() {
+        // Group::LearnMembers: the rows are the group, the leader of another zone's change included
+        if !leader_name.is_empty() {
             group.leader_name = leader_name;
         }
+        group
+            .members
+            .retain(|m| rows.iter().any(|r| r.name.eq_ignore_ascii_case(&m.name)));
         for r in rows {
-            if !group.has_member(&r.name) {
-                group.add_member(r.name, r.character_id, r.merc_id != 0);
+            match group
+                .members
+                .iter_mut()
+                .find(|m| m.name.eq_ignore_ascii_case(&r.name))
+            {
+                Some(m) => m.character_id = r.character_id,
+                None => {
+                    group.add_member(r.name, r.character_id, r.merc_id != 0);
+                }
             }
         }
         let (mut mentor_name, mut mentor_percent, mut leader_aas) = (String::new(), 0, [0u32; 16]);
@@ -1664,8 +1736,24 @@ impl Server {
                 }
                 let member_name = String::from_utf8_lossy(&cstr(&gj.member_name)).to_string();
                 self.group_log.note(gj.gid, 0, &member_name);
-                if let Some(group) = self.groups.get_group_mut(gj.gid) {
-                    group.add_member(member_name.clone(), 0, false);
+                if self.groups.get_group(gj.gid).is_some() {
+                    // Database::GetCharacterID; a merc or a bot has no character
+                    let row = self
+                        .db
+                        .raw(&format!(
+                            "SELECT id FROM {} WHERE name = '{}'",
+                            self.db.t("character_data"),
+                            escape(&member_name)
+                        ))
+                        .await;
+                    let cid = row
+                        .first()
+                        .and_then(|r| r.first()?.as_deref())
+                        .and_then(|v| std::str::from_utf8(v).ok()?.parse().ok())
+                        .unwrap_or(0);
+                    if let Some(group) = self.groups.get_group_mut(gj.gid) {
+                        group.add_member(member_name.clone(), cid, false);
+                    }
                 }
                 for c in self.entity.clients.values_mut() {
                     let cname = String::from_utf8_lossy(&c.name).to_string();
@@ -1754,16 +1842,27 @@ impl Server {
                         }
                         new_id
                     };
-                    if let Some(group) = self.groups.get_group_mut(gid) {
-                        group.add_member(invitee_name.clone(), gf.character_id, false);
-                    }
-                    self.q_add_member(gid, &invitee_name, gf.character_id).await;
-
-                    let group = self.groups.get_group(gid).cloned();
                     if let Some(inviter) = self.cl(inviter_id) {
                         inviter.queue(OP_GroupFollow, to_vec(&gf.gf));
-                        if let Some(group) = &group {
-                            send_group_update_packet(inviter, group);
+                    }
+                    // worldserver.cpp:1149: a full group takes nobody
+                    if !self
+                        .groups
+                        .get_group_mut(gid)
+                        .is_some_and(|g| g.add_member(invitee_name.clone(), gf.character_id, false))
+                    {
+                        return;
+                    }
+                    self.q_add_member(gid, &invitee_name, gf.character_id).await;
+                    // Group::AddMember (groups.cpp:283): the join packet to every member here
+                    if let Some(group) = self.groups.get_group(gid).cloned() {
+                        for m in &group.members {
+                            if !m.name.eq_ignore_ascii_case(&invitee_name)
+                                && let Some(mid) = self.entity.by_name(m.name.as_bytes())
+                                && let Some(c) = self.cl(mid)
+                            {
+                                send_group_join_packet(c, &invitee_name, group.leader_aas);
+                            }
                         }
                     }
                     self.update_lfp(inviter_id).await;
@@ -1775,6 +1874,8 @@ impl Server {
                     strcpy(&mut sj.member_name, invitee_name.as_bytes());
                     self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
 
+                    // the invitee's zone reads the rows on the ack (worldserver.cpp:1219): they are written first
+                    let _ = self.writer.flush_at(GROUP_KEY, "group_ack").await;
                     let mut ack: ServerGroupFollowAck_Struct = pod::zeroed();
                     strcpy(&mut ack.name, invitee_name.as_bytes());
                     self.world
@@ -1788,6 +1889,10 @@ impl Server {
                 let invitee_name = String::from_utf8_lossy(&cstr(&ack.name)).to_string();
                 if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
                     self.client_connect_group(invitee_id).await;
+                    // the merc joins its owner's new group (worldserver.cpp:1219)
+                    if let Some(m) = self.get_merc(invitee_id) {
+                        self.merc_join_client_group(m).await;
+                    }
                 }
             }
             OP_SERVER_GROUP_CANCEL_INVITE => {
@@ -1842,11 +1947,13 @@ impl Server {
             .await;
     }
 
-    async fn q_remove_member(&self, char_id: u32) {
-        self.group_log.note(0, char_id, "");
+    async fn q_remove_member(&self, char_id: u32, name: &str) {
+        self.group_log.note(0, char_id, name);
+        let name = name.to_string();
         self.writer
-            .submit(GROUP_KEY, move |db| async move {
-                db_remove_member(&db, char_id).await
+            .submit(GROUP_KEY, move |db| {
+                let name = name.clone();
+                async move { db_remove_member(&db, char_id, &name).await }
             })
             .await;
     }
@@ -2033,6 +2140,42 @@ mod invite_tests {
         strcpy(&mut g.name1, a);
         strcpy(&mut g.name2, b);
         pod::bytes(&g).to_vec()
+    }
+
+    /// `ServerOP_GroupFollow` (worldserver.cpp:1149) adds the member with `Group::AddMember`, which sends the join
+    /// packet to every member in the zone (groups.cpp:283). Before, only the inviter heard of a member in another zone.
+    #[tokio::test]
+    async fn an_accept_from_another_zone_reaches_every_member_here() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let third = add(&mut s, b"Third");
+        let mut g = Group::new(7, "Host".into());
+        g.add_member("Host".into(), 1, false);
+        g.add_member("Third".into(), 3, false);
+        s.groups.groups.insert(7, g);
+        let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
+        sgf.character_id = 2;
+        strcpy(&mut sgf.gf.name1, b"Host");
+        strcpy(&mut sgf.gf.name2, b"Faraway");
+        s.world_handle_group_message(OP_SERVER_GROUP_FOLLOW, pod::bytes(&sgf))
+            .await;
+        assert_eq!(queued(&s, third, OP_GroupUpdate), 1);
+        assert_eq!(queued(&s, host, OP_GroupUpdate), 1);
+    }
+
+    /// `Handle_OP_GroupFollow2` (client_packet.cpp:7390): accepting an invite ends your own Looking For Players.
+    /// Before, the listing stayed and searches still found you.
+    #[tokio::test]
+    async fn accepting_an_invite_ends_looking_for_players() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let _host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let c = s.entity.clients.get_mut(&guest).unwrap();
+        c.lfp = true;
+        c.pending_group_invite = Some("Host".into());
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        assert!(!s.entity.clients[&guest].lfp);
     }
 
     /// F-GRP-1: OP_GroupFollow joins only the player whose invite is open.
@@ -2567,7 +2710,7 @@ mod save_tests {
         match case {
             0 => s.q_add_member(1, "a", 7).await,
             1 => s.q_remove_npc_member(1, 0).await,
-            2 => s.q_remove_member(7).await,
+            2 => s.q_remove_member(7, "Zz").await,
             3 => s.q_clear_group(1).await,
             4 => s.q_save_group_aa(1, [0; 16]).await,
             5 => s.q_set_leader(1, "a").await,

@@ -593,6 +593,8 @@ impl Server {
     /// Every NPC, client and corpse as scripts see them: what the script thread fetches when a
     /// script looks beyond the entities its event named (an entity list call, another mob's id).
     pub(crate) fn snap_all(&self) -> Snapshot {
+        #[cfg(test)]
+        crate::quest::WHOLE_ZONE_SNAPSHOTS.with(|c| c.set(c.get() + 1));
         let mut snap = Snapshot::new();
         for n in self.entity.npcs.values() {
             snap.insert(u32::from(n.id), self.npc_info(n));
@@ -629,6 +631,30 @@ impl Server {
             self.snap_add(&mut snap, id);
         }
         Some(snap)
+    }
+
+    /// Runs `f` with the stat changes a script has queued applied, then puts the NPCs back: the script reads what it set,
+    /// and the changes themselves happen when their turn in the queue comes.
+    pub(crate) fn with_stats<T>(
+        &mut self,
+        stats: &[(u16, String, String)],
+        f: impl FnOnce(&mut Server) -> T,
+    ) -> T {
+        let mut saved = vec![];
+        for (id, stat, value) in stats {
+            if let Some(n) = self.entity.npcs.get_mut(id) {
+                saved.push((*id, n.stat_state()));
+                n.modify_stat(stat, value);
+            }
+        }
+        let r = f(self);
+        // newest first: an NPC changed twice ends with what it had before the first
+        for (id, state) in saved.into_iter().rev() {
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.restore_stat_state(state);
+            }
+        }
+        r
     }
 
     /// Can this action be done synchronously, now? (`Action::runs_now` says it may be)
@@ -687,6 +713,12 @@ impl Server {
     }
 
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
+        if let Some(held) = &mut self.held_for_tick
+            && waits_for_tick(&a)
+        {
+            held.push(a);
+            return;
+        }
         // boxed: the future of every action stays out of the caller's stack frame
         Box::pin(self.quest_do_inner(a)).await
     }
@@ -1497,7 +1529,11 @@ impl Server {
                     exp,
                     aa_exp,
                     resexp,
-                } => self.quest_set_exp(id as u16, exp, aa_exp, resexp).await,
+                } => {
+                    let source = crate::death::EXP_SOURCE_QUEST;
+                    self.client_set_exp_and_aa(id as u16, source, exp, aa_exp, resexp)
+                        .await;
+                }
                 eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
                     // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
                     Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;
@@ -2312,27 +2348,31 @@ impl Server {
                 gold,
                 platinum,
             } => {
-                self.add_money_to_pp(
-                    client as u16,
-                    Coin {
-                        copper,
-                        silver,
-                        gold,
-                        platinum,
-                    },
-                )
-                .await;
+                // QuestManager::givecash (questmgr.cpp:1420): nothing at all for no coin
+                if copper > 0 || silver > 0 || gold > 0 || platinum > 0 {
+                    self.add_money_to_pp(
+                        client as u16,
+                        Coin {
+                            copper,
+                            silver,
+                            gold,
+                            platinum,
+                        },
+                    )
+                    .await;
+                }
             }
             HostAction::ReturnHandin {
+                npc,
                 client,
                 items,
                 copper,
                 silver,
                 gold,
                 platinum,
-                ..
             } => {
                 self.handin_return(
+                    npc as u16,
                     client as u16,
                     items,
                     Coin {
@@ -2491,13 +2531,8 @@ impl Server {
                 // NPC::ModifyNPCStat: the entity variable, then the stat itself
                 if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
                     n.modify_stat(&stat, &value);
-                    // stored below
-                    n.modified_stats.clear();
                 }
-                self.quest_prox.npc_vars.insert(
-                    (id as u16, format!("modify_stat_{}", stat.to_lowercase())),
-                    value,
-                );
+                self.store_modified_stats(id as u16);
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
             // Mob::SendSpellEffect: to one client, the zone, or the close clients
@@ -3553,6 +3588,82 @@ pub(crate) const MOB_SET_ASYNC: &[&str] = &[
     "BuffFadeNonPersistDeath",
     "CheckSpecializeIncrease",
 ];
+
+/// Not done between a client's packets. A kick there makes the client linkdead instead of dropping it, and a
+/// script that signals itself would run many rounds per packet (C++ gives a signal per AI pass).
+fn waits_for_tick(a: &HostAction) -> bool {
+    use eq_quest_lua::MobOp as M;
+    match a {
+        HostAction::SignalNpc { .. } | HostAction::SignalClient { .. } => true,
+        HostAction::MobOp { op, .. } => match op {
+            M::Disconnect => true,
+            M::Set { key, .. } => matches!(*key, "Kick" | "WorldKick"),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Does this queued action work on the client with entity id `who`? Those of a client that left are dropped:
+/// a later client may get the id.
+pub(crate) fn acts_on(a: &HostAction, who: u32) -> bool {
+    use HostAction as H;
+    match a {
+        H::ClientOp { id, .. }
+        | H::MobOp { id, .. }
+        | H::Act { id, .. }
+        | H::SetHp { id, .. }
+        | H::SetLevel { id, .. }
+        | H::Teleport { id, .. }
+        | H::Illusion { id, .. }
+        | H::GrantAa { id, .. }
+        | H::GrantAllAa { id, .. } => *id == who,
+        H::SpellFinished { caster, target, .. } | H::CastSpell { caster, target, .. } => {
+            *caster == who || *target == who
+        }
+        H::TypesTemporaryPets { owner, .. } => *owner == who,
+        H::ItemSet { client, .. }
+        | H::InvDelete { client, .. }
+        | H::InvPut { client, .. }
+        | H::InvPushCursor { client, .. }
+        | H::InvPop { client, .. }
+        | H::InvSwap { client, .. }
+        | H::DecreaseByID { client, .. }
+        | H::PutItemInInventory { client, .. }
+        | H::RemoveItem { client, .. }
+        | H::DeleteItem { client, .. }
+        | H::DropItem { client, .. }
+        | H::AddItem { client, .. }
+        | H::SummonBaggedItems { client, .. }
+        | H::SummonItemIntoInventory { client, .. }
+        | H::AddMoneyToPP { client, .. }
+        | H::TakeMoneyFromPP { client, .. }
+        | H::GiveCash { client, .. }
+        | H::CashReward { client, .. }
+        | H::QuestReward { client, .. }
+        | H::ReturnHandin { client, .. }
+        | H::AddAaPoints { client, .. }
+        | H::AddLevelBasedExp { client, .. }
+        | H::SetSkill { client, .. }
+        | H::LdonPoints { client, .. }
+        | H::LdonWinLoss { client, .. }
+        | H::MovePc { client, .. }
+        | H::MovePcInstance { client, .. }
+        | H::MovePcDynamicZone { client, .. }
+        | H::CreateTaskDynamicZone { client, .. }
+        | H::TaskActivity { client, .. }
+        | H::ZoneFlag { client, .. }
+        | H::SignalClient { client, .. }
+        | H::Guild { client, .. }
+        | H::Rename { client, .. }
+        | H::SetPvp { client, .. }
+        | H::GrantPetNameChange { client, .. }
+        | H::RewardFaction { client, .. }
+        | H::NpcFactionHits { client, .. }
+        | H::Faction { client, .. } => *client == who,
+        _ => false,
+    }
+}
 
 /// Can the zone do this mob operation synchronously? `quest_do` awaits the others (they save, kill, damage, cast,
 /// hit the database); they stay queued for `quest_flush`.

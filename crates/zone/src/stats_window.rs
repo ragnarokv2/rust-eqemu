@@ -355,7 +355,14 @@ impl Server {
                 runes.1 += b.row.magic_rune;
             }
             return Some(View {
-                ib: c.vitals.item.clone(),
+                ib: {
+                    // `itembonuses` holds the worn effects' regeneration with the items'
+                    let mut ib = c.vitals.item.clone();
+                    ib.hp_regen += c.worn_regen(0) as i32;
+                    ib.mana_regen += c.worn_regen(15) as i32;
+                    ib.end_regen += c.worn_regen(189) as i32;
+                    ib
+                },
                 sp: c.mob.buffs.stats.clone(),
                 st: c.vitals.stats,
                 skill: c.stats_skill(),
@@ -373,7 +380,7 @@ impl Server {
                         total: c.calc_hp_regen(data, rules, true),
                     },
                     Regen {
-                        base: c.calc_base_mana_regen(),
+                        base: c.calc_base_mana_regen(data, rules),
                         cap: c.calc_mana_regen_cap(rules),
                         total: c.calc_mana_regen(rules, true),
                     },
@@ -586,12 +593,22 @@ impl Server {
 
         // Regen
         let mut regen = String::new();
+        // Mob::ProcessItemCaps holds a client's itembonuses regens to their caps (bonuses.cpp:226-228), so the item column
+        // shows the capped value
+        let item_regen = |raw: i32, cap: i64| {
+            let raw = i64::from(raw);
+            if v.client.is_some() {
+                raw.min(cap)
+            } else {
+                raw
+            }
+        };
         let rows = [
             (
                 "Health",
                 red,
                 v.regen[0].base,
-                i64::from(ib.hp_regen) + ib.heroic_hp_regen,
+                item_regen(ib.hp_regen, v.regen[0].cap) + ib.heroic_hp_regen,
                 v.regen[0].cap,
                 sp.hp_regen,
                 aa.hp_regen,
@@ -602,7 +619,7 @@ impl Server {
                 "Mana",
                 blue,
                 v.regen[1].base,
-                i64::from(ib.mana_regen) + ib.heroic_mana_regen,
+                item_regen(ib.mana_regen, v.regen[1].cap) + ib.heroic_mana_regen,
                 v.regen[1].cap,
                 sp.more.mana_regen,
                 aa.more.mana_regen,
@@ -613,7 +630,7 @@ impl Server {
                 "Endurance",
                 green,
                 i64::from(v.level) * 4 / 10 + 2,
-                i64::from(ib.end_regen) + ib.heroic_end_regen,
+                item_regen(ib.end_regen, v.regen[2].cap) + ib.heroic_end_regen,
                 v.regen[2].cap,
                 sp.endurance_regen,
                 aa.endurance_regen,

@@ -29,6 +29,10 @@ pub(crate) struct StartupContent {
     evolving: std::sync::Arc<crate::evolving_items::Cache>,
 }
 
+/// The readers of the spell table for the zone that reads for all zones of its process. A zone of its
+/// own, or a `#reload`, takes one: many zones at once would use up the database's connections.
+const SPELL_LANES: usize = 4;
+
 /// The tables `startup_read` reads into a `StartupContent`.
 fn startup_tables() -> Vec<&'static str> {
     use eq_db_repos::Entity;
@@ -61,7 +65,7 @@ impl Server {
 
     async fn startup_content(&mut self) -> bool {
         let Some(cache) = self.hosted.as_ref().and_then(|h| h.content.clone()) else {
-            return self.startup_read().await;
+            return self.startup_read(1).await;
         };
         let tables = startup_tables();
         match cache
@@ -90,7 +94,7 @@ impl Server {
             }
             Err(slot) => {
                 let fails = crate::db::query_fails();
-                if !self.startup_read().await {
+                if !self.startup_read(SPELL_LANES).await {
                     return false;
                 }
                 if crate::db::query_fails() != fails {
@@ -114,8 +118,8 @@ impl Server {
         }
     }
 
-    /// `startup`, reading everything from the database.
-    async fn startup_read(&mut self) -> bool {
+    /// `startup`, reading everything from the database, the spells with `lanes` readers.
+    async fn startup_read(&mut self, lanes: usize) -> bool {
         // GetVariable("RuleSet") runs before LoadVariables fills the cache, so the zone always
         // loads "default" here (kept C++ behavior).
         match self.variable("RuleSet").map(str::to_string) {
@@ -153,8 +157,12 @@ impl Server {
         self.content.set_expansion_context(&self.rules);
         self.content.reload_content_flags(&self.db).await;
         self.store = ZoneStore::load(&self.db).await;
-        self.spells = crate::zonedb::Spells::load(&self.db).await;
-        let mut combat_data = crate::combat_data::CombatData::load(&self.db).await;
+        // at once: the spells are read and decoded on threads of their own
+        let (spells, mut combat_data) = tokio::join!(
+            crate::zonedb::Spells::load_in_lanes(&self.db, lanes),
+            crate::combat_data::CombatData::load(&self.db)
+        );
+        self.spells = spells;
         combat_data.formulas = self.rules.formulas.clone();
         self.combat_data = std::sync::Arc::new(combat_data);
         self.guilds.load_guilds(&self.db).await;

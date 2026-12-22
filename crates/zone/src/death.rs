@@ -532,6 +532,18 @@ impl Server {
         } else {
             hit
         };
+        // AddToHateList ran `AI_Event_Engaged` before this damage and its events: a blow that kills before the next AI
+        // pass is in the fight's record. Only for the NPCs that pass runs, which is what ends the fight again
+        if self.entity.npcs.get(&target).is_some_and(|n| {
+            n.spawned
+                && !n.p_depop
+                && n.pet.is_none()
+                && n.bot.is_none()
+                && n.merc.is_none()
+                && !n.combat.hate.is_empty()
+        }) {
+            self.npc_combat_event(target, Some(source));
+        }
         // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
         let scripted;
         let hit = if dealt > 0
@@ -688,14 +700,18 @@ impl Server {
                             0,
                             &[],
                         );
-                        self.quest_event_npc(
-                            crate::quest::Event::NpcSlay,
-                            source,
-                            Some(crate::quest::EntRef::client(u32::from(target))),
-                            "",
-                            0,
-                            &[],
-                        );
+                        // upstream raises EVENT_SLAY alone (attack.cpp:1918). Scripts that keep the own names hear a
+                        // player's death as `event_npc_slay` too.
+                        if self.hooks.lua_own_event_names() {
+                            self.quest_event_npc(
+                                crate::quest::Event::NpcSlay,
+                                source,
+                                Some(crate::quest::EntRef::client(u32::from(target))),
+                                "",
+                                0,
+                                &[],
+                            );
+                        }
                     }
                     return;
                 }
@@ -895,7 +911,7 @@ impl Server {
         let level = self.entity.npcs[&target].level;
         // NPC::Death starts with EVENT_DEATH (attack.cpp:2492-2504): a script returning non-zero keeps the NPC alive (a negative hit point
         // count is raised to 0, `if (GetHP() < 0) SetHP(0)`), and the rest of the death (the kill spells too) does not run
-        if self.quest_npc_death(target, Some(source), hit) != 0 {
+        if self.quest_npc_death(target, Some(source), hit, spell) != 0 {
             if let Some(n) = self
                 .entity
                 .npcs
@@ -1201,13 +1217,15 @@ impl Server {
             );
             // the killer's spells on kill come after the corpse and before EVENT_KILLED_MERIT (attack.cpp:2946-2987)
             Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+            // attack.cpp:2969 `WipeHateList()`
+            self.quest_npc_hate_wiped(&mut n, true);
             if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner, true);
             }
             // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
             self.adventure_npc_killed(n.npc_type.npc_id);
-            self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+            self.quest_npc_death_complete(&n, Some(source), hit, Some(target), spell);
             self.quest_flush().await;
             return;
         }
@@ -1217,11 +1235,12 @@ impl Server {
             return;
         }
         Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+        self.quest_npc_hate_wiped(&mut n, false);
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);
         }
-        self.quest_npc_death_complete(&n, Some(source), hit, None);
+        self.quest_npc_death_complete(&n, Some(source), hit, None, spell);
         self.quest_flush().await;
     }
 
@@ -1542,6 +1561,10 @@ impl Server {
             .await
         {
             return target;
+        }
+        // Client::Death: GetMerc()->Suspend(). Here before a corpse takes this id, which the merc's owner is
+        if let Some(merc) = self.get_merc(target) {
+            crate::client_packet::heap(|| self.merc_suspend(merc)).await;
         }
         // remove ourself from all proximities
         self.quest_clear_all_proximities(target);
@@ -2128,7 +2151,7 @@ pub(crate) fn finish_set_exp(
     }
     send_exp_bar(c, m, rules);
     // [GM] You have gained %1 AXP and %2 EXP (%3).
-    if c.admin >= 200 && c.pp.gm != 0 {
+    if c.admin >= crate::chat::STATUS_GM_ADMIN && c.pp.gm != 0 {
         let (aa, exp) = (c.pp.expAA, c.pp.exp);
         let (aa, exp, next) = (
             aa.to_string(),
@@ -2147,10 +2170,10 @@ pub(crate) fn send_exp_bar(
     let r = &rules.formula;
     let floor = rules.f().exp_for_level(m, r, u16::from(c.level));
     let next = rules.f().exp_for_level(m, r, u16::from(c.level) + 1);
-    if next > floor && next != u32::MAX {
-        let exp = (330.0
-            * ((c.pp.exp.clamp(floor, next) as f32 - floor as f32) / (next as f32 - floor as f32)))
-            as u32;
+    if next != floor && next != u32::MAX && floor != u32::MAX {
+        // exp.cpp:864: float, not clamped to the level (below it `as u32` gives 0, as C++ does on arm64)
+        let exp =
+            (330.0 * ((c.pp.exp as f32 - floor as f32) / (next as f32 - floor as f32))) as u32;
         c.queue(
             OP_ExpUpdate,
             pod::to_vec(&ExpUpdate_Struct { exp, aaxp: 0 }),
@@ -2232,6 +2255,55 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// `Client::SetEXP` tells a GM the experience numbers from status 100 (exp.cpp:869, `AccountStatus::GMAdmin`).
+    /// Before, from 200.
+    #[test]
+    fn a_gm_from_status_100_hears_the_experience_numbers() {
+        let (mut s, id, _npc) = crate::spell_effects::tests::zone_fixture();
+        for (admin, told) in [(80, false), (100, true)] {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let floor = s
+                .rules
+                .f()
+                .exp_for_level(&m, &s.rules.formula, u16::from(c.level));
+            (c.admin, c.pp.gm) = (admin, 1);
+            c.outbox.clear();
+            super::set_exp(
+                c,
+                &s.combat_data,
+                &s.rules,
+                u64::from(floor),
+                super::EXP_SOURCE_GM,
+            );
+            let said = c
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage);
+            assert_eq!(said, told, "status {admin}");
+        }
+    }
+
+    /// `Client::SetEXP` (exp.cpp:856-866) does not clamp the bar to the level: experience past the next level's gives more
+    /// than 330. Before, it was cut to 330.
+    #[test]
+    fn the_exp_bar_is_not_clamped_to_the_level() {
+        let (mut s, id, _npc) = crate::spell_effects::tests::zone_fixture();
+        let data = &s.combat_data;
+        let c = &s.entity.clients[&id];
+        let m = crate::combat::client_mob(c, data, &s.rules);
+        let (f, r) = (s.rules.f(), s.rules.formula_rules());
+        let floor = f.exp_for_level(&m, r, u16::from(c.level));
+        let next = f.exp_for_level(&m, r, u16::from(c.level) + 1);
+        let rules = s.rules.clone();
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.pp.exp = next + (next - floor);
+        c.outbox.clear();
+        super::send_exp_bar(c, &m, &rules);
+        let bar = u32::from_le_bytes(c.outbox[0].1[..4].try_into().unwrap());
+        assert_eq!(bar, 660);
+    }
+
     use super::*;
     use eq_formulas::{Formulas, Vanilla};
 

@@ -60,6 +60,8 @@ pub const FX_CLICK: u8 = 2;
 pub struct ClassCat {
     pub class: u32,
     pub spells: Vec<SpellRow>,
+    /// disciplines (no mana, an endurance cost) the class has
+    pub discs: Vec<SpellRow>,
     /// combat ability skills with the first level the class has them at
     pub skills: Vec<(u32, u32)>,
     pub gear: Vec<ItemRow>,
@@ -70,6 +72,16 @@ pub struct Catalog {
     pub classes: Vec<ClassCat>,
     /// (npc_types id, level)
     pub npcs: Vec<(u32, u32)>,
+    /// items of any kind (a bag, a book, an augment, a stack, a charm-file item) a character may carry in its general slots
+    pub misc: Vec<u32>,
+    /// bags (item id, the slots it has) for a general slot: with things inside
+    pub bags: Vec<(u32, u32)>,
+}
+
+/// `IsDiscipline` (spdat.cpp:1160): no mana and an endurance cost or upkeep. No spell book holds one, so it goes in no gem; a
+/// spell with mana and an endurance cost is an ordinary one.
+pub fn is_discipline(mana: i32, cost: i32, upkeep: i32) -> bool {
+    mana == 0 && (cost != 0 || upkeep != 0)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,9 +110,41 @@ pub enum Action {
     Group,
     /// leave the group
     Disband,
+    /// invite every mate to the raid; each accepts
+    Raid,
+    /// open the merchant's window, buy its n-th item, sell the carried one back (n 5 and up sell the first worn piece too), close
+    Shop(u32),
+    /// use a discipline the character has learned (OP_CastSpell in the discipline slot)
+    Disc(u32),
+    /// the first mate that has this spell casts it on the leader
+    MateCast(u32),
+    /// hand the item carried in this general slot to the first mate (the merchant when there is none): a trade window, both accept
+    Trade(u32),
+    /// not an act: the window of the first zone-in, before the character does anything (the harness records it, no episode has it)
+    Enter,
+    /// a group or raid leader's act (`LEAD_OPS`): move a member, delegate, mark the NPC, a role, a chat line
+    Lead(u32),
 }
 
+/// What `Action::Lead(n)` does, by n (the fuzzer's wording; mod.rs `do_action` is the one that sends them)
+pub const LEAD_OPS: [(u32, &str); 7] = [
+    (1, "raid: move the first mate to raid group 2"),
+    (2, "raid: delegate the main assist to the first mate"),
+    (3, "raid: mark the NPC 1"),
+    (4, "group: make the first mate the tank"),
+    (5, "group: mark the NPC 1"),
+    (6, "group chat"),
+    (7, "raid chat"),
+];
+
 impl Action {
+    /// an action that is about the other characters of the episode
+    pub fn needs_mates(&self) -> bool {
+        matches!(
+            self,
+            Action::Group | Action::Disband | Action::Raid | Action::Lead(_) | Action::MateCast(_)
+        )
+    }
     /// "melee", "cast", ...: the kind a cluster is named by
     pub fn kind(&self) -> &'static str {
         match self {
@@ -117,12 +161,25 @@ impl Action {
             Action::Click(_) => "click",
             Action::Group => "group",
             Action::Disband => "disband",
+            Action::Raid => "raid",
+            Action::Enter => "enter",
+            Action::Shop(_) => "shop",
+            Action::Trade(_) => "trade",
+            Action::MateCast(_) => "matecast",
+            Action::Disc(_) => "disc",
+            Action::Lead(_) => "lead",
         }
     }
     /// the spell, skill or command it is about
     pub fn arg(&self) -> Option<u32> {
         match self {
-            Action::Melee(n) | Action::Med(n) => Some(*n),
+            Action::Melee(n)
+            | Action::Med(n)
+            | Action::Lead(n)
+            | Action::Shop(n)
+            | Action::Trade(n)
+            | Action::MateCast(n)
+            | Action::Disc(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
             | Action::Buff(n)
@@ -145,7 +202,12 @@ impl Action {
             | Action::Buff(a)
             | Action::Skill(a)
             | Action::Pet(a)
-            | Action::PetCmd(a) => {
+            | Action::PetCmd(a)
+            | Action::Lead(a)
+            | Action::Shop(a)
+            | Action::Trade(a)
+            | Action::MateCast(a)
+            | Action::Disc(a) => {
                 format!("{}:{a}", self.kind())
             }
             Action::Click(s) => format!("click:{s}"),
@@ -167,9 +229,13 @@ pub struct Episode {
     pub level: u32,
     /// (server slot, item id)
     pub gear: Vec<(u8, u32)>,
+    /// (server slot, item id) of what is in a bag of the general slots (4010 +), or in the bank (2000 +)
+    pub store: Vec<(u16, u32)>,
     pub npc: u32,
     /// classes of the other characters that stand by and join the group (`Action::Group`)
     pub mates: Vec<u32>,
+    /// the spell each mate has memorized for `Action::MateCast` (0: none)
+    pub mate_spells: Vec<u32>,
     pub actions: Vec<Action>,
 }
 
@@ -186,15 +252,42 @@ impl Episode {
         v
     }
 
+    /// the disciplines the character learned: the ones its actions use
+    pub fn discs(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = vec![];
+        for a in &self.actions {
+            if let Action::Disc(d) = a
+                && !v.contains(d)
+            {
+                v.push(*d);
+            }
+        }
+        v
+    }
+
     pub fn to_text(&self) -> String {
         let mut s = format!(
             "episode\nseed {}\nclass {}\nlevel {}\nnpc {}\n",
             self.seed, self.class, self.level, self.npc
         );
+        if self.mate_spells.iter().any(|s| *s != 0) {
+            s.push_str("mspells");
+            for sp in &self.mate_spells {
+                let _ = write!(s, " {sp}");
+            }
+            s.push('\n');
+        }
         if !self.mates.is_empty() {
             s.push_str("mates");
             for c in &self.mates {
                 let _ = write!(s, " {c}");
+            }
+            s.push('\n');
+        }
+        if !self.store.is_empty() {
+            s.push_str("store");
+            for (slot, id) in &self.store {
+                let _ = write!(s, " {slot}={id}");
             }
             s.push('\n');
         }
@@ -219,8 +312,10 @@ impl Episode {
             class: 0,
             level: 1,
             gear: vec![],
+            store: vec![],
             npc: 0,
             mates: vec![],
+            mate_spells: vec![],
             actions: vec![],
         };
         for line in text
@@ -240,10 +335,25 @@ impl Episode {
                 "class" => e.class = num(1)? as u32,
                 "level" => e.level = num(1)? as u32,
                 "npc" => e.npc = num(1)? as u32,
+                "mspells" => {
+                    for p in &w[1..] {
+                        e.mate_spells
+                            .push(p.parse().map_err(|_| format!("spell in {line:?}"))?);
+                    }
+                }
                 "mates" => {
                     for p in &w[1..] {
                         e.mates
                             .push(p.parse().map_err(|_| format!("class in {line:?}"))?);
+                    }
+                }
+                "store" => {
+                    for p in &w[1..] {
+                        let (a, b) = p.split_once('=').ok_or(format!("slot=item in {line:?}"))?;
+                        e.store.push((
+                            a.parse().map_err(|_| format!("slot in {line:?}"))?,
+                            b.parse().map_err(|_| format!("item in {line:?}"))?,
+                        ));
                     }
                 }
                 "gear" => {
@@ -273,6 +383,12 @@ impl Episode {
                         "zone" => Action::Zone,
                         "group" => Action::Group,
                         "disband" => Action::Disband,
+                        "raid" => Action::Raid,
+                        "shop" => Action::Shop(n()?),
+                        "trade" => Action::Trade(n()?),
+                        "matecast" => Action::MateCast(n()?),
+                        "disc" => Action::Disc(n()?),
+                        "lead" => Action::Lead(n()?),
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -311,12 +427,13 @@ impl Episode {
         let solo: Vec<Action> = self
             .actions
             .iter()
-            .filter(|a| !matches!(a, Action::Group | Action::Disband))
+            .filter(|a| !a.needs_mates())
             .cloned()
             .collect();
         if !self.mates.is_empty() && !solo.is_empty() {
             out.push(Episode {
                 mates: vec![],
+                mate_spells: vec![],
                 actions: solo,
                 ..self.clone()
             });
@@ -480,13 +597,119 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
         let s = clickable[r.below(clickable.len())];
         actions.insert(r.below(actions.len() + 1), Action::Click(s));
     }
+    // a raid (before the group more often than after: a member of the leader's group cannot be invited) and a leader's acts after
+    // both (drawn after everything else: the episodes of the older seeds do not move)
+    if !mates.is_empty() {
+        let g = actions.iter().position(|a| *a == Action::Group)?;
+        if r.chance(40) {
+            let at = if r.chance(60) {
+                r.below(g + 1)
+            } else {
+                g + 1 + r.below(actions.len() - g)
+            };
+            actions.insert(at, Action::Raid);
+        }
+        let from = actions
+            .iter()
+            .rposition(|a| matches!(a, Action::Group | Action::Raid))?
+            + 1;
+        for _ in 0..r.below(3) {
+            let op = LEAD_OPS[r.below(LEAD_OPS.len())].0;
+            actions.insert(from + r.below(actions.len() - from + 1), Action::Lead(op));
+        }
+    }
+    // what it carries: a few items of any kind in the general slots 23.. (the same list as the worn gear, slots 23 and up; drawn
+    // before the visit so that the merchant has something to buy back)
+    if !cat.misc.is_empty() && r.chance(60) {
+        for k in 0..1 + r.below(4) as u8 {
+            gear.push((23 + k, *r.pick(&cat.misc)?));
+        }
+    }
+    // a discipline or two it has learned (drawn after the draws above: older seeds do not move)
+    if r.chance(35) {
+        let usable: Vec<u32> = cc
+            .discs
+            .iter()
+            .filter(|d| d.level <= level)
+            .map(|d| d.id)
+            .collect();
+        for _ in 0..1 + r.below(2) {
+            if !usable.is_empty() {
+                let d = usable[r.below(usable.len())];
+                actions.insert(r.below(actions.len() + 1), Action::Disc(d));
+            }
+        }
+    }
+    // a spell a mate casts on the leader (a single target beneficial one of the mate's class it can have at the level)
+    let mut mate_spells = vec![];
+    for &mc in &mates {
+        let sp = cat
+            .classes
+            .iter()
+            .find(|c| c.class == mc)
+            .map(|c| {
+                c.spells
+                    .iter()
+                    .filter(|s| s.good && s.target == 5 && s.level <= level && !s.pet)
+                    .map(|s| s.id)
+                    .collect::<Vec<u32>>()
+            })
+            .unwrap_or_default();
+        mate_spells.push(if sp.is_empty() || r.chance(30) {
+            0
+        } else {
+            sp[r.below(sp.len())]
+        });
+    }
+    if mate_spells.iter().all(|s| *s == 0) {
+        mate_spells.clear();
+    }
+    for sp in mate_spells.iter().copied().filter(|s| *s != 0) {
+        if r.chance(60) {
+            actions.insert(r.below(actions.len() + 1), Action::MateCast(sp));
+        }
+    }
+    // a bag with things in it, and a few things in the bank (a bag's contents sit at 4010 + 10 * (slot - 23) + k)
+    let mut store: Vec<(u16, u32)> = vec![];
+    if !cat.bags.is_empty() && !cat.misc.is_empty() && r.chance(35) {
+        let used = gear.iter().filter(|g| g.0 >= 23).count() as u8;
+        let slot = 23 + used.min(7);
+        let (bag, size) = *r.pick(&cat.bags)?;
+        gear.push((slot, bag));
+        for k in 0..r.below(size as usize + 1) {
+            store.push((
+                4010 + 10 * u16::from(slot - 23) + k as u16,
+                *r.pick(&cat.misc)?,
+            ));
+        }
+    }
+    if !cat.misc.is_empty() && r.chance(35) {
+        for k in 0..1 + r.below(4) as u16 {
+            store.push((2000 + k, *r.pick(&cat.misc)?));
+        }
+    }
+    // a trade of something it carries (drawn after the carried items it needs, before the visit)
+    let carried: Vec<u8> = gear.iter().map(|g| g.0).filter(|s| *s >= 23).collect();
+    if !carried.is_empty() && r.chance(50) {
+        let s = carried[r.below(carried.len())];
+        actions.insert(r.below(actions.len() + 1), Action::Trade(u32::from(s)));
+    }
+    // a visit to the merchant (drawn last, again: nothing before it moves)
+    if r.chance(20) {
+        actions.insert(
+            r.below(actions.len() + 1),
+            Action::Shop(1 + r.below(8) as u32),
+        );
+    }
     Some(Episode {
         seed,
         class: cc.class,
         level,
         gear,
+        store,
         npc,
         mates,
+        mate_spells,
         actions,
     })
 }
@@ -504,6 +727,7 @@ pub fn test_catalog() -> Catalog {
     };
     let class = |class| ClassCat {
         class,
+        discs: vec![spell(700 + class, 3, 6, true, false)],
         spells: vec![
             spell(100 + class, 1, 5, false, false),
             spell(200 + class, 5, 6, true, false),
@@ -523,12 +747,21 @@ pub fn test_catalog() -> Catalog {
     Catalog {
         classes: vec![class(1), class(2), class(11)],
         npcs: (1..=70).map(|l| (5000 + l, l)).collect(),
+        misc: (1..=40).map(|i| 9000 + i).collect(),
+        bags: vec![(9500, 4), (9501, 8)],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_discipline_is_kept_out_of_the_gems() {
+        assert!(is_discipline(0, 10, 0) && is_discipline(0, 0, 24));
+        // mana and endurance: a spell like any other; neither: too
+        assert!(!is_discipline(50, 10, 0) && !is_discipline(0, 0, 0));
+    }
 
     #[test]
     fn a_seed_gives_the_same_episode_and_text_reads_back() {
@@ -547,7 +780,7 @@ mod tests {
             for s in a.spells() {
                 assert!(cc.spells.iter().any(|x| x.id == s && x.level <= a.level));
             }
-            for (_, id) in &a.gear {
+            for (_, id) in a.gear.iter().filter(|g| g.0 < 23) {
                 assert!(cc.gear.iter().any(|g| g.id == *id && g.req <= a.level));
             }
             kinds.extend(a.actions.iter().map(Action::kind));

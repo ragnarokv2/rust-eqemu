@@ -215,8 +215,9 @@ impl Server {
         let Some(b) = n.bot.as_deref() else {
             return;
         };
-        // no owner: Process returns false (a depopping bot forgets its owner)
+        // no owner: Process returns false and the zone removes the bot (bot.cpp:1660), without a save
         if b.owner.is_none() {
+            self.bot_depop(id);
             return;
         }
         // a script's `Bot:Camp(save)`

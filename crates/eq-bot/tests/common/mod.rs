@@ -62,6 +62,9 @@ const FULL: &[&str] = &[
 const EMPTY: &[&str] = &[
     // `GetBotSpells` (a bot's spell list is the `npc_spells` row of its class, 3001 + class - 1, with its `bot_spells_entries`)
     "npc_spells",
+    // the effects list of an NPC (npc_spells_effects_id), read when it spawns
+    "npc_spells_effects",
+    "npc_spells_effects_entries",
     "account",
     // Client:SetAccountFlag / GetAccountFlag
     "account_flags",

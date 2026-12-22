@@ -89,6 +89,14 @@ jobs:
           git init -q
           git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
           git checkout -q FETCH_HEAD
+      # the programs need these libraries to run, cached or built here: always installed. Before any `hashFiles` over
+      # diff/linux-shims: its include/cereal/external/rapidjson is a link to /usr/include/rapidjson, and a dangling
+      # link fails the whole expression (the step ends with "The template is not valid")
+      - name: C++ build tools and runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
+            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
       # the built servers themselves are cached (the programs the diff scenarios start), the object files (ccache) only
       # when the programs have to be built again
       - uses: actions/cache@v4
@@ -96,12 +104,6 @@ jobs:
         with:
           path: .acceptance/cpp-build/bin
           key: cppbin-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-      # the programs need these libraries to run, cached or built here: always installed
-      - name: C++ build tools and runtime libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
       - uses: actions/cache/restore@v4
         id: ccache
         if: steps.cppbin.outputs.cache-hit != 'true'
@@ -188,10 +190,15 @@ jobs:
       - name: Merge
         env:
           EQBOT_FUZZ_MERGE: ${{ github.workspace }}/.acceptance/merge
+          # the shards of the matrix above: one that left no report is named and fails this step
+          EQBOT_FUZZ_SHARDS: ${{ github.event_name == 'push' && '[1]' || '[1, 2, 3]' }}
         run: |
-          cargo test -p eq-bot --test diff_cpp diff_fuzz_merge -- --nocapture --test-threads 1
-          cat .acceptance/merge/merged.md >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          cargo test -p eq-bot --test diff_cpp diff_fuzz_merge -- --nocapture --test-threads 1 || status=$?
+          [ ! -f .acceptance/merge/merged.md ] || cat .acceptance/merge/merged.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: fuzz-rates
           path: .acceptance/merge/merged.md

@@ -250,6 +250,13 @@ pub trait ZoneHooks: Send + Sync {
         None
     }
 
+    /// Whether Lua's NPC, bot and merc scripts hear `event_aggro`, `event_attack` and `event_npc_slay` under those names,
+    /// as the Perl parser calls them (a server whose scripts were converted from Perl). Vanilla (false) is
+    /// `LuaParser::ConvertLuaEvent`: the first two run nothing and an NPC's kill runs `event_slay`
+    fn lua_own_event_names(&self) -> bool {
+        false
+    }
+
     /// A `HostAction::Custom` a `lua_extension` function queued, applied with the other actions of
     /// the event
     fn quest_custom_action<'a>(

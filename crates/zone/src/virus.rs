@@ -128,13 +128,13 @@ impl Server {
             .as_ref()
             .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
         let mut due = vec![];
-        for m in self
-            .entity
-            .clients
-            .values_mut()
-            .map(|c| &mut c.mob)
-            .chain(self.entity.npcs.values_mut().map(|n| &mut n.mob))
-        {
+        for m in self.entity.clients.values_mut().map(|c| &mut c.mob).chain(
+            self.entity
+                .npcs
+                .values_mut()
+                .filter(|n| !n.asleep)
+                .map(|n| &mut n.mob),
+        ) {
             if !m.buffs.virus.is_empty() && m.buffs.viral.check() {
                 if suspended {
                     m.buffs.virus.clear();

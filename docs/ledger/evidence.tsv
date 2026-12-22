@@ -728,12 +728,12 @@ functions	zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs
 functions	zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	pub fn has_member(&self, name: &str) -> bool {
 functions	zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	pub(crate) fn group_set_marker(&mut self, gid: u32, name: &str) {
 functions	zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
-functions	zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
+functions	zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Option<Vec<GroupId>> {
 functions	zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	pub(crate) fn notify_role_target(&mut self, gid: u32, client: u16, role: Role) {
 functions	zone/groups.cpp Group::Process	excluded		trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag
 functions	zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	cl.queue(OP_MarkNPC, packet.clone());
 functions	zone/groups.cpp Group::RemoveClientsBots	excluded		S1 bots
-functions	zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	async fn db_remove_member(db: &crate::db::Db, char_id: u32) {
+functions	zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	async fn db_remove_member(db: &crate::db::Db, char_id: u32, name: &str) {
 functions	zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	// Inform world about the join
 functions	zone/groups.cpp Group::SendUpdate	present	crates/zone/src/groups.rs	pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Group) {
 functions	zone/groups.cpp Group::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
@@ -772,7 +772,7 @@ functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/gro
 functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
 functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
 functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
-functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear)
 functions	zone/raids.cpp Raid::Process	excluded		trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result
 functions	zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	fn raid_queue(&mut self, rid: u32, op: EmuOp, data: &[u8]) {
 functions	zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	pub fn new(id: u32, leader: &str) -> Self {
@@ -1352,7 +1352,6 @@ functions	zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-que
 functions	zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	fn hate_random(&mut self, id: u16) -> Option<u16> {
 functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	hate_list.GetSummonedPetCountOnHateList()
 functions	zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	fn show_hate_list(&mut self, id: u16) {
-functions	zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	CastAction::HateList => {
 functions	zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded		never called upstream (only declared in hate_list.h and defined)
 functions	zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
 functions	zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
@@ -2556,7 +2555,6 @@ functions	zone/questmgr.cpp QuestManager::faction	excluded		only Perl calls it (
 functions	zone/questmgr.cpp QuestManager::forcedoorclose	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::forcedooropen	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::getspell	excluded		only Perl calls it (the port runs Lua quests only)
-functions	zone/questmgr.cpp QuestManager::givecash	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::gmmove	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::gmsay	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::has_zone_flag	excluded		only Perl calls it (the port runs Lua quests only)
@@ -2632,7 +2630,6 @@ functions	zone/entity.cpp EntityList::FindObject	excluded		nothing upstream call
 functions	zone/entity.cpp EntityList::SendTraders	excluded		nothing upstream calls it
 functions	zone/entity.cpp EntityList::CheckGroupList	excluded		a debug check nothing upstream calls
 functions	zone/entity.cpp EntityList::GetFilteredEntityList	excluded		nothing upstream calls it
-functions	zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	excluded		nothing upstream calls it
 functions	zone/entity.cpp EntityList::GetGroupByMobName	excluded		only bots call it (bots are not ported)
 functions	zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded		only mercenaries call it (mercenaries are not ported)
 functions	zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	fn cmd_aggrozone(&mut self, id: u16, sep: &Sep) {
@@ -2934,7 +2931,7 @@ functions	common/guild_base.cpp BaseGuildManager::SetAltFlag	present	crates/zone
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `alt` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
 functions	common/guild_base.cpp BaseGuildManager::GetBankerFlag	present	crates/zone/src/guild_ops.rs	let (is_banker, is_alt) = (gci.banker, gci.alt);
 functions	common/guild_base.cpp BaseGuildManager::GetAltFlag	present	crates/zone/src/guild_ops.rs	let (is_banker, is_alt) = (gci.banker, gci.alt);
-functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	async fn set_guild_leader(&mut self, guild_id: u32, new_leader: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	pub(crate) async fn set_guild_leader(
 functions	common/guild_base.cpp BaseGuildManager::RenameGuild	present	crates/zone/src/gmcmd_rest11.rs	"UPDATE {} SET `name` = '{}' WHERE `id` = {gid}",
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbRenameGuild	present	crates/zone/src/gmcmd_rest11.rs	"UPDATE {} SET `name` = '{}' WHERE `id` = {gid}",
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	present	crates/world/src/guilds.rs	async fn guild_update_favor(&self, guild_id: u32, favor: u32) {

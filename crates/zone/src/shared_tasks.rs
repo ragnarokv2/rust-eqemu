@@ -207,7 +207,12 @@ impl Server {
         {
             let last = task.activity_count.saturating_sub(1);
             let done = c.tasks.active_shared_task.activity[last].done_count;
-            self.complete_task(id, task_id, (done, last)).await;
+            // AddReplayTimer (live updates a fresh timer), DispatchEventTaskComplete, RewardTask: what
+            // the script returns is not read here
+            self.restart_replay_timer(id, &task).await;
+            let export = format!("{done} {last} {task_id}");
+            self.quest_event_player(crate::quest::Event::TaskComplete, id, &export);
+            self.reward_task(id, &task).await;
         }
         self.queue_task_state(id).await;
     }
@@ -271,8 +276,31 @@ impl Server {
         }
     }
 
-    /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
+    fn request_shared_task_members(&mut self, cid: u32, task_id: u32) {
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, cid);
+        put(&mut p, 4, task_id);
+        self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+    }
+
+    /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then
+    /// `ClientTaskState::UnlockActivities` on it, as TaskManager::LoadClientState does after
+    /// SyncClientSharedTaskState
     pub async fn load_shared_task_state(&mut self, id: u16) {
+        self.sync_shared_task_state(id).await;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let st = &mut c.tasks.active_shared_task;
+        if let Some(task) = self.tasks.get_task(st.task_id) {
+            let _ = unlock_activities_internal(task, st);
+            c.tasks.has_explore_task =
+                crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
+        }
+    }
+
+    /// The shared task from world's rows, then the member list
+    async fn sync_shared_task_state(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
@@ -329,6 +357,7 @@ impl Server {
             };
             self.sync_shared_task_with_persisted(id, shared_id, &acts)
                 .await;
+            self.request_shared_task_members(cid, task_id);
             return;
         }
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
@@ -376,14 +405,8 @@ impl Server {
             };
             info.updated = true;
         }
-        let _ = unlock_activities_internal(&task, st);
         c.shared_task_id = shared_id;
-        c.tasks.has_explore_task =
-            crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
-        let mut p = vec![0u8; 8];
-        put(&mut p, 0, cid);
-        put(&mut p, 4, task_id);
-        self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+        self.request_shared_task_members(cid, task_id);
         self.queue_task_state(id).await;
     }
 
@@ -922,8 +945,12 @@ mod tests {
 
     /// A client and a shared task (id 7, one activity of 2 kills) in the task table, a fake world link.
     fn world() -> (Server, u16, Rx) {
+        world_with(crate::itest::dead_db())
+    }
+
+    fn world_with(db: crate::db::Db) -> (Server, u16, Rx) {
         crate::timer::set_for_test(10_000);
-        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (mut s, _) = crate::itest::server(0, db, vec![]);
         let (link, rx) = crate::servertalk::test_link();
         s.world = link;
         s.rules.set("TaskSystem:EnableTaskSystem", "true");
@@ -1253,6 +1280,159 @@ mod tests {
                 .iter()
                 .any(|(_, d)| d.len() > 8 && d[4..8] == 8960u32.to_le_bytes())
         );
+    }
+
+    /// TaskManager::LoadClientState: after the sync with world the shared task's activities are unlocked
+    /// again, so the step after a done one is open. Before, every unfinished activity stayed hidden after a
+    /// zone-in and no update reached it.
+    #[tokio::test]
+    async fn a_shared_task_is_unlocked_again_at_zone_in() {
+        let (mut s, a, _rx) = world();
+        let task = s.tasks.tasks.get_mut(&7).unwrap();
+        task.activity_count = 2;
+        let mut second = task.activities[0].clone();
+        (task.activities[0].step, second.step) = (1, 2);
+        task.activities.push(second);
+        let task = task.clone();
+        let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+            v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+        };
+        // the rows read ahead at zone entry: world has the first step done
+        let zone_in = |s: &mut Server| {
+            s.zone_in_connect.insert(
+                a,
+                crate::zone_entry::ConnectReads::shared_task_for_test(
+                    s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                    vec![row(&["99", "7", "1"])],
+                    vec![row(&["0", "2", "500"]), row(&["1", "0", "0"])],
+                ),
+            );
+        };
+        // a member whose rows say the same (relog), then one with no rows of the task (joined late)
+        for local in [true, false] {
+            s.cl(a).unwrap().tasks = crate::tasks::ClientTaskState::new();
+            if local {
+                let c = s.cl(a).unwrap();
+                let st = c.tasks.accept_task_slot(&task, 1).unwrap();
+                st.activity[0].done_count = 2;
+                st.activity[0].activity_state = ActivityState::Completed;
+            }
+            zone_in(&mut s);
+            s.load_shared_task_state(a).await;
+            let st = &s.entity.clients[&a].tasks.active_shared_task;
+            assert_eq!(
+                st.activity[1].activity_state,
+                ActivityState::Active,
+                "local {local}"
+            );
+        }
+    }
+
+    /// ClientTaskState::RewardTask: a shared task stays in its slot after completion, and an optional
+    /// activity done later completes it again, without a second reward. Before, the coin was paid twice.
+    #[tokio::test]
+    async fn a_completed_shared_task_is_rewarded_once() {
+        let (mut s, id, _rx) = world();
+        let task = s.tasks.tasks.get_mut(&7).unwrap();
+        task.cash_reward = 5;
+        task.activity_count = 2;
+        let mut extra = task.activities[0].clone();
+        extra.optional = true;
+        task.activities.push(extra);
+        let task = task.clone();
+        let c = s.cl(id).unwrap();
+        c.tasks.accept_task_slot(&task, 1).unwrap();
+        let mut u = vec![0u8; 20];
+        // (activity, its count, OP_TaskActivityComplete packets so far): one for the activity, one for the task; the optional
+        // activity's first kill is neither
+        for (activity, count, complete) in [(0, 2, 2), (1, 1, 2), (1, 2, 4)] {
+            for (at, v) in [(0, 21), (4, 7), (8, activity), (12, count)] {
+                put(&mut u, at, v);
+            }
+            s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+            assert_eq!(sent(&mut s, id, OP_TaskActivityComplete), complete);
+        }
+        assert_eq!(sent(&mut s, id, OP_CashReward), 1);
+    }
+
+    /// SyncClientSharedTaskWithPersistedState: the member who was away is rewarded whatever
+    /// EVENT_TASK_COMPLETE returns, gets a fresh replay timer, and `was_rewarded` is saved, so that
+    /// a later zone-in that is behind again (an optional activity) pays nothing. Before, a script
+    /// returning 1 lost the reward, no timer was set and the row kept was_rewarded 0.
+    #[tokio::test]
+    async fn a_completion_synced_at_zone_in_is_rewarded_once_and_saved() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(
+            &[
+                ("character_tasks", ""),
+                ("character_activities", ""),
+                ("character_task_timers", ""),
+                ("character_data", "id = 0"),
+            ],
+            |db| async move {
+                let (mut s, id, _rx) = world_with(db.clone());
+                let c = s.cl(id).unwrap();
+                (c.data_loaded, c.account_id) = (true, 1);
+                let mut conn = db.conn().await.unwrap();
+                let characters = db.t("character_data");
+                conn.query_drop(format!(
+                    "INSERT INTO {characters} (id, account_id, name) VALUES (21, 1, 'Alice')"
+                ))
+                .await
+                .unwrap();
+                let dir = std::env::temp_dir().join(format!("zz_st_sync_{}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::create_dir_all(dir.join("global")).unwrap();
+                std::fs::write(
+                    dir.join("global/global_player.lua"),
+                    "function event_task_complete(e) return 1 end",
+                )
+                .unwrap();
+                s.zone = Some(crate::zone::Zone::new(
+                    &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+                ));
+                s.quests = Some(crate::quest::Quests::start(
+                    vec![dir.clone()],
+                    vec![],
+                    "qeynos2",
+                    0,
+                    s.spells.valid(),
+                    std::collections::HashMap::new(),
+                    (2, 0, "North Qeynos".into()),
+                    None,
+                ));
+                let task = s.tasks.tasks.get_mut(&7).unwrap();
+                task.cash_reward = 5;
+                // 10 percent of level 30
+                task.experience_reward = -3010;
+                task.replay_timer_seconds = 60;
+                let task = task.clone();
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+                    v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+                };
+                s.sync_shared_task_with_persisted(id, 99, &[row(&["0", "2", "500"])])
+                    .await;
+                assert_eq!(sent(&mut s, id, OP_CashReward), 1);
+                s.writer.flush(21).await.unwrap();
+                let mut c = db.conn().await.unwrap();
+                for (t, filter) in [
+                    ("character_tasks", "charid = 21 AND was_rewarded = 1"),
+                    ("character_task_timers", "character_id = 21"),
+                    // the experience is saved with the mark
+                    ("character_data", "id = 21 AND exp > 0"),
+                ] {
+                    let n: Option<u32> = c
+                        .query_first(format!("SELECT COUNT(*) FROM {} WHERE {filter}", db.t(t)))
+                        .await
+                        .unwrap();
+                    assert_eq!(n, Some(1), "{t}");
+                }
+                let _ = std::fs::remove_dir_all(&dir);
+            },
+        )
+        .await;
     }
 
     /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the

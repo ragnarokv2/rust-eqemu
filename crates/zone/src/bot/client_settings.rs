@@ -152,21 +152,46 @@ impl Server {
                 }
             }
         }
-        let Ok(mut conn) = self.db.conn().await else {
-            return false;
-        };
-        let repo = self.db.repo::<BotSettings>();
-        let _ = repo
-            .delete_where(
-                &mut conn,
-                &format!("`character_id` = {cid} AND `stance` = 0"),
-            )
+        // queued behind the character's other saves (the zone loop waits for no query of Client::Save)
+        self.writer
+            .submit(cid, move |db| {
+                let rows = rows.clone();
+                async move {
+                    let r = async {
+                        let mut conn = db.conn().await?;
+                        let repo = db.repo::<BotSettings>();
+                        let theirs = format!("`character_id` = {cid} AND `stance` = 0");
+                        repo.delete_where(&mut conn, &theirs).await?;
+                        if !rows.is_empty() {
+                            repo.replace_many(&mut conn, &rows).await?;
+                        }
+                        Ok::<_, mysql_async::Error>(())
+                    }
+                    .await;
+                    crate::db::ok(r, "SaveBotSettings");
+                }
+            })
             .await;
-        if rows.is_empty() {
-            return true;
-        }
-        repo.replace_many(&mut conn, &rows)
-            .await
-            .is_ok_and(|n| n > 0)
+        true
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    use crate::itest::{dead_db, server};
+
+    /// Client::Save runs on the zone loop, and at a zoning every client waits for it: the settings rows are
+    /// queued behind the character's other saves, not written by the loop.
+    #[tokio::test]
+    async fn saving_the_settings_does_not_wait_for_the_database() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        s.writer.set_sync(false);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        c.character_id = 7;
+        c.bot_spell_settings = default_settings(c.class_);
+        assert!(s.client_save_bot_settings(id).await);
+        assert_eq!(s.writer.submitted(7), 1);
     }
 }

@@ -67,20 +67,34 @@ fn leader_transfer_refusal(
     }
 }
 
+/// why `set_guild_leader` changed nothing
+pub(crate) enum LeaderError {
+    NoGuild,
+    NotAMember,
+    Database,
+}
+
 impl Server {
     /// BaseGuildManager::SetGuildLeader: the old leader becomes an officer without the banker flag, the new
-    /// one the leader with it, then the refreshes. False = unknown guild or a failed query.
-    async fn set_guild_leader(&mut self, guild_id: u32, new_leader: u32) -> bool {
+    /// one the leader with it, then the refreshes. An old leader without a member row (left, deleted) is
+    /// passed over, so the guild can be repaired.
+    pub(crate) async fn set_guild_leader(
+        &mut self,
+        guild_id: u32,
+        new_leader: u32,
+    ) -> Result<(), LeaderError> {
         let Some(old_leader) = self.guilds.get_guild(guild_id).map(|g| g.leader) else {
-            return false;
+            return Err(LeaderError::NoGuild);
         };
         let g = self.db.t("guilds");
         let m = self.db.t("guild_members");
         // the guild row and both member rows change together or not at all, each scoped to this guild
+        let leads = format!("SELECT `leader` FROM {g} WHERE `id` = {guild_id} FOR UPDATE");
+        let member = format!(
+            "SELECT 1 FROM {m} WHERE `char_id` = {new_leader} AND `guild_id` = {guild_id} FOR UPDATE"
+        );
         let queries = [
-            format!(
-                "UPDATE {g} SET `leader` = {new_leader} WHERE `id` = {guild_id} AND `leader` = {old_leader}"
-            ),
+            format!("UPDATE {g} SET `leader` = {new_leader} WHERE `id` = {guild_id}"),
             format!(
                 "UPDATE {m} SET `rank` = {GUILD_OFFICER}, `banker` = 0 WHERE `char_id` = {old_leader} AND `guild_id` = {guild_id}"
             ),
@@ -93,20 +107,30 @@ impl Server {
             use mysql_async::prelude::Queryable;
             let mut c = db.conn().await?;
             let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            // this zone may have missed a change of leader: the one it still knows must not hand the guild on
+            let leader: Option<u32> = tx.query_first(&leads).await?;
+            if leader != Some(old_leader) {
+                return Ok::<_, mysql_async::Error>(Err((LeaderError::Database, leader)));
+            }
+            if tx.query_first::<i64, _>(&member).await?.is_none() {
+                return Ok(Err((LeaderError::NotAMember, leader)));
+            }
             for q in &queries {
                 tx.query_drop(q).await?;
-                let n: Option<i64> = tx.query_first("SELECT ROW_COUNT()").await?;
-                if n.unwrap_or(0) < 1 {
-                    // nothing matched: roll back (dropping the transaction does)
-                    return Ok::<bool, mysql_async::Error>(false);
-                }
             }
             tx.commit().await?;
-            Ok(true)
+            Ok(Ok(()))
         }
         .await;
-        if !matches!(done, Ok(true)) {
-            return false;
+        match done {
+            Ok(Ok(())) => {}
+            Ok(Err((why, leader))) => {
+                if let (Some(g), Some(l)) = (self.guilds.guilds.get_mut(&guild_id), leader) {
+                    g.leader = l;
+                }
+                return Err(why);
+            }
+            Err(_) => return Err(LeaderError::Database),
         }
         if let Some(g) = self.guilds.guilds.get_mut(&guild_id) {
             g.leader = new_leader;
@@ -114,7 +138,7 @@ impl Server {
         GuildManager::send_guild_refresh(&self.world, guild_id, false, false, false, false);
         GuildManager::send_char_refresh(&self.world, GUILD_NONE, guild_id, old_leader);
         GuildManager::send_char_refresh(&self.world, GUILD_NONE, guild_id, new_leader);
-        true
+        Ok(())
     }
 
     /// Handle_OP_GuildLeader: GuildMakeLeader_Struct {requestor[64]; new_leader[64]}. Same zone only.
@@ -157,7 +181,7 @@ impl Server {
             }
             return;
         }
-        if self.set_guild_leader(gid, new_cid).await {
+        if self.set_guild_leader(gid, new_cid).await.is_ok() {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat::WHITE,

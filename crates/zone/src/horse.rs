@@ -369,4 +369,29 @@ mod tests {
         assert_eq!(s.entity.clients[&id].horse_id, 0);
         assert!(s.entity.npcs.is_empty());
     }
+
+    /// `SE_SummonHorse` (spell_effects.cpp:1778): a feigned player stands up and is feigned no more, then mounts.
+    /// Before, they rode on as feigned, which a merchant now refuses.
+    #[tokio::test]
+    async fn a_mount_spell_ends_feign_death_and_stands_the_rider_up() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = fixture();
+        s.horse_types.insert(2500, Some(horse_type()));
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 2500);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = SE_SUMMON_HORSE;
+        sp.formula.target_type = 6; // self
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.combat.feigned, c.combat.sitting) = (true, true);
+        s.spell_finished(id, id, &Arc::new(sp)).await;
+        let c = &s.entity.clients[&id];
+        assert!(!c.combat.feigned && !c.combat.sitting);
+        assert_ne!(c.horse_id, 0);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_SpawnAppearance && b[2..4] == [14, 0]),
+            "told to stand"
+        );
+    }
 }

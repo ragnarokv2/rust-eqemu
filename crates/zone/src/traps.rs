@@ -722,6 +722,7 @@ mod tests {
         c.character_id = 9;
         c.position = [100.0, 100.0, 0.0, 0.0];
         let id = s.entity.add_client(c);
+        crate::player_skills::cap_every_skill(&mut s, id);
         (s, id)
     }
 

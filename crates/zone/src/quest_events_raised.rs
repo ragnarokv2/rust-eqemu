@@ -77,16 +77,13 @@ pub(crate) fn var(s: &Server, id: u16, k: &str) -> Option<String> {
     s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
 }
 
-/// EVENT_ATTACK fires on the first hit and again only after 12 seconds without one; an engaged NPC
-/// that is spoken to gets EVENT_AGGRO_SAY (message, language) instead of EVENT_SAY.
+/// Upstream Lua hears no EVENT_ATTACK (`ConvertLuaEvent`, lua_parser.cpp:1599-1601); an engaged NPC that is spoken to
+/// gets EVENT_AGGRO_SAY (message, language) instead of EVENT_SAY. Before, `event_attack` ran.
 #[tokio::test]
-async fn attack_and_aggro_say_reach_the_npc_script() {
+async fn attack_is_no_lua_event_and_aggro_say_reaches_the_npc_script() {
     let (mut s, cid, nid, dir) = world(&[(
         "global/global_npc.lua",
-        "function event_attack(e)\n\
-           e.self:SetEntityVariable('atk', (e.self:GetEntityVariable('atk') or '') .. 'x')\n\
-           e.self:SetEntityVariable('by', tostring(e.other.valid))\n\
-         end\n\
+        "function event_attack(e) e.self:SetEntityVariable('atk', 'x') end\n\
          function event_say(e) e.self:SetEntityVariable('say', e.message .. ':' .. e.language) end\n\
          function event_aggro_say(e) e.self:SetEntityVariable('aggro', e.message .. ':' .. e.language) end\n",
     )]);
@@ -101,7 +98,46 @@ async fn attack_and_aggro_say_reach_the_npc_script() {
         skill: 8,
         ..Default::default()
     };
-    // the timer starts with the NPC: its first hit within 12 seconds of the spawn raises nothing
+    // a hit 12 seconds after the spawn, when the zone raises the event
+    crate::timer::set_for_test(20_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk"), None);
+    // engaged: the same words are an aggro say
+    s.entity
+        .npcs
+        .get_mut(&nid)
+        .unwrap()
+        .combat
+        .hate
+        .add(cid, 100, 0);
+    assert!(s.entity.npcs[&nid].is_engaged());
+    s.quest_say(cid, b"stop", 5);
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "aggro").as_deref(), Some("stop:5"));
+    assert_eq!(var(&s, nid, "say").as_deref(), Some("hail:3"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// EVENT_ATTACK, for a server that keeps the name (`lua_own_event_names`), fires on a hit that comes after 12 quiet
+/// seconds: the timer starts with the NPC and restarts with every hit (attack.cpp:2437-2442).
+#[tokio::test]
+async fn attack_fires_again_only_after_12_quiet_seconds() {
+    let (mut s, cid, nid, dir) = world(&[(
+        "global/global_npc.lua",
+        "function event_attack(e)\n\
+           e.self:SetEntityVariable('atk', (e.self:GetEntityVariable('atk') or '') .. 'x')\n\
+           e.self:SetEntityVariable('by', tostring(e.other.valid))\n\
+         end\n",
+    )]);
+    s.hooks = Arc::new(crate::quest_snap_tests::OwnNames);
+    s.quests.as_ref().unwrap().set_own_event_names(true);
+    let hit = DamageHitInfo {
+        damage_done: 10,
+        skill: 8,
+        ..Default::default()
+    };
+    // its first hit within 12 seconds of the spawn raises nothing
     crate::timer::set_for_test(5_000);
     s.apply_damage(cid, nid, &hit, None, false).await;
     s.quest_flush().await;
@@ -117,24 +153,16 @@ async fn attack_and_aggro_say_reach_the_npc_script() {
     s.apply_damage(cid, nid, &hit, None, false).await;
     s.quest_flush().await;
     assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    // 14 seconds after the one that raised it, 9 after the last hit
+    crate::timer::set_for_test(34_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
     // 13 seconds after the last one
-    crate::timer::set_for_test(38_500);
+    crate::timer::set_for_test(47_500);
     s.apply_damage(cid, nid, &hit, None, false).await;
     s.quest_flush().await;
     assert_eq!(var(&s, nid, "atk").as_deref(), Some("xx"));
-    // engaged: the same words are an aggro say
-    s.entity
-        .npcs
-        .get_mut(&nid)
-        .unwrap()
-        .combat
-        .hate
-        .add(cid, 100, 0);
-    assert!(s.entity.npcs[&nid].is_engaged());
-    s.quest_say(cid, b"stop", 5);
-    s.quest_flush().await;
-    assert_eq!(var(&s, nid, "aggro").as_deref(), Some("stop:5"));
-    assert_eq!(var(&s, nid, "say").as_deref(), Some("hail:3"));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -261,5 +289,299 @@ async fn merchant_events_reach_the_player_script() {
         Some(format!("30:9200:{}:{nid}:9200", veto.item.ItemType))
     );
     assert!(!s.quest_merchant_presell(cid, nid, 31, &thing(9201)));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// What a script asks for happens before any client's next packet, as upstream runs a script call at once. A
+// client's packets of one frame are handled one after the other with no tick between them: here each pair goes
+// through `handle_packet`, and `quest_flush` (the tick) comes only after.
+
+const TAKEN: &str = "e.self:DeleteItemInInventory(23, 0, true)";
+
+/// The client of `world`, carrying one item in slot 23.
+fn carrying(script: &str) -> (Server, u16, PathBuf) {
+    let (mut s, cid, _, dir) = world(&[("global/player.lua", script)]);
+    let inst = thing(9100);
+    let c = s.cl(cid).unwrap();
+    c.character_id = 9;
+    c.items.loaded = true;
+    c.items.inv.put_item(23, inst);
+    (s, cid, dir)
+}
+
+async fn move_item(s: &mut Server, cid: u16) {
+    let mv: Vec<u8> = [23u32, 24, 0]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_MoveItem, &mv).await;
+}
+
+/// OP_MoveItem of the item in slot 23 to slot 24, then the tick: where is it now?
+async fn move_then_tick(s: &mut Server, cid: u16) -> (bool, bool) {
+    move_item(s, cid).await;
+    s.quest_flush().await;
+    let inv = &s.entity.clients[&cid].items.inv;
+    (inv.get(23).is_some(), inv.get(24).is_some())
+}
+
+fn say(text: &str) -> Vec<u8> {
+    use eq_rof2::structs::emu::ChannelMessage_Struct;
+    let mut cm: ChannelMessage_Struct = eq_rof2::pod::zeroed();
+    cm.chan_num = u32::from(crate::chat::CHAN_SAY);
+    let size = std::mem::size_of::<ChannelMessage_Struct>();
+    let mut m = eq_rof2::pod::to_vec(&cm);
+    m.truncate(std::mem::offset_of!(ChannelMessage_Struct, message));
+    m.extend(text.as_bytes());
+    m.push(0);
+    m.resize(m.len().max(size), 0);
+    m
+}
+
+/// The control: with no script acting, the move is made.
+#[tokio::test]
+async fn an_item_moves_when_no_script_takes_it() {
+    let (mut s, cid, dir) = carrying("function event_say(e) end");
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, true));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_hash_command_script_has_acted_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_command(e) {TAKEN} end"));
+    s.handle_packet(cid, eq_rof2::ops::OP_ChannelMessage, &say("#stash"))
+        .await;
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_popup_response_script_has_acted_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_popup_response(e) {TAKEN} end"));
+    let answer: Vec<u8> = [0u32, 7].iter().flat_map(|v| v.to_le_bytes()).collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &answer)
+        .await;
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An event raised outside a packet (a timer, a signal, another client's action) before this client's packet.
+#[tokio::test]
+async fn a_script_action_already_waiting_is_done_before_the_packet() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    assert_eq!(move_then_tick(&mut s, cid).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Removing a client drops what is queued for it: it is done first, so what a script took is not still saved.
+#[tokio::test]
+async fn a_script_action_is_done_before_its_client_is_removed() {
+    let mut saves = vec![];
+    for script in [
+        "function event_say(e) end".into(),
+        format!("function event_say(e) {TAKEN} end"),
+    ] {
+        let (mut s, cid, dir) = carrying(&script);
+        s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+        let before = s.writer.submitted(9);
+        s.client_destroy(cid).await;
+        saves.push(s.writer.submitted(9) - before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    assert_eq!(
+        saves[1],
+        saves[0] + 1,
+        "the removal of the item is saved: {saves:?}"
+    );
+}
+
+/// Kick, WorldKick and Disconnect leave the state change to the tick: run inside the packet loop they make the
+/// client linkdead (90 s, not saved) and it is not dropped.
+#[tokio::test]
+async fn a_scripts_kick_waits_for_the_tick_and_the_client_is_saved_and_gone() {
+    use crate::client::ClientState;
+    for call in ["Kick", "WorldKick", "Disconnect"] {
+        let (mut s, cid, dir) = carrying(&format!("function event_command(e) e.self:{call}() end"));
+        s.handle_packet(cid, eq_rof2::ops::OP_ChannelMessage, &say("#leave"))
+            .await;
+        let state = s.entity.clients[&cid].client_state;
+        assert!(
+            !matches!(state, ClientState::Kicked | ClientState::Disconnected),
+            "{call}: {state:?} inside the packet loop"
+        );
+        s.quest_flush().await;
+        let before = s.writer.submitted(9);
+        assert!(!s.client_process(cid).await, "{call}: the client stays");
+        assert!(s.writer.submitted(9) > before, "{call}: not saved");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// C++ signals a mob once per AI pass: a script that signals itself runs once per tick, not per packet.
+#[tokio::test]
+async fn a_signal_from_a_script_waits_for_the_tick() {
+    let (mut s, cid, dir) = carrying(
+        "function event_say(e) e.self:Signal(1) end\n\
+         function event_signal(e)\n\
+           e.self:SetEntityVariable('n', (e.self:GetEntityVariable('n') or '') .. 'x')\n\
+           e.self:Signal(1)\n\
+         end",
+    );
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    move_item(&mut s, cid).await;
+    assert_eq!(var(&s, cid, "n"), None);
+    s.quest_flush().await;
+    assert!(var(&s, cid, "n").is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Hooks that count the packets they are offered, and take them.
+struct Seen(std::sync::atomic::AtomicUsize);
+
+impl crate::hooks::ZoneHooks for Seen {
+    fn client_packet<'a>(
+        &'a self,
+        _z: &'a mut Server,
+        _client: u16,
+        _op: eq_rof2::EmuOp,
+        _d: &'a [u8],
+    ) -> crate::hooks::Fut<'a, bool> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async { true })
+    }
+}
+
+/// The death gives the client a new entity id: its packet under the old one reaches no handler and no hook.
+#[tokio::test]
+async fn a_client_a_waiting_script_killed_has_its_packet_dropped() {
+    let (mut s, cid, dir) =
+        carrying("function event_say(e) e.self:Damage(e.self, 100000, 0, 4) end");
+    s.cl(cid).unwrap().level = 20; // Character:DeathItemLossLevel: a corpse, so a new client id
+    let seen = std::sync::Arc::new(Seen(Default::default()));
+    s.hooks = seen.clone();
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    let alive = s
+        .handle_packet(cid, eq_rof2::ops::OP_MoveItem, &[0; 12])
+        .await;
+    assert!(!s.entity.clients.contains_key(&cid), "not killed");
+    assert!(!alive);
+    assert_eq!(seen.0.load(std::sync::atomic::Ordering::Relaxed), 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A packet a hook handles is also followed by what its script asked for, and preceded by what waited.
+#[tokio::test]
+async fn a_packet_handled_by_a_hook_gets_the_waiting_actions_done_first() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    s.hooks = std::sync::Arc::new(Seen(Default::default()));
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.handle_packet(cid, eq_rof2::ops::OP_MoveItem, &[0; 12])
+        .await;
+    assert!(s.entity.clients[&cid].items.inv.get(23).is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// One client's packet has a script take another client's item: it is gone before that client's next packet.
+#[tokio::test]
+async fn a_script_takes_from_another_client_before_that_clients_packet() {
+    let (mut s, cid, dir) = carrying(
+        "function event_popup_response(e)\n\
+           eq.get_entity_list():GetClientByName('Other'):DeleteItemInInventory(23, 0, true)\n\
+         end\n\
+         function event_say(e) end",
+    );
+    let mut other = crate::client::Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+    other.name = b"Other".to_vec();
+    other.client_state = crate::client::ClientState::Connected;
+    other.items.loaded = true;
+    other.items.inv.put_item(23, thing(9100));
+    let other = s.entity.add_client(other);
+    let answer: Vec<u8> = [0u32, 7].iter().flat_map(|v| v.to_le_bytes()).collect();
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &answer)
+        .await;
+    assert_eq!(move_then_tick(&mut s, other).await, (false, false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Two events of one packet's frame: the second one's actions come after the first one's.
+#[tokio::test]
+async fn the_actions_of_two_events_run_in_their_order() {
+    let (mut s, cid, dir) = carrying(
+        "function event_say(e) e.self:DeleteItemInInventory(23, 0, true) end\n\
+         function event_popup_response(e) e.self:SummonItem(9101) end",
+    );
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.quest_event_player(crate::quest::Event::PopupResponse, cid, "7");
+    let first: Vec<bool> = s
+        .quest_pending
+        .iter()
+        .map(|a| matches!(a, crate::quest::Action::Summon(..)))
+        .collect();
+    assert_eq!(first, [false, true]);
+    s.run_script_actions().await;
+    assert!(s.entity.clients[&cid].items.inv.get(23).is_none());
+    assert!(s.quest_pending.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A trade's items that are waiting to come back are not left behind because no script action waits.
+#[tokio::test]
+async fn trade_items_waiting_to_return_come_back_before_the_next_packet() {
+    let (mut s, cid, dir) = carrying("function event_say(e) end");
+    let slot = crate::inventory_profile::invslot::TRADE_BEGIN;
+    let c = s.cl(cid).unwrap();
+    c.items.inv.put_item(slot, thing(9102));
+    c.trade.return_items = true;
+    s.handle_packet(cid, eq_rof2::ops::OP_PopupResponse, &[0; 8])
+        .await;
+    assert!(s.entity.clients[&cid].items.inv.get(slot).is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Hooks that see whether the script's actions were done when the client is dropped, and queue one themselves.
+struct Dropped(std::sync::atomic::AtomicBool);
+
+impl crate::hooks::ZoneHooks for Dropped {
+    fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> crate::hooks::Fut<'a, ()> {
+        let gone = z.entity.clients[&client].items.inv.get(23).is_none();
+        self.0.store(gone, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test]
+async fn the_dropped_hook_sees_the_waiting_actions_done() {
+    let (mut s, cid, dir) = carrying(&format!("function event_say(e) {TAKEN} end"));
+    let hook = std::sync::Arc::new(Dropped(Default::default()));
+    s.hooks = hook.clone();
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(hook.0.load(std::sync::atomic::Ordering::Relaxed));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A death run while the client is removed gives it a new id and the old one to its corpse: the corpse stays.
+#[tokio::test]
+async fn a_death_while_the_client_is_removed_leaves_its_corpse() {
+    let (mut s, cid, dir) =
+        carrying("function event_say(e) e.self:Damage(e.self, 100000, 0, 4) end");
+    s.cl(cid).unwrap().level = 20;
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(
+        s.entity.corpses.contains_key(&cid),
+        "the corpse was taken away"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A queued action of a client that left is dropped: a later client may get the same entity id.
+#[tokio::test]
+async fn an_action_for_a_client_that_left_is_dropped() {
+    let (mut s, cid, dir) = carrying("function event_say(e) e.self:Kick() end");
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(s.quest_pending.is_empty(), "{} left", s.quest_pending.len());
     let _ = std::fs::remove_dir_all(dir);
 }

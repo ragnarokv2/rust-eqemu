@@ -135,11 +135,17 @@ pub struct Played {
 // ---------------------------------------------------------------------------------------------------------------
 // running the two stacks
 
+/// A bot finds its NPC by name, so two slots must never share one (letters only: a spawn's name gets digits).
 fn npc_name(i: usize) -> String {
-    format!(
-        "Cb{}",
-        ((b'a' + (i % 26) as u8) as char).to_string().repeat(3)
-    )
+    let letter = |n: usize| (b'a' + (n % 26) as u8) as char;
+    let first = letter(i);
+    format!("Cb{first}{first}{}", letter(i / 26))
+}
+
+#[test]
+fn every_arena_slot_has_its_own_npc_name() {
+    let names: std::collections::HashSet<String> = (0..26 * 26).map(npc_name).collect();
+    assert_eq!(names.len(), 26 * 26);
 }
 
 /// The scratch database's rows for the scenario: the weapon and the hit point item, one NPC per fighter on its

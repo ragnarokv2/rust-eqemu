@@ -42,6 +42,9 @@ pub struct Prox {
 
 #[derive(Default)]
 pub struct QuestProx {
+    /// (entity id, clean name, position) of the NPC whose event is being applied after it left the NPC list (a dying
+    /// NPC): the C++ speaks while the mob still exists, here what its script said is sent afterwards
+    pub(crate) departed: Option<(u16, String, [f32; 3])>,
     /// an NPC with an entry here is NPC::IsProximitySet
     /// EntityList::proximity_list with each NPC's NPCProximity
     pub npcs: HashMap<u16, Prox>,
@@ -59,6 +62,8 @@ pub struct QuestProx {
     pub npc_last: HashMap<u16, [f32; 3]>,
     /// NPC::SetEntityVariable
     pub npc_vars: HashMap<(u16, String), String>,
+    /// entity variable events `NPC::ModifyNPCStat` raised per NPC since the queued script actions last all ran
+    pub stat_events: HashMap<u16, u32>,
     /// Zone::SetVariable (a std::map upstream: names sorted)
     pub zone_vars: std::collections::BTreeMap<String, String>,
 }
@@ -83,6 +88,27 @@ impl Server {
         }
         self.quest_process_move(id, loc);
         self.quest_prox.last.insert(id, loc);
+    }
+
+    /// EVENT_HATE_LIST of NPC::Death's `WipeHateList()` (attack.cpp:2969, hate_list.cpp:50): the joins the quest pass has
+    /// not raised yet, then a leave for every mob on the list, in list order. `n` is out of the NPC list.
+    pub(crate) fn quest_npc_hate_wiped(&mut self, n: &mut crate::npc::Npc, corpse: bool) {
+        if !self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("event_hate_list"))
+        {
+            return;
+        }
+        let mut changes = n.combat.hate.take_changes();
+        changes.extend(n.combat.hate.ids().map(|who| (who, false)));
+        for (who, joined) in changes {
+            if let Some(r) = self.mob_entref(who) {
+                let data = if joined { "1" } else { "0" };
+                let known = Some((&*n, corpse));
+                self.quest_event_npc_with(Event::HateList, n.id, known, Some(r), data, 0, &[]);
+            }
+        }
     }
 
     /// (`Mob::SetRaidGrouped`'s EVENT_GROUP_CHANGE; the flag itself is the raid membership)

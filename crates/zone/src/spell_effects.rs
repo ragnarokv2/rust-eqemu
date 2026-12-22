@@ -438,18 +438,6 @@ impl Server {
         }
     }
 
-    /// `target->GetOwner() == this || GetOwner() == target`: the one is the other's pet.
-    fn owner_and_pet(&self, a: u16, b: u16) -> bool {
-        let owner_of = |id: u16| {
-            self.entity
-                .npcs
-                .get(&id)
-                .and_then(|n| n.pet.as_ref())
-                .map(|p| p.owner)
-        };
-        owner_of(b) == Some(a) || owner_of(a) == Some(b)
-    }
-
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries: its result, false for a spell that did not land
     /// (an immunity, a refusal, a resist, a buff that did not stack), true for one that did and for a blocked buff.
     pub(crate) async fn land_spell_with(
@@ -509,27 +497,30 @@ impl Server {
             return true;
         }
         // SpellOnTarget (spells.cpp:3915-3924, before the cast action and the pcnpc check): a detrimental spell on a target the
-        // caster may not attack (`IsAttackAllowed`: the PVP flags or a duel, the NPC damage immunities, "can't damage own pet",
-        // aggro.cpp:769) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes ("GMs can cast on
-        // anything"). A beneficial spell between players that may not help each other says the same, below.
+        // caster may not attack (`IsAttackAllowed`: no combat zone, the PVP flags or a duel, the damage immunities, a mount,
+        // "can't damage own pet", bots) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes
+        // ("GMs can cast on anything"). A beneficial spell between players that may not help each other says the same, below.
         let bind_sight = entry.formula.effect_id.contains(&73);
         let gm_caster = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
-        if caster != target && !gm_caster && !bind_sight && !self.is_resurrection_effects(entry.id)
-        {
-            let blocked = entry.formula.detrimental
-                && (self.pvp_spell_allowed(caster, target, true) == Some(false)
-                    || self.harm_immune(caster, target)
-                    || self.owner_and_pet(caster, target));
-            if blocked {
-                if let Some(c) = self.entity.clients.get_mut(&caster) {
-                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
-                }
-                return false;
+        // (a zone that does no combat is asked before "you can attack yourself", aggro.cpp:730, :739)
+        if entry.formula.detrimental
+            && !gm_caster
+            && !bind_sight
+            && !self.is_resurrection_effects(entry.id)
+            && if caster == target {
+                self.zone.as_ref().is_some_and(|z| !z.can_combat)
+            } else {
+                !self.attack_allowed_rules(caster, target)
             }
+        {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
+            }
+            return false;
         }
         // SpellOnTarget: pcnpc_only_flag
         if self.pcnpc_refusal(target, entry).is_some() {
@@ -1113,12 +1104,21 @@ impl Server {
                 },
                 caster,
             };
-            self.init_buff_runes(&mut buff, entry, defender, caster);
+            let announced = self.init_buff_runes(&mut buff, entry, defender, caster);
+            // `AddBuff` sends the window before the SE_NegateAttacks case writes the rune's hit count (spell_effects.cpp:1951):
+            // the icon gets its counter with the first hit it takes
+            let rune_hits =
+                announced.map(|window| std::mem::replace(&mut buff.row.numhits, window));
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let holder = self.buff_holder(caster, target, entry);
             let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
                 return false;
             };
+            if let Some(hits) = rune_hits
+                && let Some(b) = self.buffs_mut(holder).and_then(|b| b.slots[slot].as_mut())
+            {
+                b.row.numhits = hits;
+            }
             buff_slot = slot as i32;
             self.start_virus(holder, slot, entry);
             if entry.formula.effect_id.contains(&ROOT) {
@@ -1140,6 +1140,9 @@ impl Server {
             if (entry.push_back != 0.0 || entry.push_up != 0.0)
                 && self.rules.b("Spells:NPCSpellPush")
                 && let Some(n) = self.entity.npcs.get_mut(&target)
+                // SpellOnTarget (spells.cpp:4653-4659): a stationary mob (run speed 0) or one standing to shoot is not pushed
+                && !n.perma_rooted
+                && !n.pseudo_rooted
                 && n.forced_movement == 0
             {
                 let h = from.pos[3] * std::f32::consts::TAU / 512.0;
@@ -1460,7 +1463,13 @@ impl Server {
             }
             // SE_SummonHorse: a client's mount
             if effect == crate::horse::SE_SUMMON_HORSE {
-                if self.entity.clients.contains_key(&target) {
+                // spell_effects.cpp:1778: a feigned player does not ride away: SetFeigned(false), Stand()
+                if let Some(c) = self.entity.clients.get(&target) {
+                    let down = c.combat.feigned || c.combat.sitting;
+                    self.set_feigned(target, false);
+                    if down {
+                        self.stand_up(target);
+                    }
                     Box::pin(self.summon_horse(target, entry.id)).await;
                 }
                 continue;
@@ -2476,7 +2485,7 @@ impl Server {
         // NPC::Process: the resumed-from-zone-suspend protection ends after 10 s
         if self.rules.b("Zone:StateSavingOnShutdown") {
             for n in self.entity.npcs.values_mut() {
-                if n.resumed_shutoff.check() {
+                if !n.asleep && n.resumed_shutoff.check() {
                     n.resumed_shutoff.disable();
                     n.resumed_from_suspend = false;
                 }
@@ -2486,7 +2495,7 @@ impl Server {
             .entity
             .npcs
             .values_mut()
-            .filter(|n| !n.p_depop)
+            .filter(|n| !n.p_depop && !n.asleep)
             .filter_map(|n| n.quest_tic.check().then_some((n.id, n.npc_type.npc_id)))
             .collect();
         // the rescued NPC of an LDoN rescue adventure reaching its exit
@@ -2575,6 +2584,24 @@ impl Server {
         (level > 0).then_some(level)
     }
 
+    /// `degenerating_effects` (`Mob::CalcSpellEffectValue_formula`): a buff's value follows its remaining tics (formulas 107,
+    /// 108, 120, 122 and 1001 to 1998)
+    fn has_degenerating_buff(&self, id: u16) -> bool {
+        self.entity.mob_ref(id).is_some_and(|m| {
+            m.buffs
+                .slots
+                .iter()
+                .flatten()
+                .filter_map(|b| self.spells.get(b.row.spell_id))
+                .any(|e| {
+                    (0..e.formula.effect_id.len()).any(|i| {
+                        e.formula.effect_id[i] != 254
+                            && matches!(e.formula.formula[i], 107 | 108 | 120 | 122 | 1001..=1998)
+                    })
+                })
+        })
+    }
+
     /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
@@ -2590,7 +2617,7 @@ impl Server {
                     .npcs
                     .values_mut()
                     // (`Aura::Process` takes the place of `NPC::Process`: an aura's buffs never tic)
-                    .filter(|n| !n.p_depop && n.aura.is_none())
+                    .filter(|n| !n.p_depop && !n.asleep && n.aura.is_none())
                     .filter_map(|n| {
                         (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
                     }),
@@ -2891,6 +2918,10 @@ impl Server {
                     if self.spell_mob(id).is_none() {
                         break;
                     }
+                }
+                // DoBuffTic ends: `if (degenerating_effects) CalcBonuses();`, before BuffProcess counts this buff down
+                if !skip && self.has_degenerating_buff(id) {
+                    self.recalculate_buffs(id);
                 }
                 let suspended = self
                     .zone
@@ -4686,6 +4717,28 @@ pub(crate) mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 86);
     }
 
+    /// `Mob::DoBuffTic` ends in `CalcBonuses` while a buff of a degenerating formula is up (spell_effects.cpp:4245), so a
+    /// haste that decays does so tic by tic. Before, it kept the value it landed with.
+    #[tokio::test]
+    async fn a_degenerating_haste_is_recalculated_at_each_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        // formula 120: base - 5 per tic; SE 11 base 150 is a haste of 50
+        let mut haste = spell(371, 11, 150, 0, true);
+        haste.formula.formula[0] = 120;
+        haste.formula.buff_duration_formula = 3600;
+        haste.formula.buff_duration = 10;
+        s.spells.insert_for_test(haste.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &haste).await;
+        let now = |s: &Server| s.entity.npcs[&npc].mob.buffs.stats.haste;
+        let landed = now(&s);
+        for tic in 1..=3 {
+            crate::timer::set_for_test(tic * 6_001);
+            s.process_spell_ticks().await;
+        }
+        assert!(now(&s) < landed, "{} from {landed}", now(&s));
+    }
+
     /// A blind buff makes an NPC blind (the IsBlind bonus), except a raid target unless
     /// `Combat:AllowRaidTargetBlind`.
     #[tokio::test]
@@ -5261,6 +5314,69 @@ pub(crate) mod tests {
             let landed = s.land_spell(caster, caster, &mob, &buff).await;
             assert_eq!(landed, lands, "sitting {sitting}, horse {horse}");
         }
+    }
+
+    /// A NegateAttacks rune's first buff window has no hit count, as `AddBuff` sends it before the effect's case sets
+    /// `hit_number` (spells.cpp:3736, spell_effects.cpp:1951); the buff has it. Before, the icon showed the count at once.
+    #[tokio::test]
+    async fn a_negate_attacks_buff_is_announced_before_its_hit_count() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut buff = spell(964, 163, 2, 100, false);
+        buff.formula.detrimental = false;
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        s.spells.insert_for_test(buff.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        assert!(s.land_spell(caster, caster, &mob, &buff).await);
+        let c = &s.entity.clients[&caster];
+        let slot = c.buffs.slots.iter().flatten().next().unwrap();
+        assert_eq!(slot.row.numhits, 2);
+        let (_, window) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_BuffCreate)
+            .expect("the buff window");
+        // the entry: spell, tics, hit count
+        let at = window
+            .windows(4)
+            .position(|w| w == 964u32.to_le_bytes())
+            .expect("the spell's entry");
+        assert_eq!(window[at + 8..at + 12], 0u32.to_le_bytes(), "{window:?}");
+    }
+
+    /// A NegateAttacks spell with a hit number of its own is announced with that number grown by the caster's focuses
+    /// (spell_effects.cpp:138-150), then takes the rune's. Before, the window had the spell's bare number.
+    #[tokio::test]
+    async fn a_negate_attacks_window_counts_the_focused_hits() {
+        let (mut s, caster, _npc) = zone_fixture();
+        // SE_FcIncreaseNumHits (421) on a buff of the caster's
+        let mut focus = spell(965, 421, 4, 100, false);
+        focus.formula.detrimental = false;
+        focus.formula.good_effect = 1;
+        focus.formula.target_type = 6;
+        let mut buff = spell(966, 163, 2, 100, false);
+        buff.formula.detrimental = false;
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        buff.numhits = 3;
+        s.spells.insert_for_test(focus.clone());
+        s.spells.insert_for_test(buff.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        assert!(s.land_spell(caster, caster, &mob, &focus).await);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        assert!(s.land_spell(caster, caster, &mob, &buff).await);
+        let c = &s.entity.clients[&caster];
+        let window = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_BuffCreate)
+            .find_map(|(_, w)| {
+                let at = w.windows(4).position(|x| x == 966u32.to_le_bytes())?;
+                Some(w[at + 8..at + 12].to_vec())
+            })
+            .expect("the buff window");
+        assert_eq!(window, 7u32.to_le_bytes());
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
@@ -7716,6 +7832,34 @@ end"#,
         assert_eq!(left, Some(4));
     }
 
+    /// `IsPermaRooted` / `IsPseudoRooted` (spells.cpp:4656-4657): an NPC with no run speed, or one that stands off to
+    /// shoot, is not pushed. Before, every nuke with a pushback moved it, and a stationary NPC, which never walks back,
+    /// drifted out of its attacker's reach.
+    #[tokio::test]
+    async fn a_pushing_spell_leaves_a_rooted_npc_where_it_stands() {
+        // a root spell's root is neither: that NPC is pushed
+        for (perma, pseudo, rooted) in [
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
+        ] {
+            let (mut s, caster, npc) = zone_fixture();
+            let mob = s.spell_mob(caster).unwrap();
+            let mut push = spell(343, 0, 0, 0, false);
+            push.push_back = 2.0;
+            s.spells.insert_for_test(push.clone());
+            s.rules.set("Spells:NPCSpellPush", "true");
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            (n.perma_rooted, n.pseudo_rooted, n.buffs.rooted) = (perma, pseudo, rooted);
+            s.land_spell(caster, npc, &mob, &push).await;
+            assert_eq!(
+                s.entity.npcs[&npc].forced_movement,
+                if rooted { 6 } else { 0 },
+                "{perma} {pseudo} {rooted}"
+            );
+        }
+    }
+
     /// A spell with `pushback` / `pushup` shoves an NPC when `Spells:NPCSpellPush` is on (ForcedMovement 6) and
     /// always carries the force in the action packet.
     #[tokio::test]
@@ -8412,7 +8556,7 @@ end"#,
             let dir = death_script(
                 &mut s,
                 &format!("slay{swarm}"),
-                "function event_npc_slay(e)\n\
+                "function event_slay(e)\n\
                    eq.get_entity_list():GetClientByName('Hero'):SetEntityVariable('slain', 'x')\n\
                  end\n",
             );

@@ -320,8 +320,13 @@ impl Server {
         }
         use crate::quest::Event;
         let (spell_id, tic) = spell.map_or((0xFFFF, 0), |(s, _)| (u32::from(s), 0));
+        // what CommonDamage was called with: a script's own flags, else a swing is avoidable and a spell is not
+        let (avoidable, buffslot) = self.damage_opts.unwrap_or((spell.is_none(), -1));
+        let avoidable = u8::from(avoidable);
         // entity_id damage spell skill damage_shield avoidable buffslot buff_tic special
-        let data = |who: u16| format!("{who} {damage} {spell_id} {skill} 0 1 -1 {tic} 0");
+        let data = |who: u16| {
+            format!("{who} {damage} {spell_id} {skill} 0 {avoidable} {buffslot} {tic} 0")
+        };
         let (src, tgt) = (self.mob_entref(source), self.mob_entref(target));
         if given && let (Some(a), Some(t)) = (src, tgt) {
             let d = data(target);
@@ -396,7 +401,7 @@ mod event_tests {
         std::fs::write(
             dir.join("global/global_npc.lua"),
             "function event_damage_given(e) e.self:SetEntityVariable('gave', e.damage .. ':' .. e.entity_id) end\n\
-             function event_npc_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
+             function event_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -565,7 +570,7 @@ mod event_tests {
         .unwrap();
         std::fs::write(
             dir.join("global/global_npc.lua"),
-            format!("function event_npc_slay(e) {add}s') end\n"),
+            format!("function event_slay(e) {add}s') end\n"),
         )
         .unwrap();
         s.quests = Some(crate::quest::Quests::start(
@@ -728,7 +733,7 @@ mod event_tests {
                    c:SetEntityVariable('log', c:GetEntityVariable('log') .. '";
         let script = format!(
             "function event_death(e) {add}x') end\n\
-             function event_npc_slay(e) {add}s') end\n\
+             function event_slay(e) {add}s') end\n\
              function event_death_complete(e) {add}d') end\n"
         );
         let (mut s, cid, pet, killer, dir) = pet_death_fixture(&script, "log");
@@ -749,7 +754,7 @@ mod event_tests {
             !s.entity.corpses.contains_key(&pet),
             "a pet leaves no corpse"
         );
-        // EVENT_DEATH of the pet, EVENT_NPC_SLAY of its killer, EVENT_DEATH_COMPLETE of the pet
+        // EVENT_DEATH of the pet, EVENT_NPC_SLAY (Lua's `event_slay`) of its killer, EVENT_DEATH_COMPLETE of the pet
         assert_eq!(log.as_deref(), Some("xsd"));
     }
 

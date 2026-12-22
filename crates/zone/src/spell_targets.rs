@@ -352,10 +352,13 @@ impl Server {
                 Some(true)
             } else {
                 // a merc and a bot fight on their owner's side, like a pet (`IsAttackAllowed`: `GetOwner()`)
-                self.entity
-                    .npcs
-                    .get(&id)
-                    .map(|n| n.pet.is_some() || n.merc.is_some() || n.bot.is_some())
+                self.entity.npcs.get(&id).map(|n| {
+                    n.merc.is_some()
+                        || n.bot.is_some()
+                        || n.pet
+                            .as_ref()
+                            .is_some_and(|p| self.is_of_client_bot(p.owner))
+                })
             }
         };
         let (Some(a), Some(b)) = (side(caster), side(cand)) else {
@@ -607,21 +610,22 @@ impl Server {
                 }
             }
             CastAction::Group => self.group_spell_targets(caster, aim, spell),
+            // ST_AETargetHateList with a range: around the aim (spells.cpp:2627)
+            CastAction::AeTarget if f.target_type == AE_TARGET_HATE_LIST => {
+                return self.hated_around(caster, apos, spell.aoe_range, spell.min_range);
+            }
+            // CAHateList, an NPC's only (spells.cpp:2720)
             CastAction::HateList => {
-                let list: Vec<u16> = self
+                let npc = self
                     .entity
                     .npcs
                     .get(&caster)
-                    .map(|n| n.combat.hate.ids().collect())
-                    .unwrap_or_default();
-                list.into_iter()
-                    .filter(|&t| {
-                        self.mob_pos(t).is_some_and(|p| {
-                            spell.aoe_range <= 0.0
-                                || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
-                        })
-                    })
-                    .collect()
+                    .is_some_and(|n| n.bot.is_none() && n.merc.is_none());
+                let range = spell.range.max(spell.aoe_range);
+                return match npc {
+                    true => self.hated_around(caster, cpos, range, spell.min_range),
+                    false => vec![],
+                };
             }
             // ST_Ring: centered on the ground location the caster sent (`spell_target` and `ae_center` are null)
             CastAction::AeTarget if f.target_type == RING => {
@@ -656,13 +660,6 @@ impl Server {
                     detrimental && action == CastAction::AeCaster,
                     false,
                 );
-                if action == CastAction::AeTarget
-                    && self.pc_npc_ok(aim, spell)
-                    && !self.no_players_pets_skip(spell, aim)
-                    && !v.iter().any(|(_, m)| *m == aim)
-                {
-                    v.push((0.0, aim));
-                }
                 v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 v.into_iter().map(|(_, m)| m).collect()
             }
@@ -681,6 +678,8 @@ impl Server {
                     .chain(self.entity.npcs.keys())
                     .copied()
                     .filter(|&m| m != caster && self.pc_npc_ok(m, spell))
+                    // an NPC's beam or cone is harmful to another NPC whatever the spell (spells.cpp:6985, :7069)
+                    .filter(|&m| self.npc_ae_faction_ok(caster, m, spell, true))
                     .filter(|&m| {
                         let Some(p) = self.mob_pos(m) else {
                             return false;
@@ -761,7 +760,14 @@ impl Server {
         // itself ("you can attack yourself", aggro.cpp:737): a player's detrimental area spell centered on a target
         // hits the caster too when it stands inside the area, and a beneficial one never takes it in the loop (it is
         // `caster_first` when the area is centered on it)
-        let area = matches!(action, CastAction::AeCaster | CastAction::AeTarget);
+        let area = matches!(
+            action,
+            CastAction::AeCaster | CastAction::AeTarget | CastAction::Beam | CastAction::Cone
+        );
+        // only a client's beam or cone has beneficial targets (spells.cpp:6992, :7076)
+        let harmful = detrimental
+            || (matches!(action, CastAction::Beam | CastAction::Cone)
+                && !self.entity.clients.contains_key(&caster));
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         out.retain(|&m| {
             if area && m == caster {
@@ -770,8 +776,23 @@ impl Server {
                     && spell.formula.target_type != st::AE_CASTER;
                 return affect_caster && detrimental && can_combat && !caster_first;
             }
+            // the area loops skip in silence what may not be attacked, before the target cap, a GM's too (effects.cpp:1198,
+            // spells.cpp:7037, :7129), and a beneficial one skips what may be (effects.cpp:1220), an NPC's caster too
+            if area && harmful {
+                return self.attack_allowed_rules(caster, m);
+            }
+            if area && self.attack_allowed_rules(caster, m) {
+                return false;
+            }
             (action == CastAction::Single
-                && (m == caster || plain_npc || npc_beneficial || gm_caster || harmony))
+                && (m == caster
+                    || plain_npc
+                    || npc_beneficial
+                    || gm_caster
+                    || harmony
+                    // an NPC's pet at another NPC (aggro.cpp:882)
+                    || (self.entity.npcs.contains_key(&caster)
+                        && self.attack_allowed_rules(caster, m))))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -786,6 +807,22 @@ impl Server {
             out.insert(0, caster);
         }
         out
+    }
+
+    /// `HateList::SpellCast` (hate_list.cpp:803): who of the caster's hate list is within `range` (0: any distance) of
+    /// `center`, no bystander and no cap; `SpellOnTarget` asks the rest of each.
+    fn hated_around(&self, caster: u16, center: [f32; 4], range: f32, min_range: f32) -> Vec<u16> {
+        let hated = self.entity.npcs.get(&caster);
+        hated
+            .into_iter()
+            .flat_map(|n| n.combat.hate.ids())
+            .filter(|&t| {
+                self.mob_pos(t).is_some_and(|p| {
+                    let d = d2(center, p);
+                    range <= 0.0 || (d <= range * range && d >= min_range * min_range)
+                })
+            })
+            .collect()
     }
 
     /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
@@ -812,8 +849,9 @@ impl Server {
             .copied()
             .filter(|&m| !(Some(m) == center && skip_center))
             .filter(|&m| !self.no_players_pets_skip(spell, m))
+            .filter(|&m| self.area_only_ok(m, spell))
             .filter(|&m| self.pc_npc_ok(m, spell))
-            .filter(|&m| self.npc_ae_faction_ok(caster, m, spell))
+            .filter(|&m| self.npc_ae_faction_ok(caster, m, spell, spell.formula.detrimental))
             .filter_map(|m| {
                 let p = self.mob_pos(m)?;
                 let d = d2(cp, p);
@@ -850,8 +888,17 @@ impl Server {
             false,
             false,
         );
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         v.retain(|&(_, m)| {
-            (affect_caster || m != caster) && self.spell_affects(caster, m, detrimental)
+            if m == caster {
+                // "you can attack yourself" where combat is done: a detrimental wave takes the caster, a beneficial one
+                // leaves it out, and the other way round where none is
+                affect_caster && detrimental == can_combat
+            } else if detrimental {
+                self.attack_allowed_rules(caster, m)
+            } else {
+                self.spell_affects(caster, m, false) && !self.attack_allowed_rules(caster, m)
+            }
         });
         v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let max = cap.unwrap_or_else(|| self.aoe_max_targets(caster, spell));
@@ -901,14 +948,15 @@ impl Server {
     /// `EntityList::AESpell`: an NPC's area spell reaches another NPC (unless it is an NPC only area spell) only by
     /// faction: a detrimental one the caster has aggro on or that scowls or threatens it, a beneficial one an
     /// amiable or better.
-    fn npc_ae_faction_ok(&self, caster: u16, m: u16, spell: &SpellData) -> bool {
+    fn npc_ae_faction_ok(&self, caster: u16, m: u16, spell: &SpellData, harmful: bool) -> bool {
         use eq_formulas::faction::value::{AMIABLY, SCOWLS, THREATENINGLY};
-        let is_npc = |id| self.entity.npcs.contains_key(&id);
+        // `Bot::IsNPC()` is false
+        let is_npc = |id| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_none());
         if !is_npc(caster) || !is_npc(m) || spell.formula.target_type == st::AREA_NPC_ONLY {
             return true;
         }
         let con = self.reverse_faction_con(m, caster);
-        if spell.formula.detrimental {
+        if harmful {
             self.entity.npcs[&caster].combat.hate.contains(m)
                 || matches!(con, THREATENINGLY | SCOWLS)
         } else {
@@ -925,6 +973,16 @@ impl Server {
                 .npcs
                 .get(&m)
                 .is_some_and(|n| self.pet_owner_kind(n).0)
+    }
+
+    /// `EntityList::AESpell` (effects.cpp:1146): ST_AreaClientOnly takes players and bots, ST_AreaNPCOnly NPCs (a merc is one,
+    /// a bot is not)
+    fn area_only_ok(&self, m: u16, spell: &SpellData) -> bool {
+        match spell.formula.target_type {
+            st::AREA_CLIENT_ONLY => self.is_of_client_bot(m),
+            st::AREA_NPC_ONLY => !self.is_of_client_bot(m),
+            _ => true,
+        }
     }
 
     /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
@@ -987,6 +1045,365 @@ mod tests {
         s.spells.insert_for_test(plain.clone());
         s.spell_finished(caster, npc, &Arc::new(plain)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// `EntityList::AESpell`, `Mob::BeamDirectional` and `Mob::ConeDirectional` ask `IsAttackAllowed` of every victim of a
+    /// detrimental spell (effects.cpp:1198, spells.cpp:7037, :7129): a mount or an untargetable NPC is left out without a
+    /// word and takes no place under the target cap, a GM's spell too, and in a zone with no combat an NPC's area spell
+    /// takes nobody. Before, they filled the cap and each was then told "did not take hold".
+    #[tokio::test]
+    async fn an_area_spell_leaves_out_what_may_not_be_attacked() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.position = [0.0; 4];
+        c.pp.gm = 1;
+        let add = |s: &mut Server, bodytype: u8, y: f32| {
+            s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    level: 10,
+                    max_hp: 100,
+                    current_hp: 100,
+                    bodytype,
+                    ..Default::default()
+                }),
+                0,
+                [0.0, y, 0.0, 0.0],
+                None,
+            ))
+        };
+        // the nearest two may not be attacked
+        let mount = add(&mut s, 1, 1.0);
+        let untargetable = add(&mut s, 11, 2.0);
+        s.entity.npcs.get_mut(&mount).unwrap().is_horse = true;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0, 5.0, 0.0, 0.0];
+        for (target_type, id) in [
+            (st::AE_CASTER, 4102),
+            (st::BEAM, 4103),
+            (st::DIRECTIONAL, 4104),
+        ] {
+            let mut nova = crate::spell_effects::tests::spell(id, 0, -10, 0, true);
+            nova.formula.target_type = target_type;
+            nova.range = 50.0;
+            nova.aoe_range = 50.0;
+            nova.npc_no_los = true;
+            nova.ae_max_targets = 1;
+            nova.cone_start = 300;
+            nova.cone_stop = 60;
+            // (the cap of a client's point blank area spell)
+            let hit = s.spell_target_list(caster, caster, &nova);
+            assert_eq!(hit, vec![npc], "target type {target_type}");
+        }
+        let mut wave = crate::spell_effects::tests::spell(4105, 0, -10, 0, true);
+        wave.aoe_range = 50.0;
+        wave.npc_no_los = true;
+        let pos = [0.0; 4];
+        let hit = s.beacon_wave_targets(caster, &wave, pos, false, None);
+        assert!(
+            !hit.contains(&mount) && !hit.contains(&untargetable),
+            "{hit:?}"
+        );
+        assert!(hit.contains(&npc));
+        // an NPC's area spell at the player, where no combat is done
+        wave.formula.target_type = st::AE_CASTER;
+        assert_eq!(s.spell_target_list(npc, npc, &wave), vec![caster]);
+        s.zone.as_mut().unwrap().can_combat = false;
+        assert_eq!(s.spell_target_list(npc, npc, &wave), Vec::<u16>::new());
+    }
+
+    /// A spell of `target_type` around 50 units that needs no sight.
+    fn nova(id: u16, target_type: i32, detrimental: bool) -> SpellData {
+        let mut s = crate::spell_effects::tests::spell(id, 0, -10, 0, detrimental);
+        s.formula.target_type = target_type;
+        s.formula.good_effect = i8::from(!detrimental);
+        s.range = 50.0;
+        s.aoe_range = 50.0;
+        s.npc_no_los = true;
+        s
+    }
+
+    /// `Beacon::Process` (beacon.cpp) lets a player's rain reach the player: a detrimental one hits it where combat is done
+    /// ("you can attack yourself"), a beneficial one only where none is. Before, a wave never hit its caster and a
+    /// beneficial one always took it.
+    #[tokio::test]
+    async fn a_rain_reaches_its_own_caster_as_is_attack_allowed_says() {
+        let (mut s, caster, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        for (can_combat, detrimental) in
+            [(true, true), (true, false), (false, false), (false, true)]
+        {
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            let wave = nova(4110, st::AE_TARGET, detrimental);
+            let hit = s.beacon_wave_targets(caster, &wave, [0.0; 4], true, None);
+            assert_eq!(
+                hit.contains(&caster),
+                can_combat == detrimental,
+                "combat {can_combat}, detrimental {detrimental}"
+            );
+        }
+    }
+
+    fn mob(s: &mut Server, y: f32) -> u16 {
+        s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0, y, 0.0, 0.0],
+            None,
+        ))
+    }
+
+    /// A detrimental area spell asks `IsAttackAllowed` of its victims and no side: it takes another mob's summoned pet, and
+    /// an NPC's takes the NPCs it hates. An NPC's pet's single target spell reaches a player. Before, every NPC with a pet
+    /// state counted as the players' side.
+    #[tokio::test]
+    async fn an_npcs_pet_is_not_the_players_side() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        let pet = mob(&mut s, 4.0);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let blast = nova(4111, st::AE_CASTER, true);
+        let hit = s.spell_target_list(caster, caster, &blast);
+        assert!(
+            hit.contains(&pet),
+            "a player's area takes an NPC's pet: {hit:?}"
+        );
+        let other = mob(&mut s, 6.0);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 1, 0);
+        let hit = s.spell_target_list(npc, npc, &blast);
+        assert!(
+            hit.contains(&other),
+            "an NPC's area takes what it hates: {hit:?}"
+        );
+        let bolt = nova(4112, st::TARGET, true);
+        assert_eq!(s.spell_target_list(pet, caster, &bolt), vec![caster]);
+    }
+
+    fn player(s: &mut Server, port: u16, pvp: u8) -> u16 {
+        let addr = format!("127.0.0.1:{port}").parse().unwrap();
+        let mut c = crate::client::Client::new(addr, 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.position = [0.0, 3.0, 0.0, 0.0];
+        c.pp.pvp = pvp;
+        s.entity.add_client(c)
+    }
+
+    /// ST_AETargetHateList with a range hits the caster's hate list around the target and no bystander, however many
+    /// (spells.cpp:2627, hate_list.cpp:803). Before, it was an ordinary targeted area spell with its cap.
+    #[tokio::test]
+    async fn a_ranged_hate_list_area_hits_the_hate_list_only() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let hated = [player(&mut s, 11, 0), player(&mut s, 12, 0)];
+        let bystander = player(&mut s, 13, 0);
+        for id in hated {
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .combat
+                .hate
+                .add(id, 1, 0);
+        }
+        let mut wrath = nova(4113, st::AE_TARGET_HATE_LIST, true);
+        wrath.ae_max_targets = 1;
+        let mut hit = s.spell_target_list(npc, hated[0], &wrath);
+        hit.sort_unstable();
+        assert_eq!(hit, hated, "bystander {bystander}");
+    }
+
+    /// A beneficial area spell leaves out whom the caster may attack: a player in PvP, to a caster in PvP (effects.cpp,
+    /// `AESpell`). Before, the two counted as one side.
+    #[tokio::test]
+    async fn a_beneficial_area_leaves_out_an_opponent_in_pvp() {
+        let (mut s, caster, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.position = [0.0; 4];
+        c.pp.pvp = 1;
+        let foe = player(&mut s, 14, 1);
+        let heal = nova(4114, st::AE_CASTER, false);
+        assert!(!s.spell_target_list(caster, caster, &heal).contains(&foe));
+        let hit = s.beacon_wave_targets(caster, &heal, [0.0; 4], true, None);
+        assert!(!hit.contains(&foe), "{hit:?}");
+    }
+
+    /// `BeamDirectional` / `ConeDirectional` (spells.cpp:6985, :7069): an NPC's beam or cone takes another NPC only when it
+    /// hates it or looks at it threateningly, a beneficial spell too (`beneficial_targets` is a client's); a bot is no NPC
+    /// there. Before, an NPC's frontal breath hit its own adds and guards.
+    #[tokio::test]
+    async fn an_npcs_beam_and_cone_spare_the_npcs_it_does_not_hate() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let hated = mob(&mut s, 4.0);
+        let other = mob(&mut s, 6.0);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(hated, 1, 0);
+        for (target_type, detrimental) in [
+            (st::BEAM, true),
+            (st::DIRECTIONAL, true),
+            (st::BEAM, false),
+            (st::DIRECTIONAL, false),
+        ] {
+            let mut breath = nova(4120, target_type, detrimental);
+            breath.cone_start = 300;
+            breath.cone_stop = 60;
+            let mut hit = s.spell_target_list(npc, npc, &breath);
+            hit.sort_unstable();
+            let mut want = vec![caster, hated];
+            want.sort_unstable();
+            assert_eq!(hit, want, "type {target_type}, detrimental {detrimental}");
+        }
+        let row = eq_db_repos::tables::bot_data::BotData {
+            name: "Ownbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.bot.as_mut().unwrap().owner = Some(caster);
+        n.position = [0.0; 4];
+        let breath = nova(4121, st::BEAM, true);
+        let hit = s.spell_target_list(bot, bot, &breath);
+        assert!(hit.contains(&other), "a bot is no NPC: {hit:?}");
+    }
+
+    /// `AESpell` asks its filters of the mob in the centre too (effects.cpp:1130-1212): an NPC's targeted area spell aimed at
+    /// an NPC it does not hate leaves that one out. Before, the aim was hit whatever they said.
+    #[tokio::test]
+    async fn an_area_spells_centre_meets_the_filters_too() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let other = mob(&mut s, 4.0);
+        let mut blast = nova(4124, st::AE_TARGET, true);
+        assert_eq!(s.spell_target_list(npc, other, &blast), vec![caster]);
+        let hate = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
+        hate.add(other, 1, 0);
+        assert!(s.spell_target_list(npc, other, &blast).contains(&other));
+        blast.min_range = 2.0;
+        assert_eq!(s.spell_target_list(npc, other, &blast), Vec::<u16>::new());
+    }
+
+    /// `AESpell` (effects.cpp:1146-1152): ST_AreaClientOnly takes players only, ST_AreaNPCOnly NPCs only and those without a
+    /// look at their faction. Before, both took everybody.
+    #[tokio::test]
+    async fn area_client_only_and_npc_only_spells_take_their_kind() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 3.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let other = mob(&mut s, 4.0);
+        let hate = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
+        hate.add(other, 1, 0);
+        let unhated = mob(&mut s, 6.0);
+        for (target_type, want) in [
+            (st::AREA_CLIENT_ONLY, vec![caster]),
+            (st::AREA_NPC_ONLY, vec![other, unhated]),
+        ] {
+            let blast = nova(4125, target_type, true);
+            let list = s.spell_target_list(npc, npc, &blast);
+            let wave = s.beacon_wave_targets(npc, &blast, [0.0; 4], false, None);
+            assert_eq!(list, want, "type {target_type}");
+            assert_eq!(wave, want, "type {target_type}, a beacon's wave");
+        }
+    }
+
+    /// `IsAttackAllowed` is true for two plain NPCs (aggro.cpp:882): an NPC's pet's single target nuke reaches another NPC.
+    /// Before, the two counted as one side and the cast did nothing.
+    #[tokio::test]
+    async fn an_npcs_pet_nukes_another_npc() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let pet = mob(&mut s, 4.0);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let other = mob(&mut s, 6.0);
+        let bolt = nova(4122, st::TARGET, true);
+        assert_eq!(s.spell_target_list(pet, other, &bolt), vec![other]);
+        assert!(s.spell_target_list(pet, npc, &bolt).is_empty(), "its owner");
+    }
+
+    /// `AESpell` asks `IsAttackAllowed` of a beneficial spell's targets whoever casts (effects.cpp:1220), and two NPCs may
+    /// attack each other: an NPC's area heal reaches its own pet, and other amiable NPCs only where no combat is done.
+    #[tokio::test]
+    async fn an_npcs_area_heal_reaches_amiable_npcs_only_without_combat() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(5, 7);
+        let friend = mob(&mut s, 4.0);
+        let pet = mob(&mut s, 6.0);
+        for id in [npc, friend, pet] {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            std::sync::Arc::make_mut(&mut n.npc_type).combat.faction = 5;
+        }
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(npc, Vec::new(), 0, 0, 0));
+        let heal = nova(4123, st::AE_CASTER, false);
+        for (can_combat, reached) in [(true, false), (false, true)] {
+            s.zone.as_mut().unwrap().can_combat = can_combat;
+            let list = s.spell_target_list(npc, npc, &heal);
+            let wave = s.beacon_wave_targets(npc, &heal, [0.0; 4], false, None);
+            for hit in [list, wave] {
+                assert!(hit.contains(&pet), "its pet, combat {can_combat}: {hit:?}");
+                assert_eq!(
+                    hit.contains(&friend),
+                    reached,
+                    "combat {can_combat}: {hit:?}"
+                );
+            }
+        }
+    }
+
+    /// `CAHateList` (spells.cpp:2720): the hate list within max(range, aoe_range), and past min_range. Before, only
+    /// aoe_range counted.
+    #[tokio::test]
+    async fn a_hate_list_spell_reaches_the_longer_of_its_ranges() {
+        let (mut s, _caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [0.0; 4];
+        let [close, near, far] = [2.0, 40.0, 80.0].map(|y| mob(&mut s, y));
+        for id in [close, near, far] {
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .combat
+                .hate
+                .add(id, 1, 0);
+        }
+        let mut roar = nova(4124, st::HATE_LIST, true);
+        roar.range = 100.0;
+        roar.min_range = 10.0;
+        let mut hit = s.spell_target_list(npc, npc, &roar);
+        hit.sort_unstable();
+        assert_eq!(hit, vec![near, far], "not {close}");
     }
 
     /// `Mob::SpellOnTarget`'s check of a beneficial spell is a client's only (`if (IsClient() && spelltar != this)`, spells.cpp:4170):
@@ -1175,7 +1592,8 @@ mod tests {
             !list.contains(&boss),
             "the NPC caster is left out of the loop: {list:?}"
         );
-        assert!(list.contains(&friend));
+        // two NPCs may attack each other, so `AESpell` leaves the friend out too (aggro.cpp:882, effects.cpp:1220)
+        assert!(!list.contains(&friend), "{list:?}");
     }
 
     #[test]
@@ -1630,8 +2048,8 @@ mod tests {
         let hurt = spell(st::AE_CASTER, true);
         let help = spell(st::AE_CASTER, false);
         // two NPCs with no faction are indifferent to each other
-        assert!(!s.npc_ae_faction_ok(caster, other, &hurt));
-        assert!(!s.npc_ae_faction_ok(caster, other, &help));
+        assert!(!s.npc_ae_faction_ok(caster, other, &hurt, true));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help, false));
         assert!(!s.spell_target_list(caster, caster, &hurt).contains(&other));
         s.entity
             .npcs
@@ -1640,8 +2058,8 @@ mod tests {
             .combat
             .hate
             .add(other, 5, 0);
-        assert!(s.npc_ae_faction_ok(caster, other, &hurt));
-        assert!(!s.npc_ae_faction_ok(caster, other, &help));
+        assert!(s.npc_ae_faction_ok(caster, other, &hurt, true));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help, false));
     }
 
     #[test]

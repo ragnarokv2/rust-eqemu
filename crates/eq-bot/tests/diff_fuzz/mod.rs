@@ -99,6 +99,9 @@ static RESULTS: Mutex<[Vec<EpRes>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 static SPELLS: Mutex<BTreeMap<u32, (u32, u32, u32)>> = Mutex::new(BTreeMap::new());
 /// the spell an item's click effect casts (items.clickeffect), for the items of the catalog that have one
 static CLICKS: Mutex<BTreeMap<u32, u32>> = Mutex::new(BTreeMap::new());
+/// spells that use up a reagent or make an item: whether one did is the dice's (a fizzle, a resist)
+static ITEM_SPELLS: Mutex<std::collections::BTreeSet<u32>> =
+    Mutex::new(std::collections::BTreeSet::new());
 /// every pair of the run
 static PAIRS: Mutex<Vec<Pair>> = Mutex::new(Vec::new());
 
@@ -161,16 +164,40 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
             ..ClassCat::default()
         };
         let q = format!(
+            "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}), mana, EndurCost, EndurUpkeep \
+             FROM spells_new WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) \
+             AND cast_time <= 10000 AND mana <= 1500 AND NOT ({}) ORDER BY id LIMIT 700",
+            any(PET_FX),
+            any(if live() { STILL_EXCLUDED } else { MOVERS })
+        );
+        type Row = (u32, u32, u32, i32, u32, u32, i64, i32, i32, i32);
+        let rows: Vec<Row> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        for r in rows {
+            if episode::is_discipline(r.7, r.8, r.9) {
+                continue;
+            }
+            cc.spells.push(SpellRow {
+                id: r.0,
+                level: r.1,
+                target: r.2,
+                good: r.3 > 0,
+                cast_ms: r.4,
+                recovery_ms: r.5,
+                pet: r.6 != 0,
+            });
+            lock(&SPELLS).insert(r.0, (r.2, r.4, r.5));
+        }
+        let q = format!(
             "SELECT id, classes{class}, targettype, goodEffect, cast_time, recovery_time, ({}) FROM spells_new \
-             WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 3, 4, 5, 6, 8, 41) AND cast_time <= 10000 AND mana <= 1500 \
-             AND NOT ({}) ORDER BY id LIMIT 700",
+             WHERE classes{class} BETWEEN 1 AND 60 AND targettype IN (1, 5, 6) AND cast_time <= 5000 AND mana = 0 AND EndurCost > 0 \
+             AND NOT ({}) ORDER BY id LIMIT 300",
             any(PET_FX),
             any(if live() { STILL_EXCLUDED } else { MOVERS })
         );
         let rows: Vec<(u32, u32, u32, i32, u32, u32, i64)> =
             c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
         for r in rows {
-            cc.spells.push(SpellRow {
+            cc.discs.push(SpellRow {
                 id: r.0,
                 level: r.1,
                 target: r.2,
@@ -239,6 +266,13 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
         }
         cat.classes.push(cc);
     }
+    // SummonItem, SummonItemIntoBag, or a reagent
+    let q = format!(
+        "SELECT id FROM spells_new WHERE GREATEST(components1, components2, components3, components4) > 0 OR {}",
+        any(&[32, 109])
+    );
+    let ids: Vec<u32> = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+    *lock(&ITEM_SPELLS) = ids.into_iter().collect();
     // the click spells: their timing for the wait, and none that takes the character out of the zone (or needs a map)
     let spells: Vec<u32> = lock(&CLICKS).values().copied().collect();
     if !spells.is_empty() {
@@ -265,6 +299,15 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
              AND hp BETWEEN 10 AND 5000000 AND raid_target = 0 AND untargetable = 0 AND isbot = 0 AND name NOT LIKE '#%' \
              AND merchant_id = 0 AND isquest = 0 ORDER BY MOD(id, 17), id LIMIT 8000";
     cat.npcs = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    // what it may carry: one item in 101 of any kind, by id (the same list in every run)
+    // (the residue moves with the base seed: another run, another 1 in 101)
+    let residue = env_u64("EQBOT_FUZZ_SEED", 1) / 1000 % 101;
+    let q = format!(
+        "SELECT id FROM items WHERE id % 101 = {residue} AND Name <> '' AND itemclass <> 1 ORDER BY id"
+    );
+    cat.misc = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+    let q = "SELECT id, bagslots FROM items WHERE itemclass = 1 AND bagslots BETWEEN 2 AND 10 AND Name <> '' AND id % 5 = 0 ORDER BY id";
+    cat.bags = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
     Ok(cat)
 }
 
@@ -342,11 +385,22 @@ pub async fn prepare(
     ] {
         c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
     }
+    let merchant: u32 = c
+        .query_first(
+            "SELECT n.id FROM npc_types n JOIN merchantlist m ON m.merchantid = n.merchant_id WHERE n.class = 41 \
+             GROUP BY n.id HAVING COUNT(*) BETWEEN 8 AND 40 ORDER BY n.id LIMIT 1",
+        )
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("no merchant with a list of 8 to 40 things")?;
     for (i, e) in eps.iter().enumerate() {
         let id = NPC_BASE + i as u32;
         // (a live NPC aggros what comes within 25 units: the first row is 40 from the start point, the others 50 apart)
         let row = if live() { 40.0 } else { 25.0 };
-        let (nx, ny) = (x + 50.0 * (i % 6) as f32, y + row + 50.0 * (i / 6) as f32);
+        // (50 apart in a live run, which has a map to keep them on; a still run puts them 150 apart so that an area spell or song
+        // of one episode reaches nobody of its neighbours: concurrent episodes bled into each other through bard songs)
+        let gap = if live() { 50.0 } else { 150.0 };
+        let (nx, ny) = (x + gap * (i % 6) as f32, y + row + gap * (i / 6) as f32);
         // it stands where it is put and hits back when hit, or (live) keeps its own spells, speed and abilities and aggros
         let (calm, ability) = if live() {
             // its own spells, speed, abilities and aggro flag; the faction every episode's characters scowl at (aggro.cpp:491-527
@@ -388,6 +442,34 @@ pub async fn prepare(
         for q in qs {
             c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
         }
+        // a merchant 8 units from it (any one with a list of 8 to 40 things; the same for every episode)
+        let mid = NPC_BASE + 1000 + i as u32;
+        let shop = merchant;
+        let (mx, my) = (nx + 8.0, ny);
+        let qs = [
+            "DROP TEMPORARY TABLE IF EXISTS t_m".to_string(),
+            format!("CREATE TEMPORARY TABLE t_m SELECT * FROM npc_types WHERE id = {shop}"),
+            format!(
+                "UPDATE t_m SET id = {mid}, name = 'fzshop{}', lastname = '', npc_faction_id = 0, npc_spells_id = 0, \
+                 npc_spells_effects_id = 0, aggroradius = 0, assistradius = 0, npc_aggro = 0, runspeed = 0, walkspeed = 0, \
+                 loottable_id = 0, emoteid = 0, isquest = 0, raid_target = 0, rare_spawn = 0, version = 0, qglobal = 0, \
+                 special_abilities = '17,1^21,1'",
+                letters(i)
+            ),
+            "INSERT INTO npc_types SELECT * FROM t_m".to_string(),
+            format!("UPDATE t_sg SET id = {mid}, name = 'fz{mid}'"),
+            "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
+            format!(
+                "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES ({mid}, {mid}, 100)"
+            ),
+            format!(
+                "UPDATE t_sp SET id = {mid}, spawngroupID = {mid}, x = {mx}, y = {my}, z = {z}, heading = 0, respawntime = 640000, variance = 0, pathgrid = 0"
+            ),
+            "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
+        ];
+        for q in qs {
+            c.query_drop(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -423,7 +505,7 @@ fn exp_for_level(level: u32) -> u64 {
 fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<String> {
     let me = format!("SELECT id FROM {p}character_data WHERE name = '{name}'");
     let mut v = vec![format!(
-        "UPDATE {p}character_data SET level = {}, exp = {}, mana = 9999, cur_hp = 99999, zone_id = {}, zone_instance = 0, x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
+        "UPDATE {p}character_data SET level = {}, exp = {}, mana = 9999, endurance = 99999, cur_hp = 99999, zone_id = {}, zone_instance = 0, x = {}, y = {}, z = {}, heading = 0 WHERE name = '{name}'",
         ep.level,
         exp_for_level(ep.level),
         at.0,
@@ -431,11 +513,14 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         at.2,
         at.3
     )];
-    // skills at what a character of the level has (the specializations and the skills the zone does not know are left)
+    // the skills the class has at the level (skill_caps), at 5 a level + 5 or the cap if that is less: a skill the class cannot
+    // have stays 0, as upstream's Client::HasSkill wants a cap (the specializations and the skills the zone does not know are left)
     let skill = (ep.level * 5 + 5).min(250);
-    for s in (0..=77u32).filter(|s| !(43..=47).contains(s) && ![20, 22, 76].contains(s)) {
-        v.push(format!("REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {s}, {skill} FROM {p}character_data WHERE name = '{name}'"));
-    }
+    v.push(format!(
+        "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT c.id, k.skill_id, LEAST({skill}, k.cap) \
+         FROM {p}character_data c JOIN {p}skill_caps k ON k.class_id = c.class AND k.level = c.level AND k.cap > 0 \
+         WHERE c.name = '{name}' AND k.skill_id <= 77 AND k.skill_id NOT IN (20, 22, 43, 44, 45, 46, 47, 76)"
+    ));
     for (gem, s) in ep.spells().iter().enumerate() {
         for t in ["character_spells", "character_memmed_spells"] {
             v.push(format!("REPLACE INTO {p}{t} (id, slot_id, spell_id) SELECT id, {gem}, {s} FROM {p}character_data WHERE name = '{name}'"));
@@ -445,10 +530,25 @@ fn seed(ep: &Episode, p: &str, name: &str, at: (u32, f32, f32, f32)) -> Vec<Stri
         // scowls at the NPCs' faction (265): they aggro it (aggro.cpp:491-527)
         v.push(format!("REPLACE INTO {p}faction_values (char_id, faction_id, current_value, temp) SELECT id, 265, -1100, 0 FROM {p}character_data WHERE name = '{name}'"));
     }
+    // the disciplines it has learned, and the endurance to use them
+    for (i, d) in ep.discs().iter().enumerate() {
+        v.push(format!("REPLACE INTO {p}character_disciplines (id, slot_id, disc_id) SELECT id, {i}, {d} FROM {p}character_data WHERE name = '{name}'"));
+    }
+    // coin for the merchant: from nothing (a buy it cannot pay) to a few hundred platinum
+    v.push(format!(
+        "REPLACE INTO {p}character_currency (id, platinum, gold, silver, copper) SELECT id, {}, {}, 3, 7 FROM {p}character_data WHERE name = '{name}'",
+        ep.seed % 7 * 120,
+        ep.seed % 5
+    ));
     v.push(format!(
         "DELETE FROM {p}inventory WHERE character_id = ({me})"
     ));
-    for (slot, item) in &ep.gear {
+    for (slot, item) in ep
+        .gear
+        .iter()
+        .map(|g| (u16::from(g.0), g.1))
+        .chain(ep.store.iter().copied())
+    {
         v.push(format!("REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, {slot}, {item}, 1 FROM {p}character_data WHERE name = '{name}'"));
     }
     v
@@ -480,6 +580,44 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
         (
             "character_corpses",
             format!("SELECT 1 FROM {p}character_corpses WHERE charname = '{name}'"),
+        ),
+        // where the items ended up after a shop or a trade, and what they paid
+        (
+            "inventory",
+            format!(
+                "SELECT slot_id, item_id, charges FROM {p}inventory WHERE character_id = {id} ORDER BY slot_id"
+            ),
+        ),
+        (
+            "character_currency",
+            format!(
+                "SELECT platinum, gold, silver, copper, platinum_cursor, gold_cursor, silver_cursor, copper_cursor \
+                 FROM {p}character_currency WHERE id = {id}"
+            ),
+        ),
+        (
+            "character_data",
+            format!("SELECT level, exp FROM {p}character_data WHERE name = '{name}'"),
+        ),
+        // (not the pet's name, hit points, mana or ticks: a draw, a fight and the clock; the C++ also writes an empty row for no
+        // suspended minion)
+        (
+            "character_pet_info",
+            format!(
+                "SELECT pet, spell_id, petpower, size FROM {p}character_pet_info WHERE char_id = {id} AND spell_id > 0 ORDER BY pet"
+            ),
+        ),
+        (
+            "character_pet_buffs",
+            format!(
+                "SELECT pet, slot, spell_id, caster_level FROM {p}character_pet_buffs WHERE char_id = {id} ORDER BY pet, slot"
+            ),
+        ),
+        (
+            "character_pet_inventory",
+            format!(
+                "SELECT pet, slot, item_id FROM {p}character_pet_inventory WHERE char_id = {id} ORDER BY pet, slot"
+            ),
         ),
     ] {
         if let Ok(rows) = c.query::<mysql_async::Row, _>(q).await {
@@ -521,6 +659,7 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
                 .cloned()
                 .ok_or("no character for the class")?;
             hs.push(tokio::spawn(run_episode(
+                rust,
                 cfg.clone(),
                 ep.clone(),
                 i,
@@ -542,6 +681,20 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
             if res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
                 res.died = true;
                 res.rows.clear();
+                continue;
+            }
+            // what a mate was handed (a trade's receiving side) and paid
+            for k in 0..eps.get(i).map_or(0, |e| e.mates.len()) {
+                let rows = char_rows(db, &char_name(1000 + i * 4 + k)).await;
+                res.rows.extend(
+                    rows.into_iter()
+                        .filter(|r| {
+                            ["inventory:", "character_currency:", "character_corpses:"]
+                                .iter()
+                                .any(|t| r.starts_with(t))
+                        })
+                        .map(|r| format!("mate{k} {r}")),
+                );
             }
         }
     }
@@ -549,7 +702,26 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
     Ok(())
 }
 
+/// Does a spell of the episode (cast, discipline, a mate's, an item's click) use a reagent or make an item?
+fn rolls_items(ep: &Episode) -> bool {
+    let items = lock(&ITEM_SPELLS);
+    let clicks = lock(&CLICKS);
+    ep.actions.iter().any(|a| match a {
+        Action::Cast(s)
+        | Action::Buff(s)
+        | Action::Pet(s)
+        | Action::Disc(s)
+        | Action::MateCast(s) => items.contains(s),
+        Action::Click(slot) => ep
+            .gear
+            .iter()
+            .any(|g| g.0 == *slot && clicks.get(&g.1).is_some_and(|s| items.contains(s))),
+        _ => false,
+    })
+}
+
 async fn run_episode(
+    rust: bool,
     cfg: Config,
     ep: Episode,
     i: usize,
@@ -562,10 +734,13 @@ async fn run_episode(
             .iter()
             .map(|a| u64::from(a.arg().unwrap_or(0)) + 20)
             .sum::<u64>();
-    let mut res = EpRes::default();
+    let mut res = EpRes {
+        items_roll: rolls_items(&ep),
+        ..EpRes::default()
+    };
     match tokio::time::timeout(
         Duration::from_secs(secs),
-        episode(cfg, &ep, i, spec, &db, at, &mut res),
+        episode(rust, cfg, &ep, i, spec, &db, at, &mut res),
     )
     .await
     {
@@ -605,6 +780,8 @@ struct Mate {
     name: String,
     cap: Capture,
     mark: usize,
+    /// the spell it has memorized (gem 0) for `Action::MateCast`, 0 for none
+    spell: u32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -627,14 +804,17 @@ async fn make_mate(
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
     let mut bot = sign_in(&cfg, &format!("fzmate{i}x{k}"), Some(&spec)).await?;
+    let sp = ep.mate_spells.get(k).copied().filter(|s| *s != 0);
     let like = Episode {
         seed: 0,
         class,
         level: ep.level,
         gear: vec![],
+        store: vec![],
         npc: ep.npc,
         mates: vec![],
-        actions: vec![],
+        mate_spells: vec![],
+        actions: sp.map(|s| vec![Action::Buff(s)]).unwrap_or_default(),
     };
     {
         let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
@@ -654,6 +834,7 @@ async fn make_mate(
         name: spec.name,
         cap,
         mark,
+        spell: sp.unwrap_or(0),
     })
 }
 
@@ -691,7 +872,9 @@ async fn sign_in(cfg: &Config, acct: &str, create: Option<&CharSpec>) -> Result<
     Err(last)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn episode(
+    rust: bool,
     mut cfg: Config,
     ep: &Episode,
     i: usize,
@@ -718,14 +901,33 @@ async fn episode(
         .await
         .map_err(|e| format!("enter_world: {e}"))?;
     let mob = npc_name(i);
+    // the first zone-in (the profile, the inventory, the zone's spawns) once the stacks are done sending it
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let enter = since(&cap, 0);
+    let me_enter = bot.with_model(|m| m.me.id);
     let npc = super::walk_to_npc(&mut bot, &mob, 10.0).await?;
+    {
+        let ids = vec![(0u8, me_enter), (1, npc)];
+        let (mine, names): (Vec<u16>, Vec<String>) = (
+            ids.iter().map(|i| i.1).collect(),
+            vec![spec.name.to_lowercase(), mob.to_lowercase()],
+        );
+        let mut t = enter;
+        t.retain(|e| analyze::about_us(e, &mine, &names));
+        let mut w = analyze::record(&Action::Enter, me_enter, t);
+        w.ids = ids;
+        res.wins.push(w);
+    }
     let mut mates: Vec<Mate> = vec![];
     for (k, &class) in ep.mates.iter().enumerate() {
         mates.push(make_mate(&cfg, ep, i, k, class, db, at, &mob).await?);
     }
     let gems = ep.spells();
+    let t0 = Instant::now();
+    let mut starts: Vec<(String, f32)> = vec![];
     let before: Vec<u16> = bot.with_model(|m| m.spawns.keys().copied().collect());
     for (n, a) in ep.actions.iter().enumerate() {
+        starts.push((a.cell(), t0.elapsed().as_secs_f32()));
         let from = mark(&cap);
         for m in mates.iter_mut() {
             m.mark = mark(&m.cap);
@@ -748,7 +950,7 @@ async fn episode(
         .await;
         // (a zone-in gives the character another id)
         let me = bot.with_model(|m| m.me.id);
-        let mut t = since(&cap, from);
+        let t = since(&cap, from);
         // a pet: a spawn that came after the episode began and stands by the character
         let pet = bot.with_model(|m| {
             m.spawns
@@ -760,15 +962,29 @@ async fn episode(
                 })
                 .map(|s| s.info.id as u16)
         });
-        let mut ids = vec![(0u8, me), (1, npc)];
+        // (both of our ids: a death and its zone-in inside the window give a new one, and the OP_Death names the old)
+        let mut ids = vec![(0u8, me_before as u16), (0, me), (1, npc)];
         ids.extend(pet.map(|p| (2, p)));
+        // the merchant that stands by the NPC (its id is in the shop's packets)
+        let shop = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .filter(|s| s.info.is_npc && s.info.class == 41)
+                .min_by(|a, b| {
+                    let d = |s: &eq_bot::model::Spawn| {
+                        (s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .map(|s| s.info.id as u16)
+        });
+        ids.extend(shop.map(|s| (6, s)));
         // the other characters play in the same zone: what happens to them is not this window
         let (mine, names): (Vec<u16>, Vec<String>) = (
             ids.iter().map(|i| i.1).collect(),
             vec![spec.name.to_lowercase(), mob.to_lowercase()],
         );
-        t.retain(|e| analyze::about_us(e, &mine, &names));
-        let mut w = analyze::record(a, me, t);
+        let mut w = analyze::window(a, me_before as u16, &mine, &names, t);
         // what the mates saw (a group buff reaching them, their share of the experience): tokens only
         for mt in &mates {
             let mid = mt.bot.with_model(|m| m.me.id);
@@ -784,6 +1000,10 @@ async fn episode(
         }
         analyze::add_npc_casts(&mut w, npc);
         w.ids = ids;
+        // (the mates' ids unify too: a raid's delegate names one by id)
+        for (k, mt) in mates.iter().enumerate() {
+            w.ids.push((3 + k as u8, mt.bot.with_model(|m| m.me.id)));
+        }
         if let Err(e) = r {
             return Err(format!("action {n} ({}): {e}", a.cell()));
         }
@@ -799,6 +1019,38 @@ async fn episode(
     for mt in &mates {
         mt.bot.logout();
     }
+    // the NPC fights on while the character camps, and a character killed in those 30 s after its last window is a death nobody
+    // saw: it walks 200 units straight away from the NPC first (a still NPC does not follow; a live one may)
+    bot.auto_attack(false);
+    let (me_at, npc_at) = bot.with_model(|m| {
+        (
+            (m.me.x, m.me.y, m.me.z),
+            m.spawns
+                .get(&npc)
+                .map_or((m.me.x, m.me.y), |s| (s.info.x, s.info.y)),
+        )
+    });
+    let away = ((me_at.0 - npc_at.0), (me_at.1 - npc_at.1));
+    let len = away.0.hypot(away.1).max(1.0);
+    // (EQBOT_FUZZ_NOWALK=1 stays where it is, EQBOT_FUZZ_WAIT=<s> waits before the camp: to watch what a cast leaves behind)
+    let walk = std::env::var_os("EQBOT_FUZZ_NOWALK").is_none();
+    if let Some(w) = std::env::var("EQBOT_FUZZ_WAIT")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        tokio::time::sleep(Duration::from_secs(w)).await;
+    }
+    if walk {
+        let _ = bot
+            .move_to_and_wait(
+                me_at.0 + away.0 / len * 200.0,
+                me_at.1 + away.1 / len * 200.0,
+                me_at.2,
+                Duration::from_secs(15),
+            )
+            .await;
+    }
+    let t_camp = t0.elapsed().as_secs_f32();
     // (the NPC fights on while the character camps: it can die in these 30 s, after the last window)
     let camped = bot.camp(Duration::from_secs(45)).await;
     res.died |= bot.with_model(|m| m.dead.contains_key(&m.me.id));
@@ -807,7 +1059,83 @@ async fn episode(
         camped.map_err(|e| format!("camp: {e}"))?;
     }
     tokio::time::sleep(Duration::from_secs(2)).await;
+    // EQBOT_FUZZ_TIMELINE=<seed>: when each action began, when the camp was asked for, and the packets of a cast, a buff, a group,
+    // a raid or a trade, per stack, in seconds since the first action (a buff list: the first spell and its ticks)
+    if std::env::var("EQBOT_FUZZ_TIMELINE").is_ok_and(|v| v == ep.seed.to_string()) {
+        let side = if rust { "Rust" } else { "C++" };
+        for (cell, t) in &starts {
+            eprintln!("diff_fuzz: tl {side} {} t={t:.1} {cell}", ep.seed);
+        }
+        eprintln!(
+            "diff_fuzz: tl {side} {} t={:.1} camp asked for (end of camp {:.1})",
+            ep.seed,
+            t_camp,
+            t0.elapsed().as_secs_f32()
+        );
+        let c = cap
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for e in c.iter().filter(|e| e.link == "zone" && !e.sent) {
+            let op = eq_bot::diff::trace(std::slice::from_ref(e))
+                .pop()
+                .map(|x| x.op)
+                .unwrap_or_default();
+            if op.starts_with("OP_Raid")
+                || op.starts_with("OP_Group")
+                || matches!(
+                    op.as_str(),
+                    "OP_CancelTrade"
+                        | "OP_PlayerProfile"
+                        | "OP_BeginCast"
+                        | "OP_InterruptCast"
+                        | "OP_Action"
+                        | "OP_BuffCreate"
+                        | "OP_ManaChange"
+                        | "OP_MemorizeSpell"
+                        | "OP_RestState"
+                )
+            {
+                let u = |at: usize| {
+                    e.body
+                        .get(at..at + 4)
+                        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                };
+                let what = if op == "OP_BuffCreate" {
+                    format!(
+                        "count {} spell {} ticks {}",
+                        e.body.get(9).copied().unwrap_or(0),
+                        u(15),
+                        u(19)
+                    )
+                } else {
+                    format!("{}", u(0))
+                };
+                eprintln!(
+                    "diff_fuzz: tl {side} {} t={:.1} < {op}:{what}",
+                    ep.seed,
+                    e.at.saturating_duration_since(t0).as_secs_f32(),
+                );
+            }
+        }
+    }
     Ok(())
+}
+
+/// The merchant (class 41) nearest to the character: the episode's own, 8 units from its NPC.
+fn nearest_merchant(bot: &Bot) -> Option<u32> {
+    bot.with_model(|m| {
+        let me = m.me.clone();
+        m.spawns
+            .values()
+            .filter(|s| s.info.is_npc && s.info.class == 41)
+            .min_by(|a, b| {
+                let d = |s: &eq_bot::model::Spawn| {
+                    (s.info.x - me.x).powi(2) + (s.info.y - me.y).powi(2)
+                };
+                d(a).total_cmp(&d(b))
+            })
+            .map(|s| s.info.id)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -918,18 +1246,21 @@ async fn do_action(
         }
         Action::Group => {
             for mt in mates {
-                // the invite reaches the mate, then the leader hears of the join (a stack that never answers costs 5 s)
+                // the invite reaches the mate, then the leader hears of the join (a stack that never answers costs 5 s). A mate
+                // that was not invited (a raid member: both stacks refuse) does not follow: a bare OP_GroupFollow is not a
+                // client's act, and the Rust zone refuses it on purpose
                 let (m0, l0) = (mark(&mt.cap), mark(cap));
                 bot.group_invite(&mt.name);
-                wait_for(&mt.cap, m0, &["OP_GroupInvite"], Duration::from_secs(5)).await;
-                mt.bot.group_accept(name);
-                wait_for(
-                    cap,
-                    l0,
-                    &["OP_GroupFollow", "OP_GroupUpdateB"],
-                    Duration::from_secs(5),
-                )
-                .await;
+                if wait_for(&mt.cap, m0, &["OP_GroupInvite"], Duration::from_secs(5)).await {
+                    mt.bot.group_accept(name);
+                    wait_for(
+                        cap,
+                        l0,
+                        &["OP_GroupFollow", "OP_GroupUpdateB"],
+                        Duration::from_secs(5),
+                    )
+                    .await;
+                }
             }
         }
         Action::Disband => {
@@ -943,6 +1274,146 @@ async fn do_action(
             )
             .await;
             tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        Action::Trade(slot) => {
+            // the other party: the first mate, else the merchant (which hands back what it has no use for)
+            let (other, mate) = match mates.first() {
+                Some(mt) => (
+                    bot.with_model(|m| m.spawn_by_name(&mt.name).map(|s| s.info.id)),
+                    Some(mt),
+                ),
+                // (the fuzz NPC fights: C++ answers a trade request of an engaged NPC with nothing, whether it is engaged is a roll)
+                None => (nearest_merchant(bot), None),
+            };
+            let Some(other) = other else {
+                return Err("the other party of the trade is not in sight".into());
+            };
+            let (m0, acks) = (
+                mate.map_or(0, |mt| mark(&mt.cap)),
+                bot.op_count(eq_rof2::ops::OP_TradeRequestAck),
+            );
+            bot.trade_request(other);
+            match mate {
+                Some(mt) => {
+                    if wait_for(&mt.cap, m0, &["OP_TradeRequest"], Duration::from_secs(5)).await {
+                        mt.bot.trade_request_ack(me);
+                    }
+                }
+                None => {
+                    bot.wait_op(
+                        eq_rof2::ops::OP_TradeRequestAck,
+                        acks,
+                        Duration::from_secs(5),
+                    )
+                    .await;
+                }
+            }
+            act(bot, Act::Wait(600)).await;
+            bot.move_item_slot(*slot, 33, 0);
+            act(bot, Act::Wait(600)).await;
+            bot.move_item_slot(33, 3000, 0);
+            act(bot, Act::Wait(600)).await;
+            let done = bot.op_count(eq_rof2::ops::OP_FinishTrade);
+            bot.trade_accept(other);
+            act(bot, Act::Wait(600)).await;
+            if let Some(mt) = mate {
+                mt.bot.trade_accept(me);
+            }
+            bot.wait_op(eq_rof2::ops::OP_FinishTrade, done, Duration::from_secs(5))
+                .await;
+            act(bot, Act::Wait(1000)).await;
+        }
+        Action::Disc(spell) => {
+            let (target_type, ..) = lock(&SPELLS).get(spell).copied().unwrap_or((6, 0, 0));
+            let on = if target_type == 5 || target_type == 1 {
+                npc
+            } else {
+                me
+            };
+            act(bot, Act::Target(on as u16)).await;
+            act(bot, Act::Wait(300)).await;
+            // the discipline slot of CastingSlot (emu_constants.h:421)
+            act(bot, Act::Cast(*spell, on, 23)).await;
+            act(bot, Act::Wait(spell_wait(*spell))).await;
+        }
+        Action::MateCast(spell) => {
+            let Some(mt) = mates.iter().find(|m| m.spell == *spell) else {
+                return Err("no mate has the spell".into());
+            };
+            // it faces the leader and casts the gem it has the spell in
+            mt.bot.target_id(me as u16);
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            mt.bot.cast_spell(*spell, me, 0);
+            tokio::time::sleep(Duration::from_millis(spell_wait(*spell))).await;
+        }
+        // (the harness's own window, never an act of an episode)
+        Action::Enter => {}
+        Action::Shop(n) => {
+            // the merchant that stands next to the NPC (class 41, the nearest)
+            let shop = nearest_merchant(bot).ok_or("no merchant")?;
+            act(bot, Act::Target(shop as u16)).await;
+            act(bot, Act::Wait(400)).await;
+            bot.open_shop(shop);
+            act(bot, Act::Wait(1200)).await;
+            bot.buy_item(shop, *n);
+            act(bot, Act::Wait(1000)).await;
+            // what came of the buy lands in the first free bag slot
+            bot.sell_item(shop, 23);
+            act(bot, Act::Wait(1000)).await;
+            if *n >= 5
+                && let Some((slot, _)) = gear.first()
+            {
+                bot.sell_item(shop, u32::from(*slot));
+                act(bot, Act::Wait(1000)).await;
+            }
+            bot.close_shop();
+            act(bot, Act::Wait(700)).await;
+        }
+        Action::Raid => {
+            for mt in mates {
+                // the invite reaches the mate (OP_RaidUpdate, action 20), then the leader hears of the join
+                let (m0, l0) = (mark(&mt.cap), mark(cap));
+                bot.raid_invite(&mt.name);
+                if wait_for(&mt.cap, m0, &["OP_RaidUpdate"], Duration::from_secs(5)).await {
+                    mt.bot.raid_accept(name);
+                    wait_for(cap, l0, &["OP_RaidUpdate"], Duration::from_secs(5)).await;
+                }
+            }
+        }
+        Action::Lead(n) => {
+            let first = mates.first().map(|m| m.name.clone()).unwrap_or_default();
+            let l0 = mark(cap);
+            match n {
+                1 => bot.raid_move(&first, 2),
+                2 => bot.raid_delegate_assist(&first),
+                3 | 5 => {
+                    act(bot, Act::Target(npc as u16)).await;
+                    act(bot, Act::Wait(300)).await;
+                    if *n == 3 {
+                        bot.raid_mark_npc(1);
+                    } else {
+                        bot.group_mark_npc(1);
+                    }
+                }
+                4 => bot.group_role(&first, 1, 1),
+                6 => bot.group_say("fuzz hello"),
+                _ => bot.raid_say("fuzz hello"),
+            }
+            wait_for(
+                cap,
+                l0,
+                &[
+                    "OP_RaidUpdate",
+                    "OP_GroupRoles",
+                    "OP_ChannelMessage",
+                    "OP_GroupUpdateB",
+                    "OP_DoGroupLeadershipAbility",
+                    "OP_RaidClearNPCMarks",
+                ],
+                Duration::from_secs(2),
+            )
+            .await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         Action::Zone => {
             // the world side of a zone change: the server's camp timer ends the session, the same character enters again
@@ -1012,6 +1483,27 @@ pub fn asserts(cpp_err: &Option<String>, rust_err: &Option<String>) {
                         "diff_fuzz:   {side} {i} {}: {:?} swings {:?}",
                         w.cell, w.tokens, w.swings
                     );
+                    // the packets of a raid or group window in order: op and the first word (the raid action)
+                    let seq: Vec<String> = w
+                        .entries
+                        .iter()
+                        .filter(|e| e.op.starts_with("OP_Raid") || e.op.starts_with("OP_Group"))
+                        .map(|e| {
+                            let a = e
+                                .body
+                                .get(..4)
+                                .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+                            format!("{}:{a}", e.op.trim_start_matches("OP_"))
+                        })
+                        .collect();
+                    if !seq.is_empty() {
+                        eprintln!("diff_fuzz:     seq {side} {i} {seq:?}");
+                    }
+                    for e in w.entries.iter().filter(|e| e.op == "OP_InterruptCast") {
+                        let h: String =
+                            e.body.iter().take(40).map(|b| format!("{b:02x}")).collect();
+                        eprintln!("diff_fuzz:     interrupt {side} {i} {h}");
+                    }
                 }
             }
         }
@@ -1055,7 +1547,75 @@ fn known() -> Vec<(String, String)> {
 fn masks() -> Vec<eq_bot::diff::Mask> {
     let mut m = super::masks();
     m.extend(super::diff_melee::masks());
+    // byte ranges, not known.tsv lines: a line keyed by the first differing byte would hide everything after it too
+    let range = |op, from, len, why| eq_bot::diff::Mask {
+        op,
+        from,
+        len,
+        after_name: false,
+        custom: None,
+        why,
+    };
+    m.extend([
+        range(
+            "OP_Action",
+            18,
+            4,
+            "hit_heading: the stacks' characters stand a fraction of a unit apart",
+        ),
+        range(
+            "OP_Death",
+            24,
+            4,
+            "the damage of the blow that killed: a roll",
+        ),
+        // (944, 4616 and 13313 are compared at the first zone-in: `analyze::after_camp_only`)
+        range("OP_PlayerProfile", 944, 4, "mana after a fight and a camp"),
+        range(
+            "OP_PlayerProfile",
+            4616,
+            400,
+            "the skills: every cast and swing rolls a skill-up",
+        ),
+        range(
+            "OP_PlayerProfile",
+            13313,
+            8,
+            "thirst and hunger: the stamina timer has ticked a different number of times",
+        ),
+        range(
+            "OP_PlayerProfile",
+            14360,
+            4,
+            "minutes played: the sessions are not as long",
+        ),
+        range(
+            "OP_PlayerProfile",
+            15731,
+            4,
+            "the character id: each stack counts its own",
+        ),
+        eq_bot::diff::Mask {
+            custom: Some(reuse_seconds),
+            ..range(
+                "OP_LinkedReuse",
+                0,
+                0,
+                "timestamps of each server's clock: end - start is compared",
+            )
+        },
+    ]);
     m
+}
+
+/// `LinkedSpellReuseTimer_Struct` (timer id, end time, start time): the times become the seconds between them.
+fn reuse_seconds(b: &mut [u8]) {
+    if b.len() == 12 {
+        let at = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+        let seconds = at(4).wrapping_sub(at(8));
+        b[4..8].copy_from_slice(&seconds.to_le_bytes());
+        b[8..12].fill(0);
+    }
 }
 
 fn current(run: &report::Run) {
@@ -1075,25 +1635,47 @@ fn current(run: &report::Run) {
 
 /// The shards of a night added up: every `tallies.json` under `EQBOT_FUZZ_MERGE` is summed and the rates and means are tested
 /// on the sums (a cell that is too thin in one shard may have enough in three). Writes `merged.md` into that folder.
+/// `EQBOT_FUZZ_SHARDS` ("[1, 2, 3]") names the shards that ran: it fails when one of them left no episodes.
 #[test]
 fn diff_fuzz_merge() {
     let Ok(dir) = std::env::var("EQBOT_FUZZ_MERGE") else {
         return;
     };
+    let shards: Vec<u64> = std::env::var("EQBOT_FUZZ_SHARDS").map_or(vec![], |s| {
+        serde_json::from_str(&s).expect("EQBOT_FUZZ_SHARDS: a list of shard numbers")
+    });
+    if let Err(e) = merge(std::path::Path::new(&dir), &shards) {
+        panic!("diff_fuzz: {e}");
+    }
+}
+
+fn merge(dir: &std::path::Path, shards: &[u64]) -> Result<(), String> {
+    let mut missing: std::collections::BTreeSet<u64> = shards.iter().copied().collect();
+    let mut reports = 0;
     // [still NPCs, live NPCs]: the two kinds of shard are different populations, summed apart
     let mut modes = [
         (analyze::Tallies::new(), analyze::Tallies::new(), 0),
         (analyze::Tallies::new(), analyze::Tallies::new(), 0),
     ];
-    let mut todo = vec![std::path::PathBuf::from(&dir)];
+    let mut todo = vec![dir.to_path_buf()];
     while let Some(d) = todo.pop() {
         for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let p = f.path();
             if p.is_dir() {
                 todo.push(p);
             } else if p.file_name().is_some_and(|n| n == "tallies.json") {
-                let j: serde_json::Value =
-                    serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+                let j: serde_json::Value = std::fs::read_to_string(&p)
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+                    .map_err(|e| format!("{}: {e}", p.display()))?;
+                // a shard that ran no episode has a file and nothing in it
+                if j["cpp"].as_object().is_none_or(serde_json::Map::is_empty) {
+                    continue;
+                }
+                reports += 1;
+                if let Some(s) = j["shard"].as_u64() {
+                    missing.remove(&s);
+                }
                 let mode = &mut modes[usize::from(j["live"].as_bool().unwrap_or(false))];
                 for (side, into) in [("cpp", &mut mode.0), ("rust", &mut mode.1)] {
                     let t: BTreeMap<String, analyze::Tally> =
@@ -1115,6 +1697,20 @@ fn diff_fuzz_merge() {
             .map_or(0, |t| t.n)
     };
     let (mut md, known) = (String::new(), known());
+    let no_report = if reports == 0 && missing.is_empty() {
+        Some(format!("no tallies.json under {}", dir.display()))
+    } else if missing.is_empty() {
+        None
+    } else {
+        let list: Vec<String> = missing.iter().map(u64::to_string).collect();
+        Some(format!(
+            "no report from shard {}: see that shard's job",
+            list.join(", ")
+        ))
+    };
+    if let Some(e) = &no_report {
+        md.push_str(&format!("**{e}**\n\n"));
+    }
     let mut known_hits = String::new();
     for (live, (a, b, shards)) in modes.iter().enumerate() {
         if *shards == 0 {
@@ -1139,8 +1735,12 @@ fn diff_fuzz_merge() {
     }
     md.push_str("## Known differences (not reported)\n\n");
     md.push_str(&known_hits);
-    std::fs::write(std::path::Path::new(&dir).join("merged.md"), &md).unwrap();
+    // (with no artifact to download the folder is not there)
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(dir.join("merged.md"), &md))
+        .map_err(|e| format!("{}: merged.md: {e}", dir.display()))?;
     eprintln!("{md}");
+    no_report.map_or(Ok(()), Err)
 }
 
 #[test]
@@ -1297,5 +1897,39 @@ mod tests {
         // the C++ rounds to f32: 164708600 and 616137000 in exact arithmetic are not what it has
         assert_eq!(super::exp_for_level(50), 164_708_608);
         assert_eq!(super::exp_for_level(60), 616_137_024);
+    }
+
+    #[test]
+    fn a_shard_without_a_report_is_named_and_the_rest_is_still_written() {
+        let dir = std::env::temp_dir().join(format!("eqbot-fuzz-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // nothing was downloaded: not even the folder is there
+        assert_eq!(
+            super::merge(&dir, &[1, 2, 3]),
+            Err("no report from shard 1, 2, 3: see that shard's job".into())
+        );
+        assert!(dir.join("merged.md").is_file());
+        let put = |shard: u64, cpp: &str| {
+            let d = dir.join(format!("fuzz-report-{shard}"));
+            std::fs::create_dir_all(&d).unwrap();
+            let json =
+                format!(r#"{{"shard": {shard}, "live": false, "cpp": {cpp}, "rust": {cpp}}}"#);
+            std::fs::write(d.join("tallies.json"), json).unwrap();
+        };
+        put(
+            2,
+            r#"{"episode:*\twindows": {"k": 0, "n": 7, "sum": 0.0, "sumsq": 0.0}}"#,
+        );
+        // shard 3 wrote its file but ran no episode
+        put(3, "{}");
+        assert_eq!(
+            super::merge(&dir, &[1, 2, 3]),
+            Err("no report from shard 1, 3: see that shard's job".into())
+        );
+        let md = std::fs::read_to_string(dir.join("merged.md")).unwrap();
+        assert!(md.contains("no report from shard 1, 3"), "{md}");
+        assert!(md.contains("7 episodes on the C++ stack"), "{md}");
+        assert_eq!(super::merge(&dir, &[2]), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

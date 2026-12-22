@@ -77,6 +77,7 @@ Each fix cites the C++ in a comment and has a unit test in `crates/zone`.
 | `CalcClassicPriceMod` computes some branches in double (the literals are doubles) and rounds to float once; Rust did each step in float | the window's `rate` was one float step off for a charisma under 61 (apprehensive) and the greedy curves | `merchant.rs` `calc_classic_price_mod` (~318-368) | `test_calc_classic_price_mod_cases` (rate bits 0x3fb67556) |
 | `Handle_OP_AltCurrencySell` deletes the sold stack with `DeleteItemInInventory(slot, charges)`, `client_update` false; Rust sent an `OP_DeleteItem` per charge | ten packets for a stack of ten | `alt_currency.rs` ~657 | `selling_a_stack_does_not_send_a_delete_item_for_every_charge` |
 | `AutoPutLootInInventory` tests `worn_slot_material != materialInvalid` with a `uint8` against an `int8` (-1): always true, so an item worn into a slot that shows nothing (the range slot) sends `SendWearChange(255)` once | one more `OP_WearChange` (slot 255, shows nothing) when such an item is looted, bought with a currency or taken from a parcel | `corpse.rs` ~1165 | `an_item_worn_in_a_slot_that_shows_nothing_sends_a_wear_change` |
+| `Handle_OP_ShopRequest` closes the window for a feigned customer ("You cannot use a merchant right now.") and for a charmed merchant, and only a merchant class opens one (client_packet.cpp:14610-14660); its `IsInvisible()` has no mob and is always false | a feigned player could shop, and a charmed merchant sold | `merchant.rs` `handle_shop_request` | `a_feigned_customer_and_a_charmed_merchant_get_no_window` |
 
 Checked and equal (no fix needed): the whole of selling (price, the no-drop refusal, the stack arithmetic, a bag sold with its
 contents, an item worth nothing, an item the merchant lists is not kept, the temp list slots and what a second customer
@@ -88,7 +89,7 @@ still answers a details request, and that a recipe with 11 components answers no
 
 ## Open
 
-- **The same uint8-against-int8 quirk elsewhere** (found by the review): `Corpse::LootItem` (corpse.cpp:916) compares a `uint8` material with `materialInvalid` the same way, so a corpse's loot into a slot that shows nothing also sends `SendWearChange(255)`; the Rust `corpse_slot_wear_change` (`player_corpse.rs:562`) returns for a material above 8, and `trade.rs:414` mirrors `loot.cpp:766` with `material != 255`. Not played by these scenarios and not changed.
+- **The same uint8-against-int8 quirk elsewhere** (found by the review): `Corpse::LootItem` (corpse.cpp:916) compares a `uint8` material with `materialInvalid` the same way, so a corpse's loot into a slot that shows nothing also sends `SendWearChange(255)`; the Rust `corpse_slot_wear_change` (`player_corpse.rs:562`) returns for a material above 8, and `trade.rs:414` mirrors `loot.cpp:766` with `material != 255`. Confirmed by the differential scenario `kill` (`DIFF_RNG.md`); the packet shows nothing, not changed.
 
 - The scenarios do not play: a customer with another charisma than 60 (every branch of both formulas is in the unit tests
   of `merchant.rs`, the scenarios hold two charisma values), a data bucket row, probabilities between 1 and 99.

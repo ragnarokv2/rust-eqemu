@@ -644,6 +644,17 @@ impl Server {
         }
     }
 
+    /// One column of `raid_details` (`Raid::LockRaid`, `ChangeLootType`, `SaveRaidMOTD`): the others, the marked
+    /// NPCs among them, are other zones' to write
+    async fn raid_db_set_detail(&self, rid: u32, set: String) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let table = self.db.t("raid_details");
+        self.db
+            .raw(&format!("UPDATE {table} SET {set} WHERE raidid = {rid}"))
+            .await;
+    }
+
     async fn raid_db_delete_where(&self, filter: String) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1240,7 +1251,8 @@ impl Server {
         };
         r.locked = lock;
         let r = r.clone();
-        self.raid_db_save_details(&r).await;
+        self.raid_db_set_detail(rid, format!("locked = {}", u8::from(lock)))
+            .await;
         self.raid_queue(
             rid,
             OP_RaidUpdate,
@@ -1420,14 +1432,11 @@ impl Server {
                 let motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
                 let motd = String::from_utf8_lossy(&motd).to_string();
                 if let Some(r) = self.raids.raids.get_mut(&rid) {
+                    let set = format!("motd = '{}'", escape(&motd));
                     r.motd = motd;
-                    let r = r.clone();
-                    self.raid_db_save_details(&r).await;
+                    self.raid_db_set_detail(rid, set).await;
                 }
-                let ids: Vec<u16> = self.raid_local_ids(rid);
-                for i in ids {
-                    self.send_raid_motd_to(rid, i);
-                }
+                // every zone, this one too, shows what world sends back
                 let mut w = rid.to_le_bytes().to_vec();
                 w.resize(1028, 0);
                 if let Some(r) = self.raids.raids.get(&rid) {
@@ -1477,8 +1486,8 @@ impl Server {
             return;
         };
         r.loot_type = t;
-        let r = r.clone();
-        self.raid_db_save_details(&r).await;
+        self.raid_db_set_detail(rid, format!("loottype = {t}"))
+            .await;
         self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
     }
 
@@ -1693,24 +1702,35 @@ impl Server {
 
     async fn client_connect_raid_inner(&mut self, id: u16) {
         let name = self.name_of(id);
-        if self.raid_id_of(&name).is_none() {
-            // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
-            let rid = if let Some(c) = self.fresh_connect(id) {
-                c.raid_id
-            } else if let Ok(mut conn) = self.db.conn().await {
-                self.db
-                    .repo::<RaidMembers>()
-                    .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
-                    .await
-                    .ok()
-                    .and_then(|r| r.first().map(|m| m.raidid as u32))
-            } else {
-                None
-            };
-            let Some(rid) = rid else { return };
-            if !self.raid_reload(rid).await {
-                return;
+        // the rows are the raid: the copy this zone has misses what other zones changed without a message
+        let cached = self.raid_id_of(&name);
+        // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
+        // None = the read failed (the copy stays), Some(None) = no raid row
+        let read = if let Some(c) = self.fresh_connect(id) {
+            c.raid_id
+        } else if let Ok(mut conn) = self.db.conn().await {
+            self.db
+                .repo::<RaidMembers>()
+                .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
+                .await
+                .ok()
+                .map(|r| r.first().map(|m| m.raidid as u32))
+        } else {
+            None
+        };
+        // client_packet.cpp:574: without a row the character is in no raid
+        if read == Some(None) {
+            for r in self.raids.raids.values_mut() {
+                r.members.retain(|m| !m.name.eq_ignore_ascii_case(&name));
             }
+            return;
+        }
+        let rid = read.flatten();
+        if let Some(rid) = rid
+            && !self.raid_reload(rid).await
+            && cached != Some(rid)
+        {
+            return;
         }
         let Some(rid) = self.raid_id_of(&name) else {
             return;
@@ -1732,7 +1752,12 @@ impl Server {
             }
         }
         self.send_raid_state_to(rid, id);
-        self.send_raid_add_all(rid, &name);
+        // SendRaidAdd(GetName(), this): to the player alone, the others have the entry
+        if let Some(m) = self.raids.raids[&rid].member(&name) {
+            let add = add_packet(m);
+            self.raid_queue_to(id, OP_RaidUpdate, add);
+            self.raid_send_member_delegates_to(rid, &name, id);
+        }
         self.send_raid_motd_to(rid, id);
         let gid = self.raids.raids[&rid].group_of(&name);
         self.raid_group_update(rid, gid, false);
@@ -2066,10 +2091,13 @@ impl Server {
                 else {
                     return;
                 };
-                if self.raid_reload(rid).await {
-                    for i in self.raid_local_ids(rid) {
-                        self.send_raid_motd_to(rid, i);
-                    }
+                let motd = String::from_utf8_lossy(&pod::cstr_u8(&d[4..])).to_string();
+                self.raid_reload(rid).await;
+                if let Some(r) = self.raids.raids.get_mut(&rid) {
+                    r.motd = motd;
+                }
+                for i in self.raid_local_ids(rid) {
+                    self.send_raid_motd_to(rid, i);
                 }
                 return;
             }
@@ -2369,6 +2397,134 @@ mod tests {
             .collect();
         let rm = own.iter().position(|&a| a == RAID_REMOVE2).expect("remove");
         assert!(own[rm..].contains(&RAID_ADD), "{own:?}");
+    }
+
+    /// `RaidCommandSetMotd` only saves and sends to world (`SendRaidMOTDToWorld`); world's copy is what each zone,
+    /// this one included, shows (worldserver.cpp:1611). Before, the setter's zone showed it twice.
+    #[tokio::test]
+    async fn a_new_raid_motd_is_shown_once() {
+        // a live database: the echo is delivered only where the raid can be read again
+        let tables = [
+            ("raid_members", "1 = 0"),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db, vec![]);
+            let mut ids = vec![];
+            for i in 0..2 {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.name = format!("Raider{i}").into_bytes();
+                c.character_id = 100 + i as u32;
+                c.level = 20;
+                ids.push(s.entity.add_client(c));
+            }
+            let (link, mut rx) = crate::servertalk::test_link();
+            s.world = link;
+            s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+                .await;
+            while rx.try_recv().is_ok() {}
+            drain(&mut s, ids[1]);
+            let mut d = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
+            d.extend_from_slice(b"pull at nine\0");
+            s.handle_raid_command(ids[0], &d).await;
+            while let Ok(f) = rx.try_recv() {
+                let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+                if op == OP_RAID_MOTD {
+                    let b = b.to_vec();
+                    s.world_handle_raid_message(op, &b).await;
+                }
+            }
+            let shown = drain(&mut s, ids[1])
+                .iter()
+                .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_SET_MOTD.to_le_bytes())
+                .count();
+            assert_eq!(shown, 1);
+        })
+        .await;
+    }
+
+    /// Zone-in sends the add of the player to that player only (`SendRaidAdd(GetName(), this)`,
+    /// client_packet.cpp:602). Before, everyone in the zone was sent an add for a member they already listed.
+    #[tokio::test]
+    async fn a_raider_zoning_in_is_not_added_again_to_the_others() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        drain(&mut s, ids[1]);
+        s.client_connect_raid(ids[0]).await;
+        let adds = drain(&mut s, ids[1])
+            .iter()
+            .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_ADD.to_le_bytes())
+            .count();
+        assert_eq!(adds, 0);
+    }
+
+    /// `Raid::LockRaid` writes the `locked` column alone. Before, the whole `raid_details` row was rewritten from the
+    /// zone's copy, erasing NPCs marked in another zone.
+    #[tokio::test]
+    async fn locking_a_raid_keeps_the_marks_set_elsewhere() {
+        let tables = [
+            ("raid_members", ""),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.raids.raids.insert(7, Raid::new(7, "Raider0"));
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {} (raidid, loottype, locked, motd, marked_npc_1_entity_id) VALUES (7, 3, 0, '', 42)",
+                db.t("raid_details")
+            ))
+            .await
+            .unwrap();
+            s.raid_set_lock(7, true).await;
+            let row: Option<(u32, u8, u32)> = c
+                .query_first(format!(
+                    "SELECT loottype, locked, marked_npc_1_entity_id FROM {} WHERE raidid = 7",
+                    db.t("raid_details")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(row, Some((3, 1, 42)));
+        })
+        .await;
+    }
+
+    /// Zone-in reads the raid from its rows (client_packet.cpp:574-595, `LearnMembers`, `GetRaidDetails`). Before,
+    /// a zone that had a copy kept it: roles assigned elsewhere were missing and member levels old.
+    #[tokio::test]
+    async fn a_raider_zoning_in_reads_the_raid_again() {
+        let tables = [
+            ("raid_members", "1 = 0"),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.name = b"Raider0".to_vec();
+            let id = s.entity.add_client(c);
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO {} (raidid, charid, bot_id, groupid, _class, level, name, isgroupleader, israidleader, islooter, is_marker, is_assister, note) \
+                 VALUES (7, 1, 0, 0, 1, 50, 'Raider0', 0, 1, 0, 0, 0, ''), (7, 2, 0, 0, 1, 50, 'Raider1', 0, 0, 0, 0, 1, '')",
+                db.t("raid_members")
+            ))
+            .await
+            .unwrap();
+            // the copy from before Raider1 was made main assist
+            s.raid_reload(7).await;
+            s.raids.raids.get_mut(&7).unwrap().member_mut("Raider1").unwrap().main_assister = 0;
+            s.client_connect_raid(id).await;
+            assert_eq!(s.raids.raids[&7].member("Raider1").unwrap().main_assister, 1);
+        })
+        .await;
     }
 
     /// Raid::AddMember -> Database::SetRaidGroupLeaderInfo: forming a raid makes the raid's and

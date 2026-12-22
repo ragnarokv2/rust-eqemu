@@ -211,7 +211,8 @@ fn masks() -> Vec<Mask> {
             len: 0,
             after_name: false,
             custom: Some(blank_item_serials),
-            why: "item serial numbers come from a global counter (one apart between the stacks)",
+            why: "item serial numbers come from a global counter (one apart between the stacks), and the 4 unused bytes after \
+                  an evolving item's block are uninitialised C++ stack (rof2.cpp:6501)",
         },
         m(
             "OP_TargetBuffs",
@@ -366,10 +367,33 @@ fn blank_item_serials(b: &mut [u8]) {
         if b[i..i + 16].iter().all(u8::is_ascii_digit) && b[i + 16] == 0 {
             b[i..i + 16].fill(b'0');
             b[i + 44..i + 48].fill(0);
+            // `isEvolving` ends the 77 byte header; `EvolvingItem_Struct::unknown005` is its bytes 21 to 24
+            if b.get(i + 76).is_some_and(|&e| e != 0)
+                && let Some(tail) = b.get_mut(i + 98..i + 102)
+            {
+                tail.fill(0);
+            }
             i += 48;
         } else {
             i += 1;
         }
+    }
+}
+
+/// An evolving item's `unknown005` is stack the C++ never writes: only those bytes are blanked, and only for one.
+#[test]
+fn the_unused_tail_of_an_evolving_items_block_is_blanked() {
+    for (evolving, tail) in [(1u8, 0u8), (0, 7)] {
+        let mut b = vec![7u8; 120];
+        b[..16].fill(b'1');
+        b[16] = 0;
+        b[76] = evolving;
+        blank_item_serials(&mut b);
+        assert_eq!(
+            &b[97..103],
+            [7, tail, tail, tail, tail, 7],
+            "evolving {evolving}"
+        );
     }
 }
 
@@ -2830,9 +2854,10 @@ async fn run(
     if diff_cast::is(kind) {
         diff_cast::prepare(&mut conn, kind, &short, &spec).await;
     }
-    if kind.starts_with("aa") {
+    if kind.starts_with("aa") || kind == "pzone" {
         // no faction fights between NPCs: the C++ zone here has no map, and a fleeing NPC dereferences it
-        // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down
+        // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down. `pzone` stays long enough
+        // in its second zone (qeynos) for a fight there to get that far
         conn.query_drop("UPDATE npc_types SET npc_faction_id = 0")
             .await
             .unwrap();

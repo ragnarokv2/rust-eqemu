@@ -1063,11 +1063,13 @@ impl Server {
         let Some(me) = self.combat_body(caster) else {
             return false;
         };
+        // the close mob list holds the caster too (`EntityList::ScanCloseMobs` walks all of mob_list), so it gets a
+        // second try on itself
         let mut close: Vec<u16> = self
             .entity
             .npcs
             .values()
-            .filter(|m| m.id != caster && !m.p_depop && m.current_hp > 0)
+            .filter(|m| !m.p_depop && m.current_hp > 0)
             .filter(|m| {
                 let d = (m.position[0] - me.pos[0]).powi(2)
                     + (m.position[1] - me.pos[1]).powi(2)
@@ -1077,6 +1079,8 @@ impl Server {
             .map(|m| m.id)
             .collect();
         close.sort_unstable();
+        // narrowed to heals by the first other mob, for every mob after it (`spell_types`, npc.cpp:3474)
+        let mut types = types;
         for mob in close {
             let Some(body) = self.combat_body(mob) else {
                 continue;
@@ -1087,8 +1091,7 @@ impl Server {
             if self.reverse_faction_con(mob, caster) >= eq_formulas::faction::value::KINDLY {
                 continue;
             }
-            let mut types = types;
-            if types & BUFF != 0 && !self.rules.b("NPC:BuffFriends") {
+            if types & BUFF != 0 && mob != caster && !self.rules.b("NPC:BuffFriends") {
                 types = HEAL;
             }
             if self.npc_ai_cast(caster, mob, 100, types, false) {
@@ -1151,6 +1154,16 @@ impl Server {
 
     /// NPC::AIDoSpellCast: the cast starts (OP_BeginCast) and finishes after the cast time.
     fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16, mana_cost: i64) -> u32 {
+        // Mob::CastSpell raises EVENT_CAST_BEGIN for the AI's casts too (spells.cpp:247); an NPC's script cancels nothing
+        let spell_id = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.spell_ai.as_ref())
+            .map(|ai| ai.spells[index].spell_id);
+        if let Some(spell) = spell_id {
+            self.cast_begin_cancels(id, target, spell);
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return 0;
         };
@@ -1396,6 +1409,7 @@ impl Server {
                 (n.spell_ai.is_some() || n.ai.bare_autocast.is_some() || n.mob.casting.is_casting())
                     && n.current_hp > 0
                     && !n.p_depop
+                    && !n.asleep
                     // `Aura::Process` replaces `NPC::Process` and never reaches `AI_Process` (aura.cpp:738-791): an aura casts only
                     // through its own timer
                     && n.aura.is_none()
@@ -1403,13 +1417,6 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
-            // `Mob::AI_Init`: `m_dont_buff_me_before = now + 400`. The autocast timer fires as soon as the list is built, inside
-            // those 400 ms, so a new NPC's first idle check finds nothing to cast and waits the idle recast (6 to 60 s).
-            let first_look = timer::current_time().wrapping_add(400);
-            self.ai_gates.entry(id).or_insert(AiGates {
-                buff: first_look,
-                ..AiGates::default()
-            });
             if self
                 .entity
                 .npcs
@@ -2034,6 +2041,40 @@ mod tests {
         n.combat.target = None;
         s.entity.clients.get_mut(&client).unwrap().position = [151.0, 0.0, 0.0, 0.0];
         assert_eq!(s.target_for_mez(npc), None, "out of reach");
+    }
+
+    /// `NPC::AICastSpell` casts through `Mob::CastSpell`, which raises EVENT_CAST_BEGIN (spells.cpp:247). Before,
+    /// an NPC's own AI casts raised only EVENT_CAST.
+    #[tokio::test]
+    async fn an_npcs_ai_cast_raises_the_cast_begin_event() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let dir = std::env::temp_dir().join(format!("zz_ai_cast_begin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_cast_begin(e) e.self:SetEntityVariable('begin', e.target:GetID()) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.process_npc_spells().await;
+        s.quest_flush().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        assert_eq!(
+            s.quest_prox.npc_vars.get(&(nid, "begin".to_string())),
+            Some(&client.to_string())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -3363,6 +3404,60 @@ mod tests {
         assert!(!cast(&mut s));
         s.entity.npcs.get_mut(&ally).unwrap().pet = None;
         assert!(cast(&mut s));
+    }
+
+    /// `Mob::AI_Init`: every mob that is made takes no buff for 400 ms, and a reused entity id starts fresh. Before, only
+    /// an NPC with a spell list got the gate, at the first spell pass that saw it.
+    #[tokio::test]
+    async fn a_new_npc_takes_no_buff_for_400_ms() {
+        let (mut s, _, _) = fixture();
+        timer::set_for_test(20_000);
+        let id = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        assert_eq!(s.ai_gates[&id].buff, 20_400);
+        // bots and mercenaries go in by another door
+        let id = s.add_bot(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        assert_eq!(s.ai_gates[&id].buff, 20_400);
+    }
+
+    /// `AICheckCloseBeneficialSpells` walks a close mob list that holds the caster: a hurt healer with nobody else near
+    /// heals itself from it. Before, the caster was left out.
+    #[tokio::test]
+    async fn the_close_beneficial_check_tries_the_caster_too() {
+        let (mut s, healer, ally) = healer_fixture().await;
+        s.entity.npcs.get_mut(&ally).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&healer).unwrap().current_hp = 100;
+        assert!(s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL));
+        assert!(s.ai_gates[&healer].heal > 0);
+    }
+
+    /// npc.cpp:3469: with `NPC:BuffFriends` false the first other mob narrows `spell_types` to heals, the caster's own
+    /// try after it included; with nobody else near the caster still buffs itself.
+    #[tokio::test]
+    async fn with_buff_friends_off_a_neighbour_before_the_caster_leaves_it_heals_only() {
+        let (mut s, _client, _) = fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(5, 77);
+        assert!(!s.rules.b("NPC:BuffFriends"));
+        // the ally is added first: the lower id, so it is looked at before the caster
+        let ally = s.add_npc(Npc::new(Arc::new(caster_type(1, 0)), 0, [10.0; 4], None));
+        let mut healer = Npc::new(Arc::new(caster_type(2, 100)), 0, [0.0; 4], None);
+        s.npc_init_mana(&mut healer);
+        let healer = s.add_npc(healer);
+        assert!(ally < healer);
+        give_spell(&mut s, healer, BUFF, 1, 0);
+        s.spells.insert_for_test(heal_spell(900));
+        s.ai_gates.clear();
+        let cast =
+            |s: &mut Server| s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL | BUFF);
+        s.entity.npcs.get_mut(&ally).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        assert!(cast(&mut s), "alone, it buffs itself");
+        s.entity.npcs.get_mut(&healer).unwrap().casting = Default::default();
+        s.ai_gates.clear();
+        // the ally near, itself past buffing (a gate): the caster gets no buff after it
+        s.entity.npcs.get_mut(&ally).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        s.ai_gates.entry(ally).or_default().buff = u32::MAX;
+        assert!(!cast(&mut s));
     }
 
     /// a caster pet of the client, fighting `foe` (the fixture's hostile NPC)

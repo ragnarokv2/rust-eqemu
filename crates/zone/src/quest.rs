@@ -88,6 +88,8 @@ struct VarOverlay {
     entity_cleared: std::collections::HashSet<u16>,
     zone: HashMap<String, Option<String>>,
     zone_cleared: bool,
+    /// the queued `ModifyNPCStat` calls (entity id, stat, value), applied around every read (`Server::with_stats`)
+    stats: Vec<(u16, String, String)>,
 }
 
 impl Action {
@@ -108,6 +110,25 @@ impl Action {
                 | HostAction::Teleport { .. },
             ) => true,
             _ => false,
+        }
+    }
+
+    /// The client whose tasks a queued action changes.
+    fn task_client(&self) -> Option<u32> {
+        match self {
+            Action::AssignTask { client_id, .. } => Some(*client_id),
+            Action::Do(HostAction::TaskActivity { client, .. }) => Some(*client),
+            Action::Do(HostAction::MobOp {
+                id,
+                op: eq_quest_lua::MobOp::Set { key, .. },
+            }) if matches!(
+                *key,
+                "CompleteTask" | "FailTask" | "ResetTaskActivity" | "UncompleteTask"
+            ) =>
+            {
+                Some(*id)
+            }
+            _ => None,
         }
     }
 
@@ -283,6 +304,10 @@ enum Req {
     Watch(bool),
     /// Hot reload of content: the rules and the valid spell ids the scripts read
     SetContent(HashMap<String, String>, Vec<bool>),
+    /// `is_zone_loaded`
+    SetLoaded(bool),
+    /// `ZoneHooks::lua_own_event_names`
+    SetOwnEventNames(bool),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -450,6 +475,8 @@ struct ThreadHost {
     actions: RefCell<Vec<Action>>,
     rules: RefCell<HashMap<String, String>>,
     overlay: RefCell<VarOverlay>,
+    /// by client id, the task state the running event's queued changes will leave
+    task_views: RefCell<HashMap<u32, Box<crate::tasks::ClientTaskState>>>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
     /// the last gated learn list (script id, packed levels, when, ids)
@@ -460,6 +487,8 @@ struct ThreadHost {
     /// where the running event's questions to the zone go (None outside an event)
     back: RefCell<Option<Sender<Back>>>,
     metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    /// the zone is still in its boot: `is_zone_loaded` is false
+    booting: Cell<bool>,
 }
 
 impl ThreadHost {
@@ -480,7 +509,66 @@ impl ThreadHost {
                 return;
             }
         }
+        // NPC::ModifyNPCStat acts inside the call in the C++: here the change keeps its place in the queue, and what the
+        // script reads from now on has it
+        let changed = match &a {
+            Action::Do(HostAction::ModifyNpcStat { id, stat, value }) => {
+                let change = (*id as u16, stat.clone(), value.clone());
+                self.overlay.borrow_mut().stats.push(change);
+                Some(*id)
+            }
+            _ => None,
+        };
+        let changes_tasks = a.task_client().map(|id| (id, a.clone()));
         self.actions.borrow_mut().push(a);
+        if let Some(id) = changed {
+            self.reread(id);
+        }
+        if let Some((id, a)) = changes_tasks {
+            self.predict_tasks(id, a);
+        }
+    }
+
+    /// Reads an entity again that the event's snapshot already holds.
+    fn reread(&self, id: u32) {
+        if !self.cur.borrow().contains_key(&id) {
+            return;
+        }
+        let fresh = self.ask(move |s| {
+            let mut snap = Snapshot::new();
+            s.snap_add(&mut snap, id);
+            snap
+        });
+        let mut cur = self.cur.borrow_mut();
+        for (id, e) in fresh.into_iter().flatten() {
+            cur.insert(id, Rc::new(e));
+        }
+    }
+
+    /// The script reads the task state as its queued change `a` will leave it
+    /// (`Server::quest_task_predict`).
+    fn predict_tasks(&self, id: u32, a: Action) {
+        let view = self.task_views.borrow_mut().remove(&id);
+        let Some(Some((view, fresh))) = self.ask(move |s| {
+            let client = id as u16;
+            let mut view =
+                view.or_else(|| Some(Box::new(s.entity.clients.get(&client)?.tasks.clone())))?;
+            let mut fresh = Snapshot::new();
+            s.with_task_view(client, &mut view, |s| {
+                s.quest_task_predict(&a);
+                s.snap_add(&mut fresh, id);
+            });
+            Some((view, fresh.remove(&id)))
+        }) else {
+            return;
+        };
+        self.task_views.borrow_mut().insert(id, view);
+        if let (Some(fresh), Some(e)) = (fresh, self.cur.borrow_mut().get_mut(&id)) {
+            let e = Rc::make_mut(e);
+            e.tasks_active = fresh.tasks_active;
+            e.task_activities_active = fresh.task_activities_active;
+            e.tasks_completed = fresh.tasks_completed;
+        }
     }
 
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
@@ -527,6 +615,7 @@ impl ThreadHost {
 
     fn end(&self) {
         *self.overlay.borrow_mut() = VarOverlay::default();
+        self.task_views.borrow_mut().clear();
         self.cur.borrow_mut().clear();
         self.complete.set(true);
     }
@@ -548,9 +637,10 @@ impl ThreadHost {
         f: impl FnOnce(&mut Server) -> T + Send + 'static,
     ) -> Option<T> {
         let back = self.back.borrow().clone()?;
+        let stats = self.overlay.borrow().stats.clone();
         let (tx, rx) = channel();
         back.send(Back::Ask(Box::new(move |s| {
-            let _ = tx.send(f(s));
+            let _ = tx.send(s.with_stats(&stats, f));
         })))
         .ok()?;
         rx.recv().ok()
@@ -588,7 +678,7 @@ impl QuestHost for ThreadHost {
         self.version
     }
     fn zone_loaded(&self) -> bool {
-        true
+        !self.booting.get()
     }
     fn reserve_entity_id(&self) -> u32 {
         match self
@@ -802,8 +892,19 @@ impl QuestHost for ThreadHost {
                 .ask(move |s| s.quest_instrument_mod(id as u16, args[0] as i64 as u16))
                 .flatten();
         }
-        self.ask(move |s| s.quest_mob_get(id as u16, key, args))
-            .flatten()
+        let view = self.task_views.borrow_mut().remove(&id);
+        let Some(mut view) = view else {
+            return self
+                .ask(move |s| s.quest_mob_get(id as u16, key, args))
+                .flatten();
+        };
+        let (view, r) = self.ask(move |s| {
+            let client = id as u16;
+            let r = s.with_task_view(client, &mut view, |s| s.quest_mob_get(client, key, args));
+            (view, r)
+        })?;
+        self.task_views.borrow_mut().insert(id, view);
+        r
     }
     fn mob_get_list(&self, id: u32, key: &'static str) -> Option<Vec<u32>> {
         self.ask(move |s| s.quest_mob_get_list(id as u16, key))
@@ -1052,7 +1153,7 @@ impl QuestHost for ThreadHost {
         task_id: u32,
         enforce_level_requirement: bool,
     ) {
-        self.actions.borrow_mut().push(Action::AssignTask {
+        self.push(Action::AssignTask {
             client_id,
             mob_id,
             task_id,
@@ -1543,6 +1644,8 @@ fn engine_thread(
             Req::ReloadFile(f, reply) => {
                 let _ = reply.send(engine.reload_file(&f));
             }
+            Req::SetLoaded(loaded) => host.booting.set(!loaded),
+            Req::SetOwnEventNames(on) => engine.set_own_event_names(on),
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
@@ -1772,17 +1875,7 @@ impl Quests {
     }
 
     fn ask_errors(&self, make: impl FnOnce(Sender<Vec<String>>) -> Req) -> Vec<String> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(make(tx)).is_ok())
-            .unwrap_or(false);
-        if sent {
-            rx.recv().unwrap_or_default()
-        } else {
-            vec![]
-        }
+        self.ask(make).unwrap_or_default()
     }
 
     /// True when some script file under the quest or module directories mentions `name` (an event's Lua name
@@ -1801,21 +1894,25 @@ impl Quests {
         {
             return b;
         }
-        fn scan(dir: &std::path::Path, name: &str, depth: u32) -> bool {
+        // `eq.register_npc_event(Event.hate_list, ..)` names `event_hate_list` too
+        let registered = name.strip_prefix("event_").map(|n| format!("Event.{n}"));
+        let names: Vec<&str> = std::iter::once(name).chain(registered.as_deref()).collect();
+        fn scan(dir: &std::path::Path, names: &[&str], depth: u32) -> bool {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return false;
             };
             rd.flatten().any(|e| {
                 let p = e.path();
                 if p.is_dir() {
-                    depth < 6 && scan(&p, name, depth + 1)
+                    depth < 6 && scan(&p, names, depth + 1)
                 } else {
                     p.extension().is_some_and(|x| x == "lua")
-                        && std::fs::read_to_string(&p).is_ok_and(|s| s.contains(name))
+                        && std::fs::read_to_string(&p)
+                            .is_ok_and(|s| names.iter().any(|n| s.contains(n)))
                 }
             })
         }
-        let b = self.script_dirs.iter().any(|d| scan(d, name, 0));
+        let b = self.script_dirs.iter().any(|d| scan(d, &names, 0));
         self.mentions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1849,6 +1946,25 @@ impl Quests {
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
     }
 
+    /// `ZoneHooks::lua_own_event_names`
+    pub fn set_own_event_names(&self, on: bool) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetOwnEventNames(on));
+        }
+    }
+
+    /// `is_zone_loaded`, which `Zone::Bootup` sets after `Zone::Init`: while it is false the zone's own script is not
+    /// found (`GetQIByZoneQuest`), so `zone.lua` does not hear the first spawns (`global_zone.lua` does).
+    pub fn set_loaded(&self, loaded: bool) {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetLoaded(loaded));
+        }
+    }
+
     /// Hot reload of content (rules, spells): the script thread reads its own copies.
     pub fn set_content(&self, rules: HashMap<String, String>, valid_spells: Vec<bool>) {
         if let Ok(t) = self.tx.lock() {
@@ -1864,16 +1980,8 @@ impl Quests {
 
     /// Loads the scripts of these NPC types and returns the Lua load errors so far (the boot sweep).
     pub fn check_scripts(&self, npc_type_ids: Vec<u32>) -> Vec<String> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::Check(npc_type_ids, tx)).is_ok())
-            .unwrap_or(false);
-        if !sent {
-            return vec![];
-        }
-        rx.recv().unwrap_or_default()
+        self.ask(|tx| Req::Check(npc_type_ids, tx))
+            .unwrap_or_default()
     }
 
     /// QuestParserCollection::Init + ReloadQuests for a freshly booted zone.
@@ -1957,6 +2065,7 @@ impl Quests {
                     actions: RefCell::new(vec![]),
                     rules: RefCell::new(rules),
                     overlay: RefCell::new(VarOverlay::default()),
+                    task_views: Default::default(),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                     learn_cache: RefCell::new(None),
@@ -1964,6 +2073,7 @@ impl Quests {
                     clock: thread_clock,
                     back: RefCell::new(None),
                     metrics,
+                    booting: Cell::new(false),
                 });
                 // the zone's websocket subscribers get this thread's lines too
                 crate::api_service::join_zone_log_events(log_events);
@@ -2034,6 +2144,32 @@ impl Quests {
         *self.instance_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
     }
 
+    /// The script thread panicked (or never started): no script runs until the zone restarts.
+    pub(crate) fn dead(&self) -> bool {
+        self.dead.load(Ordering::Relaxed)
+    }
+
+    /// The script thread does not take a request or answer one: it panicked.
+    fn lost(&self) {
+        if !self.dead.swap(true, Ordering::Relaxed) {
+            log!(
+                Error,
+                "Quests: the script thread died; quests are off until the zone restarts"
+            );
+        }
+    }
+
+    /// One question to the script thread and its answer; None (and `dead` from then on) without one.
+    fn ask<T>(&self, make: impl FnOnce(Sender<T>) -> Req) -> Option<T> {
+        let (tx, rx) = channel();
+        let sent = self.tx.lock().map(|t| t.send(make(tx)).is_ok());
+        let answer = matches!(sent, Ok(true)).then(|| rx.recv().ok()).flatten();
+        if answer.is_none() {
+            self.lost();
+        }
+        answer
+    }
+
     #[cfg(test)]
     fn call(&self, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
         self.call_on(None, make)
@@ -2052,6 +2188,7 @@ impl Quests {
         let (rtx, rrx) = channel();
         let sent = self.tx.lock().map(|t| t.send(make(rtx)).is_ok());
         if !matches!(sent, Ok(true)) {
+            self.lost();
             return none;
         }
         // the formulas' mod hooks wait while the script thread waits on the zone
@@ -2080,11 +2217,7 @@ impl Quests {
                 }
                 Err(_) => {
                     // the thread panicked while running a script: no more quests this zone
-                    log!(
-                        Error,
-                        "Quests: the script thread died; quests are off until the zone restarts"
-                    );
-                    self.dead.store(true, Ordering::Relaxed);
+                    self.lost();
                     return none;
                 }
             }
@@ -2114,16 +2247,9 @@ impl Quests {
         {
             return b;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, event, snap(), tx))
-                    .is_ok()
-            })
+        let b = self
+            .ask(|tx| Req::NpcHasSub(npc_type_id, event, snap(), tx))
             .unwrap_or(false);
-        let b = sent && rx.recv().unwrap_or(false);
         self.tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2136,16 +2262,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, Event::Trade, snap, tx))
-                    .is_ok()
-            })
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::NpcHasSub(npc_type_id, Event::Trade, snap, tx))
+            .unwrap_or(false)
     }
 
     /// `ZoneHasQuestSub` (the zone script is loaded on first use), remembered per event.
@@ -2162,13 +2280,7 @@ impl Quests {
         {
             return b;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::ZoneHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        let b = sent && rx.recv().unwrap_or(false);
+        let b = self.ask(|tx| Req::ZoneHasSub(event, tx)).unwrap_or(false);
         self.zone_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2182,13 +2294,7 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::PlayerHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::PlayerHasSub(event, tx)).unwrap_or(false)
     }
 
     /// `BotHasQuestSub`
@@ -2196,13 +2302,7 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::BotHasSub(event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::BotHasSub(event, tx)).unwrap_or(false)
     }
 
     /// `ItemHasQuestSub` (loads the item's script on first use).
@@ -2210,16 +2310,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| {
-                t.send(Req::ItemHasSub(item_id, script.to_string(), event, tx))
-                    .is_ok()
-            })
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::ItemHasSub(item_id, script.to_string(), event, tx))
+            .unwrap_or(false)
     }
 
     /// `EventItem`: the reply and the item's scale factor after the handlers.
@@ -2262,13 +2354,8 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        let (tx, rx) = channel();
-        let sent = self
-            .tx
-            .lock()
-            .map(|t| t.send(Req::SpellHasSub(spell_id, event, tx)).is_ok())
-            .unwrap_or(false);
-        sent && rx.recv().unwrap_or(false)
+        self.ask(|tx| Req::SpellHasSub(spell_id, event, tx))
+            .unwrap_or(false)
     }
 }
 
@@ -2308,11 +2395,18 @@ impl Server {
                 .collect(),
         });
         quests.set_watch(self.cfg.quest_watch);
+        quests.set_own_event_names(self.hooks.lua_own_event_names());
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
         quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
         std::sync::Arc::make_mut(&mut self.rules.formula).mods =
             eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
+    }
+
+    pub(crate) fn quests_set_loaded(&self, loaded: bool) {
+        if let Some(q) = self.quests.as_ref() {
+            q.set_loaded(loaded);
+        }
     }
 
     /// Hot reload (`#reload quests`): the engine thread keeps running, so quest timers and pending
@@ -2458,8 +2552,13 @@ impl Server {
         if self.quests.is_none() {
             return 0;
         };
+        // no Lua handler can run for these two (`ConvertLuaEvent`): not worth the snapshot and the thread
+        if matches!(event, Event::Aggro | Event::Attack) && !self.hooks.lua_own_event_names() {
+            return 0;
+        }
         let mut snap = self.snap_begin();
-        if known.is_none() {
+        // (`known` can be another NPC than the event's: the zone controller hears of a dying one)
+        if known.is_none_or(|(n, _)| n.id != npc) {
             self.snap_add(&mut snap, npc as u32);
         }
         if let Some(i) = init {
@@ -2470,11 +2569,12 @@ impl Server {
         }
         // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
         if let Some((n, corpse)) = known {
-            snap.insert(npc as u32, self.dying_info(n, corpse));
+            snap.insert(u32::from(n.id), self.dying_info(n, corpse));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
-        let known_npc = known.map(|k| k.0);
+        // (the zone controller's event knows the dying NPC without being about its own scripts)
+        let known_npc = known.map(|k| k.0).filter(|n| n.id == npc);
         let is_bot = known_npc
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
@@ -2483,6 +2583,12 @@ impl Server {
             && known_npc
                 .or_else(|| self.entity.npcs.get(&npc))
                 .is_some_and(|n| n.merc.is_some());
+        // set before the call: what the script says goes out while it still runs
+        let departed = known_npc.map(|n| {
+            let name = clean_mob_name(&String::from_utf8_lossy(&n.name));
+            (npc, name, [n.position[0], n.position[1], n.position[2]])
+        });
+        let before = std::mem::replace(&mut self.quest_prox.departed, departed);
         let r = if is_merc {
             self.quest_call(|reply| Req::Merc {
                 event,
@@ -2520,6 +2626,7 @@ impl Server {
             })
         };
         self.quest_apply(r.actions);
+        self.quest_prox.departed = before;
         r.ret
     }
 
@@ -2796,6 +2903,11 @@ impl Server {
     fn dying_info(&self, n: &Npc, corpse: bool) -> EntInfo {
         let mut info = self.npc_info(n);
         info.id_zeroed = corpse;
+        if corpse {
+            // `e.corpse` shares the id: it answers to the corpse's name
+            let name = crate::death::corpse_name(n, b'`');
+            info.corpse_name = String::from_utf8_lossy(&name).into_owned();
+        }
         info.hate_list.clear();
         info.hate_entries.clear();
         info.engaged = false;
@@ -2954,6 +3066,7 @@ impl Server {
     /// for it by id follows it.
     pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
         self.quest_prox_rekey(old, new);
+        self.handin_rekey(old, new);
         if let Some(q) = self.quests.as_ref()
             && let Ok(t) = q.tx.lock()
         {
@@ -3053,7 +3166,9 @@ impl Server {
     }
 
     pub(crate) fn mob_clean_name(&self, id: u16) -> String {
-        if let Some(n) = self.entity.npcs.get(&id) {
+        if let Some((_, name, _)) = self.quest_prox.departed.as_ref().filter(|d| d.0 == id) {
+            name.clone()
+        } else if let Some(n) = self.entity.npcs.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&n.name))
         } else if let Some(c) = self.entity.clients.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&c.name))
@@ -3066,10 +3181,12 @@ impl Server {
     /// speaker gets the text as a dialogue window, nobody else hears it.
     pub(crate) fn say_in_dialogue_windows(&mut self, talker: u16, msg: &str) {
         let Some(pos) = self
-            .entity
-            .npcs
-            .get(&talker)
-            .map(|n| n.position)
+            .quest_prox
+            .departed
+            .as_ref()
+            .filter(|d| d.0 == talker)
+            .map(|(_, _, p)| [p[0], p[1], p[2], 0.0])
+            .or_else(|| self.entity.npcs.get(&talker).map(|n| n.position))
             .or_else(|| self.entity.clients.get(&talker).map(|c| c.position))
         else {
             return;
@@ -3101,7 +3218,10 @@ impl Server {
         string_id: u32,
         msg: &str,
     ) {
-        let pos = if let Some(n) = self.entity.npcs.get(&sender) {
+        let departed = self.quest_prox.departed.as_ref().filter(|d| d.0 == sender);
+        let pos = if let Some((_, _, p)) = departed {
+            [p[0], p[1], p[2], 0.0]
+        } else if let Some(n) = self.entity.npcs.get(&sender) {
             n.position
         } else if let Some(c) = self.entity.clients.get(&sender) {
             c.position
@@ -3248,11 +3368,24 @@ impl Server {
             }
             self.quest_flush_once().await;
         }
+        if self.quest_pending.is_empty() {
+            self.quest_prox.stat_events.clear();
+        }
     }
 
     async fn quest_flush_once(&mut self) {
         for a in std::mem::take(&mut self.quest_pending) {
             if let Action::Do(h) = a {
+                // upstream runs an event raised by an earlier action at once (EVENT_TASK_COMPLETE, a signal): the coin
+                // it gives counts for the hand-in's note, so it is done before what was not used goes back
+                if matches!(h, eq_quest_lua::HostAction::ReturnHandin { .. }) {
+                    for _ in 0..8 {
+                        if self.quest_pending.is_empty() {
+                            break;
+                        }
+                        Box::pin(self.quest_flush_once()).await;
+                    }
+                }
                 Box::pin(self.quest_do(h)).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;
@@ -3382,13 +3515,15 @@ impl Server {
         npc: u16,
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
+        spell: Option<u16>,
     ) -> i32 {
         if self.quests.is_none() {
             return 0;
         }
         let k = killer.unwrap_or(0);
-        // "killer damage spell skill": no corpse yet; spell 0 (melee)
-        let data = format!("{k} {} 0 {}", hit.damage_done, hit.skill);
+        // "killer damage spell skill": no corpse yet; a swing's spell is SPELL_UNKNOWN
+        let spell = spell.unwrap_or(0xFFFF);
+        let data = format!("{k} {} {spell} {}", hit.damage_done, hit.skill);
         let init = self.killer_ref(killer);
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
     }
@@ -3448,6 +3583,7 @@ impl Server {
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
         corpse: Option<u16>,
+        spell: Option<u16>,
     ) {
         if self.quests.is_none() {
             return;
@@ -3456,8 +3592,9 @@ impl Server {
         // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
         let r = &n.combat_record;
         let data = format!(
-            "{k} {} 0 {} {} {} {} {} {}",
+            "{k} {} {} {} {} {} {} {} {}",
             hit.damage_done,
+            spell.unwrap_or(0xFFFF),
             hit.skill,
             n.id,
             r.start_time(),
@@ -3481,10 +3618,14 @@ impl Server {
             init,
             &data,
             0,
-            &extra,
+            // the NPC's own script gets the corpse alone (`args = { corpse }`): no `e.killed`
+            &extra[..1],
         );
-        // EVENT_DEATH_ZONE for the zone controller NPC
-        self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
+        // EVENT_DEATH_ZONE for the zone controller NPC, which reads the dying one as `e.killed`
+        if let Some(c) = self.zone_controller_for(Event::DeathZone, init) {
+            let known = Some((n, corpse.is_some()));
+            self.quest_event_npc_with(Event::DeathZone, c, known, init, &data, 0, &extra);
+        }
         // EVENT_DEATH_ZONE: the same data for the zone script
         self.quest_event_zone_with(
             Event::DeathZone,
@@ -4039,4 +4180,10 @@ thread_local! {
     /// The events `quest_event_spell` was called with on this thread (tests run on their own thread).
     pub(crate) static RAISED_SPELL_EVENTS: std::cell::RefCell<Vec<Event>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a script made the zone send all of its entities (`snap_all`), on this test's thread.
+    pub(crate) static WHOLE_ZONE_SNAPSHOTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }

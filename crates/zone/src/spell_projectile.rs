@@ -394,6 +394,10 @@ impl Server {
             .map_or(0.0, |z| z.spawns.frame_time * 1000.0);
         let casters: Vec<u16> = self.spell_projectiles.keys().copied().collect();
         for caster in casters {
+            // (AI_Process: a sleeping caster's projectiles stay where they are)
+            if self.entity.npcs.get(&caster).is_some_and(|n| n.asleep) {
+                continue;
+            }
             let Some(mut slots) = self.spell_projectiles.remove(&caster) else {
                 continue;
             };

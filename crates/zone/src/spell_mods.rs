@@ -3760,8 +3760,19 @@ mod tests {
         s.spells.insert_for_test(b);
         buff_at(&mut s, client, 0, 950, |r| r.numhits = 2);
         buff_at(&mut s, client, 1, 951, |r| r.numhits = 1);
+        // `Mob::CommonDamage` (attack.cpp:4173) counts an incoming hit success inside `if (damage > 0)` only: a
+        // miss (0) or a dodge (-4) costs no counter
+        for missed in [0, -4] {
+            s.apply_melee_damage(npc, client, &hit(missed)).await;
+        }
+        let left = |s: &Server| {
+            s.entity.clients[&client].buffs.slots[0]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        assert_eq!(left(&s), Some(2), "no success, no counter");
         s.apply_melee_damage(npc, client, &hit(5)).await;
-        assert!(s.entity.clients[&client].buffs.slots[0].is_some());
+        assert_eq!(left(&s), Some(1));
         assert!(
             s.entity.clients[&client].buffs.slots[1].is_none(),
             "one damage hit"
@@ -3814,6 +3825,57 @@ mod tests {
                 left(&mut s, client, 1)
             ),
             (Some(3), Some(3), Some(4))
+        );
+    }
+
+    /// `Mob::CommonDamage` (attack.cpp:4062-4066) counts the attempts of every hit that is no spell: the /shield
+    /// share that `Damage` hands to the shielder and a script's `Damage` too, not only a swing's.
+    #[tokio::test]
+    async fn attempt_counters_count_the_shield_share_and_script_damage() {
+        let (mut s, client, npc) = world();
+        for (id, kind) in [
+            (952, NUMHIT_INCOMING_HIT_ATTEMPTS),
+            (953, NUMHIT_OUTGOING_HIT_ATTEMPTS),
+        ] {
+            let mut sp = ds_spell(id, 254, 0, 0);
+            sp.numhits_type = kind;
+            s.spells.insert_for_test(sp);
+        }
+        let shielder = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 1000,
+                current_hp: 1000,
+                level: 30,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        buff_at(&mut s, shielder, 0, 952, |r| r.numhits = 5);
+        buff_at(&mut s, npc, 0, 953, |r| r.numhits = 5);
+        let left = |s: &mut Server, id: u16| {
+            s.buffs_mut(id).unwrap().slots[0]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        s.entity.mob_mut(client).unwrap().combat.shield.shielder_id = shielder;
+        s.entity
+            .mob_mut(shielder)
+            .unwrap()
+            .combat
+            .shield
+            .shielder_max_distance = 100;
+        // one hit on the shielded client is two damages: the shielder's share and the client's rest
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(
+            (left(&mut s, shielder), left(&mut s, npc)),
+            (Some(4), Some(3))
+        );
+        s.quest_damage(npc, shielder, 5, 0, 0).await;
+        assert_eq!(
+            (left(&mut s, shielder), left(&mut s, npc)),
+            (Some(3), Some(2))
         );
     }
 

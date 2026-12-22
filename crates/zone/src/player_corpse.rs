@@ -974,7 +974,9 @@ impl Server {
             match op {
                 crate::inventory::InvOp::Slot(s, inst) => *inst = c.items.inv.get(*s).cloned(),
                 crate::inventory::InvOp::Cursor(cur) => *cur = c.items.inv.cursor.clone(),
-                crate::inventory::InvOp::Sql(_) => {}
+                crate::inventory::InvOp::Sql(_)
+                | crate::inventory::InvOp::Coin(_)
+                | crate::inventory::InvOp::Balance(_) => {}
             }
         }
         death.coin = purse(&c.pp);
@@ -2377,13 +2379,7 @@ async fn write_new_corpse(
     query_affected(&mut c, "START TRANSACTION").await?;
     let made: crate::db::R<u32> = async {
         for op in &death.inv {
-            match op {
-                crate::inventory::InvOp::Slot(s, inst) => {
-                    db.save_inventory(&mut c, owner, inst.as_ref(), *s).await?
-                }
-                crate::inventory::InvOp::Cursor(cur) => db.save_cursor(&mut c, owner, cur).await?,
-                crate::inventory::InvOp::Sql(sql) => query_affected(&mut c, sql).await.map(|_| true)?,
-            };
+            crate::inventory::write_op(db, &mut c, owner, op).await?;
         }
         let v = death.coin.map(|c| c.max(0));
         query_affected(

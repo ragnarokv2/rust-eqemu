@@ -76,7 +76,7 @@ pub struct ZoneEntryRow {
 }
 
 impl Db {
-    fn rp<T: eq_db_repos::Entity>(&self) -> Repo<T> {
+    pub(crate) fn rp<T: eq_db_repos::Entity>(&self) -> Repo<T> {
         self.repo::<T>()
     }
 
@@ -755,7 +755,7 @@ impl Db {
     }
 
     /// The `character_currency` row of ZeroPlayerProfileCurrency + SaveCharacterCurrency.
-    fn currency_row(cid: u32, pp: &mut PlayerProfile_Struct) -> CharacterCurrency {
+    pub(crate) fn currency_row(cid: u32, pp: &mut PlayerProfile_Struct) -> CharacterCurrency {
         macro_rules! zero_neg {
             ($($f:ident),*) => { $( if pp.$f < 0 { pp.$f = 0; } )* };
         }

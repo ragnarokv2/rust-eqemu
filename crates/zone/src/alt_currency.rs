@@ -15,6 +15,7 @@ use eq_db_repos::tables::{
 use eq_rof2::ops::*;
 
 use crate::Server;
+use crate::inventory::InvOp;
 use crate::inventory::{USE_NPC_RANGE2, chat_color};
 use crate::inventory_profile::{
     INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN, invbag, invslot,
@@ -137,34 +138,15 @@ impl Server {
         true
     }
 
-    /// `ZoneDatabase::UpdateAltCurrencyValue`. A job of the save queue, behind the character's queued saves and
-    /// retried like them: an item sold or reclaimed for currency is gone from the database before the currency
-    /// is (upstream deletes the item synchronously, then adds the value), so a crash can not leave both. The item
-    /// and the balance are still two jobs: an outage holds both (the queue waits for the database), a process
-    /// that ends between them keeps one without the other.
-    async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
+    /// `ZoneDatabase::UpdateAltCurrencyValue`: part of the held trade (`hold_pay`), else a job of the save
+    /// queue of its own.
+    async fn save_alt_currency(&mut self, cid: u32, currency_id: u32, value: u32) {
         let row = CharacterAltCurrency {
             char_id: cid,
             currency_id,
             amount: value,
         };
-        self.writer
-            .submit(cid, move |db| {
-                let row = row.clone();
-                async move {
-                    // `ReplaceOne`: one statement, so a balance is never left deleted and not written
-                    let r = async {
-                        let mut conn = db.conn().await?;
-                        db.repo::<CharacterAltCurrency>()
-                            .replace_many(&mut conn, std::slice::from_ref(&row))
-                            .await
-                    }
-                    .await;
-                    // a failure counts, so the queue runs the job again
-                    crate::db::ok(r.map(|_| ()), "UpdateAltCurrencyValue");
-                }
-            })
-            .await;
+        self.save_op(cid, InvOp::Balance(row)).await;
     }
 
     /// `Client::SendAlternateCurrencyValue`: AltCurrencyUpdate_Struct (88 bytes)
@@ -479,6 +461,11 @@ impl Server {
             item.ID,
             cost,
         );
+        // the balance and the item: one transaction
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        self.hold_pay(cid);
         self.add_alt_currency(id, currency, -i64::from(cost)).await;
         let charges = if item.MaxCharges != 0 {
             item.MaxCharges
@@ -495,6 +482,7 @@ impl Server {
             self.put_loot_in_inventory(id, invslot::slotCursor, inst)
                 .await;
         }
+        self.commit_pay(cid).await;
         Box::pin(self.client_save(id, 1)).await;
     }
 
@@ -551,7 +539,12 @@ impl Server {
         if item_id == 0 || !self.alt_currency_ready(id, currency).await {
             return;
         }
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
         if flag == 1 {
+            // the items and the balance: one transaction
+            self.hold_pay(cid);
             let removed = self
                 .nuke_item(
                     id,
@@ -559,10 +552,9 @@ impl Server {
                     INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR,
                 )
                 .await;
-            if removed > 0 {
-                self.add_alt_currency(id, currency, i64::from(removed))
-                    .await;
-            }
+            self.add_alt_currency(id, currency, i64::from(removed))
+                .await;
+            self.commit_pay(cid).await;
         } else {
             let have = self.alt_currency_value(id, currency).await;
             if have == 0 || count == 0 {
@@ -570,6 +562,7 @@ impl Server {
             }
             // the amount comes off first; what is summoned is what came off
             let give = count.min(have);
+            self.hold_pay(cid);
             self.set_alt_currency(id, currency, have - give).await;
             let to_slot = invslot::slotCursor as u16;
             if !self
@@ -587,6 +580,7 @@ impl Server {
                 // nothing was handed out: the currency goes back
                 self.set_alt_currency(id, currency, have).await;
             }
+            self.commit_pay(cid).await;
         }
     }
 
@@ -687,12 +681,7 @@ impl Server {
             return;
         };
         let mut cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
-        if !stackable {
-            // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
-            // the client took the item out of its window itself
-            self.delete_item_in_inventory(id, slot, 0, false, true)
-                .await;
-        } else {
+        if stackable {
             charges = charges.min(held.max(0) as u32);
             if charges == 0 {
                 if let Some(c) = self.cl(id) {
@@ -700,9 +689,21 @@ impl Server {
                 }
                 return;
             }
+            cost = cost.saturating_mul(charges);
+        }
+        // the item and the balance: one transaction
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        self.hold_pay(cid);
+        if !stackable {
+            // `DeleteItemInInventory(slot)` / `(slot, charges)` (client_packet.cpp:2859, 2874): `client_update` defaults to false,
+            // the client took the item out of its window itself
+            self.delete_item_in_inventory(id, slot, 0, false, true)
+                .await;
+        } else {
             self.delete_item_in_inventory(id, slot, charges as i16, false, true)
                 .await;
-            cost = cost.saturating_mul(charges);
         }
         self.alt_merchant_event(
             id,
@@ -719,6 +720,7 @@ impl Server {
             c.queue(OP_AltCurrencySell, reply);
         }
         self.add_alt_currency(id, currency, i64::from(cost)).await;
+        self.commit_pay(cid).await;
         Box::pin(self.client_save(id, 1)).await;
     }
 }
@@ -1619,5 +1621,139 @@ mod tests {
         let before = s.writer.submitted(9);
         s.add_alt_currency(id, CURRENCY, 5).await;
         assert_eq!(s.writer.submitted(9), before + 1);
+    }
+
+    /// The item and the balance are one transaction: when the item's write fails, the balance's does not land.
+    #[tokio::test]
+    async fn a_trade_whose_item_is_not_saved_does_not_save_the_balance() {
+        crate::itest::with_scratch(&[("character_alt_currency", "1=0")], |db| async move {
+            // no inventory table: every item write fails, as in an outage that ends before the next write
+            db.raw(&format!("DROP TABLE IF EXISTS {}", db.t("inventory")))
+                .await;
+            let stored = || async {
+                db.raw(&format!(
+                    "SELECT amount FROM {}",
+                    db.t("character_alt_currency")
+                ))
+                .await
+                .len()
+            };
+            for case in ["purchase", "sale", "reclaim", "withdraw"] {
+                let (mut s, id, npc) = trading();
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                s.writer.set_sync(true);
+                s.db = db.clone();
+                match case {
+                    "purchase" => buy(&mut s, id, npc).await,
+                    "sale" => sell(&mut s, id, npc).await,
+                    "withdraw" => {
+                        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 2, 0]))
+                            .await;
+                    }
+                    _ => {
+                        let token = s.get_item(CURRENCY_ITEM).unwrap();
+                        let token = ItemInstance::create_base(token, 3, &mut s.items.serials);
+                        s.cl(id).unwrap().items.inv.inv.insert(24, token);
+                        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+                            .await;
+                    }
+                }
+                let traded = (
+                    balance(&mut s, id),
+                    count_of(&mut s, id, WARES),
+                    count_of(&mut s, id, CURRENCY_ITEM),
+                );
+                let want = match case {
+                    "purchase" => (50, 2, 0),
+                    "sale" => (200, 0, 0),
+                    "withdraw" => (148, 1, 2),
+                    _ => (153, 1, 0),
+                };
+                assert_eq!(traded, want, "{case}");
+                assert_eq!(stored().await, 0, "{case}");
+            }
+        })
+        .await;
+    }
+
+    /// The packets of the client in order, a script's message as its text.
+    fn sequence(s: &mut Server, id: u16) -> Vec<String> {
+        let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+        out.into_iter()
+            .filter_map(|(o, b)| {
+                if o == OP_AltCurrency {
+                    Some("balance".into())
+                } else if o == OP_AltCurrencySell {
+                    Some("reply".into())
+                } else if o == OP_ItemPacket {
+                    Some("item".into())
+                } else {
+                    let text = String::from_utf8_lossy(&b);
+                    let at = text.find("ev:")?;
+                    Some(text[at..].trim_end_matches('\0').to_string())
+                }
+            })
+            .collect()
+    }
+
+    /// client_packet.cpp:2629-2738 and the sale above it: a script sees the new balance, and the packets
+    /// come in the C++ order.
+    #[tokio::test]
+    async fn a_trade_tells_the_client_and_the_scripts_in_the_c_order() {
+        let (mut s, id, npc) = trading();
+        let say = |e: &str| {
+            format!(
+                "function event_{e}(e)\n e.self:Message(15, 'ev:{e} ' .. e.self:GetAlternateCurrencyValue(5))\nend\n"
+            )
+        };
+        let script = say("alt_currency_loss")
+            + &say("alt_currency_gain")
+            + &say("alt_currency_merchant_sell");
+        let dir = crate::quest_events_raised::scripts(&mut s, &[("global/player.lua", &script)]);
+        buy(&mut s, id, npc).await;
+        assert_eq!(
+            sequence(&mut s, id),
+            ["balance", "ev:alt_currency_loss 50", "item"]
+        );
+        sell(&mut s, id, npc).await;
+        assert_eq!(
+            sequence(&mut s, id),
+            [
+                "ev:alt_currency_merchant_sell 50",
+                "reply",
+                "balance",
+                "ev:alt_currency_gain 100"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A withdrawal that hands nothing out (a lore item already held) gives the currency back, stored too.
+    #[tokio::test]
+    async fn a_withdrawal_that_hands_nothing_out_keeps_the_balance() {
+        crate::itest::with_scratch(&[("character_alt_currency", "1=0")], |db| async move {
+            let (mut s, id, _npc) = trading();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            let mut lore = item(CURRENCY_ITEM, false, 0);
+            (lore.LoreFlag, lore.LoreGroup) = (1, -1);
+            let mut src = DbItems::default();
+            src.insert(lore);
+            s.items.source = Box::new(src);
+            let held = s.get_item(CURRENCY_ITEM).unwrap();
+            let held = ItemInstance::create_base(held, 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.inv.insert(24, held);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 2, 0]))
+                .await;
+            assert_eq!(balance(&mut s, id), 150);
+            let rows = db
+                .raw(&format!(
+                    "SELECT amount FROM {} WHERE amount = 150",
+                    db.t("character_alt_currency")
+                ))
+                .await;
+            assert_eq!(rows.len(), 1);
+        })
+        .await;
     }
 }

@@ -1549,7 +1549,8 @@ impl Server {
         self.combine_result_event(id, &spec, success);
     }
 
-    /// Client::SendTradeskillSearchResults: one OP_RecipeReply per recipe the query returns.
+    /// Client::SendTradeskillSearchResults: one OP_RecipeReply per recipe the query returns. The query (30 ms for an
+    /// open search on PEQ) runs off the loop.
     pub async fn send_tradeskill_search_results(
         &mut self,
         id: u16,
@@ -1557,25 +1558,49 @@ impl Server {
         objtype: u32,
         someid: u32,
     ) {
-        let Some(rows) = self.db.raw_ok(query).await else {
-            return;
-        };
-        if rows.is_empty() {
-            return;
-        }
         let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        let mut learned: HashMap<u32, u32> = self
-            .db
-            .raw(&format!(
-                "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id}",
-                self.db.t("char_recipe_list")
-            ))
-            .await
-            .iter()
-            .map(|r| (num(cell(r, 0)) as u32, num(cell(r, 1)) as u32))
-            .collect();
+        let object = self.tradeskills.objects.get(&id).map(|o| o.entity);
+        let (db, sql) = (self.db.clone(), query.to_string());
+        let read = async move {
+            let rows = db.raw_ok(&sql).await?;
+            let learned: HashMap<u32, u32> = if rows.is_empty() {
+                HashMap::new()
+            } else {
+                db.raw(&format!(
+                    "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id}",
+                    db.t("char_recipe_list")
+                ))
+                .await
+                .iter()
+                .map(|r| (num(cell(r, 0)) as u32, num(cell(r, 1)) as u32))
+                .collect()
+            };
+            Some((rows, learned))
+        };
+        self.off_loop(id, read, move |s, answer| {
+            let Some((rows, learned)) = answer else {
+                return;
+            };
+            // the world combiner the search was made in was closed or swapped for another
+            if someid == 0 && s.tradeskills.objects.get(&id).map(|o| o.entity) != object {
+                return;
+            }
+            s.send_recipe_replies(id, char_id, &rows, learned, objtype, someid);
+        })
+        .await;
+    }
+
+    fn send_recipe_replies(
+        &mut self,
+        id: u16,
+        char_id: u32,
+        rows: &[Vec<Option<Vec<u8>>>],
+        mut learned: HashMap<u32, u32>,
+        objtype: u32,
+        someid: u32,
+    ) {
         for (&(c, r), &m) in self
             .tradeskills
             .made
@@ -1589,7 +1614,7 @@ impl Server {
         }
         let limit = self.rules.b("Skills:UseLimitTradeskillSearchSkillDiff");
         let max_diff = self.rules.i("Skills:MaxTradeskillSearchSkillDiff");
-        for row in &rows {
+        for row in rows {
             if (0..6).any(|i| row.get(i).is_none_or(|c| c.is_none())) {
                 continue;
             }
@@ -2044,5 +2069,78 @@ mod tests {
         assert_eq!(skillup_modifier(skill::POTTERY, &r), 4.0);
         assert_eq!(skillup_modifier(skill::RESEARCH, &r), 1.0);
         assert_eq!(skillup_modifier(skill::REMOVE_TRAPS, &r), 2.0);
+    }
+}
+
+#[cfg(test)]
+mod slow_search {
+    use crate::client::{Client, ClientState};
+    use mysql_async::prelude::Queryable;
+
+    /// The recipe search runs off the loop: with the recipe table locked the handler returns at once, and the replies
+    /// reach only a client that is still there with the same combiner open.
+    #[tokio::test]
+    async fn a_slow_recipe_search_does_not_hold_the_zone() {
+        let tables = [
+            ("tradeskill_recipe", "id = 0"),
+            ("tradeskill_recipe_entries", "id = 0"),
+            ("char_recipe_list", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (recipes, entries) = (
+                db.t("tradeskill_recipe"),
+                db.t("tradeskill_recipe_entries"),
+            );
+            let mut lock = db.conn().await.unwrap();
+            for sql in [
+                format!("INSERT INTO {recipes} (id, name, tradeskill, trivial, enabled) VALUES (1, 'Zz', 60, 10, 1)"),
+                format!("INSERT INTO {entries} (recipe_id, item_id, componentcount, iscontainer) VALUES (1, 15, 0, 1), (1, 1001, 1, 0)"),
+            ] {
+                lock.query_drop(sql).await.unwrap();
+            }
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            c.character_id = 5;
+            c.client_state = ClientState::Connected;
+            let id = s.entity.add_client(c);
+            let sent = |s: &mut crate::Server| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                std::mem::take(&mut c.outbox).len()
+            };
+            let mut search = vec![0u8; 80];
+            search[0..4].copy_from_slice(&15u32.to_le_bytes());
+            search[12..16].copy_from_slice(&100u32.to_le_bytes());
+            for case in ["there", "combiner closed", "gone"] {
+                s.tradeskills.objects.insert(
+                    id,
+                    super::WorldContainer {
+                        id: 1,
+                        c_type: 15,
+                        entity: 9,
+                    },
+                );
+                lock.query_drop(format!("LOCK TABLES {recipes} WRITE"))
+                    .await
+                    .unwrap();
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(2),
+                    s.handle_recipes_search(id, &search),
+                )
+                .await
+                .expect("the loop does not wait for the query");
+                assert_eq!(sent(&mut s), 0);
+                match case {
+                    "combiner closed" => drop(s.tradeskills.objects.remove(&id)),
+                    "gone" => s.entity.clients.get_mut(&id).unwrap().character_id = 6,
+                    _ => {}
+                }
+                lock.query_drop("UNLOCK TABLES").await.unwrap();
+                s.finish_one().await;
+                assert_eq!(sent(&mut s), usize::from(case == "there"), "{case}");
+                s.entity.clients.get_mut(&id).unwrap().character_id = 5;
+            }
+        })
+        .await;
     }
 }

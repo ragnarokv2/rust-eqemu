@@ -2531,6 +2531,15 @@ impl Server {
             return;
         }
         let (src, dst, acct) = (sep.a(1), sep.a(2), sep.a(3));
+        // the copy reads the rows: the saves still queued for a character of this zone come first
+        if let Some(cid) = self
+            .entity
+            .by_name(src.as_bytes())
+            .and_then(|e| self.cl(e))
+            .map(|c| c.character_id)
+        {
+            self.writer.flush(cid).await;
+        }
         let ok = self.copy_character(&src, &dst, &acct).await;
         self.gm_msg(
             id,

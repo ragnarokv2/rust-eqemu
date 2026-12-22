@@ -905,36 +905,44 @@ impl Server {
         let text = String::from_utf8_lossy(&cstr(d.get(4..68).unwrap_or(&[]))).to_lowercase();
         let max = self.rules.i("Bazaar:MaxBuyerInventorySearchResults").max(0) as usize;
         let db = self.db.clone();
-        let rows = ok(
-            async {
-                let mut c = db.conn().await?;
-                eq_db_repos::repo::query_raw(
-                    &mut c,
-                    &format!(
-                        "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
-                        db.t("items"),
-                        eq_db_repos::escape(&text)
-                    ),
-                )
-                .await
-            }
-            .await,
-            "BuyerItemSearch",
+        // a scan of every item name (70 ms on PEQ, over a second cold): off the loop
+        let sql = format!(
+            "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
+            db.t("items"),
+            eq_db_repos::escape(&text)
         );
-        let mut o = Out::default();
-        o.u32(act::SEARCH_RESULTS);
-        o.u32(rows.len() as u32);
-        o.u64(rows.len() as u64);
-        for r in &rows {
-            let c = eq_db_repos::Cells(r);
-            let mut name = [0u8; 64];
-            put_name(&mut name, 0, c.string(1, "").as_bytes(), 64);
-            o.raw(&name);
-            o.u32(c.u32(0, 0));
-            o.u32(c.u32(2, 0));
-            o.u32(0);
-        }
-        self.barter_send(id, OP_Barter, act::SEARCH_RESULTS, &o.0);
+        let selling = self.entity.clients.get(&id).is_some_and(|c| c.buyer.active);
+        let read = async move {
+            ok(
+                async {
+                    let mut c = db.conn().await?;
+                    eq_db_repos::repo::query_raw(&mut c, &sql).await
+                }
+                .await,
+                "BuyerItemSearch",
+            )
+        };
+        self.off_loop(id, read, move |s, rows| {
+            // the buyer window was closed in the meantime
+            if selling && !s.cl(id).is_some_and(|c| c.buyer.active) {
+                return;
+            }
+            let mut o = Out::default();
+            o.u32(act::SEARCH_RESULTS);
+            o.u32(rows.len() as u32);
+            o.u64(rows.len() as u64);
+            for r in &rows {
+                let c = eq_db_repos::Cells(r);
+                let mut name = [0u8; 64];
+                put_name(&mut name, 0, c.string(1, "").as_bytes(), 64);
+                o.raw(&name);
+                o.u32(c.u32(0, 0));
+                o.u32(c.u32(2, 0));
+                o.u32(0);
+            }
+            s.barter_send(id, OP_Barter, act::SEARCH_RESULTS, &o.0);
+        })
+        .await;
     }
 
     // ---- buyer mode ----
@@ -2782,6 +2790,49 @@ mod tests {
             assert!(said(&mut s).iter().any(|m| m.contains("Bring me ore")));
             s.send_buyer_greeting(id, 78).await;
             assert!(said(&mut s).iter().any(|m| m.contains("Welcome!")));
+        })
+        .await;
+    }
+
+    /// A buyer's item search runs off the loop: with the items table locked the handler returns at once, and the answer
+    /// reaches only a client that is still there with its buyer window open.
+    #[tokio::test]
+    async fn a_slow_item_search_does_not_hold_the_zone() {
+        crate::itest::with_scratch(&[("items", "id IN (1001, 1002)")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            let id = add(&mut s, "Buyer", 5, 0);
+            let mut search = act::BUYER_SEARCH.to_le_bytes().to_vec();
+            search.resize(72, 0);
+            search[4..9].copy_from_slice(b"cloth");
+            let answers = |s: &mut Server| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                std::mem::take(&mut c.outbox).len()
+            };
+            let mut lock = db.conn().await.unwrap();
+            for case in ["there", "window closed", "gone"] {
+                lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("items")))
+                    .await
+                    .unwrap();
+                s.entity.clients.get_mut(&id).unwrap().buyer.active = true;
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(2),
+                    s.buyer_item_search(id, &search),
+                )
+                .await
+                .expect("the loop does not wait for the query");
+                assert_eq!(answers(&mut s), 0);
+                match case {
+                    "window closed" => s.entity.clients.get_mut(&id).unwrap().buyer.active = false,
+                    // the same entity id is now another character
+                    "gone" => s.entity.clients.get_mut(&id).unwrap().character_id = 6,
+                    _ => {}
+                }
+                lock.query_drop("UNLOCK TABLES").await.unwrap();
+                s.finish_one().await;
+                assert_eq!(answers(&mut s), usize::from(case == "there"), "{case}");
+            }
         })
         .await;
     }

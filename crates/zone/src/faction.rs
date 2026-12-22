@@ -11,7 +11,6 @@ use eq_formulas::faction::{FactionMods, FactionTarget, value};
 use eq_formulas::mob::Mob;
 use eq_rof2::ops::OP_Consider;
 use eq_rof2::structs::emu::Consider_Struct;
-use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::client::Client;
@@ -431,11 +430,10 @@ impl Server {
             let sql = format!(
                 "INSERT INTO `{table}` (`char_id`, `faction_id`, `current_value`, `temp`) VALUES ({char_id}, {faction_id}, {after}, {stored}) ON DUPLICATE KEY UPDATE `current_value`={after},`temp`={stored}"
             );
-            let saved = match self.db.conn().await {
-                Ok(mut conn) => conn.query_drop(sql).await.is_ok(),
-                Err(_) => false,
-            };
-            if saved && let Some(c) = self.entity.clients.get_mut(&id) {
+            // written behind the character's earlier saves: a kill hits several factions for a whole group, and
+            // each row is a commit. The zone-in load waits for the queue.
+            self.queue_sql(char_id, sql).await;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.combat.factions.insert(faction_id, after);
             }
         }
@@ -871,6 +869,57 @@ mod tests {
             let at_zone_in = crate::combat_data::character_factions(&db, 4242).await;
             assert_eq!(at_zone_in.get(&291), Some(&10));
             assert_eq!(at_zone_in.get(&292), None);
+        })
+        .await;
+    }
+
+    /// A faction hit does not wait for its row: with the table locked it returns, and the row is there after the
+    /// queue is flushed, also when the client has left.
+    #[tokio::test]
+    async fn a_slow_faction_save_does_not_hold_the_zone() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("faction_values", "")], |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.writer.set_sync(false);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = 4243;
+            let id = s.entity.add_client(c);
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .factions
+                .insert(
+                    291,
+                    eq_formulas::faction::Faction {
+                        base: 0,
+                        min: -2000,
+                        max: 2000,
+                        mods: Default::default(),
+                    },
+                );
+            let mut lock = db.conn().await.unwrap();
+            lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("faction_values")))
+                .await
+                .unwrap();
+            tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                s.set_faction_level2(id, 291, 10, 0),
+            )
+            .await
+            .expect("the loop does not wait for the write");
+            assert_eq!(s.entity.clients[&id].combat.factions.get(&291), Some(&10));
+            s.client_destroy(id).await;
+            lock.query_drop("UNLOCK TABLES").await.unwrap();
+            s.writer.flush(4243).await;
+            let rows = db
+                .raw(&format!(
+                    "SELECT current_value FROM {} WHERE char_id = 4243",
+                    db.t("faction_values")
+                ))
+                .await;
+            assert_eq!(rows[0][0].as_deref(), Some(b"10".as_slice()));
         })
         .await;
     }

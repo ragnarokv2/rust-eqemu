@@ -219,6 +219,7 @@ pub mod npc_spells;
 pub mod npc_stats;
 pub mod npc_types;
 mod npcedit_table;
+pub mod off_loop;
 pub mod ops_b;
 #[cfg(test)]
 mod oracle_tests;
@@ -656,6 +657,8 @@ pub struct Server {
     pub(crate) damage_opts: Option<(bool, i32)>,
     /// write-behind queue of the database saves
     pub writer: writer::DbWriter,
+    /// reads running off the loop (`off_loop`)
+    pub answers: off_loop::Answers,
     /// characters whose last session was saved without waiting for the writer (a drop that was
     /// not a logout): the next zone-in waits for those saves
     pub saves_unflushed: std::collections::HashSet<u32>,
@@ -731,6 +734,7 @@ impl Server {
             cfg,
             raid_invites: Default::default(),
             writer: writer::DbWriter::new(db.clone()),
+            answers: Default::default(),
             saves_unflushed: Default::default(),
             handoffs: None,
             zone_entry_token: 0,
@@ -1540,6 +1544,9 @@ pub async fn serve(
     let Some(mut api_rx) = s.api.rx.take() else {
         return 1;
     };
+    let Some(mut answer_rx) = s.answers.rx.take() else {
+        return 1;
+    };
     let stats = s.loop_stats.clone();
     // SIGINT, SIGTERM and SIGHUP end the loop and run the shutdown below (write-behind flush, zone save);
     // a hosted zone has no signal handler of its own: its host passes the signal on
@@ -1625,6 +1632,9 @@ pub async fn serve(
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);
                     st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
                 }
+            }
+            Some(finish) = answer_rx.recv() => {
+                finish(&mut s);
             }
             Some(call) = api_rx.recv() => {
                 s.api_call(call).await;

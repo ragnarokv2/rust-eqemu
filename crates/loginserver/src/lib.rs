@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 /// EQ::JsonConfigFile semantics: a value of the wrong JSON type falls back to the default (jsoncpp throws).
 struct Config(Value);
@@ -124,7 +124,8 @@ impl WorldConn {
 }
 
 enum Ev {
-    Udp(usize, SocketAddr, Vec<u8>),
+    /// port, sender, datagram, and its place in the queue (freed when the event is dropped)
+    Udp(usize, SocketAddr, Vec<u8>, OwnedSemaphorePermit),
     TcpOpen(u64, SocketAddr, mpsc::UnboundedSender<Vec<u8>>),
     TcpData(u64, Vec<u8>),
     /// connection id and why it ended
@@ -139,6 +140,40 @@ struct Port {
     sock: Arc<UdpSocket>,
     version: Version,
     ops: Opcodes,
+}
+
+/// Datagrams waiting for the main loop, over all ports. The C++ handles each one in the receive callback;
+/// here a flood while the loop is busy is dropped once this many wait (bounded memory), as in world.
+const UDP_QUEUE: usize = 4096;
+
+/// The receive task of port `port`: queues each datagram while there is a place in `queue`, dropping and
+/// counting the rest.
+async fn udp_reader(
+    port: usize,
+    sock: Arc<UdpSocket>,
+    tx: mpsc::UnboundedSender<Ev>,
+    queue: Arc<Semaphore>,
+) {
+    let mut buf = vec![0u8; 65536];
+    let mut dropped: u64 = 0;
+    loop {
+        let Ok((n, addr)) = sock.recv_from(&mut buf).await else {
+            continue;
+        };
+        let Ok(place) = queue.clone().try_acquire_owned() else {
+            dropped += 1;
+            if dropped.is_power_of_two() {
+                log!("[net] UDP queue full: {dropped} datagrams dropped so far");
+            }
+            continue;
+        };
+        if tx
+            .send(Ev::Udp(port, addr, buf[..n].to_vec(), place))
+            .is_err()
+        {
+            return;
+        }
+    }
 }
 
 struct Server {
@@ -701,7 +736,7 @@ impl Server {
 
     fn on_event(&mut self, e: Ev) {
         match e {
-            Ev::Udp(p, a, d) => self.on_udp(p, a, &d),
+            Ev::Udp(p, a, d, _place) => self.on_udp(p, a, &d),
             Ev::TcpOpen(id, peer, tx) => {
                 self.worlds.insert(
                     id,
@@ -912,6 +947,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
             "login_opcodes_larion.conf",
         ),
     ];
+    let udp_queue = Arc::new(Semaphore::new(UDP_QUEUE));
     for (i, (version, port, file)) in specs.iter().enumerate() {
         // a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
         let path = std::path::Path::new(dir).join(file);
@@ -930,15 +966,12 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
             }
         };
         log!("[net] {version:?} clients on UDP {port} ({file})");
-        let (s2, tx) = (sock.clone(), ev_tx.clone());
-        tokio::spawn(async move {
-            let mut buf = vec![0u8; 65536];
-            loop {
-                if let Ok((n, addr)) = s2.recv_from(&mut buf).await {
-                    let _ = tx.send(Ev::Udp(i, addr, buf[..n].to_vec()));
-                }
-            }
-        });
+        tokio::spawn(udp_reader(
+            i,
+            sock.clone(),
+            ev_tx.clone(),
+            udp_queue.clone(),
+        ));
         ports.push(Port {
             sock,
             version: *version,
@@ -1332,6 +1365,32 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(n, Ok(0) | Err(_)));
+    }
+
+    /// Datagrams beyond what may wait for the main loop are dropped, and the queue takes new ones once it
+    /// was read, as world, zone and ucs do.
+    #[tokio::test]
+    async fn a_udp_flood_is_dropped_when_the_queue_is_full() {
+        let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let to = sock.local_addr().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        tokio::spawn(udp_reader(0, sock, tx, Arc::new(Semaphore::new(2))));
+        let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let waiting = |rx: &mut mpsc::UnboundedReceiver<Ev>| {
+            let mut v = vec![];
+            while let Ok(Ev::Udp(_, _, data, _)) = rx.try_recv() {
+                v.push(data);
+            }
+            v
+        };
+        for i in 0..10u8 {
+            peer.send_to(&[0, i], to).await.unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(waiting(&mut rx), [vec![0, 0], vec![0, 1]]);
+        peer.send_to(&[0, 99], to).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(waiting(&mut rx), [vec![0, 99]]);
     }
 }
 

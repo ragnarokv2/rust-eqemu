@@ -196,7 +196,7 @@ impl Server {
                 {
                     return;
                 }
-                if let Some(t) = c.tasks.accept_task_slot(task, 0) {
+                if let Some(t) = c.tasks.accept_task_slot(task, crate::unix_now() as u32) {
                     unlock_activities_internal(task, t);
                 }
             }
@@ -237,7 +237,7 @@ impl Server {
                         let Some(c) = self.entity.clients.get_mut(&id) else {
                             return;
                         };
-                        if c.tasks.active_shared_task.task_id == task_id {
+                        if task_id == 0 || c.tasks.active_shared_task.task_id == task_id {
                             return;
                         }
                         let quest = c.tasks.active_task.task_id != task_id;
@@ -286,9 +286,10 @@ impl Server {
         if task.type_ == TaskType::Shared {
             return;
         }
-        if a.done_count >= goal {
-            a.activity_state = ActivityState::Completed;
+        if a.done_count < goal {
+            return;
         }
+        a.activity_state = ActivityState::Completed;
         if unlock_activities_internal(task, t) {
             c.tasks.complete_task(task_id, 0, task);
         }
@@ -361,6 +362,7 @@ mod tests {
                     type_: TaskType::Task,
                     title: "A task".into(),
                     repeatable: true,
+                    duration: 600,
                     activity_count: 2,
                     activities: vec![act(1), act(2)],
                     ..Default::default()
@@ -389,7 +391,9 @@ mod tests {
               eq.uncomplete_task(8)
               see(eq.is_task_completed(8))
               eq.assign_task(9)
+              see(eq.task_time_left(9) > 590)
               eq.fail_task(9)
+              eq.fail_task(0)
               see(eq.is_task_active(9))
               e.self:Message(15, "seen " .. table.concat(out, " "))
             end"#,
@@ -420,7 +424,7 @@ mod tests {
             });
         assert_eq!(
             said.as_deref(),
-            Some("seen false true true false 1 0 false true false 1 0 false")
+            Some("seen false true true false 1 0 false true false 1 0 true false")
         );
         // the queued changes then apply once: 8 done and uncompleted, 9 failed
         let t = &s.entity.clients[&id].tasks;

@@ -1471,7 +1471,9 @@ impl Server {
                 ca.activity_state = ActivityState::Completed;
             }
 
-            let is_task_complete = unlock_activities_internal(&task, ti);
+            // IncrementDoneCount (task_client_state.cpp:892): only an activity that reaches its goal can complete the task,
+            // so an optional one's steps after a shared task's completion raise no second EVENT_TASK_COMPLETE
+            let is_task_complete = is_act_complete && unlock_activities_internal(&task, ti);
             let is_stage_complete = is_act_complete
                 && ti.activity.iter().enumerate().all(|(i, a)| {
                     if i >= task.activities.len() {
@@ -1850,6 +1852,15 @@ impl Server {
             }
         }
         Box::pin(self.reward_task_faction_and_points(client_id, task)).await;
+        // the experience is in memory only until the character is saved, and a zoning client's last save ran already (a
+        // kicked one may be in another session: never written here)
+        if task.experience_reward != 0
+            && self
+                .cl(client_id)
+                .is_some_and(|c| c.client_state != crate::client::ClientState::Kicked)
+        {
+            Box::pin(self.client_save_character_data(client_id)).await;
+        }
         // marked after the rewards, so a crash between the two pays again rather than never
         if let Some(t) = self
             .cl(client_id)

@@ -1338,11 +1338,14 @@ mod tests {
         let c = s.cl(id).unwrap();
         c.tasks.accept_task_slot(&task, 1).unwrap();
         let mut u = vec![0u8; 20];
-        for activity in [0, 1] {
-            for (at, v) in [(0, 21), (4, 7), (8, activity), (12, 2)] {
+        // (activity, its count, OP_TaskActivityComplete packets so far): one for the activity, one for the task; the optional
+        // activity's first kill is neither
+        for (activity, count, complete) in [(0, 2, 2), (1, 1, 2), (1, 2, 4)] {
+            for (at, v) in [(0, 21), (4, 7), (8, activity), (12, count)] {
                 put(&mut u, at, v);
             }
             s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+            assert_eq!(sent(&mut s, id, OP_TaskActivityComplete), complete);
         }
         assert_eq!(sent(&mut s, id, OP_CashReward), 1);
     }
@@ -1359,9 +1362,11 @@ mod tests {
                 ("character_tasks", ""),
                 ("character_activities", ""),
                 ("character_task_timers", ""),
+                ("character_data", "id = 0"),
             ],
             |db| async move {
                 let (mut s, id, _rx) = world_with(db.clone());
+                s.cl(id).unwrap().data_loaded = true;
                 let dir = std::env::temp_dir().join(format!("zz_st_sync_{}", std::process::id()));
                 let _ = std::fs::remove_dir_all(&dir);
                 std::fs::create_dir_all(dir.join("global")).unwrap();
@@ -1385,6 +1390,7 @@ mod tests {
                 ));
                 let task = s.tasks.tasks.get_mut(&7).unwrap();
                 task.cash_reward = 5;
+                task.experience_reward = 1000;
                 task.replay_timer_seconds = 60;
                 let task = task.clone();
                 let c = s.cl(id).unwrap();
@@ -1400,6 +1406,8 @@ mod tests {
                 for (t, filter) in [
                     ("character_tasks", "charid = 21 AND was_rewarded = 1"),
                     ("character_task_timers", "character_id = 21"),
+                    // the experience is saved with the mark
+                    ("character_data", "id = 21 AND exp > 0"),
                 ] {
                     let n: Option<u32> = c
                         .query_first(format!("SELECT COUNT(*) FROM {} WHERE {filter}", db.t(t)))

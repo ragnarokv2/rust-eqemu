@@ -2279,6 +2279,13 @@ impl Server {
             }
             return;
         }
+        // the queue drops it for a locked character (`lock_character`): the log is what is left of the debt
+        if self.writer.is_locked(cid) {
+            log!(
+                Error,
+                "bazaar refund not written, the character is locked: [{cid}] is owed [{cp}] copper"
+            );
+        }
         // behind what the buyer left queued here, which holds the purse from before
         let move_id = rand::random();
         self.writer
@@ -2525,6 +2532,18 @@ mod tests {
                     .await
                     .unwrap();
                 assert_eq!(copper, Some(paid), "the move was made once");
+                // whoever locked the buyer has their rows: the refund is not written past the lock
+                s.writer.lock_character(9);
+                s.world_bazaar_purchase(&m).await;
+                s.writer.flush(9).await.unwrap();
+                let copper: Option<u64> = c
+                    .query_first(format!(
+                        "SELECT copper FROM {} WHERE id = 9",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(copper, Some(paid), "a locked character's row is left");
             },
         )
         .await;

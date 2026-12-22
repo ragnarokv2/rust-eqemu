@@ -463,7 +463,10 @@ impl World {
             Ev::LsUp { idx, tx, local_ip } => self.ls_connected(idx, tx, local_ip),
             Ev::LsMsg { idx, op, data } => Box::pin(self.ls_message(idx, op, &data)).await,
             Ev::LsDown { idx } => self.ls_down(idx),
-            Ev::Udp { addr, data } => self.udp_in(addr, &data),
+            Ev::Udp { addr, data } => {
+                self.udp_in(addr, &data);
+                Box::pin(self.client_datagram(addr)).await;
+            }
             Ev::LogGmsay { color, lines } => self.log_gmsay(color, &lines),
             Ev::LogDiscord { webhook_id, text } => self.log_discord(webhook_id, &text),
             Ev::Shutdown => {

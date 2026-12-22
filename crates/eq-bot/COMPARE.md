@@ -108,6 +108,12 @@ Below the table, each stack's processes with their own figures. Logs stay in the
   the two; the rounds script warms both up first.
 - The bots run on the same machine and take CPU too; their share is the same for both stacks.
 
+## How long zoning takes (`zoning_latency`)
+
+`cargo test -p eq-bot --test compare_cpp zoning_latency -- --ignored --nocapture` (with `EQEMU_SERVER_DIR`; the Rust
+programs of `EQBOT_RUST_BIN`) zones one character to the neighbour zone and back, `EQBOT_ZONING_HOPS` (20) times,
+and prints the median time between the packets of a zoning, and the one hop whose zone had to boot.
+
 ## The zone threads of one `rust-server` (`rust_server_zone_scaling`)
 
 The same file has a second, manual test: one `rust-server` process with `EQBOT_SCALE_ZONES` static zones (8 by

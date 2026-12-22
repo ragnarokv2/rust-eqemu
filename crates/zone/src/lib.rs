@@ -953,15 +953,25 @@ impl Server {
             // a zone request after the character row is written (Client::DoZoneSuccess): world is
             // asked, then the client gets its logout packets and goes to world
             "zone_request" => {
-                if let LinkEvent::Message(id, d) = e {
-                    self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                if let LinkEvent::Message(_, d) = e {
+                    // by name: a death while the row was written gave the client another entity id
                     let name = d.get(..64).map(pod::cstr_u8);
-                    // the entity id may have been reused while the row was written
-                    if let Some(c) = self.cl(id)
-                        && name.as_deref() == Some(&c.name[..])
-                    {
+                    let id = name.and_then(|n| self.entity.by_name(&n));
+                    let c = id.and_then(|id| self.entity.clients.get_mut(&id));
+                    // the client that asked may be gone, and the character back in a new session
+                    if let Some(c) = c.filter(|c| c.zone_request.waiting()) {
+                        self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                        c.zone_request = client::ZoneRequest::Asked(std::time::Instant::now());
                         c.send_logout_packets();
                     }
+                }
+            }
+            // world's yes, after what was saved since the request is written
+            "zone_granted" => {
+                if let LinkEvent::Message(_, d) = e
+                    && let Some(ztz) = pod::read(&d)
+                {
+                    self.defer(worldserver::Deferred::ZoneToZoneReply(Box::new(ztz)));
                 }
             }
             "zone_entry" => {
@@ -1590,6 +1600,7 @@ pub async fn serve(
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
+                Box::pin(s.zoning_datagram(a, &mut rx)).await;
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.udp_since_tick += 1;
@@ -1600,6 +1611,7 @@ pub async fn serve(
                 let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 s.on_link_event(name, e);
                 s.run_deferred().await;
+                s.pump_zoning();
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);

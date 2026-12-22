@@ -530,6 +530,9 @@ impl Server {
         let Some(id) = self.entity.by_name(&pod::cstr(&ztz.name)) else {
             return;
         };
+        if !self.cl(id).is_some_and(|c| c.zone_request.waiting()) {
+            return;
+        }
         let mut zc2: ZoneChange_Struct = pod::zeroed();
         let response = ztz.response;
         if response <= 0 {
@@ -539,6 +542,7 @@ impl Server {
                 c.pp.zoneInstance = ztz.current_instance_id as u16;
                 c.zoning = false;
                 c.lock_save_position = false;
+                c.zone_request = crate::client::ZoneRequest::Idle;
             }
             log!(
                 Zoning,
@@ -546,7 +550,37 @@ impl Server {
                 String::from_utf8_lossy(&pod::cstr(&ztz.name))
             );
         } else {
+            // A death or a share of coin may have saved since the request was made: the next zone process
+            // reads the tables as soon as the client arrives, so that is written before it is sent on.
+            // Not on a shared queue that gave up saves of the character: there the next zone waits for it.
+            let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+            let given_up = self.writer.is_shared() && self.writer.lost(cid) != 0;
+            if self.writer.pending(cid) && !given_up {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.zone_id = ztz.requested_zone_id as u16;
+                    c.pp.zoneInstance = ztz.requested_instance_id as u16;
+                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                }
+                // the whole of it: what was saved may be the death of the pet
+                if !self.client_save(id, 0).await {
+                    self.client_save_character_data(id).await;
+                }
+                let (w, ev) = (self.writer.clone(), self.events.clone());
+                let reply = pod::bytes(ztz).to_vec();
+                tokio::spawn(async move {
+                    w.flush_at(cid, "zone reply (background)").await;
+                    let _ = ev.send((
+                        "zone_granted",
+                        crate::servertalk::LinkEvent::Message(0, reply),
+                    ));
+                });
+                return;
+            }
             self.client_update_who(id, 1);
+            // Merc::ProcessClientZoneChange: the merc zones with its owner, saved before the client is told
+            if let Some(m) = self.get_merc(id) {
+                self.merc_process_client_zone_change(m, Some(id)).await;
+            }
             // the next zone waits for the last save made here (client_destroy), when it is a zone of
             // this process
             if let (Some(h), Some(c)) = (&self.handoffs, self.entity.clients.get(&id)) {
@@ -562,12 +596,22 @@ impl Server {
                 // ignorerestrictions 3 = GoToSafeCoords: not ported
             }
         }
-        // Mob::SetZone -> SaveCharacterData
+        // Mob::SetZone -> SaveCharacterData. The next zone's process may read the row at once, and nothing
+        // but this wait (the C++ saves in place) puts the save before that read.
         self.client_save_character_data(id).await;
+        if response > 0 && !self.writer.is_shared() {
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            self.writer.flush_at(cid, "zone reply").await;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
         c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+        if response > 0 {
+            c.zone_request = crate::client::ZoneRequest::Granted(std::time::Instant::now());
+            // a zone change that was still waiting is dropped, and its mode with it
+            c.zone_mode = crate::client::ZoneMode::ZoneUnsolicited;
+        }
         match response {
             -2 => c.message(
                 crate::worldserver::chat::RED,

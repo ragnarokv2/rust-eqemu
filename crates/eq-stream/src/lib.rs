@@ -644,6 +644,13 @@ impl Connection {
         }
     }
 
+    /// What `tick` does with the packets held for combining, now: for an answer that must not wait for it.
+    pub fn flush_held(&mut self, now: Instant) {
+        if self.status == Status::Connected {
+            self.flush(now);
+        }
+    }
+
     fn flush(&mut self, now: Instant) {
         match self.buffered.len() {
             0 => return,
@@ -1472,6 +1479,17 @@ mod tests {
         f.extend(u32::MAX.to_be_bytes());
         c.process_packet(&with_crc(f, 0xdeadbeef), now);
         assert_eq!(c.status, Status::Disconnecting);
+    }
+
+    #[test]
+    fn flush_held_sends_what_waits_for_the_tick() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.outgoing.clear();
+        c.queue_packet(&[1, 0, 2, 3], now);
+        assert!(c.outgoing.is_empty(), "held to be combined");
+        c.flush_held(now);
+        assert_eq!(unwrap_out(&mut c).len(), 1);
     }
 
     #[test]

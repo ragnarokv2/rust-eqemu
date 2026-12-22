@@ -291,7 +291,7 @@ impl Server {
     /// The filter modes of `QueueCloseClients` (entity.cpp): unlike `FilteredMessage*`, a group-only filter
     /// passes only the client itself and a member of its group.
     fn close_filter_passes(&self, to: u16, sender: u16, filter: usize) -> bool {
-        let Some(c) = self.entity.clients.get(&to) else {
+        let Some(c) = self.entity.clients.get(&to).filter(|c| c.connected()) else {
             return false;
         };
         match c.filters.get(filter) {
@@ -600,6 +600,16 @@ mod tests {
         let n = o.iter().filter(|(p, _)| *p == op).count();
         o.clear();
         n
+    }
+
+    /// entity.cpp:1749: a client that is not Connected() is skipped, nothing is held for it.
+    #[tokio::test]
+    async fn a_close_line_is_not_held_for_an_unconnected_client() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (a, b) = (client(&mut s, "Aaa"), client(&mut s, "Bbb"));
+        s.entity.clients.get_mut(&b).unwrap().client_state = crate::client::ClientState::Connecting;
+        s.queue_close_filtered(a, OP_Damage, &[0], true, 200.0, None, F_NONE);
+        assert!(s.entity.clients[&b].pending.is_empty());
     }
 
     #[tokio::test(flavor = "current_thread")]

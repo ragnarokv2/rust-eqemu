@@ -26,10 +26,6 @@ pub const MIN_MEAN_GAP: f64 = 0.05;
 
 /// Ops whose number per window is a roll or a timer: the deterministic compare does not count them.
 const COUNT_FREE: &[&str] = &[
-    // the buff list goes out again whenever a buff lands, fades or ticks into a new list (an NPC's debuff, a fade a tick apart)
-    "OP_BuffCreate",
-    // sent as the aggro count and the rest timer change (client.cpp:5435-5494): when the NPC drops us depends on its rolls
-    "OP_RestState",
     "OP_Damage",
     "OP_Animation",
     "OP_HPUpdate",
@@ -42,8 +38,6 @@ const COUNT_FREE: &[&str] = &[
     "OP_SpecialMesg",
     "OP_DeleteSpawn",
     "OP_Death",
-    // (an NPC's stun ability is a roll: how many reach the character)
-    "OP_Stun",
     "OP_SpawnAppearance",
 ];
 
@@ -2081,6 +2075,17 @@ mod tests {
             one(&greet("Innkeep", "1145"), &greet("Banker", "1145")).len(),
             1
         );
+    }
+
+    #[test]
+    fn how_often_a_buff_list_the_rest_state_and_a_stun_went_out_is_compared() {
+        for op in ["OP_BuffCreate", "OP_RestState", "OP_Stun"] {
+            let n = |k: usize| vec![entry(op, &[0; 8]); k];
+            assert_eq!(
+                found(&Action::Melee(5), n(2), n(1)),
+                [format!("det melee {op} count")]
+            );
+        }
     }
 
     #[test]

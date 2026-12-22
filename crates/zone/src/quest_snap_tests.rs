@@ -1348,7 +1348,7 @@ function event_spawn(e) tell("[spawn " .. e.self:GetEntityVariable("modify_stat_
 }
 
 /// A server whose scripts keep the Perl event names (`ZoneHooks::lua_own_event_names`).
-struct OwnNames;
+pub(crate) struct OwnNames;
 
 impl crate::hooks::ZoneHooks for OwnNames {
     fn lua_own_event_names(&self) -> bool {

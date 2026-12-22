@@ -119,6 +119,53 @@ async fn attack_is_no_lua_event_and_aggro_say_reaches_the_npc_script() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// EVENT_ATTACK, for a server that keeps the name (`lua_own_event_names`), fires on a hit that comes after 12 quiet
+/// seconds: the timer starts with the NPC and restarts with every hit (attack.cpp:2437-2442).
+#[tokio::test]
+async fn attack_fires_again_only_after_12_quiet_seconds() {
+    let (mut s, cid, nid, dir) = world(&[(
+        "global/global_npc.lua",
+        "function event_attack(e)\n\
+           e.self:SetEntityVariable('atk', (e.self:GetEntityVariable('atk') or '') .. 'x')\n\
+           e.self:SetEntityVariable('by', tostring(e.other.valid))\n\
+         end\n",
+    )]);
+    s.hooks = Arc::new(crate::quest_snap_tests::OwnNames);
+    s.quests.as_ref().unwrap().set_own_event_names(true);
+    let hit = DamageHitInfo {
+        damage_done: 10,
+        skill: 8,
+        ..Default::default()
+    };
+    // its first hit within 12 seconds of the spawn raises nothing
+    crate::timer::set_for_test(5_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk"), None);
+    crate::timer::set_for_test(20_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    assert_eq!(var(&s, nid, "by").as_deref(), Some("true"));
+    // a second hit in the same frame, and one 5 seconds later: the timer restarts with each
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    crate::timer::set_for_test(25_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    // 14 seconds after the one that raised it, 9 after the last hit
+    crate::timer::set_for_test(34_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    // 13 seconds after the last one
+    crate::timer::set_for_test(47_500);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("xx"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn thing(id: u32) -> ItemInstance {
     ItemInstance::create_base(
         test_item(id, |d| {

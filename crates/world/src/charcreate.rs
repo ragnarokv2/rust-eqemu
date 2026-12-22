@@ -450,12 +450,13 @@ impl World {
     }
 
     /// SharedDatabase::SetStartingItems: inventory slot -> item
-    async fn starting_items(&self, pp: &Profile, class_: u32) -> BTreeMap<i32, InvItem> {
+    /// None when `starting_items` could not be read.
+    async fn starting_items(&self, pp: &Profile, class_: u32) -> Option<BTreeMap<i32, InvItem>> {
         let mut inv = BTreeMap::new();
         let l: Vec<StartingItems> = self
             .db
-            .get_where(&format!("TRUE {}", self.content_filter()))
-            .await;
+            .get_where_checked(&format!("TRUE {}", self.content_filter()))
+            .await?;
         let matches = |list: &str, v: u32| {
             let parts: Vec<&str> = list.split('|').collect();
             parts.first() == Some(&"0") || parts.contains(&v.to_string().as_str())
@@ -511,7 +512,7 @@ impl World {
                 },
             );
         }
-        inv
+        Some(inv)
     }
 
     /// OPCharCreate: validate, build the profile, store it. false = refuse (world then deletes
@@ -631,7 +632,13 @@ impl World {
                 heading: pp.heading,
             };
         }
-        let inv = self.starting_items(&pp, cc.class_).await;
+        let Some(inv) = self.starting_items(&pp, cc.class_).await else {
+            eq_log::error!(
+                "[create] the starting items could not be read for [{}]",
+                pp.name
+            );
+            return false;
+        };
         h.adjust_new_character(self, &cc, &mut pp);
         let _ = admin;
         let ok = self.store_character(account_id, &mut pp, &inv).await;
@@ -702,7 +709,9 @@ impl World {
             zone_id: pp.zone_id,
             ..Self::character_create_defaults()
         };
-        self.db.replace_one(&c).await;
+        // Guard: a row that was not written fails the creation (the caller removes the character
+        // and the player is told), rather than a character short of its skills or items
+        let mut stored = self.db.replace_one(&c).await > 0;
         let binds: Vec<CharacterBind> = (0..5)
             .map(|i| CharacterBind {
                 id,
@@ -715,16 +724,18 @@ impl World {
                 heading: pp.binds[i as usize].heading,
             })
             .collect();
-        self.db.replace_many(&binds).await;
+        stored &= self.db.replace_many(&binds).await > 0;
         if self.rules.b("Character:GrantHoTTOnCreate") {
             // LeadershipAbilitySlot::HealthOfTargetsTarget
-            self.db
-                .insert_one(&CharacterLeadershipAbilities {
+            stored &= self
+                .db
+                .replace_one(&CharacterLeadershipAbilities {
                     id,
                     slot: 14,
                     rank_: 1,
                 })
-                .await;
+                .await
+                > 0;
         }
         let skills: Vec<CharacterSkills> = (0..MAX_PP_SKILL)
             .map(|i| CharacterSkills {
@@ -733,7 +744,7 @@ impl World {
                 value: pp.skills[i] as u16,
             })
             .collect();
-        self.db.replace_many(&skills).await;
+        stored &= self.db.replace_many(&skills).await > 0;
         let langs: Vec<CharacterLanguages> = (0..MAX_PP_LANGUAGE)
             .map(|i| CharacterLanguages {
                 id,
@@ -741,7 +752,7 @@ impl World {
                 value: pp.languages[i] as u16,
             })
             .collect();
-        self.db.replace_many(&langs).await;
+        stored &= self.db.replace_many(&langs).await > 0;
         let rows: Vec<Inventory> = inv
             .iter()
             .filter(|(s, _)| inventory_slot_stored(**s))
@@ -762,9 +773,9 @@ impl World {
             })
             .collect();
         if !rows.is_empty() {
-            self.db.insert_many(&rows).await;
+            stored &= self.db.insert_many(&rows).await > 0;
         }
-        true
+        stored
     }
 
     /// CharacterDataRepository::NewEntity (what SaveCharacterCreate does not overwrite)
@@ -983,5 +994,68 @@ mod tests {
         assert!(!slot_accepts(&inv, &items, 4210)); // general 2's bag
         assert!(slot_accepts(&inv, &items, 2000));
         assert!(!slot_accepts(&inv, &items, 34));
+    }
+
+    /// A new character whose skills cannot be written is not reported as created.
+    #[test]
+    fn a_character_stored_only_in_part_is_a_failed_creation() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            return;
+        };
+        crate::run_big_stack(async move {
+            use mysql_async::prelude::Queryable;
+            let opts =
+                eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+                    .unwrap();
+            let pool = mysql_async::Pool::new(opts);
+            let Ok(mut c) = pool.get_conn().await else {
+                eq_db_repos::conn::database_unreachable("the character store test");
+            };
+            let p = format!("zz_rustworld_cc{}_", std::process::id());
+            const TABLES: [&str; 5] = [
+                "character_data",
+                "character_bind",
+                "character_skills",
+                "character_languages",
+                "inventory",
+            ];
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE IF EXISTS {p}{t}"))
+                    .await
+                    .unwrap();
+                c.query_drop(format!("CREATE TABLE {p}{t} LIKE {t}"))
+                    .await
+                    .unwrap();
+            }
+            c.query_drop(format!(
+                "INSERT INTO {p}character_data (id, account_id, name) VALUES (7, 1, 'Zznew')"
+            ))
+            .await
+            .unwrap();
+            let cfg = crate::config::Config::parse(
+                r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+                "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+                "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+                "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+            )
+            .unwrap();
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let db = crate::db::Db::with_scratch_prefix(pool.clone(), &p);
+            let w = World::new(cfg, crate::rules::Rules::default(), db, tx);
+            let mut pp = Profile::new();
+            pp.name = "Zznew".into();
+            let whole = w.store_character(1, &mut pp, &BTreeMap::new()).await;
+            c.query_drop(format!(
+                "ALTER TABLE {p}character_skills RENAME COLUMN value TO gone"
+            ))
+            .await
+            .unwrap();
+            let part = w.store_character(1, &mut pp, &BTreeMap::new()).await;
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE {p}{t}")).await.unwrap();
+            }
+            assert!(whole);
+            assert!(!part);
+        });
     }
 }

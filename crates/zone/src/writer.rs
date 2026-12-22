@@ -2261,6 +2261,36 @@ mod tests {
         assert!(mark.lost());
     }
 
+    /// Dropping the idle counts leaves those of a character whose save still runs: a flush of theirs waits for it.
+    #[tokio::test]
+    async fn a_waiting_save_keeps_its_count_when_the_idle_ones_are_dropped() {
+        let mut w = DbWriter::new(Db::none());
+        let go = Arc::new(tokio::sync::Notify::new());
+        let written = Arc::new(AtomicU64::new(0));
+        let (g, done) = (go.clone(), written.clone());
+        w.submit(1, move |_| {
+            let (g, done) = (g.clone(), done.clone());
+            async move {
+                g.notified().await;
+                done.store(1, Relaxed);
+            }
+        })
+        .await;
+        w.set_sync(true);
+        for cid in 2..5_000 {
+            w.submit(cid, |_| async {}).await;
+        }
+        assert!(w.pending.floor.load(Relaxed) > 0, "nothing was dropped");
+        assert!(w.pending.counts.lock().unwrap().contains_key(&1));
+        let flush = w.flush_at(1, "test");
+        tokio::pin!(flush);
+        let early = tokio::time::timeout(std::time::Duration::from_millis(50), &mut flush).await;
+        assert!(early.is_err(), "the flush did not wait for the save");
+        go.notify_one();
+        flush.await.unwrap();
+        assert_eq!(written.load(Relaxed), 1);
+    }
+
     /// What the queue's bookkeeping costs the zone thread and a job: `cargo test --release -p rust-zone --lib
     /// queue_cost -- --ignored --nocapture`.
     #[tokio::test]

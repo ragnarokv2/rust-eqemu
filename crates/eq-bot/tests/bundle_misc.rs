@@ -99,3 +99,5 @@ mod uncovered;
 mod zone_opcodes_g7b;
 #[path = "scenarios/zone_opcodes_happy_g7b.rs"]
 mod zone_opcodes_happy_g7b;
+#[path = "scenarios/zone_sleep.rs"]
+mod zone_sleep;

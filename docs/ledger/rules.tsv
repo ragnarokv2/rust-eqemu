@@ -318,7 +318,7 @@ Zone:MinOfflineTimeToReplenishments	present	crates/zone/src/client_packet.rs	-	i
 Zone:UseZoneController	present	crates/zone/src/zone_controller.rs	-	bool
 Zone:EnableZoneControllerGlobals	present	crates/zone/src/zone_controller.rs	-	bool
 Zone:GlobalLootMultiplier	present	crates/zone/src/loot.rs	-	int
-Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
+Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/lib.rs	-	bool
 Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
 Zone:ForageChance	present	crates/zone/src/fishing.rs	-	int
 Zone:FishingChance	present	crates/zone/src/fishing.rs	-	int

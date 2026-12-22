@@ -387,7 +387,6 @@ impl Server {
             |s: i16| (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s);
         let all_from_cursor = moves.iter().all(|m| m.from.0 == invslot::slotCursor);
         if all_from_cursor {
-            let mut queue_rows = false;
             for m in &moves {
                 let from = if m.from.1 == -1 {
                     m.from.0
@@ -411,16 +410,16 @@ impl Server {
                     self.swap_item_resync(id, &mi).await;
                     continue;
                 }
-                queue_rows |= in_cursor_bag(from) || in_cursor_bag(to);
                 // one transaction each, as a single move's
                 self.begin_transaction(id).await;
                 if !self.swap_item(id, &mut mi).await {
                     self.swap_item_resync(id, &mi).await;
                 }
+                // the cursor bag's rows go with the move: rolled back with it
+                if in_cursor_bag(from) || in_cursor_bag(to) {
+                    self.inv_save(id, crate::inventory::Save::Cursor).await;
+                }
                 self.commit_transaction(id).await;
-            }
-            if queue_rows {
-                self.inv_save(id, crate::inventory::Save::Cursor).await;
             }
             return;
         }
@@ -1104,7 +1103,7 @@ mod tests {
             // a write that fails takes back the whole swap, and the whole ctrl-left-click move
             c.query_drop(format!(
                 "CREATE TRIGGER {t}_fail BEFORE INSERT ON {t} FOR EACH ROW \
-                 IF NEW.slot_id IN ({}, 26) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF",
+                 IF NEW.slot_id IN ({}, 26, 27) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF",
                 sub(23, 3),
                 t = db.t("inventory"),
             ))
@@ -1113,8 +1112,17 @@ mod tests {
             s.handle_move_multiple_items(id, &many(&[((2, 0, 1), (0, 23, 3))])).await;
             assert_eq!(rows!("inventory"), want);
             assert_eq!(rows!("sharedbank"), [(shared, 8100), (sub(shared, 1), 8001)]);
+            // out of the cursor bag: the item's row stays where it was
+            give(&mut s, id, cb(2), 8002);
+            s.inv_save(id, crate::inventory::Save::Cursor).await;
+            let mut held = want.clone();
+            held.push((cb(2), 8002));
+            held.sort_unstable();
+            assert_eq!(rows!("inventory"), held);
+            s.handle_move_multiple_items(id, &many(&[((0, cursor, 2), (0, 27, -1))])).await;
+            assert_eq!(rows!("inventory"), held);
             s.handle_move_multiple_items(id, &many(&[((0, cursor, -1), (0, 26, -1))])).await;
-            assert_eq!(rows!("inventory"), want);
+            assert_eq!(rows!("inventory"), held);
         })
         .await;
     }

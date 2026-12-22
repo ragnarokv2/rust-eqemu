@@ -628,8 +628,8 @@ fn adjust_route(ctx: &Ctx, route: &mut [eq_map::pathfinder::PathNode], offset: f
     };
     for node in route.iter_mut() {
         if !ctx.in_liquid(node.pos) {
-            let mut p = node.pos;
-            let best_z = map.find_best_z(&mut p, None);
+            // by reference, as the C++: a node with no floor keeps the height adjust
+            let best_z = map.find_best_z(&mut node.pos, None);
             if best_z != BEST_Z_INVALID {
                 node.pos.z = best_z + offset;
             }
@@ -1939,6 +1939,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `AdjustRoute` hands the node to `FindBestZ` by reference, so a node with no floor keeps the height
+    /// adjust it added (mob_movement_manager.cpp:676). Before, it kept its z.
+    #[test]
+    fn a_route_node_over_a_hole_keeps_the_height_adjust() {
+        let map = floor();
+        let mut w = b"EQEMUWATER".to_vec();
+        for v in [1u32, 1, 1] {
+            w.extend(v.to_le_bytes());
+        }
+        w.extend([0; 32]);
+        let water = WaterMap::from_bytes(&w).unwrap();
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        c.map = Some(&map);
+        c.water = Some(&water);
+        let mut route = [eq_map::pathfinder::PathNode::at(Vec3::new(
+            500.0, 500.0, 7.0,
+        ))];
+        adjust_route(&c, &mut route, 2.0);
+        assert_eq!(route[0].pos.z, 8.0);
     }
 
     #[test]

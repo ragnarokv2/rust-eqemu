@@ -1435,9 +1435,23 @@ impl Server {
                     self.db.dz_add_character_lockout(&[cid], &l).await;
                     self.dz_send_lockout_timers(id as u16).await;
                 }
+                // `Mob::Kill`: `Death(this, 0, SPELL_UNKNOWN, SkillHandtoHand)`
                 eq_quest_lua::MobOp::Kill => {
-                    let hit = eq_formulas::combat::DamageHitInfo::default();
-                    heap(|| self.npc_death(id as u16, id as u16, &hit, None, None)).await;
+                    let id = id as u16;
+                    let hit = eq_formulas::combat::DamageHitInfo {
+                        skill: eq_formulas::mob::skill::HAND_TO_HAND,
+                        ..Default::default()
+                    };
+                    // Client::Death: not before `ClientFinishedLoading`
+                    // shortcut: what a script queued for the client after this still names the id its corpse takes (as
+                    // after a `Damage` that kills); remap the queue if a script needs it
+                    match self.entity.clients.get(&id).map(|c| c.conn_state) {
+                        Some(crate::client::ConnState::ClientConnectFinished) => {
+                            heap(|| self.client_melee_death(id, id, &hit, None, None)).await;
+                        }
+                        Some(_) => {}
+                        None => heap(|| self.npc_death(id, id, &hit, None, None)).await,
+                    }
                 }
                 eq_quest_lua::MobOp::Damage {
                     from,

@@ -2034,6 +2034,11 @@ impl Quests {
         *self.instance_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
     }
 
+    /// The script thread panicked (or never started): no script runs until the zone restarts.
+    pub(crate) fn dead(&self) -> bool {
+        self.dead.load(Ordering::Relaxed)
+    }
+
     #[cfg(test)]
     fn call(&self, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
         self.call_on(None, make)

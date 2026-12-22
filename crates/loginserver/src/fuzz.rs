@@ -200,7 +200,7 @@ async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, St
         allow_token_login: seed.is_multiple_of(2),
         reject_duplicates: seed.is_multiple_of(4),
         next_serial: 1000,
-        login_checks: Arc::new(tokio::sync::Semaphore::new(MAX_LOGIN_CHECKS)),
+        checking: Default::default(),
         ev,
     };
     let mut world_rx: Vec<WorldRx> = (1..=3).map(|id| add_world(&mut s, id)).collect();

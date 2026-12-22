@@ -60,7 +60,13 @@ pub async fn login_probe(
                 }
                 Some([0x18, 0]) if p.len() >= 12 => {
                     let enc = &p[12..12 + (p.len() - 12) / 8 * 8];
-                    return crypto::des_decrypt(enc);
+                    let answer = crypto::des_decrypt(enc);
+                    // the server drops the session at once instead of keeping it until it goes stale
+                    c.close(Instant::now());
+                    for d in c.outgoing.drain(..) {
+                        let _ = sock.send(&d).await;
+                    }
+                    return answer;
                 }
                 _ => {}
             }

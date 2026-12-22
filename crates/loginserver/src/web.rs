@@ -248,6 +248,9 @@ async fn healthcheck(State(api): S) -> Response {
 
 /// AccountManagement::HealthCheckUserLogin: log in as "healthcheckuser" over UDP and return the error string id.
 pub async fn health_check_user_login(port: u16) -> u32 {
+    // one at a time: the probe's session takes one of the loopback places
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ONE.lock().await;
     let target = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     crate::lspx::login_probe(
         target,

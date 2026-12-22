@@ -145,14 +145,18 @@ struct Port {
 /// Datagrams waiting for the main loop, over all ports. The C++ handles each one in the receive callback;
 /// here a flood while the loop is busy is dropped once this many wait (bounded memory), as in world.
 const UDP_QUEUE: usize = 4096;
+/// The queue of the loopback address, so that a flood from outside cannot make the health check of the web
+/// API go unanswered (which ends the process).
+const LOOPBACK_UDP_QUEUE: usize = 64;
 
-/// The receive task of port `port`: queues each datagram while there is a place in `queue`, dropping and
-/// counting the rest.
+/// The receive task of port `port`: queues each datagram while there is a place in `queue` (`local` for the
+/// loopback address), dropping and counting the rest.
 async fn udp_reader(
     port: usize,
     sock: Arc<UdpSocket>,
     tx: mpsc::UnboundedSender<Ev>,
     queue: Arc<Semaphore>,
+    local: Arc<Semaphore>,
 ) {
     let mut buf = vec![0u8; 65536];
     let mut dropped: u64 = 0;
@@ -160,7 +164,12 @@ async fn udp_reader(
         let Ok((n, addr)) = sock.recv_from(&mut buf).await else {
             continue;
         };
-        let Ok(place) = queue.clone().try_acquire_owned() else {
+        let from = if addr.ip().is_loopback() {
+            &local
+        } else {
+            &queue
+        };
+        let Ok(place) = from.clone().try_acquire_owned() else {
             dropped += 1;
             if dropped.is_power_of_two() {
                 log!("[net] UDP queue full: {dropped} datagrams dropped so far");
@@ -188,8 +197,8 @@ struct Server {
     allow_token_login: bool,
     reject_duplicates: bool,
     next_serial: u64,
-    /// one permit per password check in flight (MAX_LOGIN_CHECKS)
-    login_checks: Arc<Semaphore>,
+    /// the password checks in flight of each address
+    checking: HashMap<std::net::IpAddr, usize>,
     ev: mpsc::UnboundedSender<Ev>,
 }
 
@@ -219,8 +228,13 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
-            // loopback is let past the cap: the web API's health check ends the process if refused
-            if self.clients.len() >= MAX_SESSIONS && !addr.ip().to_canonical().is_loopback() {
+            // loopback has a few places past the cap: the web API's health check ends the process if refused
+            let reserve = if addr.ip().to_canonical().is_loopback() {
+                LOOPBACK_SESSIONS
+            } else {
+                0
+            };
+            if self.clients.len() >= MAX_SESSIONS + reserve {
                 let n = SESSIONS_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if n.is_power_of_two() {
                     log!(
@@ -334,13 +348,17 @@ impl Server {
                             self.send_failed_login(key);
                             return;
                         }
-                        let Ok(permit) = self.login_checks.clone().try_acquire_owned() else {
-                            elog!(
-                                "[client] {MAX_LOGIN_CHECKS} logins are being checked: failing {ip}"
-                            );
+                        // a session needs a login of its own for each check, so the total is bounded by the
+                        // sessions; one address may hold only its share of them
+                        let address = key.1.ip();
+                        let total: usize = self.checking.values().sum();
+                        let held = self.checking.get(&address).copied().unwrap_or(0);
+                        if held >= MAX_CHECKS_PER_ADDRESS || total >= MAX_SESSIONS {
+                            elog!("[client] too many logins are being checked: failing {ip}");
                             self.send_failed_login(key);
                             return;
-                        };
+                        }
+                        *self.checking.entry(address).or_default() += 1;
                         log!(
                             "[client] attempting password login user [{user}] loginserver [{ls}] from {ip}"
                         );
@@ -349,7 +367,6 @@ impl Server {
                         let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
                         tokio::spawn(async move {
                             let r = auth::password_login(&db, &o, &user, &pass, &ls, &ip).await;
-                            drop(permit);
                             let _ = ev.send(Ev::LoginDone(key, serial, r));
                         });
                     }
@@ -447,6 +464,12 @@ impl Server {
     }
 
     fn on_login_done(&mut self, key: (usize, SocketAddr), serial: u64, r: LoginOutcome) {
+        if let Some(n) = self.checking.get_mut(&key.1.ip()) {
+            *n -= 1;
+            if *n == 0 {
+                self.checking.remove(&key.1.ip());
+            }
+        }
         let Some(c) = self.clients.get_mut(&key).filter(|c| c.serial == serial) else {
             return;
         };
@@ -791,13 +814,16 @@ impl Server {
 /// Fixed vs C++ (any number of sessions): the sessions open at once. Each costs work at every tick
 /// of the stream manager, and a session needs no login to be opened, so a flood of session requests
 /// could slow the process for everyone. A request over the limit is not answered; the count of
-/// those is logged at 1, 2, 4, 8, ... of them. Sessions from this machine are not limited.
+/// those is logged at 1, 2, 4, 8, ... of them.
 const MAX_SESSIONS: usize = 8192;
+/// places past `MAX_SESSIONS` for sessions from this machine (the web API's health check, one at a time)
+const LOOPBACK_SESSIONS: usize = 16;
 static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Fixed vs C++ (one check at a time, in the loop): the password checks in flight. A login over
-/// the limit is answered as a failed one.
-const MAX_LOGIN_CHECKS: usize = 256;
+/// Fixed vs C++ (one check at a time, in the loop): the password checks in flight of one address (many
+/// players can share one). A login over its address' share is answered as a failed one; the others wait
+/// their turn at the hasher.
+const MAX_CHECKS_PER_ADDRESS: usize = 32;
 
 /// The wait after an accept that failed: an error that stays (no file descriptor left) would
 /// otherwise be tried again without a pause.
@@ -948,6 +974,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         ),
     ];
     let udp_queue = Arc::new(Semaphore::new(UDP_QUEUE));
+    let loopback_queue = Arc::new(Semaphore::new(LOOPBACK_UDP_QUEUE));
     for (i, (version, port, file)) in specs.iter().enumerate() {
         // a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
         let path = std::path::Path::new(dir).join(file);
@@ -971,6 +998,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
             sock.clone(),
             ev_tx.clone(),
             udp_queue.clone(),
+            loopback_queue.clone(),
         ));
         ports.push(Port {
             sock,
@@ -1057,7 +1085,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         allow_token_login: cfg.bool("security", "allow_token_login", false),
         reject_duplicates: cfg.bool("worldservers", "reject_duplicate_servers", false),
         next_serial: 0,
-        login_checks: Arc::new(Semaphore::new(MAX_LOGIN_CHECKS)),
+        checking: HashMap::new(),
         ev: ev_tx,
     };
     log!("[main] server started");
@@ -1107,7 +1135,7 @@ mod tests {
             allow_token_login: false,
             reject_duplicates: false,
             next_serial: 0,
-            login_checks: Arc::new(Semaphore::new(MAX_LOGIN_CHECKS)),
+            checking: HashMap::new(),
             ev,
         }
     }
@@ -1148,14 +1176,21 @@ mod tests {
         assert_eq!(s.clients.len(), MAX_SESSIONS);
         s.on_udp(0, "10.0.0.2:1".parse().unwrap(), &req);
         assert_eq!(s.clients.len(), MAX_SESSIONS);
-        // the health check of the web API
-        s.on_udp(0, "127.0.0.1:1".parse().unwrap(), &req);
-        assert_eq!(s.clients.len(), MAX_SESSIONS + 1);
+        // the health check of the web API, which has a few places of its own
+        for port in 1..=40 {
+            s.on_udp(0, SocketAddr::from(([127, 0, 0, 1], port)), &req);
+        }
+        assert_eq!(s.clients.len(), MAX_SESSIONS + 16);
     }
 
     /// A new session at 10.0.0.9:`port`, past OP_SessionReady, with its password login sent.
     fn start_login(s: &mut Server, port: u16) -> (usize, SocketAddr) {
-        let key = (0, SocketAddr::from(([10, 0, 0, 9], port)));
+        start_login_from(s, 9, port)
+    }
+
+    /// The same from 10.0.0.`host`.
+    fn start_login_from(s: &mut Server, host: u8, port: u16) -> (usize, SocketAddr) {
+        let key = (0, SocketAddr::from(([10, 0, 0, host], port)));
         s.on_udp(0, key.1, &proto::session_request(1, 512));
         s.on_app(key, "OP_SessionReady", &[0, 0]);
         let mut login = login::base_header(3, 0, 2, [0; 4]).to_vec();
@@ -1176,20 +1211,67 @@ mod tests {
         assert_eq!(s.clients[&key].status, CStatus::NotSentSessionReady);
     }
 
+    /// One address has only so many password checks in flight; the others' logins wait their turn, however
+    /// many there are.
     #[tokio::test]
-    async fn logins_over_the_check_limit_fail_until_a_check_ends() {
+    async fn an_address_has_its_share_of_password_checks_and_the_others_wait() {
         let (ev, mut rx) = mpsc::unbounded_channel();
         let mut s = test_server(ev).await;
         // nothing is awaited here, so no check finishes
-        for n in 0..MAX_LOGIN_CHECKS as u16 {
+        for n in 0..32 {
             let key = start_login(&mut s, n + 1);
             assert_eq!(s.clients[&key].status, CStatus::Checking);
         }
         let over = start_login(&mut s, 1000);
         assert_eq!(s.clients[&over].status, CStatus::FailedToLogin);
-        s.on_event(rx.recv().await.unwrap());
+        for host in 10..20 {
+            for port in 1..=30 {
+                let key = start_login_from(&mut s, host, port);
+                assert_eq!(s.clients[&key].status, CStatus::Checking);
+            }
+        }
+        // a check of the first address ends: it has a place again
+        loop {
+            let e = rx.recv().await.unwrap();
+            let first = matches!(&e, Ev::LoginDone((_, a), ..) if a.ip().to_string() == "10.0.0.9");
+            s.on_event(e);
+            if first {
+                break;
+            }
+        }
         let next = start_login(&mut s, 1001);
         assert_eq!(s.clients[&next].status, CStatus::Checking);
+    }
+
+    /// The health probe of the web API ends the session it opened.
+    #[tokio::test]
+    async fn the_login_probe_closes_its_session() {
+        let (ev, _rx) = mpsc::unbounded_channel();
+        let mut s = test_server(ev).await;
+        let sock = s.ports[0].sock.clone();
+        let to = sock.local_addr().unwrap();
+        let probe = tokio::spawn(crate::lspx::login_probe(
+            to,
+            "healthcheckuser",
+            b"healthcheckpassword",
+            Duration::from_secs(5),
+        ));
+        let mut buf = [0u8; 2048];
+        loop {
+            match tokio::time::timeout(Duration::from_millis(16), sock.recv_from(&mut buf)).await {
+                Ok(Ok((n, a))) => s.on_udp(0, a, &buf[..n]),
+                _ if probe.is_finished() => break,
+                _ => {}
+            }
+            s.tick();
+        }
+        assert!(probe.await.unwrap().is_some(), "the probe is answered");
+        assert!(
+            s.clients
+                .values()
+                .all(|c| c.conn.status != proto::Status::Connected),
+            "its session is closed"
+        );
     }
 
     /// PlayEverquestRequest for server id 2, sequence 5.
@@ -1374,7 +1456,10 @@ mod tests {
         let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let to = sock.local_addr().unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
-        tokio::spawn(udp_reader(0, sock, tx, Arc::new(Semaphore::new(2))));
+        // the sender is on the loopback address, which waits in a queue of its own: full queues of others
+        // do not drop the health check
+        let (remote, local) = (Arc::new(Semaphore::new(0)), Arc::new(Semaphore::new(2)));
+        tokio::spawn(udp_reader(0, sock, tx, remote, local));
         let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let waiting = |rx: &mut mpsc::UnboundedReceiver<Ev>| {
             let mut v = vec![];

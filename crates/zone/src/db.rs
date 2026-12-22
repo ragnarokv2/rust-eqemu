@@ -284,6 +284,15 @@ impl Db {
         }
     }
 
+    /// A connection outside the pool, for one that is held while other work needs the pool. A test
+    /// database without connect options gives one of its pool.
+    pub async fn own_conn(&self) -> R<Conn> {
+        match &self.opts {
+            Some(o) => Conn::new(o.clone()).await,
+            None => self.conn().await,
+        }
+    }
+
     pub async fn conn(&self) -> R<Conn> {
         match &self.pool {
             Some(p) => {

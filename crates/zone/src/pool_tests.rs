@@ -5,9 +5,11 @@
 
 use std::time::Duration;
 
+use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::inventory::Inventory;
 use eq_db_repos::tables::raid_members::RaidMembers;
 
+use crate::client::Client;
 use crate::db::Db;
 use crate::itest::{pool_of_one, server, with_scratch};
 
@@ -81,6 +83,87 @@ async fn a_raid_is_reloaded_on_one_connection() {
         let (mut s, _rx) = server(0, pool_of_one(&db), vec![]);
         assert!(in_time(s.raid_reload(1)).await);
         assert_eq!(s.raids.raids[&1].leader, "Leader");
+    })
+    .await;
+}
+
+fn client(s: &mut crate::Server, cid: u32) -> u16 {
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.character_id = cid;
+    s.entity.add_client(c)
+}
+
+async fn a_parcel(db: &Db) -> CharacterParcels {
+    let p = CharacterParcels {
+        id: 1,
+        char_id: 7,
+        item_id: 1001,
+        quantity: 1,
+        from_name: "Sender".into(),
+        ..Default::default()
+    };
+    let mut c = db.conn().await.unwrap();
+    db.repo::<CharacterParcels>()
+        .insert_one(&mut c, p.clone())
+        .await
+        .unwrap();
+    p
+}
+
+/// The claim is open while the retrieve saves what it paid and while the item is put away (an evolving
+/// item reads its row there): the pool's connection must be free for that.
+#[tokio::test]
+async fn a_parcel_claim_holds_no_pooled_connection() {
+    with_scratch(&[("character_parcels", "")], |db| async move {
+        a_parcel(&db).await;
+        let one = pool_of_one(&db);
+        let (mut s, _rx) = server(0, one.clone(), vec![]);
+        let id = client(&mut s, 7);
+        let claim = in_time(s.claim_parcel(id, 1, [0, 0, 0, 1001])).await;
+        assert!(claim.is_some());
+        drop(in_time(one.conn()).await.unwrap());
+    })
+    .await;
+}
+
+/// The COMMIT is lost with its connection and the delete cannot be made at once: the save queue makes
+/// it, so the paid parcel is not there to take again.
+#[tokio::test]
+async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
+    use mysql_async::prelude::Queryable;
+    with_scratch(&[("character_parcels", "")], |db| async move {
+        let p = a_parcel(&db).await;
+        let (mut s, _rx) = server(0, pool_of_one(&db), vec![]);
+        s.writer.set_sync(false);
+        let id = client(&mut s, 7);
+        let claim = in_time(s.claim_parcel(id, 1, [0, 0, 0, 1001]))
+            .await
+            .unwrap();
+        let mut admin = db.conn().await.unwrap();
+        admin
+            .query_drop(format!("KILL CONNECTION {}", claim.id()))
+            .await
+            .unwrap();
+        let table = db.t("character_parcels");
+        admin
+            .query_drop(format!(
+                "CREATE TRIGGER {table}_kept BEFORE DELETE ON {table} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+            ))
+            .await
+            .unwrap();
+        in_time(s.delete_claimed_parcel(claim, 7, &p)).await;
+        // the queued delete is tried against the trigger, and again
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        admin
+            .query_drop(format!("DROP TRIGGER {table}_kept"))
+            .await
+            .unwrap();
+        in_time(s.writer.flush(7)).await;
+        let left: Option<u32> = admin
+            .query_first(format!("SELECT COUNT(*) FROM {table}"))
+            .await
+            .unwrap();
+        assert_eq!(left, Some(0));
     })
     .await;
 }

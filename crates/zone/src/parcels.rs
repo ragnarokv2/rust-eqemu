@@ -1001,7 +1001,8 @@ impl Server {
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             let claim;
             if item_id == PARCEL_MONEY_ITEM_ID {
-                let Some(c) = self.claim_parcel(id, p.id).await else {
+                let ids = [merchant_id, player_id, slot_id, item_id];
+                let Some(c) = self.claim_parcel(id, p.id, ids).await else {
                     return;
                 };
                 claim = c;
@@ -1029,7 +1030,17 @@ impl Server {
                             .await
                     }
                     .await;
-                    for i in ok(r, "CharacterParcelsContainersRepository::GetWhere") {
+                    // a bag whose contents cannot be read is not handed out empty: deleting its row
+                    // would take the contents with it
+                    let contents = match r {
+                        Ok(rows) => rows,
+                        Err(e) => {
+                            ok::<()>(Err(e), "CharacterParcelsContainersRepository::GetWhere");
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        }
+                    };
+                    for i in contents {
                         bag_rows.push((
                             i.item_id,
                             [
@@ -1133,7 +1144,8 @@ impl Server {
                     }
                 }
                 let name = inst.item.name();
-                let Some(c) = self.claim_parcel(id, p.id).await else {
+                let ids = [merchant_id, player_id, slot_id, item_id];
+                let Some(c) = self.claim_parcel(id, p.id, ids).await else {
                     return;
                 };
                 claim = c;
@@ -1174,66 +1186,98 @@ impl Server {
             if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
                 self.writer.flush_at(cid, "parcel retrieve").await;
             }
-            self.delete_claimed_parcel(claim, p.id).await;
-            if let Some(c) = self.cl(id) {
-                c.parcel.count -= 1;
-            }
-            // SendParcelDelete
-            if let Some(c) = self.cl(id) {
-                let mut b = Vec::with_capacity(16);
-                for v in [merchant_id, player_id, slot_id, item_id] {
-                    b.extend(v.to_le_bytes());
-                }
-                c.queue(OP_ShopDeleteParcel, b);
-                c.parcel.parcels.remove(&slot_id);
-            }
+            self.delete_claimed_parcel(claim, cid, &p).await;
+            self.forget_parcel(id, [merchant_id, player_id, slot_id, item_id]);
         }
         self.send_parcel_retrieve_ack(id);
         self.send_parcel_icon_status(id);
+    }
+
+    /// SendParcelDelete, and the parcel out of the client's mailbox. `ids`: the retrieve's merchant,
+    /// player, slot and item.
+    fn forget_parcel(&mut self, id: u16, ids: [u32; 4]) {
+        if let Some(c) = self.cl(id) {
+            c.queue(
+                OP_ShopDeleteParcel,
+                ids.iter().flat_map(|v| v.to_le_bytes()).collect(),
+            );
+            if c.parcel.parcels.remove(&ids[2]).is_some() {
+                c.parcel.count -= 1;
+            }
+        }
     }
 
     /// `Client::DeleteParcel`, first half: the row is deleted in a transaction left open while the client is paid.
     /// None (the client is answered): the row is not there or the delete failed, and nothing may be paid. Upstream pays
     /// first and only logs a failed delete, so the parcel is there to retrieve again. A server that dies before the
     /// commit still has the parcel, as upstream.
-    async fn claim_parcel(&mut self, id: u16, pid: u32) -> Option<Conn> {
+    pub(crate) async fn claim_parcel(&mut self, id: u16, pid: u32, ids: [u32; 4]) -> Option<Conn> {
+        // a delete of this row may still be queued (`delete_claimed_parcel`)
+        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
+            self.writer.flush_at(cid, "parcel claim").await;
+        }
         let db = self.db.clone();
         let r = async {
-            let mut c = db.conn().await?;
+            // a connection of its own: it is held while the saves are written, which need the pool.
+            // Dropped on a failure, so the server rolls back.
+            let mut c = db.own_conn().await?;
             c.query_drop("START TRANSACTION").await?;
-            match db.repo::<CharacterParcels>().delete_one(&mut c, pid).await {
-                Ok(n) if n > 0 => Ok(Some(c)),
-                r => {
-                    c.query_drop("ROLLBACK").await?;
-                    r.map(|_| None)
-                }
+            let n = db
+                .repo::<CharacterParcels>()
+                .delete_one(&mut c, pid)
+                .await?;
+            Ok::<_, mysql_async::Error>((c, n))
+        }
+        .await;
+        match r {
+            Ok((c, n)) if n > 0 => return Some(c),
+            // the row is gone (pruned, or another session took it): out of the window too
+            Ok(_) => {
+                log!(Error, "Parcel id {pid} is not in the database any more.");
+                self.forget_parcel(id, ids);
+                self.send_parcel_icon_status(id);
+            }
+            Err(e) => {
+                ok::<()>(Err(e), "CharacterParcelsRepository::DeleteOne");
+                log!(Error, "Error deleting parcel id {pid} from the database.");
             }
         }
-        .await;
-        let claim = ok(r, "CharacterParcelsRepository::DeleteOne");
-        if claim.is_none() {
-            log!(Error, "Error deleting parcel id {pid} from the database.");
-            self.send_parcel_retrieve_ack(id);
-        }
-        claim
+        self.send_parcel_retrieve_ack(id);
+        None
     }
 
-    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. A COMMIT that fails
-    /// is followed by the delete on its own.
-    async fn delete_claimed_parcel(&self, mut claim: Conn, pid: u32) {
+    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. A
+    /// COMMIT that fails leaves the delete to the save queue, which waits for the database.
+    pub(crate) async fn delete_claimed_parcel(
+        &mut self,
+        mut claim: Conn,
+        cid: u32,
+        p: &CharacterParcels,
+    ) {
         let Err(e) = claim.query_drop("COMMIT").await else {
+            let _ = claim.disconnect().await;
             return;
         };
-        log!(Error, "Commit of the delete of parcel id {pid} failed: {e}");
-        let _ = claim.query_drop("ROLLBACK").await;
+        let pid = p.id;
+        let what = format!(
+            "delete of the paid parcel id {pid} (item {} x {} from {}, character {cid})",
+            p.item_id, p.quantity, p.from_name
+        );
+        log!(Error, "Commit failed, {what} is queued: {e}");
         drop(claim);
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
-        }
-        .await;
-        ok(r, "CharacterParcelsRepository::DeleteOne");
+        self.writer
+            .submit(cid, move |db| {
+                let what = what.clone();
+                async move {
+                    let r = async {
+                        let mut c = db.conn().await?;
+                        db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+                    }
+                    .await;
+                    ok(r, &what);
+                }
+            })
+            .await;
     }
 
     /// Client::Handle_OP_ShopSendParcel

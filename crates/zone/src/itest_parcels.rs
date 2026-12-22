@@ -27,6 +27,7 @@ const ZONE_ID: u32 = 2;
 const NPC_ID: u32 = 1900101;
 const SWORD_ID: u32 = 1201;
 const MONEY_ITEM_ID: u32 = 99990;
+const BAG_ID: u32 = 1202;
 
 /// Also: a retrieve pays only for a row it deletes. Before, a delete that failed, or found no row, was logged after the
 /// coin or item had been handed out, and the parcel could be taken again.
@@ -134,6 +135,9 @@ async fn seed(db: &Db, cids: [u32; 2]) {
         ),
         format!(
             "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype) VALUES ({SWORD_ID}, 'Test Parcel Sword', 'IT63', 1, 1, 500, 1, 0, 0)"
+        ),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype, itemclass, bagslots, bagsize) VALUES ({BAG_ID}, 'Test Parcel Bag', 'IT63', 1, 1, 1, 1, 0, 11, 1, 4, 3)"
         ),
         format!(
             "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype) VALUES ({MONEY_ITEM_ID}, 'Parcel Money', 'IT63', 1, 1, 0, 1, 0, 11)"
@@ -604,4 +608,53 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         5,
         "a parcel that is not there pays nothing"
     );
+    assert!(
+        !take(&mut b, ops::OP_ShopDeleteParcel).is_empty(),
+        "and leaves the window"
+    );
+
+    // ---- a bag whose contents cannot be read stays a parcel ----
+    let run = |sql: String| {
+        let db = db.clone();
+        async move { db.conn().await.unwrap().query_drop(sql).await.unwrap() }
+    };
+    let (table, contents) = (
+        db.t("character_parcels"),
+        db.t("character_parcels_containers"),
+    );
+    run(format!(
+        "INSERT INTO {table} (id, char_id, item_id, slot_id, quantity, from_name, note, sent_date) VALUES (900, {}, {BAG_ID}, 2, 1, '{}', 'a bag', NOW())",
+        cids[1], names[0]
+    ))
+    .await;
+    run(format!(
+        "INSERT INTO {contents} (parcels_id, slot_id, item_id, quantity) VALUES (900, 0, {SWORD_ID}, 1)"
+    ))
+    .await;
+    b.got.clear();
+    world
+        .send(OP_PARCEL_DELIVERY, &delivery(2, &names[1]))
+        .await;
+    settle(&mut b, &[ops::OP_ItemPacket]).await;
+    let mut bag = Vec::new();
+    for v in [merchant, b_id, 2, BAG_ID] {
+        bag.extend(v.to_le_bytes());
+    }
+    run(format!("RENAME TABLE {contents} TO {contents}_away")).await;
+    b.send(ops::OP_ShopRetrieveParcel, &bag);
+    settle(&mut b, &[ops::OP_ShopRetrieveParcel]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    run(format!("RENAME TABLE {contents}_away TO {contents}")).await;
+    assert_eq!(owned(&db, cids[1], BAG_ID).await, 0, "no empty bag");
+    assert_eq!(parcels(&db).await.len(), 1, "the parcel waits");
+    let swords = owned(&db, cids[1], SWORD_ID).await;
+    b.got.clear();
+    b.send(ops::OP_ShopRetrieveParcel, &bag);
+    settle(&mut b, &[ops::OP_ShopDeleteParcel]).await;
+    until("the bag and what is in it are B's", || async {
+        owned(&db, cids[1], BAG_ID).await == 1
+            && owned(&db, cids[1], SWORD_ID).await == swords + 1
+            && parcels(&db).await.is_empty()
+    })
+    .await;
 }

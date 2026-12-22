@@ -1337,14 +1337,15 @@ impl Server {
                     }
                 }
                 // the invitation names its real sender, and only it can be accepted
-                if let Some(c) = self.cl(inv) {
-                    // a few stay open: a second inviter does not void the first
-                    c.pending_raid_invites
-                        .retain(|i| !i.eq_ignore_ascii_case(&me));
-                    c.pending_raid_invites.push(me.clone());
-                    if c.pending_raid_invites.len() > OPEN_RAID_INVITES {
-                        c.pending_raid_invites.remove(0);
-                    }
+                let open = self
+                    .raid_invites
+                    .entry(player.to_ascii_lowercase())
+                    .or_default();
+                // a few stay open: a second inviter does not void the first
+                open.retain(|i| !i.eq_ignore_ascii_case(&me));
+                open.push(me.clone());
+                if open.len() > OPEN_RAID_INVITES {
+                    open.remove(0);
                 }
                 self.raid_queue_to(
                     inv,
@@ -1357,20 +1358,24 @@ impl Server {
                 if !leader_name.eq_ignore_ascii_case(&me) {
                     return;
                 }
-                let Some(c) = self.cl(id) else { return };
-                let open = c
-                    .pending_raid_invites
-                    .iter()
-                    .position(|i| i.eq_ignore_ascii_case(&player));
-                match open {
-                    Some(n) => {
-                        c.pending_raid_invites.remove(n);
-                        self.raid_accept(id, &player, &leader_name).await;
+                let invited = self
+                    .raid_invites
+                    .get(&me.to_ascii_lowercase())
+                    .is_some_and(|open| open.iter().any(|i| i.eq_ignore_ascii_case(&player)));
+                if !invited {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::RED,
+                            &format!("You have no open raid invitation from {player}."),
+                        );
                     }
-                    None => c.message(
-                        chat::RED,
-                        &format!("You have no open raid invitation from {player}."),
-                    ),
+                    return;
+                }
+                // a refused accept (the raid is full, ...) leaves the invitation open
+                if self.raid_accept(&player, &leader_name).await
+                    && let Some(open) = self.raid_invites.get_mut(&me.to_ascii_lowercase())
+                {
+                    open.retain(|i| !i.eq_ignore_ascii_case(&player));
                 }
             }
             CMD_DISBAND => {
@@ -1514,6 +1519,7 @@ impl Server {
         };
         let group = r.group_of(me);
         me.eq_ignore_ascii_case(target)
+            || self.raid_deputy(r, me, target)
             || r.leader.eq_ignore_ascii_case(me)
             || (group < MAX_RAID_GROUPS
                 && !r.leader.eq_ignore_ascii_case(target)
@@ -1529,8 +1535,20 @@ impl Server {
             return false;
         };
         me.eq_ignore_ascii_case(target)
+            || self.raid_deputy(r, me, target)
             || r.leader.eq_ignore_ascii_case(me)
             || (to == RAID_GROUPLESS && self.raid_may_remove(rid, me, target))
+    }
+
+    /// Whether `me` manages the raid in its leader's place: any member once the leader is none of them, and a
+    /// group leader, over all but the leader, while the leader is not in this zone (offline, or elsewhere: the
+    /// zone cannot tell the two apart).
+    fn raid_deputy(&self, r: &Raid, me: &str, target: &str) -> bool {
+        let Some(m) = r.member(me) else { return false };
+        r.member(&r.leader).is_none()
+            || (m.is_group_leader
+                && !r.leader.eq_ignore_ascii_case(target)
+                && self.entity.by_name(r.leader.as_bytes()).is_none())
     }
 
     pub(crate) fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
@@ -1553,34 +1571,23 @@ impl Server {
     }
 
     /// the accepting half of RaidCommandAcceptInvite: `inviter` sent the invite to `invitee`
-    async fn raid_accept(&mut self, _id: u16, inviter: &str, invitee: &str) {
+    /// Whether the invited player got in.
+    async fn raid_accept(&mut self, inviter: &str, invitee: &str) -> bool {
         let (Some(inviter_id), Some(invitee_id)) = (
             self.entity.by_name(inviter.as_bytes()),
             self.entity.by_name(invitee.as_bytes()),
         ) else {
-            return;
+            return false;
         };
         if self.raid_id_of(invitee).is_some() {
             // ALREADY_IN_RAID, Chat::White: "%1 is already in a raid."
             if let Some(c) = self.cl(inviter_id) {
                 c.message_string_args(0, 5060, &[invitee.as_bytes()]);
             }
-            return;
+            return false;
         }
         let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
         let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
-        // as at the invite: only an ungrouped player or a group leader joins (it may have joined a group since)
-        if g_invitee.as_ref().is_some_and(|g| !g.is_leader(invitee)) {
-            for who in [inviter_id, invitee_id] {
-                if let Some(c) = self.cl(who) {
-                    c.message(
-                        chat::RED,
-                        "You can only invite an ungrouped player or group leader to join your raid.",
-                    );
-                }
-            }
-            return;
-        }
         // two clients with one or both having groups with bots: the bot code invites
         if self.rules.b("Bots:Enabled") {
             let has_bot = |s: &Self, g: &Option<crate::groups::Group>, leader: &str| {
@@ -1595,7 +1602,7 @@ impl Server {
             if has_bot(self, &g_inviter, inviter) || has_bot(self, &g_invitee, invitee) {
                 self.bot_process_raid_invite(invitee_id, inviter_id, false)
                     .await;
-                return;
+                return true;
             }
         }
         let existing = self.raid_id_of(inviter);
@@ -1608,7 +1615,17 @@ impl Server {
             if let Some(c) = self.cl(inviter_id) {
                 c.message_string(chat::RED, 679);
             }
-            return;
+            return false;
+        }
+        // as at the invite: only an ungrouped player or a group leader joins (it may have joined a group since)
+        if g_invitee.as_ref().is_some_and(|g| !g.is_leader(invitee)) {
+            if let Some(c) = self.cl(inviter_id) {
+                c.message(
+                    chat::RED,
+                    "You can only invite an ungrouped player or group leader to join your raid.",
+                );
+            }
+            return false;
         }
         let join_count = g_invitee.as_ref().map_or(1, |g| g.count());
         let have = existing.map_or(g_inviter.as_ref().map_or(1, |g| g.count()), |r| {
@@ -1625,7 +1642,7 @@ impl Server {
                     },
                 );
             }
-            return;
+            return false;
         }
         // the C++'s four ways to a new raid and its two to an existing one (client_packet.cpp:12473-12760)
         if let Some(rid) = existing {
@@ -1640,7 +1657,7 @@ impl Server {
                         .await
                 }
             }
-            return;
+            return true;
         }
         // a new raid: the inviter (and their group) found it
         let mut rid = self.raids.next_id();
@@ -1692,6 +1709,7 @@ impl Server {
                     .await;
             }
         }
+        true
     }
 
     /// `SendMakeLeaderPacketTo(leader, c)`, the lock, `SendAssistTarget(c)`, `SendMarkTargets(c)`: what follows the add of a
@@ -3404,7 +3422,8 @@ mod tests {
 
     /// `Raider0`'s invitation is open at this client.
     fn invited(s: &mut Server, id: u16) {
-        s.cl(id).unwrap().pending_raid_invites = vec!["Raider0".into()];
+        let name = s.name_of(id).to_ascii_lowercase();
+        s.raid_invites.insert(name, vec!["Raider0".into()]);
     }
 
     /// `RaidCommandAcceptInvite` is the invited player's own answer to an invitation: nobody answers for
@@ -3555,5 +3574,80 @@ mod tests {
                 .await;
             assert_eq!(s.raids.raids[&rid].group_of("Raider0"), 0, "{action}");
         }
+    }
+
+    /// A raid whose leader is away is not stuck: its group leaders manage it, over all but the leader; once
+    /// the leader is no member of it, any member does, as upstream.
+    #[tokio::test]
+    async fn a_raid_without_its_leader_at_hand_is_still_managed() {
+        let (mut s, ids) = fixture(4);
+        let mut r = Raid::new(9, "Raider0");
+        for n in 0..4u32 {
+            r.members.push(RaidMember {
+                name: format!("Raider{n}"),
+                group: u32::from(n >= 2),
+                is_group_leader: n == 2,
+                is_raid_leader: n == 0,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(9, r);
+        let group = |s: &Server, n: &str| s.raids.raids[&9].group_of(n);
+        // the leader is here: a group leader does not move a member of another group
+        s.handle_raid_command(ids[2], &cmd(CMD_MOVE_GROUP, "Raider2", "Raider1", 3))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 0);
+        s.entity.clients.remove(&ids[0]);
+        // the leader is gone from the zone: still not a plain member, but the group leader does
+        s.handle_raid_command(ids[3], &cmd(CMD_MOVE_GROUP, "Raider3", "Raider1", 3))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 0);
+        s.handle_raid_command(ids[2], &cmd(CMD_MOVE_GROUP, "Raider2", "Raider1", 3))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 3);
+        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider0", 0))
+            .await;
+        assert!(
+            s.raids.raids[&9].member("Raider0").is_some(),
+            "not the leader"
+        );
+        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider1").is_none());
+        // no member leads it: any member manages it
+        s.raids.raids.get_mut(&9).unwrap().leader = "Nobody".into();
+        s.handle_raid_command(ids[3], &cmd(CMD_DISBAND, "Raider3", "Raider2", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider2").is_none());
+    }
+
+    /// A refused accept (here: the raid would be too large) leaves the invitation open for another try, and
+    /// it stays for a player who leaves the zone and returns.
+    #[tokio::test]
+    async fn a_refused_raid_accept_leaves_the_invitation_open() {
+        let (mut s, ids) = fixture(2);
+        let mut r = Raid::new(9, "Raider0");
+        for n in 0..MAX_RAID_MEMBERS {
+            r.members.push(RaidMember {
+                name: if n == 0 {
+                    "Raider0".into()
+                } else {
+                    format!("Far{n}")
+                },
+                group: RAID_GROUPLESS,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(9, r);
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider1").is_none(), "full");
+        s.raids.raids.get_mut(&9).unwrap().members.pop();
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider1").is_some());
+        assert!(s.raid_invites["raider1"].is_empty(), "taken");
     }
 }

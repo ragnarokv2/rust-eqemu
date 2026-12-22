@@ -481,6 +481,8 @@ pub type Events = UnboundedSender<(&'static str, LinkEvent)>;
 /// The zone process: the C++ globals.
 pub struct Server {
     pub cfg: Config,
+    /// by lower case name of the invited player: who invited it to a raid and was not accepted yet
+    pub raid_invites: HashMap<String, Vec<String>>,
     pub db: Db,
     pub rules: Rules,
     pub vars: HashMap<String, String>,
@@ -715,6 +717,7 @@ impl Server {
             script_resist_adjust: None,
             proc_level_override: -1,
             cfg,
+            raid_invites: Default::default(),
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
             handoffs: None,

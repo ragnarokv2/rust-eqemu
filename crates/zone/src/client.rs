@@ -493,7 +493,7 @@ impl Client {
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),
-            parcel: Default::default(),
+            parcel: crate::parcels::ParcelState::new(rules),
             become_npc: None,
             env_damage_at: [0; 4],
             trapid: 0,

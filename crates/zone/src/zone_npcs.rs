@@ -1108,6 +1108,17 @@ impl Server {
         self.add_npc_as(npc, None)
     }
 
+    /// Mob::AI_Init: `m_dont_buff_me_before = now + 400`, for every mob that is made (mob.cpp:143: bots and mercs too)
+    pub(crate) fn ai_init_gates(&mut self, id: u16) {
+        self.ai_gates.insert(
+            id,
+            crate::npc_spells::AiGates {
+                buff: crate::timer::current_time().wrapping_add(400),
+                ..Default::default()
+            },
+        );
+    }
+
     /// AddNPC under the entity id a script was promised (`EntityList::reserve_spawn`), or a new one.
     pub fn add_npc_as(&mut self, mut npc: Npc, reserved: Option<u16>) -> u16 {
         let id = match reserved {
@@ -1118,6 +1129,7 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        self.ai_init_gates(id);
         // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
         {
             let t = npc.npc_type.clone();
@@ -1427,9 +1439,6 @@ impl Server {
         }
     }
 
-    /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with
-    /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
-    /// unless their spawn point paths while idle.
     /// `EntityList::MobProcess` (entity.cpp:457-524): which NPCs get their `Process()` this pass. In a zone with
     /// `idle_when_empty` and no client, none does but those whose spawn point has `path_when_zone_idle`, unless a
     /// script asked (`eq.process_mobs_while_zone_empty`) or the last client left less than `seconds_before_idle` ago.
@@ -1495,13 +1504,10 @@ impl Server {
         let done = async {
             let mut c = db.conn().await?;
             db.repo::<Trader>().delete_where(&mut c, &here).await?;
-            let buyers = db.repo::<Buyer>();
-            for b in buyers.get_where(&mut c, &here).await? {
-                let (lines, items) = (db.t("buyer_buy_lines"), db.t("buyer_trade_items"));
-                buyers
-                    .delete_buyer(&mut c, b.char_id, &lines, &items)
-                    .await?;
-            }
+            let (lines, items) = (db.t("buyer_buy_lines"), db.t("buyer_trade_items"));
+            db.repo::<Buyer>()
+                .delete_buyers(&mut c, zone, instance, &lines, &items)
+                .await?;
             Ok::<_, mysql_async::Error>(())
         }
         .await;
@@ -1514,6 +1520,8 @@ impl Server {
         }
     }
 
+    /// The NPCs' part of `EntityList::MobProcess` (clients are processed in process_clients); those
+    /// `update_sleepers` left `asleep` are passed over.
     pub async fn npc_process_all(&mut self) {
         self.pets_tick();
         self.swarm_pets_tick();
@@ -2438,12 +2446,12 @@ mod idle_zone_tests {
         n.buffs.slots = vec![Some(Buff { row, caster: id })];
         n.buffs.rooted = true;
         n.moving = true;
-        n.ai.bare_autocast = Some(Timer::new(1000));
         (s, id)
     }
 
     /// What one pass after six more seconds did to it: (hp healed, buff tics, AI ran, cast pass looked)
     async fn pass(s: &mut crate::Server, id: u16) -> (i64, i32, bool, bool) {
+        s.entity.npcs.get_mut(&id).unwrap().ai.bare_autocast = Some(Timer::new(1000));
         crate::timer::set_for_test(crate::timer::current_time() + 6001);
         let tics = |s: &crate::Server| {
             let b = s.entity.npcs[&id].buffs.slots[0].as_ref();
@@ -2452,15 +2460,14 @@ mod idle_zone_tests {
         let n = s.entity.npcs.get_mut(&id).unwrap();
         n.moving = true;
         let before = (n.current_hp, tics(s));
-        s.ai_gates.remove(&id);
         s.process().await;
-        let n = &s.entity.npcs[&id];
-        (
-            n.current_hp - before.0,
-            before.1 - tics(s),
-            !n.moving,
-            s.ai_gates.contains_key(&id),
-        )
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        // the cast pass read the autocast timer that ran out
+        let looked = !n.ai.bare_autocast.as_mut().unwrap().check();
+        let healed = n.current_hp - before.0;
+        let ran = !n.moving;
+        let after = tics(s);
+        (healed, before.1 - after, ran, looked)
     }
 
     const ASLEEP: (i64, i32, bool, bool) = (0, 0, false, false);
@@ -2553,6 +2560,33 @@ mod idle_zone_tests {
         assert_eq!(pass(&mut s, id).await, ASLEEP, "settled");
     }
 
+    /// The passes outside `npc_process_all`'s loop that stand for a part of `Process()` leave a sleeping NPC's
+    /// timers unread: EVENT_TICK's, the NPC to NPC aggro scan's and a swarm pet's.
+    #[tokio::test]
+    async fn a_sleeping_npc_keeps_its_script_scan_and_swarm_timers() {
+        let (mut s, id) = hurt_npc(0);
+        s.zone.as_mut().unwrap().can_combat = true;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.npc_aggro = true;
+        n.ai.scan_area = Some(Timer::new(1000));
+        n.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner_bonus: Default::default(),
+            owner: 4000,
+            duration: Timer::new(1000),
+            target: 0,
+        });
+        s.update_sleepers().await;
+        assert!(s.entity.npcs[&id].asleep);
+        crate::timer::set_for_test(8000);
+        s.process_npc_tick_events().await;
+        s.npc_to_npc_aggro_scan();
+        s.swarm_pets_tick();
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        assert!(n.quest_tic.check(), "EVENT_TICK");
+        assert!(n.ai.scan_area.as_mut().unwrap().check(), "aggro scan");
+        assert!(!n.p_depop, "swarm pet");
+    }
+
     /// MobProcess still asks a sleeping mob `GetDepop()`.
     #[tokio::test]
     async fn a_sleeping_npc_that_depops_is_removed() {
@@ -2561,5 +2595,51 @@ mod idle_zone_tests {
         s.entity.npcs.get_mut(&id).unwrap().p_depop = true;
         s.process().await;
         assert!(!s.entity.npcs.contains_key(&id));
+    }
+    /// An empty zone runs no NPC but those whose spawn point paths while idle (MobProcess, `path_when_zone_idle`).
+    #[tokio::test]
+    async fn an_empty_zone_runs_only_the_npcs_that_path_while_idle() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        for (spawn2_id, path_idle) in [(1, false), (2, true)] {
+            let p = crate::spawn2::Spawn2::new(
+                spawn2_id,
+                0,
+                [0.0; 4],
+                0,
+                0,
+                0,
+                0,
+                path_idle,
+                0,
+                0,
+                true,
+                0,
+                z.spawns.random.as_mut(),
+            );
+            z.spawns.spawn2_list.push(p);
+        }
+        s.zone = Some(z);
+        // a rooted NPC that is moving is told to stop by the pass that runs it
+        let ids = [0, 1, 2].map(|spawn2_id| {
+            let id = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.spawn2_id = spawn2_id;
+            n.buffs.rooted = true;
+            n.moving = true;
+            id
+        });
+        s.update_sleepers().await;
+        s.npc_process_all().await;
+        let run = ids.map(|id| !s.entity.npcs[&id].mv.commands.is_empty());
+        assert_eq!(
+            run,
+            [false, false, true],
+            "no spawn point, idle, paths while idle"
+        );
     }
 }

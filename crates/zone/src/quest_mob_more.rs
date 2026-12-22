@@ -313,7 +313,7 @@ impl Server {
         w.spawn_id = id;
         w.material = n.equipment_material(slot);
         w.hero_forge_model = n.heros_forge_model(slot);
-        w.color.Color = color.unwrap_or(n.armor_tint[usize::from(slot)]);
+        w.color.Color = color.unwrap_or_else(|| n.equipment_color(slot));
         w.wear_slot_id = slot;
         Some(eq_rof2::pod::bytes(&w).to_vec())
     }

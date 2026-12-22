@@ -1460,7 +1460,13 @@ impl Server {
             }
             // SE_SummonHorse: a client's mount
             if effect == crate::horse::SE_SUMMON_HORSE {
-                if self.entity.clients.contains_key(&target) {
+                // spell_effects.cpp:1778: a feigned player does not ride away: SetFeigned(false), Stand()
+                if let Some(c) = self.entity.clients.get(&target) {
+                    let down = c.combat.feigned || c.combat.sitting;
+                    self.set_feigned(target, false);
+                    if down {
+                        self.stand_up(target);
+                    }
                     Box::pin(self.summon_horse(target, entry.id)).await;
                 }
                 continue;
@@ -2575,6 +2581,24 @@ impl Server {
         (level > 0).then_some(level)
     }
 
+    /// `degenerating_effects` (`Mob::CalcSpellEffectValue_formula`): a buff's value follows its remaining tics (formulas 107,
+    /// 108, 120, 122 and 1001 to 1998)
+    fn has_degenerating_buff(&self, id: u16) -> bool {
+        self.entity.mob_ref(id).is_some_and(|m| {
+            m.buffs
+                .slots
+                .iter()
+                .flatten()
+                .filter_map(|b| self.spells.get(b.row.spell_id))
+                .any(|e| {
+                    (0..e.formula.effect_id.len()).any(|i| {
+                        e.formula.effect_id[i] != 254
+                            && matches!(e.formula.formula[i], 107 | 108 | 120 | 122 | 1001..=1998)
+                    })
+                })
+        })
+    }
+
     /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
@@ -2891,6 +2915,10 @@ impl Server {
                     if self.spell_mob(id).is_none() {
                         break;
                     }
+                }
+                // DoBuffTic ends: `if (degenerating_effects) CalcBonuses();`, before BuffProcess counts this buff down
+                if !skip && self.has_degenerating_buff(id) {
+                    self.recalculate_buffs(id);
                 }
                 let suspended = self
                     .zone
@@ -4684,6 +4712,28 @@ pub(crate) mod tests {
         s.rules.set("Spells:PreNerfBardAEDoT", "true");
         s.land_spell(caster, npc, &mob, &song).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 86);
+    }
+
+    /// `Mob::DoBuffTic` ends in `CalcBonuses` while a buff of a degenerating formula is up (spell_effects.cpp:4245), so a
+    /// haste that decays does so tic by tic. Before, it kept the value it landed with.
+    #[tokio::test]
+    async fn a_degenerating_haste_is_recalculated_at_each_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        // formula 120: base - 5 per tic; SE 11 base 150 is a haste of 50
+        let mut haste = spell(371, 11, 150, 0, true);
+        haste.formula.formula[0] = 120;
+        haste.formula.buff_duration_formula = 3600;
+        haste.formula.buff_duration = 10;
+        s.spells.insert_for_test(haste.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &haste).await;
+        let now = |s: &Server| s.entity.npcs[&npc].mob.buffs.stats.haste;
+        let landed = now(&s);
+        for tic in 1..=3 {
+            crate::timer::set_for_test(tic * 6_001);
+            s.process_spell_ticks().await;
+        }
+        assert!(now(&s) < landed, "{} from {landed}", now(&s));
     }
 
     /// A blind buff makes an NPC blind (the IsBlind bonus), except a raid target unless

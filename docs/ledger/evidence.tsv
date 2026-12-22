@@ -2632,7 +2632,6 @@ functions	zone/entity.cpp EntityList::FindObject	excluded		nothing upstream call
 functions	zone/entity.cpp EntityList::SendTraders	excluded		nothing upstream calls it
 functions	zone/entity.cpp EntityList::CheckGroupList	excluded		a debug check nothing upstream calls
 functions	zone/entity.cpp EntityList::GetFilteredEntityList	excluded		nothing upstream calls it
-functions	zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	excluded		nothing upstream calls it
 functions	zone/entity.cpp EntityList::GetGroupByMobName	excluded		only bots call it (bots are not ported)
 functions	zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded		only mercenaries call it (mercenaries are not ported)
 functions	zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	fn cmd_aggrozone(&mut self, id: u16, sep: &Sep) {

@@ -202,12 +202,39 @@ jobs:
         # minutes each; the longest single test takes about 36). `args` are the filters after `--` (a test runs when its
         # name has any of the plain filters and none of the --skip ones). A shard with an `extra` runs those groups of
         # env-gated steps below and no filter of its own; `world` and `gm` are the filters of the two groups that are
-        # split. Of each split, one side only skips what the other names: a new test lands in it
+        # split. Of each split, one side only skips what the other names, in full: a new test lands in it
+        # (.github/check-diff-shards.py, run by the CI workflow, fails on a test that no step or two steps select)
         include:
           - name: scenarios
-            args: "--skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_ --skip _aas"
+            args: >-
+              --skip _aas
+              --skip agree_on_melee_
+              --skip diff_social::
+              --skip diff_stats::the_character_select_clock_is_blanked_in_every_entry
+              --skip diff_spells::cpp_and_rust_agree_on_buff_stacking
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_0
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_1
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_2
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_3
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_4
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_5
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_6
+              --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_7
+              --skip diff_spells::resist_rates_by_resist_type_level_gap_and_resist_value
+              --skip diff_spells::the_buff_list_loses_its_tics_only
+              --skip diff_spells::the_stats_popup_loses_its_current_vitals_and_keeps_its_length
           - name: scenarios-aas
-            args: "_aas --skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_"
+            args: >-
+              _aas
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_bard
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_beastlord
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_berserker
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_monk
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_paladin
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_ranger
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_rogue
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_shadow_knight
+              --skip cpp_and_rust_agree_on_the_activated_aas_of_a_warrior
           - name: melee
             args: "agree_on_melee_"
           # the spell scenarios (DIFF_SPELLS.md): about 8 minutes per buff stacking test, the effect batches between them
@@ -238,14 +265,27 @@ jobs:
             extra: zoning death
           - name: world-trade
             extra: world trade
-            world: "diff_world_ --skip non_combat_skills --skip grids_and_wander_types --skip spawns_at_boot"
+            world: >-
+              diff_world_
+              --skip diff_world_non_combat_skills
+              --skip diff_world_grids_and_wander_types
+              --skip diff_world_spawns_at_boot
           - name: world-gm
             extra: world gm
             world: "diff_world_non_combat_skills diff_world_grids_and_wander_types diff_world_spawns_at_boot"
-            gm: "diff_gm --skip of_a_player --skip player_chat --skip on_spawns_the_zone --skip of_a_guide"
+            gm: >-
+              diff_gm
+              --skip diff_gm::diff_gm_commands_of_a_player
+              --skip diff_gm::diff_gm_player_chat_and_targeting
+              --skip diff_gm::diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts
+              --skip diff_gm::diff_gm_commands_of_a_guide
           - name: gm-economy
             extra: gm economy
-            gm: "diff_gm_commands_of_a_player diff_gm_player_chat diff_gm_commands_of_a_gm_on_spawns_the_zone diff_gm_commands_of_a_guide"
+            gm: >-
+              diff_gm::diff_gm_commands_of_a_player
+              diff_gm::diff_gm_player_chat_and_targeting
+              diff_gm::diff_gm_commands_of_a_gm_on_spawns_the_zone_and_accounts
+              diff_gm::diff_gm_commands_of_a_guide
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache

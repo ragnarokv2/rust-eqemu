@@ -616,12 +616,24 @@ impl Server {
                 .iter()
                 .find(|s| s.item_id > 0 && s.serial == serial)
                 .copied();
-            let item = found.and_then(|f| self.get_item(f.item_id));
+            // only in trader mode, and never a no-drop item (starting trader mode refuses those): a listed
+            // item can be bought from anywhere, by parcel
+            let trading = self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.bazaar.trader);
+            let item = found
+                .and_then(|f| self.get_item(f.item_id))
+                .filter(|i| trading && i.NoDrop != 0);
             let (Some(found), Some(item)) = (found, item) else {
                 tpus.SubAction = PRICE_CHANGE_FAIL;
                 self.queue_price_update(id, &tpus);
                 self.trader_end_trader(id).await;
-                log!(Trading, "Item not found in Trader Satchels either");
+                log!(
+                    Trading,
+                    "Not put up for sale: not in the Trader Satchels, no-drop or not a trader"
+                );
                 return;
             };
             // the client prices every copy of an item alike once it is added again
@@ -2211,7 +2223,52 @@ mod tests {
         assert_eq!(stack.merchant_slot, 77);
     }
 
+    use super::{PRICE_CHANGE_FAIL, TraderPriceUpdate_Struct, item_const, u32le};
+    use crate::inventory_profile::invslot;
     use crate::itest::{dead_db, server};
+    use eq_rof2::ops::OP_Trader;
+    use eq_rof2::pod;
+
+    /// A price update puts an item up only in trader mode, and never a no-drop one.
+    #[tokio::test]
+    async fn a_price_update_lists_nothing_outside_trader_mode_or_no_drop() {
+        use crate::item_instance::{ItemInstance, Serials};
+        for (trading, no_drop) in [(false, 1u8), (true, 0)] {
+            let (mut s, _rx) = server(0, dead_db(), vec![]);
+            let mut serials = Serials::default();
+            let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            bag.ID = 1;
+            bag.ItemClass = 1;
+            bag.BagSlots = 10;
+            bag.BagType = item_const::BAG_TYPE_TRADERS_SATCHEL;
+            let mut ware: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            ware.ID = 2;
+            ware.NoDrop = no_drop;
+            let mut src = crate::item_data::DbItems::default();
+            src.insert(ware);
+            s.items.source = Box::new(src);
+            let item = ItemInstance::new(s.get_item(2).unwrap(), 1, &mut serials);
+            let serial = item.serial_number;
+            let mut satchel = ItemInstance::new(std::sync::Arc::new(bag), 0, &mut serials);
+            satchel.contents.insert(0, item);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            let c = s.cl(id).unwrap();
+            c.items.inv.put_item(invslot::GENERAL_BEGIN, satchel);
+            c.bazaar.trader = trading;
+            let mut up: TraderPriceUpdate_Struct = pod::zeroed();
+            up.Action = 3;
+            up.SerialNumber = serial;
+            up.NewPrice = 5;
+            s.trader_price_update(id, &pod::to_vec(&up)).await;
+            let answered: Vec<u32> = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, b)| *op == OP_Trader && b.len() == 24)
+                .map(|(_, b)| u32le(b, 4))
+                .collect();
+            assert_eq!(answered, vec![PRICE_CHANGE_FAIL], "{trading} {no_drop}");
+        }
+    }
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).
     #[tokio::test]

@@ -141,6 +141,29 @@ pub struct ConnectReads {
     pub parcels: Option<Vec<eq_db_repos::tables::character_parcels::CharacterParcels>>,
 }
 
+#[cfg(test)]
+impl ConnectReads {
+    /// Nothing read but the shared task's rows.
+    pub(crate) fn shared_task_for_test(
+        seq: u64,
+        task: Vec<Vec<Option<Vec<u8>>>>,
+        activities: Vec<Vec<Option<Vec<u8>>>>,
+    ) -> Self {
+        Self {
+            zone_flags: Default::default(),
+            disciplines: Err(String::new()),
+            group: None,
+            group_seq: 0,
+            seq,
+            total_tribute: None,
+            raid_id: None,
+            shared_task: Some(SharedTaskRows { task, activities }),
+            dz_lockouts: Default::default(),
+            parcels: None,
+        }
+    }
+}
+
 /// The raw rows `load_shared_task_state` reads: the character's task, and its activity states.
 pub struct SharedTaskRows {
     pub task: Vec<Vec<Option<Vec<u8>>>>,

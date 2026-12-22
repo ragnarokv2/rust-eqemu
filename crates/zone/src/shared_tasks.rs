@@ -271,8 +271,24 @@ impl Server {
         }
     }
 
-    /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
+    /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then
+    /// `ClientTaskState::UnlockActivities` on it, as TaskManager::LoadClientState does after
+    /// SyncClientSharedTaskState
     pub async fn load_shared_task_state(&mut self, id: u16) {
+        self.sync_shared_task_state(id).await;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let st = &mut c.tasks.active_shared_task;
+        if let Some(task) = self.tasks.get_task(st.task_id) {
+            let _ = unlock_activities_internal(task, st);
+            c.tasks.has_explore_task =
+                crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
+        }
+    }
+
+    /// The shared task from world's rows, then the member list
+    async fn sync_shared_task_state(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
@@ -376,10 +392,7 @@ impl Server {
             };
             info.updated = true;
         }
-        let _ = unlock_activities_internal(&task, st);
         c.shared_task_id = shared_id;
-        c.tasks.has_explore_task =
-            crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
         let mut p = vec![0u8; 8];
         put(&mut p, 0, cid);
         put(&mut p, 4, task_id);
@@ -1253,6 +1266,48 @@ mod tests {
                 .iter()
                 .any(|(_, d)| d.len() > 8 && d[4..8] == 8960u32.to_le_bytes())
         );
+    }
+
+    /// TaskManager::LoadClientState: after the sync with world the shared task's activities are unlocked
+    /// again, so the step after a done one is open. Before, every unfinished activity stayed hidden after a
+    /// zone-in and no update reached it.
+    #[tokio::test]
+    async fn a_shared_task_is_unlocked_again_at_zone_in() {
+        let (mut s, a, _rx) = world();
+        let task = s.tasks.tasks.get_mut(&7).unwrap();
+        task.activity_count = 2;
+        let mut second = task.activities[0].clone();
+        (task.activities[0].step, second.step) = (1, 2);
+        task.activities.push(second);
+        let task = task.clone();
+        let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+            v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+        };
+        // the rows read ahead at zone entry: world has the first step done
+        let zone_in = |s: &mut Server| {
+            s.zone_in_connect.insert(
+                a,
+                crate::zone_entry::ConnectReads::shared_task_for_test(
+                    s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+                    vec![row(&["99", "7", "1"])],
+                    vec![row(&["0", "2", "500"]), row(&["1", "0", "0"])],
+                ),
+            );
+        };
+        // a member whose rows say the same (relog), then one with no rows of the task (joined late)
+        for local in [true, false] {
+            s.cl(a).unwrap().tasks = crate::tasks::ClientTaskState::new();
+            if local {
+                let c = s.cl(a).unwrap();
+                let st = c.tasks.accept_task_slot(&task, 1).unwrap();
+                st.activity[0].done_count = 2;
+                st.activity[0].activity_state = ActivityState::Completed;
+            }
+            zone_in(&mut s);
+            s.load_shared_task_state(a).await;
+            let st = &s.entity.clients[&a].tasks.active_shared_task;
+            assert_eq!(st.activity[1].activity_state, ActivityState::Active, "local {local}");
+        }
     }
 
     /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the

@@ -2518,6 +2518,16 @@ async fn start_rust(
                 .unwrap();
         }
     }
+    // a world scenario's clock (`diff_world::clock::pre_clock`) means "as of this stack's start": the copy above takes
+    // half a minute on a slow runner, and events a few minutes ahead were overdue when the zone booted. Only a clock
+    // set just now: the dump's own row is old and both stacks read it as it is.
+    if kind == "world" {
+        conn.query_drop(format!(
+            "UPDATE {prefix}eqtime SET realtime = UNIX_TIMESTAMP() WHERE realtime > UNIX_TIMESTAMP() - 600"
+        ))
+        .await
+        .unwrap();
+    }
     let ltcp = free_tcp();
     let sod = free_udp();
     let ztmp = std::env::temp_dir().join(format!(

@@ -363,6 +363,7 @@ async fn an_expedition_change_is_read_back_in_the_same_event() {
             dir.join("global/global_npc.lua"),
             format!(
                 r#"
+local function near(v, s) return v > s - 10 and v <= s end
 local function keys(t) local k = {{}} for n in pairs(t) do k[#k + 1] = n end table.sort(k) return table.concat(k, ',') end
 function event_signal(e)
   local x = eq.get_expedition_by_dz_id({id})
@@ -386,12 +387,12 @@ function event_signal(e)
   end
   held = x
   x:AddLockout('Boss', 600)
-  say('add', x:HasLockout('Boss'), x:GetLockouts()['Boss'] > 590, keys(x:GetLockouts()))
+  say('add', x:HasLockout('Boss'), near(x:GetLockouts()['Boss'], 600), keys(x:GetLockouts()))
   x:AddLockoutDuration('Boss', 1000)
-  say('longer', x:GetLockouts()['Boss'] > 1590)
+  say('longer', near(x:GetLockouts()['Boss'], 1600))
   x:UpdateLockoutDuration('Boss', 100)
   x:UpdateLockoutDuration('None', 100)
-  say('update', x:GetLockouts()['Boss'] <= 100, x:HasLockout('None'))
+  say('update', near(x:GetLockouts()['Boss'], 100), x:HasLockout('None'))
   x:RemoveLockout('Boss')
   say('remove', x:HasLockout('Boss'))
   x:AddReplayLockout(300)
@@ -416,6 +417,7 @@ end
         std::fs::write(
             dir.join("global/player.lua"),
             r#"
+local function near(v, s) return v > s - 10 and v <= s end
 function event_signal(e)
   local function say(k, ...)
     local v = {}
@@ -430,7 +432,7 @@ function event_signal(e)
   c:AddExpeditionLockout('Other', 'A', 600)
   say('add', c:HasExpeditionLockout('Other', 'A'), c:GetExpeditionLockouts('Other')['A'] ~= nil)
   c:AddExpeditionLockoutDuration('Other', 'A', 1000)
-  say('longer', c:GetExpeditionLockouts('Other')['A'] > 1590)
+  say('longer', near(c:GetExpeditionLockouts('Other')['A'], 1600))
   c:RemoveExpeditionLockout('Other', 'A')
   say('remove', c:HasExpeditionLockout('Other', 'A'))
   c:AddExpeditionLockout('Other', 'A', 600)
@@ -439,6 +441,8 @@ function event_signal(e)
   -- a removal does not undo an add that follows it
   c:AddExpeditionLockout('Other', 'B', 600)
   say('kept', c:HasExpeditionLockout('Other', 'B'))
+  c:AddExpeditionLockout('Other', 'C', 600)
+  c:AddExpeditionLockoutDuration('Other', 'C', 1000)
 end
 "#,
         )
@@ -522,7 +526,7 @@ end
         assert_eq!(zone.lockouts.len(), 2);
         assert!(zone.locked && zone.members.is_empty());
         let mut c = db.conn().await.unwrap();
-        for (table, rows) in [("dynamic_zone_lockouts", 2), ("character_expedition_lockouts", 3)] {
+        for (table, rows) in [("dynamic_zone_lockouts", 2), ("character_expedition_lockouts", 4)] {
             let n: Option<u32> = c
                 .query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
                 .await
@@ -548,6 +552,15 @@ end
                 .unwrap();
             assert_eq!(n, Some(rows), "{table}");
         }
+        // the zone's half does not write again: a second write would make it 2600
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT duration FROM {} WHERE event_name = 'C'",
+                db.t("character_expedition_lockouts")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(1600));
         // every new lockout is scaled by the multiplier and has a uuid (DzLockout::Create)
         s.rules.set("Expedition:LockoutDurationMultiplier", "2.0");
         db.dz_add_member(&dz, a.0).await;

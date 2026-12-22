@@ -29,7 +29,7 @@ use proto::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, UdpSocket};
@@ -90,6 +90,8 @@ struct Client {
     key: String,
     play_seq: u32,
     play_server: u32,
+    /// dropped with the session: a login of it that still waits for its turn is not checked
+    gone: Option<oneshot::Sender<()>>,
 }
 
 #[derive(Default)]
@@ -164,7 +166,7 @@ async fn udp_reader(
         let Ok((n, addr)) = sock.recv_from(&mut buf).await else {
             continue;
         };
-        let from = if addr.ip().is_loopback() {
+        let from = if addr.ip().to_canonical().is_loopback() {
             &local
         } else {
             &queue
@@ -197,8 +199,11 @@ struct Server {
     allow_token_login: bool,
     reject_duplicates: bool,
     next_serial: u64,
-    /// the password checks in flight of each address
-    checking: HashMap<std::net::IpAddr, usize>,
+    /// each address' turns at the password check, while a login of it waits or is checked
+    checking: HashMap<std::net::IpAddr, Weak<Semaphore>>,
+    /// the sessions open of each address
+    per_address: HashMap<std::net::IpAddr, usize>,
+    sessions_per_address: usize,
     ev: mpsc::UnboundedSender<Ev>,
 }
 
@@ -229,16 +234,17 @@ impl Server {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
             // loopback has a few places past the cap: the web API's health check ends the process if refused
-            let reserve = if addr.ip().to_canonical().is_loopback() {
-                LOOPBACK_SESSIONS
-            } else {
-                0
-            };
-            if self.clients.len() >= MAX_SESSIONS + reserve {
+            let loopback = addr.ip().to_canonical().is_loopback();
+            let reserve = if loopback { LOOPBACK_SESSIONS } else { 0 };
+            let held = self.per_address.get(&addr.ip()).copied().unwrap_or(0);
+            if self.clients.len() >= MAX_SESSIONS + reserve
+                || (!loopback && held >= self.sessions_per_address)
+            {
                 let n = SESSIONS_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if n.is_power_of_two() {
                     log!(
-                        "[client] {MAX_SESSIONS} sessions are open: {n} session requests refused so far"
+                        "[client] too many sessions are open, {held} of {}: {n} session requests refused so far",
+                        addr.ip()
                     );
                 }
                 return;
@@ -253,6 +259,7 @@ impl Server {
                 self.ports[port].version
             );
             conn.process_packet(data, now);
+            *self.per_address.entry(addr.ip()).or_default() += 1;
             self.next_serial += 1;
             self.clients.insert(
                 key,
@@ -268,6 +275,7 @@ impl Server {
                     key: String::new(),
                     play_seq: 0,
                     play_server: 0,
+                    gone: None,
                 },
             );
         } else if data[1] != proto::OP_OUT_OF_SESSION {
@@ -348,24 +356,21 @@ impl Server {
                             self.send_failed_login(key);
                             return;
                         }
-                        // a session needs a login of its own for each check, so the total is bounded by the
-                        // sessions; one address may hold only its share of them
-                        let address = key.1.ip();
-                        let total: usize = self.checking.values().sum();
-                        let held = self.checking.get(&address).copied().unwrap_or(0);
-                        if held >= MAX_CHECKS_PER_ADDRESS || total >= MAX_SESSIONS {
-                            elog!("[client] too many logins are being checked: failing {ip}");
-                            self.send_failed_login(key);
-                            return;
-                        }
-                        *self.checking.entry(address).or_default() += 1;
                         log!(
                             "[client] attempting password login user [{user}] loginserver [{ls}] from {ip}"
                         );
                         c.status = CStatus::Checking;
                         let serial = c.serial;
+                        let (gone, left) = oneshot::channel();
+                        c.gone = Some(gone);
+                        let turns = self.turns_of(key.1.ip());
                         let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
                         tokio::spawn(async move {
+                            let _turn = tokio::select! {
+                                biased;
+                                _ = left => return,
+                                turn = turns.acquire_owned() => turn,
+                            };
                             let r = auth::password_login(&db, &o, &user, &pass, &ls, &ip).await;
                             let _ = ev.send(Ev::LoginDone(key, serial, r));
                         });
@@ -445,6 +450,17 @@ impl Server {
         }
     }
 
+    /// The semaphore the logins of `address` wait at before they are checked.
+    fn turns_of(&mut self, address: std::net::IpAddr) -> Arc<Semaphore> {
+        if let Some(turns) = self.checking.get(&address).and_then(Weak::upgrade) {
+            return turns;
+        }
+        self.checking.retain(|_, w| w.strong_count() > 0);
+        let turns = Arc::new(Semaphore::new(CHECKS_PER_ADDRESS));
+        self.checking.insert(address, Arc::downgrade(&turns));
+        turns
+    }
+
     fn send_failed_login(&mut self, key: (usize, SocketAddr)) {
         let Some(c) = self.clients.get_mut(&key) else {
             return;
@@ -464,12 +480,6 @@ impl Server {
     }
 
     fn on_login_done(&mut self, key: (usize, SocketAddr), serial: u64, r: LoginOutcome) {
-        if let Some(n) = self.checking.get_mut(&key.1.ip()) {
-            *n -= 1;
-            if *n == 0 {
-                self.checking.remove(&key.1.ip());
-            }
-        }
         let Some(c) = self.clients.get_mut(&key).filter(|c| c.serial == serial) else {
             return;
         };
@@ -804,6 +814,10 @@ impl Server {
                 log!("[client] {} disconnected, removing client", k.1);
             }
         }
+        self.per_address.clear();
+        for (_, address) in self.clients.keys() {
+            *self.per_address.entry(address.ip()).or_default() += 1;
+        }
         let keys: Vec<_> = self.clients.keys().copied().collect();
         for k in keys {
             self.process_client(k);
@@ -820,10 +834,13 @@ const MAX_SESSIONS: usize = 8192;
 const LOOPBACK_SESSIONS: usize = 16;
 static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Fixed vs C++ (one check at a time, in the loop): the password checks in flight of one address (many
-/// players can share one). A login over its address' share is answered as a failed one; the others wait
-/// their turn at the hasher.
-const MAX_CHECKS_PER_ADDRESS: usize = 32;
+/// Fixed vs C++ (one check at a time, in the loop): the password checks of one address at once (many
+/// players can share one); its other logins wait. As many as hash at once (`crypto`), so another
+/// address' login is at most this many of one address behind in the hasher's queue.
+const CHECKS_PER_ADDRESS: usize = 4;
+/// Fixed vs C++: the sessions one address may hold, so that it cannot take all of `MAX_SESSIONS`
+/// (`general.max_sessions_per_address`: raise it where a proxy gives every player one address).
+const SESSIONS_PER_ADDRESS: i64 = 1024;
 
 /// The wait after an accept that failed: an error that stays (no file descriptor left) would
 /// otherwise be tried again without a pause.
@@ -1086,6 +1103,10 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         reject_duplicates: cfg.bool("worldservers", "reject_duplicate_servers", false),
         next_serial: 0,
         checking: HashMap::new(),
+        per_address: HashMap::new(),
+        sessions_per_address: cfg
+            .int("general", "max_sessions_per_address", SESSIONS_PER_ADDRESS)
+            .max(1) as usize,
         ev: ev_tx,
     };
     log!("[main] server started");
@@ -1136,6 +1157,8 @@ mod tests {
             reject_duplicates: false,
             next_serial: 0,
             checking: HashMap::new(),
+            per_address: HashMap::new(),
+            sessions_per_address: SESSIONS_PER_ADDRESS as usize,
             ev,
         }
     }
@@ -1160,6 +1183,7 @@ mod tests {
                 key: "ABCDEFGHIJ".into(),
                 play_seq: 0,
                 play_server: 0,
+                gone: None,
             },
         );
         key
@@ -1169,6 +1193,7 @@ mod tests {
     async fn loopback_sessions_open_past_the_cap() {
         let (ev, _rx) = mpsc::unbounded_channel();
         let mut s = test_server(ev).await;
+        s.sessions_per_address = MAX_SESSIONS;
         let req = proto::session_request(1, 512);
         for n in 0..MAX_SESSIONS {
             s.on_udp(0, SocketAddr::from(([10, 0, 0, 1], n as u16 + 1)), &req);
@@ -1204,6 +1229,8 @@ mod tests {
         let (ev, mut rx) = mpsc::unbounded_channel();
         let mut s = test_server(ev).await;
         let key = start_login(&mut s, 1);
+        // its check has begun: the session ending does not stop it any more
+        tokio::task::yield_now().await;
         s.clients.remove(&key);
         s.on_udp(0, key.1, &proto::session_request(2, 512));
         // no database: the check of the first session comes back as failed
@@ -1211,36 +1238,62 @@ mod tests {
         assert_eq!(s.clients[&key].status, CStatus::NotSentSessionReady);
     }
 
-    /// One address has only so many password checks in flight; the others' logins wait their turn, however
-    /// many there are.
+    /// One address has a few password checks at once; its other logins wait, however many, and none is
+    /// refused. A session that ends while it waits is not checked.
     #[tokio::test]
-    async fn an_address_has_its_share_of_password_checks_and_the_others_wait() {
+    async fn an_address_has_its_turns_at_the_password_check_and_the_others_wait() {
         let (ev, mut rx) = mpsc::unbounded_channel();
         let mut s = test_server(ev).await;
-        // nothing is awaited here, so no check finishes
-        for n in 0..32 {
-            let key = start_login(&mut s, n + 1);
-            assert_eq!(s.clients[&key].status, CStatus::Checking);
+        let keys: Vec<_> = (1..=100).map(|port| start_login(&mut s, port)).collect();
+        for k in &keys {
+            assert_eq!(s.clients[k].status, CStatus::Checking);
         }
-        let over = start_login(&mut s, 1000);
-        assert_eq!(s.clients[&over].status, CStatus::FailedToLogin);
-        for host in 10..20 {
-            for port in 1..=30 {
-                let key = start_login_from(&mut s, host, port);
-                assert_eq!(s.clients[&key].status, CStatus::Checking);
-            }
+        for k in &keys[..90] {
+            s.clients.remove(k);
         }
-        // a check of the first address ends: it has a place again
-        loop {
-            let e = rx.recv().await.unwrap();
-            let first = matches!(&e, Ev::LoginDone((_, a), ..) if a.ip().to_string() == "10.0.0.9");
-            s.on_event(e);
-            if first {
-                break;
-            }
+        let other = start_login_from(&mut s, 10, 1);
+        let turns = s.checking[&keys[0].1.ip()].upgrade().unwrap();
+        let _held: Vec<_> = (0..CHECKS_PER_ADDRESS)
+            .map(|_| turns.clone().try_acquire_owned().unwrap())
+            .collect();
+        // every turn of the first address is taken: the other address is checked all the same
+        let e = tokio::time::timeout(Duration::from_secs(20), rx.recv()).await;
+        s.on_event(e.unwrap().unwrap());
+        assert_eq!(
+            s.clients[&other].status,
+            CStatus::FailedToLogin,
+            "no database"
+        );
+        assert!(rx.try_recv().is_err(), "the first address waits");
+        drop(_held);
+        for _ in 0..10 {
+            let e = tokio::time::timeout(Duration::from_secs(60), rx.recv()).await;
+            s.on_event(e.unwrap().unwrap());
         }
-        let next = start_login(&mut s, 1001);
-        assert_eq!(s.clients[&next].status, CStatus::Checking);
+        for k in &keys[90..] {
+            assert_eq!(s.clients[k].status, CStatus::FailedToLogin);
+        }
+        let more = tokio::time::timeout(Duration::from_millis(200), rx.recv()).await;
+        assert!(more.is_err(), "a session that is gone was checked");
+    }
+
+    /// One address holds at most its share of the sessions.
+    #[tokio::test]
+    async fn an_address_has_its_share_of_the_sessions() {
+        let (ev, _rx) = mpsc::unbounded_channel();
+        let mut s = test_server(ev).await;
+        s.sessions_per_address = 2;
+        let req = proto::session_request(1, 512);
+        for port in 1..=5 {
+            s.on_udp(0, SocketAddr::from(([10, 0, 0, 1], port)), &req);
+        }
+        s.on_udp(0, "10.0.0.2:1".parse().unwrap(), &req);
+        assert_eq!(s.clients.len(), 3);
+        // a session that ended frees its place
+        s.clients.remove(&(0, "10.0.0.1:1".parse().unwrap()));
+        s.tick();
+        s.on_udp(0, "10.0.0.1:9".parse().unwrap(), &req);
+        assert_eq!(s.clients.len(), 3);
     }
 
     /// The health probe of the web API ends the session it opened.

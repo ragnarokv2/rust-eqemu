@@ -676,7 +676,7 @@ mod tests {
         w.cl_client_update(1, &report(1, 10, 100, b"Alice"));
         w.cl_client_update(2, &report(2, 20, 200, b"Bob"));
         w.dz_online.extend([100, 200]);
-        w.dz_away.insert(100);
+        w.dz_away.insert(100, 4);
         // a zoning member's entry drops to Online (the client is back at world) and stays in the game
         let bob = w.find_character(b"Bob").unwrap();
         w.cle_set_online(bob, Status::Online);

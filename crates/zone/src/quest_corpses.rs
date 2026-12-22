@@ -131,6 +131,35 @@ mod tests {
     use crate::loot::LootItem;
     use crate::timer::Timer;
 
+    /// An NPC's corpse answers Mob's and Corpse's identity getters with what the NPC had.
+    #[test]
+    fn a_corpse_keeps_its_npc_type_level_race_and_class() {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut loot = crate::corpse::CorpseLoot::empty(12, 0);
+        loot.npc_type_id = 1234;
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        spawn.spawn.race = 5;
+        spawn.spawn.class_ = 3;
+        spawn.spawn.gender = 1;
+        spawn.spawn.bodytype = 7;
+        spawn.spawn.size = 6.5;
+        spawn.spawn.deity = 396;
+        let c = Corpse {
+            position: [0.0; 4],
+            spawn,
+            decay: Timer::new(60_000),
+            loot,
+            player: None,
+        };
+        let i = s.corpse_info(&c);
+        assert_eq!((i.npc_type_id, i.level), (1234, 12));
+        assert_eq!((i.race, i.class, i.gender, i.bodytype), (5, 3, 1, 7));
+        assert_eq!(
+            (i.base_race, i.base_gender, i.size, i.deity),
+            (5, 1, 6.5, 396)
+        );
+    }
+
     /// The corpse getters read the loot, the coin and the decay timer; the ops change them.
     #[test]
     fn a_script_reads_and_changes_a_corpse() {

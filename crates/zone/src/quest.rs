@@ -1043,7 +1043,8 @@ impl QuestHost for ThreadHost {
         self.get(
             entity_id,
             |e| {
-                if e.kind == Some(EntKind::Npc) {
+                // Mob::GetNPCTypeID: an NPC's corpse keeps it (zone/corpse.cpp)
+                if matches!(e.kind, Some(EntKind::Npc | EntKind::Corpse)) {
                     e.npc_type_id
                 } else {
                     0

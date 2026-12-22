@@ -1516,6 +1516,7 @@ impl Server {
         me.eq_ignore_ascii_case(target)
             || r.leader.eq_ignore_ascii_case(me)
             || (group < MAX_RAID_GROUPS
+                && !r.leader.eq_ignore_ascii_case(target)
                 && r.member(me).is_some_and(|m| m.is_group_leader)
                 && r.group_of(target) == group)
     }
@@ -3535,5 +3536,24 @@ mod tests {
         s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         assert!(s.raids.raids.is_empty());
+    }
+
+    /// A group leader who is not the raid leader does not take the raid leader out, of its group or of the raid.
+    #[tokio::test]
+    async fn a_group_leader_does_not_remove_the_raid_leader() {
+        let (mut s, ids) = fixture(2);
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let rid = s.raid_id_of("Raider0").unwrap();
+        for n in ["Raider0", "Raider1"] {
+            let m = s.raids.raids.get_mut(&rid).unwrap().member_mut(n).unwrap();
+            (m.group, m.is_group_leader) = (0, n == "Raider1");
+        }
+        for (action, parameter) in [(CMD_DISBAND, 0), (CMD_MOVE_GROUP, RAID_GROUPLESS)] {
+            s.handle_raid_command(ids[1], &cmd(action, "Raider1", "Raider0", parameter))
+                .await;
+            assert_eq!(s.raids.raids[&rid].group_of("Raider0"), 0, "{action}");
+        }
     }
 }

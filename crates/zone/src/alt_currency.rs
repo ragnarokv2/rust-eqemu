@@ -120,23 +120,21 @@ impl Server {
     /// item synchronously, then adds the value), so a crash can not leave both.
     async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
         self.writer.flush_at(cid, "alt currency").await;
-        let Ok(mut conn) = self.db.conn().await else {
-            return;
-        };
         // `ReplaceOne`: one statement, so a balance is never left deleted and not written
-        let repo = self.db.repo::<CharacterAltCurrency>();
-        crate::db::ok(
-            repo.replace_many(
-                &mut conn,
-                &[CharacterAltCurrency {
-                    char_id: cid,
-                    currency_id,
-                    amount: value,
-                }],
-            )
-            .await,
-            "UpdateAltCurrencyValue",
-        );
+        let db = self.db.clone();
+        let rows = [CharacterAltCurrency {
+            char_id: cid,
+            currency_id,
+            amount: value,
+        }];
+        let what =
+            format!("UpdateAltCurrencyValue: character [{cid}] has [{value}] of [{currency_id}]");
+        crate::db::retry!(what, async {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterAltCurrency>()
+                .replace_many(&mut conn, &rows)
+                .await
+        });
     }
 
     /// `Client::SendAlternateCurrencyValue`: AltCurrencyUpdate_Struct (88 bytes)

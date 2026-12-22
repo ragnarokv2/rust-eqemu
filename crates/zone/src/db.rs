@@ -476,6 +476,12 @@ impl Db {
         }
     }
 
+    /// Runs a write: false (logged) when it failed. Without a database at all, as in the unit
+    /// tests, there is nothing to write.
+    pub async fn wrote(&self, sql: &str) -> bool {
+        self.raw_ok(sql).await.is_some() || self.is_none()
+    }
+
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
     pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
         self.raw_ok(sql).await.unwrap_or_default()

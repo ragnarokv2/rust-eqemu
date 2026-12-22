@@ -294,17 +294,24 @@ impl Server {
     }
 
     /// Client::UncompleteTask: the `completed_tasks` rows and the in-memory list lose the task
-    pub(crate) async fn client_uncomplete_task(&mut self, client: u16, task_id: u32) -> bool {
+    /// None when the row could not be deleted.
+    pub(crate) async fn client_uncomplete_task(
+        &mut self,
+        client: u16,
+        task_id: u32,
+    ) -> Option<bool> {
         let Some(cid) = self.entity.clients.get(&client).map(|c| c.character_id) else {
-            return false;
+            return Some(false);
         };
         let sql = format!(
             "DELETE FROM `{}` WHERE charid = {cid} AND taskid = {task_id}",
             self.db.t("completed_tasks")
         );
-        self.db.raw(&sql).await;
+        if !self.db.wrote(&sql).await {
+            return None;
+        }
         let Some(c) = self.entity.clients.get_mut(&client) else {
-            return false;
+            return Some(false);
         };
         let before = c.tasks.completed_tasks.len();
         c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
@@ -312,7 +319,7 @@ impl Server {
             .tasks
             .last_completed_task_loaded
             .min(c.tasks.completed_tasks.len());
-        c.tasks.completed_tasks.len() != before
+        Some(c.tasks.completed_tasks.len() != before)
     }
 
     /// `#task uncomplete|purgetimers|sharedpurge` (task_target: the targeted client, or the caller)
@@ -327,7 +334,14 @@ impl Server {
                     return;
                 }
                 let name = self.tasks.get_task_name(task_id);
-                if self.client_uncomplete_task(t, task_id).await {
+                let Some(had) = self.client_uncomplete_task(t, task_id).await else {
+                    self.gm_msg(
+                        id,
+                        "That failed: the database could not be written. See the server log.",
+                    );
+                    return;
+                };
+                if had {
                     self.gm_msg(
                         id,
                         &format!("Successfully uncompleted {name} (ID {task_id}) for {d}."),
@@ -344,19 +358,21 @@ impl Server {
                 }
             }
             "purgetimers" => {
-                self.gm_msg(id, &format!("Task timers have been purged for {d}."));
-                if id != t
-                    && let Some(c) = self.entity.clients.get_mut(&t)
-                {
-                    c.message(0, "Your task timers have been purged by a GM.");
-                }
                 // Client::PurgeTaskTimers
                 let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
                 let sql = format!(
                     "DELETE FROM `{}` WHERE character_id = {cid}",
                     self.db.t("character_task_timers")
                 );
-                self.db.raw(&sql).await;
+                if !self.gm_write(id, &sql).await {
+                    return;
+                }
+                self.gm_msg(id, &format!("Task timers have been purged for {d}."));
+                if id != t
+                    && let Some(c) = self.entity.clients.get_mut(&t)
+                {
+                    c.message(0, "Your task timers have been purged by a GM.");
+                }
             }
             "sharedpurge" => {
                 if sep.a(2).eq_ignore_ascii_case("confirm") {
@@ -536,7 +552,9 @@ impl Server {
             self.db.t("character_leadership_abilities"),
             c.character_id
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
     }
 }
 
@@ -719,8 +737,8 @@ mod tests {
                 completed_time: 1,
                 activity_done: [false; crate::tasks::MAXACTIVITIESPERTASK],
             });
-        assert!(s.client_uncomplete_task(a, 7).await);
-        assert!(!s.client_uncomplete_task(a, 7).await);
+        assert_eq!(s.client_uncomplete_task(a, 7).await, Some(true));
+        assert_eq!(s.client_uncomplete_task(a, 7).await, Some(false));
         s.cl(a).unwrap().guild_id = crate::guilds::GUILD_NONE;
         assert_eq!(
             run(&mut s, a, "#guild status").await,

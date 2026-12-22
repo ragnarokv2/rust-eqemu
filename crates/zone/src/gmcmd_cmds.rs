@@ -106,6 +106,23 @@ impl Server {
         }
     }
 
+    /// A GM command's write: false, and the GM is told, when it failed (the command does not go on to
+    /// say it worked).
+    pub(crate) async fn gm_write(&mut self, id: u16, sql: &str) -> bool {
+        if self.db.wrote(sql).await {
+            return true;
+        }
+        self.gm_write_failed(id);
+        false
+    }
+
+    pub(crate) fn gm_write_failed(&mut self, id: u16) {
+        self.gm_msg(
+            id,
+            "That failed: the database could not be written. See the server log.",
+        );
+    }
+
     pub(crate) fn gm_position(&self, t: Tgt) -> [f32; 4] {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or([0.0; 4], |c| c.position),
@@ -1335,19 +1352,26 @@ impl Server {
             _ => id,
         };
         let flag = to_bool(&sep.a(2));
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(account) = self.entity.clients.get(&t).map(|c| c.account_id) else {
             return;
         };
-        c.gminvul = flag;
-        let account = c.account_id;
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!(
+                    "UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
+                    self.db.t("account"),
+                    u8::from(flag)
+                ),
+            )
+            .await
+        {
+            return;
+        }
+        // only once stored: it would be gone at the next zone
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.gminvul = flag;
+        }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
             id,
@@ -1373,7 +1397,10 @@ impl Server {
         let Some(admin) = self.entity.clients.get(&t).map(|c| c.admin) else {
             return;
         };
-        self.set_hide_me(t, flag).await;
+        if !self.set_hide_me(t, flag).await {
+            self.gm_write_failed(id);
+            return;
+        }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
             id,
@@ -2567,6 +2594,37 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(left, Some(1));
+        })
+        .await;
+    }
+
+    /// A GM flag that cannot be stored is not set either: the answer says it failed.
+    #[tokio::test]
+    async fn a_refused_gm_flag_changes_nothing() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("account", "FALSE")], |db| async move {
+            let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.cl(id).unwrap().account_id = 9;
+            let t = db.t("account");
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {t} (id, name, charname) VALUES (9, 'zz', 'zz')"),
+                format!(
+                    "ALTER TABLE {t} ADD CONSTRAINT zz_flag CHECK (invulnerable = 0 AND hideme = 0)"
+                ),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.set_invul_cmd(id, &super::Sep::new(b"#set invulnerable on"))
+                .await;
+            s.set_hide_me_cmd(id, &super::Sep::new(b"#set hide_me on"))
+                .await;
+            let c = &s.entity.clients[&id];
+            assert_eq!((c.gminvul, c.gm_hide_me), (false, false));
         })
         .await;
     }

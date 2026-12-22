@@ -40,15 +40,15 @@ impl Server {
     }
 
     /// `UPDATE zone SET <set> WHERE zoneidnumber = .. AND version = ..`
-    async fn update_zone_row(&mut self, set: &str) {
+    async fn update_zone_row(&mut self, id: u16, set: &str) -> bool {
         let Some((zid, ver)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_version)) else {
-            return;
+            return false;
         };
         let sql = format!(
             "UPDATE {} SET {set} WHERE zoneidnumber = {zid} AND version = {ver}",
             self.db.t("zone")
         );
-        self.db.raw(&sql).await;
+        self.gm_write(id, &sql).await
     }
 
     async fn set_zone_cmd(&mut self, id: u16, sep: &Sep) {
@@ -92,15 +92,27 @@ impl Server {
                     }
                 }
                 if permanent {
-                    self.update_zone_row(&format!("minclip = {min:.2}, maxclip = {max:.2}"))
-                        .await;
+                    if !self
+                        .update_zone_row(id, &format!("minclip = {min:.2}, maxclip = {max:.2}"))
+                        .await
+                    {
+                        return;
+                    }
                     if fog_min != 0.0 {
-                        self.update_zone_row(&format!("fog_minclip = {fog_min:.2}"))
-                            .await;
+                        if !self
+                            .update_zone_row(id, &format!("fog_minclip = {fog_min:.2}"))
+                            .await
+                        {
+                            return;
+                        }
                     }
                     if fog_max != 0.0 {
-                        self.update_zone_row(&format!("fog_maxclip = {fog_max:.2}"))
-                            .await;
+                        if !self
+                            .update_zone_row(id, &format!("fog_maxclip = {fog_max:.2}"))
+                            .await
+                        {
+                            return;
+                        }
                     }
                 }
                 self.send_newzone_data();
@@ -137,10 +149,15 @@ impl Server {
                 let (r, g, b) = (c(3), c(4), c(5));
                 let permanent = to_bool(&sep.a(6));
                 if permanent {
-                    self.update_zone_row(&format!(
-                        "fog_red = {r}, fog_green = {g}, fog_blue = {b}"
-                    ))
-                    .await;
+                    if !self
+                        .update_zone_row(
+                            id,
+                            &format!("fog_red = {r}, fog_green = {g}, fog_blue = {b}"),
+                        )
+                        .await
+                    {
+                        return;
+                    }
                 }
                 if let Some(z) = self.zone.as_mut() {
                     z.newzone_data.fog_red = [r; 4];
@@ -249,10 +266,11 @@ impl Server {
                 let heading = f(6);
                 let permanent = to_bool(&sep.a(7));
                 if permanent {
-                    self.update_zone_row(&format!(
+                    if !self.update_zone_row(id, &format!(
                         "safe_x = {x:.2}, safe_y = {y:.2}, safe_z = {z:.2}, safe_heading = {heading:.2}"
-                    ))
-                    .await;
+                    )).await {
+                        return;
+                    }
                 }
                 if let Some(zn) = self.zone.as_mut() {
                     zn.newzone_data.safe_x = x;
@@ -280,7 +298,9 @@ impl Server {
                 let sky = to_int(&sep.a(3)) as u8;
                 let permanent = to_bool(&sep.a(4));
                 if permanent {
-                    self.update_zone_row(&format!("sky = {sky}")).await;
+                    if !self.update_zone_row(id, &format!("sky = {sky}")).await {
+                        return;
+                    }
                 }
                 if let Some(z) = self.zone.as_mut() {
                     z.newzone_data.sky = sky;
@@ -305,7 +325,12 @@ impl Server {
                 let z = f(3);
                 let permanent = to_bool(&sep.a(4));
                 if permanent {
-                    self.update_zone_row(&format!("underworld = {z:.2}")).await;
+                    if !self
+                        .update_zone_row(id, &format!("underworld = {z:.2}"))
+                        .await
+                    {
+                        return;
+                    }
                 }
                 if let Some(zn) = self.zone.as_mut() {
                     zn.newzone_data.underworld = z;

@@ -22,9 +22,16 @@ impl Server {
     }
 
     /// A spawn2 row of a spawngroup
-    async fn insert_spawn2(&self, zone: &str, version: u32, pos: [f32; 4], respawn: u32, sg: u32) {
-        self.db
-            .raw(&format!(
+    async fn insert_spawn2(
+        &mut self,
+        id: u16,
+        zone: &str,
+        version: u32,
+        pos: [f32; 4],
+        respawn: u32,
+        sg: u32,
+    ) -> bool {
+        self.gm_write(id, &format!(
                 "INSERT INTO {} (zone, version, x, y, z, respawntime, heading, spawngroupID) VALUES ('{}', {version}, {}, {}, {}, {respawn}, {}, {sg})",
                 self.db.t("spawn2"),
                 eq_db_repos::escape(zone),
@@ -33,7 +40,7 @@ impl Server {
                 pos[2],
                 pos[3]
             ))
-            .await;
+            .await
     }
 
     pub(crate) async fn cmd_npcspawn(&mut self, id: u16, sep: &Sep) {
@@ -121,6 +128,7 @@ impl Server {
             // ZoneDatabase::AddNewNPCSpawnGroupCommand
             "add" => {
                 // a new group and spawn2 for the same NPC type
+                // (a second group of the same second fails on its name and takes the first one, as before)
                 self.db
                     .raw(&format!(
                         "INSERT INTO {sg_t} (`name`) VALUES ('{}')",
@@ -131,12 +139,17 @@ impl Server {
                 if sg == 0 {
                     return;
                 }
-                self.insert_spawn2(&short, version, pos, respawn, sg).await;
-                self.db
-                    .raw(&format!(
+                if !self
+                    .insert_spawn2(id, &short, version, pos, respawn, sg)
+                    .await
+                {
+                    return;
+                }
+                if !self.gm_write(id, &format!(
                         "INSERT INTO {se_t} (spawngroupID, npcID, chance) VALUES ({sg}, {npc_type_id}, 100)"
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
             }
             // ZoneDatabase::CreateNewNPCCommand
             "create" => {
@@ -153,13 +166,13 @@ impl Server {
                 }
                 let (level, race, class, hp, gender, tex, helm, size, loot, merch, run, body) =
                     snap;
-                self.db
-                    .raw(&format!(
+                if !self.gm_write(id, &format!(
                         "INSERT INTO {nt_t} (id, name, level, race, class, hp, gender, texture, helmtexture, size, loottable_id, merchant_id, runspeed, bodytype) \
                          VALUES ({new_id}, '{}', {level}, {race}, {class}, {hp}, {gender}, {tex}, {helm}, {size}, {loot}, {merch}, {run}, {body})",
                         eq_db_repos::escape(&name)
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
                 let copy = [
                     "mana",
                     "npc_faction_id",
@@ -204,11 +217,12 @@ impl Server {
                 .map(|c| format!("dst.`{c}` = src.`{c}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
-                self.db
-                    .raw(&format!(
+                if !self.gm_write(id, &format!(
                         "UPDATE {nt_t} dst JOIN {nt_t} src ON src.id = {npc_type_id} SET {copy} WHERE dst.id = {new_id}"
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
+                // (a second group of the same second fails on its name and takes the first one, as before)
                 self.db
                     .raw(&format!(
                         "INSERT INTO {sg_t} (`name`) VALUES ('{}')",
@@ -224,28 +238,37 @@ impl Server {
                     n.spawn_group_id = sg;
                     std::sync::Arc::make_mut(&mut n.npc_type).npc_id = new_id;
                 }
-                self.insert_spawn2(&short, version, pos, respawn, sg).await;
-                self.db
-                    .raw(&format!(
+                if !self
+                    .insert_spawn2(id, &short, version, pos, respawn, sg)
+                    .await
+                {
+                    return;
+                }
+                if !self.gm_write(id, &format!(
                         "INSERT INTO {se_t} (spawngroupID, npcID, chance) VALUES ({sg}, {new_id}, 100)"
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
             }
             "clone" => {
                 // a spawn2 of the same group where the GM stands
-                self.insert_spawn2(&short, version, me, respawn, sg_id)
-                    .await;
+                if !self
+                    .insert_spawn2(id, &short, version, me, respawn, sg_id)
+                    .await
+                {
+                    return;
+                }
             }
             // ZoneDatabase::UpdateNPCTypeAppearance
             "update" => {
                 let (level, race, class, hp, gender, tex, helm, size, loot, merch, _, _) = snap;
-                self.db
-                    .raw(&format!(
+                if !self.gm_write(id, &format!(
                         "UPDATE {nt_t} SET name = '{}', level = {level}, race = {race}, class = {class}, hp = {hp}, gender = {gender}, \
                          texture = {tex}, helmtexture = {helm}, size = {size}, loottable_id = {loot}, merchant_id = {merch} WHERE id = {npc_type_id}",
                         eq_db_repos::escape(&name)
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
             }
             // ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable
             "remove" => {
@@ -258,16 +281,28 @@ impl Server {
                     .await
                 };
                 if found > 0 {
-                    self.db
-                        .raw(&format!("DELETE FROM {s2_t} WHERE id = {spawn2}"))
-                        .await;
+                    if !self
+                        .gm_write(id, &format!("DELETE FROM {s2_t} WHERE id = {spawn2}"))
+                        .await
+                    {
+                        return;
+                    }
                     if extra > 0 {
-                        self.db
-                            .raw(&format!("DELETE FROM {sg_t} WHERE id = {sg_id}"))
-                            .await;
-                        self.db
-                            .raw(&format!("DELETE FROM {se_t} WHERE spawngroupID = {sg_id}"))
-                            .await;
+                        if !self
+                            .gm_write(id, &format!("DELETE FROM {sg_t} WHERE id = {sg_id}"))
+                            .await
+                        {
+                            return;
+                        }
+                        if !self
+                            .gm_write(
+                                id,
+                                &format!("DELETE FROM {se_t} WHERE spawngroupID = {sg_id}"),
+                            )
+                            .await
+                        {
+                            return;
+                        }
                     }
                 }
             }
@@ -281,20 +316,32 @@ impl Server {
                     ))
                     .await;
                 if found > 0 {
-                    self.db
-                        .raw(&format!(
+                    if !self.gm_write(id, &format!(
                             "DELETE FROM {s2_t} WHERE `zone` = '{esc_short}' AND (`version` = {version} OR `version` = -1) AND `spawngroupID` = {sg_id} ORDER BY id LIMIT 1"
-                        ))
-                        .await;
-                    self.db
-                        .raw(&format!("DELETE FROM {sg_t} WHERE id = {sg_id}"))
-                        .await;
-                    self.db
-                        .raw(&format!("DELETE FROM {se_t} WHERE spawngroupID = {sg_id}"))
-                        .await;
-                    self.db
-                        .raw(&format!("DELETE FROM {nt_t} WHERE id = {npc_type_id}"))
-                        .await;
+                        )).await {
+                        return;
+                    }
+                    if !self
+                        .gm_write(id, &format!("DELETE FROM {sg_t} WHERE id = {sg_id}"))
+                        .await
+                    {
+                        return;
+                    }
+                    if !self
+                        .gm_write(
+                            id,
+                            &format!("DELETE FROM {se_t} WHERE spawngroupID = {sg_id}"),
+                        )
+                        .await
+                    {
+                        return;
+                    }
+                    if !self
+                        .gm_write(id, &format!("DELETE FROM {nt_t} WHERE id = {npc_type_id}"))
+                        .await
+                    {
+                        return;
+                    }
                 }
             }
         }

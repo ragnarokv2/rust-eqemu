@@ -241,12 +241,18 @@ impl Server {
                 const NAMES: [&str; 5] = ["Standing", "Sitting", "Crouching", "Laying", "Looting"];
                 let anim = num(sep, 2).min(4);
                 let group = self.entity.npcs[&nid].spawn_group_id;
-                self.db
-                    .raw(&format!(
-                        "UPDATE {} SET animation = {anim} WHERE spawngroupID = {group}",
-                        self.db.t("spawn2")
-                    ))
-                    .await;
+                if !self
+                    .gm_write(
+                        id,
+                        &format!(
+                            "UPDATE {} SET animation = {anim} WHERE spawngroupID = {group}",
+                            self.db.t("spawn2")
+                        ),
+                    )
+                    .await
+                {
+                    return None;
+                }
                 self.quest_set_appearance(nid, anim);
                 Some(format!(
                     "{tag} is now using Spawn Animation {} ({anim}) on Spawn Group ID {}.",
@@ -447,22 +453,22 @@ impl Server {
                         self.gm_msg(id, "Respawn Timer must be greater than 0 seconds.");
                         return None;
                     }
-                    self.db
-                        .raw(&format!(
+                    if !self.gm_write(id, &format!(
                             "UPDATE {s2} SET respawntime = {v} WHERE spawngroupID = {sg} AND version = {version}"
-                        ))
-                        .await;
+                        )).await {
+                        return None;
+                    }
                     return Some(format!(
                         "{tag} now has a Respawn Timer of {} ({v}) on Spawn Group ID {sg_text}.",
                         crate::strings::seconds_to_time(i64::from(v))
                     ));
                 }
-                self.db
-                    .raw(&format!(
+                if !self.gm_write(id, &format!(
                         "UPDATE {s2} SET pathgrid = {v} WHERE spawngroupID = {sg} AND version = {version} AND zone = '{}'",
                         eq_db_repos::escape(&short)
-                    ))
-                    .await;
+                    )).await {
+                    return None;
+                }
                 Some(format!(
                     "{tag} now has a Grid ID of {v} on Spawn Group ID {sg_text}."
                 ))

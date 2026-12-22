@@ -660,7 +660,7 @@ impl Server {
         // (an NPC whose items did not load loses its saved loot for good)
         let ((rows, spawn2s, zone_spawns), unread) =
             crate::db::unread(self.read_zone_state()).await;
-        if unread {
+        if unread && !self.db.is_none() {
             log!(
                 Error,
                 "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"

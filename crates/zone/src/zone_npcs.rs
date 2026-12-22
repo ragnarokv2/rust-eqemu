@@ -253,7 +253,9 @@ impl Server {
     pub async fn zone_init_npcs(&mut self) -> bool {
         let mut tm = crate::zone_entry::StepTimer::new("NPC boot");
         // Zone variables are loaded first so scripts (encounter_load) see them
+        // (no database at all, as in the host tests: there is nothing to read)
         if self.rules.b("Zone:StateSavingOnShutdown")
+            && !self.db.is_none()
             && crate::db::unread(self.load_zone_variables_state()).await.1
         {
             log!(Error, "The saved zone variables could not be read");

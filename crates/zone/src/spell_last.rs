@@ -97,6 +97,16 @@ impl Server {
             // clear aggro when summoned in the zone further than the aggro clear distance
             let clear = self.rules.r("Spells:CallOfTheHeroAggroClearDist");
             if clear == 0.0 || dist >= clear {
+                // `ClearAggro(this, true)` also takes the caster off the NPCs' detrimental buffs (spells.cpp:5020)
+                if self.rules.b("Spells:EvacClearCharmPet") {
+                    let buffs = self.entity.npcs.values_mut();
+                    for b in buffs.flat_map(|n| n.mob.buffs.slots.iter_mut().flatten()) {
+                        let sp = self.spells.get(b.row.spell_id);
+                        if b.caster == target && sp.is_some_and(|s| !s.is_beneficial()) {
+                            b.caster = 0;
+                        }
+                    }
+                }
                 self.clear_aggro(target);
             }
         } else if !self.rules.b("Combat:SummonMeleeRange") && self.melee_close(caster, target) {
@@ -289,7 +299,7 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use crate::spell_effects::tests::zone_fixture;
+    use crate::spell_effects::tests::{spell, zone_fixture};
 
     /// Call of the Hero needs a group mate, brings the target to the caster and says so; an NPC target is told off.
     #[tokio::test]
@@ -302,6 +312,99 @@ mod tests {
         s.summon_pc_effect(caster, caster);
         assert_eq!(s.entity.clients[&caster].position[..3], [50.0, 60.0, 5.0]);
         assert!(!s.same_group_or_raid_group(caster, caster));
+    }
+
+    /// The aggro wipes of spell_effects.cpp:581 (evacuate in the same zone), :1539 (memory blur) and :2241 (Call of the
+    /// Hero) under Spells:EvacClearAggroInSameZone and Spells:EvacClearCharmPet. Before, a memory blur and Call of the
+    /// Hero ignored them, and an evacuate left the NPC remembering a feigned client.
+    #[tokio::test]
+    async fn the_evacuation_rules_wipe_aggro() {
+        for on in [false, true] {
+            let (mut s, client, npc) = zone_fixture();
+            let value = if on { "true" } else { "false" };
+            s.rules.set("Spells:EvacClearAggroInSameZone", value);
+            s.rules.set("Spells:EvacClearCharmPet", value);
+            s.rules.set("Spells:SuccorFailChance", "0");
+            let hates = |s: &crate::Server| s.entity.npcs[&npc].combat.hate.contains(client);
+            let add_hate = |s: &mut crate::Server| {
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                n.combat.hate.add(client, 100, 0);
+            };
+
+            // memory blur on the client
+            add_hate(&mut s);
+            let blur = spell(302, 63, 0, 0, true);
+            // a tic of the blur does not read the rule (DoBuffTic, spell_effects.cpp:4030)
+            s.wipe_hate_effect(npc, client, 0);
+            assert!(hates(&s), "memory blur tic, rule {on}");
+            let caster = s.spell_mob(npc).unwrap();
+            s.land_spell(npc, client, &caster, &blur).await;
+            assert_eq!(hates(&s), !on, "memory blur, rule {on}");
+
+            // evacuate in the same zone: a feign memory goes with the hate
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.feign_memory.insert(client);
+            let mut evac = spell(303, 88, 0, 0, false);
+            evac.teleport_zone = "same".into();
+            s.teleport_effect(client, client, &evac, 0, 88).await;
+            let remembers = s.entity.npcs[&npc].combat.feign_memory.contains(&client);
+            assert_eq!(remembers, !on, "evacuate, rule {on}");
+
+            // an NPC that is evacuated keeps its enemies (the wipe is inside `if (IsClient())`, :544)
+            let other = s.add_npc(crate::npc::Npc::new(
+                s.entity.npcs[&npc].npc_type.clone(),
+                0,
+                [1.0; 4],
+                None,
+            ));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(other, 100, 0);
+            s.teleport_effect(other, other, &evac, 0, 88).await;
+            let hates_npc = s.entity.npcs[&npc].combat.hate.contains(other);
+            assert!(hates_npc, "evacuate an NPC, rule {on}");
+
+            // Call of the Hero: the client's DoT on the NPC no longer names it
+            let dot = spell(304, 0, -10, 6, true);
+            s.spells.insert_for_test(dot.clone());
+            let caster = s.spell_mob(client).unwrap();
+            s.land_spell(client, npc, &caster, &dot).await;
+            let mut g = crate::groups::Group::new(9, "Aaa".into());
+            for (i, name) in ["Aaa", "Bbb"].into_iter().enumerate() {
+                g.add_member(name.into(), i as u32 + 1, false);
+            }
+            s.groups.groups.insert(9, g);
+            s.entity.clients.get_mut(&client).unwrap().name = b"Aaa".to_vec();
+            let mate = s.client_new("127.0.0.1:2".parse().unwrap());
+            s.cl(mate).unwrap().name = b"Bbb".to_vec();
+            s.rules.set("Spells:CallOfTheHeroAggroClearDist", "0");
+            s.summon_pc_effect(mate, client);
+            let buffs = &s.entity.npcs[&npc].mob.buffs.slots;
+            let of = buffs.iter().flatten().next().expect("the DoT").caster;
+            assert_eq!(of, if on { 0 } else { client }, "Call of the Hero, {on}");
+        }
+    }
+
+    /// The blur of a mez spell (spell_effects.cpp:61, :1533): it works on a target that was awake, and is not checked again
+    /// when the mez is recast on a mezzed one. Before, the mez of the same landing counted, so it never worked.
+    #[tokio::test]
+    async fn a_mez_with_a_memory_blur_blurs_only_who_was_not_mezzed() {
+        let (mut s, client, npc) = zone_fixture();
+        let hates = |s: &crate::Server| s.entity.npcs[&npc].combat.hate.contains(client);
+        let mut mez = spell(305, 31, 65, 6, true);
+        mez.formula.max_value[0] = 100;
+        mez.formula.effect_id[1] = 63;
+        mez.formula.formula[1] = 100;
+        mez.formula.base_value[1] = 100;
+        s.spells.insert_for_test(mez.clone());
+        let caster = s.spell_mob(client).unwrap();
+        for awake in [true, false] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(client, 100, 0);
+            assert_eq!(n.buffs.mezzed, !awake);
+            s.land_spell(client, npc, &caster, &mez).await;
+            assert!(s.entity.npcs[&npc].buffs.mezzed);
+            assert_eq!(hates(&s), !awake, "awake {awake}");
+        }
     }
 
     /// Hit points pay for the cast under SE_HPToMana, and a stack of meat is not turned into bone by a plain item.

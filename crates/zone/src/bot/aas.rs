@@ -34,6 +34,15 @@ impl Server {
         }
     }
 
+    /// `Bot::GetExpansionBitmask` (bot.cpp:8276): a bot's own mask, or Bots:BotExpansionSettings while it has none (< 0).
+    pub(crate) fn bot_expansions(&self, b: &crate::bot::BotState) -> i32 {
+        if b.expansion_bitmask >= 0 {
+            b.expansion_bitmask
+        } else {
+            self.rules.i("Bots:BotExpansionSettings")
+        }
+    }
+
     /// `Bot::SetExpansionBitmask(mask)` (bot.cpp:8285): the mask, then `LoadAAs` (the ranks the expansions allow).
     pub(crate) fn bot_set_expansion_bitmask(&mut self, bot: u16, mask: i32) {
         let Some(b) = self
@@ -305,6 +314,19 @@ mod tests {
             4
         );
         assert_eq!(s.bot_get_aa(bot, 800), 1);
+    }
+
+    /// bot.cpp:8276 `GetExpansionBitmask`: a bot with no mask of its own (-1) has Bots:BotExpansionSettings. Before, -1
+    /// gave it every expansion whatever the rule said.
+    #[tokio::test]
+    async fn a_bot_without_a_mask_takes_the_expansion_rule() {
+        let (mut s, bot, _, _) = world().await;
+        for (mask, rule, expansions) in [(-1, "0", 0), (-1, "4", 4), (2, "4", 2), (0, "4", 0)] {
+            s.rules.set("Bots:BotExpansionSettings", rule);
+            s.bot_set_expansion_bitmask(bot, mask);
+            let got = s.aa_subject(bot).unwrap().expansions;
+            assert_eq!(got, expansions, "mask {mask}, rule {rule}");
+        }
     }
 
     /// bot.cpp:11356: a commanded AA cast casts the rank's spell and starts the AA's own recast; the second try is

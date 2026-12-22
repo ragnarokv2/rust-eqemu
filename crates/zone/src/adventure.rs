@@ -376,12 +376,16 @@ impl Server {
     }
 
     /// what the merchant offers this client (level and faction), as items
-    fn adv_wares(
-        &self,
+    async fn adv_wares(
+        &mut self,
         id: u16,
         merchant: u32,
         faction: i32,
     ) -> Vec<std::sync::Arc<crate::item_data::ItemData>> {
+        // the C++ has every item in shared memory; this zone reads them when asked
+        let ids = self.merchants.permanent.get(&merchant);
+        let ids = ids.map(|l| l.iter().map(|e| e.item).collect());
+        self.load_items(ids.unwrap_or_default()).await;
         let Some(c) = self.entity.clients.get(&id) else {
             return vec![];
         };
@@ -424,7 +428,7 @@ impl Server {
     }
 
     /// `Handle_OP_AdventureMerchantRequest`: AdventureMerchant_Struct {Type, entity_id}
-    pub(crate) fn handle_adventure_merchant_request(&mut self, id: u16, d: &[u8]) {
+    pub(crate) async fn handle_adventure_merchant_request(&mut self, id: u16, d: &[u8]) {
         if d.len() != 8 {
             return;
         }
@@ -450,7 +454,7 @@ impl Server {
         let Some((_, merchant, faction)) = self.adv_merchant(id, le(d, 4), &all) else {
             return;
         };
-        let wares = self.adv_wares(id, merchant, faction);
+        let wares = self.adv_wares(id, merchant, faction).await;
         let mut text = String::new();
         for item in &wares {
             let name = String::from_utf8_lossy(&crate::pod::cstr(&item.Name)).to_string();
@@ -499,6 +503,7 @@ impl Server {
         };
         let Some(item) = self
             .adv_wares(id, merchant, faction)
+            .await
             .into_iter()
             .find(|i| i.ID == item_id)
         else {
@@ -1770,23 +1775,8 @@ mod tests {
     async fn collect_scatters_the_item_over_the_npcs() {
         let (mut s, _rx, _, _) = world();
         let n = giver(&mut s, 1, 0, 0);
-        // the add looks the item up: like DbItems, this source knows it once it was asked to load it
-        struct OnDemand(std::sync::Arc<ItemData>, bool);
-        impl crate::item_data::ItemSource for OnDemand {
-            fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
-                (self.1 && id == { self.0.ID }).then(|| self.0.clone())
-            }
-            fn load<'a>(
-                &'a mut self,
-                _: &'a crate::db::Db,
-                _: &'a crate::rules::Rules,
-                ids: Vec<u32>,
-            ) -> crate::item_data::Fut<'a> {
-                self.1 |= ids.contains(&{ self.0.ID });
-                Box::pin(async { Ok(()) })
-            }
-        }
-        s.items.source = Box::new(OnDemand(std::sync::Arc::new(item(321, 0, 0)), false));
+        // the add looks the item up
+        on_demand(&mut s, vec![item(321, 0, 0)]);
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 4, 321))
             .await;
         let loot = s.entity.npcs[&n]
@@ -1952,14 +1942,64 @@ mod tests {
             .collect()
     }
 
+    /// Like DbItems, this source knows an item once it was asked to load it.
+    fn on_demand(s: &mut Server, items: Vec<ItemData>) {
+        struct OnDemand(Vec<std::sync::Arc<ItemData>>, Vec<u32>);
+        impl crate::item_data::ItemSource for OnDemand {
+            fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
+                let known = self.1.contains(&id);
+                self.0.iter().find(|i| known && { i.ID } == id).cloned()
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                self.1.extend(ids);
+                Box::pin(async { Ok(()) })
+            }
+        }
+        s.items.source = Box::new(OnDemand(
+            items.into_iter().map(std::sync::Arc::new).collect(),
+            vec![],
+        ));
+    }
+
+    /// A merchant lists and sells wares this zone has not read yet.
+    #[tokio::test]
+    async fn an_adventure_merchant_reads_its_wares() {
+        let (mut s, _rx, a, _) = world();
+        stock(&mut s, 70);
+        on_demand(&mut s, vec![item(WARE, 40, 2), item(LORE_WARE, 10, 1)]);
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 50);
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 10);
+        on_demand(&mut s, vec![item(WARE, 40, 2), item(LORE_WARE, 10, 1)]);
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0])
+            .await;
+        let list = &s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_AdventureMerchantResponse)
+            .unwrap()
+            .1;
+        assert_eq!(list[0], 2);
+    }
+
     /// A closed shop sends no list.
-    #[test]
-    fn a_closed_adventure_merchant_offers_nothing() {
+    #[tokio::test]
+    async fn a_closed_adventure_merchant_offers_nothing() {
         let (mut s, _rx, a, _) = world();
         stock(&mut s, 70);
         let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
         s.entity.npcs.get_mut(&npc).unwrap().merchant_open = false;
-        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0]);
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0])
+            .await;
         assert_eq!(count(&mut s, a, OP_AdventureMerchantResponse), 0);
     }
 
@@ -1971,7 +2011,8 @@ mod tests {
         stock(&mut s, 70);
         let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
         s.load_items(vec![WARE, LORE_WARE]).await;
-        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0]);
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0])
+            .await;
         let list = s
             .cl(a)
             .unwrap()
@@ -1985,7 +2026,7 @@ mod tests {
         // upstream's copy drops the last character and leaves two NULs
         let (classes, end) = (list.len() - 2, &list[list.len() - 2..]);
         assert_eq!(end, [0, 0]);
-        let wares = s.adv_wares(a, 70, 0);
+        let wares = s.adv_wares(a, 70, 0).await;
         let want = { wares[1].Classes }.to_string();
         assert!(list[..classes].ends_with(format!("|{}", &want[..want.len() - 1]).as_bytes()));
         assert!(String::from_utf8_lossy(&list[1..]).contains("|9100|40|2|"));

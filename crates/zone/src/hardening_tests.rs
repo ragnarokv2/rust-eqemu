@@ -463,6 +463,14 @@ async fn no_shop_while_feigned_or_at_a_charmed_merchant() {
     assert_eq!(answer(&mut s).await, 1);
     s.cl(id).unwrap().combat.feigned = true;
     assert_eq!(answer(&mut s).await, 0, "feigned");
+    let told = s
+        .cl(id)
+        .unwrap()
+        .outbox
+        .iter()
+        .filter(|(_, d)| String::from_utf8_lossy(d).contains("cannot use a merchant"))
+        .count();
+    assert_eq!(told, 1, "told once");
     s.cl(id).unwrap().combat.feigned = false;
     s.entity.npcs.get_mut(&merchant).unwrap().pet = Some(crate::pets::PetState::new(
         id,

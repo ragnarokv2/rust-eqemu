@@ -1108,6 +1108,17 @@ impl Server {
         self.add_npc_as(npc, None)
     }
 
+    /// Mob::AI_Init: `m_dont_buff_me_before = now + 400`, for every mob that is made (mob.cpp:143: bots and mercs too)
+    pub(crate) fn ai_init_gates(&mut self, id: u16) {
+        self.ai_gates.insert(
+            id,
+            crate::npc_spells::AiGates {
+                buff: crate::timer::current_time().wrapping_add(400),
+                ..Default::default()
+            },
+        );
+    }
+
     /// AddNPC under the entity id a script was promised (`EntityList::reserve_spawn`), or a new one.
     pub fn add_npc_as(&mut self, mut npc: Npc, reserved: Option<u16>) -> u16 {
         let id = match reserved {
@@ -1118,6 +1129,7 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        self.ai_init_gates(id);
         // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
         {
             let t = npc.npc_type.clone();
@@ -1550,6 +1562,14 @@ impl Server {
                 now: current_time(),
                 out: &mut updates,
             };
+            // the spawn points whose NPCs walk on in an idle zone: few or none of them, picked out once a pass (a
+            // search of all of them for every NPC is most of an idle zone's pass)
+            let path_idle_spawns: Vec<u32> = sp
+                .spawn2_list
+                .iter()
+                .filter(|s| s.path_when_zone_idle)
+                .map(|s| s.spawn2_id)
+                .collect();
             for id in ids {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
@@ -1695,11 +1715,7 @@ impl Server {
                         sp.mob_settle_timer.disable();
                     }
                     sp.old_client_count = numclients;
-                    let path_idle = sp
-                        .spawn2_list
-                        .iter()
-                        .find(|s| s.spawn2_id == n.spawn2_id && n.spawn2_id != 0)
-                        .is_some_and(|s| s.path_when_zone_idle);
+                    let path_idle = n.spawn2_id != 0 && path_idle_spawns.contains(&n.spawn2_id);
                     if numclients > 0
                         || sp.quest_idle_override
                         || path_idle
@@ -2341,5 +2357,56 @@ mod geometry_tests {
         }
         assert_eq!(map_file_version(&d.join("none.map")), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod idle_zone_tests {
+    use super::*;
+
+    /// An empty zone runs no NPC but those whose spawn point paths while idle (MobProcess, `path_when_zone_idle`).
+    #[tokio::test]
+    async fn an_empty_zone_runs_only_the_npcs_that_path_while_idle() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        for (spawn2_id, path_idle) in [(1, false), (2, true)] {
+            let p = crate::spawn2::Spawn2::new(
+                spawn2_id,
+                0,
+                [0.0; 4],
+                0,
+                0,
+                0,
+                0,
+                path_idle,
+                0,
+                0,
+                true,
+                0,
+                z.spawns.random.as_mut(),
+            );
+            z.spawns.spawn2_list.push(p);
+        }
+        s.zone = Some(z);
+        // a rooted NPC that is moving is told to stop by the pass that runs it
+        let ids = [0, 1, 2].map(|spawn2_id| {
+            let id = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.spawn2_id = spawn2_id;
+            n.buffs.rooted = true;
+            n.moving = true;
+            id
+        });
+        s.npc_process_all().await;
+        let run = ids.map(|id| !s.entity.npcs[&id].mv.commands.is_empty());
+        assert_eq!(
+            run,
+            [false, false, true],
+            "no spawn point, idle, paths while idle"
+        );
     }
 }

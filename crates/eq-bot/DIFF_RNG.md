@@ -51,15 +51,23 @@ a client, undefined behaviour) is not ported, so a trace ends there; `KNOWN_DB_D
 | `spells.rs` `spell_components` | `CastedSpellFinished` (spells.cpp:1583) | `zone->random.Roll(reg_focus)` is drawn for every non-instant cast; Rust skipped it without a reagent focus. Seen as a skill-up the Rust cast got and the C++ did not (`character_skills`) |
 | `pets.rs` `handle_pet_commands` | `Client::Handle_OP_PetCommands` (client_packet.cpp:11705) | only PET_FEIGN draws; Rust drew `Int(0, 99)` for every command |
 | `corpse.rs` `handle_loot_request` | `Corpse::MakeLootRequestPackets` (corpse.cpp:1298) | `AddMoneyToPP(c, s, g, p)` has `update_client = false`: looting coin sent an extra `OP_MoneyUpdate` (player visible: a duplicate money packet) |
+| `npc_spells.rs` `npc_close_beneficial` | `NPC::AICheckCloseBeneficialSpells` (npc.cpp:3400) | the close mob list holds the caster, which so gets a second try on itself; once narrowed to heals (`NPC:BuffFriends` false) the list stays so |
+| `zone_npcs.rs` `add_npc_as` | `Mob::AI_Init` | every new mob takes no buff for 400 ms, not only an NPC with a spell list from its first spell pass |
+| `npc.rs` `equipment_color` | `Mob::GetEquipmentColor` (mob_appearance.cpp:255) | an NPC without a tint wears its items' colours (spawn and `OP_WearChange`) |
 | `lib.rs` frame order | `EntityList::MobProcess` walks `mob_list`, newest mob first | the NPC spell / autocast pass ran before the clients; it now follows them |
 
 ## Open
 
-- **NPC casting AI** (`basic`): the C++ NPCs with spell lists cast idle buffs and heals (`OP_BeginCast` 2, `OP_Action` 1 on the
-  C++ side, none on Rust); first divergence at draw 558, where the C++'s first idle cast check draws `Int(0, 4)` per spell
-  and Rust's draws nothing for the same NPC before it falls to the close-beneficial roll. Not traced further.
-- `OP_ExpUpdate` after a kill (C++ `0xfffffbae`, Rust 0 in the melee scenarios; not a watched op) and a `OP_WearChange`
-  byte (`ff07` vs `0007`) for loot-equipped NPCs in `kill`.
+- **NPC order** (`basic`): the C++ `EntityList::MobProcess` walks `mob_list`, an `unordered_map` that yields roughly the newest
+  mob first; the Rust NPC spell pass goes by ascending entity id, so two NPCs due in the same frame draw in another order. And an
+  NPC's first idle cast check compares `time_cancast + Int(0,4) * 500` with the milliseconds since the zone process started, which
+  is later in the C++ (it boots slower). Neither changes what a player sees; not ported. With both taken out by hand (order
+  reversed, the Rust clock started 10 s early) the draws agree up to 727 (before the fixes below: 558), where a swing and an
+  autocast timer of the same frame swap.
+- `OP_ExpUpdate` after a kill (C++ `0xfffffbae`, Rust 0 in the melee scenarios; not a watched op): the C++ casts a negative float
+  to `uint32` for experience below the level's floor, which x86 wraps and arm64 (the server's platform) makes 0, as Rust does.
+- A looted item in no visible slot: the C++ corpse sends `OP_WearChange` of slot 255 (`Corpse::RemoveItem`, a `uint8` against
+  `materialInvalid` -1), Rust sends none (`kill`: 19 packets to 18). It shows nothing; not ported.
 - NPC melee against the player is not compared (the dummies still have special ability 39).
 - `Client::AI_Start` on linkdead: one C++ draw from undefined behaviour, deliberately not ported.
 - Not run here: the AA, death, casting, quest, world, economy, stats and items scenarios (their masks were not touched

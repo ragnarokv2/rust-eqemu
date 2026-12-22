@@ -244,6 +244,8 @@ impl Server {
         // Zone variables are loaded first so scripts (encounter_load) see them
         if self.rules.b("Zone:StateSavingOnShutdown")
             && crate::db::unread(self.load_zone_variables_state()).await.1
+            // (no database at all, as in the host tests: there is nothing to read)
+            && !self.db.is_none()
         {
             log!(Error, "The saved zone variables could not be read");
             return false;

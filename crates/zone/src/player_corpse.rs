@@ -807,8 +807,7 @@ impl Server {
                 time_of_death: death.time,
                 ..row
             };
-            self.queue_new_corpse(id, owner_character, row, items, death)
-                .await;
+            Box::pin(self.queue_new_corpse(id, owner_character, row, items, death)).await;
             return;
         }
         // the owner's earlier queued saves land first

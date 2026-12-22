@@ -285,7 +285,7 @@ World:StartZoneSameAsBindOnCreation	present	crates/world/src/charcreate.rs	-	boo
 World:EnforceCharacterLimitAtLogin	present	crates/world/src/login.rs	-	bool
 World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool
 World:EnableChecksumVerification	present	crates/world/src/client.rs	-	bool
-World:MaximumQuestErrors	present	crates/zone/src/gmcmd_sub_gap.rs	-	int
+World:MaximumQuestErrors	present	crates/eq-quest-lua/src/lib.rs	-	int
 World:BootHour	present	crates/world/src/lib.rs	-	int
 World:UseItemLinksForKeyRing	present	crates/eq-quest-lua/src/api.rs	-	bool
 World:UseOldShadowKnightClassExport	present	crates/zone/src/npc_emotes.rs	-	bool

@@ -193,7 +193,11 @@ impl Server {
                 done("NPC Emotes")
             }
             1 => {
+                let fails = crate::db::query_fails();
                 let aa = std::sync::Arc::new(crate::aa::AaData::load(&self.db).await);
+                if crate::db::query_fails() != fails {
+                    return kept("AA Data");
+                }
                 if let Some(z) = self.zone.as_mut() {
                     z.aa = aa;
                 }
@@ -220,7 +224,9 @@ impl Server {
                 done("Base data, skill caps and factions")
             }
             8 | 11 | 19 | 26 => {
-                Box::pin(self.reload_static_data()).await;
+                if !Box::pin(self.reload_static_data()).await {
+                    return vec!["Not reloaded: no database connection".into()];
+                }
                 done("Static zone data")
             }
             14 => {
@@ -312,7 +318,12 @@ impl Server {
                 done("Traps")
             }
             30 => {
-                self.vars = self.db.load_variables().await;
+                let fails = crate::db::query_fails();
+                let vars = self.db.load_variables().await;
+                if crate::db::query_fails() != fails {
+                    return kept("Variables");
+                }
+                self.vars = vars;
                 done("Variables")
             }
             32 | 33 => {
@@ -401,7 +412,12 @@ impl Server {
     }
 
     /// `Zone::ReloadStaticData`: zone points, traps, ground spawns, objects, doors, the zone config
-    pub(crate) async fn reload_static_data(&mut self) {
+    /// False: no database connection, and nothing was cleared.
+    pub(crate) async fn reload_static_data(&mut self) -> bool {
+        // doors and objects are cleared before they are read
+        if self.db.conn().await.is_err() {
+            return false;
+        }
         self.entity.objects.clear();
         self.entity.doors.clear();
         self.reload_type_rest(35).await;
@@ -416,6 +432,7 @@ impl Server {
         self.apply_zone_cfg();
         self.content.set_expansion_context(&self.rules);
         self.content.reload_content_flags(&self.db).await;
+        true
     }
 
     /// `ReloadType::Tasks`: the clients' states are saved, the tasks are read again, the states are read again
@@ -518,7 +535,11 @@ mod tests {
             l[0],
             "Attempting to reload [Variables] locally from command [#reload variables]"
         );
-        assert_eq!(l[1], "Variables reloaded");
+        // no database in this server
+        assert_eq!(
+            l[1],
+            "Variables not reloaded: the read failed (kept the running ones)"
+        );
         let l = run(&mut s, a, "#reload perl_event_export_settings").await;
         assert_eq!(l[1], "Nothing to reload for this type in this port");
         // the cached veteran rewards are dropped, to be read again (before, they were kept for good)
@@ -744,5 +765,26 @@ mod tests {
             let said = s.reload_type_rest(kind).await;
             assert!(said[0].contains("not reloaded"), "{kind}: {said:?}");
         }
+    }
+
+    /// Static zone data, AA data and variables that cannot be read are not replaced by nothing.
+    #[tokio::test]
+    async fn a_reload_without_a_database_clears_nothing() {
+        let (mut s, _, _) = gm();
+        s.vars.insert("a".into(), "1".into());
+        s.entity
+            .doors
+            .insert(900, crate::doors::Door::new(Default::default()));
+        for kind in [26, 1, 30] {
+            let said = s.reload_type_rest(kind).await;
+            assert!(
+                said[0].to_lowercase().contains("not reloaded"),
+                "{kind}: {said:?}"
+            );
+        }
+        assert_eq!(s.vars.len(), 1);
+        assert_eq!(s.entity.doors.len(), 1);
+        s.veteran_rewards().await;
+        assert!(s.vet_rewards.is_none(), "a failed read is not cached");
     }
 }

@@ -259,8 +259,9 @@ impl Server {
     }
 
     /// The charm's duration: resist and charisma shorten it unless the spell has a fixed one, and
-    /// `Character:MaxCharmDurationForPlayerCharacter` caps it for a charmed player (`IsOfClientBot`).
-    fn charm_duration(
+    /// `Character:MaxCharmDurationForPlayerCharacter` caps it for a charmed player or bot (`IsOfClientBot`,
+    /// spell_effects.cpp:854).
+    pub(crate) fn charm_duration(
         &mut self,
         target: u16,
         spell: &SpellData,
@@ -271,7 +272,7 @@ impl Server {
             let cha = self.spell_mob(target).map_or(0, |m| m.cha);
             let fixed = spell.formula.no_resist != 0;
             let max_player = self.rules.i("Character:MaxCharmDurationForPlayerCharacter");
-            let player = self.entity.clients.contains_key(&target);
+            let player = self.is_of_client_bot(target);
             if let Some(b) = self
                 .buffs_mut(target)
                 .and_then(|b| b.slots.get_mut(buff_slot as usize))
@@ -378,6 +379,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        n.combat.timers.timed_for = None;
         // default_ac, default_attack_delay ... as the constructor took them
         let spawn = n.spawn_type.clone();
         let own = &spawn.combat;

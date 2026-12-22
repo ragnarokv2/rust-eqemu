@@ -558,6 +558,40 @@ pub fn spells_by_type(by_type: &SpellsByType, spell_type: u16) -> &[BotSpellWInd
 mod tests {
     use super::*;
 
+    /// botspellsai.cpp:2106-2170 `GetChanceToCastBySpellType`: each spell type has its own
+    /// `Bots:PercentChanceToCast*` rule.
+    #[test]
+    fn each_spell_type_takes_its_own_chance_rule() {
+        use types::*;
+        for (ty, rule) in [
+            (AE_NUKES, "AEs"),
+            (GROUP_HEALS, "GroupHeal"),
+            (NUKE, "Nuke"),
+            (ROOT, "Root"),
+            (BUFF, "Buff"),
+            (ESCAPE, "Escape"),
+            (LIFETAP, "Lifetap"),
+            (SNARE, "Snare"),
+            (DOT, "DOT"),
+            (DISPEL, "Dispel"),
+            (IN_COMBAT_BUFF, "InCombatBuff"),
+            (HATE_LINE, "HateLine"),
+            (MEZ, "Mez"),
+            (SLOW, "Slow"),
+            (DEBUFF, "Debuff"),
+            (CURE, "Cure"),
+            (GROUP_CURES, "GroupCure"),
+            (HATE_REDUX, "HateRedux"),
+            (FEAR, "Fear"),
+            (REGULAR_HEAL, "Heal"),
+            (AE_MEZ, "AEMez"),
+        ] {
+            let mut rules = Rules::default();
+            assert!(rules.set(&format!("Bots:PercentChanceToCast{rule}"), "7"));
+            assert_eq!(chance_to_cast_by_spell_type(&rules, ty), 7, "{rule}");
+        }
+    }
+
     fn entry(spellid: u16, r#type: u32, priority: i16, min: u8, max: u8) -> BotSpellsEntries {
         BotSpellsEntries {
             spell_id: spellid,

@@ -114,7 +114,8 @@ async fn seed(db: &Db, cids: [u32; 2]) {
             skill::HAND_TO_HAND
         ),
         format!(
-            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 2, 8, 10000, 1, 0, 1, 1)"
+            // one swing in 10 s: at 0.8 s it killed the level 1 player before its hits landed, about once in 40 runs
+            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 2, 100, 10000, 1, 0, 1, 1)"
         ),
         format!("INSERT INTO {group} (id, name) VALUES (1, 'Combat test group')"),
         format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, 1, 100)"),

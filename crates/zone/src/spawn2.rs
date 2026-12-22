@@ -515,16 +515,18 @@ pub fn condition_action(s: &Spawn2, c: &SpawnCondition, old_value: i16) -> CondA
     }
 }
 
-/// PopulateZoneSpawnList's respawn_times read: ms left per spawn id (0 = expired).
+/// PopulateZoneSpawnList's respawn_times read: ms left per spawn id (0 = expired). `start` is a bigint column: a
+/// start too far ahead wraps in the milliseconds, as the C++ does (its uint32), and must not stop the zone.
 pub fn spawn_times(rows: &[(i32, i64, i32)], now: i64) -> BTreeMap<u32, u32> {
     let mut m = BTreeMap::new();
     for &(id, start, duration) in rows {
         let start = start.max(0);
         let duration = duration.max(0) as i64;
-        let v = if start + duration <= now {
+        let expires = start.saturating_add(duration);
+        let v = if expires <= now {
             0
         } else {
-            (((start + duration) - now) * 1000) as u32
+            (expires - now).wrapping_mul(1000) as u32
         };
         m.insert(id as u32, v);
     }
@@ -663,5 +665,8 @@ mod tests {
     fn respawn_times_left() {
         let m = spawn_times(&[(1, 100, 50), (2, 100, 10), (3, -5, 200)], 120);
         assert_eq!((m[&1], m[&2], m[&3]), (30_000, 0, 80_000));
+        // a start no clock reaches does not stop the zone
+        let m = spawn_times(&[(1, i64::MAX, i32::MAX), (2, i64::MAX / 2, 1)], 120);
+        assert_eq!(m.len(), 2);
     }
 }

@@ -141,7 +141,12 @@ impl Server {
             "CanRaceEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
                 let races = item.Races;
-                let race = client.map_or(ms.race, |c| c.pp.race as u16);
+                // `GetBaseRace`: a client's and a bot's own race, whatever it looks like now
+                let bot = npc.and_then(|n| n.bot.as_deref());
+                let race = client.map_or_else(
+                    || bot.map_or(ms.race, |b| b.base_race),
+                    |c| c.pp.race as u16,
+                );
                 b(races == 65535 || (races & player_race_bit(race)) != 0)
             }
             // SpecialAbility::AllowBeneficial is 38

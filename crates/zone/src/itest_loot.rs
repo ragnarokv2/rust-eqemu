@@ -624,6 +624,23 @@ async fn a_zones_npc_data_is_the_same_at_once_and_one_by_one() {
         c.load_loot_tables(&ids).await;
         let c = &c.zone.as_ref().unwrap().spawns.loot;
         assert_eq!(c.drop_entries.len(), a.drop_entries.len());
+
+        // a boot loads the tables of the whole zone (ZoneDatabase::LoadNPCTypesData), a table with coin and no items too:
+        // one at a time such a table stayed out, and its NPCs had no coin
+        let coin = 1_900_002;
+        let npc = *all.keys().next().unwrap();
+        for sql in [
+            format!("INSERT INTO {} (id, name, mincash, maxcash, avgcoin) VALUES ({coin}, 'Coin only', 7, 7, 0)", db.t("loottable")),
+            format!("UPDATE {types} SET loottable_id = {coin} WHERE id = {npc}"),
+        ] {
+            assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+        }
+        let mut d = zone();
+        d.zone.as_mut().unwrap().short_name = ZONE.into();
+        d.populate_zone_spawn_list().await;
+        let loot = &d.zone.as_ref().unwrap().spawns.loot;
+        assert_eq!(loot.table(coin).map(|t| t.mincash), Some(7));
+        assert!(loot.drop_entries.len() > 100);
     })
     .await;
 }

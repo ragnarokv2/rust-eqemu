@@ -1,10 +1,17 @@
 //! `eq-devtools <tool> [arguments]`: see `TOOLS`.
 
-use eq_devtools::{client_files, combat, crashes, floor, oplist, showeq, spells, xmltojson};
+use eq_devtools::{
+    client_files, combat, content_audit, crashes, floor, oplist, showeq, spells, xmltojson,
+};
 use std::io::{Read as _, Write as _};
 
 /// (sub command, the upstream file it replaces, what it does)
 const TOOLS: &[(&str, &str, &str)] = &[
+    (
+        "content-audit",
+        "no upstream tool",
+        "[-c config] [-m maps] [-f text|csv|json] [-s error|warning|none]: broken content of the database and its maps (docs/content-audit.md)",
+    ),
     (
         "combat-sim",
         "utils/combat-sim",
@@ -226,6 +233,7 @@ async fn main() {
             let _ = conn.disconnect().await;
         }
         "export-spells" => export_spells(rest).await,
+        "content-audit" => audit_content(rest).await,
         "import-spells" => import_spells(rest).await,
         other => die(&format!("eq-devtools: no tool named {other}")),
     }
@@ -348,4 +356,74 @@ async fn import_spells(args: &[String]) {
     );
     println!("Highest ID: {}\n", String::from_utf8_lossy(&s.high_id));
     let _ = conn.disconnect().await;
+}
+
+/// Exit code 0: nothing at or above `-s`; 1: something is; 2: the audit is not complete.
+async fn audit_content(args: &[String]) {
+    use content_audit::Severity;
+    use mysql_async::prelude::Queryable;
+    let fail = |msg: &str| -> ! {
+        eprintln!("content-audit: {msg}");
+        std::process::exit(2);
+    };
+    let o = getopts(args, "h", "cmfs");
+    let get = |c: char, d: &str| o.get(&c).cloned().unwrap_or(d.to_string());
+    if o.contains_key(&'h') {
+        println!(
+            "usage: eq-devtools content-audit [-c eqemu_config.json] [-m maps] [-f text|csv|json] [-s error|warning|none]"
+        );
+        return;
+    }
+    let format = get('f', "text");
+    if !["text", "csv", "json"].contains(&format.as_str()) {
+        fail("-f takes text, csv or json");
+    }
+    let fail_on = match get('s', "error").as_str() {
+        "error" => Some(Severity::Error),
+        "warning" => Some(Severity::Warning),
+        "none" => None,
+        _ => fail("-s takes error, warning or none"),
+    };
+    let conf = get('c', "eqemu_config.json");
+    let text = std::fs::read_to_string(&conf).unwrap_or_else(|e| fail(&format!("{conf}: {e}")));
+    // content tables are on the content database when the config has one
+    let d = client_files::content_database(&text)
+        .map_or_else(|| spells::database(&text), Ok)
+        .unwrap_or_else(|e| fail(&e));
+    let maps = match o.get(&'m') {
+        Some(m) if std::path::Path::new(m).join("base").is_dir() => {
+            Some(std::path::PathBuf::from(m))
+        }
+        Some(m) => fail(&format!("{m} has no base/ folder of .map files")),
+        // beside the config, as the server finds them
+        None => ["maps", "Maps"]
+            .into_iter()
+            .map(|n| std::path::Path::new(&conf).with_file_name(n))
+            .find(|p| p.join("base").is_dir()),
+    };
+    let mut conn = spells::connect(&d).await.unwrap_or_else(|e| fail(&e));
+    conn.query_drop("SET SESSION TRANSACTION READ ONLY")
+        .await
+        .unwrap_or_else(|e| fail(&e.to_string()));
+    let r = content_audit::audit(&mut conn, maps.as_deref()).await;
+    let _ = conn.disconnect().await;
+
+    let (body, summary) = match format.as_str() {
+        "csv" => (content_audit::csv(&r), content_audit::summary(&r)),
+        "json" => (content_audit::json(&r), content_audit::summary(&r)),
+        _ => (
+            content_audit::text(&r) + &content_audit::summary(&r),
+            String::new(),
+        ),
+    };
+    // a reader that closes the pipe early (head) is not an error
+    let _ = std::io::stdout().write_all(body.as_bytes());
+    eprint!("{summary}");
+    // no maps folder is a choice; any other skip means the audit is not complete
+    if r.skipped.iter().any(|s| s != "geometry: no maps folder") {
+        std::process::exit(2);
+    }
+    if fail_on.is_some_and(|min| r.findings.iter().any(|f| f.severity >= min)) {
+        std::process::exit(1);
+    }
 }

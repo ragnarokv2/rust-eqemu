@@ -839,6 +839,10 @@ impl QuestEngine {
         extra_data: u32,
         extra_pointers: &[EntRef],
     ) -> i32 {
+        // NPC::Death asks `HasQuestSub` before this one (attack.cpp:2948)
+        if event == Event::NpcSlay && !self.has_quest_sub(self.0.host.npc_type_id(npc), event) {
+            return 0;
+        }
         let Some(event) = event.converted() else {
             return 0;
         };
@@ -927,15 +931,14 @@ impl QuestEngine {
     /// `QuestParserCollection::HasQuestSub`: the NPC's script, `global_npc`, or an encounter
     /// registered for the NPC type (or for every NPC) has a handler for the event.
     pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
-        let Some(event) = event.converted() else {
-            return false;
-        };
         let inn = &self.0;
-        self.has_npc_sub(npc_type_id, event)
-            || (inn.ensure_global_npc() && inn.has_function(event.lua_name(), "global_npc"))
-            || !inn
-                .registered_for(&format!("npc_{npc_type_id}"), event)
-                .is_empty()
+        // `HasQuestSubLocal` / `Global` convert the id (`LuaParser`); `NPCHasEncounterSub` compares it as raised
+        event.converted().is_some_and(|script| {
+            self.has_npc_sub(npc_type_id, script)
+                || (inn.ensure_global_npc() && inn.has_function(script.lua_name(), "global_npc"))
+        }) || !inn
+            .registered_for(&format!("npc_{npc_type_id}"), event)
+            .is_empty()
             || !inn.registered_for("npc_-1", event).is_empty()
     }
 

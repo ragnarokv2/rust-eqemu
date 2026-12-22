@@ -174,7 +174,7 @@ zone/attack.cpp Mob::compute_tohit	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::offense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp NPC::Attack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
-zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
+zone/attack.cpp NPC::Death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	

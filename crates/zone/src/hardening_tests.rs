@@ -511,3 +511,18 @@ async fn a_guild_command_that_cannot_delete_changes_nothing() {
     })
     .await;
 }
+/// `UpdateDbDeleteGuild`: a bank that cannot be read is not an empty one.
+#[tokio::test]
+async fn a_guild_is_not_deleted_when_its_bank_cannot_be_read() {
+    let db = crate::itest::dead_db();
+    let mut guilds = crate::guilds::GuildManager::default();
+    guilds.guilds.insert(
+        7,
+        crate::guilds::Guild {
+            id: 7,
+            ..Default::default()
+        },
+    );
+    assert!(!guilds.delete_guild(&db, 7).await);
+    assert!(guilds.guild_exists(7));
+}

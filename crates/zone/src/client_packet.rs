@@ -2884,7 +2884,7 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat::RED,
-                    "The guild bank still holds items: remove them first.",
+                    "Guild delete failed. Do you have items in the Guild Bank?",
                 );
             }
             return;

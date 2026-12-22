@@ -119,8 +119,15 @@ impl Server {
             kind::RULES => {
                 // the zone's active set (over `default`), not `default` alone
                 let set = self.rules.active_name.clone();
+                let fails = crate::db::query_fails();
                 let ok = self.load_rules(&set, true).await;
-                // also after a failure: `default` may have been applied before the set failed
+                // everything is read before anything is applied
+                if crate::db::query_fails() != fails {
+                    return vec![
+                        "Rules not reloaded: the read failed (kept the running ones)".into(),
+                    ];
+                }
+                // also without success: `default` may have been applied before the set was found empty
                 self.content_changed();
                 vec![format!(
                     "Rules reloaded{} (content generation {})",

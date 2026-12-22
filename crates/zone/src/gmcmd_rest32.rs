@@ -848,4 +848,11 @@ mod tests {
         })
         .await;
     }
+
+    #[tokio::test]
+    async fn a_rules_reload_that_reads_nothing_says_the_rules_were_kept() {
+        let (mut s, _, _) = gm();
+        let said = s.server_reload(crate::hot_reload::kind::RULES, None).await;
+        assert!(said[0].contains("not reloaded"), "{said:?}");
+    }
 }

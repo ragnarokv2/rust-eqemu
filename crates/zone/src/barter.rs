@@ -1112,20 +1112,7 @@ impl Server {
     }
 
     async fn buyer_db_delete(&mut self, cid: u32) {
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<Buyer>()
-                .delete_buyer(
-                    &mut c,
-                    cid,
-                    &db.t("buyer_buy_lines"),
-                    &db.t("buyer_trade_items"),
-                )
-                .await
-        }
-        .await;
-        ok(r, "DeleteBuyer");
+        self.db.delete_buyer(cid).await;
     }
 
     async fn buyer_db_date(&mut self, cid: u32) {

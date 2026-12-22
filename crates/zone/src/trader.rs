@@ -547,6 +547,12 @@ impl Server {
                 );
                 cl.message(chat_color::RED, &m);
                 valid = false;
+            } else {
+                let name = inst.item.name();
+                let m = format!(
+                    "Item: {name} is attuned or holds a NO DROP item and was not put up for sale."
+                );
+                cl.message(chat_color::RED, &m);
             }
         }
         if !valid {
@@ -2358,6 +2364,35 @@ mod tests {
         .await;
     }
 
+    /// What trades is found by its serial; the same item attuned, or NO DROP, is not.
+    #[tokio::test]
+    async fn a_tradable_item_is_found_in_the_satchel() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (bag.ID, bag.ItemClass, bag.BagSlots) = (1, 1, 8);
+        bag.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+        let mut serials = crate::item_instance::Serials::default();
+        let satchel = super::invslot::GENERAL_BEGIN;
+        let bag = crate::item_instance::ItemInstance::new(bag.into(), 1, &mut serials);
+        s.cl(id).unwrap().items.inv.put_item(satchel, bag);
+        let slot = super::InventoryProfile::calc_slot_id2(satchel, 0);
+        for (no_drop, attuned, found) in [(1, false, Some(slot)), (1, true, None), (0, false, None)]
+        {
+            let mut thing: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (thing.ID, thing.NoDrop) = (2, no_drop);
+            let mut it = crate::item_instance::ItemInstance::new(thing.into(), 1, &mut serials);
+            it.attuned = attuned;
+            let serial = it.serial_number;
+            s.cl(id).unwrap().items.inv.put_item(slot, it);
+            assert_eq!(
+                s.find_trader_item(id, serial, 1),
+                found,
+                "{no_drop} {attuned}"
+            );
+        }
+    }
+
     /// `TraderStartTrader` refuses a NO DROP item whatever World:FVNoDropFlag frees; an attuned item (which the
     /// C++ lists) stops nothing and is neither listed nor sold.
     #[tokio::test]
@@ -2402,6 +2437,10 @@ mod tests {
                     .unwrap();
                 listed.push((s.cl(id).unwrap().bazaar.trader, rows.len()));
                 assert_eq!(s.find_trader_item(id, serial, 1), None, "not sold");
+                let told = s.cl(id).unwrap().outbox.iter().any(|(_, b)| {
+                    String::from_utf8_lossy(b).contains("attuned or holds a NO DROP item")
+                });
+                assert_eq!(told, attuned);
             }
             assert_eq!(listed, [(false, 0), (true, 0)]);
         })

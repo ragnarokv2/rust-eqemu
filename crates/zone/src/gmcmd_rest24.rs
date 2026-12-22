@@ -88,8 +88,8 @@ impl Server {
         if let Some(c) = self.cl(t) {
             c.extra_haste = haste;
         }
-        if save {
-            if !self
+        if save
+            && !self
                 .gm_write(
                     id,
                     &format!(
@@ -98,9 +98,8 @@ impl Server {
                     ),
                 )
                 .await
-            {
-                return;
-            }
+        {
+            return;
         }
         self.refresh_client_attack_timers(t);
         let d = self.target_desc(id, Tgt::Client(t), false);

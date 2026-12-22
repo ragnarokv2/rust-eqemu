@@ -116,9 +116,7 @@ impl Server {
             );
         }
         let sql = format!("DELETE FROM {} WHERE petid = {num}", self.db.t("petitions"));
-        if !self.gm_write(id, &sql).await {
-            return;
-        }
+        self.gm_write(id, &sql).await;
     }
 
     /// #fixmob [type] [next|previous]: steps one look value and sends the whole look. The kept C++ quirks:

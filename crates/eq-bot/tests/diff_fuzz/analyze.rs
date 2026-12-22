@@ -625,9 +625,17 @@ pub fn fold_numbers(e: &mut Entry) {
         let sayer = args.next().map_or(0, <[u8]>::len);
         let id = args.next().unwrap_or_default();
         if matches!(id, b"1144" | b"1145" | b"1146" | b"1147" | b"1148") {
-            e.body.truncate(from);
+            // (the merchant stays)
+            e.body.truncate(from + sayer + 1);
             return;
         }
+    }
+    // a pet's name is a draw: the first argument of what it says becomes "pet" (strings 554 and 5501)
+    super::super::diff_cast::normalize(e);
+    if e.op == "OP_FormattedMessage" && e.body[4..8] == 554u32.to_le_bytes() {
+        let mut args = e.body[from..].split(|&b| b == 0);
+        let sayer = args.next().map_or(0, <[u8]>::len);
+        let id = args.next().unwrap_or_default();
         said = from + sayer + 1..from + sayer + 1 + id.len();
     }
     let mut out = e.body[..from].to_vec();
@@ -2047,6 +2055,32 @@ mod tests {
         let death = entry("OP_Death", &with(32, &[(0, 7)]));
         let w = window(&Action::Cast(1), 7, &[30, 9], &[], vec![death]);
         assert!(w.tokens.contains("respawn"), "{:?}", w.tokens);
+    }
+
+    #[test]
+    fn a_pets_name_is_blanked_and_a_merchants_is_kept() {
+        let say = |args: &[&str]| {
+            let mut b = with(12, &[(4, 554), (8, 10)]);
+            for a in args {
+                b.extend(a.bytes());
+                b.push(0);
+            }
+            entry("OP_FormattedMessage", &b)
+        };
+        let one = |c: &[&str], r: &[&str]| found(&Action::PetCmd(2), vec![say(c)], vec![say(r)]);
+        assert_eq!(
+            one(&["Gabaner", "1196"], &["Vasekn", "1196"]),
+            Vec::<String>::new()
+        );
+        let greet = |name, id| [name, id, "Me", "a Bread"];
+        assert_eq!(
+            one(&greet("Innkeep", "1145"), &greet("Innkeep", "1148")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            one(&greet("Innkeep", "1145"), &greet("Banker", "1145")).len(),
+            1
+        );
     }
 
     #[test]

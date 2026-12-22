@@ -329,7 +329,7 @@ impl Server {
     }
 
     /// Corpse::MakeLootRequestPackets (NPC corpse)
-    async fn make_loot_request_packets(&mut self, id: u16, corpse: u16, app: &[u8]) {
+    pub(crate) async fn make_loot_request_packets(&mut self, id: u16, corpse: u16, app: &[u8]) {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
@@ -356,6 +356,18 @@ impl Server {
                 c.message(
                     crate::inventory::chat_color::RED,
                     "Error: Corpse locked by GM.",
+                );
+            }
+            return;
+        }
+        // a new corpse that still waits for the database is written as it was at the death: nothing
+        // leaves it until then
+        if cp.player.as_ref().is_some_and(|p| p.queued.is_some()) {
+            loot_req_error(self, id, response::SOMEONE_ELSE);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "This corpse is not saved yet: try again later.",
                 );
             }
             return;

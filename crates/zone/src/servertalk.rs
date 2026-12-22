@@ -21,6 +21,8 @@ pub const OP_SHUTDOWN_ALL: u16 = 0x0004;
 pub const OP_ZONE_SHUTDOWN: u16 = 0x0005;
 pub const OP_ZONE_BOOTUP: u16 = 0x0006;
 pub const OP_SET_CONNECT_INFO: u16 = 0x0008;
+/// ServerOP_ZoneEnding, Rust only: see `Server::tell_world_ending`
+pub const OP_ZONE_ENDING: u16 = 0x5A5A;
 pub const OP_EMOTE_MESSAGE: u16 = 0x0009;
 pub const OP_REZZ_PLAYER: u16 = 0x0021;
 pub const OP_REZZ_PLAYER_REJECT: u16 = 0x0037;

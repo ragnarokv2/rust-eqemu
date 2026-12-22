@@ -363,66 +363,94 @@ async fn zone_processes(
     db_opts: mysql_async::Opts,
     pool: &mysql_async::Pool,
     prefix: &str,
+    opts: ZoneOpts,
     stopped: tokio::sync::watch::Receiver<()>,
 ) -> Vec<std::thread::JoinHandle<()>> {
-    let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
-    let mut s = rust_zone::Server::new(
-        zcfg.clone(),
-        rust_zone::db::Db::with_prefix(pool.clone(), prefix).with_opts(db_opts.clone()),
-        ztx,
-    );
-    s.launcher_name = "NONE".into();
-    s.launched_name = "dynamic_eqbot".into();
-    s.rules.set("Logging:PlayerEventsQSProcess", "false");
-    s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
-    assert!(s.startup().await, "zone startup");
-    // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
-    // current-thread runtime instead of the shared multi-thread one
-    let mut stopped1 = stopped.clone();
-    let zone_thread = std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    tokio::select! {
-                        _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
-                        _ = stopped1.changed() => {}
-                    }
-                })
-        })
-        .unwrap();
-    // a second idle zone process: world boots the expedition's instance on it
-    let (ztx2, zrx2) = tokio::sync::mpsc::unbounded_channel();
-    let mut s2 = rust_zone::Server::new(
-        zcfg,
-        rust_zone::db::Db::with_prefix(pool.clone(), prefix).with_opts(db_opts),
-        ztx2,
-    );
-    s2.launcher_name = "NONE".into();
-    s2.launched_name = "dynamic_eqbot2".into();
-    s2.rules.set("Logging:PlayerEventsQSProcess", "false");
-    s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
-    assert!(s2.startup().await, "second zone startup");
-    let mut stopped2 = stopped;
-    let zone_thread2 = std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    tokio::select! {
-                        _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
-                        _ = stopped2.changed() => {}
-                    }
-                })
-        })
-        .unwrap();
-    vec![zone_thread, zone_thread2]
+    // the second idle zone process: world boots the expedition's instance on it
+    let mut threads = vec![];
+    // a third with `@launcher`: a real one has spares while a process that ended starts again
+    let names: &[&str] = &["dynamic_eqbot", "dynamic_eqbot2", "dynamic_eqbot3"];
+    for &name in &names[..if opts.launcher { 3 } else { 2 }] {
+        let (zcfg, db_opts, pool, prefix) = (
+            zcfg.clone(),
+            db_opts.clone(),
+            pool.clone(),
+            prefix.to_string(),
+        );
+        let start = move || {
+            let (zcfg, db_opts, pool, prefix) =
+                (zcfg.clone(), db_opts.clone(), pool.clone(), prefix.clone());
+            async move {
+                let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+                let mut s = rust_zone::Server::new(
+                    zcfg,
+                    rust_zone::db::Db::with_prefix(pool, &prefix).with_opts(db_opts),
+                    ztx,
+                );
+                s.launcher_name = "NONE".into();
+                s.launched_name = name.into();
+                s.rules.set("Logging:PlayerEventsQSProcess", "false");
+                opts.apply(&mut s);
+                assert!(s.startup().await, "zone startup");
+                (s, zrx)
+            }
+        };
+        let mut zone = Some(start().await);
+        // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+        // current-thread runtime instead of the shared multi-thread one
+        let mut stopped = stopped.clone();
+        let thread = std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(async {
+                        tokio::select! {
+                            _ = async {
+                                while let Some((s, zrx)) = zone.take() {
+                                    rust_zone::serve(s, zrx, ".".into(), 0).await;
+                                    // the launcher starts a process that ended again
+                                    if opts.launcher {
+                                        zone = Some(start().await);
+                                    }
+                                }
+                            } => {}
+                            _ = stopped.changed() => {}
+                        }
+                    })
+            })
+            .unwrap();
+        threads.push(thread);
+    }
+    threads
+}
+
+/// What the scenario tweaks `@slow_shutdown=ms` and `@launcher` ask of the zones.
+#[derive(Clone, Copy, Default)]
+struct ZoneOpts {
+    slow_shutdown: Option<u64>,
+    launcher: bool,
+}
+
+impl ZoneOpts {
+    fn apply(self, s: &mut rust_zone::Server) {
+        let kill = if self.launcher { "true" } else { "false" };
+        s.rules.set("Zone:KillProcessOnDynamicShutdown", kill);
+        if let Some(ms) = self.slow_shutdown {
+            s.hooks = std::sync::Arc::new(SlowShutdown(ms));
+        }
+    }
+}
+
+/// A zone whose shutdown takes a while, so a scenario can act while it saves.
+struct SlowShutdown(u64);
+
+impl rust_zone::hooks::ZoneHooks for SlowShutdown {
+    fn shutdown<'a>(&'a self, _: &'a mut rust_zone::Server) -> rust_zone::hooks::Fut<'a, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(self.0)))
+    }
 }
 
 /// The zones of the single-process server: `rust_server::Supervisor`'s zone threads (one is asleep for world
@@ -432,6 +460,7 @@ fn hosted_zones(
     db_opts: mysql_async::Opts,
     prefix: String,
     world: tokio::sync::mpsc::UnboundedSender<rust_world::Ev>,
+    zone_opts: ZoneOpts,
     mut stopped: tokio::sync::watch::Receiver<()>,
 ) -> std::thread::JoinHandle<()> {
     let (opts, tables) = (db_opts.clone(), prefix.clone());
@@ -454,7 +483,7 @@ fn hosted_zones(
                 s.launcher_name = launcher;
                 s.launched_name = launched;
                 s.rules.set("Logging:PlayerEventsQSProcess", "false");
-                s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+                zone_opts.apply(&mut s);
                 s.hosted = Some(start.hosted);
                 assert!(s.startup().await, "hosted zone startup");
                 rust_zone::serve(s, zrx, zone, instance).await
@@ -652,10 +681,27 @@ pub async fn boot(
     // scenario content: `{p}` is the table prefix, `{short}` the start zone, `{gm}` the class's guildmaster class
     let mut adventures = false;
     let mut hosted = false;
+    let mut zone_opts = ZoneOpts::default();
     for t in &tweaks {
         // `@hosted`: the zones of the single-process server (`rust-server`) instead of two zone processes
         if t == "@hosted" {
             hosted = true;
+            continue;
+        }
+        // `@slow_shutdown=ms`: every zone shutdown takes this much longer
+        if let Some(ms) = t.strip_prefix("@slow_shutdown=") {
+            zone_opts.slow_shutdown = Some(ms.parse().unwrap());
+            continue;
+        }
+        // `@launcher`: `Zone:KillProcessOnDynamicShutdown` as upstream defaults it, a zone process that ends is
+        // started again
+        if t == "@launcher" {
+            zone_opts.launcher = true;
+            c.query_drop(format!(
+                "UPDATE {prefix}rule_values SET rule_value = 'true' WHERE rule_name = 'Zone:KillProcessOnDynamicShutdown'"
+            ))
+            .await
+            .unwrap();
             continue;
         }
         // `@world_adventures`: world loads the adventure templates from the scratch tables
@@ -885,10 +931,11 @@ end
             db_opts.into(),
             prefix.clone(),
             tx.clone(),
+            zone_opts,
             stopped,
         )]
     } else {
-        zone_processes(zcfg, db_opts.into(), &pool, &prefix, stopped).await
+        zone_processes(zcfg, db_opts.into(), &pool, &prefix, zone_opts, stopped).await
     };
     tokio::time::sleep(Duration::from_millis(500)).await;
 

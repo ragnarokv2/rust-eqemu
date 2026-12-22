@@ -15,6 +15,7 @@ use crate::structs::emu::UCSServerStatus_Struct;
 use crate::zone::{Zone, ZonePoint, parse_loglevel};
 use crate::zone_store::ZoneStore;
 use crate::{Server, log, unix_now};
+use std::time::Instant;
 
 /// What a zone reads at its start that every zone of a process reads the same and none changes later:
 /// what the zones of `rust-server` share (`host::ContentCache`). The spells and the combat tables are
@@ -49,6 +50,9 @@ fn startup_tables() -> Vec<&'static str> {
     tables.extend(crate::combat_data::CombatData::TABLES);
     tables
 }
+
+/// How long an idle zone waits for world to confirm that it may shut down
+const RETIRE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl Server {
     /// main.cpp from the rules load to the content flags (the parts this port has). A zone that shares
@@ -634,9 +638,45 @@ impl Server {
         }
     }
 
+    /// `OP_ZONE_ENDING`: from here world holds this zone's clients back (`true`), or lets them in
+    /// again (`false`). The byte also says whether the process survives the shutdown.
+    fn tell_world_ending(&self, ending: bool) {
+        let exits = !self.running
+            || self.hosted.is_some()
+            || self.rules.b("Zone:KillProcessOnDynamicShutdown");
+        let state: u8 = match (ending, exits) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        };
+        self.world.send(OP_ZONE_ENDING, &[state]);
+    }
+
+    /// World has answered (or not in time): true = still nobody here or on the way, shut down
+    pub(crate) fn retire_decide(&mut self) -> bool {
+        let Some(z) = self.zone.as_mut() else {
+            return false;
+        };
+        if z.retiring.take().is_none() {
+            return false;
+        }
+        if self.numclients == 0 && z.client_auth_list.is_empty() {
+            return true;
+        }
+        self.tell_world_ending(false);
+        false
+    }
+
     /// Zone::Process (the parts this port has). False = shut the zone down.
     pub async fn zone_process(&mut self) -> bool {
         let numclients = self.numclients;
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        // shortcut: a world that does not answer in time (stalled, or C++) is not waited for
+        if z.retiring.is_some_and(|t| t.elapsed() >= RETIRE_LIMIT) && self.retire_decide() {
+            return false;
+        }
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
@@ -647,7 +687,14 @@ impl Server {
             // (guard, the C++ counts only connected clients) an admission not yet used is a client on
             // the way: the zone stays until it arrives or the auth sweep drops it
             if numclients == 0 && z.client_auth_list.is_empty() {
-                return false;
+                if !self.world.connected() {
+                    return false;
+                }
+                // (guard) world may have sent someone that is still on the link: ask first
+                if z.retiring.is_none() {
+                    z.retiring = Some(Instant::now());
+                    self.tell_world_ending(true);
+                }
             }
         }
         if !self.zone_instance_process().await {
@@ -695,6 +742,9 @@ impl Server {
         if self.zone.is_none() {
             return;
         }
+        // for the shutdowns that did not ask first (#zoneshutdown, signals).
+        // shortcut: a client world sent just before it reads this is lost, as in C++
+        self.tell_world_ending(true);
         let hooks = self.hooks.clone();
         hooks.shutdown(self).await;
         self.save_and_world_kick_all().await;
@@ -723,8 +773,11 @@ impl Server {
                 );
             }
         }
-        // `serve` ends the process (`Zone:KillProcessOnDynamicShutdown`) once late messages are in
         self.zone_destroy();
+        if self.rules.b("Zone:KillProcessOnDynamicShutdown") {
+            log!(Info, "Shutting down");
+            self.running = false;
+        }
     }
 
     /// Zone::~Zone (safe_delete(zone)): world hears SetZoneData(0) while `zone` is still set.
@@ -780,6 +833,8 @@ impl Server {
 
     /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
     pub async fn shutdown_process(&mut self) {
+        // first: the zone's shutdown tells world whether this process stays
+        self.running = false;
         if let Some(z) = self.zone.as_mut() {
             // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true)
             z.spawns.save_state = false;
@@ -802,7 +857,6 @@ impl Server {
             }
         }
         log!(Info, "Shutting down...");
-        self.running = false;
     }
 
     /// Zone::GetSafePoint

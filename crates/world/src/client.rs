@@ -1271,6 +1271,14 @@ impl World {
             }
             return;
         };
+        // (guard) a zone that is shutting down takes nobody: wait until it has let go
+        if self.zone(zs).is_some_and(|z| z.ending != 0) {
+            if let Some(c) = self.client_mut(id) {
+                c.zone_waiting_for_bootup = zs;
+                c.autobootup_timeout.restart();
+            }
+            return;
+        }
         if self.client(id).is_some_and(|c| !c.enter_world_triggered) {
             let ls = self.client_ls_id(id);
             self.zones_drop_client(ls, zs);
@@ -1456,7 +1464,8 @@ impl World {
     /// The deferred EnterWorld(false) / TellClientZoneUnavailable calls
     pub async fn clients_pending(&mut self) {
         for id in std::mem::take(&mut self.clients_pending_enter) {
-            self.client_enter_world(id, false).await;
+            // may boot: a client held for an ending zone finds it gone
+            self.client_enter_world(id, true).await;
         }
         for id in std::mem::take(&mut self.clients_pending_unavail) {
             self.tell_client_zone_unavailable(id).await;

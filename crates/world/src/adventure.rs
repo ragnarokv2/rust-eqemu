@@ -1348,6 +1348,7 @@ pub(crate) mod tests {
             client_address: vec![],
             client_local_address: vec![],
             client_port: 0,
+            ending: 0,
             is_booting_up: false,
             is_static: false,
             num_players: 0,

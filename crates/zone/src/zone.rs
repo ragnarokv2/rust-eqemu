@@ -11,6 +11,7 @@ use crate::structs::emu::{NewZone_Struct, ServerZoneIncomingClient_Struct, ZoneP
 use crate::timer::Timer;
 use crate::zone_store::ZoneStore;
 use crate::{log, strings};
+use std::time::Instant;
 
 /// zone/zone.h ZonePoint
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -114,6 +115,8 @@ pub struct Zone {
     pub weather_intensity: u8,
     pub weather_timer: Timer,
     pub autoshutdown_timer: Timer,
+    /// since when this idle zone waits for world to confirm that it may shut down
+    pub retiring: Option<Instant>,
     /// Instance_Timer: when this instance expires (None = not an instance, or one that never does)
     pub instance_timer: Option<Timer>,
     /// `Zone::instance_time_remaining` (only a script sets it) and the queue of `Zones:Signal` ids
@@ -205,6 +208,7 @@ impl Zone {
             weather_intensity: 0,
             weather_timer: Timer::new(60000),
             autoshutdown_timer: Timer::new(rules.i("Zone:AutoShutdownDelay") as u32),
+            retiring: None,
             instance_timer: None,
             instance_time_remaining: 0,
             zone_signals: Default::default(),

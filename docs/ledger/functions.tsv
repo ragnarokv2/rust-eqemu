@@ -14426,7 +14426,7 @@ common/spdat.cpp CalculateCurseCounters	present	crates/zone/src/quest_spell_pred
 common/spdat.cpp CalculateDiseaseCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp CalculatePoisonCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetDamageShieldType	present	crates/zone/src/spell_mods.rs	-	
-common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/player_corpse.rs	-	
 common/spdat.cpp GetSpellEffectIndex	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellFuriousBash	present	crates/zone/src/special_attacks.rs	-	
 common/spdat.cpp GetSpellLevel	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv

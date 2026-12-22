@@ -143,10 +143,15 @@ pub struct SpellListCache {
 }
 
 impl SpellListCache {
-    /// The last read of one of these lists failed: a list that was read is remembered, also one the table does not have.
+    /// The last read of one of these lists, or of the first one's parent, failed: a list that was read is remembered, also one
+    /// the table does not have.
     pub(crate) fn unread(&self, list: u32, effects: u32) -> bool {
-        (list != 0 && !self.lists.contains_key(&list))
-            || (effects != 0 && !self.effects.contains_key(&effects))
+        let read = |id: u32| id == 0 || self.lists.contains_key(&id);
+        let parent = match self.lists.get(&list) {
+            Some(Some(l)) => l.header.parent_list,
+            _ => 0,
+        };
+        !read(list) || !read(parent) || (effects != 0 && !self.effects.contains_key(&effects))
     }
 }
 
@@ -3786,9 +3791,24 @@ mod tests {
             (n.spell_ai.is_some(), n.spell_effects.len())
         };
         let said = s.reload_type_rest(18).await;
-        assert!(said[0].contains("1 NPCs keep"), "{said:?}");
+        assert!(said[0].contains("could not be read"), "{said:?}");
         assert_eq!((has(&s, npc), has(&s, merc)), ((true, 1), (true, 1)));
-        assert_eq!(spawn(&mut s).await, (0, 0));
+        assert_eq!(spawn(&mut s).await, (1, 1), "the lists are kept too");
+        // the list was read, its parent was not
+        let c = &mut s.zone.as_mut().unwrap().spawns.spell_lists;
+        assert!(!c.unread(77, 78));
+        let child = DbList {
+            header: NpcSpells {
+                id: 79,
+                parent_list: 80,
+                ..Default::default()
+            },
+            entries: vec![],
+        };
+        c.lists.insert(79, Some(Arc::new(child)));
+        assert!(c.unread(79, 0));
+        c.lists.insert(80, None);
+        assert!(!c.unread(79, 0));
         fill(&mut s);
         s.zone_depop(false).await;
         assert_eq!(spawn(&mut s).await, (0, 0));

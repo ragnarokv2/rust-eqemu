@@ -781,10 +781,9 @@ impl Server {
 
     /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
     pub async fn shutdown_process(&mut self) {
-        let keep = self.hooks.keep_state_at_exit(self);
         if let Some(z) = self.zone.as_mut() {
-            // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true), unless a hook keeps it
-            z.spawns.save_state &= keep;
+            // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true)
+            z.spawns.save_state = false;
             // the limit of the whole shutdown runs from here, the zone's saves included
             if !self.writer.is_shared() {
                 self.writer.close(crate::writer::SHUTDOWN_FLUSH);

@@ -50,10 +50,7 @@ pub mod lua {
 /// removed, a signature or a vanilla default changed) raises `major`; a new method with a vanilla default
 /// raises `minor`. `crates/eq-plugin/api.txt` lists the hooks of this version and a test keeps it in step
 /// with the source.
-pub const API_VERSION: ApiVersion = ApiVersion {
-    major: 1,
-    minor: 88,
-};
+pub const API_VERSION: ApiVersion = ApiVersion { major: 1, minor: 1 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ApiVersion {

@@ -1,5 +1,5 @@
-# The hooks of eq-plugin API 1.88: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
-version	1.88
+# The hooks of eq-plugin API 1.1: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
+version	1.1
 ZoneHooks	player_trade	fn player_trade(&self, z: &Server, trade: &crate::trade_pc::PlayerTradeLog)
 ZoneHooks	client_packet	fn client_packet<'a>( &'a self, z: &'a mut Server, client: u16, op: EmuOp, d: &'a [u8], ) -> Fut<'a, bool>
 ZoneHooks	character_loaded	fn character_loaded<'a>( &'a self, z: &'a Server, client: u16, char_id: u32, pp: &'a mut PlayerProfile_Struct, ) -> Fut<'a, ()>
@@ -19,7 +19,6 @@ ZoneHooks	camp_delay_ms	fn camp_delay_ms(&self, z: &Server, client: u16) -> Opti
 ZoneHooks	zone_version	fn zone_version(&self, rules: &Rules, zone_id: u32, version: i32) -> i32
 ZoneHooks	leave_group_on_disconnect	fn leave_group_on_disconnect(&self) -> bool
 ZoneHooks	shutdown	fn shutdown<'a>(&'a self, z: &'a mut Server) -> Fut<'a, ()>
-ZoneHooks	keep_state_at_exit	fn keep_state_at_exit(&self, z: &Server) -> bool
 ZoneHooks	aa_instant_cast	fn aa_instant_cast(&self, z: &Server, client: u16, rank_spell: u16) -> bool
 ZoneHooks	summon_immunity_seconds	fn summon_immunity_seconds(&self, z: &Server) -> u32
 ZoneHooks	exp_bonus_percent	fn exp_bonus_percent(&self, z: &Server, client: u16) -> u32

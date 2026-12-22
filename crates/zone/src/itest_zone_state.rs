@@ -68,40 +68,6 @@ where
     with_scratch_at(Scratch("zz_"), &tables, body).await
 }
 
-/// ServerOP_ShutdownAll drops the zone's state unless a hook keeps it, and the rule still switches it off.
-#[tokio::test]
-async fn a_process_exit_keeps_the_state_only_when_a_hook_says_so() {
-    struct Keep(bool);
-    impl crate::hooks::ZoneHooks for Keep {
-        fn keep_state_at_exit(&self, _: &Server) -> bool {
-            self.0
-        }
-    }
-    if db_pool().await.is_none() {
-        return;
-    }
-    with_zone_tables(|db| async move {
-        for (keep, rule, saved) in [
-            (false, true, false),
-            (true, false, false),
-            (true, true, true),
-        ] {
-            let mut s = boot(&db).await;
-            s.hooks = std::sync::Arc::new(Keep(keep));
-            if !rule {
-                s.rules.set("Zone:StateSavingOnShutdown", "false");
-            }
-            s.shutdown_process().await;
-            assert_eq!(
-                !state_rows(&db).await.is_empty(),
-                saved,
-                "keep {keep}, rule {rule}"
-            );
-        }
-    })
-    .await;
-}
-
 /// An idle zone (booted, no client) still respawns: `Zone::Process` runs the spawn points whatever the NPCs do, and
 /// the NPC that comes back sleeps like the rest.
 #[tokio::test]

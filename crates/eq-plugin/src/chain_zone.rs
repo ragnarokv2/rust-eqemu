@@ -225,11 +225,6 @@ impl ZoneHooks for Chain {
     }
 
     /// first (true wins)
-    fn keep_state_at_exit(&self, z: &Server) -> bool {
-        self.p.iter().any(|h| h.keep_state_at_exit(z))
-    }
-
-    /// first (true wins)
     fn aa_instant_cast(&self, z: &Server, client: u16, rank_spell: u16) -> bool {
         self.p
             .iter()

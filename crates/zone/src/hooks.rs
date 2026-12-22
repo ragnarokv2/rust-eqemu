@@ -147,13 +147,6 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
-    /// Zone::Shutdown at a process exit (ServerOP_ShutdownAll): true keeps this zone's saved state (NPCs, corpses,
-    /// loot, variables) for the next boot, under `Zone:StateSavingOnShutdown`. Stock drops it. An exit on a signal
-    /// or a host stop saves whatever this says.
-    fn keep_state_at_exit(&self, z: &Server) -> bool {
-        false
-    }
-
     /// Client::ActivateAlternateAdvancementAbility: true casts this AA's spell (`rank_spell`) at once
     /// like a bard's instant AA (DoCastingChecksOnCaster + SpellFinished: no cast bar, cast time 0,
     /// even while casting); stock only does that for a bard's 0 cast time AA while casting

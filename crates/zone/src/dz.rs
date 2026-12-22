@@ -2184,9 +2184,12 @@ impl Server {
                 if sz == zone && si == inst {
                     return;
                 }
+                // HandleLockoutUpdate asks the cached m_members who is a member: they may all be removed by now,
+                // and they have the change already
+                let cached = self.dzs.get(&dz_id).cloned();
                 self.dz_reload_with(dz_id, announced_member(op, d)).await;
                 if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
-                    if let Some(dz) = self.dzs.get(&dz_id).cloned()
+                    if let Some(dz) = cached.or_else(|| self.dzs.get(&dz_id).cloned())
                         && let Some((l, seconds)) = announced_lockout(&dz, d)
                     {
                         let longer = (op == OP_DZ_LOCKOUT_DURATION).then_some(seconds);

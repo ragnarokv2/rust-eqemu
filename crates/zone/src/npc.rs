@@ -434,6 +434,13 @@ pub(crate) fn int_hp_ratio(current: i64, max: i64) -> i32 {
 }
 
 impl Npc {
+    /// `Mob::HasTwoHanderEquipped`: a 2H slasher, blunt or piercer in the primary slot
+    pub(crate) fn has_two_hander(&self) -> bool {
+        self.equipment[13]
+            .as_ref()
+            .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35))
+    }
+
     /// What the item bonuses and the light are made from: the NPC's `equipment[]`, but a bot's is the bots's inventory
     /// (`m_inv`), as `Bot::CalcItemBonuses` and `Bot::UpdateEquipmentLight` read it (`equipment[]` of a bot holds
     /// only the slots that show, `Bot::BotAddEquipItem`).

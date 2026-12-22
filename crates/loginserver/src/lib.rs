@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Semaphore, mpsc, oneshot};
 
 /// EQ::JsonConfigFile semantics: a value of the wrong JSON type falls back to the default (jsoncpp throws).
 struct Config(Value);
@@ -153,6 +153,8 @@ struct Server {
     allow_token_login: bool,
     reject_duplicates: bool,
     next_serial: u64,
+    /// one permit per password check in flight (MAX_LOGIN_CHECKS)
+    login_checks: Arc<Semaphore>,
     ev: mpsc::UnboundedSender<Ev>,
 }
 
@@ -297,6 +299,13 @@ impl Server {
                             self.send_failed_login(key);
                             return;
                         }
+                        let Ok(permit) = self.login_checks.clone().try_acquire_owned() else {
+                            elog!(
+                                "[client] {MAX_LOGIN_CHECKS} logins are being checked: failing {ip}"
+                            );
+                            self.send_failed_login(key);
+                            return;
+                        };
                         log!(
                             "[client] attempting password login user [{user}] loginserver [{ls}] from {ip}"
                         );
@@ -305,6 +314,7 @@ impl Server {
                         let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
                         tokio::spawn(async move {
                             let r = auth::password_login(&db, &o, &user, &pass, &ls, &ip).await;
+                            drop(permit);
                             let _ = ev.send(Ev::LoginDone(key, serial, r));
                         });
                     }
@@ -750,6 +760,10 @@ impl Server {
 const MAX_SESSIONS: usize = 8192;
 static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Fixed vs C++ (one check at a time, in the loop): the password checks in flight. A login over
+/// the limit is answered as a failed one.
+const MAX_LOGIN_CHECKS: usize = 256;
+
 /// The wait after an accept that failed: an error that stays (no file descriptor left) would
 /// otherwise be tried again without a pause.
 const ACCEPT_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
@@ -1010,6 +1024,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         allow_token_login: cfg.bool("security", "allow_token_login", false),
         reject_duplicates: cfg.bool("worldservers", "reject_duplicate_servers", false),
         next_serial: 0,
+        login_checks: Arc::new(Semaphore::new(MAX_LOGIN_CHECKS)),
         ev: ev_tx,
     };
     log!("[main] server started");
@@ -1059,6 +1074,7 @@ mod tests {
             allow_token_login: false,
             reject_duplicates: false,
             next_serial: 0,
+            login_checks: Arc::new(Semaphore::new(MAX_LOGIN_CHECKS)),
             ev,
         }
     }
@@ -1125,6 +1141,22 @@ mod tests {
         // no database: the check of the first session comes back as failed
         s.on_event(rx.recv().await.unwrap());
         assert_eq!(s.clients[&key].status, CStatus::NotSentSessionReady);
+    }
+
+    #[tokio::test]
+    async fn logins_over_the_check_limit_fail_until_a_check_ends() {
+        let (ev, mut rx) = mpsc::unbounded_channel();
+        let mut s = test_server(ev).await;
+        // nothing is awaited here, so no check finishes
+        for n in 0..MAX_LOGIN_CHECKS as u16 {
+            let key = start_login(&mut s, n + 1);
+            assert_eq!(s.clients[&key].status, CStatus::Checking);
+        }
+        let over = start_login(&mut s, 1000);
+        assert_eq!(s.clients[&over].status, CStatus::FailedToLogin);
+        s.on_event(rx.recv().await.unwrap());
+        let next = start_login(&mut s, 1001);
+        assert_eq!(s.clients[&next].status, CStatus::Checking);
     }
 
     /// PlayEverquestRequest for server id 2, sequence 5.

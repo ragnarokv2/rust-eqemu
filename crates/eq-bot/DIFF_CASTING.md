@@ -100,6 +100,8 @@ standing on the bot whose faction the seeded characters scowl at, so it fights t
 12. **A refused cast still named a cast-time focus**: the focus was read when the cast began, before the refusals (stun,
     silence, level, the target's restriction); upstream asks in `DoCastSpell`, after them and the fizzle and before the mana check. Test:
     `a_refused_cast_names_no_focus`.
+    Each focus is read once: the cast time's as the cast begins, the others as it finishes, so a hit-limited focus
+    buff loses one hit a cast and none to a cast that is refused (`a_cast_takes_one_hit_of_each_focus_buff`).
 
 ## Result (linux x86_64 build of 1d9cb5c, PEQ dump of 2026-12-14, 4 core container)
 

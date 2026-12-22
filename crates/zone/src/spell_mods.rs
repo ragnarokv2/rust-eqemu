@@ -64,22 +64,21 @@ const FF_OVERRIDE_NOT_FOCUSABLE: i32 = 460;
 const FOCUS_EFFECT_COLOR: u32 = 333;
 
 thread_local! {
-    /// Which focus messages ("Your X feels alive with power.") `focus_effect` may send now: `(true, kinds)` only those
-    /// kinds, `(false, kinds)` all but those. A cast reads its foci twice here (when it begins and when it finishes),
-    /// where upstream asks each when the number is used: the cast time at DoCastSpell, the rest from SpellFinished on.
+    /// Which foci `spell_mob_for` reads now: `(true, kinds)` only those, `(false, kinds)` all but those. A read says
+    /// "Your X feels alive with power." and takes a hit of a hit-limited buff, so a cast reads each once, when upstream
+    /// asks for its number: the cast time's at DoCastSpell, the rest from SpellFinished on.
     static FOCUS_MESSAGES: std::cell::Cell<Option<(bool, &'static [FocusKind])>> =
         const { std::cell::Cell::new(None) };
 }
 
-/// The foci DoCastSpell reads (`GetActSpellCasttime`, spells.cpp:372-385), the only ones whose message goes out as a
-/// cast begins.
+/// The foci DoCastSpell reads (`GetActSpellCasttime`, spells.cpp:372-385), the only ones read as a cast begins.
 pub(crate) const CAST_TIME_FOCI: &[FocusKind] = &[
     FocusKind::Haste,
     FocusKind::CastTimeMod2,
     FocusKind::CastTimeAmt,
 ];
 
-/// Run `f` with the focus messages limited to (`only`) or without (`!only`) the `kinds`.
+/// Run `f` with the focus reads limited to (`only`) or without (`!only`) the `kinds`.
 pub(crate) fn with_focus_messages<T>(
     only: bool,
     kinds: &'static [FocusKind],
@@ -1582,7 +1581,10 @@ impl Server {
     /// (boxed: a `Mob` is 17.8 KB, and the callers hold it across the awaits of the spell path)
     pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Box<Mob>> {
         self.mob_ref(id)?;
-        let f = |s: &mut Self, kind| i64::from(s.focus_effect(id, kind, spell));
+        let f = |s: &mut Self, kind| match focus_message_allowed(kind) {
+            true => i64::from(s.focus_effect(id, kind, spell)),
+            false => 0,
+        };
         let foci = [
             (focus::SPELL_HASTE, f(self, FocusKind::Haste)),
             (focus::SPELL_DURATION, f(self, FocusKind::Duration)),
@@ -3078,6 +3080,34 @@ mod tests {
         let entry = s.spells.get(12).unwrap().clone();
         assert!(s.begin_aa_cast(client, entry, npc, 1, (1, 0)).await);
         assert_eq!(s.entity.npcs[&npc].current_hp, 990);
+    }
+
+    /// A cast reads the cast time's foci as it begins and the others as it finishes, each once: a refused one uses no hit
+    /// of the others' buffs, a finished one a hit of each. Before, both reads took all of them.
+    #[tokio::test]
+    async fn a_cast_takes_one_hit_of_each_focus_buff() {
+        let (mut s, client, npc) = focused_caster(0);
+        let mut press: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        press.spell_id = 12;
+        press.inventoryslot = 0xFFFF;
+        press.target_id = u32::from(npc);
+        let press = eq_rof2::pod::to_vec(&press);
+        let hits = |s: &Server| {
+            let slots = &s.entity.clients[&client].buffs.slots;
+            [0, 1].map(|i| slots[i].as_ref().map_or(0, |b| b.row.numhits))
+        };
+        s.entity.clients.get_mut(&client).unwrap().mana = 0;
+        s.handle_cast_spell(client, &press).await;
+        assert_eq!(
+            hits(&s),
+            [3, 2],
+            "no mana: the cast time's focus alone was read"
+        );
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.casting = Default::default();
+        c.mana = 100;
+        s.handle_cast_spell(client, &press).await;
+        assert_eq!(hits(&s), [2, 1], "a finished cast: one more of each");
     }
 
     /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.

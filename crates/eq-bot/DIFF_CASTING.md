@@ -117,6 +117,10 @@ line by line, so the rates agree by construction and the statistics only guard t
 - **`cfocus`, order only**: upstream sends the mana focus line after the damage message (`SpellFinished` spends the mana
   after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`. The fuzzer shows it as
   `det cast OP_FormattedMessage @4` (the zone reads every focus before the cast lands, `spell_mob_for` of `spell_mods.rs`).
+- **Area spells, order only**: upstream walks the mobs around the caster in the order of an `std::unordered_map`
+  (`EntityList::AESpell`, effects.cpp:1125), ours by spawn id, so the hits go out in another order. The fuzzer can show it
+  as `det cast OP_Action @0` (the target id of the first packet). Which mobs are hit is the same while no target cap cuts
+  the list short.
 - A detrimental single-target spell of a player on its own side (own bot, a player outside PvP) is dropped by the target
   list without the "did not take hold" line (`IsAttackAllowed` is only in part in `land_spell`).
 - A cast refused for another reason (stun, mez, silence, level, recency) can still print a cast-time focus's "feels alive

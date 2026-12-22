@@ -73,7 +73,9 @@ a file with one episode>`. The test fails only when no batch could run; differen
   a fall, OP_EnvDamage), a camp (2) or Feign Death (3, the classes that have it); then what a client still sends for the
   window (accept the trade, buy again, close). The rows show where the items and the coin ended up, the corpse's among
   them; a death asked for this way is not dice, and a stack on which it does not happen is a difference (`cut death`). No
-  loot window: the drops are rolls, so the two stacks never hold the same corpse.
+  loot window: the drops are rolls, so the two stacks never hold the same corpse. A `rows inventory` line with an item on our cursor and no row at all on
+  the C++ side, after a trade window a merchant did not acknowledge, is upstream losing a lore item: it summons a second one,
+  which lore refuses, then deletes the cursor one (inventory.cpp:2012-2013). Ours keeps it (`swap_item`).
 - The NPC has no spells, does not move and does not aggro (it hits back when hit) unless the run is live: `EQBOT_FUZZ_LIVE=1`
   with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes move and cast with their own
   spells, speed and abilities, and aggro: they get faction 265 (Heretics) as primary, which every character is seeded to

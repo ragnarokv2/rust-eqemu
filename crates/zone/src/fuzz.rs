@@ -287,9 +287,16 @@ fn extreme_fill(r: &mut Rng, d: &mut [u8], me: u16, other: u16, npc: u16) {
     }
 }
 
-/// the opcodes client_packet.rs names: the ones the dispatcher handles (and a few it sends)
+/// the opcodes the zone's sources name: the dispatcher's (in client_packet.rs and the files it hands on to)
+/// and the ones the zone sends
 fn handled_ops() -> Vec<EmuOp> {
-    let mut v: Vec<u16> = include_str!("client_packet.rs")
+    let text: String = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .collect();
+    let mut v: Vec<u16> = text
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| w.starts_with("OP_"))
         .filter_map(|w| EmuOp::from_name(w).map(|op| op.0))

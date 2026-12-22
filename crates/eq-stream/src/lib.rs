@@ -2060,6 +2060,13 @@ mod tests {
                 let d = if r(20) == 0 || (p.len() >= 2 && !can_be_encoded(&p)) {
                     p
                 } else {
+                    let mut p = p;
+                    let off = if p.first() == Some(&0) { 2 } else { 1 };
+                    match opts.encode_passes[0] {
+                        ENCODE_COMPRESSION if r(4) != 0 => compress(&mut p, off),
+                        ENCODE_XOR => xor_encode(&mut p, off, 0xdeadbeef),
+                        _ => {}
+                    }
                     with_crc(p, 0xdeadbeef)
                 };
                 c.process_packet(&d, now);

@@ -2864,7 +2864,7 @@ functions	common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_rest
 functions	common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	fn is_non_spell_fighter_class(c: u8) -> bool {
 functions	common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	fn is_plate_class(c: u8) -> bool {
 functions	common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_wis_caster_class(c: u8) -> bool {
-functions	common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	fn build_credentials_file(&self, cnf: &str) -> Result<(), Fatal> {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	present	crates/eq-db-update/src/dump.rs	pub fn database_dump(&self) -> Result<(), Fatal> {
 functions	common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	present	crates/eq-db-update/src/dump.rs	pub fn has_compression_binary(&self) -> bool {
@@ -3837,8 +3837,8 @@ functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFor
 functions	common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	present	crates/zone/src/content.rs	pub fn does_zone_pass(&self, z: &ZoneRow) -> bool {
 functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsEnabled	present	crates/zone/src/content.rs	pub fn flags_enabled(&self) -> Vec<&str> {
 functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsDisabled	present	crates/zone/src/content.rs	pub fn flags_disabled(&self) -> Vec<&str> {
-functions	common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
-functions	common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
+functions	common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) -> bool {
 functions	common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
 functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
 functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansionName	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) const EXPANSION_NAMES: [&str; 27] = [

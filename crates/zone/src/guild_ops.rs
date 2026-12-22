@@ -70,7 +70,7 @@ fn leader_transfer_refusal(
 impl Server {
     /// BaseGuildManager::SetGuildLeader: the old leader becomes an officer without the banker flag, the new
     /// one the leader with it, then the refreshes. False = unknown guild or a failed query.
-    async fn set_guild_leader(&mut self, guild_id: u32, new_leader: u32) -> bool {
+    pub(crate) async fn set_guild_leader(&mut self, guild_id: u32, new_leader: u32) -> bool {
         let Some(old_leader) = self.guilds.get_guild(guild_id).map(|g| g.leader) else {
             return false;
         };

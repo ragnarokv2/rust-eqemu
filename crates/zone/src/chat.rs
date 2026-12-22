@@ -1448,18 +1448,15 @@ impl Server {
                     }
                     return;
                 };
-                self.db
-                    .raw(&format!(
-                        "UPDATE {} SET `leader` = {} WHERE `id` = {gid}",
-                        self.db.t("guilds"),
-                        target.char_id
-                    ))
-                    .await;
-                self.guilds
-                    .set_guild_rank(&self.db, target.char_id, crate::guilds::GUILD_LEADER)
-                    .await;
-                if let Some(g) = self.guilds.guilds.get_mut(&gid) {
-                    g.leader = target.char_id;
+                // UpdateDbGuildLeader: the old leader steps down with the new one's rise, members only
+                if !self.set_guild_leader(gid, target.char_id).await {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("{} is not a member of guild {gid}.", target.char_name),
+                        );
+                    }
+                    return;
                 }
                 if let Some(tid) = self.entity.by_char_id(target.char_id) {
                     if let Some(tc) = self.cl(tid) {
@@ -1472,14 +1469,6 @@ impl Server {
                         false,
                     );
                 }
-                crate::guilds::GuildManager::send_guild_refresh(
-                    &self.world,
-                    gid,
-                    false,
-                    false,
-                    true,
-                    false,
-                );
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat::WHITE,
@@ -1493,6 +1482,33 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod setleader_tests {
+    use crate::guilds::{GUILD_LEADER, GUILD_OFFICER, Guild};
+
+    /// `#guild setleader` through `BaseGuildManager::UpdateDbGuildLeader`: the old leader steps down to officer.
+    /// Before, both held rank 1.
+    #[tokio::test]
+    async fn a_gm_appointed_leader_replaces_the_old_one() {
+        let tables = [("guilds", "1 = 0"), ("guild_members", "1 = 0"), ("character_data", "1 = 0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            db.raw(&format!("INSERT INTO {} (`id`, `name`, `leader`, `motd`, `motd_setter`, `channel`, `url`, `favor`) VALUES (5, 'G', 1, '', '', '', '', 0)", db.t("guilds"))).await;
+            db.raw(&format!("INSERT INTO {} (`id`, `account_id`, `name`) VALUES (2, 9002, 'Next')", db.t("character_data"))).await;
+            db.raw(&format!("INSERT INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES (1, 5, {GUILD_LEADER}, 0, 0, 0, 1, '', 0, 0), (2, 5, 8, 0, 0, 0, 0, '', 0, 0)", db.t("guild_members"))).await;
+            s.guilds.guilds.insert(5, Guild { id: 5, leader: 1, ..Default::default() });
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.admin = 250;
+            c.pp.gm = 1;
+            let id = s.entity.add_client(c);
+            s.handle_gm_guild_command(id, "setleader 5 2").await;
+            let old = db.raw(&format!("SELECT `rank` FROM {} WHERE `char_id` = 1", db.t("guild_members"))).await;
+            assert_eq!(old[0][0].as_deref(), Some(GUILD_OFFICER.to_string().as_bytes()));
+        })
+        .await;
     }
 }
 

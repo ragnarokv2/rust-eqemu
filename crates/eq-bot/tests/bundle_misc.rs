@@ -77,6 +77,8 @@ mod merc_fight;
 mod merc_gear;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
+#[path = "scenarios/merc_path.rs"]
+mod merc_path;
 #[path = "scenarios/merc_zoned.rs"]
 mod merc_zoned;
 #[path = "scenarios/opcodes.rs"]

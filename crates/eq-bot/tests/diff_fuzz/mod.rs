@@ -299,6 +299,7 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
              AND hp BETWEEN 10 AND 5000000 AND raid_target = 0 AND untargetable = 0 AND isbot = 0 AND name NOT LIKE '#%' \
              AND merchant_id = 0 AND isquest = 0 ORDER BY MOD(id, 17), id LIMIT 8000";
     cat.npcs = c.query(q).await.map_err(|e| format!("{q}: {e}"))?;
+    cat.cut_all = std::env::var_os("EQBOT_FUZZ_CUT").is_some();
     // what it may carry: one item in 101 of any kind, by id (the same list in every run)
     // (the residue moves with the base seed: another run, another 1 in 101)
     let residue = env_u64("EQBOT_FUZZ_SEED", 1) / 1000 % 101;
@@ -579,7 +580,16 @@ async fn char_rows(db: &(mysql_async::Pool, String), name: &str) -> Vec<String> 
         ),
         (
             "character_corpses",
-            format!("SELECT 1 FROM {p}character_corpses WHERE charname = '{name}'"),
+            format!(
+                "SELECT platinum, gold, silver, copper FROM {p}character_corpses WHERE charname = '{name}'"
+            ),
+        ),
+        (
+            "character_corpse_items",
+            format!(
+                "SELECT equip_slot, item_id, charges FROM {p}character_corpse_items WHERE corpse_id IN \
+                 (SELECT id FROM {p}character_corpses WHERE charname = '{name}') ORDER BY equip_slot"
+            ),
         ),
         // where the items ended up after a shop or a trade, and what they paid
         (
@@ -677,8 +687,12 @@ pub async fn step(rust: bool, cfg: Config, db: &(mysql_async::Pool, String)) -> 
     for (i, res) in all.iter_mut().enumerate() {
         if res.err.is_none() && !res.died {
             res.rows = char_rows(db, &char_name(i)).await;
-            // a corpse row is a death the bot did not see (the NPC fights on while the character camps)
-            if res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
+            // a corpse row is a death the bot did not see (the NPC fights on while the character camps), unless the episode
+            // ended in a death of its own: then the corpse is what is compared
+            let asked = eps.get(i).is_some_and(
+                |e| matches!(e.actions.last(), Some(Action::Cut(c)) if c % 10 == episode::CUT_DIE),
+            );
+            if !asked && res.rows.iter().any(|r| r.starts_with("character_corpses:")) {
                 res.died = true;
                 res.rows.clear();
                 continue;
@@ -1121,6 +1135,77 @@ async fn episode(
     Ok(())
 }
 
+/// The world side of a zone change: the server's camp timer ends the session, the same character enters again.
+async fn rezone(
+    bot: &mut Bot,
+    cap: &Capture,
+    cfg: &Config,
+    acct: &str,
+    name: &str,
+) -> Result<(), String> {
+    bot.camp(Duration::from_secs(45))
+        .await
+        .map_err(|e| format!("camp: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    let mut cfg = cfg.clone();
+    cfg.capture = Some(cap.clone());
+    cfg.timeout = Duration::from_secs(30);
+    let mut b = sign_in(&cfg, acct, None).await?;
+    b.enter_world(name)
+        .await
+        .map_err(|e| format!("enter_world: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    *bot = b;
+    Ok(())
+}
+
+/// A trade window with the thing of general slot `slot` in it, neither side agreed yet: the first mate, else the merchant
+/// (which hands back what it has no use for; the fuzz NPC fights, and C++ answers a trade request of an engaged NPC with
+/// nothing, whether it is engaged is a roll). Returns the other party's id and the mate.
+async fn offer<'a>(
+    bot: &mut Bot,
+    mates: &'a [Mate],
+    me: u32,
+    slot: u32,
+) -> Result<(u32, Option<&'a Mate>), String> {
+    let (other, mate) = match mates.first() {
+        Some(mt) => (
+            bot.with_model(|m| m.spawn_by_name(&mt.name).map(|s| s.info.id)),
+            Some(mt),
+        ),
+        None => (nearest_merchant(bot), None),
+    };
+    let Some(other) = other else {
+        return Err("the other party of the trade is not in sight".into());
+    };
+    let (m0, acks) = (
+        mate.map_or(0, |mt| mark(&mt.cap)),
+        bot.op_count(eq_rof2::ops::OP_TradeRequestAck),
+    );
+    bot.trade_request(other);
+    match mate {
+        Some(mt) => {
+            if wait_for(&mt.cap, m0, &["OP_TradeRequest"], Duration::from_secs(5)).await {
+                mt.bot.trade_request_ack(me);
+            }
+        }
+        None => {
+            bot.wait_op(
+                eq_rof2::ops::OP_TradeRequestAck,
+                acks,
+                Duration::from_secs(5),
+            )
+            .await;
+        }
+    }
+    act(bot, Act::Wait(600)).await;
+    bot.move_item_slot(slot, 33, 0);
+    act(bot, Act::Wait(600)).await;
+    bot.move_item_slot(33, 3000, 0);
+    act(bot, Act::Wait(600)).await;
+    Ok((other, mate))
+}
+
 /// The merchant (class 41) nearest to the character: the episode's own, 8 units from its NPC.
 fn nearest_merchant(bot: &Bot) -> Option<u32> {
     bot.with_model(|m| {
@@ -1276,43 +1361,7 @@ async fn do_action(
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
         Action::Trade(slot) => {
-            // the other party: the first mate, else the merchant (which hands back what it has no use for)
-            let (other, mate) = match mates.first() {
-                Some(mt) => (
-                    bot.with_model(|m| m.spawn_by_name(&mt.name).map(|s| s.info.id)),
-                    Some(mt),
-                ),
-                // (the fuzz NPC fights: C++ answers a trade request of an engaged NPC with nothing, whether it is engaged is a roll)
-                None => (nearest_merchant(bot), None),
-            };
-            let Some(other) = other else {
-                return Err("the other party of the trade is not in sight".into());
-            };
-            let (m0, acks) = (
-                mate.map_or(0, |mt| mark(&mt.cap)),
-                bot.op_count(eq_rof2::ops::OP_TradeRequestAck),
-            );
-            bot.trade_request(other);
-            match mate {
-                Some(mt) => {
-                    if wait_for(&mt.cap, m0, &["OP_TradeRequest"], Duration::from_secs(5)).await {
-                        mt.bot.trade_request_ack(me);
-                    }
-                }
-                None => {
-                    bot.wait_op(
-                        eq_rof2::ops::OP_TradeRequestAck,
-                        acks,
-                        Duration::from_secs(5),
-                    )
-                    .await;
-                }
-            }
-            act(bot, Act::Wait(600)).await;
-            bot.move_item_slot(*slot, 33, 0);
-            act(bot, Act::Wait(600)).await;
-            bot.move_item_slot(33, 3000, 0);
-            act(bot, Act::Wait(600)).await;
+            let (other, mate) = offer(bot, mates, me, *slot).await?;
             let done = bot.op_count(eq_rof2::ops::OP_FinishTrade);
             bot.trade_accept(other);
             act(bot, Act::Wait(600)).await;
@@ -1322,6 +1371,70 @@ async fn do_action(
             bot.wait_op(eq_rof2::ops::OP_FinishTrade, done, Duration::from_secs(5))
                 .await;
             act(bot, Act::Wait(1000)).await;
+        }
+        Action::Cut(code) => {
+            let (what, how) = (code / 10, code % 10);
+            // the window
+            let mut trade = None;
+            let mut shop = None;
+            match what {
+                episode::CUT_CAST => {
+                    if let Some(&spell) = gems.first() {
+                        bot.target_id(npc as u16);
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                        bot.cast_spell(spell, npc, 0);
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                }
+                episode::CUT_TRADE => {
+                    let slot = gear.iter().find(|g| g.0 >= 23).map(|g| u32::from(g.0));
+                    trade = Some(offer(bot, mates, me, slot.ok_or("nothing to hand over")?).await?);
+                }
+                _ => {
+                    let id = nearest_merchant(bot).ok_or("no merchant")?;
+                    act(bot, Act::Target(id as u16)).await;
+                    act(bot, Act::Wait(400)).await;
+                    bot.open_shop(id);
+                    act(bot, Act::Wait(1200)).await;
+                    bot.buy_item(id, 1);
+                    act(bot, Act::Wait(1000)).await;
+                    shop = Some(id);
+                }
+            }
+            // the cut
+            match how {
+                episode::CUT_DIE => {
+                    // the client reports its own fall (EnvDamage2_Struct: id, damage at 6, type at 26, 0xFFFF at 33)
+                    let mut fall = [0u8; 39];
+                    fall[..4].copy_from_slice(&me.to_le_bytes());
+                    fall[6..10].copy_from_slice(&1_000_000u32.to_le_bytes());
+                    fall[26] = 0xFC;
+                    fall[33..35].fill(0xFF);
+                    bot.send_raw(eq_rof2::ops::OP_EnvDamage, fall.to_vec());
+                    act(bot, Act::Wait(8000)).await;
+                }
+                episode::CUT_CAMP => rezone(bot, cap, cfg, acct, name).await?,
+                _ => {
+                    bot.send_raw(eq_rof2::ops::OP_FeignDeath, vec![]);
+                    act(bot, Act::Wait(1500)).await;
+                }
+            }
+            // what a client still sends for the window it had (after a camp there is none)
+            if how != episode::CUT_CAMP {
+                if let Some((other, mate)) = trade {
+                    bot.trade_accept(other);
+                    act(bot, Act::Wait(600)).await;
+                    if let Some(mt) = mate {
+                        mt.bot.trade_accept(me);
+                    }
+                }
+                if let Some(id) = shop {
+                    bot.buy_item(id, 1);
+                    act(bot, Act::Wait(800)).await;
+                    bot.close_shop();
+                }
+            }
+            act(bot, Act::Wait(1500)).await;
         }
         Action::Disc(spell) => {
             let (target_type, ..) = lock(&SPELLS).get(spell).copied().unwrap_or((6, 0, 0));
@@ -1416,20 +1529,7 @@ async fn do_action(
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         Action::Zone => {
-            // the world side of a zone change: the server's camp timer ends the session, the same character enters again
-            bot.camp(Duration::from_secs(45))
-                .await
-                .map_err(|e| format!("camp: {e}"))?;
-            tokio::time::sleep(Duration::from_secs(8)).await;
-            let mut cfg = cfg.clone();
-            cfg.capture = Some(cap.clone());
-            cfg.timeout = Duration::from_secs(30);
-            let mut b = sign_in(&cfg, acct, None).await?;
-            b.enter_world(name)
-                .await
-                .map_err(|e| format!("enter_world: {e}"))?;
-            tokio::time::sleep(Duration::from_secs(3)).await;
-            *bot = b;
+            rezone(bot, cap, cfg, acct, name).await?;
             let _ = mob;
         }
     }

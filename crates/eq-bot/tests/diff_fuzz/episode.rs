@@ -72,6 +72,8 @@ pub struct Catalog {
     pub classes: Vec<ClassCat>,
     /// (npc_types id, level)
     pub npcs: Vec<(u32, u32)>,
+    /// every episode ends with a `cut` (`EQBOT_FUZZ_CUT=1`)
+    pub cut_all: bool,
     /// items of any kind (a bag, a book, an augment, a stack, a charm-file item) a character may carry in its general slots
     pub misc: Vec<u32>,
     /// bags (item id, the slots it has) for a general slot: with things inside
@@ -124,7 +126,17 @@ pub enum Action {
     Enter,
     /// a group or raid leader's act (`LEAD_OPS`): move a member, delegate, mark the NPC, a role, a chat line
     Lead(u32),
+    /// open a window and cut it short, `what * 10 + how`: a cast (1), a trade (2) or a merchant (3) cut by a death (1), a
+    /// camp (2) or a feign (3). The last action of an episode: what was in the window must end up in one place
+    Cut(u32),
 }
+
+pub const CUT_CAST: u32 = 1;
+pub const CUT_TRADE: u32 = 2;
+pub const CUT_SHOP: u32 = 3;
+pub const CUT_DIE: u32 = 1;
+pub const CUT_CAMP: u32 = 2;
+pub const CUT_FEIGN: u32 = 3;
 
 /// What `Action::Lead(n)` does, by n (the fuzzer's wording; mod.rs `do_action` is the one that sends them)
 pub const LEAD_OPS: [(u32, &str); 7] = [
@@ -168,6 +180,7 @@ impl Action {
             Action::MateCast(_) => "matecast",
             Action::Disc(_) => "disc",
             Action::Lead(_) => "lead",
+            Action::Cut(_) => "cut",
         }
     }
     /// the spell, skill or command it is about
@@ -179,7 +192,8 @@ impl Action {
             | Action::Shop(n)
             | Action::Trade(n)
             | Action::MateCast(n)
-            | Action::Disc(n) => Some(*n),
+            | Action::Disc(n)
+            | Action::Cut(n) => Some(*n),
             Action::Click(s) => Some(u32::from(*s)),
             Action::Cast(n)
             | Action::Buff(n)
@@ -207,7 +221,8 @@ impl Action {
             | Action::Shop(a)
             | Action::Trade(a)
             | Action::MateCast(a)
-            | Action::Disc(a) => {
+            | Action::Disc(a)
+            | Action::Cut(a) => {
                 format!("{}:{a}", self.kind())
             }
             Action::Click(s) => format!("click:{s}"),
@@ -389,6 +404,7 @@ impl Episode {
                         "matecast" => Action::MateCast(n()?),
                         "disc" => Action::Disc(n()?),
                         "lead" => Action::Lead(n()?),
+                        "cut" => Action::Cut(n()?),
                         o => return Err(format!("unknown action {o:?}")),
                     })
                 }
@@ -701,6 +717,23 @@ pub fn generate(seed: u64, cat: &Catalog) -> Option<Episode> {
             Action::Shop(1 + r.below(8) as u32),
         );
     }
+    // a window cut short, last (drawn last: the draws before it do not move). A feign wants the skill: only a shadow
+    // knight, a monk and a necromancer have it
+    if cat.cut_all || r.chance(10) {
+        let mut whats = vec![CUT_SHOP];
+        if actions.iter().any(|a| a.spell().is_some()) {
+            whats.push(CUT_CAST);
+        }
+        if gear.iter().any(|g| g.0 >= 23) {
+            whats.push(CUT_TRADE);
+        }
+        let mut hows = vec![CUT_DIE, CUT_CAMP];
+        if [5, 7, 11].contains(&cc.class) {
+            hows.push(CUT_FEIGN);
+        }
+        let what = whats[r.below(whats.len())];
+        actions.push(Action::Cut(what * 10 + hows[r.below(hows.len())]));
+    }
     Some(Episode {
         seed,
         class: cc.class,
@@ -747,6 +780,7 @@ pub fn test_catalog() -> Catalog {
     Catalog {
         classes: vec![class(1), class(2), class(11)],
         npcs: (1..=70).map(|l| (5000 + l, l)).collect(),
+        cut_all: false,
         misc: (1..=40).map(|i| 9000 + i).collect(),
         bags: vec![(9500, 4), (9501, 8)],
     }

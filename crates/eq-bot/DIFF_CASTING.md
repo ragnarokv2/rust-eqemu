@@ -127,7 +127,8 @@ line by line, so the rates agree by construction and the statistics only guard t
 ## Open
 
 - **`cfocus`, order only**: upstream sends the mana focus line after the damage message (`SpellFinished` spends the mana
-  after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`.
+  after `SpellOnTarget`); Rust sends it before. Both arrive with the same text. Listed in `KNOWN`. The fuzzer shows it as
+  `det cast OP_FormattedMessage @4`.
 - A bot or NPC bard's pulse still fades the buff it refreshes (`from_bard_song_pulse` is looked up on clients only).
 - `SetItemCooldown(item, true)` takes the saved ready time from the character's recast rows upstream and from the
   persistent timers here (the same value unless a row was edited).

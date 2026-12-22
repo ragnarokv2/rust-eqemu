@@ -19,6 +19,10 @@ Repository documentation, grouped by purpose.
 
 - [forking.md](forking.md): How a custom server keeps its own rules, formulas, packet extensions and hooks in a separate Cargo workspace, without forking rust-eqemu.
 
+## Running a server
+
+- [content-audit.md](content-audit.md): `eq-devtools content-audit`, a read-only check of a server's database and maps for broken content.
+
 ## Per crate
 
 - [crates/eq-bot/README.md](../crates/eq-bot/README.md): A headless RoF2 client for testing EQEmu servers: the Rust ports in this repo, and the vanilla upstream C++ servers for differential parity tests.

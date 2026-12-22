@@ -644,6 +644,17 @@ impl Server {
         }
     }
 
+    /// One column of `raid_details` (`Raid::LockRaid`, `ChangeLootType`, `SaveRaidMOTD`): the others, the marked
+    /// NPCs among them, are other zones' to write
+    async fn raid_db_set_detail(&self, rid: u32, set: String) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let table = self.db.t("raid_details");
+        self.db
+            .raw(&format!("UPDATE {table} SET {set} WHERE raidid = {rid}"))
+            .await;
+    }
+
     async fn raid_db_delete_where(&self, filter: String) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1238,7 +1249,8 @@ impl Server {
         };
         r.locked = lock;
         let r = r.clone();
-        self.raid_db_save_details(&r).await;
+        self.raid_db_set_detail(rid, format!("locked = {}", u8::from(lock)))
+            .await;
         self.raid_queue(
             rid,
             OP_RaidUpdate,
@@ -1418,9 +1430,9 @@ impl Server {
                 let motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
                 let motd = String::from_utf8_lossy(&motd).to_string();
                 if let Some(r) = self.raids.raids.get_mut(&rid) {
+                    let set = format!("motd = '{}'", escape(&motd));
                     r.motd = motd;
-                    let r = r.clone();
-                    self.raid_db_save_details(&r).await;
+                    self.raid_db_set_detail(rid, set).await;
                 }
                 // every zone, this one too, shows what world sends back
                 let mut w = rid.to_le_bytes().to_vec();
@@ -1472,8 +1484,8 @@ impl Server {
             return;
         };
         r.loot_type = t;
-        let r = r.clone();
-        self.raid_db_save_details(&r).await;
+        self.raid_db_set_detail(rid, format!("loottype = {t}"))
+            .await;
         self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
     }
 
@@ -2431,6 +2443,35 @@ mod tests {
             .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_ADD.to_le_bytes())
             .count();
         assert_eq!(adds, 0);
+    }
+
+    /// `Raid::LockRaid` writes the `locked` column alone. Before, the whole `raid_details` row was rewritten from the
+    /// zone's copy, erasing NPCs marked in another zone.
+    #[tokio::test]
+    async fn locking_a_raid_keeps_the_marks_set_elsewhere() {
+        let tables = [("raid_members", ""), ("raid_details", "1 = 0"), ("raid_leaders", "")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.raids.raids.insert(7, Raid::new(7, "Raider0"));
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {} (raidid, loottype, locked, motd, marked_npc_1_entity_id) VALUES (7, 3, 0, '', 42)",
+                db.t("raid_details")
+            ))
+            .await
+            .unwrap();
+            s.raid_set_lock(7, true).await;
+            let row: Option<(u32, u8, u32)> = c
+                .query_first(format!(
+                    "SELECT loottype, locked, marked_npc_1_entity_id FROM {} WHERE raidid = 7",
+                    db.t("raid_details")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(row, Some((3, 1, 42)));
+        })
+        .await;
     }
 
     /// Raid::AddMember -> Database::SetRaidGroupLeaderInfo: forming a raid makes the raid's and

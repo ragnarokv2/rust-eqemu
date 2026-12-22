@@ -434,13 +434,7 @@ impl World {
     pub fn cl_client_update(&mut self, zs: u32, scl: &ServerClientList_Struct) {
         // Fixed vs C++ (the id alone): after a world restart a zone reports the ids of the old world,
         // which this one hands out again, and one player's entry took over another's
-        let same_account = |c: &&Cle| {
-            if c.account_id != 0 {
-                c.account_id == scl.AccountID
-            } else {
-                c.ls_id == scl.LSAccountID
-            }
-        };
+        let same_account = |c: &&Cle| c.account_id == scl.AccountID;
         let found = self.cles.iter().find(|c| c.id == scl.wid);
         if let Some(id) = found.filter(same_account).map(|c| c.id) {
             match scl.remove {

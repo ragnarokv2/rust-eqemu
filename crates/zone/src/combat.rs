@@ -3655,6 +3655,14 @@ impl Server {
                     .map(|c| (c.id, c.position)),
             )
         });
+        // the mobs with an owner in the zone, asked before the NPCs are borrowed to change
+        let owned: std::collections::HashSet<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| self.entity.aggro_owner_of(n).is_some())
+            .map(|n| n.id)
+            .collect();
         for n in self
             .entity
             .npcs
@@ -3664,7 +3672,7 @@ impl Server {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
             // CheckWillAggro (aggro.cpp:396-398): a mob with an owner never aggros on a client by itself
-            let npc_owned = Self::aggro_owner_of(n).is_some();
+            let npc_owned = owned.contains(&n.id);
             let near: Vec<u16>;
             let scan_clients: &[u16] = if npc_owned {
                 &[]
@@ -4633,14 +4641,15 @@ mod tests {
 
     /// client.cpp:12917 through `Mob::CheckWillAggro` (aggro.cpp:396-398): the player's scan finds no
     /// hostile mob that has an owner. Before, a swarm pet of a bot or NPC, and a merc, attacked a player
-    /// on sight.
+    /// on sight. An owner that left the zone is none (mob.cpp:4526-4539).
     #[tokio::test]
     async fn an_owned_mob_does_not_aggro_a_player_by_itself() {
         use crate::client::{ClientState, ConnState};
         use crate::npc_types::NpcType;
         use std::sync::Arc;
 
-        for who in ["no owner", "swarm pet", "pet", "merc"] {
+        let cases = ["no owner", "swarm pet", "pet", "merc", "owner gone"];
+        for who in cases {
             let (mut s, _) = crate::itest::server(
                 0,
                 crate::itest::dead_db(),
@@ -4669,17 +4678,25 @@ mod tests {
             let n = s.entity.npcs.get_mut(&npc).unwrap();
             n.spawned = true;
             // an owner that is no client: another NPC, or a bot
+            let owner = s.add_npc(Npc::new(Default::default(), 0, [900.0; 4], None));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
             match who {
                 "swarm pet" => {
                     n.swarm = Some(crate::pet_kinds::SwarmInfo {
-                        owner: 4000,
+                        owner,
                         owner_bonus: Default::default(),
                         duration: Timer::disabled(),
                         target: 0,
                     })
                 }
-                "pet" => n.pet = Some(crate::pets::PetState::new(4000, vec![], 2, 0, 0)),
+                "pet" => n.pet = Some(crate::pets::PetState::new(owner, vec![], 2, 0, 0)),
                 "merc" => {
+                    n.merc = Some(Box::new(crate::merc::MercState {
+                        owner,
+                        ..Default::default()
+                    }))
+                }
+                "owner gone" => {
                     n.merc = Some(Box::new(crate::merc::MercState {
                         owner: 4000,
                         ..Default::default()
@@ -4693,7 +4710,8 @@ mod tests {
                 s.scan_npc_aggro();
             }
             let hated = s.entity.npcs[&npc].combat.hate.contains(id);
-            assert_eq!(hated, who == "no owner", "{who}");
+            let free = who == "no owner" || who == "owner gone";
+            assert_eq!(hated, free, "{who}");
         }
     }
 

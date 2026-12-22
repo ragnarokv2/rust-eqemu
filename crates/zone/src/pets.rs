@@ -791,6 +791,21 @@ fn nearest(a: [f32; 4], b: [f32; 4]) -> f32 {
     dx * dx + dy * dy + dz * dz
 }
 
+impl crate::entity::EntityList {
+    /// `Mob::GetOwner()` as `CheckWillAggro` reads it: `owner_of_npc`, or a merc's client
+    /// (merc.cpp:4120-4130), and like the C++ only while that owner is in the zone, a corpse
+    /// included (`GetMob` by id, mob.cpp:4526-4539)
+    pub(crate) fn aggro_owner_of(&self, n: &crate::npc::Npc) -> Option<u16> {
+        crate::Server::owner_of_npc(n)
+            .or_else(|| n.merc.as_deref().map(|m| m.owner))
+            .filter(|o| {
+                self.clients.contains_key(o)
+                    || self.npcs.contains_key(o)
+                    || self.corpses.contains_key(o)
+            })
+    }
+}
+
 impl Server {
     /// Mob::GetPet for a client: the live pet NPC whose owner it is.
     pub fn pet_of(&self, owner: u16) -> Option<u16> {
@@ -1851,11 +1866,6 @@ impl Server {
             .map(|p| p.owner)
             .or_else(|| n.swarm.as_ref().map(|s| s.owner))
             .or_else(|| n.bot.as_ref().and_then(|b| b.owner))
-    }
-
-    /// `Mob::GetOwner()` as `CheckWillAggro` reads it: `owner_of_npc`, or a merc's client (merc.cpp:4120-4130)
-    pub(crate) fn aggro_owner_of(n: &crate::npc::Npc) -> Option<u16> {
-        Self::owner_of_npc(n).or_else(|| n.merc.as_deref().map(|m| m.owner))
     }
 
     /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does

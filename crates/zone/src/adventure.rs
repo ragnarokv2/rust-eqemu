@@ -1919,6 +1919,16 @@ mod tests {
         assert_eq!(count(&mut s, a, OP_AdventureUpdate), 1);
     }
 
+    /// C++ makes a new Zone each boot: nothing of the last adventure is left in a reused process.
+    #[tokio::test]
+    async fn a_new_boot_forgets_the_adventure() {
+        let (mut s, ..) = world();
+        s.adv_data = Some(vec![0; 54]);
+        s.did_adventure_actions = true;
+        s.reset_zone_state();
+        assert!(s.adv_data.is_none() && !s.did_adventure_actions);
+    }
+
     fn stock(s: &mut Server, merchant: u32) {
         s.merchants.permanent.insert(
             merchant,

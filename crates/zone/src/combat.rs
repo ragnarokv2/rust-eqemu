@@ -3190,10 +3190,8 @@ impl Server {
             } else {
                 return None;
             };
-        if a.special[DISABLE_MELEE] != 0
-            || d.special[35] != 0
-            || (a.is_client && d.special[47] != 0)
-        {
+        // no `IsMeleeDisabled` here: only `Client::Process` and `AI_Process` ask it, so a riposte still swings
+        if d.special[35] != 0 || (a.is_client && d.special[47] != 0) {
             return None;
         }
         // Client::Attack: `GetWeaponDamage` adds the weapon's bane damage against the target and its elemental
@@ -5260,6 +5258,22 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().appearance = crate::npc::EA_STANDING;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+        // `Mob::Attack` does not ask (`Mob::DoRiposte` calls it, attack.cpp:5642-5655): a riposte of an NPC with the
+        // special ability swings
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            special_abilities: "39,1".into(),
+            ..Default::default()
+        };
+        let still = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        assert!(
+            s.single_swing_ex(still, id, SLOT_PRIMARY, true, true)
+                .is_some(),
+            "a counter swing with melee disabled"
+        );
     }
 
     /// `Client::Process`: while the ranged timer of a shot runs, `may_use_attacks` is false and the client does not

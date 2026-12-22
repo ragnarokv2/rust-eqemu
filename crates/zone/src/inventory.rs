@@ -1431,12 +1431,10 @@ impl Server {
                 })
                 .collect(),
         );
-        self.writer
-            .submit(cid, {
-                let ops = std::sync::Arc::new(ops);
-                move |db| write_inventory(db, cid, ops.clone(), true)
-            })
-            .await;
+        let (moving, behind) = (self.items.moving, self.items.behind.clone());
+        let ops = std::sync::Arc::new(ops);
+        let job = move |db| write_inventory(db, cid, ops.clone(), true);
+        self.writer.submit_item(cid, job, moving, behind).await;
     }
 
     /// `ops` of character `cid` join the held saves if a transaction is open, else they are one of

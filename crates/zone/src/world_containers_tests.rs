@@ -810,3 +810,146 @@ async fn saving_an_open_object_as_a_door_gives_back_what_is_in_it() {
     })
     .await;
 }
+
+/// Every insert into character 9's inventory is refused from here on.
+async fn refuse_inventory(db: &crate::db::Db) {
+    use mysql_async::prelude::Queryable;
+    let t = db.t("inventory");
+    db.conn()
+        .await
+        .unwrap()
+        .query_drop(format!(
+            "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW \
+             BEGIN IF NEW.character_id = 9 THEN SIGNAL SQLSTATE '45000'; END IF; END"
+        ))
+        .await
+        .unwrap();
+}
+
+async fn count(db: &crate::db::Db, table: &str, cond: &str) -> u64 {
+    use mysql_async::prelude::Queryable;
+    let t = db.t(table);
+    let q = format!("SELECT COUNT(*) FROM {t} WHERE {cond}");
+    let mut c = db.conn().await.unwrap();
+    c.query_first(q).await.unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn a_close_whose_inventory_save_is_lost_keeps_the_container_rows() {
+    let tables = [("object_contents", ""), ("inventory", "")];
+    crate::itest::with_scratch(&tables, |db| async move {
+        let (mut s, id, oid) = setup_on(db.clone());
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_flour_in(&mut s, id).await;
+        s.writer.flush(9).await.unwrap();
+        assert_eq!(count(&db, "object_contents", "parentid = 7").await, 1);
+        refuse_inventory(&db).await;
+        s.close_object_of(id).await;
+        assert!(s.writer.flush(9).await.is_err());
+        assert_eq!(count(&db, "object_contents", "parentid = 7").await, 1);
+    })
+    .await;
+}
+
+/// The tables a combine reads and writes, with recipe 9001: one flour in a forge makes bread.
+const COMBINE_TABLES: [(&str, &str); 7] = [
+    ("object_contents", ""),
+    ("inventory", ""),
+    ("tradeskill_recipe", ""),
+    ("tradeskill_recipe_entries", ""),
+    ("char_recipe_list", ""),
+    ("discovered_items", ""),
+    ("character_skills", ""),
+];
+
+async fn bread_recipe(db: &crate::db::Db) {
+    let (tr, tre) = (db.t("tradeskill_recipe"), db.t("tradeskill_recipe_entries"));
+    db.raw_ok(&format!(
+        "INSERT INTO {tr} (id, name, tradeskill, skillneeded, trivial, nofail, enabled) \
+         VALUES (9001, 'Test Bread', 60, 0, 30, 1, 1)"
+    ))
+    .await
+    .unwrap();
+    db.raw_ok(&format!(
+        "INSERT INTO {tre} (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) \
+         VALUES (9001, 15, 0, 0, 0, 0, 1), (9001, {BREAD}, 1, 1, 0, 0, 0), (9001, {FLOUR}, 0, 0, 1, 0, 0)"
+    ))
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_forge_combine_whose_product_is_not_saved_keeps_the_components() {
+    crate::itest::with_scratch(&COMBINE_TABLES, |db| async move {
+        bread_recipe(&db).await;
+        let (mut s, id, oid) = setup_on(db.clone());
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_flour_in(&mut s, id).await;
+        s.writer.flush(9).await.unwrap();
+        refuse_inventory(&db).await;
+        let mut d = invslot::SLOT_TRADESKILL_EXPERIMENT_COMBINE
+            .to_le_bytes()
+            .to_vec();
+        d.extend([0, 0]);
+        s.handle_trade_skill_combine(id, &d).await;
+        assert!(s.writer.flush(9).await.is_err());
+        assert_eq!(count(&db, "object_contents", "parentid = 7").await, 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_auto_combine_whose_product_is_not_saved_keeps_the_components() {
+    crate::itest::with_scratch(&COMBINE_TABLES, |db| async move {
+        bread_recipe(&db).await;
+        let (mut s, id, _) = setup_on(db.clone());
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        let flour = make(&mut s, FLOUR, 1);
+        s.cl(id).unwrap().items.inv.put_item(23, flour);
+        s.inv_save(id, crate::inventory::Save::Slot(23)).await;
+        s.writer.flush(9).await.unwrap();
+        let held = format!("character_id = 9 AND item_id = {FLOUR}");
+        assert_eq!(count(&db, "inventory", &held).await, 1);
+        refuse_inventory(&db).await;
+        let d: Vec<u8> = [15u32, 0, 0, 9001, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_recipe_auto_combine(id, &d).await;
+        assert!(s.writer.flush(9).await.is_err());
+        assert_eq!(count(&db, "inventory", &held).await, 1);
+    })
+    .await;
+}
+
+/// The writer runs a combine's job again when the reply to its COMMIT was lost: one product, no component.
+#[tokio::test]
+async fn a_forge_combine_whose_commit_reply_is_lost_makes_one_product() {
+    crate::itest::with_scratch(&COMBINE_TABLES, |db| async move {
+        bread_recipe(&db).await;
+        let (mut s, id, oid) = setup_on(db.clone());
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        s.writer = crate::writer::DbWriter::new(through);
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_flour_in(&mut s, id).await;
+        s.writer.flush(9).await.unwrap();
+        let lost = &faults.lose_commit_reply;
+        lost.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut d = invslot::SLOT_TRADESKILL_EXPERIMENT_COMBINE
+            .to_le_bytes()
+            .to_vec();
+        d.extend([0, 0]);
+        s.handle_trade_skill_combine(id, &d).await;
+        s.writer.hold_at(9, "test").await.unwrap();
+        assert!(
+            !lost.load(std::sync::atomic::Ordering::SeqCst),
+            "a reply was lost"
+        );
+        assert_eq!(count(&db, "object_contents", "parentid = 7").await, 0);
+        let bread = format!("character_id = 9 AND item_id = {BREAD}");
+        assert_eq!(count(&db, "inventory", &bread).await, 1);
+    })
+    .await;
+}

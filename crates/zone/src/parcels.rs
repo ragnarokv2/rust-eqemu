@@ -96,7 +96,7 @@ fn no_connection() -> mysql_async::Error {
 /// the row says.
 /// shortcut: a row that cannot be read back (the database still gone) counts as not sent; if it was
 /// written after all, what it carries is doubled
-async fn write_parcel(
+pub(crate) async fn write_parcel(
     db: &crate::db::Db,
     c: &mut Conn,
     parcel: CharacterParcels,

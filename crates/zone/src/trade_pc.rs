@@ -649,6 +649,8 @@ impl Server {
             }
         }
         // step 2a: stackables into the partial stacks of the receiver
+        // set once a slot gave part of its units: only memory says so until the merge below is written
+        let mut split: Option<crate::writer::Mark> = None;
         for slot in range.clone() {
             for _ in 0..64 {
                 let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
@@ -711,11 +713,21 @@ impl Server {
                     self.items.behind = None;
                     break;
                 }
+                split = split.or(mark);
             }
         }
         // step 2b: merge partial stacks inside the window, so step 3 does not overwrite one
+        // one transaction for the giver: the slot that empties goes only with the one that took its units
+        // (step 3 leaves the giver's rows as they are when the receiver's write is lost), and not at
+        // all when what step 2a gave the receiver is lost
+        let cid = self
+            .entity
+            .clients
+            .get(&giver)
+            .map_or(0, |c| c.character_id);
+        self.hold_pay(cid);
         for slot in range.clone().rev() {
-            let Some(c) = self.cl(giver) else { return };
+            let Some(c) = self.cl(giver) else { break };
             let Some(inst) = c.items.inv.get(slot).cloned() else {
                 continue;
             };
@@ -723,6 +735,7 @@ impl Server {
                 continue;
             }
             let mut left = inst.charges as i32;
+            let mut filled = vec![];
             for bias in invslot::TRADE_BEGIN..slot {
                 let Some(b) = c.items.inv.get_mut(bias) else {
                     continue;
@@ -738,18 +751,39 @@ impl Server {
                     (total, 0)
                 };
                 b.charges = nb as i16;
+                filled.push(bias);
                 left = nl;
                 if left == 0 {
                     break;
                 }
             }
+            if filled.is_empty() {
+                continue;
+            }
+            if let Some(g) = c.items.inv.get_mut(slot) {
+                g.charges = left as i16;
+            }
+            // units of one slot are in the other now: neither is cleared unless all of them arrived
+            if let Some(mark) = &split {
+                for s in filled.iter().chain([&slot]) {
+                    marks.insert(*s, mark.clone());
+                }
+            }
+            for bias in filled {
+                self.inv_save(giver, crate::inventory::Save::Slot(bias))
+                    .await;
+            }
             if left == 0 {
                 self.delete_item_in_inventory(giver, slot, 0, false, true)
                     .await;
-            } else if let Some(g) = c.items.inv.get_mut(slot) {
-                g.charges = left as i16;
+            } else {
+                self.inv_save(giver, crate::inventory::Save::Slot(slot))
+                    .await;
             }
         }
+        self.items.behind = split;
+        self.commit_pay(cid).await;
+        self.items.behind = None;
         // step 3: everything else
         for slot in range {
             let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {

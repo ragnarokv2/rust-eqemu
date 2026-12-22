@@ -214,6 +214,16 @@ async fn adventurers<const N: usize>(st: &Stack, o: Outside, names: [&str; N]) -
         let mut bot = st.new_character(&name.to_lowercase(), name).await;
         let [x, y, z] = o.at;
         let p = &st.prefix;
+        // bound there too: a death comes back to a zone that is up
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {p}character_bind SET zone_id = {}, instance_id = 0, x = {x}, y = {y}, z = {z} \
+                 WHERE id = (SELECT id FROM {p}character_data WHERE name = '{name}')",
+                o.zone_id
+            ))
+            .await
+            .expect("bind points");
         st.conn()
             .await
             .query_drop(format!(
@@ -412,15 +422,25 @@ async fn saved_points(st: &Stack, bot: Bot, name: &str, points: i64) {
     }
 }
 
-/// AdventureRequest_Struct {risk (1 normal, 2 hard), entity id, type (0 any)}; then the answer to the offer.
-async fn accept(lead: &Bot) {
-    let recruiter = seen(lead, "Kallei").await;
+/// AdventureRequest_Struct {risk (1 normal, 2 hard), entity id, type} to the recruiter.
+async fn request(bot: &Bot, kind: u32) {
+    let recruiter = seen(bot, "Kallei").await;
     let mut req = Vec::new();
-    for v in [1u32, u32::from(recruiter), 0] {
+    for v in [1u32, u32::from(recruiter), kind] {
         req.extend(v.to_le_bytes());
     }
+    bot.send_raw(ops::OP_AdventureRequest, req);
+}
+
+/// Ask for any adventure and take what is offered.
+async fn accept(lead: &Bot) {
+    accept_kind(lead, 0).await;
+}
+
+/// The same, asking for one kind of adventure (1 boss, 2 kill, 3 collect, 4 rescue; 0 any).
+async fn accept_kind(lead: &Bot, kind: u32) {
     let since = lead.op_count(ops::OP_AdventureDetails);
-    lead.send_raw(ops::OP_AdventureRequest, req);
+    request(lead, kind).await;
     assert!(
         lead.wait_op(ops::OP_AdventureDetails, since, Duration::from_secs(10))
             .await,
@@ -1029,5 +1049,263 @@ fn ldon_the_points_buy_at_the_adventure_merchant_and_a_sale_gives_some_back() {
             let sql = format!("SELECT {column} FROM {{p}}character_data WHERE name = 'Buymate'");
             assert_eq!(value(&st, &sql).await, i64::from(want), "{column}");
         }
+    });
+}
+
+/// A second adventure can be asked for as soon as one is won, but not the same dungeon again; the leaderboard
+/// world builds from adventure_stats has both winners.
+#[test]
+fn ldon_a_second_adventure_and_the_leaderboard_after_a_win() {
+    let mut tweaks = tables(&[KILL, ASSASSINATE]);
+    for (i, y) in [-385.0, -370.0].into_iter().enumerate() {
+        let at = [-790.0, y, 95.2];
+        tweaks.extend(spawn(1_900_200 + i as u32, KILL.trash, KILL.short, 1, at));
+    }
+    run_ldon(tweaks, |st| async move {
+        let mut st = st;
+        let names = ["Againlead", "Againmate"];
+        let [mut lead, mut mate] = adventurers(&st, GUKTOP, names).await;
+        group(&mut lead, names[0], &mut mate, names[1]).await;
+        // 397, the kill adventure; the leader stays outside to ask again
+        accept_kind(&lead, 2).await;
+        assert!(
+            mate.wait_op(ops::OP_AdventureData, 0, Duration::from_secs(15))
+                .await
+        );
+        enter(&mate, KILL).await;
+        kill(&mate, "Witness").await;
+        kill(&mate, "Witness").await;
+        for b in [&lead, &mate] {
+            told_soon(b, ops::OP_AdventureFinish, &[1, KILL.win]).await;
+        }
+
+        // as upstream: what world sends about a finished adventure names no player, so the zone drops it
+        // and takes whoever has not zoned since for still on it: their next request goes unanswered
+        tokio::time::sleep(Duration::from_millis(5500)).await;
+        let answers =
+            || [ops::OP_AdventureInfo, ops::OP_AdventureDetails].map(|o| lead.op_count(o));
+        let said = answers();
+        request(&lead, 0).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(answers(), said);
+
+        // the one who walks out asks: the dungeon just won is not offered again
+        leave_dungeon(&mate, GUKTOP).await;
+        request(&mate, 2).await;
+        hears(&mate, "The number of adventures returned was zero.").await;
+        // any other kind, at once (one request every 5 seconds): the boss adventure of the other template
+        tokio::time::sleep(Duration::from_millis(5500)).await;
+        accept(&mate).await;
+        for b in [&lead, &mate] {
+            told_soon(b, ops::OP_AdventureUpdate, &[0, ASSASSINATE.count]).await;
+        }
+
+        // the ranking is read from the database every 3 minutes, and when world starts
+        st.restart_world().await;
+        back(&st, names).await;
+        lead.send_raw(ops::OP_AdventureLeaderboardRequest, vec![0; 12]);
+        assert!(
+            lead.wait_op(
+                ops::OP_AdventureLeaderboardReply,
+                0,
+                Duration::from_secs(10)
+            )
+            .await,
+            "the leaderboard"
+        );
+        let b = lead.with_model(|m| {
+            let p = m
+                .adventure
+                .iter()
+                .find(|(o, _)| *o == ops::OP_AdventureLeaderboardReply);
+            p.map(|(_, d)| d.clone())
+        });
+        let b = b.expect("the leaderboard");
+        let u32_at = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+        assert_eq!(
+            (u32_at(8), u32_at(12)),
+            (1, 0),
+            "the asker's own wins and losses"
+        );
+        assert!(u32_at(16) < 2, "ranked among the two: {}", u32_at(16));
+        let mut rows: Vec<(String, u32, u32)> = (0..2)
+            .map(|i| 20 + 72 * i)
+            .map(|at| {
+                let name = b[at..at + 64].split(|c| *c == 0).next().unwrap();
+                let name = String::from_utf8_lossy(name).into_owned();
+                (name, u32_at(at + 64), u32_at(at + 68))
+            })
+            .collect();
+        rows.sort();
+        assert_eq!(rows, names.map(|n| (n.to_string(), 1, 0)));
+    });
+}
+
+/// Wait until the zones told the new world who is in them.
+async fn back(st: &Stack, names: [&str; 2]) {
+    for _ in 0..40 {
+        let who = st.world_console("who").await;
+        if names.iter().all(|n| who.contains(n)) {
+            return;
+        }
+    }
+    panic!("the zones did not come back to world");
+}
+
+/// World keeps adventures in memory only, as upstream: after a restart nothing is left of one. The kills
+/// count for nobody, the portal is shut, nobody is told and nothing is recorded. The new world has no login
+/// keys either (a zone never learns them, upstream's too), so the next zoning drops to the login screen; a
+/// fresh login comes back outside the dungeon, and the group may ask again.
+#[test]
+fn ldon_a_world_restart_loses_the_running_adventure() {
+    let mut tweaks = tables(&[KILL]);
+    for (i, y) in [-385.0, -370.0].into_iter().enumerate() {
+        let at = [-790.0, y, 95.2];
+        tweaks.extend(spawn(1_900_200 + i as u32, KILL.trash, KILL.short, 1, at));
+    }
+    run_ldon(tweaks, |st| async move {
+        let mut st = st;
+        let names = ["Lostlead", "Lostmate"];
+        let [lead, mut mate] = started(&st, KILL, names).await;
+        kill(&lead, "Witness").await;
+        told_soon(&lead, ops::OP_AdventureUpdate, &[1, KILL.count]).await;
+
+        st.restart_world().await;
+        back(&st, names).await;
+        let updates = told(&lead, ops::OP_AdventureUpdate).len();
+        kill(&lead, "Witness").await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(told(&lead, ops::OP_AdventureUpdate).len(), updates);
+        assert!(told(&lead, ops::OP_AdventureFinish).is_empty());
+        stats(&st, &names, 0, 0).await;
+
+        // the portal no longer knows the member who had not gone in yet
+        fetch_stone(&mate).await;
+        let mut ev = mate.events();
+        mate.click_door(GUKTOP.door);
+        ev.wait_for(|e| *e == Event::Message(5141), Duration::from_secs(5))
+            .await
+            .expect("the portal is shut");
+
+        // walking out: the new world refuses the old session key
+        let mut ev = lead.events();
+        lead.move_to_and_wait(-830.0, -397.0, 93.0, Duration::from_secs(20))
+            .await
+            .expect("at the way out");
+        lead.click_door(2);
+        ev.wait_for(|e| *e == Event::Disconnected, Duration::from_secs(30))
+            .await
+            .expect("dropped to the login screen");
+        assert!(told(&lead, ops::OP_AdventureFinish).is_empty());
+
+        let mut lead = Bot::connect(st.config()).await.expect("loginserver");
+        lead.login("lostlead", "lostleadpw").await.expect("login");
+        lead.enter_world(names[0]).await.expect("in the world");
+        arrives(&lead, GUKTOP.zone_id).await;
+        // a fresh login drops the group (upstream's too); the other member still holds the old
+        // one, leaves it, and they group again
+        mate.group_disband();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        group(&mut lead, names[0], &mut mate, names[1]).await;
+        accept(&lead).await;
+        assert!(
+            lead.wait_op(ops::OP_AdventureData, 0, Duration::from_secs(10))
+                .await,
+            "a new adventure"
+        );
+    });
+}
+
+/// Gukc's way out, the portal at its entrance.
+async fn leave_dungeon(bot: &Bot, to: Outside) {
+    bot.move_to_and_wait(-830.0, -397.0, 93.0, Duration::from_secs(20))
+        .await
+        .expect("at the way out");
+    bot.click_door(2);
+    arrives(bot, to.zone_id).await;
+}
+
+/// Walking out and back in is the same instance with the dead still dead; dying inside leaves the corpse in
+/// the instance and the adventure running, and the dead member is rewarded where they woke up.
+#[test]
+fn ldon_walking_out_and_dying_keep_the_adventure() {
+    let mut tweaks = tables(&[KILL]);
+    for (i, y) in [-385.0, -370.0].into_iter().enumerate() {
+        let at = [-790.0, y, 95.2];
+        tweaks.extend(spawn(1_900_200 + i as u32, KILL.trash, KILL.short, 1, at));
+    }
+    // something that kills with one blow
+    let killer = COLLECT.trash;
+    tweaks.extend(spawn(
+        1_900_210,
+        killer,
+        KILL.short,
+        1,
+        [-801.0, -340.0, 95.2],
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}npc_types SET level = 60, hp = 100000, mindmg = 30000, maxdmg = 30000 WHERE id = {killer}"
+    ));
+    run_ldon(tweaks, |st| async move {
+        let names = ["Backlead", "Backmate"];
+        let [lead, mate] = started(&st, KILL, names).await;
+        let instance = lead.with_model(|m| m.me.instance);
+        kill(&lead, "Witness").await;
+        told_soon(&lead, ops::OP_AdventureUpdate, &[1, KILL.count]).await;
+
+        leave_dungeon(&lead, GUKTOP).await;
+        // long enough for the empty instance to shut down
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let since = lead.op_count(ops::OP_AdventureData);
+        lead.click_door(GUKTOP.door);
+        arrives(&lead, KILL.zone_id).await;
+        assert_eq!(lead.with_model(|m| m.me.instance), instance);
+        assert!(
+            lead.wait_op(ops::OP_AdventureData, since, Duration::from_secs(10))
+                .await,
+            "the adventure's window again"
+        );
+        told_soon(&lead, ops::OP_AdventureUpdate, &[1, KILL.count]).await;
+        seen(&lead, "Witness").await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let witnesses = lead.with_model(|m| {
+            let s = m.spawns.values();
+            s.filter(|s| s.info.is_npc && s.info.name.contains("Witness"))
+                .count()
+        });
+        assert_eq!(witnesses, 1, "the one killed stays dead");
+
+        let id = seen(&lead, "Darta").await;
+        lead.move_to_and_wait(-801.0, -342.0, 95.2, Duration::from_secs(10))
+            .await
+            .expect("beside it");
+        lead.target_id(id);
+        lead.face(-801.0, -340.0);
+        lead.auto_attack(true);
+        lead.wait_until(
+            |m| u32::from(m.me.zone_id) != KILL.zone_id && m.zoned_in(),
+            Duration::from_secs(40),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            let seen = lead.with_model(|m| (m.target, m.damage_seen.clone()));
+            panic!("dead, and awake at the bind point: {e}; {seen:?}")
+        });
+        lead.auto_attack(false);
+        let corpses = value(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {{p}}character_corpses WHERE zone_id = {} AND instance_id = {instance}",
+                KILL.zone_id
+            ),
+        )
+        .await;
+        assert_eq!(corpses, 1, "the corpse stays in the dungeon");
+
+        // the other member finishes it
+        enter(&mate, KILL).await;
+        assert_eq!(mate.with_model(|m| m.me.instance), instance);
+        kill(&mate, "Witness").await;
+        won(&st, KILL, [lead, mate], names).await;
     });
 }

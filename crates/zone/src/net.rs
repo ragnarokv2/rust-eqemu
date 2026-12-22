@@ -66,6 +66,8 @@ pub struct Net {
     unmapped_seen: std::collections::HashSet<u16>,
     /// counts the packets sent per opcode (None = metrics off)
     pub metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    /// the opcode and body of the packet being queued, kept for the next one
+    app: Vec<u8>,
 }
 
 pub fn cpp_ip(a: &SocketAddr) -> u32 {
@@ -92,6 +94,7 @@ impl Net {
             identified: vec![],
             unmapped_seen: Default::default(),
             metrics: None,
+            app: Vec::new(),
         }
     }
 
@@ -357,9 +360,10 @@ impl Net {
                 // no opcode in patch_RoF2.conf: the C++ sends opcode 0, which the client ignores
                 log!(Netcode, "No RoF2 opcode for [{}]; sent as 0", pk.emu.name());
             }
-            let mut app = wire.to_le_bytes().to_vec();
-            app.extend_from_slice(&pk.data);
-            p.conn.queue_packet(&app, now);
+            self.app.clear();
+            self.app.extend_from_slice(&wire.to_le_bytes());
+            self.app.extend_from_slice(&pk.data);
+            p.conn.queue_packet(&self.app, now);
         }
     }
 
@@ -517,5 +521,89 @@ mod tests {
         let before = net.peers[&addr(0)].conn.stats().recv_bytes;
         net.on_udp(addr(0), &[0, eq_stream::OP_KEEPALIVE]);
         assert!(net.peers[&addr(0)].conn.stats().recv_bytes > before);
+    }
+
+    /// What three clients of one scripted zone receive, byte for byte: the digests were taken
+    /// before the send path was made to reuse its buffers.
+    #[tokio::test]
+    async fn the_datagrams_of_a_scripted_zone_do_not_change() {
+        use eq_rof2::structs::emu;
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        // the first try_send_to of a socket not yet known to be writable sends nothing
+        sock.writable().await.unwrap();
+        let server = sock.local_addr().unwrap();
+        let opts = Opts {
+            encode_passes: [eq_stream::ENCODE_COMPRESSION, eq_stream::ENCODE_NONE],
+            ..Opts::default()
+        };
+        let ops_map = OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"));
+        let mut net = Net::new(sock, opts, ops_map);
+        let mut request = [0u8; 14];
+        request[1] = eq_stream::OP_SESSION_REQUEST;
+        request[10..14].copy_from_slice(&512u32.to_be_bytes());
+        let clients: Vec<_> = (0..3)
+            .map(|_| {
+                let c = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+                c.connect(server).unwrap();
+                c.set_nonblocking(true).unwrap();
+                let addr = c.local_addr().unwrap();
+                net.on_udp(addr, &request);
+                let conn = &mut net.peers.get_mut(&addr).unwrap().conn;
+                conn.outgoing.clear();
+                conn.encode_key = 0xdead_beef;
+                (c, addr)
+            })
+            .collect();
+        let mut got: [(Vec<u8>, usize); 3] = Default::default();
+        let mut x = 0x9e37_79b9u32;
+        let mut noise = |n: usize| -> Vec<u8> {
+            (0..n)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    x as u8
+                })
+                .collect()
+        };
+        for round in 0..100usize {
+            let moved = noise(24);
+            let swung = noise(size_of::<emu::Animation_Struct>());
+            for (_, a) in &clients {
+                net.send(a, ops::OP_ClientUpdate, &moved, None, &[]);
+                net.send(a, ops::OP_Animation, &swung, None, &[]);
+            }
+            let one = &clients[round % 3].1;
+            if round % 3 == 0 {
+                let mut said = vec![1, 2, 3];
+                said.extend_from_slice(&[0; 8]);
+                said.extend_from_slice(b"Guard\0");
+                said.extend_from_slice(&[7; 12]);
+                said.extend_from_slice(&b"Halt! ".repeat(round));
+                said.push(0);
+                net.send(one, ops::OP_SpecialMesg, &said, None, &[]);
+            }
+            if round % 7 == 0 {
+                let big = noise(400 + round * 20);
+                net.send(one, ops::OP_ClientUpdate, &big, None, &[]);
+                net.send(one, ops::OP_ClientUpdate, &vec![0; 3000], None, &[]);
+                let odd = wire_packet(0x0042, ops::OP_ClientUpdate, &noise(round));
+                net.send(one, OP_WIRE, &odd, None, &[]);
+            }
+            for (i, (c, a)) in clients.iter().enumerate() {
+                net.send_now(a, round % 4 == 0 || round == 99);
+                let mut d = [0u8; 2048];
+                while let Ok(n) = c.recv(&mut d) {
+                    got[i].0.extend_from_slice(&(n as u32).to_le_bytes());
+                    got[i].0.extend_from_slice(&d[..n]);
+                    got[i].1 += 1;
+                }
+            }
+        }
+        let digests = got.map(|(all, n)| (eq_stream::crc32_keyed(&all, 0), n));
+        assert_eq!(
+            digests,
+            [(4092512734, 114), (1489736335, 77), (1701907110, 79)]
+        );
     }
 }

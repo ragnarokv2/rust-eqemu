@@ -2904,7 +2904,7 @@ functions	common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src
 functions	common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	fn is_class_common(&self) -> bool;
 functions	common/misc.cpp long2ip	present	crates/world/src/text.rs	pub fn long2ip(ip: u32) -> String {
 functions	common/net/eqstream.cpp EQ::Net::EQStream::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
-functions	common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	fn deflate(input: &[u8], cap: usize, out: &mut Vec<u8>) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	present	crates/eq-stream/src/lib.rs	fn ack(&mut self, sid: usize, seq: u16, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	present	crates/eq-stream/src/lib.rs	fn compare_sequence(expected: u16, actual: u16) -> Order {

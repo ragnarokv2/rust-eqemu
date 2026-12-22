@@ -288,6 +288,13 @@ impl Server {
         }
     }
 
+    /// What IsGroupMember(Mob*) can find: a client, a bot or a merc (an NPC may share a member's name)
+    fn can_be_grouped(&self, id: u16) -> bool {
+        let npc = self.entity.npcs.get(&id);
+        self.entity.clients.contains_key(&id)
+            || npc.is_some_and(|n| n.bot.is_some() || n.merc.is_some())
+    }
+
     /// The filter modes of `QueueCloseClients` (entity.cpp): unlike `FilteredMessage*`, a group-only filter
     /// passes only the client itself and a member of its group.
     fn close_filter_passes(&self, to: u16, sender: u16, filter: usize) -> bool {
@@ -298,11 +305,13 @@ impl Server {
             _ if filter == F_NONE => true,
             Some(&SHOW_GROUP_ONLY) => {
                 to == sender
-                    || self.entity.clients.get(&sender).is_some_and(|s| {
-                        self.groups
+                    || self.can_be_grouped(sender)
+                        && self
+                            .groups
                             .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
-                            .is_some_and(|g| g.has_member(&String::from_utf8_lossy(&s.name)))
-                    })
+                            .is_some_and(|g| {
+                                g.has_member(&String::from_utf8_lossy(&self.clean_name(sender)))
+                            })
             }
             Some(&SHOW_SELF_ONLY) => to == sender,
             mode => mode != Some(&HIDE),
@@ -610,6 +619,16 @@ mod tests {
         s.entity.clients.get_mut(&b).unwrap().client_state = crate::client::ClientState::Connecting;
         s.queue_close_filtered(a, OP_Damage, &[0], true, 200.0, None, F_NONE);
         assert!(s.entity.clients[&b].pending.is_empty());
+    }
+
+    /// IsGroupMember(Mob*) (groups.cpp:854) includes a merc; a member also passes the group-only filter.
+    #[tokio::test]
+    async fn a_group_only_filter_passes_a_merc_of_the_group() {
+        let (mut s, owner, merc, _) = crate::merc_process::tests::world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().filters[F_PC_SPELLS] = SHOW_GROUP_ONLY;
+        count(&mut s, owner, OP_Damage);
+        s.queue_close_filtered(merc, OP_Damage, &[0], true, 200.0, None, F_PC_SPELLS);
+        assert_eq!(count(&mut s, owner, OP_Damage), 1);
     }
 
     #[tokio::test(flavor = "current_thread")]

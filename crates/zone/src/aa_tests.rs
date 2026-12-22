@@ -1590,6 +1590,71 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
     assert_eq!(points(&s), 2);
 }
 
+/// The points are spent only when the bought rank is stored.
+#[tokio::test]
+async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
+    use mysql_async::prelude::Queryable;
+    if crate::itest::db_pool().await.is_none() {
+        return;
+    }
+    use crate::client::{ClientState, ConnState};
+    use std::sync::Arc;
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![rank(500, 1, 5, -1)],
+        vec![AaRankEffects {
+            rank_id: 500,
+            slot: 1,
+            effect_id: 372,
+            base1: 1,
+            base2: 0,
+        }],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    c.pp.aapoints = 3;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    crate::itest::with_scratch(
+        &[("character_alternate_abilities", "FALSE")],
+        |db| async move {
+            let t = db.t("character_alternate_abilities");
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "ALTER TABLE {t} ADD CONSTRAINT zz_aa CHECK (aa_id <> 500)"
+            ))
+            .await
+            .unwrap();
+            s.db = db.clone();
+            s.purchase_aa_rank(id, 500).await;
+            let c = &s.entity.clients[&id];
+            assert_eq!({ c.pp.aapoints }, 3, "the points stay");
+            assert!(!c.aa.ranks.contains_key(&50), "no rank");
+            let told =
+                |(op, _): &(eq_rof2::EmuOp, Vec<u8>)| *op == eq_rof2::ops::OP_FormattedMessage;
+            assert!(!c.outbox.iter().any(told), "not told it was gained");
+        },
+    )
+    .await;
+}
+
 /// `Mob::ApplyAABonuses` SpellEffect::ForageSkill (372), reached by `Client::CalcBonuses` at the end of
 /// `Client::FinishAlternateAdvancementPurchase`: a client that buys a rank with the effect and has no Forage
 /// skill gets 1 point of it (`SetSkill`: the profile skill, `OP_SkillUpdate`); a skill it already has stays.

@@ -293,17 +293,25 @@ impl Server {
         if rows.is_empty() {
             return;
         }
-        let db = self.db.clone();
-        ok(
-            async {
-                let mut conn = db.conn().await?;
-                db.repo::<CharacterLeadershipAbilities>()
-                    .replace_many(&mut conn, &rows)
-                    .await
-            }
-            .await,
-            "SaveCharacterLeadershipAbilities",
-        );
+        // on the character's queue: a failed write is tried again, or the points spent are gone
+        let rows = std::sync::Arc::new(rows);
+        self.writer
+            .submit(character_id, move |db| {
+                let rows = rows.clone();
+                async move {
+                    ok(
+                        async {
+                            let mut conn = db.conn().await?;
+                            db.repo::<CharacterLeadershipAbilities>()
+                                .replace_many(&mut conn, &rows)
+                                .await
+                        }
+                        .await,
+                        "SaveCharacterLeadershipAbilities",
+                    );
+                }
+            })
+            .await;
     }
 
     /// Handle_OP_PurchaseLeadershipAA

@@ -25,13 +25,13 @@ const DIST_EXTRA: [u8; 30] = [
 ];
 
 /// DEFLATE's bit stream: the low bit goes first.
-struct Bits {
-    out: Vec<u8>,
+struct Bits<'a> {
+    out: &'a mut Vec<u8>,
     acc: u64,
     n: u32,
 }
 
-impl Bits {
+impl Bits<'_> {
     fn put(&mut self, v: u32, n: u32) {
         self.acc |= u64::from(v) << self.n;
         self.n += n;
@@ -80,19 +80,16 @@ fn adler32(b: &[u8]) -> u32 {
     s2 << 16 | s1
 }
 
-/// The zlib stream of `input` (at most [`MAX_INPUT`] bytes).
-pub(crate) fn deflate(input: &[u8]) -> Vec<u8> {
+/// Appends the zlib stream of `input` (at most [`MAX_INPUT`] bytes) to `out`.
+pub(crate) fn deflate(input: &[u8], out: &mut Vec<u8>) {
     thread_local! {
         // the last position of each hash; all zero between calls
         static HEAD: RefCell<Box<[u16]>> = RefCell::new(vec![0; 1 << 16].into_boxed_slice());
     }
     debug_assert!(input.len() <= MAX_INPUT);
     let n = input.len();
-    let mut b = Bits {
-        out: Vec::with_capacity(n + n / 8 + 16),
-        acc: 0,
-        n: 0,
-    };
+    out.reserve(n + n / 8 + 16);
+    let mut b = Bits { out, acc: 0, n: 0 };
     // zlib header: deflate, 32 KB window, fastest level
     b.out.extend([0x78, 0x01]);
     // the last block, of the static trees
@@ -140,5 +137,4 @@ pub(crate) fn deflate(input: &[u8]) -> Vec<u8> {
     b.sym(256);
     b.put(0, (8 - b.n) % 8);
     b.out.extend(adler32(input).to_be_bytes());
-    b.out
 }

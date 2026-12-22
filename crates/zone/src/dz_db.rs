@@ -15,7 +15,7 @@ use eq_db_repos::tables::dynamic_zone_members::DynamicZoneMembers;
 use eq_db_repos::tables::dynamic_zones::DynamicZones;
 use mysql_async::prelude::Queryable;
 
-use crate::db::{Db, ok};
+use crate::db::{Db, R, ok};
 use crate::instances::unix_now;
 use crate::rules::Rules;
 
@@ -48,6 +48,17 @@ pub struct DzLoc {
     pub y: f32,
     pub z: f32,
     pub heading: f32,
+}
+
+/// A lockout row a database that failed has not taken, kept in `Db::redo`. Each is one statement, so
+/// writing it again adds nothing twice.
+// shortcut: a commit whose answer is lost is made again, which adds a `Longer` twice; a write id would
+// fix it
+#[derive(Clone)]
+pub(crate) enum LockoutWrite {
+    Expedition(u32, Vec<DzLockout>),
+    Characters(Vec<u32>, DzLockout),
+    Longer(Vec<u32>, DzLockout, i32),
 }
 
 /// DzLockout: an event (or the replay timer) of an expedition that is locked until `expire_time`
@@ -702,31 +713,54 @@ impl Db {
             .collect()
     }
 
+    /// Makes one lockout write; false: the database did not take it.
+    pub(crate) async fn dz_lockout_write(&self, w: &LockoutWrite) -> bool {
+        let r: R<()> = async {
+            let c = &mut self.conn().await?;
+            match w {
+                LockoutWrite::Expedition(dz_id, lockouts) => {
+                    let entries: Vec<_> = lockouts.iter().map(entry).collect();
+                    let repo = self.repo::<DynamicZoneLockouts>();
+                    repo.insert_lockouts(c, *dz_id, &entries).await?
+                }
+                LockoutWrite::Characters(ids, l) => {
+                    let repo = self.repo::<CharacterExpeditionLockouts>();
+                    repo.insert_lockout_for_characters(c, ids, &char_entry(l))
+                        .await?
+                }
+                LockoutWrite::Longer(ids, l, seconds) => {
+                    let repo = self.repo::<CharacterExpeditionLockouts>();
+                    repo.add_lockout_duration(c, ids, &char_entry(l), *seconds)
+                        .await?
+                }
+            };
+            Ok(())
+        }
+        .await;
+        let done = r.is_ok();
+        ok(r, "DzWriteLockout");
+        done
+    }
+
+    /// A write that fails is kept for the write-behind queue (`Server::dz_redo_lockouts`): a kill's
+    /// lockout must not be lost to a database error.
+    async fn dz_write_or_keep(&self, w: LockoutWrite) {
+        if !self.dz_lockout_write(&w).await {
+            let mut redo = self.redo.lock().unwrap_or_else(|e| e.into_inner());
+            redo.push(w);
+        }
+    }
+
     /// DynamicZone::SaveLockouts: the expedition's own rows
     pub async fn dz_save_lockouts(&self, dz_id: u32, lockouts: &[DzLockout]) {
-        let entries: Vec<_> = lockouts.iter().map(entry).collect();
-        if let Ok(mut c) = self.conn().await {
-            ok(
-                self.repo::<DynamicZoneLockouts>()
-                    .insert_lockouts(&mut c, dz_id, &entries)
-                    .await
-                    .map(Some),
-                "DzSaveLockouts",
-            );
-        }
+        self.dz_write_or_keep(LockoutWrite::Expedition(dz_id, lockouts.to_vec()))
+            .await;
     }
 
     /// DynamicZone::AddCharacterLockout for many characters
     pub async fn dz_add_character_lockout(&self, char_ids: &[u32], l: &DzLockout) {
-        if let Ok(mut c) = self.conn().await {
-            ok(
-                self.repo::<CharacterExpeditionLockouts>()
-                    .insert_lockout_for_characters(&mut c, char_ids, &char_entry(l))
-                    .await
-                    .map(Some),
-                "DzAddCharacterLockout",
-            );
-        }
+        self.dz_write_or_keep(LockoutWrite::Characters(char_ids.to_vec(), l.clone()))
+            .await;
     }
 
     /// Add `seconds` to a lockout (DynamicZone::HandleLockoutDuration, insert_db)
@@ -736,19 +770,24 @@ impl Db {
         l: &DzLockout,
         seconds: i32,
     ) {
-        if let Ok(mut c) = self.conn().await {
-            ok(
-                self.repo::<CharacterExpeditionLockouts>()
-                    .add_lockout_duration(&mut c, char_ids, &char_entry(l), seconds)
-                    .await
-                    .map(Some),
-                "DzAddLockoutDuration",
-            );
+        let w = LockoutWrite::Longer(char_ids.to_vec(), l.clone(), seconds);
+        self.dz_write_or_keep(w).await;
+    }
+
+    /// A lockout delete is tried again at once and not queued: run late, it could take a lockout added
+    /// since.
+    async fn dz_delete_lockouts(&self, sql: String, what: &str) {
+        for _ in 0..3 {
+            let r: R<()> = async { self.conn().await?.query_drop(&sql).await }.await;
+            if r.is_ok() {
+                return;
+            }
+            ok(r, what);
         }
     }
 
     pub async fn dz_remove_character_lockout(&self, char_id: u32, expedition: &str, event: &str) {
-        self.dz_update(
+        self.dz_delete_lockouts(
             format!(
                 "DELETE FROM {} WHERE character_id = {char_id} AND expedition_name = '{}' AND event_name = '{}'",
                 self.t("character_expedition_lockouts"),
@@ -775,7 +814,7 @@ impl Db {
                 eq_db_repos::escape(expedition)
             );
         }
-        self.dz_update(
+        self.dz_delete_lockouts(
             format!(
                 "DELETE FROM {} WHERE {cond}",
                 self.t("character_expedition_lockouts")
@@ -786,7 +825,7 @@ impl Db {
     }
 
     pub async fn dz_remove_lockout(&self, dz_id: u32, event: &str) {
-        self.dz_update(
+        self.dz_delete_lockouts(
             format!(
                 "DELETE FROM {} WHERE dynamic_zone_id = {dz_id} AND event_name = '{}'",
                 self.t("dynamic_zone_lockouts"),

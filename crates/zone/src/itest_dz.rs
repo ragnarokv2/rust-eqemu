@@ -749,3 +749,167 @@ async fn lockouts_reach_non_members_inside_the_instance() {
     })
     .await;
 }
+
+/// A script's lockout is not lost to a database that fails: not at the load before the write (the change is then
+/// made to the zone's own copy) and not at the write (made later by the write-behind queue, each row once).
+#[tokio::test]
+async fn a_script_lockout_survives_a_database_failure() {
+    use std::sync::Arc;
+
+    use eq_quest_lua::DzOpKind::*;
+
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    with_scratch(&tables, move |db| async move {
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        assert!(id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.dz_reload(id).await;
+        let npc_type = NpcType {
+            npc_id: 77,
+            ..Default::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(npc_type), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_dz_db_fail_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            format!(
+                r#"
+function event_signal(e)
+  if e.signal == 1 then
+    held = eq.get_expedition_by_dz_id({id})
+  elseif e.signal == 2 then
+    held:AddLockout('Boss', 600)
+  else
+    held:AddLockoutDuration('Trash', 1000)
+  end
+end
+"#
+            ),
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quests
+            .as_ref()
+            .unwrap()
+            .set_instance_backend(crate::quest_instances::InstanceCfg {
+                db: db.clone(),
+                rules: s.rules.clone(),
+                zones: [("qeynos2".to_string(), 2)].into(),
+            });
+        let mut c = db.conn().await.unwrap();
+        // renames the table away (every query on it fails) or back
+        let mut away = async |table: &str, away: bool| {
+            let (from, to) = (db.t(table), format!("{}_away", db.t(table)));
+            let (from, to) = if away { (from, to) } else { (to, from) };
+            c.query_drop(format!("RENAME TABLE {from} TO {to}"))
+                .await
+                .unwrap();
+        };
+        let rows = async |table: &str, event: &str| -> Vec<u32> {
+            let sql = format!("SELECT duration FROM {} WHERE event_name = ?", db.t(table));
+            let mut c = db.conn().await.unwrap();
+            c.exec(sql, (event,)).await.unwrap()
+        };
+        let signal = |s: &mut crate::Server, n: &str| {
+            s.quest_event_npc(crate::quest::Event::Signal, nid, None, n, 0, &[]);
+        };
+        signal(&mut s, "1");
+        s.quest_flush().await;
+
+        // the script's load of the dynamic zone fails, once
+        away("dynamic_zones", true).await;
+        signal(&mut s, "2");
+        away("dynamic_zones", false).await;
+        s.quest_flush().await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Boss").await, [600]);
+        assert_eq!(rows("character_expedition_lockouts", "Boss").await, [600]);
+
+        // one of the two writes fails: it is made later, the other one is not made again
+        away("character_expedition_lockouts", true).await;
+        signal(&mut s, "3");
+        s.quest_flush().await;
+        away("character_expedition_lockouts", false).await;
+        s.process().await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Trash").await, [1000]);
+        assert_eq!(rows("character_expedition_lockouts", "Trash").await, [1000]);
+
+        // the same for a change the zone makes itself, and for the expedition's row
+        away("dynamic_zone_lockouts", true).await;
+        let add = AddLockout {
+            event: "Own".into(),
+            seconds: 60,
+        };
+        s.dz_apply_op(id, add).await;
+        away("dynamic_zone_lockouts", false).await;
+        s.process().await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Own").await, [60]);
+        assert_eq!(rows("character_expedition_lockouts", "Own").await, [60]);
+
+        // a removal that fails once (the trigger notes it in a table that keeps it) is tried again
+        let (once, mut c) = (db.t("once"), db.conn().await.unwrap());
+        let trigger = format!(
+            "CREATE TRIGGER {once}_t BEFORE DELETE ON {} FOR EACH ROW BEGIN \
+             IF (SELECT COUNT(*) FROM {once}) = 0 THEN \
+             INSERT INTO {once} VALUES (1); SIGNAL SQLSTATE '45000'; END IF; END",
+            db.t("dynamic_zone_lockouts")
+        );
+        let table = format!("CREATE TABLE {once} (n INT) ENGINE=MyISAM");
+        c.query_drop(table).await.unwrap();
+        c.query_drop(trigger).await.unwrap();
+        s.dz_apply_op(id, RemoveLockout("Own".into())).await;
+        assert!(rows("dynamic_zone_lockouts", "Own").await.is_empty());
+        c.query_drop(format!("DROP TABLE {once}")).await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

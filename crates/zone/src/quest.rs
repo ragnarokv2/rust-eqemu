@@ -709,12 +709,16 @@ impl ThreadHost {
                     (mult, s.dz_op_zone(&o))
                 })?;
                 let op = op.clone();
-                self.instances.write(async move |db| {
+                // a failed load: `None`, so the queued action changes the zone's own copy
+                let done = self.instances.write(async move |db| {
                     let dz = db.dz_load_any(id).await?;
-                    crate::dz::dz_write(&db, &dz, mult, zone_id, &op)
-                        .await
-                        .then(|| Action::DzWritten(Box::new((dz, op))))
-                })
+                    Some(
+                        crate::dz::dz_write(&db, &dz, mult, zone_id, &op)
+                            .await
+                            .then(|| Action::DzWritten(Box::new((dz, op)))),
+                    )
+                });
+                done.flatten()
             }
             HostAction::DzLockoutOp {
                 character,

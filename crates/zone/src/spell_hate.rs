@@ -397,6 +397,12 @@ impl Server {
         if mezzed && spell.formula.effect_id.contains(&31) {
             return;
         }
+        // spell_effects.cpp:1539: the rule wipes a client's aggro whatever the blur then rolls
+        if self.rules.b("Spells:EvacClearAggroInSameZone")
+            && self.entity.clients.contains_key(&target)
+        {
+            self.clear_aggro(target);
+        }
         if self.entity.mob_ref(caster).is_none() {
             return;
         }

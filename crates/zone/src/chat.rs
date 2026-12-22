@@ -1188,6 +1188,7 @@ impl Server {
                     .get_guild_name(gid)
                     .unwrap_or("Unknown")
                     .to_string();
+                // ZoneGuildManager::DeleteGuild: a guild that stays is not told to anybody as gone
                 let ok = self.guilds.delete_guild(&self.db, gid).await;
                 if !ok {
                     if let Some(c) = self.cl(id) {

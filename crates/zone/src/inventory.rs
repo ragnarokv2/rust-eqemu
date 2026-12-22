@@ -1235,6 +1235,40 @@ impl Server {
         }
     }
 
+    /// Handle_OP_MoveItem: a client that moves an item out of the inventory, a bag or the bank while it casts
+    /// a spell that is no bard song is kicked, so that its slots and the server's cannot drift apart.
+    fn kick_for_move_in_cast(&mut self, id: u16, mi: &MoveItem) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let Some(spell) = c.casting.casting_spell_id() else {
+            return false;
+        };
+        let (from, to) = (mi.from_slot, mi.to_slot);
+        if self
+            .spells
+            .get(spell)
+            .is_some_and(|s| crate::bard::is_bard_song(s))
+            || from == to
+            || (from > invslot::GENERAL_END as u32 && from <= 39)
+            || !is_valid_slot(&c.items.inv, from)
+            || !is_valid_slot(&c.items.inv, to)
+        {
+            return false;
+        }
+        let item = |s: u32| c.items.inv.get(s as i16).map_or(0, |i| i.id());
+        let msg = format!(
+            "Player issued a move item from {from}(item id {}) to {to}(item id {}) while casting {spell}.",
+            item(from),
+            item(to)
+        );
+        self.pe_possible_hack(id, &msg);
+        if let Some(c) = self.cl(id) {
+            c.kick("Inventory desync");
+        }
+        true
+    }
+
     /// Handle_OP_MoveItem
     pub async fn handle_move_item(&mut self, id: u16, d: &[u8]) {
         let Some(cl) = self.cl(id) else { return };
@@ -1250,8 +1284,9 @@ impl Server {
             return;
         };
         self.reset_afk_timer(id);
-        // not ported: the kick of a client that moves an item while it casts a spell that is no bard song
-        // ("Inventory desync", with a POSSIBLE_HACK player event); the move is made
+        if self.kick_for_move_in_cast(id, &mi) {
+            return;
+        }
         self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
@@ -1296,7 +1331,7 @@ impl Server {
         self.commit_transaction(id).await;
     }
 
-    async fn begin_transaction(&mut self, _id: u16) {
+    pub(crate) async fn begin_transaction(&mut self, _id: u16) {
         self.items.tx_ops.clear();
         self.items.tx_open = true;
     }
@@ -1350,7 +1385,7 @@ impl Server {
     }
 
     /// TransactionCommit: the collected saves go out as one transaction.
-    async fn commit_transaction(&mut self, id: u16) {
+    pub(crate) async fn commit_transaction(&mut self, id: u16) {
         self.items.tx_open = false;
         let ops = std::mem::take(&mut self.items.tx_ops);
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
@@ -1444,7 +1479,7 @@ impl Server {
     }
 
     /// Mob::IsCloseToBanker: a Class::Banker NPC in the close mob list (the scan distance)
-    fn close_to_banker(&self, id: u16) -> bool {
+    pub(crate) fn close_to_banker(&self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
@@ -1518,6 +1553,19 @@ impl Server {
     pub async fn swap_item(&mut self, id: u16, mi: &mut MoveItem) -> bool {
         let (src_check, dst_check, stack_check) = (mi.from_slot, mi.to_slot, mi.number_in_stack);
         let Some(cl) = self.cl(id) else { return false };
+        // the server fills the tribute slots and nothing is moved into or out of them: what lies there
+        // counts in the bonuses with no class, race or slot check (upstream takes the move)
+        let tribute = |s: u32| {
+            [
+                (invslot::TRIBUTE_BEGIN, invslot::TRIBUTE_END),
+                (invslot::GUILD_TRIBUTE_BEGIN, invslot::GUILD_TRIBUTE_END),
+            ]
+            .iter()
+            .any(|&(a, b)| (a as u32..=b as u32).contains(&s))
+        };
+        if tribute(src_check) || tribute(dst_check) {
+            return false;
+        }
         for check in [src_check, dst_check] {
             if !is_valid_slot(&cl.items.inv, check) {
                 if src_check < 2_147_483_647 {
@@ -1949,7 +1997,7 @@ impl Server {
         }
     }
 
-    async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
+    pub(crate) async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
         let (aid, cid) = self
             .entity
             .clients
@@ -2870,6 +2918,77 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
+    }
+
+    /// `Handle_OP_MoveItem` (client_packet.cpp:10912): a client that moves an item out of the inventory, a bag
+    /// or the bank while it casts a spell that is no song is kicked, and the move is not made.
+    #[tokio::test]
+    async fn an_item_moved_in_mid_cast_kicks() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.cl(id).unwrap().client_state = ClientState::Connected;
+        let item = test_item(1001, |_| {});
+        put(&mut s, id, 23, item, 1);
+        let mv = |from: u32, to: u32| -> Vec<u8> {
+            [from, to, 0].iter().flat_map(|x| x.to_le_bytes()).collect()
+        };
+        let mut sp = crate::spell_data::SpellData::from_row(Default::default(), 6);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.good_effect = 1;
+        sp.formula.detrimental = false;
+        sp.formula.classes = [255; 16];
+        s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+            .await;
+        assert!(s.cl(id).unwrap().casting.is_casting());
+        s.handle_move_item(id, &mv(23, 24)).await;
+        let c = s.cl(id).unwrap();
+        assert!(c.client_state == ClientState::Kicked);
+        assert!(c.items.inv.get(23).is_some() && c.items.inv.get(24).is_none());
+    }
+
+    /// The moves that do not kick in mid cast (client_packet.cpp:10912): a bard song goes on, the cursor and
+    /// equipment-to-nowhere range 33..=39 move, a move onto itself is none; destroying a general slot's item
+    /// kicks like any move out of it.
+    #[tokio::test]
+    async fn what_a_move_in_mid_cast_leaves_alone() {
+        let mv = |from: u32, to: u32| -> Vec<u8> {
+            [from, to, 0].iter().flat_map(|x| x.to_le_bytes()).collect()
+        };
+        let casting = async |song: bool| {
+            let (mut s, id) = server_with_client();
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.cl(id).unwrap().client_state = ClientState::Connected;
+            put(&mut s, id, 23, test_item(1001, |_| {}), 1);
+            put(&mut s, id, 33, test_item(1002, |_| {}), 1);
+            let mut sp = crate::spell_data::SpellData::from_row(Default::default(), 6);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.target_type = 6;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.classes = [255; 16];
+            if song {
+                sp.formula.classes[usize::from(crate::bard::BARD) - 1] = 1;
+            }
+            s.spells.insert_for_test(sp.clone());
+            s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+                .await;
+            assert!(s.cl(id).unwrap().casting.is_casting(), "song {song}");
+            (s, id)
+        };
+        for (song, from, to) in [(true, 23, 24), (false, 33, 24), (false, 23, 23)] {
+            let (mut s, id) = casting(song).await;
+            s.handle_move_item(id, &mv(from, to)).await;
+            let c = s.cl(id).unwrap();
+            assert!(c.client_state != ClientState::Kicked, "{song} {from} {to}");
+        }
+        let (mut s, id) = casting(false).await;
+        s.handle_move_item(id, &mv(23, u32::MAX)).await;
+        assert!(s.cl(id).unwrap().client_state == ClientState::Kicked);
     }
 }
 

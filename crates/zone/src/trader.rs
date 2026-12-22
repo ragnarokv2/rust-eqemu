@@ -208,6 +208,9 @@ impl Server {
                 if let Some(it) = inv.get(slot)
                     && it.serial_number == serial
                     && (it.charges >= quantity as i16 || (it.charges <= 0 && quantity == 1))
+                    // nothing that cannot be traded is sold, whatever the table still lists
+                    && it.item.NoDrop != 0
+                    && it.is_droppable(true, inv.fv_no_drop_rule)
                 {
                     return Some(slot);
                 }
@@ -470,6 +473,8 @@ impl Server {
             let Some(inst) = cl.items.inv.get(slot) else {
                 continue;
             };
+            // as upstream whatever World:FVNoDropFlag frees; what cannot be traded otherwise (attuned, a NO
+            // DROP augment) is left unlisted below
             if inst.item.NoDrop == 0 {
                 let m = format!(
                     "Item: {} is NODROP and found in a Trader's Satchel. Please remove and restart trader mode",
@@ -491,6 +496,7 @@ impl Server {
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id));
             (cl.character_id, z, i)
         };
+        let fv = self.rules.i("World:FVNoDropFlag");
         let mut valid = true;
         let mut rows: Vec<Trader> = vec![];
         for (i, s) in inv.iter().enumerate() {
@@ -507,7 +513,7 @@ impl Server {
                 valid = false;
                 break;
             };
-            if listed {
+            if listed && inst.is_droppable(true, fv) {
                 inst.price = costs_in[i];
                 let augs = inst.augment_ids();
                 rows.push(Trader {
@@ -534,13 +540,19 @@ impl Server {
                     aug_slot_6: augs[5],
                     ..Default::default()
                 });
-            } else {
+            } else if !listed {
                 let m = format!(
                     "Item: {} has no price set. Please set a price and try again.",
                     inst.item.name()
                 );
                 cl.message(chat_color::RED, &m);
                 valid = false;
+            } else {
+                let name = inst.item.name();
+                let m = format!(
+                    "Item: {name} is attuned or holds a NO DROP item and was not put up for sale."
+                );
+                cl.message(chat_color::RED, &m);
             }
         }
         if !valid {
@@ -616,12 +628,24 @@ impl Server {
                 .iter()
                 .find(|s| s.item_id > 0 && s.serial == serial)
                 .copied();
-            let item = found.and_then(|f| self.get_item(f.item_id));
+            // only in trader mode, and never a no-drop item (starting trader mode refuses those): a listed
+            // item can be bought from anywhere, by parcel
+            let trading = self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.bazaar.trader);
+            let item = found
+                .and_then(|f| self.get_item(f.item_id))
+                .filter(|i| trading && i.NoDrop != 0);
             let (Some(found), Some(item)) = (found, item) else {
                 tpus.SubAction = PRICE_CHANGE_FAIL;
                 self.queue_price_update(id, &tpus);
                 self.trader_end_trader(id).await;
-                log!(Trading, "Item not found in Trader Satchels either");
+                log!(
+                    Trading,
+                    "Not put up for sale: not in the Trader Satchels, no-drop or not a trader"
+                );
                 return;
             };
             // the client prices every copy of an item alike once it is added again
@@ -637,9 +661,19 @@ impl Server {
                 );
                 cl.message(chat_color::RED, &m);
             }
+            let fv = self.rules.i("World:FVNoDropFlag");
             let mut added = vec![];
             for (i, s) in sat.iter().enumerate() {
                 if s.item_id != found.item_id {
+                    continue;
+                }
+                // nothing NO DROP or attuned goes on sale: trader mode refuses it, upstream's price
+                // update lists it
+                if self
+                    .find_trader_item_by_serial(id, s.serial)
+                    .and_then(|slot| self.entity.clients.get(&id)?.items.inv.get(slot))
+                    .is_none_or(|it| !it.is_droppable(true, fv))
+                {
                     continue;
                 }
                 let augs = self
@@ -667,6 +701,12 @@ impl Server {
                     aug_slot_6: augs[5],
                     ..Default::default()
                 });
+            }
+            // every copy was left out: nothing went on sale
+            if added.is_empty() {
+                tpus.SubAction = PRICE_CHANGE_FAIL;
+                self.queue_price_update(id, &tpus);
+                return;
             }
             self.trader_replace(added.clone()).await;
             rows.extend(added);
@@ -1129,6 +1169,12 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         };
+        if !self.entity.clients.get(&trader).is_some_and(|c| {
+            buy.item.NoDrop != 0 && buy.is_droppable(true, c.items.inv.fv_no_drop_rule)
+        }) {
+            self.trade_request_failed(id, tbs);
+            return;
+        }
         // one of a non-stackable item; of a stack the most the trader has
         let wanted = tbs.quantity;
         out.quantity = if !buy.is_stackable() || buy.charges <= 0 {
@@ -1339,7 +1385,16 @@ impl Server {
                 log!(Trading, "End Trader Session");
             }
             act::TRADER_ON => {
-                // IsBuyer(): the buyer mode is not ported, nobody is one
+                if self.entity.clients.get(&id).is_some_and(|c| c.buyer.active) {
+                    self.trader_end_trader(id).await;
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::RED,
+                            "You cannot be a Trader and Buyer at the same time.",
+                        );
+                    }
+                    return;
+                }
                 if self
                     .transfer_blocked(id, Transfer::PlayerMarket, None, true)
                     .await
@@ -2220,5 +2275,175 @@ mod tests {
         s.cl(other).unwrap().bazaar.trader_id = trader;
         s.remove_entity(trader, Some(1));
         assert_eq!(s.cl(other).unwrap().bazaar.trader_id, 0);
+    }
+
+    /// A NO DROP or attuned item in a satchel is not listed by a price update either (trader mode refuses
+    /// it): a listed item can be bought.
+    #[tokio::test]
+    async fn a_price_update_does_not_list_a_no_drop_item() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 1;
+            let mut serials = crate::item_instance::Serials::default();
+            let item = |id: u32, no_drop: u8, serials: &mut crate::item_instance::Serials| {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                (d.ID, d.NoDrop) = (id, no_drop);
+                if id == 1 {
+                    d.ItemClass = 1;
+                    d.BagSlots = 8;
+                    d.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+                }
+                crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, serials)
+            };
+            let mut source = crate::item_data::DbItems::default();
+            for (id, no_drop) in [(2, 0), (3, 1), (4, 1)] {
+                source.insert(*item(id, no_drop, &mut serials).item);
+            }
+            s.items.source = Box::new(source);
+            let satchel = super::invslot::GENERAL_BEGIN;
+            let bag = item(1, 1, &mut serials);
+            s.cl(id).unwrap().items.inv.put_item(satchel, bag);
+            // NO DROP, attuned, tradable, and the tradable one again out of trader mode
+            let mut listed = vec![];
+            let mut answers = vec![];
+            for (x, (item_id, no_drop, attuned)) in [(2, 0, false), (3, 1, true), (4, 1, false)]
+                .into_iter()
+                .enumerate()
+            {
+                let mut it = item(item_id, no_drop, &mut serials);
+                it.attuned = attuned;
+                let serial = it.serial_number;
+                let slot = super::InventoryProfile::calc_slot_id2(satchel, x as u8);
+                s.cl(id).unwrap().items.inv.put_item(slot, it);
+                let mut p = vec![0u8; 24];
+                p[0..4].copy_from_slice(&super::act::PRICE_UPDATE.to_le_bytes());
+                p[8..12].copy_from_slice(&serial.to_le_bytes());
+                p[16..20].copy_from_slice(&500u32.to_le_bytes());
+                if item_id == 4 {
+                    // outside trader mode nothing is put up for sale
+                    s.cl(id).unwrap().bazaar.trader = false;
+                    s.handle_trader(id, &p).await;
+                    let mut c = db.conn().await.unwrap();
+                    let none = c
+                        .query::<u32, _>(format!("SELECT item_id FROM {}", db.t("trader")))
+                        .await
+                        .unwrap();
+                    assert!(none.is_empty(), "{none:?}");
+                }
+                s.cl(id).unwrap().bazaar.trader = true;
+                s.cl(id).unwrap().outbox.clear();
+                s.handle_trader(id, &p).await;
+                // TraderPriceUpdate_Struct.SubAction
+                let reply = &s.cl(id).unwrap().outbox;
+                let reply = reply
+                    .iter()
+                    .find(|(o, _)| *o == eq_rof2::ops::OP_Trader)
+                    .expect("an answer");
+                answers.push(u32::from_le_bytes(reply.1[4..8].try_into().unwrap()));
+                let mut c = db.conn().await.unwrap();
+                listed = c
+                    .query::<u32, _>(format!(
+                        "SELECT item_id FROM {} ORDER BY item_id",
+                        db.t("trader")
+                    ))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(listed, [4]);
+            assert_eq!(
+                answers,
+                [
+                    super::PRICE_CHANGE_FAIL,
+                    super::PRICE_CHANGE_FAIL,
+                    super::PRICE_CHANGE_ADD
+                ]
+            );
+        })
+        .await;
+    }
+
+    /// What trades is found by its serial; the same item attuned, or NO DROP, is not.
+    #[tokio::test]
+    async fn a_tradable_item_is_found_in_the_satchel() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (bag.ID, bag.ItemClass, bag.BagSlots) = (1, 1, 8);
+        bag.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+        let mut serials = crate::item_instance::Serials::default();
+        let satchel = super::invslot::GENERAL_BEGIN;
+        let bag = crate::item_instance::ItemInstance::new(bag.into(), 1, &mut serials);
+        s.cl(id).unwrap().items.inv.put_item(satchel, bag);
+        let slot = super::InventoryProfile::calc_slot_id2(satchel, 0);
+        for (no_drop, attuned, found) in [(1, false, Some(slot)), (1, true, None), (0, false, None)]
+        {
+            let mut thing: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (thing.ID, thing.NoDrop) = (2, no_drop);
+            let mut it = crate::item_instance::ItemInstance::new(thing.into(), 1, &mut serials);
+            it.attuned = attuned;
+            let serial = it.serial_number;
+            s.cl(id).unwrap().items.inv.put_item(slot, it);
+            assert_eq!(
+                s.find_trader_item(id, serial, 1),
+                found,
+                "{no_drop} {attuned}"
+            );
+        }
+    }
+
+    /// `TraderStartTrader` refuses a NO DROP item whatever World:FVNoDropFlag frees; an attuned item (which the
+    /// C++ lists) stops nothing and is neither listed nor sold.
+    #[tokio::test]
+    async fn an_attuned_item_is_not_sold() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            s.rules.set("World:FVNoDropFlag", "1");
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 1;
+            s.cl(id).unwrap().items.inv.fv_no_drop_rule = 1;
+            let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (bag.ID, bag.ItemClass, bag.BagSlots) = (1, 1, 8);
+            bag.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+            let mut serials = crate::item_instance::Serials::default();
+            let satchel = super::invslot::GENERAL_BEGIN;
+            let make = |d, serials: &mut crate::item_instance::Serials| {
+                crate::item_instance::ItemInstance::new(std::sync::Arc::new(d), 1, serials)
+            };
+            let bag = make(bag, &mut serials);
+            s.cl(id).unwrap().items.inv.put_item(satchel, bag);
+            let slot = super::InventoryProfile::calc_slot_id2(satchel, 0);
+            // (NoDrop 0 and FVNoDrop 0: freed by the FV rule), then an attuned tradable item
+            let mut listed = vec![];
+            for (no_drop, attuned) in [(0, false), (1, true)] {
+                let mut thing: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                (thing.ID, thing.NoDrop) = (2, no_drop);
+                let mut it = make(thing, &mut serials);
+                it.attuned = attuned;
+                let serial = it.serial_number;
+                s.cl(id).unwrap().items.inv.put_item(slot, it);
+                // ClickTrader_Struct: the first serial and its price
+                let mut p = vec![0u8; size_of::<super::ClickTrader_Struct>()];
+                p[0..4].copy_from_slice(&super::act::TRADER_ON.to_le_bytes());
+                let at = core::mem::offset_of!(super::ClickTrader_Struct, serial_number);
+                p[at..at + 8].copy_from_slice(&i64::from(serial).to_le_bytes());
+                s.handle_trader(id, &p).await;
+                let mut c = db.conn().await.unwrap();
+                let rows: Vec<u32> = c
+                    .query(format!("SELECT item_id FROM {}", db.t("trader")))
+                    .await
+                    .unwrap();
+                listed.push((s.cl(id).unwrap().bazaar.trader, rows.len()));
+                assert_eq!(s.find_trader_item(id, serial, 1), None, "not sold");
+                let told = s.cl(id).unwrap().outbox.iter().any(|(_, b)| {
+                    String::from_utf8_lossy(b).contains("attuned or holds a NO DROP item")
+                });
+                assert_eq!(told, attuned);
+            }
+            assert_eq!(listed, [(false, 0), (true, 0)]);
+        })
+        .await;
     }
 }

@@ -438,25 +438,27 @@ impl Db {
         .map(|r| r.1)
     }
 
-    /// Fixed vs C++ (which takes the message id alone, so any client could delete or mark every
-    /// character's mail by counting ids): only mail of the given characters changes.
-    pub async fn set_message_status(&self, chars: &[i32], msg_id: i32, status: i32) {
-        eq_log::info!("[db] SetMessageStatus [{msg_id}] [{status}]");
-        if chars.is_empty() {
+    /// SetMessageStatus for a list of messages. Fixed vs C++ (by msgid alone): only the mail of
+    /// `owners`, the characters of the account that asks, is changed.
+    pub async fn set_message_status(&self, msg_ids: &[i32], status: i32, owners: &[i32]) {
+        if msg_ids.is_empty() || owners.is_empty() {
             return;
         }
-        let ids: Vec<String> = chars.iter().map(i32::to_string).collect();
-        let owned = format!("`msgid` = ? AND `charid` IN ({})", ids.join(","));
+        // integers only, so written into the text: a long list would pass the parameter limit
+        let list = |v: &[i32]| v.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+        let ids = list(msg_ids);
+        eq_log::info!("[db] SetMessageStatus [{ids}] [{status}]");
+        let owned = format!(
+            "WHERE `msgid` IN ({ids}) AND `charid` IN ({})",
+            list(owners)
+        );
         if status == 0 {
-            self.exec(
-                format!("DELETE FROM {} WHERE {owned}", self.t("mail")),
-                (msg_id,).into(),
-            )
-            .await;
+            let sql = format!("DELETE FROM {} {owned}", self.t("mail"));
+            self.exec(sql, Params::Empty).await;
             return;
         }
-        let sql = format!("UPDATE {} SET `status` = ? WHERE {owned}", self.t("mail"));
-        self.exec(sql, (status, msg_id).into()).await;
+        let sql = format!("UPDATE {} SET `status` = ? {owned}", self.t("mail"));
+        self.exec(sql, (status,).into()).await;
     }
 
     pub async fn expire_mail(&self, rules: &Rules) {

@@ -287,6 +287,25 @@ fn extreme_fill(r: &mut Rng, d: &mut [u8], me: u16, other: u16, npc: u16) {
     }
 }
 
+/// the opcodes the zone's sources name: the dispatcher's (in client_packet.rs and the files it hands on to)
+/// and the ones the zone sends
+fn handled_ops() -> Vec<EmuOp> {
+    let text: String = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .collect();
+    let mut v: Vec<u16> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| w.starts_with("OP_"))
+        .filter_map(|w| EmuOp::from_name(w).map(|op| op.0))
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v.into_iter().map(EmuOp).collect()
+}
+
 async fn one_seed(
     seed: u64,
     iters: usize,
@@ -413,6 +432,13 @@ async fn one_seed(
         give(&mut s, id, 33, 9005, 1);
         let _ = base;
     }
+    if seed.is_multiple_of(4)
+        && let Some(c) = s.cl(me)
+    {
+        c.admin = 255;
+    }
+    let handled_ops = handled_ops();
+    let sizes = struct_sizes();
     let vecs = vectors();
     // the same packets as the emu structs the handlers get: right sizes, realistic content
     let emus: Vec<(EmuOp, Vec<u8>)> = vecs
@@ -454,7 +480,7 @@ async fn one_seed(
             }
             _ => {}
         }
-        let (op, data): (EmuOp, Vec<u8>) = match r.below(20) {
+        let (op, data): (EmuOp, Vec<u8>) = match r.below(32) {
             // (a) random bytes
             0..=5 => {
                 let n = if r.below(8) == 0 {
@@ -493,6 +519,36 @@ async fn one_seed(
                     _ => {}
                 }
                 (*op, d)
+            }
+            // (d) an opcode with a handler and a body of the size of a wire struct
+            20..=31 => {
+                let base = sizes[r.below(sizes.len() as u64) as usize];
+                let n = match r.below(8) {
+                    0 => base.saturating_sub(1),
+                    1 => base + 1,
+                    2 => r.below(16) as usize,
+                    _ => base,
+                };
+                let mut d = vec![0u8; n];
+                if r.below(4) != 0 {
+                    extreme_fill(&mut r, &mut d, me, other, npc);
+                }
+                // small numbers: the valid ids, slots, types and actions
+                for _ in 0..r.below(4) {
+                    if n >= 4 {
+                        let at = r.below(n as u64 / 4) as usize * 4;
+                        d[at..at + 4].copy_from_slice(&(r.below(24) as u32).to_le_bytes());
+                    }
+                }
+                const NAMES: [&[u8]; 4] = [b"Fuzzer", b"Victim", b"Newbie", b"Fuzz_Guard000"];
+                for _ in 0..r.below(3) {
+                    let name = NAMES[r.below(NAMES.len() as u64) as usize];
+                    let at = [0, 4, 8, 64, 68, 72, 128, 132][r.below(8) as usize];
+                    if at + name.len() < n {
+                        d[at..at + name.len()].copy_from_slice(name);
+                    }
+                }
+                (handled_ops[r.below(handled_ops.len() as u64) as usize], d)
             }
             // (c) a struct of a usual size full of extreme values
             _ => {
@@ -610,6 +666,8 @@ fn world_ops() -> Vec<u16> {
 fn struct_sizes() -> Vec<usize> {
     let mut v: Vec<usize> = include_str!("structs.rs")
         .lines()
+        .chain(include_str!("../../eq-rof2/src/structs.rs").lines())
+        .chain(include_str!("../../eq-rof2/src/structs_extra.rs").lines())
         .filter_map(|l| {
             let (_, n) = l.split_once("size_of::<")?.1.split_once(">() == ")?;
             n.trim_end_matches([';', ')']).trim().parse().ok()

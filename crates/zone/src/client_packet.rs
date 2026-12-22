@@ -2586,6 +2586,25 @@ impl Server {
             return;
         }
 
+        // a member leaves its guild first: the invitation is older than the membership. Not ported: upstream
+        // uses an invitation for a member of the same guild as a promotion it has to accept; the invite above
+        // refuses those ("already in your guild"), so here they can only be stale
+        if self.cl(id).is_some_and(|c| c.is_in_a_guild()) {
+            self.guilds.verify_and_clear_invite(char_id, gid);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::YELLOW,
+                    "You are already in a guild.  Please leave that guild first.",
+                );
+            }
+            if let Some(inv_id) = self.entity.by_name(&inviter_name)
+                && let Some(inv) = self.cl(inv_id)
+            {
+                inv.message(chat::YELLOW, "Player is already in a guild.");
+            }
+            return;
+        }
+
         let Some(rank) = self.guilds.verify_and_clear_invite(char_id, gid) else {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, "No valid guild invitation found.");
@@ -3028,6 +3047,12 @@ impl Server {
             let rank = gu.rank;
             let func_id = gu.function_id;
             let val = gu.value as u8;
+            // the thirty actions of the eight ranks (upstream only updates rows that exist)
+            if !(1..=crate::guilds::GUILD_ACTION_MEMBERS_DEMOTE_SELF).contains(&{ func_id })
+                || !(1..=u32::from(crate::guilds::GUILD_MAX_RANK)).contains(&{ rank })
+            {
+                return;
+            }
             let mut perm_val = 0u8;
             if let Some(g) = self.guilds.guilds.get_mut(&gid)
                 && (func_id as usize) < g.permissions.len()
@@ -3068,11 +3093,17 @@ impl Server {
             // GuildUpdateUCPStruct: action, 76 unused bytes, then the payload {rank, rank_name[76]}
             if d.len() >= 84 {
                 let rank = u32::from_le_bytes([d[80], d[81], d[82], d[83]]);
-                let rank_name_bytes = crate::pod::cstr_u8(&d[84..d.len().min(160)]);
+                let mut rank_name_bytes = crate::pod::cstr_u8(&d[84..d.len().min(160)]);
                 if rank > u32::from(crate::guilds::GUILD_MAX_RANK) || rank_name_bytes.is_empty() {
                     return;
                 }
-                let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
+                // char rank_name[76] of GuildUpdateRankNamesStruct
+                rank_name_bytes.truncate(75);
+                let mut name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
+                // bytes that are no UTF-8 grew
+                while name_str.len() > 75 {
+                    name_str.pop();
+                }
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()
                 {

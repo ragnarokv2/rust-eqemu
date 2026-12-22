@@ -248,6 +248,9 @@ async fn healthcheck(State(api): S) -> Response {
 
 /// AccountManagement::HealthCheckUserLogin: log in as "healthcheckuser" over UDP and return the error string id.
 pub async fn health_check_user_login(port: u16) -> u32 {
+    // one at a time: the probe's session takes one of the loopback places
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ONE.lock().await;
     let target = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     crate::lspx::login_probe(
         target,
@@ -416,5 +419,26 @@ mod tests {
             );
         })
         .await;
+    }
+
+    /// The health probe runs one at a time: a second waits for the first to end, so the probes never take
+    /// more than one of the places kept for loopback sessions.
+    #[tokio::test]
+    async fn health_probes_run_one_at_a_time() {
+        // a server that hears the probes and answers none
+        let server = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        let probes = [(); 2].map(|_| tokio::spawn(health_check_user_login(port)));
+        let mut from = std::collections::HashSet::new();
+        let mut buf = [0u8; 2048];
+        let second = tokio::time::Instant::now() + std::time::Duration::from_millis(1000);
+        while let Ok(Ok((_, a))) = tokio::time::timeout_at(second, server.recv_from(&mut buf)).await
+        {
+            from.insert(a);
+        }
+        assert_eq!(from.len(), 1, "one probe while the first still waits");
+        for p in probes {
+            assert_eq!(p.await.unwrap(), 0);
+        }
     }
 }

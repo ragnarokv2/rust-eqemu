@@ -8,6 +8,7 @@
 use crate::db::{CharEntry, Db};
 use crate::rules::Rules;
 use crate::text::*;
+use std::collections::HashSet;
 
 pub const MAX_JOINED_CHANNELS: usize = 10;
 pub const SYSTEM_OWNER: &[u8] = b"*System*";
@@ -802,13 +803,16 @@ impl Ucs {
             None => (false, 0, B::new()),
         };
         let Some(c) = self.chm(ch) else { return false };
+        // Fixed vs C++: one that was not in the channel is not announced as leaving. The rest below
+        // still runs: an empty channel its owner just made temporary is removed
+        let was_member = c.members.contains(&id);
         c.members.retain(|m| *m != id);
         let (members, cname) = (c.members.clone(), c.name.clone());
         let mut left = 0;
         for m in members {
             if let Some(mc) = self.cm(m) {
                 left += 1;
-                if mc.announce && (!hide || mc.status > status) {
+                if was_member && mc.announce && (!hide || mc.status > status) {
                     mc.send(OP_CHANNEL_ANNOUNCE_LEAVE, pkt_announce(&cname, &name));
                 }
             }
@@ -1277,6 +1281,19 @@ impl Ucs {
         }
     }
 
+    /// A member, the owner, a moderator or an admin; anyone else only into a channel with no
+    /// password whose minimum status they have.
+    fn may_post(&self, id: u64, ch: u64) -> bool {
+        let name = self.name(id);
+        self.chan(ch).is_some_and(|c| {
+            c.members.contains(&id)
+                || c.is_owner(&name)
+                || c.is_moderator(&name)
+                || self.is_admin(id)
+                || (c.password.is_empty() && c.min_status <= self.status(id))
+        })
+    }
+
     /// Client::SendChannelMessage: "#channel text"
     fn send_channel_message(&mut self, id: u64, m: &[u8]) {
         let start = find_first_of(m, b" ", 0);
@@ -1288,7 +1305,8 @@ impl Ucs {
         if !self.may_talk(id, &name) {
             return;
         }
-        if let Some(ch) = ch {
+        // Fixed vs C++: a non-member posts only where it could join without being asked for anything
+        if let Some(ch) = ch.filter(|ch| self.may_post(id, *ch)) {
             self.deliver(id, ch, &name, &m[start + 1..], true);
         }
     }
@@ -1867,6 +1885,10 @@ impl Ucs {
 
     fn change_mailbox(&mut self, id: u64, n: i32) {
         let Some(c) = self.cm(id) else { return };
+        // Fixed vs C++: a number with no mailbox behind it left the sender of mail without a name
+        if n as usize >= c.chars.len() {
+            return;
+        }
         c.mailbox = n as u32;
         eq_log::info!("[client] New mailbox is [{}]", latin1(&c.mailbox_name()));
         c.send(OP_MAILBOX_CHANGE, pkt_mailbox_change(n));
@@ -1921,7 +1943,8 @@ impl Ucs {
         }
     }
 
-    /// UCSDatabase::SendMail
+    /// UCSDatabase::SendMail. `mailed` holds the characters this message already went to: a
+    /// recipient that resolves to one of them gets nothing more.
     pub async fn send_mail(
         &mut self,
         recipient: &[u8],
@@ -1929,6 +1952,7 @@ impl Ucs {
         subject: &[u8],
         body: &[u8],
         to: &[u8],
+        mailed: &mut HashSet<i32>,
     ) -> bool {
         let p = find_last_of(recipient, b".");
         let name = capitalise(if p == NPOS {
@@ -1943,6 +1967,10 @@ impl Ucs {
         );
         if char_id <= 0 {
             return false;
+        }
+        // by id, not name: the database compares names ignoring case and trailing spaces
+        if !mailed.insert(char_id) {
+            return true;
         }
         let Some(msg_id) = self.db.insert_mail(char_id, from, subject, body, to).await else {
             return false;
@@ -1996,8 +2024,12 @@ impl Ucs {
             .map(Client::mailbox_name)
             .unwrap_or_default();
         let mut ok = true;
+        let mut mailed = HashSet::new();
         for r in &list {
-            if !self.send_mail(r, &from, &subject, &body, &to).await {
+            if !self
+                .send_mail(r, &from, &subject, &body, &to, &mut mailed)
+                .await
+            {
                 eq_log::error!(
                     "[mail] Failed in SendMail([{}], [{}], [{}])",
                     latin1(r),
@@ -2019,29 +2051,27 @@ impl Ucs {
 
     /// ProcessSetMessageStatus: "R|T|<other> id id ..." (ids are scanned from the first 1-9 digit).
     async fn process_set_message_status(&self, id: u64, s: &[u8]) {
-        let chars: Vec<i32> = self
-            .client(id)
-            .map(|c| c.chars.iter().map(|e| e.id).collect())
-            .unwrap_or_default();
         let status = match at(s, 0) {
             b'R' => 3,
             b'T' => 4,
             _ => 0,
         };
+        let mut ids = vec![];
         let mut start = find_first_of(s, b"123456789", 0);
         while start != NPOS {
             let end = find_first_of(s, b" ", start);
             if end == NPOS {
-                self.db
-                    .set_message_status(&chars, to_int(&s[start..]), status)
-                    .await;
+                ids.push(to_int(&s[start..]));
                 break;
             }
-            self.db
-                .set_message_status(&chars, to_int(&s[start..end]), status)
-                .await;
+            ids.push(to_int(&s[start..end]));
             start = find_first_of(s, b"123456789", end);
         }
+        let owners: Vec<i32> = self
+            .client(id)
+            .map(|c| c.chars.iter().map(|e| e.id).collect())
+            .unwrap_or_default();
+        self.db.set_message_status(&ids, status, &owners).await;
     }
 
     async fn command_buddy(&mut self, id: u64, buddy: &[u8]) {
@@ -2145,6 +2175,8 @@ impl Ucs {
         if let Some(c) = self.cm(id) {
             c.chars = chars;
             c.account_id = account;
+            // a second login is another list of characters: the mailbox number of the first means nothing
+            c.mailbox = 0;
         }
         self.get_account_status(id).await;
         if self
@@ -2284,7 +2316,8 @@ impl Ucs {
             cstr(&p[256..]),
         );
         let recipient = cat(&[b"SOE.EQ.", &self.short_name, b".", to]);
-        self.send_mail(&recipient, from, subject, msg, b"").await;
+        self.send_mail(&recipient, from, subject, msg, b"", &mut HashSet::new())
+            .await;
     }
 }
 
@@ -2654,6 +2687,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_non_member_posts_only_into_a_channel_it_could_join_freely() {
+        let mut u = ucs();
+        let a = login(&mut u, "Alice", 200);
+        let b = login(&mut u, "Bob", 0);
+        u.create_channel(b"Open", b"Alice", b"", true, 0, false)
+            .await;
+        u.create_channel(b"Locked", b"Carl", b"secret", true, 0, false)
+            .await;
+        u.create_channel(b"Staff", SYSTEM_OWNER, b"", true, 100, false)
+            .await;
+        u.process_command(a, b"join open, locked:secret, staff", false)
+            .await;
+        clear(&mut u, &[a, b]);
+        u.process_command(b, b"#open hi", false).await;
+        assert_eq!(drain(&mut u, a).len(), 1);
+        u.process_command(b, b"#locked hi", false).await;
+        u.process_command(b, b"#staff hi", false).await;
+        assert!(drain(&mut u, a).is_empty());
+        // the owner, a moderator and an admin need no membership
+        for name in ["Carl", "Mod", "Gm"] {
+            let id = login(&mut u, name, if name == "Gm" { 255 } else { 0 });
+            let ch = u.find_channel(b"locked").unwrap();
+            u.chm(ch).unwrap().moderators = vec![b"Mod".to_vec()];
+            u.process_command(id, b"#locked hi", false).await;
+            assert_eq!(drain(&mut u, a).len(), 1, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn leaving_a_channel_without_being_in_it_announces_nothing() {
+        let mut u = ucs();
+        let a = login(&mut u, "Alice", 0);
+        let b = login(&mut u, "Bob", 0);
+        u.process_command(a, b"join club", false).await;
+        u.process_command(a, b"announce on", false).await;
+        drain(&mut u, a);
+        u.process_command(b, b"leave club", true).await;
+        assert!(drain(&mut u, a).is_empty());
+        // the owner's directed leave still removes an empty channel it is not in
+        u.create_channel(b"Idle", b"Bob", b"", true, 0, false).await;
+        u.process_command(b, b"leave idle", true).await;
+        assert!(u.find_channel(b"idle").is_none());
+    }
+
+    #[tokio::test]
     async fn anti_spam_and_gates() {
         let mut u = ucs();
         let a = login(&mut u, "Alice", 0);
@@ -2728,9 +2806,12 @@ mod tests {
             texts(&mut u, a),
             ["You will no longer receive channel invitations."]
         );
-        u.process_command(a, b"selectmailbox 2", false).await;
-        assert_eq!(drain(&mut u, a), vec![(OP_MAILBOX_CHANGE, b"2\0".to_vec())]);
-        assert_eq!(u.client(a).unwrap().mailbox_name(), b"");
+        u.process_command(a, b"selectmailbox 0", false).await;
+        assert_eq!(drain(&mut u, a), vec![(OP_MAILBOX_CHANGE, b"0\0".to_vec())]);
+        // there is one character, so no second mailbox: the choice stays
+        u.process_command(a, b"selectmailbox 1", false).await;
+        assert!(drain(&mut u, a).is_empty());
+        assert_eq!(u.client(a).unwrap().mailbox_name(), b"Alice");
         u.process_command(a, b"selectmailbox none", false).await;
         assert!(drain(&mut u, a).is_empty());
         u.process_command(a, b"buddy -O'Neil", false).await;

@@ -49,11 +49,16 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        // `if (dead || bZoning) return;`
+        if c.combat.dead || c.zoning {
+            return;
+        }
         if c.combat.ability2.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
         c.combat.ability2.start(8000);
+        self.client_break_invis(id);
         // the source must be the sender, the target must be the sender's target and a living mob
         if source != u32::from(id) {
             // a source that is a mob but not the sender

@@ -125,12 +125,14 @@ impl Server {
         let Some(name) = self.cl(id).map(|c| c.name.clone()) else {
             return;
         };
-        let end = d.iter().position(|&b| b == 0).unwrap_or(d.len());
+        // world answers name by name: no more than a friends list holds (100 names of 64 bytes)
+        let end = d.iter().position(|&b| b == 0).unwrap_or(d.len()).min(6500);
+        let names: Vec<&[u8]> = d[..end].split(|&b| b == b',').take(100).collect();
         let mut p = vec![0u8; 68];
         p[0..4].copy_from_slice(&(id as u32).to_le_bytes());
         let n = name.len().min(63);
         p[4..4 + n].copy_from_slice(&name[..n]);
-        p.extend_from_slice(&d[..end]);
+        p.extend_from_slice(&names.join(&b','));
         p.push(0);
         self.world.send(crate::servertalk::OP_FRIENDS_WHO, &p);
     }

@@ -104,6 +104,8 @@ pub struct CorpseLoot {
     pub allowed_looters: [u32; MAX_LOOTERS],
     /// m_being_looted_by_entity_id
     pub being_looted_by: Option<u16>,
+    /// who was looting last: its EndLootRequest still counts after the cooldown unlocked the corpse
+    pub last_looter: Option<u16>,
     pub request_type: LootRequestType,
     /// m_player_kill_item: 0 none, -1 anything, 1 one item, above 1 the reward item id (PVP kills)
     pub player_kill_item: i32,
@@ -146,6 +148,7 @@ impl CorpseLoot {
             coin: Coin::default(),
             allowed_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
+            last_looter: None,
             request_type: LootRequestType::Forbidden,
             player_kill_item: 0,
             delay: Timer::new(unlock_ms),
@@ -176,6 +179,7 @@ impl CorpseLoot {
             coin,
             allowed_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
+            last_looter: None,
             request_type: LootRequestType::Forbidden,
             player_kill_item: 0,
             delay: Timer::new(rules.i("NPC:CorpseUnlockTimer").max(0) as u32),
@@ -407,6 +411,7 @@ impl Server {
             return;
         }
         cp.loot.being_looted_by = Some(id);
+        cp.loot.last_looter = Some(id);
         let kind = cp.loot.request_type;
         let coin = cp.loot.coin;
         let peek = matches!(kind, LootRequestType::GmPeek | LootRequestType::GmAllowed);
@@ -604,6 +609,11 @@ impl Server {
             reset(self, true);
             return;
         }
+        // a player who is not looting does not use up the looter's cooldown (upstream checks it first)
+        if cp.loot.being_looted_by != Some(id) {
+            reset(self, false);
+            return;
+        }
         if !cp.loot.cooldown.check() {
             reset(self, true);
             return;
@@ -621,10 +631,6 @@ impl Server {
         let Some(cp) = self.entity.corpses.get(&lootee) else {
             return;
         };
-        if cp.loot.being_looted_by != Some(id) {
-            reset(self, false);
-            return;
-        }
         let kill_item = cp.loot.player_kill_item;
         let pvp_looter = cp.player.as_ref().is_some_and(|p| {
             Some(p.character_id) != self.entity.clients.get(&id).map(|c| c.character_id)
@@ -948,6 +954,11 @@ impl Server {
         };
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_LootComplete, vec![]);
+        }
+        // only the looter ends the looting (upstream takes it from anyone, and deletes an emptied player corpse)
+        let looter = cp.loot.being_looted_by.or(cp.loot.last_looter);
+        if looter != Some(id) {
+            return;
         }
         cp.loot.being_looted_by = None;
         let (empty, player) = (cp.loot.is_empty(), cp.player.is_some());
@@ -1413,5 +1424,65 @@ mod tests {
         assert!(c.is_empty());
         c.depop = true;
         assert!(!c.process());
+    }
+
+    fn looted_corpse() -> (Server, u16, u16) {
+        crate::timer::set_for_test(1_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut client = |cid| {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = cid;
+            s.entity.add_client(c)
+        };
+        let (looter, other) = (client(1), client(2));
+        let mut loot = CorpseLoot::empty(0, 0);
+        loot.being_looted_by = Some(looter);
+        loot.last_looter = Some(looter);
+        loot.request_type = LootRequestType::GmAllowed;
+        s.entity.corpses.insert(
+            700,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(600_000),
+                loot,
+                player: None,
+            },
+        );
+        crate::timer::set_for_test(2_000);
+        (s, looter, other)
+    }
+
+    /// The loot cooldown (which the C++ also answers by unlocking) is not used up by a player who is not
+    /// looting.
+    #[tokio::test]
+    async fn a_stranger_does_not_use_up_the_loot_cooldown() {
+        let (mut s, _, other) = looted_corpse();
+        let mut p = [0u8; 16];
+        p[0..4].copy_from_slice(&700u32.to_le_bytes());
+        s.handle_loot_item(other, &p).await;
+        assert!(
+            s.entity
+                .corpses
+                .get_mut(&700)
+                .unwrap()
+                .loot
+                .cooldown
+                .check()
+        );
+    }
+
+    /// A second click on the last item meets the cooldown, which unlocks the corpse (upstream): the looter's
+    /// EndLootRequest still removes the emptied corpse, a stranger's does not.
+    #[tokio::test]
+    async fn the_last_looter_ends_an_unlocked_looting() {
+        let (mut s, looter, other) = looted_corpse();
+        s.entity.corpses.get_mut(&700).unwrap().loot.being_looted_by = None;
+        s.handle_end_loot_request(other, &700u32.to_le_bytes())
+            .await;
+        assert!(!s.entity.corpses[&700].loot.depop);
+        s.handle_end_loot_request(looter, &700u32.to_le_bytes())
+            .await;
+        assert!(s.entity.corpses[&700].loot.depop);
     }
 }

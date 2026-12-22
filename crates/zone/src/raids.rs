@@ -33,6 +33,9 @@ pub const RAID_DISBAND: u32 = 5;
 pub const RAID_CREATE: u32 = 8;
 pub const RAID_LOCK: u32 = 17;
 pub const RAID_UNLOCK: u32 = 18;
+/// raid invitations a client can have open at once
+const OPEN_RAID_INVITES: usize = 8;
+const RAID_INVITE_MS: u32 = 5 * 60_000;
 pub const RAID_SET_LEADER: u32 = 20; // also "invite to raid"
 pub const RAID_MAKE_LEADER: u32 = 30;
 pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
@@ -840,6 +843,8 @@ impl Server {
         };
         let old_group = me.group;
         let mid = self.entity.by_name(name.as_bytes());
+        // no old invitation brings a removed member back
+        self.raid_invites.remove(&name.to_ascii_lowercase());
         if me.bot_id != 0 {
             // a bot leaving (`Bot::RemoveBotFromRaid`, bot.cpp:7243-7255; `HandleOfflineBots`, bot_raid.cpp:112-133) only
             // goes: no group leader handover, no roles, no extended targets
@@ -1346,13 +1351,60 @@ impl Server {
                         return;
                     }
                 }
+                // the invitation names its real sender, and only it can be accepted
+                let open = self
+                    .raid_invites
+                    .entry(player.to_ascii_lowercase())
+                    .or_default();
+                // a few stay open: a second inviter does not void the first
+                open.retain(|(i, _)| !i.eq_ignore_ascii_case(&me));
+                open.push((me.clone(), crate::timer::current_time()));
+                if open.len() > OPEN_RAID_INVITES {
+                    open.remove(0);
+                }
                 self.raid_queue_to(
                     inv,
                     OP_RaidUpdate,
-                    general(RAID_SET_LEADER, &player, &leader_name, 0),
+                    general(RAID_SET_LEADER, &player, &me, 0),
                 );
             }
-            CMD_ACCEPT_INVITE => self.raid_accept(id, &player, &leader_name).await,
+            // the invited player's own answer to its open invitation (upstream takes anybody's, for anybody)
+            CMD_ACCEPT_INVITE => {
+                if !leader_name.eq_ignore_ascii_case(&me) {
+                    return;
+                }
+                let invited = self
+                    .raid_invites
+                    .get(&me.to_ascii_lowercase())
+                    .is_some_and(|open| {
+                        let now = crate::timer::current_time();
+                        open.iter().any(|(i, at)| {
+                            i.eq_ignore_ascii_case(&player)
+                                && now.wrapping_sub(*at) <= RAID_INVITE_MS
+                        })
+                    });
+                if !invited {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::RED,
+                            &format!("You have no open raid invitation from {player}."),
+                        );
+                    }
+                    return;
+                }
+                // a refused accept (the raid is full, ...) leaves the invitation open
+                if self.raid_accept(&player, &leader_name).await
+                    && let Some(mut open) = self.raid_invites.remove(&me.to_ascii_lowercase())
+                {
+                    // and every other member's of the raid now joined
+                    let joined = self.raid_id_of(&player);
+                    open.retain(|(i, _)| {
+                        !i.eq_ignore_ascii_case(&player)
+                            && (joined.is_none() || self.raid_id_of(i) != joined)
+                    });
+                    self.raid_invites.insert(me.to_ascii_lowercase(), open);
+                }
+            }
             CMD_DISBAND => {
                 let Some(rid) = my_raid else { return };
                 // (a client of this zone leaving with bots enabled takes its bots along inside `raid_remove_member`)
@@ -1360,7 +1412,15 @@ impl Server {
                     && self.entity.by_name(leader_name.as_bytes()).is_none()
                     && let Some(b) = self.bot_entity_by_name(&leader_name)
                 {
+                    let owner = self.bot_owner_cid(b);
+                    let owns = self.cl(id).is_some_and(|c| c.character_id == owner);
+                    if !owns && !self.raid_may_remove(rid, &me, &leader_name) {
+                        return;
+                    }
                     self.raid_disband_bot(rid, id, b).await;
+                    return;
+                }
+                if !self.raid_may_remove(rid, &me, &leader_name) {
                     return;
                 }
                 self.raid_remove_member(rid, &leader_name).await;
@@ -1372,6 +1432,9 @@ impl Server {
                 } else {
                     RAID_GROUPLESS
                 };
+                if !self.raid_may_move(rid, &me, &leader_name, target) {
+                    return;
+                }
                 self.raid_move_member(rid, &leader_name, target).await;
             }
             CMD_LOCK | CMD_UNLOCK => {
@@ -1427,7 +1490,9 @@ impl Server {
             CMD_SET_MOTD => {
                 let Some(rid) = my_raid else { return };
                 let at = core::mem::size_of::<RaidGeneral_Struct>();
-                let motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                let mut motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                // char motd[1024] of RaidMOTD_Struct
+                motd.truncate(1023);
                 let motd = String::from_utf8_lossy(&motd).to_string();
                 if let Some(r) = self.raids.raids.get_mut(&rid) {
                     let set = format!("motd = '{}'", escape(&motd));
@@ -1470,6 +1535,41 @@ impl Server {
         }
     }
 
+    /// A member leaves by itself; another one is removed by the raid leader or by the leader of its raid
+    /// group (upstream takes the request from any member).
+    fn raid_may_remove(&self, rid: u32, me: &str, target: &str) -> bool {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return false;
+        };
+        let group = r.group_of(me);
+        me.eq_ignore_ascii_case(target)
+            || self.raid_deputy(r, me)
+            || r.leader.eq_ignore_ascii_case(me)
+            || (group < MAX_RAID_GROUPS
+                && !r.leader.eq_ignore_ascii_case(target)
+                && r.member(me).is_some_and(|m| m.is_group_leader)
+                && r.group_of(target) == group)
+    }
+
+    /// The raid leader moves anyone between the groups; a member moves itself, and a group leader takes a
+    /// member out of its own group (upstream takes the request from any member, and a move into an empty
+    /// group makes the moved one its leader).
+    fn raid_may_move(&self, rid: u32, me: &str, target: &str, to: u32) -> bool {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return false;
+        };
+        me.eq_ignore_ascii_case(target)
+            || self.raid_deputy(r, me)
+            || r.leader.eq_ignore_ascii_case(me)
+            || (to == RAID_GROUPLESS && self.raid_may_remove(rid, me, target))
+    }
+
+    /// Whether `me` manages the raid in its leader's place: any member, once the leader is none of them. A
+    /// leader in another zone keeps the raid (a member can make itself a group leader).
+    fn raid_deputy(&self, r: &Raid, me: &str) -> bool {
+        r.member(me).is_some() && r.member(&r.leader).is_none()
+    }
+
     pub(crate) fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
         self.raids.raids.get(&rid).map_or(vec![], |r| {
             r.members
@@ -1490,19 +1590,20 @@ impl Server {
     }
 
     /// the accepting half of RaidCommandAcceptInvite: `inviter` sent the invite to `invitee`
-    async fn raid_accept(&mut self, _id: u16, inviter: &str, invitee: &str) {
+    /// Whether the invited player got in.
+    async fn raid_accept(&mut self, inviter: &str, invitee: &str) -> bool {
         let (Some(inviter_id), Some(invitee_id)) = (
             self.entity.by_name(inviter.as_bytes()),
             self.entity.by_name(invitee.as_bytes()),
         ) else {
-            return;
+            return false;
         };
         if self.raid_id_of(invitee).is_some() {
             // ALREADY_IN_RAID, Chat::White: "%1 is already in a raid."
             if let Some(c) = self.cl(inviter_id) {
                 c.message_string_args(0, 5060, &[invitee.as_bytes()]);
             }
-            return;
+            return false;
         }
         let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
         let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
@@ -1520,7 +1621,7 @@ impl Server {
             if has_bot(self, &g_inviter, inviter) || has_bot(self, &g_invitee, invitee) {
                 self.bot_process_raid_invite(invitee_id, inviter_id, false)
                     .await;
-                return;
+                return true;
             }
         }
         let existing = self.raid_id_of(inviter);
@@ -1533,7 +1634,17 @@ impl Server {
             if let Some(c) = self.cl(inviter_id) {
                 c.message_string(chat::RED, 679);
             }
-            return;
+            return false;
+        }
+        // as at the invite: only an ungrouped player or a group leader joins (it may have joined a group since)
+        if g_invitee.as_ref().is_some_and(|g| !g.is_leader(invitee)) {
+            if let Some(c) = self.cl(inviter_id) {
+                c.message(
+                    chat::RED,
+                    "You can only invite an ungrouped player or group leader to join your raid.",
+                );
+            }
+            return false;
         }
         let join_count = g_invitee.as_ref().map_or(1, |g| g.count());
         let have = existing.map_or(g_inviter.as_ref().map_or(1, |g| g.count()), |r| {
@@ -1550,7 +1661,7 @@ impl Server {
                     },
                 );
             }
-            return;
+            return false;
         }
         // the C++'s four ways to a new raid and its two to an existing one (client_packet.cpp:12473-12760)
         if let Some(rid) = existing {
@@ -1565,7 +1676,7 @@ impl Server {
                         .await
                 }
             }
-            return;
+            return true;
         }
         // a new raid: the inviter (and their group) found it
         let mut rid = self.raids.next_id();
@@ -1617,6 +1728,7 @@ impl Server {
                     .await;
             }
         }
+        true
     }
 
     /// `SendMakeLeaderPacketTo(leader, c)`, the lock, `SendAssistTarget(c)`, `SendMarkTargets(c)`: what follows the add of a
@@ -2117,6 +2229,7 @@ impl Server {
                 }
             }
             OP_RAID_REMOVE => {
+                self.raid_invites.remove(&name.to_ascii_lowercase());
                 self.send_raid_remove_all(rid, &name);
                 if let Some(i) = self.entity.by_name(name.as_bytes()) {
                     self.raid_queue_to(i, OP_RaidUpdate, general(RAID_DISBAND, &name, &name, 0));
@@ -2264,6 +2377,7 @@ mod tests {
             ..Default::default()
         });
         s.raids.raids.insert(9, r);
+        invited(&mut s, ids[2]);
         s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         assert!(told(&mut s, ids[0], 5060), "ALREADY_IN_RAID");
@@ -2272,7 +2386,8 @@ mod tests {
     #[tokio::test]
     async fn accept_creates_a_raid_and_adds_the_invitee() {
         let (mut s, ids) = fixture(2);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         let r = s.raids.by_member("Raider0").unwrap();
         assert_eq!(r.leader, "Raider0");
@@ -2290,7 +2405,8 @@ mod tests {
     #[tokio::test]
     async fn a_member_level_change_reaches_the_raid() {
         let (mut s, ids) = fixture(2);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         s.entity.clients.get_mut(&ids[1]).unwrap().level = 21;
         s.client_level_changed(ids[1]);
@@ -2304,7 +2420,8 @@ mod tests {
     #[tokio::test]
     async fn a_looter_change_tells_world() {
         let (mut s, ids) = fixture(2);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         let (link, mut rx) = crate::servertalk::test_link();
         s.world = link;
@@ -2328,7 +2445,8 @@ mod tests {
             g.add_member(b.to_string(), 0, false);
             s.groups.groups.insert(gid, g);
         }
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+        invited(&mut s, ids[2]);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         let r = s.raids.by_member("Raider0").unwrap().clone();
         assert_eq!(r.count(), 4);
@@ -2374,7 +2492,8 @@ mod tests {
             g.add_member(b.to_string(), 0, false);
             s.groups.groups.insert(gid, g);
         }
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+        invited(&mut s, ids[2]);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         drain(&mut s, ids[1]);
         s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider0", 1))
@@ -2421,7 +2540,8 @@ mod tests {
             }
             let (link, mut rx) = crate::servertalk::test_link();
             s.world = link;
-            s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            invited(&mut s, ids[1]);
+            s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
                 .await;
             while rx.try_recv().is_ok() {}
             drain(&mut s, ids[1]);
@@ -2553,7 +2673,8 @@ mod tests {
             g.add_member("Raider2".to_string(), 0, false);
             g.add_member("Raider3".to_string(), 0, false);
             s.groups.groups.insert(2, g);
-            s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            invited(&mut s, ids[2]);
+            s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
                 .await;
             let rid = s.raids.by_member("Raider0").unwrap().id;
             let mut c = db.conn().await.unwrap();
@@ -2575,7 +2696,8 @@ mod tests {
     #[tokio::test]
     async fn a_group_invite_from_a_raider_joins_the_raid() {
         let (mut s, ids) = fixture(3);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         let rid = s.raids.by_member("Raider0").unwrap().id;
         let g = s.raids.raids[&rid].group_of("Raider0");
@@ -2593,9 +2715,11 @@ mod tests {
     #[tokio::test]
     async fn loot_types_pick_who_may_loot() {
         let (mut s, ids) = fixture(3);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+        invited(&mut s, ids[2]);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         let looters = |s: &Server| {
             let mut v: Vec<u32> = s
@@ -2626,7 +2750,8 @@ mod tests {
     #[tokio::test]
     async fn leader_commands_are_leader_only_and_lock_and_motd_reach_members() {
         let (mut s, ids) = fixture(2);
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         // a member cannot hand the raid over
         s.handle_raid_command(ids[1], &cmd(CMD_MAKE_LEADER, "", "Raider1", 0))
@@ -3184,9 +3309,11 @@ mod tests {
         for &id in &ids {
             drain(&mut s, id);
         }
+        invited(&mut s, ids[1]);
         s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         let first = words(&mut s, ids[1]);
+        invited(&mut s, ids[2]);
         s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         assert_eq!(
@@ -3375,6 +3502,7 @@ mod tests {
         g.add_member("Raider2".into(), 102, false);
         g.add_member("Raider1".into(), 101, false);
         s.groups.groups.insert(1, g);
+        invited(&mut s, ids[1]);
         s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         let r = &s.raids.raids[&9];
@@ -3458,5 +3586,287 @@ mod tests {
         s.raids.raids.get_mut(&9).unwrap().leader = "Far0".into();
         s.raid_update_raid_aas(9).await;
         assert_eq!(s.raids.raids[&9].raid_aa, [0; 16]);
+    }
+
+    /// `Raider0`'s invitation is open at this client.
+    fn invited(s: &mut Server, id: u16) {
+        let name = s.name_of(id).to_ascii_lowercase();
+        s.raid_invites
+            .insert(name, vec![("Raider0".into(), crate::timer::current_time())]);
+    }
+
+    /// `RaidCommandAcceptInvite` is the invited player's own answer to an invitation: nobody answers for
+    /// another, and there is nothing to accept without an invitation.
+    #[tokio::test]
+    async fn a_raid_invite_is_accepted_only_by_the_player_invited() {
+        let (mut s, ids) = fixture(3);
+        // nobody was invited: neither the player itself nor a third one gets anybody into a raid
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids.is_empty());
+        // Raider0 invites Raider1: the third one cannot accept for it, and it cannot take another's name
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider2", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids.is_empty());
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 2);
+    }
+
+    /// A raid member is removed by itself, by the raid leader or by its group's leader.
+    #[tokio::test]
+    async fn a_raid_member_does_not_remove_the_others() {
+        let (mut s, ids) = fixture(3);
+        for k in [1, 2] {
+            invited(&mut s, ids[k]);
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_ACCEPT_INVITE, "Raider0", &name, 0))
+                .await;
+        }
+        for target in ["Raider0", "Raider2"] {
+            s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", target, 0))
+                .await;
+        }
+        assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 3);
+        s.handle_raid_command(ids[0], &cmd(CMD_DISBAND, "Raider0", "Raider2", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 2);
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider1", 0))
+            .await;
+        assert!(s.raids.by_member("Raider1").is_none());
+    }
+
+    /// The raid's message of the day is as long as the packet that shows it holds (char motd[1024]).
+    #[tokio::test]
+    async fn a_raid_motd_is_cut_to_what_its_packet_holds() {
+        let (mut s, ids) = fixture(2);
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let mut p = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
+        p.extend([b'a'; 5000]);
+        s.handle_raid_command(ids[0], &p).await;
+        assert_eq!(s.raids.by_member("Raider0").unwrap().motd.len(), 1023);
+    }
+
+    /// Only the raid leader moves others between the groups; a member moves itself, and a group leader lets
+    /// its own group's members go.
+    #[tokio::test]
+    async fn a_raid_member_does_not_move_the_others() {
+        let (mut s, ids) = fixture(3);
+        for k in [1, 2] {
+            invited(&mut s, ids[k]);
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_ACCEPT_INVITE, "Raider0", &name, 0))
+                .await;
+        }
+        let group = |s: &Server, n: &str| s.raids.by_member("Raider0").unwrap().group_of(n);
+        let free = group(&s, "Raider2");
+        // Raider1 moves itself to an empty group, and leads it: it cannot pull the others in
+        s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", "Raider1", 5))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 5);
+        for target in ["Raider0", "Raider2"] {
+            s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", target, 5))
+                .await;
+        }
+        assert_eq!((group(&s, "Raider0"), group(&s, "Raider2")), (free, free));
+        // nor while the leader is in another zone, where it cannot kick either
+        let here = s.entity.clients.remove(&ids[0]).unwrap();
+        s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", "Raider2", 5))
+            .await;
+        assert_eq!(group(&s, "Raider2"), free);
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider2", 0))
+            .await;
+        assert!(s.raids.by_member("Raider2").is_some());
+        s.entity.clients.insert(ids[0], here);
+        // the leader moves anyone
+        s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider2", 5))
+            .await;
+        assert_eq!(group(&s, "Raider2"), 5);
+        // the group leader lets its member go
+        s.handle_raid_command(
+            ids[1],
+            &cmd(CMD_MOVE_GROUP, "Raider1", "Raider2", RAID_GROUPLESS),
+        )
+        .await;
+        assert_eq!(group(&s, "Raider2"), free);
+    }
+
+    /// Two open invitations: the second voids neither, and an answer to none is told.
+    #[tokio::test]
+    async fn a_second_raid_invite_does_not_void_the_first() {
+        let (mut s, ids) = fixture(3);
+        for k in [0, 1] {
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_INVITE, "Raider2", &name, 0))
+                .await;
+        }
+        drain(&mut s, ids[2]);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Nobody", "Raider2", 0))
+            .await;
+        assert!(!drain(&mut s, ids[2]).is_empty(), "told");
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider2").unwrap().leader, "Raider0");
+    }
+
+    /// One accept ends the player's other invitations to that raid, a kick ends all of them, and an
+    /// invitation ends by itself after some minutes and with the zone.
+    #[tokio::test]
+    async fn a_raid_invite_does_not_outlive_its_use() {
+        let (mut s, ids) = fixture(4);
+        macro_rules! run {
+            ($k:expr, $action:expr, $player:expr, $target:expr) => {
+                s.handle_raid_command(ids[$k], &cmd($action, $player, $target, 0))
+                    .await
+            };
+        }
+        let member = |s: &Server, n: &str| s.raids.by_member(n).is_some();
+        crate::timer::set_for_test(10_000);
+        run!(0, CMD_INVITE, "Raider2", "Raider0");
+        run!(2, CMD_ACCEPT_INVITE, "Raider0", "Raider2");
+        // two members of the raid invite, and one player who is not in it yet
+        for k in [0, 2, 3] {
+            run!(k, CMD_INVITE, "Raider1", &format!("Raider{k}"));
+        }
+        run!(1, CMD_ACCEPT_INVITE, "Raider0", "Raider1");
+        assert!(member(&s, "Raider1"));
+        let open: Vec<&str> = s.raid_invites["raider1"]
+            .iter()
+            .map(|i| i.0.as_str())
+            .collect();
+        assert_eq!(
+            open,
+            ["Raider3"],
+            "the other member's ended with the accept"
+        );
+        run!(0, CMD_DISBAND, "Raider0", "Raider1");
+        run!(1, CMD_ACCEPT_INVITE, "Raider2", "Raider1");
+        assert!(!member(&s, "Raider1"), "all ended with the kick");
+        run!(0, CMD_INVITE, "Raider3", "Raider0");
+        run!(3, CMD_ACCEPT_INVITE, "Raider0", "Raider3");
+        run!(1, CMD_ACCEPT_INVITE, "Raider3", "Raider1");
+        assert!(!member(&s, "Raider1"), "the outsider's ended with the kick");
+        run!(0, CMD_INVITE, "Raider1", "Raider0");
+        crate::timer::set_for_test(10_000 + 6 * 60_000);
+        run!(1, CMD_ACCEPT_INVITE, "Raider0", "Raider1");
+        assert!(!member(&s, "Raider1"), "too old");
+        run!(0, CMD_INVITE, "Raider1", "Raider0");
+        s.reset_zone_state();
+        assert!(s.raid_invites.is_empty());
+    }
+
+    /// A player that joined a group after the invitation, and does not lead it, is not taken out of it.
+    #[tokio::test]
+    async fn a_group_member_does_not_accept_a_raid_invite() {
+        let (mut s, ids) = fixture(3);
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        let mut g = crate::groups::Group::new(1, "Raider2".into());
+        for n in ["Raider2", "Raider1"] {
+            g.add_member(n.into(), 0, false);
+        }
+        s.groups.groups.insert(1, g);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids.is_empty());
+    }
+
+    /// A group leader who is not the raid leader does not take the raid leader out, of its group or of the raid.
+    #[tokio::test]
+    async fn a_group_leader_does_not_remove_the_raid_leader() {
+        let (mut s, ids) = fixture(2);
+        invited(&mut s, ids[1]);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let rid = s.raid_id_of("Raider0").unwrap();
+        for n in ["Raider0", "Raider1"] {
+            let m = s.raids.raids.get_mut(&rid).unwrap().member_mut(n).unwrap();
+            (m.group, m.is_group_leader) = (0, n == "Raider1");
+        }
+        for (action, parameter) in [(CMD_DISBAND, 0), (CMD_MOVE_GROUP, RAID_GROUPLESS)] {
+            s.handle_raid_command(ids[1], &cmd(action, "Raider1", "Raider0", parameter))
+                .await;
+            assert_eq!(s.raids.raids[&rid].group_of("Raider0"), 0, "{action}");
+        }
+    }
+
+    /// While the leader is away a group leader manages its own group; once the leader is no member of the
+    /// raid, any member manages it, as upstream.
+    #[tokio::test]
+    async fn a_raid_without_its_leader_is_managed_by_any_member() {
+        let (mut s, ids) = fixture(4);
+        let mut r = Raid::new(9, "Raider0");
+        for n in 0..4u32 {
+            r.members.push(RaidMember {
+                name: format!("Raider{n}"),
+                group: u32::from(n >= 2),
+                is_group_leader: n == 2,
+                is_raid_leader: n == 0,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(9, r);
+        let group = |s: &Server, n: &str| s.raids.raids[&9].group_of(n);
+        // the leader is here: a group leader does not move a member of another group
+        s.handle_raid_command(ids[2], &cmd(CMD_MOVE_GROUP, "Raider2", "Raider1", 3))
+            .await;
+        assert_eq!(group(&s, "Raider1"), 0);
+        s.entity.clients.remove(&ids[0]);
+        // the leader is gone from the zone: the group leader still manages its own group only
+        for (action, parameter) in [(CMD_MOVE_GROUP, 1), (CMD_DISBAND, 0)] {
+            s.handle_raid_command(ids[2], &cmd(action, "Raider2", "Raider1", parameter))
+                .await;
+            assert_eq!(group(&s, "Raider1"), 0, "{action}");
+        }
+        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider3", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider3").is_none());
+        // no member leads it: any member manages it
+        s.raids.raids.get_mut(&9).unwrap().leader = "Nobody".into();
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider2", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider2").is_none());
+    }
+
+    /// A refused accept (here: the raid would be too large) leaves the invitation open for another try, and
+    /// it stays for a player who leaves the zone and returns.
+    #[tokio::test]
+    async fn a_refused_raid_accept_leaves_the_invitation_open() {
+        let (mut s, ids) = fixture(2);
+        let mut r = Raid::new(9, "Raider0");
+        for n in 0..MAX_RAID_MEMBERS {
+            r.members.push(RaidMember {
+                name: if n == 0 {
+                    "Raider0".into()
+                } else {
+                    format!("Far{n}")
+                },
+                group: RAID_GROUPLESS,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(9, r);
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider1").is_none(), "full");
+        s.raids.raids.get_mut(&9).unwrap().members.pop();
+        let away = s.entity.clients.remove(&ids[1]).unwrap();
+        s.entity.clients.insert(ids[1], away);
+        s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        assert!(s.raids.raids[&9].member("Raider1").is_some());
+        assert!(s.raid_invites["raider1"].is_empty(), "taken");
     }
 }

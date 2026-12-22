@@ -214,6 +214,27 @@ impl Server {
         }
     }
 
+    /// `Client::BreakInvis`: plain invisibility only; the vars drop, no buff fades.
+    pub(crate) fn client_break_invis(&mut self, id: u16) {
+        if self.entity.mob_ref(id).is_some_and(|m| m.invisible != 0) {
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(3u16.to_le_bytes());
+            b.extend(0u32.to_le_bytes());
+            self.entity
+                .queue_clients(Some(id), true, eq_rof2::ops::OP_SpawnAppearance, &b);
+            if let Some(m) = self.entity.mob_mut(id) {
+                m.invisible = 0;
+                m.nobuff_invisible = 0;
+                m.invisible_undead = 0;
+                m.invisible_animals = 0;
+            }
+            if let Some(c) = self.cl(id) {
+                c.combat.hidden = false;
+                c.combat.improved_hidden = false;
+            }
+        }
+    }
+
     /// `Mob::BreakInvisibleSpells`: the invisibility buffs of every kind the mob is under fade.
     pub(crate) fn break_invisible_spells(&mut self, id: u16) {
         let Some(m) = self.entity.mob_mut(id) else {

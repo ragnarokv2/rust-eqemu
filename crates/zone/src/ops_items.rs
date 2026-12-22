@@ -502,14 +502,20 @@ impl Server {
         }
         .await;
         let Ok(mut row) = found else { return };
-        // the C++ does not look at whose row it is
-        if row.id == 0 {
+        // only for who holds the item (upstream takes any row): the row can still name the character that
+        // traded it away or dropped it
+        let held = self.entity.clients.get(&id).is_some_and(|c| {
+            c.items.inv.top_items().any(|(_, i)| {
+                i.evolving.id == unique || i.contents.values().any(|x| x.evolving.id == unique)
+            })
+        });
+        if row.id == 0 || !held {
             return;
         }
         row.activated = u8::from(activated);
-        let item_id = row.item_id;
         if let Some(c) = self.cl(id) {
-            let slot = c.items.inv.has_item(item_id, 1, 0x3F);
+            // the copy with this unique id (upstream takes the first of the item id)
+            let slot = c.items.inv.has_evolving_item(unique, 1, 0x3F);
             if let Some(i) = c.items.inv.get_mut(slot) {
                 i.evolving.activated = activated;
             }
@@ -666,5 +672,38 @@ mod tests {
         d[64..68].copy_from_slice(&u32::MAX.to_le_bytes());
         s.handle_vet_claim_request(a, &d).await;
         assert!(s.cl(a).unwrap().outbox.is_empty());
+    }
+
+    /// Of two copies of an item the toggled one is the one with the packet's unique id.
+    #[tokio::test]
+    async fn the_evolve_toggle_marks_the_item_of_the_unique_id() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("character_evolving_items", "1=0")], |db| async move {
+            let (mut s, a) = fixture();
+            s.db = db.clone();
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {} (id, character_id, item_id) VALUES (2, 1, 77)",
+                db.t("character_evolving_items")
+            ))
+            .await
+            .unwrap();
+            let item = crate::item_instance::test_item(77, |_| {});
+            for (slot, unique) in [(23, 1), (24, 2)] {
+                let mut i =
+                    crate::item_instance::ItemInstance::new(item.clone(), 1, &mut s.items.serials);
+                i.evolving.id = unique;
+                s.cl(a).unwrap().items.inv.put_item(slot, i);
+            }
+            let mut d = vec![0u8; EVOLVE_TOGGLE_SIZE];
+            d[0..4].copy_from_slice(&EVOLVE_UPDATE_ITEMS.to_le_bytes());
+            d[8..16].copy_from_slice(&2u64.to_le_bytes());
+            d[20] = 1;
+            s.handle_evolve_item(a, &d).await;
+            let inv = &s.cl(a).unwrap().items.inv;
+            let on = |slot| inv.get(slot).unwrap().evolving.activated;
+            assert_eq!((on(23), on(24)), (false, true));
+        })
+        .await;
     }
 }

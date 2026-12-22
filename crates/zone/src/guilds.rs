@@ -970,6 +970,8 @@ impl GuildManager {
 
     /// Puts a character into a guild with a specified rank.
     pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
+        // an invitation from before a change of membership is void
+        self.pending_invites.remove(&char_id);
         let banker = if rank == GUILD_LEADER { 1 } else { 0 };
         db.raw(&format!(
             "REPLACE INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES ({char_id}, {guild_id}, {rank}, 0, 0, 0, {banker}, '', 0, 1)",
@@ -991,6 +993,7 @@ impl GuildManager {
 
     /// Removes a member from their guild.
     pub async fn remove_member(&mut self, db: &Db, char_id: u32) -> bool {
+        self.pending_invites.remove(&char_id);
         db.raw(&format!(
             "DELETE FROM {} WHERE `char_id` = {char_id}",
             db.t("guild_members")
@@ -1532,6 +1535,8 @@ impl crate::Server {
                 };
                 let gid = s.guild_id;
                 let old_gid = s.old_guild_id;
+                // the change of membership was made elsewhere: its open invitations here are void too
+                self.guilds.pending_invites.remove(&{ s.char_id });
                 let mut hall_bank = None;
                 self.guilds.refresh_guild(&self.db, gid).await;
                 if let Some(id) = self.entity.by_char_id(s.char_id) {

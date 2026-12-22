@@ -72,6 +72,9 @@ pub struct Client {
     pub port: u16,
     pub cle: Option<u32>,
     pub char_name: Vec<u8>,
+    /// the new name OP_ApproveName granted, for one OP_CharacterCreate (the C++ keeps it in
+    /// char_name, which entering the world also sets)
+    approved_name: Vec<u8>,
     pub charid: u32,
     pub zone_id: u32,
     pub instance_id: u32,
@@ -113,6 +116,8 @@ struct Peer {
 pub struct Net {
     sock: Arc<UdpSocket>,
     peers: HashMap<SocketAddr, Peer>,
+    /// the peers of each address
+    per_address: HashMap<std::net::IpAddr, usize>,
     opts: eq_stream::Opts,
 }
 
@@ -196,6 +201,7 @@ impl World {
         self.net = Some(Net {
             sock,
             peers: HashMap::new(),
+            per_address: HashMap::new(),
             opts,
         });
     }
@@ -208,14 +214,18 @@ impl World {
             return;
         }
         let now = Instant::now();
+        let share = self.cfg.max_sessions_per_address;
         if let Some(p) = net.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == eq_stream::OP_SESSION_REQUEST {
-            if net.peers.len() >= MAX_SESSIONS {
+            let held = net.per_address.get(&addr.ip()).copied().unwrap_or(0);
+            let loopback = addr.ip().to_canonical().is_loopback();
+            if net.peers.len() >= MAX_SESSIONS || (!loopback && held >= share) {
                 let n = SESSIONS_REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
                 if n.is_power_of_two() {
                     eq_log::info!(
-                        "[net] {MAX_SESSIONS} sessions are open: {n} session requests refused so far"
+                        "[net] too many sessions are open, {held} of {}: {n} session requests refused so far",
+                        addr.ip()
                     );
                 }
                 return;
@@ -229,6 +239,7 @@ impl World {
                 addr.ip(),
                 addr.port()
             );
+            *net.per_address.entry(addr.ip()).or_default() += 1;
             net.peers.insert(
                 addr,
                 Peer {
@@ -272,6 +283,10 @@ impl World {
         let Some(net) = self.net.as_mut() else { return };
         let now = Instant::now();
         net.peers.retain(|_, p| p.conn.tick(now));
+        net.per_address.clear();
+        for a in net.peers.keys() {
+            *net.per_address.entry(a.ip()).or_default() += 1;
+        }
         for (a, p) in net.peers.iter_mut() {
             for d in p.conn.outgoing.drain(..) {
                 let _ = net.sock.try_send_to(&d, *a);
@@ -352,6 +367,7 @@ impl World {
                     port: a.port(),
                     cle: None,
                     char_name: vec![],
+                    approved_name: vec![],
                     charid: 0,
                     zone_id: 0,
                     instance_id: 0,
@@ -841,6 +857,7 @@ impl World {
         let name = cpy(&cstr(&n.name), 64);
         if let Some(c) = self.client_mut(id) {
             c.char_name = name.clone();
+            c.approved_name.clear();
         }
         let length = cstr(&n.name).len();
         if !crate::charcreate::is_player_race(n.race_id) {
@@ -864,8 +881,12 @@ impl World {
             ok = self.db.reserve_name(acct, &s, &self.rules).await;
         }
         self.queue(id, op::OP_ApproveName, vec![ok as u8]);
-        if !ok && let Some(c) = self.client_mut(id) {
-            c.char_name.clear();
+        if let Some(c) = self.client_mut(id) {
+            if ok {
+                c.approved_name = name;
+            } else {
+                c.char_name.clear();
+            }
         }
         true
     }
@@ -970,7 +991,7 @@ impl World {
         let name = lossy(
             &self
                 .client_mut(id)
-                .map_or(vec![], |c| std::mem::take(&mut c.char_name)),
+                .map_or(vec![], |c| std::mem::take(&mut c.approved_name)),
         );
         if name.is_empty() || self.db.account_id_by_char(&name).await != self.client_account_id(id)
         {
@@ -1016,6 +1037,8 @@ impl World {
         let name = cpy(&cstr(&ew.name), 64);
         if let Some(c) = self.client_mut(id) {
             c.char_name = name.clone();
+            // a name approved before is not created from within the world
+            c.approved_name.clear();
         }
         let sname = lossy(&name);
         let Some(e) = self.db.character_by_name(&sname).await else {
@@ -1023,6 +1046,14 @@ impl World {
             self.close_client(id);
             return true;
         };
+        // Fixed vs C++ (which looks at the name alone): a soft deleted character keeps its row under another
+        // name, and is not played again, or past the limit of characters, by asking for that name
+        // (a live row's NULL reads as -1)
+        if e.deleted_at > 0 {
+            eq_log::info!("[client] Enter world refused: [{sname}] is a deleted character");
+            self.close_client(id);
+            return true;
+        }
         // WorldContentService::FindZone: logs the remap; the instance id below stays the character's (as C++)
         let (want_zone, want_instance) = (e.zone_id, self.client(id).map_or(0, |c| c.instance_id));
         self.log_static_instance_remap(&sname, want_zone, want_instance)
@@ -1569,6 +1600,7 @@ impl World {
                 port: addr.port(),
                 cle,
                 char_name: vec![],
+                approved_name: vec![],
                 charid: 0,
                 zone_id: 0,
                 instance_id: 0,
@@ -1733,5 +1765,32 @@ mod ip_limit_tests {
             w.cl_check_ip_limits(7).await;
             assert_eq!(w.cles.len(), left, "{rules:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+
+    /// One address holds at most its share of the sessions; loopback has no share.
+    #[tokio::test]
+    async fn an_address_has_its_share_of_the_sessions() {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"max_sessions_per_address":"2"}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut w = World::new(cfg, Default::default(), crate::db::Db::offline(), tx);
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        w.attach_client_socket(Arc::new(sock));
+        let mut req = vec![0u8; 14];
+        req[1] = eq_stream::OP_SESSION_REQUEST;
+        req[10..14].copy_from_slice(&512u32.to_be_bytes());
+        for port in 1..=5 {
+            w.udp_in(([10, 0, 0, 1], port).into(), &req);
+            w.udp_in(([127, 0, 0, 1], port).into(), &req);
+        }
+        w.udp_in(([10, 0, 0, 2], 1).into(), &req);
+        assert_eq!(w.net.as_ref().unwrap().peers.len(), 2 + 5 + 1);
     }
 }

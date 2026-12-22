@@ -2694,7 +2694,7 @@ functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	a
 functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	async fn send_headers(&mut self, id: u64) {
 functions	ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	pub async fn set_channel_owner(&self, name: &[u8], owner: &[u8]) {
 functions	ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	pub async fn set_channel_password(&self, name: &[u8], password: &[u8]) {
-functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, chars: &[i32], msg_id: i32, status: i32) {
+functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, msg_ids: &[i32], status: i32, owners: &[i32]) {
 functions	ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	pub async fn verify_mail_key(&self, name: &[u8], ip: u32, key: &[u8], ip_check: bool) -> bool {
 functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
 functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	fn online(&self, name: &[u8]) -> Option<u64> {
@@ -2754,7 +2754,7 @@ functions	ucs/ucs.cpp crash_func	excluded		a debug crash hook
 functions	ucs/ucs.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
 functions	ucs/ucsconfig.cpp ucsconfig::GetByName	present	crates/ucs/src/lib.rs	fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {
 functions	loginserver/client.cpp Client::AttemptLoginAccountCreation	present	crates/loginserver/src/auth.rs	pub async fn create_account_from_context(
-functions	loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
+functions	loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	fn on_login_done(&mut self, key: (usize, SocketAddr), serial: u64, r: LoginOutcome) {
 functions	loginserver/client.cpp Client::GenerateRandomLoginKey	present	crates/loginserver/src/login.rs	pub fn random_key() -> String {
 functions	loginserver/client.cpp Client::HandleSessionReady	present	crates/loginserver/src/lib.rs	"OP_SessionReady" => {
 functions	loginserver/client.cpp Client::SendFailedLogin	present	crates/loginserver/src/lib.rs	fn send_failed_login(&mut self, key: (usize, SocketAddr)) {

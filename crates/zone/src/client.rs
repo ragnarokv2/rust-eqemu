@@ -210,6 +210,8 @@ pub struct Client {
     /// `duel_target` and `duelaccepted`
     pub duel_target: u16,
     pub dueling: bool,
+    /// this client was asked to the duel with `duel_target`: only it accepts
+    pub duel_asked: bool,
     /// the PVP flag was set by a level up (World:PVPMinLevel): the appearance still has to go out
     pub pvp_announce: bool,
     /// player events a client method recorded; the zone sends them (`Server::pe_drain`)
@@ -526,6 +528,7 @@ impl Client {
             bonus_items: Vec::new(),
             duel_target: 0,
             dueling: false,
+            duel_asked: false,
             pvp_announce: false,
             pe_pending: vec![],
             shard_skip: false,

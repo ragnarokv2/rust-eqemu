@@ -1996,4 +1996,122 @@ mod tests {
         let per_rt = t.elapsed().as_nanos() as f64 / f64::from(n);
         println!("compress 400 B: {per:.0} ns each; deflate+decompress: {per_rt:.0} ns ({total})");
     }
+
+    /// Datagrams with a good CRC and any content: every protocol opcode, sequences around the expected
+    /// one, fragment totals and sub packet lengths that do not match, nested and cut. Nothing may panic,
+    /// and what a connection keeps stays within its limits. `SFUZZ_ITERS` (default 20000) and
+    /// `SFUZZ_SEEDS` (default 4) size the run.
+    #[test]
+    fn any_datagram_is_survived_and_held_within_limits() {
+        let env = |name: &str, default: u64| {
+            std::env::var(name)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(default)
+        };
+        let (iters, seeds) = (env("SFUZZ_ITERS", 20_000), env("SFUZZ_SEEDS", 4));
+        for seed in 1..=seeds {
+            let mut x = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            let mut r = move |n: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x % n.max(1)
+            };
+            let start = Instant::now();
+            let opts = Opts {
+                max_fragment_total: 4096,
+                encode_passes: [
+                    [ENCODE_NONE, ENCODE_COMPRESSION, ENCODE_XOR][(seed % 3) as usize],
+                    ENCODE_NONE,
+                ],
+                ..Opts::default()
+            };
+            let mut c =
+                Connection::new_server(&session_request(7, 512), 0xdeadbeef, start, opts).unwrap();
+            for i in 0..iters {
+                let now = start + Duration::from_millis(i);
+                // a protocol packet, or `depth` of them inside one another
+                let mut p: Vec<u8> = vec![];
+                for _ in 0..1 + r(4) {
+                    let inner = std::mem::take(&mut p);
+                    let op = r(0x20) as u8;
+                    p = vec![if r(8) == 0 { r(256) as u8 } else { 0 }, op];
+                    let sid = usize::from(op.wrapping_sub(OP_PACKET) % 4);
+                    match r(4) {
+                        // a sequence near the expected one
+                        0 | 1 => {
+                            let near = c.streams[sid.min(3)].seq_in;
+                            let seq = near.wrapping_add(r(5) as u16).wrapping_sub(r(2) as u16);
+                            p.extend(seq.to_be_bytes());
+                        }
+                        // the length of a sub packet
+                        2 => {
+                            let n = inner.len() as u32 + r(3) as u32;
+                            match r(3) {
+                                0 => p.push(n as u8),
+                                1 => {
+                                    p.push(0xff);
+                                    p.extend((n as u16).to_be_bytes());
+                                }
+                                _ => {
+                                    p.extend([0xff; 3]);
+                                    let n = [n, 0, u32::MAX, 0x8000_0000][r(4) as usize];
+                                    p.extend(n.to_be_bytes());
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    // a fragment total
+                    if r(3) == 0 {
+                        let total = [0, 1, 100, 4096, 4097, u32::MAX][r(6) as usize];
+                        p.extend(total.to_be_bytes());
+                    }
+                    p.extend(inner);
+                    let extra = if r(16) == 0 { r(1100) } else { r(48) };
+                    p.extend((0..extra).map(|_| r(256) as u8));
+                }
+                if r(10) == 0 {
+                    p.truncate(r(p.len() as u64 + 1) as usize);
+                }
+                let d = if r(20) == 0 || (p.len() >= 2 && !can_be_encoded(&p)) {
+                    p
+                } else {
+                    let mut p = p;
+                    let off = if p.first() == Some(&0) { 2 } else { 1 };
+                    match opts.encode_passes[0] {
+                        ENCODE_COMPRESSION if r(4) != 0 => compress(&mut p, off),
+                        ENCODE_XOR => xor_encode(&mut p, off, 0xdeadbeef),
+                        _ => {}
+                    }
+                    with_crc(p, 0xdeadbeef)
+                };
+                c.process_packet(&d, now);
+                if r(8) == 0 {
+                    c.tick(now);
+                }
+                if r(64) == 0 {
+                    c.queue_packet(&vec![1; r(2000) as usize], now);
+                }
+                for s in &c.streams {
+                    assert!(s.queue.len() <= MAX_HELD_PACKETS);
+                    assert!(s.queue.values().all(|q| q.len() <= MAX_HELD_LEN));
+                    // the total, and at most the datagram that completes it
+                    assert!(
+                        s.frag.len() <= 4096 + 8192,
+                        "seed {seed} iteration {i}: {}",
+                        s.frag.len()
+                    );
+                }
+                c.incoming.clear();
+                c.outgoing.clear();
+                // a closed session takes no more: the next datagrams go to a new one
+                if matches!(c.status, Status::Disconnecting | Status::Disconnected) {
+                    c = Connection::new_server(&session_request(7, 512), 0xdeadbeef, now, opts)
+                        .unwrap();
+                }
+            }
+        }
+    }
 }

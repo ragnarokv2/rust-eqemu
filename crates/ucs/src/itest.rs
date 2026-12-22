@@ -28,6 +28,7 @@ const BODY: u8 = 0x0f;
 const MAIL_NEW: u8 = 0x10;
 const DELIVERY: u8 = 0x12;
 const IGNORE: u8 = 0x15;
+const MAILBOX_CHANGE: u8 = 0x14;
 
 const TABLES: [&str; 7] = [
     "account",
@@ -294,6 +295,16 @@ async fn body(pool: Pool) {
     mallory.login("SOE.EQ.devsrv.Bob", "BADBAD00").await;
     mallory.expect_closed().await;
 
+    // a login on the same session starts at the first mailbox again, not at the number selected before
+    alice.cmd("selectmailbox 1").await;
+    alice.expect(MAILBOX_CHANGE, |p| p == b"1\0").await;
+    alice.login("SOE.EQ.devsrv.Alice", "AAAA1111").await;
+    alice.expect(LOGIN, |_| true).await;
+    alice.cmd("getheaders").await;
+    alice
+        .expect(HDR_COUNT, |p| p == z(&["0", "25015275", "1", "0"]))
+        .await;
+
     // channels: the DB channel Lobby is joinable, a reserved name is not, and chat reaches members
     alice.cmd("join lobby, fun").await;
     alice.expect(MAIL, |p| p == b"Lobby,Fun\0").await;
@@ -369,10 +380,45 @@ async fn body(pool: Pool) {
             .concat()
         })
         .await;
-    alice.cmd(&format!("setmessagestatus R {id}")).await;
-    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail WHERE status = 3", 1).await;
-    alice.cmd(&format!("setmessagestatus D {id}")).await;
-    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail", 0).await;
+    // only the mail of the account's own characters changes: Altalice's does, Bob's does not
+    q(
+        &pool,
+        "INSERT INTO zz_rustucs_mail (msgid, charid, `timestamp`, `from`, subject, body, `to`, status) VALUES \
+         (900001, 990102, 0, 'x', 's', 'b', '', 1), (900002, 990103, 0, 'x', 's', 'b', '', 1)",
+    )
+    .await;
+    alice
+        .cmd(&format!("setmessagestatus R 900002 {id} 900001"))
+        .await;
+    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail WHERE status = 3", 2).await;
+    rows_eventually(
+        &pool,
+        "SELECT 1 FROM zz_rustucs_mail WHERE msgid = 900002 AND status = 1",
+        1,
+    )
+    .await;
+    alice
+        .cmd(&format!("setmessagestatus D 900002 {id} 900001"))
+        .await;
+    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail", 1).await;
+    rows_eventually(
+        &pool,
+        "SELECT 1 FROM zz_rustucs_mail WHERE msgid = 900002",
+        1,
+    )
+    .await;
+    q(&pool, "DELETE FROM zz_rustucs_mail").await;
+
+    // one message per character, however many ways the line spells the name
+    bob.cmd(r#"mailto "SOE.EQ.devsrv.Alice, alice, ALICE, Alice , -Alice, x.alice, Bob" subj b"#)
+        .await;
+    bob.expect(DELIVERY, |p| p == b"1\0\0test\x001\0").await;
+    let r = q(&pool, "SELECT charid FROM zz_rustucs_mail ORDER BY charid").await;
+    assert_eq!(
+        r.iter().map(|r| col(r, 0)).collect::<Vec<_>>(),
+        ["990101", "990103"]
+    );
+    q(&pool, "DELETE FROM zz_rustucs_mail").await;
 
     // world: mail from a quest, chat by channel number, and a directed (permanent) join + leave
     let mut wm = vec![0u8; 256];

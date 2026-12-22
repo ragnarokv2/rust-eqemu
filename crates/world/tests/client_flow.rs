@@ -363,6 +363,11 @@ async fn flow(pool: mysql_async::Pool) {
     assert!(common > 0, "every player race speaks some Common");
 
     // ---- enter world: world boots the start zone on the free zone process ----
+    // a new name is approved, and then a character enters the world instead of creating it
+    let mut unused = na;
+    set_cstr(&mut unused.name, b"Rustworldtwo");
+    cl.send(op::OP_ApproveName, &to_vec(&unused)).await;
+    assert_eq!(cl.expect(op::OP_ApproveName).await, vec![1]);
     let mut ew: EnterWorld_Struct = zeroed();
     set_cstr(&mut ew.name, name.as_bytes());
     cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
@@ -388,6 +393,51 @@ async fn flow(pool: mysql_async::Pool) {
     let zsi = cl.expect(op::OP_ZoneServerInfo).await;
     assert_eq!(cstr(&zsi[..128]), b"127.0.0.1");
     assert_eq!(&zsi[128..130], &7000u16.to_le_bytes());
+
+    // the name of the character that entered is no approved new name: a create is refused
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET level = 30 WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    cl.send(op::OP_CharacterCreate, eq_rof2::pod::bytes(&cc))
+        .await;
+    assert_eq!(cl.expect(op::OP_ApproveName).await, vec![0]);
+    let level: Option<u32> = c
+        .query_first(format!(
+            "SELECT level FROM {PREFIX}character_data WHERE id = {char_id}"
+        ))
+        .await
+        .unwrap();
+    assert_eq!(level, Some(30), "the character is left alone");
+
+    // a soft deleted character (Character:SoftDeletes) is not played by the name the delete gave it
+    let gone = format!("{name}-deleted-1");
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET name = '{gone}', deleted_at = NOW() WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    let mut ew: EnterWorld_Struct = zeroed();
+    set_cstr(&mut ew.name, gone.as_bytes());
+    cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
+    cl.pump(Duration::from_millis(1000)).await;
+    assert!(
+        cl.conn.status != eq_stream::Status::Connected,
+        "refused as an unknown character is"
+    );
+    // restored in the database, it is played again
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET name = '{name}', deleted_at = NULL WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    let mut cl = FakeClient::connect(udp_addr).await;
+    cl.send(op::OP_SendLoginInfo, &li).await;
+    cl.expect(op::OP_SendCharInfo).await;
+    set_cstr(&mut ew.name, name.as_bytes());
+    cl.send(op::OP_EnterWorld, &to_vec(&ew)).await;
+    cl.expect(op::OP_MOTD).await;
 
     world.abort();
 }

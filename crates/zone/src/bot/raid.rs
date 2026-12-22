@@ -44,7 +44,7 @@ impl Server {
             .unwrap_or_default()
     }
 
-    fn bot_owner_cid(&self, bot: u16) -> u32 {
+    pub(crate) fn bot_owner_cid(&self, bot: u16) -> u32 {
         self.entity
             .npcs
             .get(&bot)
@@ -854,5 +854,38 @@ mod tests {
             );
         })
         .await;
+    }
+
+    /// A bot leaves a raid at its owner's word, not at that of another plain member.
+    #[tokio::test]
+    async fn a_bot_is_not_disbanded_by_a_member_who_does_not_own_it() {
+        use eq_rof2::structs::emu::RaidGeneral_Struct;
+        let (mut s, bot, _npc, owner) = world().await;
+        s.rules.set("Bots:Enabled", "true");
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let mut other = crate::client::Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        (other.character_id, other.name) = (43, b"Stranger".to_vec());
+        let other = s.entity.add_client(other);
+        s.bot_process_raid_invite(bot, owner, false).await;
+        let rid = s.raid_id_of("Owner").expect("a raid");
+        // somebody who is not here leads it: the owner is a plain member of it, as the stranger is
+        let r = s.raids.raids.get_mut(&rid).unwrap();
+        for name in ["Stranger", "Chief"] {
+            r.members.push(RaidMember {
+                name: name.into(),
+                group: RAID_GROUPLESS,
+                ..Default::default()
+            });
+        }
+        r.leader = "Chief".into();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let mut g: RaidGeneral_Struct = crate::pod::zeroed();
+        g.action = crate::raids::CMD_DISBAND;
+        crate::pod::strcpy(&mut g.leader_name, name.as_bytes());
+        let d = crate::pod::to_vec(&g);
+        s.handle_raid_command(other, &d).await;
+        assert!(s.raids.raids[&rid].member(&name).is_some(), "not its owner");
+        s.handle_raid_command(owner, &d).await;
+        assert!(s.raids.raids[&rid].member(&name).is_none());
     }
 }

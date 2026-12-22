@@ -1503,47 +1503,30 @@ impl Server {
                 }
                 return;
             }
-            // pickup: the item goes to the cursor (unless it is a lore duplicate)
-            let item = if o.ground_spawn {
-                o.item.clone()
-            } else {
-                o.item.take()
-            };
+            // pickup: the item goes to the cursor (unless it is a lore duplicate). It stays on the object until
+            // the scripts have had their say
+            let ground_spawn = o.ground_spawn;
+            let item = o.item.clone();
             o.user = None;
             let mut duplicate_lore = false;
-            let mut picked = None;
             if let Some(mut inst) = item {
-                let conflict = self.entity.clients.get(&sender).is_some_and(|c| {
+                // a lore duplicate in the bank is deleted, else the new one is not kept
+                duplicate_lore = self.entity.clients.get(&sender).is_some_and(|c| {
                     crate::inventory::check_lore_conflict(&c.items.inv, &inst.item)
                 });
-                let mut cursor_delete = false;
-                if conflict {
-                    duplicate_lore = true;
-                    // a lore duplicate in the bank is deleted, else the new one is not kept
-                    cursor_delete = true;
-                }
                 inst.current_slot = invslot::slotCursor;
-                if !cursor_delete {
-                    self.put_item_in_inventory(sender, invslot::slotCursor, inst.clone(), false)
-                        .await;
-                }
-                // the client is told about the item either way
-                self.send_item_packet(sender, invslot::slotCursor, &inst, packet_type::TRADE);
-                picked = Some(crate::quest::ItemInfo {
+                let info = crate::quest::ItemInfo {
                     id: inst.id(),
                     charges: i32::from(inst.charges),
                     name: crate::item_data::ItemDataExt::name(&*inst.item),
                     stackable: inst.item.Stackable != 0,
                     ..Default::default()
-                });
-            }
-            // EVENT_PLAYER_PICKUP (the item id, the object): a non-zero return sends the click
-            // with no drop id and leaves the object alone
-            if let Some(info) = picked {
+                };
                 let item_id = info.id;
                 self.pe_ground_pickup(sender, item_id, &info.name);
-                self.check_item_discoverability(sender, item_id).await;
-                // the player's script, then the zone's (EventZone with the item and the client)
+                // EVENT_PLAYER_PICKUP (the item id, the object), the player's script, then the zone's
+                // (EventZone with the item and the client): a non-zero return sends the click with no drop id
+                // and leaves the object alone
                 let zone_info = info.clone();
                 if self.quest_event_player_ex(
                     crate::quest::Event::PlayerPickup,
@@ -1569,9 +1552,23 @@ impl Server {
                     self.entity.queue_clients(None, false, OP_ClickObject, &c);
                     if let Some(o) = self.entity.objects.get_mut(&oid) {
                         o.user = None;
+                        // a refused ground spawn was not taken: it can be clicked again
+                        if ground_spawn {
+                            o.respawn_timer.disable();
+                        }
                     }
                     return;
                 }
+                if !ground_spawn && let Some(o) = self.entity.objects.get_mut(&oid) {
+                    o.item = None;
+                }
+                if !duplicate_lore {
+                    self.put_item_in_inventory(sender, invslot::slotCursor, inst.clone(), false)
+                        .await;
+                }
+                // the client is told about the item either way
+                self.send_item_packet(sender, invslot::slotCursor, &inst, packet_type::TRADE);
+                self.check_item_discoverability(sender, item_id).await;
             }
             // the click goes to every client (it removes the entity there)
             self.entity
@@ -2469,5 +2466,55 @@ mod tests {
         assert!(d.has_dest && d.same_dest);
         let d = Door::new(row(|r| r.dest_zone = "none".into()));
         assert!(!d.has_dest);
+    }
+
+    /// `Object::HandleClick`: EVENT_PLAYER_PICKUP runs before the item is given; a script that returns non-zero
+    /// keeps it on the ground.
+    #[tokio::test]
+    async fn a_script_refuses_a_pickup_before_the_item_is_given() {
+        let (mut s, id) = zone_server();
+        let dir = std::env::temp_dir().join(format!("zz_pickup_refused_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_player_pickup(e) return 1 end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut oids = vec![];
+        for ground_spawn in [false, true] {
+            let mut o = Object::blank(zeroed(), OBJECT_TEMPORARY);
+            o.ground_spawn = ground_spawn;
+            o.item = Some(ItemInstance::create_base(
+                drop_item_data(1, ""),
+                0,
+                &mut s.items.serials,
+            ));
+            o.respawn_timer = Timer::new(30_000);
+            o.respawn_timer.disable();
+            oids.push(s.add_object(o, false));
+        }
+        for oid in oids {
+            let mut click = u32::from(oid).to_le_bytes().to_vec();
+            click.extend(u32::from(id).to_le_bytes());
+            s.handle_click_object(id, &click).await;
+            assert!(s.entity.clients[&id].items.inv.cursor.is_empty());
+            assert!(sent(&mut s, id, OP_ItemPacket).is_empty());
+            let o = &s.entity.objects[&oid];
+            assert!(o.item.is_some(), "still on the ground");
+            assert!(!o.respawn_timer.enabled(), "it can be clicked again");
+        }
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

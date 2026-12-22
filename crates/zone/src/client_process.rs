@@ -9,6 +9,9 @@ use crate::pod;
 use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
 
+/// Far past every zone's edge; a position beyond it (or NaN) is not one.
+const MAX_COORDINATE: f32 = 1.0e6;
+
 impl Server {
     /// The buff check of `Client::CalcRestState`: a detrimental buff (`IsDetrimentalSpell`) with tics left
     /// whose spell does not allow rest (`IsRestAllowedSpell`) keeps the client out of the rest state.
@@ -305,6 +308,20 @@ impl Server {
         let Some(ppu) = pod::read::<PlayerPositionUpdateClient_Struct>(d) else {
             return;
         };
+        // NaN and infinity do not go into the character's row (the save fails) or to the other clients
+        let finite = [
+            ppu.x_pos,
+            ppu.y_pos,
+            ppu.z_pos,
+            ppu.delta_x,
+            ppu.delta_y,
+            ppu.delta_z,
+        ]
+        .into_iter()
+        .all(|v| v.abs() <= MAX_COORDINATE);
+        if !finite {
+            return;
+        }
         let range = self.rules.i("Range:ClientPositionUpdates") as f32;
         let Some(c) = self.cl(id) else { return };
         if ppu.spawn_id != 0 && ppu.spawn_id != id {

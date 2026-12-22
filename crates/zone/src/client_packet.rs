@@ -2529,8 +2529,9 @@ impl Server {
             return;
         }
 
-        // a member leaves its guild first: the invitation is older than the membership (upstream takes one for
-        // the same guild, which sets the rank it was invited at again)
+        // a member leaves its guild first: the invitation is older than the membership. Not ported: upstream
+        // uses an invitation for a member of the same guild as a promotion it has to accept; the invite above
+        // refuses those ("already in your guild"), so here they can only be stale
         if self.cl(id).is_some_and(|c| c.is_in_a_guild()) {
             self.guilds.verify_and_clear_invite(char_id, gid);
             if let Some(c) = self.cl(id) {

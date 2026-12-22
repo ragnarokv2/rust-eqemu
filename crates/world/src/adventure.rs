@@ -1729,6 +1729,85 @@ pub(crate) mod tests {
         assert!(w.adventures.list.is_empty());
     }
 
+    /// The half hour is over with a corpse left inside: it goes to the template's graveyard and is not buried
+    /// with the instance. Needs a database (EQEMU_SERVER_DIR).
+    #[test]
+    fn an_ended_adventure_sends_the_corpses_to_its_graveyard() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the adventure corpse test");
+            return;
+        };
+        crate::run_big_stack(async move {
+            use mysql_async::prelude::Queryable;
+            let cfg = format!("{dir}/eqemu_config.json");
+            let pool = mysql_async::Pool::new(
+                eq_db_repos::conn::opts_from_eqemu_config(&cfg).expect("database config"),
+            );
+            let Ok(mut c) = pool.get_conn().await else {
+                eq_db_repos::conn::database_unreachable("the adventure corpse test");
+            };
+            let prefix = format!("zz_rustworld_corpse{}_", std::process::id());
+            const TABLES: [&str; 8] = [
+                "adventure_stats",
+                "character_corpses",
+                "data_buckets",
+                "dynamic_zone_members",
+                "dynamic_zones",
+                "instance_list_player",
+                "respawn_times",
+                "spawn_condition_values",
+            ];
+            for t in TABLES {
+                for q in [
+                    format!("DROP TABLE IF EXISTS {prefix}{t}"),
+                    format!("CREATE TABLE {prefix}{t} LIKE {t}"),
+                ] {
+                    c.query_drop(q).await.unwrap();
+                }
+            }
+            c.query_drop(format!(
+                "INSERT INTO {prefix}character_corpses (id, charid, charname, zone_id, instance_id, time_of_death) \
+                 VALUES (1, 1, 'Dead', 239, 41, NOW()), (2, 2, 'Elsewhere', 239, 42, NOW())"
+            ))
+            .await
+            .unwrap();
+
+            let mut w = world();
+            w.db = Db::with_scratch_prefix(pool.clone(), &prefix);
+            running(
+                &mut w,
+                41,
+                &["Dead"],
+                3,
+                AdvStatus::WaitingForSecondaryEndTime,
+            );
+            let t = std::sync::Arc::make_mut(&mut w.adventures.list[0].template);
+            t.graveyard_zone_id = 65;
+            t.graveyard = [10.0, 20.0, 30.0];
+            t.graveyard_radius = 0.0;
+            w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
+            w.adventures.process_timer = Some(Timer::new(1));
+            std::thread::sleep(Duration::from_millis(5));
+            w.adventure_process().await;
+
+            type Corpse = (u32, u32, u32, f32, f32, f32, u8, u8);
+            let rows: Vec<Corpse> = c
+                .query(format!(
+                    "SELECT id, zone_id, instance_id, x, y, z, is_buried, was_at_graveyard \
+                     FROM {prefix}character_corpses ORDER BY id"
+                ))
+                .await
+                .unwrap();
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE {prefix}{t}"))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(rows[0], (1, 65, 0, 10.0, 20.0, 30.0, 0, 1));
+            assert_eq!((rows[1].1, rows[1].2, rows[1].7), (239, 42, 0));
+        });
+    }
+
     /// The zone data and the assassination count belong to the instance.
     #[tokio::test]
     async fn zone_data_follows_the_instance() {

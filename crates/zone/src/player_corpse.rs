@@ -86,6 +86,8 @@ pub struct PlayerCorpseData {
     pub(crate) died_at: i64,
     /// a save of the new corpse failed: its row may be there all the same
     pub(crate) save_failed: bool,
+    /// when a loot request last tried to write an unsaved corpse
+    pub(crate) loot_save_tried: Option<std::time::Instant>,
     pub character_id: u32,
     pub account_id: u32,
     /// m_corpse_db_id (character_corpses.id; 0 = not stored)
@@ -132,6 +134,7 @@ impl PlayerCorpseData {
             death_save: None,
             died_at: 0,
             save_failed: false,
+            loot_save_tried: None,
             character_id,
             account_id,
             db_id: 0,
@@ -848,6 +851,11 @@ impl Server {
     /// Corpse::Save: SaveCharacterCorpse (a new row and its items) or UpdateCharacterCorpse (the
     /// row only; items go away one by one through `delete_item_off_corpse`)
     pub(crate) async fn save_player_corpse(&mut self, id: u16) {
+        self.write_player_corpse(id, true).await;
+    }
+
+    /// `save_player_corpse`; without `again` a failed write is left for the next save.
+    pub(crate) async fn write_player_corpse(&mut self, id: u16, again: bool) {
         let Some(z) = self
             .zone
             .as_ref()
@@ -895,19 +903,23 @@ impl Server {
         self.writer.flush(owner_character).await;
         let db = self.db.clone();
         let mut tries = 0;
-        let Some((new_id, held)) = crate::db::retry!("SaveCharacterCorpse", async {
-            tries += 1;
-            let look_first = failed_before || tries > 1;
-            write_corpse(
-                &db,
-                owner_character,
-                death_save.as_ref(),
-                &row,
-                &items,
-                look_first,
-            )
-            .await
-        }) else {
+        let Some((new_id, held)) = crate::db::retry_if!(
+            "SaveCharacterCorpse",
+            |e| again && crate::db::is_passing(e),
+            async {
+                tries += 1;
+                let look_first = failed_before || tries > 1;
+                write_corpse(
+                    &db,
+                    owner_character,
+                    death_save.as_ref(),
+                    &row,
+                    &items,
+                    look_first,
+                )
+                .await
+            }
+        ) else {
             // nothing of it is written: the character's rows keep what the death took, and the next
             // save of the corpse tries again
             if let Some(p) = self

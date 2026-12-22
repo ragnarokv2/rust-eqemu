@@ -1474,3 +1474,55 @@ async fn a_late_death_save_for_an_owner_who_left_takes_only_what_is_still_there(
     })
     .await;
 }
+
+/// A corpse still unsaved is written by a loot request only once that request may loot it, and at
+/// most once a second.
+#[tokio::test]
+async fn a_loot_request_saves_an_unsaved_corpse_only_when_it_may_loot_it() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        s.cl(c).unwrap().items.loaded = true;
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        let request = (id as u32).to_le_bytes();
+        let broken = format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone");
+        let mended = format!("ALTER TABLE {corpses} RENAME COLUMN gone TO charname");
+        sql(&db, broken.clone()).await;
+        s.save_player_corpse(id).await;
+        sql(&db, mended.clone()).await;
+        let count = format!("SELECT COUNT(*) FROM {corpses}");
+        let _ = items;
+
+        // too far to loot: nothing is written for them
+        let near = s.entity.clients[&c].position;
+        s.cl(c).unwrap().position[0] += 1000.0;
+        s.handle_loot_request(c, &request).await;
+        assert_eq!(number(&db, count.clone()).await, 0, "too far");
+
+        s.cl(c).unwrap().position = near;
+        sql(&db, broken).await;
+        s.handle_loot_request(c, &request).await;
+        sql(&db, mended).await;
+        s.handle_loot_request(c, &request).await;
+        assert_eq!(number(&db, count.clone()).await, 0, "one try a second");
+        assert_eq!(s.entity.corpses[&id].loot.being_looted_by, None);
+
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        s.handle_loot_request(c, &request).await;
+        assert_eq!(number(&db, count).await, 1);
+        assert_eq!(s.entity.corpses[&id].loot.being_looted_by, Some(c));
+    })
+    .await;
+}

@@ -310,29 +310,6 @@ impl Server {
             loot_req_error(self, id, NOT_AT_THIS_TIME);
             return;
         }
-        // Guard: a corpse whose death is not written yet has nothing to give: its items are still
-        // the character's in the database
-        let pending = |s: &Self| {
-            s.entity
-                .corpses
-                .get(&corpse)
-                .and_then(|c| c.player.as_ref())
-                .is_some_and(|p| p.death_save.is_some())
-        };
-        if pending(self) {
-            self.save_player_corpse(corpse).await;
-            // (no database at all, as in the unit tests: it is never written)
-            if pending(self) && !self.db.is_none() {
-                if let Some(c) = self.cl(id) {
-                    c.message(
-                        crate::inventory::chat_color::RED,
-                        "This corpse is not saved yet. Please try again.",
-                    );
-                }
-                loot_req_error(self, id, NOT_AT_THIS_TIME);
-                return;
-            }
-        }
         if let Some(m) = self.hooks.clone().can_loot_corpse(self, id, corpse) {
             if let Some(c) = self.cl(id) {
                 c.message(crate::inventory::chat_color::RED, m);
@@ -348,6 +325,30 @@ impl Server {
             return;
         }
         self.make_loot_request_packets(id, corpse, d).await;
+    }
+
+    /// Whether the death of this unsaved corpse is written now.
+    async fn save_corpse_for_loot(&mut self, corpse: u16) -> bool {
+        let Some(p) = self
+            .entity
+            .corpses
+            .get_mut(&corpse)
+            .and_then(|c| c.player.as_mut())
+        else {
+            return true;
+        };
+        if p.loot_save_tried.is_none_or(|t| t.elapsed().as_secs() >= 1) {
+            p.loot_save_tried = Some(std::time::Instant::now());
+            self.write_player_corpse(corpse, false).await;
+        }
+        // (no database at all, as in the unit tests: it is never written)
+        self.db.is_none()
+            || self
+                .entity
+                .corpses
+                .get(&corpse)
+                .and_then(|c| c.player.as_ref())
+                .is_none_or(|p| p.death_save.is_none())
     }
 
     /// Corpse::MakeLootRequestPackets (NPC corpse)
@@ -429,6 +430,24 @@ impl Server {
             loot_req_error(self, id, response::NOT_AT_THIS_TIME);
             return;
         }
+        // Guard: a corpse whose death is not written yet has nothing to give: its items are still
+        // the character's in the database. Only a request that may loot it tries the write, once a
+        // second: the zone waits for it.
+        if cp.player.as_ref().is_some_and(|p| p.death_save.is_some())
+            && !self.save_corpse_for_loot(corpse).await
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "This corpse is not saved yet. Please try again.",
+                );
+            }
+            loot_req_error(self, id, response::NOT_AT_THIS_TIME);
+            return;
+        }
+        let Some(cp) = self.entity.corpses.get_mut(&corpse) else {
+            return;
+        };
         cp.loot.being_looted_by = Some(id);
         let kind = cp.loot.request_type;
         let coin = cp.loot.coin;

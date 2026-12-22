@@ -500,6 +500,10 @@ impl Server {
             .unwrap_or_default();
         match loaded {
             Some(mut d) => {
+                // one first seen that is not here: its status is world's to say
+                let unseen = d.members.iter().any(|m| {
+                    !old_status.contains_key(&m.id) && self.dz_client_by_char(m.id).is_none()
+                });
                 for m in &mut d.members {
                     m.status = old_status.get(&m.id).copied().unwrap_or(status::UNKNOWN);
                     if self.dz_client_by_char(m.id).is_some() {
@@ -510,6 +514,9 @@ impl Server {
                     d.leader.name = m.name.clone();
                 }
                 self.dzs.insert(dz_id, d);
+                if unseen {
+                    self.dz_request_member_statuses(dz_id);
+                }
             }
             None => {
                 self.dzs.remove(&dz_id);
@@ -3040,5 +3047,24 @@ mod tests {
         s.dz_apply(5, Some(new));
         let out = &s.cl(client).unwrap().outbox;
         assert!(out.iter().any(|(op, _)| *op == OP_DzSetLeaderName));
+    }
+
+    /// `DynamicZone::UpdateMembers` (dynamic_zone.cpp:1297): a member first seen from another zone has its status
+    /// asked of world. Before, it showed as unknown until the status next changed.
+    #[test]
+    fn a_new_member_elsewhere_has_its_status_asked() {
+        let (mut s, _client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut new = s.dzs[&5].clone();
+        new.members.push(DzMember {
+            id: 3,
+            name: "Three".into(),
+            status: status::UNKNOWN,
+        });
+        s.dz_apply(5, Some(new));
+        let f = rx.try_recv().expect("asked");
+        let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(op, OP_DZ_GET_MEMBER_STATUSES);
     }
 }

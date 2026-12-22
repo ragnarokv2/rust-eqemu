@@ -317,6 +317,7 @@ fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
 
 /// DynamicZone::TryCreate for an expedition: the request checks, then the rows, the members and
 /// the lockouts the request carries
+#[allow(clippy::too_many_arguments)]
 async fn create_expedition(
     db: &Db,
     cfg: &InstanceCfg,

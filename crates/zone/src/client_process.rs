@@ -289,6 +289,10 @@ impl Server {
         if self.client_ai_controlled(id) {
             return;
         }
+        // client_packet.cpp:4836: nor does a dead one
+        if self.cl(id).is_some_and(|c| c.combat.dead) {
+            return;
+        }
         let sz = size_of::<PlayerPositionUpdateClient_Struct>();
         if d.len() != sz && d.len() != sz + 1 {
             log!(
@@ -1280,6 +1284,19 @@ mod tests {
         s.handle_client_update(a, pod::bytes(&ppu));
         assert!(!s.entity.clients[&a].bazaar.trader, "a step ends trading");
         assert!(s.entity.clients[&a].tracking.rewind_timer.enabled());
+    }
+
+    /// `Handle_OP_ClientUpdate` (client_packet.cpp:4836) does nothing for a dead client. Before, it moved it.
+    #[tokio::test]
+    async fn a_dead_clients_position_update_is_ignored() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(a).unwrap().combat.dead = true;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        ppu.y_pos = 3.0;
+        s.handle_client_update(a, pod::bytes(&ppu));
+        assert_eq!(s.entity.clients[&a].position[1], 0.0);
     }
 
     /// `Handle_OP_ClientUpdate` (client_packet.cpp:4984): a step ends buyer mode; turning does not. Before, a buyer who

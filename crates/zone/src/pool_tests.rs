@@ -11,6 +11,8 @@ use eq_db_repos::tables::inventory::Inventory;
 use eq_db_repos::tables::raid_members::RaidMembers;
 use eq_db_repos::tables::sharedbank::Sharedbank;
 
+use eq_rof2::ops::{OP_GMKick, OP_SpecialMesg};
+
 use crate::client::Client;
 use crate::db::Db;
 use crate::itest::{pool_of_one, server, with_scratch};
@@ -224,6 +226,30 @@ async fn a_held_save(s: &mut crate::Server, cid: u32) {
         }
     })
     .await;
+}
+
+/// The players are told of an outage once, and let go once the held saves are too many.
+#[tokio::test]
+async fn players_are_told_of_an_outage_once_and_let_go_past_the_cap() {
+    let (mut s, _rx) = server(1, nowhere(), vec![]);
+    let id = client(&mut s, 7);
+    let said = |s: &mut crate::Server, op| {
+        let out = &s.cl(id).unwrap().outbox;
+        out.iter().filter(|p| p.0 == op).count()
+    };
+    s.watch_database_outage().await;
+    assert_eq!(said(&mut s, OP_SpecialMesg), 0);
+    a_held_save(&mut s, 7).await;
+    s.watch_database_outage().await;
+    s.watch_database_outage().await;
+    assert_eq!(said(&mut s, OP_SpecialMesg), 1);
+    assert_eq!(said(&mut s, OP_GMKick), 0);
+    for _ in 0..crate::writer::MAX_QUEUED {
+        s.writer.submit(7, |_| async {}).await;
+    }
+    s.watch_database_outage().await;
+    s.watch_database_outage().await;
+    assert_eq!(said(&mut s, OP_GMKick), 1);
 }
 
 /// A parcel is not claimed while the character's saves wait for the database, and nobody waits for it.

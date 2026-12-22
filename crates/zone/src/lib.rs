@@ -647,6 +647,9 @@ pub struct Server {
     pub saves_unflushed: std::collections::HashSet<u32>,
     /// this zone's side of the hand over of characters between the zones of one process (`rust-server`)
     pub handoffs: Option<host::ZoneHandoffs>,
+    /// the database outages (`DbWriter::outage`) the players were told of, and were let go for
+    told_outage: u64,
+    kicked_outage: u64,
     /// OP_ZoneEntry reads on their way (zone_entry.rs): the token of each client's task, the results,
     /// and the NoRentExpired answer kept for the inventory packets
     pub zone_entry_token: u64,
@@ -718,6 +721,8 @@ impl Server {
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
             handoffs: None,
+            told_outage: 0,
+            kicked_outage: 0,
             zone_entry_token: 0,
             zone_entry_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(
                 zone_entry::MAX_READS,
@@ -1025,6 +1030,35 @@ impl Server {
         true
     }
 
+    /// Players are told of a database outage once, and let go when the held saves are as many as memory
+    /// should hold (`writer::MAX_QUEUED`).
+    pub(crate) async fn watch_database_outage(&mut self) {
+        let Some(n) = self.writer.outage() else {
+            return;
+        };
+        if self.told_outage != n {
+            self.told_outage = n;
+            for c in self.entity.clients.values_mut() {
+                c.message(
+                    inventory::chat_color::RED,
+                    "The database is unavailable. What you do is kept and saved when it is back; banks, parcels and zoning wait until then.",
+                );
+            }
+        }
+        if self.kicked_outage != n
+            && !self.entity.clients.is_empty()
+            && self.writer.queued() >= writer::MAX_QUEUED
+        {
+            self.kicked_outage = n;
+            log!(
+                Error,
+                "The database is still unavailable and {} saves are held in memory: disconnecting the players",
+                self.writer.queued()
+            );
+            self.save_and_world_kick_all().await;
+        }
+    }
+
     /// Says (and refuses) what cannot be done while the database is away.
     pub(crate) fn refused_for_outage(&mut self, id: u16) -> bool {
         let away = self.writer.outage().is_some();
@@ -1039,6 +1073,7 @@ impl Server {
 
     pub async fn process(&mut self) {
         let t = self.timed().then(Instant::now);
+        self.watch_database_outage().await;
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
         let identified = match self.net.as_mut() {

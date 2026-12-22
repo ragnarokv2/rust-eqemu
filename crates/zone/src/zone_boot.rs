@@ -39,6 +39,7 @@ fn startup_tables() -> Vec<&'static str> {
         Variables::TABLE,
         t::zone::Zone::TABLE,
         t::spells_new::SpellsNew::TABLE,
+        t::damageshieldtypes::Damageshieldtypes::TABLE,
         t::items_evolving_details::ItemsEvolvingDetails::TABLE,
     ];
     tables.extend(crate::combat_data::CombatData::TABLES);
@@ -856,5 +857,16 @@ mod zone_reset_tests {
             .map(|n| n.npc_type.name.clone())
             .collect();
         assert_eq!(names, vec!["a_sleeper_guard".to_string()]);
+    }
+}
+
+#[cfg(test)]
+mod startup_table_tests {
+    /// `Spells::load` reads the damage shield types into the spells: an edit there reads the content again.
+    #[test]
+    fn the_damage_shield_types_are_part_of_the_shared_content() {
+        use eq_db_repos::Entity;
+        type T = eq_db_repos::tables::damageshieldtypes::Damageshieldtypes;
+        assert!(super::startup_tables().contains(&T::TABLE));
     }
 }

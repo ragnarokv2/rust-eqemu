@@ -135,6 +135,8 @@ pub mod group_roles;
 pub mod groups;
 pub mod guild_hall;
 pub mod guilds;
+#[cfg(test)]
+mod hardening_tests;
 pub mod hate_list;
 pub mod hooks;
 pub mod horse;

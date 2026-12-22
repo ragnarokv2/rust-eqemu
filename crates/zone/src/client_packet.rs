@@ -2708,7 +2708,17 @@ impl Server {
             }
             return;
         }
-        let new_rank = demote.rank as u8;
+        // a demotion goes down the list of ranks: a number above the current one, and a rank there is
+        // (upstream only refuses above 8)
+        let new_rank = match u8::try_from(demote.rank) {
+            Ok(r) if r > gci.rank && r <= crate::guilds::GUILD_MAX_RANK => r,
+            _ => {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::RED, "Invalid rank.");
+                }
+                return;
+            }
+        };
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
             .await;

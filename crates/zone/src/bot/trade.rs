@@ -549,6 +549,9 @@ impl Server {
                             r.from_bot_slot
                         ),
                     );
+                    // Guard: the bot still has the row: nothing is handed back twice, nor written over
+                    self.trade_cancel_for(client, true).await;
+                    return;
                 }
                 if let Some(b) = self
                     .entity
@@ -581,11 +584,18 @@ impl Server {
         // the trades now go in as empty slot inserts
         let accepted = client_trade.len();
         for t in client_trade {
-            if !db::save_item_by_slot(&self.db, bot_id, t.to_bot_slot as u32, Some(&t.inst)).await {
+            if !db::save_item_by_slot(&self.db, bot_id, t.to_bot_slot as u32, Some(&t.inst)).await
+                // (no database at all, as in the unit tests: nothing is kept either way)
+                && !self.db.is_none()
+            {
                 self.bot_owner_message(
                     bot,
                     &format!("Failed to save item by slot to slot {}.", t.to_bot_slot),
                 );
+                // Guard: what the bot could not keep goes back to the player
+                self.bot_calc_bot_stats(bot, false);
+                self.trade_cancel_for(client, true).await;
+                return;
             }
             self.bot_owner_message(
                 bot,

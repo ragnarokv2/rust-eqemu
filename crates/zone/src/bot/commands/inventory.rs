@@ -206,6 +206,12 @@ impl Server {
             );
             return;
         }
+        // Guard: the bot's row first: left there, the player would have the item and the bot too
+        let bot_id = self.bot_id_of_entity(bot);
+        if !crate::bot::db::delete_item_by_slot(&self.db, bot_id, slot as u32).await {
+            self.bot_msg(id, chat::WHITE, "The item could not be taken from the bot.");
+            return;
+        }
         self.push_item_on_cursor(id, inst.clone(), true).await;
         if matches!(
             slot as i16,

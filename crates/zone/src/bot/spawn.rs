@@ -170,9 +170,26 @@ impl Server {
         let stance = db::load_stance(&self.db, bot_id).await;
         let mut n = bot_from_data(&e, stance);
         // EquipBot / LoadItems: the worn items; an unknown item id is logged and skipped
-        let rows = db::load_item_rows(&self.db, bot_id).await;
-        self.load_items(rows.iter().map(|r| r.item_id).collect())
-            .await;
+        // Guard: a bot spawned without items it could not read has them written over by the next
+        // item given to it
+        let rows = db::load_item_rows(&self.db, bot_id).await?;
+        let ids = rows
+            .iter()
+            .flat_map(|r| {
+                [
+                    r.item_id,
+                    r.augment_1,
+                    r.augment_2,
+                    r.augment_3,
+                    r.augment_4,
+                    r.augment_5,
+                    r.augment_6,
+                ]
+            })
+            .collect();
+        if crate::db::unread(self.load_items(ids)).await.1 {
+            return None;
+        }
         let b = n.bot.as_deref_mut()?;
         for r in rows {
             match self.get_item(r.item_id) {

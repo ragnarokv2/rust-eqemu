@@ -562,6 +562,48 @@ mod tests {
         assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
     }
 
+    /// A write that fails moves no item: the old row of a slot stays when the new one cannot be
+    /// inserted, a row that cannot be deleted says so, and rows that cannot be read are not "none".
+    #[tokio::test]
+    async fn a_failed_bot_item_write_loses_and_duplicates_nothing() {
+        let tables: &[(&str, &str)] = &[];
+        crate::itest::with_scratch(tables, |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let (mut s, _bot, _npc, _owner) = world().await;
+            s.items.source = {
+                let mut src = DbItems::default();
+                src.insert(item(5001, 1 << 13, 0));
+                Box::new(src)
+            };
+            let inst =
+                ItemInstance::create_base(s.get_item(5001).unwrap(), -1, &mut s.items.serials);
+            assert!(db::save_item_by_slot(&db, 7, 13, Some(&inst)).await);
+            let t = db.t("bot_inventories");
+            let q = format!(
+                "ALTER TABLE {t} ADD CONSTRAINT zz_bot CHECK (bot_id <> 7 OR item_id = 5001)"
+            );
+            assert!(db.raw_ok(&q).await.is_some());
+            let mut other = item(5003, 1 << 13, 0);
+            other.ID = 5003;
+            let other =
+                ItemInstance::create_base(std::sync::Arc::new(other), -1, &mut s.items.serials);
+            assert!(!db::save_item_by_slot(&db, 7, 13, Some(&other)).await);
+            let rows = db::load_item_rows(&db, 7).await.unwrap();
+            assert_eq!(rows.iter().map(|r| r.item_id).collect::<Vec<_>>(), [5001]);
+            let q = format!("ALTER TABLE {t} RENAME COLUMN slot_id TO gone");
+            assert!(db.raw_ok(&q).await.is_some());
+            assert!(!db::delete_item_by_slot(&db, 7, 13).await);
+            assert!(db::load_item_rows(&db, 7).await.is_none());
+        })
+        .await;
+    }
+
     /// bot_database.cpp:1075-1230 through a scratch copy of the table: the rows of a slot, the slots over the
     /// equipment refused, a replaced slot, the colors, deletion by bot id.
     #[tokio::test]
@@ -620,7 +662,7 @@ mod tests {
                 vec![(13, 5001), (14, 5001)]
             );
             // the row has the charges of an unlimited item, the color, the attunement and the augment
-            let rows = db::load_item_rows(&db, 7).await;
+            let rows = db::load_item_rows(&db, 7).await.unwrap();
             assert_eq!(rows.len(), 2);
             assert_eq!(
                 (
@@ -635,7 +677,10 @@ mod tests {
             assert!(db::save_equipment_color(&db, 7, 13, 0x445566).await);
             assert!(!db::save_equipment_color(&db, 7, 40, 1).await);
             assert!(!db::save_equipment_color(&db, 0, 13, 1).await);
-            assert_eq!(db::load_item_rows(&db, 7).await[0].inst_color, 0x445566);
+            assert_eq!(
+                db::load_item_rows(&db, 7).await.unwrap()[0].inst_color,
+                0x445566
+            );
             assert!(db::delete_item_by_slot(&db, 7, 13).await);
             assert!(!db::delete_item_by_slot(&db, 7, 23).await);
             assert_eq!(slot_item(7, 13).await, Some(0));
@@ -646,7 +691,7 @@ mod tests {
             );
             // the bot loads its instance back from a row
             let item = s.get_item(5001).unwrap();
-            let row = db::load_item_rows(&db, 8).await.remove(0);
+            let row = db::load_item_rows(&db, 8).await.unwrap().remove(0);
             let back = s.bot_instance_from_row(&item, &row);
             assert_eq!(
                 (back.charges, back.color, back.attuned),

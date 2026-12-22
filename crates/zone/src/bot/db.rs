@@ -124,21 +124,19 @@ pub async fn update_bot(db: &Db, e: &BotData) -> bool {
 }
 
 /// `BotDatabase::LoadItems` (bot_database.cpp): the `bot_inventories` rows of the equipment slots
-/// (0..=22), ordered by slot; rows outside the equipment range are skipped as in the C++.
-pub async fn load_item_rows(db: &Db, bot_id: u32) -> Vec<BotInventories> {
+/// (0..=22), ordered by slot; rows outside the equipment range are skipped as in the C++. None when
+/// they could not be read, which is not "no items".
+pub async fn load_item_rows(db: &Db, bot_id: u32) -> Option<Vec<BotInventories>> {
     if bot_id == 0 {
-        return vec![];
+        return Some(vec![]);
     }
-    let Ok(mut c) = db.conn().await else {
-        return vec![];
-    };
-    db.repo::<BotInventories>()
-        .get_where(&mut c, &format!("`bot_id` = {bot_id} ORDER BY `slot_id`"))
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|e| e.slot_id <= 22)
-        .collect()
+    let rows = crate::db::retry!("BotDatabase::LoadItems", async {
+        let mut c = db.conn().await?;
+        db.repo::<BotInventories>()
+            .get_where(&mut c, &format!("`bot_id` = {bot_id} ORDER BY `slot_id`"))
+            .await
+    })?;
+    Some(rows.into_iter().filter(|e| e.slot_id <= 22).collect())
 }
 
 /// `EQ::invslot::EQUIPMENT_END`
@@ -196,16 +194,22 @@ pub async fn delete_item_by_slot(db: &Db, bot_id: u32, slot_id: u32) -> bool {
     if bot_id == 0 || slot_id > EQUIPMENT_END {
         return false;
     }
-    if let Ok(mut c) = db.conn().await {
-        let _ = db
-            .repo::<BotInventories>()
+    // (no database at all, as in the unit tests: there is no row)
+    if db.is_none() {
+        return true;
+    }
+    // false when the row stays: whoever asked must not hand the item on
+    let what = format!("BotDatabase::DeleteItemBySlot: bot [{bot_id}] slot [{slot_id}]");
+    crate::db::retry!(what, async {
+        let mut c = db.conn().await?;
+        db.repo::<BotInventories>()
             .delete_where(
                 &mut c,
                 &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
             )
-            .await;
-    }
-    true
+            .await
+    })
+    .is_some()
 }
 
 /// `BotDatabase::SaveItemBySlot` (bot_database.cpp:1126): the row of an item in a slot (the slot's row
@@ -222,7 +226,6 @@ pub async fn save_item_by_slot(
     let Some(inst) = inst.filter(|i| i.id() != 0) else {
         return true;
     };
-    delete_item_by_slot(db, bot_id, slot_id).await;
     let aug = inst.augment_ids();
     let e = BotInventories {
         bot_id,
@@ -247,13 +250,25 @@ pub async fn save_item_by_slot(
         augment_6: aug[5],
         ..Default::default()
     };
-    let Ok(mut c) = db.conn().await else {
-        return false;
-    };
-    db.repo::<BotInventories>()
-        .insert_one(&mut c, e)
-        .await
-        .is_ok_and(|e| e.inventories_index != 0)
+    // Guard: the old row goes and the new one comes in one transaction: a failed insert keeps the old
+    let what = format!("BotDatabase::SaveItemBySlot: bot [{bot_id}] slot [{slot_id}]");
+    crate::db::retry!(what, async {
+        use eq_db_repos::repo::query_affected;
+        let repo = db.repo::<BotInventories>();
+        let mut c = db.conn().await?;
+        query_affected(&mut c, "START TRANSACTION").await?;
+        let w: crate::db::R<bool> = async {
+            repo.delete_where(
+                &mut c,
+                &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+            )
+            .await?;
+            Ok(repo.insert_one(&mut c, e.clone()).await?.inventories_index != 0)
+        }
+        .await;
+        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+        w
+    }) == Some(true)
 }
 
 /// `BotDatabase::SaveEquipmentColor` (bot_database.cpp:1196): the colour of one equipment slot of a bot, or of
@@ -503,12 +518,12 @@ mod clone_tests {
             // a bot with no items clones to true with nothing inserted
             assert!(create_clone_bot_inventory(&db, clone, 99).await);
             assert!(create_clone_bot_inventory(&db, 11, clone).await);
-            let items = load_item_rows(&db, clone).await;
+            let items = load_item_rows(&db, clone).await.unwrap();
             assert_eq!(
                 items.iter().map(|i| (i.slot_id, i.item_id)).collect::<Vec<_>>(),
                 [(0, 1001), (13, 1002)]
             );
-            assert_eq!(load_item_rows(&db, 11).await.len(), 2);
+            assert_eq!(load_item_rows(&db, 11).await.unwrap().len(), 2);
         })
         .await;
     }

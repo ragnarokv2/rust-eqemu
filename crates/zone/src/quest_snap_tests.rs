@@ -1144,3 +1144,30 @@ end"#,
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A kill before the next quest pass: EVENT_HATE_LIST "joined" for the killer, then "left" as the dead NPC's list is
+/// wiped (hate_list.cpp:50, attack.cpp:2969), both before EVENT_DEATH_COMPLETE. Before, neither was raised.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_tells_who_joined_and_left_its_hate_list() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_hate_list(e) e.other:Message(15, "[" .. e.self:GetName() .. " joined " .. tostring(e.joined) .. "]") end
+function event_death_complete(e) e.other:Message(15, "[complete]") end"#,
+        1,
+        1,
+    );
+    s.quest_poll_state_events();
+    crate::hate_list::RECORD_CHANGES.store(true, std::sync::atomic::Ordering::Relaxed);
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    n.combat.add_hate(cid, 100, 50, false);
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.npc_death(nid, cid, &hit, None, None).await;
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = |line: &str| {
+        text.find(line)
+            .unwrap_or_else(|| panic!("no {line}: {text}"))
+    };
+    let joined = at("[Bench_Tester joined true]");
+    let left = at("[Bench_Tester joined false]");
+    assert!(joined < left && left < at("[complete]"), "{text}");
+}

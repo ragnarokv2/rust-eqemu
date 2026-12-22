@@ -85,6 +85,27 @@ impl Server {
         self.quest_prox.last.insert(id, loc);
     }
 
+    /// EVENT_HATE_LIST of NPC::Death's `WipeHateList()` (attack.cpp:2969, hate_list.cpp:50): the joins the quest pass has
+    /// not raised yet, then a leave for every mob on the list, in list order. `n` is out of the NPC list.
+    pub(crate) fn quest_npc_hate_wiped(&mut self, n: &mut crate::npc::Npc, corpse: bool) {
+        if !self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("event_hate_list"))
+        {
+            return;
+        }
+        let mut changes = n.combat.hate.take_changes();
+        changes.extend(n.combat.hate.ids().map(|who| (who, false)));
+        for (who, joined) in changes {
+            if let Some(r) = self.mob_entref(who) {
+                let data = if joined { "1" } else { "0" };
+                let known = Some((&*n, corpse));
+                self.quest_event_npc_with(Event::HateList, n.id, known, Some(r), data, 0, &[]);
+            }
+        }
+    }
+
     /// (`Mob::SetRaidGrouped`'s EVENT_GROUP_CHANGE; the flag itself is the raid membership)
     /// What the script events of this loop pass need that the engines only mark: EVENT_HATE_LIST (who joined or
     /// left an NPC's hate list; shortcut: raised here, at the start of the quest pass, not at the change) and

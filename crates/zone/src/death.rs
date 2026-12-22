@@ -1148,6 +1148,8 @@ impl Server {
             );
             // the killer's spells on kill come after the corpse and before EVENT_KILLED_MERIT (attack.cpp:2946-2987)
             Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+            // attack.cpp:2969 `WipeHateList()`
+            self.quest_npc_hate_wiped(&mut n, true);
             if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner, true);
@@ -1167,6 +1169,7 @@ impl Server {
             return;
         }
         Box::pin(self.npc_death_kill_spells(source, level, spell)).await;
+        self.quest_npc_hate_wiped(&mut n, false);
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);

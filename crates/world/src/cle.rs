@@ -443,6 +443,7 @@ impl World {
                 _ => {
                     self.cle_update(id, Some(zs), scl, Status::InZone);
                     self.add_to_zone_server_caches(id);
+                    self.bazaar_deliver_held(scl.charid);
                 }
             }
             return;
@@ -455,6 +456,9 @@ impl World {
         let id = self.cle_from_zone(zs, scl, status);
         self.add_to_zone_server_caches(id);
         self.zone_change_wid(scl.charid, id);
+        if scl.remove == 0 {
+            self.bazaar_deliver_held(scl.charid);
+        }
     }
 
     pub fn cle_keepalive(&mut self, wids: &[u32]) {

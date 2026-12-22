@@ -523,10 +523,12 @@ impl Db {
         (zone, instance): (u32, u32),
         safe: Option<(u32, f32, f32, f32, f32)>,
     ) {
-        let Ok(mut conn) = self.conn().await else {
-            return;
-        };
         let repo = self.repo::<CharacterInstanceSafereturns>();
+        // a job of the save queue: no connection counts as a failure too
+        let mut conn = match self.conn().await {
+            Ok(c) => c,
+            Err(e) => return ok::<()>(Err(e), "SetInstanceSafeReturn"),
+        };
         match safe {
             Some((safe_zone, x, y, z, heading)) => {
                 let mut e = CharacterInstanceSafereturns {

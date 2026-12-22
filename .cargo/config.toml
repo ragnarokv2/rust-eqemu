@@ -1,0 +1,4 @@
+[env]
+# A zone runs on a 32 MB stack (crates/zone/src/main.rs, ZONE_STACK in crates/server): its futures are large, and in a
+# debug build a hand-in that kills the player needs more than the 2 MB a test thread gets.
+RUST_MIN_STACK = "16777216"

@@ -267,14 +267,17 @@ impl Server {
             .as_mut()
             .map(|i| std::mem::take(&mut i.contents).into_values().collect())
             .unwrap_or_default();
-        let returned = !left.is_empty();
-        for it in left {
-            self.move_item_to_inventory(id, it, true).await;
-        }
-        if returned {
+        if !left.is_empty() {
+            // one transaction: the inventory gets the items and the container's rows go, or neither
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            self.hold_pay(cid);
+            for it in left {
+                self.move_item_to_inventory(id, it, true).await;
+            }
             // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
-            // come back after a zone restart). After the inventory: a crash between must not lose them.
+            // come back after a zone restart)
             self.save_world_container(oid, id).await;
+            self.commit_pay(cid).await;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             // ClearObject_Struct {Clear, Unknown001[7]}: 8 bytes (object.cpp:452)

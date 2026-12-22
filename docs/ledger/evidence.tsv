@@ -2904,7 +2904,7 @@ functions	common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src
 functions	common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	fn is_class_common(&self) -> bool;
 functions	common/misc.cpp long2ip	present	crates/world/src/text.rs	pub fn long2ip(ip: u32) -> String {
 functions	common/net/eqstream.cpp EQ::Net::EQStream::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
-functions	common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	fn deflate(input: &[u8], cap: usize, out: &mut Vec<u8>) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	present	crates/eq-stream/src/lib.rs	fn ack(&mut self, sid: usize, seq: u16, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	present	crates/eq-stream/src/lib.rs	fn compare_sequence(expected: u16, actual: u16) -> Order {
@@ -2914,7 +2914,7 @@ functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConne
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	present	crates/eq-stream/src/lib.rs	fn send_connect(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	present	crates/eq-stream/src/lib.rs	fn send_disconnect(&mut self, now: Instant) {
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	present	crates/eq-stream/src/lib.rs	fn validate_crc(&self, p: &[u8]) -> bool {
-functions	common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	fn inflate(input: &[u8]) -> Vec<u8> {
 functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ServertalkServer	present	crates/world/src/world.rs	pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: UnboundedSender<Ev>) {
 functions	common/opcodemgr.cpp RegularOpcodeManager::EQToEmu	present	crates/eq-rof2/src/lib.rs	pub fn eq_to_emu(&self, wire: u16) -> EmuOp {
 functions	common/opcodemgr.cpp RegularOpcodeManager::EmuToEQ	present	crates/eq-rof2/src/lib.rs	pub fn emu_to_eq(&self, op: EmuOp) -> u16 {
@@ -4249,8 +4249,8 @@ functions	zone/command.cpp command_bot	excluded		S1 bots
 functions	zone/command.cpp command_deinit	excluded		teardown of the command map; Rust drops it
 functions	zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded		the sidecar API (no such program in the port)
 functions	zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded		upstream CLI test commands of the zone binary; the port has its own tests
-functions	zone/parcels.cpp Client::SendParcelDelete	present	crates/zone/src/parcels.rs	c.queue(OP_ShopDeleteParcel, b);
-functions	zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+functions	zone/parcels.cpp Client::SendParcelDelete	present	crates/zone/src/parcels.rs	fn forget_parcel(&mut self, id: u16, ids: [u32; 4]) {
+functions	zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	pub(crate) async fn claim_parcel(&mut self, id: u16, pid: u32, ids: [u32; 4]) -> Option<Conn> {
 functions	zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	/// #set title / #set title_suffix (SetTitle, SetTitleSuffix); TitleManager::CreateNewPlayerTitle and
 functions	zone/queryserv.cpp QueryServ::Connect	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
 functions	zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	pub fn qs_send_query(&self, query: &str) {

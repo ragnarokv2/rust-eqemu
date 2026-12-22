@@ -147,7 +147,7 @@ pub struct BuyerState {
 pub type Removed = Vec<(i16, ItemInstance, u32)>;
 
 /// The barterable slots of an inventory as they were (`barter_snapshot`).
-type Snap = Vec<(i16, Option<ItemInstance>)>;
+pub(crate) type Snap = Vec<(i16, Option<ItemInstance>)>;
 
 /// Items a seller's zone holds while the buyer's zone decides.
 #[derive(Clone, Debug)]
@@ -317,6 +317,8 @@ pub enum Refused {
     NoRoomBuyer,
     NoRoomSeller,
     NeedsVisit,
+    /// what a side received could not be saved: the sale is undone
+    NotSaved,
     /// the record says an earlier run of this request committed it (at this price)
     AlreadyDone(u32),
     /// claimed by another run of this request that has not finished
@@ -613,7 +615,7 @@ impl Server {
     }
 
     /// The loose slots (general and their bags) as they are now, to put right after a failed sale.
-    fn barter_snapshot(&self, id: u16) -> Snap {
+    pub(crate) fn barter_snapshot(&self, id: u16) -> Snap {
         let Some(c) = self.entity.clients.get(&id) else {
             return vec![];
         };
@@ -629,7 +631,7 @@ impl Server {
 
     /// Undoes whatever a failed sale wrote: every slot that differs from the snapshot is put back as it was
     /// (merges into stacks, new items, removed ones), not guessed by item id.
-    async fn barter_rollback(&mut self, id: u16, snap: Snap) {
+    pub(crate) async fn barter_rollback(&mut self, id: u16, snap: Snap) {
         let key =
             |i: &Option<ItemInstance>| i.as_ref().map(|i| (i.item.ID, i.charges, i.serial_number));
         for (slot, before) in snap {
@@ -907,7 +909,7 @@ impl Server {
         let db = self.db.clone();
         // a scan of every item name (70 ms on PEQ, over a second cold): off the loop
         let sql = format!(
-            "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
+            "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND INSTR(LOWER(name), '{}') > 0 ORDER BY id LIMIT {max}",
             db.t("items"),
             eq_db_repos::escape(&text)
         );
@@ -1909,6 +1911,11 @@ impl Server {
                 Refused::NoRoomBuyer
             });
         }
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let (buyer_got, seller_got) = (
+            self.writer.mark(cid(self, buyer)),
+            self.writer.mark(cid(self, seller)),
+        );
         // the items in; should one not fit after all, every slot written is put back as it was
         let mut ok_ = self.barter_give(buyer, item_id, quantity).await;
         for t in &line.trade_items {
@@ -1928,13 +1935,29 @@ impl Server {
             self.barter_rollback(seller, snap_seller).await;
             return Err(Refused::NoRoomBuyer);
         }
-        // what each side received is saved; then what left each side
-        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        // what each side received is in the tables before what left either side is written: a save that is given
+        // up (or not made in time: the rollback's saves run after it) undoes the sale
+        if !(self.writer.landed(&buyer_got, "barter").await
+            && self.writer.landed(&seller_got, "barter").await)
+        {
+            self.barter_rollback(buyer, snap_buyer).await;
+            self.barter_rollback(seller, snap_seller).await;
+            return Err(Refused::NotSaved);
+        }
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
-        self.writer.flush_at(buyer_cid, "barter").await;
-        self.writer.flush_at(seller_cid, "barter").await;
-        self.submit_held_saves(seller_cid, seller_out).await;
-        self.submit_held_saves(buyer_cid, buyer_out).await;
+        // the incoming items reuse slots just emptied
+        // what each side received is saved: what left the other is not dropped however late
+        self.items.moving = true;
+        for (id, character, mut out) in [
+            (seller, seller_cid, seller_out),
+            (buyer, buyer_cid, buyer_out),
+        ] {
+            if let Some(c) = self.entity.clients.get(&id) {
+                crate::inventory::as_it_stands(&mut out, &c.items.inv);
+            }
+            self.submit_held_saves(character, out).await;
+        }
+        self.items.moving = false;
         // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
         // neither tells the client
         if let Some(b) = self.cl(buyer) {
@@ -2794,6 +2817,40 @@ mod tests {
         .await;
     }
 
+    /// `BuyerItemSearch` is a `strstr` over the item names (zone/trading.cpp): `%` and `_` are ordinary characters.
+    #[tokio::test]
+    async fn an_item_search_takes_wildcards_literally() {
+        crate::itest::with_scratch(&[("items", "id IN (1001, 1002)")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "UPDATE {} SET nodrop = 1, name = IF(id = 1001, 'Cloth Cap', '100% _Wool\\\\ Cap')",
+                db.t("items")
+            ))
+            .await
+            .unwrap();
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let id = add(&mut s, "Buyer", 5, 0);
+            for (text, found) in [
+                ("cap", 2),
+                ("%", 1),
+                ("_", 1),
+                ("l\\", 1),
+                ("c%p", 0),
+                ("c_p", 0),
+            ] {
+                let mut search = act::BUYER_SEARCH.to_le_bytes().to_vec();
+                search.resize(72, 0);
+                search[4..4 + text.len()].copy_from_slice(text.as_bytes());
+                s.buyer_item_search(id, &search).await;
+                let out = std::mem::take(&mut s.cl(id).unwrap().outbox);
+                let n = u32::from_le_bytes(out[0].1[8..12].try_into().unwrap());
+                assert_eq!(n, found, "{text}");
+            }
+        })
+        .await;
+    }
+
     /// A buyer's item search runs off the loop: with the items table locked the handler returns at once, and the answer
     /// reaches only a client that is still there with its buyer window open.
     #[tokio::test]
@@ -2849,8 +2906,12 @@ mod tests {
     }
 
     fn world() -> (Server, Wire, u16, u16) {
+        world_on(crate::itest::dead_db())
+    }
+
+    fn world_on(db: crate::db::Db) -> (Server, Wire, u16, u16) {
         crate::timer::set_for_test(10_000);
-        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (mut s, _) = crate::itest::server(0, db, vec![]);
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         s.world.on_event(&LinkEvent::Connected(tx));
         let mut src = DbItems::default();
@@ -2966,6 +3027,130 @@ mod tests {
         let mut p = act::SELL_ITEM.to_le_bytes().to_vec();
         p.extend(o.0);
         p
+    }
+
+    /// A sale whose buyer's copy the tables refuse is undone: the seller keeps the stack, nobody pays.
+    #[tokio::test]
+    async fn a_barter_sale_whose_item_is_not_saved_is_undone() {
+        barter_sale_not_saved_by("SIGNAL SQLSTATE '45000'").await;
+    }
+
+    /// The same when the write is only slow: it lands after the sale was undone and is taken out again.
+    #[tokio::test]
+    async fn a_barter_sale_whose_item_is_saved_late_leaves_one_stack() {
+        barter_sale_not_saved_by("DO SLEEP(3)").await;
+    }
+
+    async fn barter_sale_not_saved_by(fault: &'static str) {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch(&tables, move |db| async move {
+            let (mut s, _rx, buyer, seller) = world_on(db.clone());
+            stocked(&mut s, buyer, seller, 5, 100, &[]).await;
+            give(&mut s, seller, 23, ORE, 4);
+            db.raw(&format!(
+                "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (2, 23, {ORE}, 4, '', 0)",
+                db.t("inventory")
+            ))
+            .await;
+            let t = db.t("inventory");
+            db.raw(&format!(
+                "CREATE TRIGGER {t}_full BEFORE INSERT ON {t} FOR EACH ROW BEGIN IF NEW.character_id = 1 THEN {fault}; END IF; END"
+            ))
+            .await;
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let coin = (money(&mut s, buyer), money(&mut s, seller));
+            let pkt = sell_packet(buyer, 1, 3, ORE, 3, IN_BAZAAR, 100);
+            s.handle_barter(seller, &pkt).await;
+            let _ = s.writer.hold_all().await;
+            assert_eq!((money(&mut s, buyer), money(&mut s, seller)), coin);
+            assert_eq!((held(&mut s, buyer, ORE), held(&mut s, seller, ORE)), (0, 4));
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<(u32, i32, u32)> = c
+                .query(format!(
+                    "SELECT character_id, slot_id, charges FROM {t} ORDER BY 1, 2"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, [(2, 23, 4)]);
+        })
+        .await;
+    }
+
+    /// Each side receives into the slot it just emptied: the held save of that slot must not clear it.
+    #[tokio::test]
+    async fn a_sale_keeps_what_arrives_in_the_slot_just_emptied() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _rx, buyer, seller) = world_on(db.clone());
+            s.load_items(vec![SWORD, ORE, GEM]).await;
+            give(&mut s, buyer, 23, GEM, 1);
+            stocked(&mut s, buyer, seller, 1, 50, &[(GEM, 1)]).await;
+            give(&mut s, seller, 23, ORE, 1);
+            let t = db.t("inventory");
+            db.raw(&format!(
+                "INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (1, 23, {GEM}, 1, '', 0), (2, 23, {ORE}, 1, '', 0)"
+            ))
+            .await;
+            s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+                .await;
+            assert_eq!((held(&mut s, buyer, ORE), held(&mut s, seller, GEM)), (1, 1));
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<(u32, i32, u32)> = c
+                .query(format!(
+                    "SELECT character_id, slot_id, item_id FROM {t} ORDER BY 1, 2"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, [(1, 23, ORE), (2, 23, GEM)]);
+        })
+        .await;
+    }
+
+    /// The seller's session is dropped as late: what left them is written all the same, the buyer has it.
+    #[tokio::test]
+    async fn a_sale_takes_the_item_from_a_seller_whose_saves_are_late() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _rx, buyer, seller) = world_on(db.clone());
+            // the test server's own queue runs a job inside submit, where nothing is late
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            stocked(&mut s, buyer, seller, 1, 50, &[]).await;
+            give(&mut s, seller, 23, ORE, 1);
+            let t = db.t("inventory");
+            db.raw(&format!(
+                "INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (2, 23, {ORE}, 1, '', 0)"
+            ))
+            .await;
+            s.writer
+                .submit(2, |_| async { crate::db::note_dropped() })
+                .await;
+            s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+                .await;
+            let _ = s.writer.hold_all().await;
+            assert_eq!(held(&mut s, buyer, ORE), 1);
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<u32> = c
+                .query(format!("SELECT character_id FROM {t}"))
+                .await
+                .unwrap();
+            assert_eq!(rows, [1]);
+        })
+        .await;
     }
 
     /// Buyer mode on with a line already set up, the seller having searched after it.

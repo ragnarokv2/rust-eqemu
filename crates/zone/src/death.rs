@@ -225,13 +225,16 @@ impl Server {
     /// `Mob::Damage(this, amount, 0, SkillEvocation, false)` (spell_effects.cpp:4190, :9747): spell 0 is no spell to
     /// `Damage`, so the hit counters and the melee runes apply
     pub(crate) async fn self_damage(&mut self, id: u16, amount: i64) {
-        const EVOCATION: usize = 14;
+        const EVOCATION: usize = 24;
         let hit = DamageHitInfo {
             damage_done: amount,
             skill: EVOCATION,
             ..Default::default()
         };
+        // `avoidable` false, buff slot -1
+        let outer = self.damage_opts.replace((false, -1));
         self.apply_melee_damage(id, id, &hit).await;
+        self.damage_opts = outer;
     }
 
     pub(crate) async fn apply_spell_damage(

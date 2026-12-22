@@ -299,7 +299,7 @@ async fn the_accept_is_acknowledged_after_the_row_is_written() {
         assert!(!sent(&mut rx).contains(&crate::servertalk::OP_SERVER_GROUP_FOLLOW_ACK));
         assert!(waited.is_err());
         lock.query_drop("UNLOCK TABLES").await.unwrap();
-        s.writer.flush_all().await;
+        s.writer.flush_all().await.unwrap();
     })
     .await;
 }

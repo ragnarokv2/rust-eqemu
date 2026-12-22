@@ -156,6 +156,17 @@ impl Server {
         let take = u64::try_from(have).unwrap_or(0).min(amount as u64);
         let add = take * value[t1] / value[t2];
         let take = add * value[t2] / value[t1];
+        // the destination has to take all of it, else nothing moves (-1 destroys, as the client asked)
+        if to != -1 {
+            let held = match to {
+                3 if trader.is_some() => Some(i64::from(c.trade.coin[t2])),
+                _ => coin_get(&c.pp, to, t2).map(i64::from),
+            };
+            if held.is_none_or(|h| i128::from(h) + i128::from(add) > i128::from(i32::MAX)) {
+                c.send_money_update();
+                return;
+            }
+        }
         coin_set(&mut c.pp, from, t1, have - take as i32);
         let (cid, account) = (c.character_id, c.account_id);
         match to {
@@ -191,12 +202,14 @@ impl Server {
                     // the purse and the shared platinum change in one transaction
                     let pp = self.cl(id).map(|c| std::sync::Arc::new(*c.pp));
                     if let Some(pp) = pp {
+                        // one id for every run of this move
+                        let move_id = rand::random();
                         self.writer
                             .submit(cid, move |db| {
                                 let mut pp = Box::new(*pp);
                                 async move {
                                     db.save_character_currency_and_shared_platinum(
-                                        cid, &mut pp, account, change,
+                                        cid, &mut pp, account, change, move_id,
                                     )
                                     .await
                                 }
@@ -1914,7 +1927,11 @@ end"#,
     #[tokio::test]
     async fn shared_bank_platinum_is_written_to_the_account() {
         crate::itest::with_scratch(
-            &[("account", ""), ("character_currency", "")],
+            &[
+                ("account", ""),
+                ("character_currency", ""),
+                ("data_buckets", ""),
+            ],
             |db| async move {
                 db.raw(&format!(
                     "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
@@ -1935,10 +1952,10 @@ end"#,
                 banker.class_ = 40;
                 s.add_npc(banker);
                 s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 15);
                 s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 3);
                 let pp = &s.entity.clients[&cid].pp;
                 assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));

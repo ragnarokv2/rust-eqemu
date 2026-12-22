@@ -912,7 +912,7 @@ mod tests {
             assert_eq!(s.entity.clients[&id].combat.factions.get(&291), Some(&10));
             s.client_destroy(id).await;
             lock.query_drop("UNLOCK TABLES").await.unwrap();
-            s.writer.flush(4243).await;
+            s.writer.flush(4243).await.unwrap();
             let rows = db
                 .raw(&format!(
                     "SELECT current_value FROM {} WHERE char_id = 4243",

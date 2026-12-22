@@ -65,7 +65,7 @@ end\n";
             });
 
             // OP_MercenarySuspendRequest: the merc goes away
-            gm.send_raw(ops::OP_MercenarySuspendRequest, 1u32.to_le_bytes().to_vec());
+            gm.send_raw(ops::OP_MercenarySuspendRequest, vec![30]);
             gm.wait_until(
                 move |m| !m.spawns.contains_key(&merc),
                 Duration::from_secs(15),
@@ -91,7 +91,7 @@ end\n";
             });
 
             // the second request unsuspends it, in zone 3
-            gm.send_raw(ops::OP_MercenarySuspendRequest, 0u32.to_le_bytes().to_vec());
+            gm.send_raw(ops::OP_MercenarySuspendRequest, vec![30]);
             gm.wait_until(
                 |m| m.spawns.values().any(|s| s.info.name == name),
                 Duration::from_secs(30),

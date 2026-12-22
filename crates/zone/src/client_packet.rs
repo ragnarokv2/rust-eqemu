@@ -94,7 +94,10 @@ impl Server {
         } else {
             let (w, ev) = (self.writer.clone(), self.events.clone());
             tokio::spawn(async move {
-                w.flush_at(cid, "logout (background)").await;
+                // the character is read again once this is answered
+                if w.hold_at(cid, "logout (background)").await.is_err() {
+                    return;
+                }
                 let b = [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()].concat();
                 let _ = ev.send((event, crate::servertalk::LinkEvent::Message(0, b)));
             });
@@ -788,7 +791,10 @@ impl Server {
                 "Ghosting client: Character:[{}]",
                 String::from_utf8_lossy(&char_name)
             );
-            // before the new session reads the inventory
+            // what the old client has in a trade or parcel window is in no save, and ~Client closes its
+            // container: all of it goes back here, before the new session reads
+            self.trade_cancel_for(g, false).await;
+            self.do_parcel_cancel(g).await;
             self.close_object_of(g).await;
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
@@ -1016,12 +1022,10 @@ impl Server {
                     .submit(cid, move |db| {
                         let remove = remove.clone();
                         async move {
-                            if let Ok(mut c) = db.conn().await {
-                                crate::task_manager::TaskManager::delete_client_tasks(
-                                    &mut c, &db, cid, &remove,
-                                )
-                                .await;
-                            }
+                            crate::task_manager::TaskManager::queued_delete_client_tasks(
+                                &db, cid, &remove,
+                            )
+                            .await;
                         }
                     })
                     .await;
@@ -1933,9 +1937,10 @@ impl Server {
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
+            let at = eq_db_repos::now() as u32;
             self.writer
                 .submit(cid, move |db| async move {
-                    let (_, _, first) = db.update_login_times(cid).await;
+                    let (_, _, first) = db.update_login_times(cid, at).await;
                     if first {
                         // TraderRepository::DeleteWhere(char_id) on the first login
                         let _ = db

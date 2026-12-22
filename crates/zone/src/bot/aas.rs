@@ -112,7 +112,7 @@ impl Server {
             .and_then(|b| b.owner);
         let name = self.bot_clean_name(bot);
         let target_name = self.bot_clean_name(tar);
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         if !self.bot_check_spell_recast_timer(bot, spell_id) {
             let timer_id = spell.extra.ints.endur_timer_index as u32;
             let remaining = self

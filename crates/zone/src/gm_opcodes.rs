@@ -621,7 +621,9 @@ impl Server {
             return;
         }
         let name = text(&field(d, 64, 64));
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let rows = self
             .db
             .raw(&format!(

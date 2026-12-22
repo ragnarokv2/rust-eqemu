@@ -796,7 +796,8 @@ mod tests {
         let out = said(&mut s, id);
         assert_eq!(out.len(), 4, "{out:?}");
         assert!(
-            out[0].starts_with("Tick, last minute (1 ticks): p50 2.50 ms"),
+            out[0].starts_with("Tick, last minute (1 ticks): p50 2.50 ms")
+                && out[0].contains("p99 2.50 ms"),
             "{out:?}"
         );
         assert_eq!(out[1], "Clients 1, NPCs 0, DB queue 0");

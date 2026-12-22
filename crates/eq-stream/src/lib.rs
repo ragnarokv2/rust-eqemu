@@ -6,6 +6,8 @@
 //! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
 //! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
 
+mod quick;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -191,8 +193,9 @@ pub struct Connection {
     last_send: Instant,
     last_recv: Instant,
     close_deadline: Option<Instant>,
-    buffered: Vec<Vec<u8>>,
-    buffered_len: usize,
+    /// The OP_Combined datagram being built: its header, then each held packet behind its length.
+    buffered: Vec<u8>,
+    held: usize,
     streams: [Stream; 4],
     rolling_ping: u64,
     outgoing_budget: f64,
@@ -255,9 +258,7 @@ impl Connection {
     /// Packets not yet done with: sent and unacknowledged, buffered for the next datagram, and
     /// received but not read by the application (for load measurements).
     pub fn backlog(&self) -> usize {
-        self.streams.iter().map(|s| s.sent.len()).sum::<usize>()
-            + self.buffered.len()
-            + self.incoming.len()
+        self.streams.iter().map(|s| s.sent.len()).sum::<usize>() + self.held + self.incoming.len()
     }
 
     fn blank(now: Instant, opts: Opts) -> Self {
@@ -272,8 +273,8 @@ impl Connection {
             last_send: now,
             last_recv: now,
             close_deadline: None,
-            buffered: Vec::new(),
-            buffered_len: 0,
+            buffered: vec![0, OP_COMBINED],
+            held: 0,
             streams: Default::default(),
             rolling_ping: 500,
             outgoing_budget: opts.outgoing_data_rate,
@@ -602,9 +603,17 @@ impl Connection {
             self.outgoing_budget = budget;
         }
         self.last_send = now;
-        let mut out = p.to_vec();
+        let mut out;
         if can_be_encoded(p) {
-            for pass in self.encode_passes {
+            let mut passes = &self.encode_passes[..];
+            // compression, the first pass of a zone, writes the datagram from `p` at once
+            if passes[0] == ENCODE_COMPRESSION && p.len() > 1 {
+                out = compressed(p, if p[0] == 0 { 2 } else { 1 });
+                passes = &passes[1..];
+            } else {
+                out = p.to_vec();
+            }
+            for &pass in passes {
                 let off = if out[0] == 0 { 2 } else { 1 };
                 match pass {
                     ENCODE_COMPRESSION => compress(&mut out, off),
@@ -618,6 +627,8 @@ impl Connection {
                 4 => out.extend(crc.to_be_bytes()),
                 _ => {}
             }
+        } else {
+            out = p.to_vec();
         }
         self.sent_packets += 1;
         self.stats.sent_bytes += p.len() as u64;
@@ -627,19 +638,20 @@ impl Connection {
         self.outgoing.push(out);
     }
 
-    fn buffered_send(&mut self, p: Vec<u8>, now: Instant) {
+    fn buffered_send(&mut self, p: &[u8], now: Instant) {
         if p.len() > 0xFF {
             self.flush(now);
-            self.internal_send(&p, now);
+            self.internal_send(p, now);
             return;
         }
-        let raw = 2 + self.crc_bytes + self.buffered_len + self.buffered.len() + 1 + p.len();
+        let raw = self.crc_bytes + self.buffered.len() + 1 + p.len();
         if raw > self.max_packet_size as usize {
             self.flush(now);
         }
-        self.buffered_len += p.len();
-        self.buffered.push(p);
-        if self.buffered_len + self.buffered.len() > HOLD_SIZE {
+        self.held += 1;
+        self.buffered.push(p.len() as u8);
+        self.buffered.extend_from_slice(p);
+        if self.buffered.len() - 2 > HOLD_SIZE {
             self.flush(now);
         }
     }
@@ -652,29 +664,20 @@ impl Connection {
     }
 
     fn flush(&mut self, now: Instant) {
-        match self.buffered.len() {
-            0 => return,
-            1 => {
-                let p = self.buffered.pop().unwrap_or_default();
-                self.internal_send(&p, now);
-            }
-            _ => {
-                let mut out = vec![0, OP_COMBINED];
-                for p in &self.buffered {
-                    out.push(p.len() as u8);
-                    out.extend_from_slice(p);
-                }
-                self.internal_send(&out, now);
-            }
+        if self.held == 0 {
+            return;
         }
-        self.buffered.clear();
-        self.buffered_len = 0;
+        let mut buf = std::mem::take(&mut self.buffered);
+        // a packet alone leaves as it is, without the header and its length
+        self.internal_send(&buf[if self.held == 1 { 3 } else { 0 }..], now);
+        buf.truncate(2);
+        self.buffered = buf;
+        self.held = 0;
     }
 
     fn send_seq(&mut self, op: u8, sid: usize, seq: u16, now: Instant) {
-        let mut p = vec![0, op + sid as u8];
-        p.extend(seq.to_be_bytes());
-        self.buffered_send(p, now);
+        let [a, b] = seq.to_be_bytes();
+        self.buffered_send(&[0, op + sid as u8, a, b], now);
     }
 
     fn send_disconnect(&mut self, now: Instant) {
@@ -702,18 +705,18 @@ impl Connection {
 
     fn track(&mut self, sid: usize, packet: Vec<u8>, now: Instant) {
         let resend_delay = self.resend_delay();
+        self.buffered_send(&packet, now);
         let s = &mut self.streams[sid];
         s.sent.insert(
             s.seq_out,
             Sent {
-                packet: packet.clone(),
+                packet,
                 last_sent: now,
                 first_sent: now,
                 resend_delay,
             },
         );
         s.seq_out = s.seq_out.wrapping_add(1);
-        self.buffered_send(packet, now);
     }
 
     /// Queue a reliable application packet (opcode + payload) on stream 0.
@@ -732,7 +735,8 @@ impl Connection {
         let max_raw = self.max_packet_size as usize - self.crc_bytes - 4 - 1;
         if p.len() > max_raw {
             let sublen = self.max_packet_size as usize - self.crc_bytes - 8 - 1;
-            let mut first = vec![0, OP_FRAGMENT + sid as u8];
+            let mut first = Vec::with_capacity(8 + sublen);
+            first.extend([0, OP_FRAGMENT + sid as u8]);
             first.extend(self.streams[sid].seq_out.to_be_bytes());
             first.extend((p.len() as u32).to_be_bytes());
             first.extend_from_slice(&p[..sublen]);
@@ -740,14 +744,16 @@ impl Connection {
             let mut used = sublen;
             while used < p.len() {
                 let n = (p.len() - used).min(max_raw);
-                let mut f = vec![0, OP_FRAGMENT + sid as u8];
+                let mut f = Vec::with_capacity(4 + n);
+                f.extend([0, OP_FRAGMENT + sid as u8]);
                 f.extend(self.streams[sid].seq_out.to_be_bytes());
                 f.extend_from_slice(&p[used..used + n]);
                 used += n;
                 self.track(sid, f, now);
             }
         } else {
-            let mut pk = vec![0, OP_PACKET + sid as u8];
+            let mut pk = Vec::with_capacity(4 + p.len());
+            pk.extend([0, OP_PACKET + sid as u8]);
             pk.extend(self.streams[sid].seq_out.to_be_bytes());
             pk.extend_from_slice(p);
             self.track(sid, pk, now);
@@ -896,7 +902,7 @@ impl Connection {
                 );
             }
             for p in again {
-                self.buffered_send(p, now);
+                self.buffered_send(&p, now);
             }
             self.acked_since_last_resend = false;
         }
@@ -911,7 +917,7 @@ pub fn decompress(p: &mut Vec<u8>, offset: usize) {
         return;
     }
     let out = match p[offset] {
-        0x5a => inflate(&p[offset + 1..], 4096),
+        0x5a => inflate(&p[offset + 1..]),
         0xa5 => p[offset + 1..].to_vec(),
         _ => return,
     };
@@ -921,58 +927,87 @@ pub fn decompress(p: &mut Vec<u8>, offset: usize) {
 
 /// ReliableStreamConnection::Compress: deflate (zlib, level Z_BEST_SPEED) bodies over 30 bytes, unless
 /// that is not smaller; else the 0xa5 "uncompressed" flag.
-/// shortcut: the deflate bytes come from miniz_oxide, not zlib: the stream differs from the
-/// C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
+/// shortcut: the deflate bytes are zlib-rs's (see [`quick`]), not C zlib's: the stream differs from
+/// the C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
 pub fn compress(p: &mut Vec<u8>, offset: usize) {
-    if p.len() < offset {
-        return;
+    if p.len() >= offset {
+        *p = compressed(p, offset);
     }
-    let body = &p[offset..];
-    let mut out = vec![];
+}
+
+/// [`compress`] into a new buffer; `p` is at least `offset` long.
+fn compressed(p: &[u8], offset: usize) -> Vec<u8> {
+    let (head, body) = p.split_at(offset);
+    // room for the worst case of the static tree and for the CRC: one allocation a datagram
+    let mut out = Vec::with_capacity(p.len() + p.len() / 8 + 32);
+    out.extend_from_slice(head);
     let mut send_uncompressed = true;
     if body.len() > 30 {
-        let d = deflate(body, 2048);
-        // Deflate returns 0 when the 2048 byte buffer is too small; new_length is then 1
-        send_uncompressed = d.len() + 1 > body.len();
         out.push(0x5a);
-        out.extend_from_slice(&d);
+        let start = out.len();
+        deflate(body, 2048, &mut out);
+        // Deflate returns 0 when the 2048 byte buffer is too small; new_length is then 1
+        send_uncompressed = out.len() - start + 1 > body.len();
     }
     if send_uncompressed {
-        out.clear();
+        out.truncate(offset);
         out.push(0xa5);
         out.extend_from_slice(body);
     }
-    p.truncate(offset);
-    p.extend_from_slice(&out);
+    out
 }
 
-/// zlib inflate with Z_FINISH into `cap` bytes; empty on any error (the C++ returns 0).
-fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
-    let mut d = flate2::Decompress::new(true);
+/// The C++ inflate buffer: a longer stream reads as empty.
+const INFLATE_CAP: usize = 4096;
+
+/// zlib inflate with Z_FINISH; empty on any error (the C++ returns 0).
+fn inflate(input: &[u8]) -> Vec<u8> {
+    // One decompressor and buffer per thread: setting up both for each packet was about 6% of a
+    // crowded zone's CPU samples.
+    thread_local! {
+        static D: std::cell::RefCell<(flate2::Decompress, Vec<u8>)> = std::cell::RefCell::new((
+            flate2::Decompress::new(true),
+            Vec::with_capacity(INFLATE_CAP),
+        ));
+    }
+    D.with(|d| {
+        let (d, buf) = &mut *d.borrow_mut();
+        d.reset(true);
+        inflate_with(d, input, buf).to_vec()
+    })
+}
+
+/// `buf`'s capacity bounds the output.
+fn inflate_with<'a>(d: &mut flate2::Decompress, input: &[u8], buf: &'a mut Vec<u8>) -> &'a [u8] {
+    buf.clear();
+    match d.decompress_vec(input, buf, flate2::FlushDecompress::Finish) {
+        Ok(flate2::Status::StreamEnd) => buf,
+        _ => &[],
+    }
+}
+
+/// zlib deflate (level 1) with Z_FINISH into `cap` bytes, appended to `out`; nothing is appended
+/// when it does not fit.
+fn deflate(input: &[u8], cap: usize, out: &mut Vec<u8>) {
+    if input.len() > quick::MAX_INPUT {
+        out.extend_from_slice(&deflate_zlib(input, cap));
+        return;
+    }
+    let start = out.len();
+    quick::deflate(input, out);
+    if out.len() - start > cap {
+        out.truncate(start);
+    }
+}
+
+/// [`deflate`] by zlib-rs: for inputs no datagram reaches, and what `quick` is tested against.
+fn deflate_zlib(input: &[u8], cap: usize) -> Vec<u8> {
+    let mut c = flate2::Compress::new(flate2::Compression::new(1), true);
     let mut out = Vec::with_capacity(cap);
-    match d.decompress_vec(input, &mut out, flate2::FlushDecompress::Finish) {
+    match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
         Ok(flate2::Status::StreamEnd) => out,
         _ => vec![],
     }
-}
-
-/// zlib deflate (level 1) with Z_FINISH into `cap` bytes; empty when it does not fit.
-fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
-    // One compressor per thread, reset for each packet: a new one allocates and zeroes about 300 KB,
-    // which cost more than compressing a 400 byte body (the bytes are the same either way).
-    thread_local! {
-        static C: std::cell::RefCell<flate2::Compress> =
-            std::cell::RefCell::new(flate2::Compress::new(flate2::Compression::new(1), true));
-    }
-    C.with(|c| {
-        let mut c = c.borrow_mut();
-        c.reset();
-        let mut out = Vec::with_capacity(cap);
-        match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
-            Ok(flate2::Status::StreamEnd) => out,
-            _ => vec![],
-        }
-    })
 }
 
 /// ReliableStreamConnection::Encode: XOR with a running key (the previous output word), then the
@@ -1040,6 +1075,19 @@ pub fn session_request(code: u32, max: u32) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    fn deflated(v: &[u8], cap: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        deflate(v, cap, &mut out);
+        out
+    }
+
+    fn quick_bytes(v: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        quick::deflate(v, &mut out);
+        out
+    }
+    use rand::Rng;
+
     pub fn with_crc(mut p: Vec<u8>, key: u32) -> Vec<u8> {
         let c = crc32_keyed(&p, key) as u16;
         p.extend(c.to_be_bytes());
@@ -1092,6 +1140,135 @@ mod tests {
         p.extend(seq.to_be_bytes());
         p.extend_from_slice(app);
         with_crc(p, 0xdeadbeef)
+    }
+
+    /// Pseudo packets of every kind a datagram carries: zero-heavy structs, repeats, text, noise.
+    fn sample(rng: &mut impl rand::Rng, n: usize) -> Vec<u8> {
+        let kind = rng.random_range(0..6);
+        let mut v = Vec::with_capacity(n);
+        while v.len() < n {
+            match kind {
+                0 => v.push(rng.random()),
+                1 => v.push(if rng.random_range(0..8) == 0 {
+                    rng.random()
+                } else {
+                    0
+                }),
+                2 => v.push(rng.random_range(b'a'..b'e')),
+                3 => v.extend(b"Soandso says, 'hail' "),
+                // position updates: the same frame, a few bytes of it different
+                4 => {
+                    v.extend([0, 9, 0, rng.random(), 0x8f, 0x12, rng.random(), 0]);
+                    v.extend([0, 0, 0x80, 0x3f, 0, 0, rng.random(), rng.random(), 0, 0]);
+                }
+                _ => {
+                    let back = rng.random_range(1..=v.len().max(1)).min(v.len());
+                    let len = rng.random_range(1..300);
+                    for i in 0..len {
+                        let b = if back == 0 { 7 } else { v[v.len() - back] };
+                        v.push(if i == len - 1 { rng.random() } else { b });
+                    }
+                }
+            }
+        }
+        v.truncate(n);
+        v
+    }
+
+    #[test]
+    fn quick_deflate_writes_what_zlib_writes() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(1);
+        for n in (0..=600).cycle().take(40_000) {
+            let v = sample(&mut rng, n);
+            assert_eq!(quick_bytes(&v), deflate_zlib(&v, 8192), "{v:?}");
+        }
+        for n in (601..=quick::MAX_INPUT).step_by(7) {
+            let v = sample(&mut rng, n);
+            assert_eq!(deflated(&v, 2048), deflate_zlib(&v, 2048), "{n} bytes");
+        }
+        // up to the longest input it takes, and the first that zlib still gets
+        for n in quick::MAX_INPUT - 1..=quick::MAX_INPUT + 1 {
+            for v in [sample(&mut rng, n), vec![0; n], vec![0xff; n]] {
+                assert_eq!(deflated(&v, 8192), deflate_zlib(&v, 8192), "{n} bytes");
+            }
+        }
+    }
+
+    /// The datagrams of a mix of queued packets are the ones zlib alone would have made: undo each
+    /// one and encode it again the old way.
+    #[test]
+    fn datagrams_are_those_of_zlib() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(2);
+        let now = Instant::now();
+        let mut c = server(now);
+        c.encode_passes = [ENCODE_COMPRESSION, ENCODE_XOR];
+        c.outgoing.clear();
+        let mut compressed = 0;
+        for i in 0..3000 {
+            let n = if i % 50 == 0 {
+                rng.random_range(400..3000)
+            } else {
+                rng.random_range(2..80)
+            };
+            c.queue_packet(&sample(&mut rng, n), now);
+            if i % 7 == 0 {
+                c.flush(now);
+            }
+            for wire in c.outgoing.drain(..) {
+                let off = if wire[0] == 0 { 2 } else { 1 };
+                let mut plain = wire[..wire.len() - 2].to_vec();
+                xor_decode(&mut plain, off, 0xdeadbeef);
+                let flag = plain[off];
+                compressed += usize::from(flag == 0x5a);
+                decompress(&mut plain, off);
+                let body = &plain[off..];
+                let mut old = plain[..off].to_vec();
+                let z = if body.len() > 30 {
+                    deflate_zlib(body, 2048)
+                } else {
+                    vec![]
+                };
+                if body.len() > 30 && z.len() < body.len() {
+                    old.push(0x5a);
+                    old.extend(z);
+                } else {
+                    old.push(0xa5);
+                    old.extend_from_slice(body);
+                }
+                xor_encode(&mut old, off, 0xdeadbeef);
+                old.extend((crc32_keyed(&old, 0xdeadbeef) as u16).to_be_bytes());
+                assert_eq!(wire, old);
+            }
+        }
+        assert!(compressed > 100, "{compressed} datagrams compressed");
+    }
+
+    /// The reused decompressor keeps nothing of the stream before: whole, cut and damaged streams
+    /// read as a new one reads them.
+    #[test]
+    fn reused_inflate_reads_like_a_new_one() {
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(3);
+        let mut read = 0;
+        for i in 0..20_000 {
+            // some longer than the buffer, which must read as empty
+            let n = rng.random_range(0..if i % 9 == 0 { 6000 } else { 600 });
+            let mut z = deflate_zlib(&sample(&mut rng, n), 8192);
+            match i % 4 {
+                1 => z.truncate(rng.random_range(0..z.len())),
+                2 => {
+                    let at = rng.random_range(0..z.len());
+                    z[at] ^= 1 << rng.random_range(0..8);
+                }
+                // no header and no start: a distance can reach back into the stream before
+                3 => z.drain(2..rng.random_range(2..z.len())).for_each(drop),
+                _ => {}
+            }
+            let mut buf = Vec::with_capacity(INFLATE_CAP);
+            let new = inflate_with(&mut flate2::Decompress::new(true), &z, &mut buf);
+            read += usize::from(!new.is_empty());
+            assert_eq!(inflate(&z), new, "{z:?}");
+        }
+        assert!(read > 4000, "{read} streams read");
     }
 
     #[test]
@@ -1536,6 +1713,105 @@ mod tests {
         assert_eq!(c.status, Status::Disconnecting);
     }
 
+    /// Every datagram of a scripted session, byte for byte: the digests were taken from the send
+    /// path before it was made to reuse its buffers.
+    #[test]
+    fn the_datagrams_of_a_scripted_session_do_not_change() {
+        let digests: Vec<(u32, usize)> = [ENCODE_NONE, ENCODE_COMPRESSION, ENCODE_XOR]
+            .into_iter()
+            .map(scripted_session)
+            .collect();
+        assert_eq!(
+            digests,
+            [(1194667511, 6588), (923381909, 6588), (1101613517, 6588)]
+        );
+    }
+
+    /// Sends, ticks, acks and resends at fixed times: (CRC of all that went out and of the
+    /// stream's counters, datagrams).
+    fn scripted_session(pass: u8) -> (u32, usize) {
+        let t0 = Instant::now();
+        let req = session_request(0x01020304, 512);
+        let opts = Opts {
+            encode_passes: [pass, ENCODE_NONE],
+            ..Opts::default()
+        };
+        let mut c = Connection::new_server(&req, 0xdeadbeef, t0, opts).unwrap();
+        c.process_packet(&req, t0);
+        let mut seed = 0x9e37_79b9u32;
+        let mut next = move |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        let mut all = crc32fast::Hasher::new();
+        let mut count = 0;
+        let mut now = t0;
+        let mut seq = 0u16;
+        for round in 0..3000u32 {
+            for _ in 0..next(5) {
+                let len = match next(20) {
+                    0 => 200 + next(120),
+                    1 => 495 + next(20),
+                    2 => 600 + next(3000),
+                    _ => 1 + next(80),
+                };
+                let noise = next(3) == 0;
+                let mut app: Vec<u8> = (0..len)
+                    .map(|i| if noise { next(256) } else { i / 7 } as u8)
+                    .collect();
+                if next(16) == 0 {
+                    app[0] = 0;
+                } else {
+                    app[0] |= 1;
+                }
+                c.queue_packet(&app, now);
+                seq = c.streams[0].seq_out;
+            }
+            now += Duration::from_millis(u64::from(next(40)));
+            // the peer acknowledges some of it, and now and then goes quiet for a resend
+            if round % 400 < 300 {
+                let ack = seq.wrapping_sub(1 + next(6) as u16);
+                let op = if next(8) == 0 {
+                    OP_OUT_OF_ORDER_ACK
+                } else {
+                    OP_ACK
+                };
+                let mut p = vec![0, op];
+                p.extend(ack.to_be_bytes());
+                if pass == ENCODE_COMPRESSION {
+                    compress(&mut p, 2);
+                } else if pass == ENCODE_XOR {
+                    xor_encode(&mut p, 2, 0xdeadbeef);
+                }
+                c.process_packet(&with_crc(p, 0xdeadbeef), now);
+            }
+            c.tick(now);
+            for d in c.outgoing.drain(..) {
+                all.update(&(d.len() as u32).to_le_bytes());
+                all.update(&d);
+                count += 1;
+            }
+        }
+        let s = c.stats();
+        for v in [
+            s.min_ping,
+            s.max_ping,
+            s.last_ping,
+            s.avg_ping,
+            s.sent_bytes,
+            s.bytes_before_encode,
+            s.resent_packets,
+            c.unacked() as u64,
+        ] {
+            all.update(&v.to_le_bytes());
+        }
+        assert_eq!(c.status, Status::Connected);
+        assert!(s.resent_packets > 0 && count > 2000);
+        (all.finalize(), count)
+    }
+
     #[test]
     fn ack_covers_all_older() {
         let now = Instant::now();
@@ -1846,7 +2122,7 @@ mod tests {
             let body = [&[0u8][..], &plain[..]].concat();
             let mut q = [&[0x41u8][..], &body[..]].concat();
             compress(&mut q, 1);
-            let smaller = deflate(&body, 2048).len() < body.len();
+            let smaller = deflated(&body, 2048).len() < body.len();
             assert_eq!(q[1], if smaller { 0x5a } else { 0xa5 });
             decompress(&mut q, 1);
             assert_eq!(&q[1..], &body[..]);
@@ -1967,7 +2243,7 @@ mod tests {
             fresh
                 .compress_vec(&body, &mut want, flate2::FlushCompress::Finish)
                 .unwrap();
-            assert_eq!(deflate(&body, 4096), want, "len {len}");
+            assert_eq!(deflated(&body, 4096), want, "len {len}");
         }
     }
 
@@ -1989,7 +2265,7 @@ mod tests {
         let t = std::time::Instant::now();
         for _ in 0..n {
             let mut p = vec![0u8, 9, 0x5a];
-            p.extend(deflate(&body, 2048));
+            p.extend(deflated(&body, 2048));
             decompress(&mut p, 2);
             total += p.len();
         }

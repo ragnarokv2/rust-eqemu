@@ -18,6 +18,8 @@ use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::character_parcels_containers::CharacterParcelsContainers;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::Parcel_Struct;
+use mysql_async::Conn;
+use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::chat::clean_mob_name;
@@ -87,6 +89,39 @@ fn s(b: &[i8]) -> String {
 /// The error of a statement that has no connection to run on (the pool gave none).
 fn no_connection() -> mysql_async::Error {
     mysql_async::DriverError::PoolDisconnected.into()
+}
+
+/// Writes a send: the row and, for a bag, its contents in one transaction, so a parcel never sits in a
+/// mailbox without them. Returns the row's id. The reply to a COMMIT can be lost after it was made: then
+/// the row says.
+/// shortcut: a row that cannot be read back (the database still gone) counts as not sent; if it was
+/// written after all, what it carries is doubled
+pub(crate) async fn write_parcel(
+    db: &crate::db::Db,
+    c: &mut Conn,
+    parcel: CharacterParcels,
+    mut contents: Vec<CharacterParcelsContainers>,
+) -> Result<u32, mysql_async::Error> {
+    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+    let repo = db.repo::<CharacterParcels>();
+    let id = repo.insert_one(&mut tx, parcel).await?.id;
+    if id != 0 && !contents.is_empty() {
+        contents.iter_mut().for_each(|e| e.parcels_id = id);
+        db.repo::<CharacterParcelsContainers>()
+            .insert_many(&mut tx, &contents)
+            .await?;
+    }
+    let Err(e) = tx.commit().await else {
+        return Ok(id);
+    };
+    // a connection of its own: this one is broken, and the pool may have no other
+    let Ok(mut c) = db.own_conn().await else {
+        return Err(e);
+    };
+    match repo.find_one(&mut c, id).await {
+        Ok(row) if row.id == id => Ok(id),
+        _ => Err(e),
+    }
 }
 
 fn u32le(d: &[u8], i: usize) -> u32 {
@@ -281,6 +316,20 @@ impl Server {
         let (cid, pp) = (c.character_id, c.pp.clone());
         c.send_money_update();
         crate::writer::save_currency(&self.writer, cid, &pp).await;
+    }
+
+    /// The purse after coin has gone to somebody else who has it written: not dropped however late.
+    pub(crate) async fn save_coin_moved(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, pp) = (c.character_id, std::sync::Arc::new(c.pp.clone()));
+        self.writer
+            .submit_always(cid, move |db| {
+                let mut pp = (*pp).clone();
+                async move { db.save_character_currency(cid, &mut pp).await }
+            })
+            .await;
     }
 
     /// Client::SendParcelIconStatus
@@ -497,6 +546,12 @@ impl Server {
         let send_to = s(&p.send_to);
         let note = s(&p.note);
 
+        // what may need a connection of its own comes first: none while the send's is held
+        self.load_parcels_if_unknown(id).await;
+        if money_flag == PARCEL_SEND_MONEY {
+            self.load_items(vec![PARCEL_MONEY_ITEM_ID]).await;
+        }
+
         // one connection for the statements of the send (the name and count, the free slot, the rows): each
         // `conn()` of its own waited for the pool and these run on the zone thread
         let db = self.db.clone();
@@ -538,7 +593,6 @@ impl Server {
             return;
         }
 
-        self.load_parcels_if_unknown(id).await;
         let count = self.entity.clients.get(&id).map_or(0, |c| c.parcel.count);
         if count >= max {
             self.send_parcel_icon_status(id);
@@ -696,47 +750,33 @@ impl Server {
                 let contents: Vec<(u8, &ItemInstance)> =
                     inst.contents.iter().map(|(k, v)| (*k, v)).collect();
                 let bag = inst.is_none_empty_container();
+                let entries: Vec<CharacterParcelsContainers> = contents
+                    .iter()
+                    .filter(|_| bag)
+                    .map(|(slot, i)| {
+                        let a = i.augment_ids();
+                        CharacterParcelsContainers {
+                            slot_id: u32::from(*slot),
+                            item_id: i.id(),
+                            aug_slot_1: a[0],
+                            aug_slot_2: a[1],
+                            aug_slot_3: a[2],
+                            aug_slot_4: a[3],
+                            aug_slot_5: a[4],
+                            aug_slot_6: a[5],
+                            quantity: if i.charges >= 0 { i.charges as u32 } else { 1 },
+                            evolve_amount: i.evolving.current_amount as u32,
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
                 let r = async {
                     let c = conn.as_mut().map_err(|_| no_connection())?;
-                    // the row and its container rows together: a parcel never sits in a mailbox without the
-                    // contents of its bag
-                    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
-                    let row = db
-                        .repo::<CharacterParcels>()
-                        .insert_one(&mut tx, out.clone())
-                        .await?;
-                    if bag && row.id != 0 {
-                        let entries: Vec<CharacterParcelsContainers> = contents
-                            .iter()
-                            .map(|(slot, i)| {
-                                let a = i.augment_ids();
-                                CharacterParcelsContainers {
-                                    parcels_id: row.id,
-                                    slot_id: u32::from(*slot),
-                                    item_id: i.id(),
-                                    aug_slot_1: a[0],
-                                    aug_slot_2: a[1],
-                                    aug_slot_3: a[2],
-                                    aug_slot_4: a[3],
-                                    aug_slot_5: a[4],
-                                    aug_slot_6: a[5],
-                                    quantity: if i.charges >= 0 { i.charges as u32 } else { 1 },
-                                    evolve_amount: i.evolving.current_amount as u32,
-                                    ..Default::default()
-                                }
-                            })
-                            .collect();
-                        db.repo::<CharacterParcelsContainers>()
-                            .insert_many(&mut tx, &entries)
-                            .await?;
-                    }
-                    tx.commit().await?;
-                    Ok::<_, mysql_async::Error>(row)
+                    write_parcel(&db, c, out.clone(), entries).await
                 }
                 .await;
                 let t_insert = started.elapsed();
-                let row_id = r.as_ref().map_or(0, |r| r.id);
-                if row_id == 0 {
+                if r.unwrap_or(0) == 0 {
                     log!(
                         Error,
                         "Failed to add parcel to database.  From {} to {} item {} quantity {}",
@@ -753,12 +793,17 @@ impl Server {
                     }
                     return;
                 }
+                // the last statement of the send: removing the item may take a connection (evolving items)
+                drop(conn);
+                // the parcel is written: what leaves the sender is not dropped however late
+                self.items.moving = true;
                 self.remove_item_by_serial_number(
                     id,
                     inst.serial_number,
                     if out.quantity == 0 { 1 } else { out.quantity },
                 )
                 .await;
+                self.items.moving = false;
                 if started.elapsed() > std::time::Duration::from_millis(250) {
                     log!(
                         Warning,
@@ -810,7 +855,6 @@ impl Server {
                 self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
             }
             PARCEL_SEND_MONEY => {
-                self.load_items(vec![PARCEL_MONEY_ITEM_ID]).await;
                 if self.get_item(PARCEL_MONEY_ITEM_ID).is_none() {
                     self.do_parcel_cancel(id).await;
                     self.send_parcel_ack(id);
@@ -846,6 +890,18 @@ impl Server {
                     self.send_parcel_ack(id);
                     return;
                 }
+                // a parcel row carries a 32 bit count of copper: more is not sent, the window's coin goes back
+                if window > u64::from(u32::MAX) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            &tells(&merchant, "That is too much money for one parcel."),
+                        );
+                    }
+                    self.do_parcel_cancel(id).await;
+                    self.send_parcel_ack(id);
+                    return;
+                }
                 if u64::from(quantity_in) != window {
                     log!(
                         Error,
@@ -856,7 +912,7 @@ impl Server {
                     from_name: me.clone(),
                     note,
                     sent_date: crate::trader::unix_now(),
-                    quantity: window.min(u64::from(u32::MAX)) as u32,
+                    quantity: window as u32,
                     item_id: PARCEL_MONEY_ITEM_ID,
                     char_id: to.char_id,
                     slot_id: next_slot as u32,
@@ -865,12 +921,10 @@ impl Server {
                 };
                 let r = async {
                     let c = conn.as_mut().map_err(|_| no_connection())?;
-                    db.repo::<CharacterParcels>()
-                        .insert_one(c, out.clone())
-                        .await
+                    write_parcel(&db, c, out.clone(), Vec::new()).await
                 }
                 .await;
-                if r.as_ref().map_or(0, |r| r.id) == 0 {
+                if r.unwrap_or(0) == 0 {
                     log!(
                         Error,
                         "Failed to add parcel to database.  From {} to {} item {} quantity {}",
@@ -896,6 +950,7 @@ impl Server {
                     c.parcel.coin = [0; 4];
                     c.queue(OP_FinishTrade, vec![]);
                 }
+                self.save_coin_moved(id).await;
                 self.pe_parcel(
                     id,
                     Some(&to.character_name),
@@ -979,15 +1034,40 @@ impl Server {
                 return;
             };
             inst.evolving.current_amount = u64::from(p.evolve_amount);
+            // one item holds less than 32767 charges (stored, that number means unlimited): a larger row stays.
+            // Money pays the row's count as coin (parcels.cpp:692), whatever its item row says
+            if item_id != PARCEL_MONEY_ITEM_ID && inst.is_stackable() && quantity >= i16::MAX as u32
+            {
+                log!(
+                    Error,
+                    "Parcel {} of character {cid} holds {quantity} charges: too many for one item, kept",
+                    p.id
+                );
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::YELLOW,
+                        "That parcel is too large to hand out. Please see an administrator.",
+                    );
+                }
+                self.send_parcel_retrieve_ack(id);
+                return;
+            }
             if inst.is_stackable() {
-                inst.charges = if quantity > 0 {
-                    quantity.min(inst.item.StackSize.max(1) as u32) as i16
-                } else {
-                    1
-                };
+                // the whole count, also past a stack (parcels.cpp:688): the row goes with it
+                inst.charges = if quantity > 0 { quantity as i16 } else { 1 };
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
+            let claim;
+            // to put back what is paid if it cannot be saved
+            let mark = self.writer.mark(cid);
+            let before;
             if item_id == PARCEL_MONEY_ITEM_ID {
+                let ids = [merchant_id, player_id, slot_id, item_id];
+                let Some(c) = self.claim_parcel(id, p.id, ids).await else {
+                    return;
+                };
+                claim = c;
+                before = None;
                 if let Some(c) = self.cl(id) {
                     c.add_money_to_pp(u64::from(p.quantity), true);
                     c.message_string_args(
@@ -1012,7 +1092,17 @@ impl Server {
                             .await
                     }
                     .await;
-                    for i in ok(r, "CharacterParcelsContainersRepository::GetWhere") {
+                    // a bag whose contents cannot be read is not handed out empty: deleting its row
+                    // would take the contents with it
+                    let contents = match r {
+                        Ok(rows) => rows,
+                        Err(e) => {
+                            ok::<()>(Err(e), "CharacterParcelsContainersRepository::GetWhere");
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        }
+                    };
+                    for i in contents {
                         bag_rows.push((
                             i.item_id,
                             [
@@ -1116,6 +1206,12 @@ impl Server {
                     }
                 }
                 let name = inst.item.name();
+                let ids = [merchant_id, player_id, slot_id, item_id];
+                let Some(c) = self.claim_parcel(id, p.id, ids).await else {
+                    return;
+                };
+                claim = c;
+                before = self.entity.clients.get(&id).map(|c| c.items.inv.clone());
                 if self
                     .auto_put_loot_in_inventory(id, &mut inst, false, true)
                     .await
@@ -1150,36 +1246,155 @@ impl Server {
             self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
             // DeleteParcel, once the coin or item is saved (upstream's AddMoneyToPP / AutoPutLootInInventory
             // write before it): a crash in between can not lose the parcel
-            if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-                self.writer.flush_at(cid, "parcel retrieve").await;
-            }
-            let db = self.db.clone();
-            let pid = p.id;
-            let r = async {
-                let mut c = db.conn().await?;
-                db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
-            }
-            .await;
-            match r {
-                Ok(n) if n > 0 => {
-                    if let Some(c) = self.cl(id) {
-                        c.parcel.count -= 1;
+            // not written: the delete goes behind the saves in the queue
+            let written = self.writer.flush_at(cid, "parcel retrieve").await.is_ok();
+            if mark.lost() {
+                // the parcel stays: its row is as it was once the claim is dropped
+                drop(claim);
+                log!(
+                    Error,
+                    "Parcel id {} of character [{cid}] could not be saved and is not deleted",
+                    p.id
+                );
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::RED,
+                        "Your parcel could not be saved. It stays in your mailbox.",
+                    );
+                    match before {
+                        // the client holds an item the server takes back: it loads again
+                        Some(inv) => {
+                            c.items.inv = inv;
+                            c.world_kick();
+                        }
+                        None => {
+                            c.take_money_from_pp(u64::from(p.quantity), true);
+                        }
                     }
                 }
-                _ => log!(Error, "Error deleting parcel id {pid} from the database."),
+                self.send_parcel_retrieve_ack(id);
+                return;
             }
-            // SendParcelDelete
-            if let Some(c) = self.cl(id) {
-                let mut b = Vec::with_capacity(16);
-                for v in [merchant_id, player_id, slot_id, item_id] {
-                    b.extend(v.to_le_bytes());
-                }
-                c.queue(OP_ShopDeleteParcel, b);
-                c.parcel.parcels.remove(&slot_id);
-            }
+            self.delete_claimed_parcel(claim, cid, &p, written, mark)
+                .await;
+            self.forget_parcel(id, [merchant_id, player_id, slot_id, item_id]);
         }
         self.send_parcel_retrieve_ack(id);
         self.send_parcel_icon_status(id);
+    }
+
+    /// SendParcelDelete, and the parcel out of the client's mailbox. `ids`: the retrieve's merchant,
+    /// player, slot and item.
+    fn forget_parcel(&mut self, id: u16, ids: [u32; 4]) {
+        if let Some(c) = self.cl(id) {
+            c.queue(
+                OP_ShopDeleteParcel,
+                ids.iter().flat_map(|v| v.to_le_bytes()).collect(),
+            );
+            if c.parcel.parcels.remove(&ids[2]).is_some() {
+                c.parcel.count -= 1;
+            }
+        }
+    }
+
+    /// `Client::DeleteParcel`, first half: the row is deleted in a transaction left open while the client is paid.
+    /// None (the client is answered): the row is not there or the delete failed, and nothing may be paid. Upstream pays
+    /// first and only logs a failed delete, so the parcel is there to retrieve again. A server that dies before the
+    /// commit still has the parcel, as upstream.
+    pub(crate) async fn claim_parcel(&mut self, id: u16, pid: u32, ids: [u32; 4]) -> Option<Conn> {
+        // a delete of this row may still be queued (`delete_claimed_parcel`)
+        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id)
+            && self.writer.flush_at(cid, "parcel claim").await.is_err()
+        {
+            self.send_parcel_retrieve_ack(id);
+            return None;
+        }
+        let db = self.db.clone();
+        let r = async {
+            // a connection of its own: it is held while the saves are written, which need the pool.
+            // Dropped on a failure, so the server rolls back.
+            let mut c = db.own_conn().await?;
+            c.query_drop("START TRANSACTION").await?;
+            let n = db
+                .repo::<CharacterParcels>()
+                .delete_one(&mut c, pid)
+                .await?;
+            Ok::<_, mysql_async::Error>((c, n))
+        }
+        .await;
+        match r {
+            Ok((c, n)) if n > 0 => return Some(c),
+            // the row is gone (pruned, or another session took it): out of the window too
+            Ok(_) => {
+                log!(Error, "Parcel id {pid} is not in the database any more.");
+                self.forget_parcel(id, ids);
+                self.send_parcel_icon_status(id);
+            }
+            Err(e) => {
+                ok::<()>(Err(e), "CharacterParcelsRepository::DeleteOne");
+                log!(Error, "Error deleting parcel id {pid} from the database.");
+            }
+        }
+        self.send_parcel_retrieve_ack(id);
+        None
+    }
+
+    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. When
+    /// what was paid is not written yet (`written`), or the COMMIT fails, the delete is left to the save
+    /// queue, which makes it after those saves and waits for the database.
+    pub(crate) async fn delete_claimed_parcel(
+        &mut self,
+        mut claim: Conn,
+        cid: u32,
+        p: &CharacterParcels,
+        written: bool,
+        mark: crate::writer::Mark,
+    ) {
+        let e = if written {
+            match claim.query_drop("COMMIT").await {
+                Ok(()) => {
+                    let _ = claim.disconnect().await;
+                    return;
+                }
+                Err(e) => e.to_string(),
+            }
+        } else {
+            "the saves are not written yet".to_string()
+        };
+        let (pid, item) = (p.id, p.item_id);
+        let what = format!(
+            "delete of the paid parcel id {pid} (item {} x {} from {}, character {cid})",
+            p.item_id, p.quantity, p.from_name
+        );
+        log!(Error, "No commit, {what} is queued: {e}");
+        // closing it rolls the claim back
+        drop(claim);
+        // however late: the parcel is paid, wherever the character is by then
+        self.writer
+            .submit_always(cid, move |db| {
+                let (what, mark) = (what.clone(), mark.clone());
+                async move {
+                    // the saves before this one paid the parcel: one of them lost, it stays
+                    if mark.lost() {
+                        log!(Error, "Not made, what it paid was not saved: {what}");
+                        return;
+                    }
+                    let r = async {
+                        let mut c = db.conn().await?;
+                        db.repo::<CharacterParcels>()
+                            .delete_where(
+                                &mut c,
+                                &format!(
+                                    "`id` = {pid} AND `char_id` = {cid} AND `item_id` = {item}"
+                                ),
+                            )
+                            .await
+                    }
+                    .await;
+                    ok(r, &what);
+                }
+            })
+            .await;
     }
 
     /// Client::Handle_OP_ShopSendParcel
@@ -1499,5 +1714,91 @@ mod integrity_tests {
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         crate::timer::set_for_test(7001);
         assert!(c.parcel.timer.check());
+    }
+
+    /// The COMMIT is made and its reply lost: the parcel is there, so the send went through.
+    #[tokio::test]
+    async fn a_parcel_whose_commit_reply_is_lost_is_sent() {
+        let tables: &[(&str, &str)] = &[
+            ("character_parcels", ""),
+            ("character_parcels_containers", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let mut c = through.conn().await.unwrap();
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            let parcel = CharacterParcels {
+                char_id: 7,
+                item_id: 1001,
+                ..Default::default()
+            };
+            let bag = vec![CharacterParcelsContainers::default()];
+            let id = write_parcel(&through, &mut c, parcel, bag).await.unwrap();
+            assert!(id != 0);
+            assert!(
+                !faults
+                    .lose_commit_reply
+                    .load(std::sync::atomic::Ordering::SeqCst),
+                "a reply was lost"
+            );
+        })
+        .await;
+    }
+
+    /// More charges than one item can hold are not cut down and the row deleted: the parcel stays.
+    #[tokio::test]
+    async fn a_parcel_too_large_for_one_stack_is_kept() {
+        use crate::client::{Client, ClientState};
+        use crate::item_data::{DbItems, ItemData};
+        use std::sync::Arc;
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9002;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.parcel.count = 1;
+        c.parcel.parcels.insert(
+            1,
+            CharacterParcels {
+                id: 1,
+                char_id: 9,
+                item_id: 9002,
+                quantity: 40_000,
+                slot_id: 1,
+                ..Default::default()
+            },
+        );
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let d: Vec<u8> = [u32::from(npc), u32::from(id), 1, 9002]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_shop_retrieve_parcel(id, &d).await;
+        let c = s.cl(id).unwrap();
+        // with this database down a claim would keep the parcel too: the message shows it was the size
+        let said = |text: &[u8]| {
+            c.outbox
+                .iter()
+                .any(|(_, d)| d.windows(text.len()).any(|w| w == text))
+        };
+        assert!(said(b"too large to hand out"));
+        assert!(c.parcel.parcels.contains_key(&1));
+        assert_eq!(c.items.inv.top_items().count(), 0);
     }
 }

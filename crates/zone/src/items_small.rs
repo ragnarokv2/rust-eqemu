@@ -1075,7 +1075,7 @@ mod tests {
             }
             macro_rules! rows {
                 ($t:literal) => {{
-                    s.writer.flush_all().await;
+                    s.writer.flush_all().await.unwrap();
                     let r: Vec<(i16, u32)> = c
                         .query(format!("SELECT slot_id, item_id FROM {} ORDER BY slot_id", db.t($t)))
                         .await

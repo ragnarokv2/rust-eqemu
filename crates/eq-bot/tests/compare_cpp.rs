@@ -88,6 +88,8 @@ const EMPTY_PREFIX: &[&str] = &[
 /// hand, offense): at 100, as the soak sets them, so the combat step measures the server and not the dice.
 const COMBAT_SKILLS: &[u32] = &[0, 1, 36, 28, 33];
 
+mod crowd;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     Cpp,
@@ -488,6 +490,7 @@ async fn start(
     zones: usize,
     patches: Option<&Path>,
     host: Option<&HostPlan>,
+    metrics: Option<u16>,
 ) -> Stack {
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     if let Some(p) = patches {
@@ -532,6 +535,9 @@ async fn start(
         cfg["server"]["host"] = serde_json::json!({"static_zones": h.zones, "spare_zones": 0,
             "ucs": false, "queryserv": false, "login": true});
         cfg["server"]["metrics"] = serde_json::json!({"port": h.metrics_port.to_string()});
+    }
+    if let Some(p) = metrics {
+        cfg["server"]["metrics"] = serde_json::json!({"port": p.to_string()});
     }
     std::fs::write(tmp.join("eqemu_config.json"), cfg.to_string()).unwrap();
     let login = serde_json::json!({
@@ -656,7 +662,10 @@ async fn run_side(
         kind.tag()
     ));
     let _ = std::fs::remove_dir_all(&tmp);
-    let stack = start(kind, bin, &tmp, c, &scratch, plan.zones, patches, None).await;
+    let stack = start(
+        kind, bin, &tmp, c, &scratch, plan.zones, patches, None, None,
+    )
+    .await;
     eprintln!(
         "compare: {} stack ready in {} ms; {} bots for {} s",
         kind.label(),
@@ -982,6 +991,7 @@ fn rust_server_zone_scaling() {
             zones,
             None,
             Some(&plan),
+            None,
         )
         .await;
         let pid = stack
@@ -1226,7 +1236,7 @@ fn zoning_latency() {
         let tmp = std::env::temp_dir().join(format!("eqbot-zoning-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let bin = rust_bin();
-        let stack = start(Kind::Rust, &bin, &tmp, &c, &scratch, 3, None, None).await;
+        let stack = start(Kind::Rust, &bin, &tmp, &c, &scratch, 3, None, None, None).await;
 
         let mut cfg = eq_bot::Config::new(SocketAddr::from(([127, 0, 0, 1], stack.world_udp)));
         cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], stack.login_udp)));

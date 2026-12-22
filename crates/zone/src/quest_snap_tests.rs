@@ -1616,6 +1616,26 @@ function event_damage_taken(e) add(e, tostring(e.is_avoidable) .. e.buff_slot) e
     );
 }
 
+/// `Damage(this, amount, 0, SkillEvocation, false)`: damage to oneself is an unavoidable Evocation hit (skill 24).
+#[tokio::test(flavor = "current_thread")]
+async fn damage_to_oneself_is_unavoidable_evocation() {
+    let (mut s, _cid, nid) = populated_with(
+        r#"function event_damage_taken(e)
+  e.self:SetEntityVariable('log', e.skill_id .. tostring(e.is_avoidable) .. e.buff_slot)
+end"#,
+        1,
+        1,
+    );
+    s.entity.npcs.get_mut(&nid).unwrap().spawned = true;
+    s.self_damage(nid, 1).await;
+    s.quest_flush().await;
+    assert_eq!(s.damage_opts, None);
+    assert_eq!(
+        s.quest_prox.npc_vars[&(nid, "log".to_string())],
+        "24false-1"
+    );
+}
+
 /// A stat handler that changes two stats for every one it hears of would double the queue each round; the events of one
 /// NPC stop after a bound, so the queue drains.
 #[tokio::test(flavor = "current_thread")]

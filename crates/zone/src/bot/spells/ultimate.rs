@@ -120,7 +120,7 @@ impl Server {
                 .and_then(|n| n.bot.as_deref())
                 .is_none_or(|b| {
                     b.spell_ai
-                        .spell_type_recast_check(ty, crate::timer::current_time())
+                        .spell_type_recast_check(ty, crate::timer::current_time64())
                 }),
             Holder::Client(_) => true,
         }
@@ -132,7 +132,7 @@ impl Server {
         if !self.bot_target_validation(bot, Some(tar)) {
             return false;
         }
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let (commanded, pulling) = self
             .entity
             .npcs

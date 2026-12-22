@@ -65,11 +65,10 @@ fn hook() {
     });
 }
 
-const STATES: [CStatus; 6] = [
+const STATES: [CStatus; 5] = [
     CStatus::NotSentSessionReady,
     CStatus::WaitingForLogin,
     CStatus::Checking,
-    CStatus::CreatingAccount,
     CStatus::FailedToLogin,
     CStatus::LoggedIn,
 ];

@@ -152,7 +152,7 @@ impl Server {
     /// `GetItemReuseRemainingTime(item_id)`: what is left of the timer in ms (0 for none; 0 as the id is the first
     /// timer of the kind). An id that names no spell or item is 0 here (and says so to the owner: `bot_timer_op`).
     pub(crate) fn lua_timer_remaining(&self, bot: u16, kind: TimerKind, id: u32) -> u32 {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let Some(b) = self.entity.npcs.get(&bot).and_then(|n| n.bot.as_deref()) else {
             return 0;
         };
@@ -198,7 +198,7 @@ impl Server {
     /// (only the message of a bad id), 1 a set, 2 a clear; `value` is the recast delay or reuse time in ms (0 for the
     /// spell's or item's own).
     pub(crate) fn bot_timer_op(&mut self, bot: u16, op: u8, kind: TimerKind, id: u32, value: u32) {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let spell = self.lua_timer_spell(id);
         let item = (kind == TimerKind::Item && id != 0).then(|| self.get_item(id));
         let (msg, bad) = match (op, kind) {

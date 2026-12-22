@@ -128,6 +128,9 @@ pub struct World {
 
     // ClientList
     pub cles: Vec<Cle>,
+    /// refused bazaar parcel purchases (buyer's character id, the message) whose buyer is between zones: each
+    /// carries coin to give back
+    pub bazaar_held: Vec<(u32, Vec<u8>)>,
     pub next_cle_id: u32,
     pub clients: Vec<Client>,
     pub next_client_id: u64,
@@ -206,6 +209,7 @@ impl World {
             qs: vec![],
             launchers: Launchers::default(),
             cles: vec![],
+            bazaar_held: vec![],
             next_cle_id: 1,
             clients: vec![],
             next_client_id: 1,

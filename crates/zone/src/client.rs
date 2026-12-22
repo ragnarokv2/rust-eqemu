@@ -107,6 +107,8 @@ pub const ANIM_STAND: u8 = 0x64;
 pub struct Client {
     /// what every mob has (mob.rs); `Deref` keeps `c.position` and friends working
     pub mob: crate::mob::MobState,
+    /// this stay of the character in the zone (`Arc::ptr_eq`): its entity id is given again when it is gone
+    pub(crate) session: std::sync::Arc<()>,
     pub addr: SocketAddr,
     pub ip: u32,
     pub port: u16,
@@ -425,6 +427,7 @@ impl Client {
     /// Client::Client(EQStreamInterface*): the state before OP_ZoneEntry.
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
+            session: Default::default(),
             mob: MobState {
                 texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],

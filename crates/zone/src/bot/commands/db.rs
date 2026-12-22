@@ -83,6 +83,8 @@ pub async fn create_clone_bot(db: &Db, bot_id: u32, clone_name: &str) -> Option<
         db.repo::<BotData>().find_one(&mut c, bot_id).await,
         "bot_data",
     );
+    // `insert_bot` takes a connection of its own
+    drop(c);
     e.bot_id = 0;
     e.name = clone_name.to_string();
     insert_bot(db, e).await

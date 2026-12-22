@@ -1609,7 +1609,7 @@ mod flush_tests {
         );
         // a drop afterwards queues no second save and does not wait
         s.client_destroy(id).await;
-        s.writer.flush(77).await;
+        assert!(!s.writer.pending(77));
     }
 }
 
@@ -2074,7 +2074,7 @@ mod handoff_tests {
         a.writer
             .submit(77, |_| async { crate::db::note_fail() })
             .await;
-        a.writer.flush(77).await;
+        a.writer.hold_at(77, "test").await.unwrap();
         assert_ne!(a.writer.lost(77), 0);
         a.writer.submit(77, |_| std::future::pending::<()>()).await;
         a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
@@ -2118,6 +2118,25 @@ mod handoff_tests {
             a.entity.clients[&id].zone_mode,
             crate::client::ZoneMode::ZoneUnsolicited
         );
+    }
+
+    /// A process for each zone, the database gone when world says yes: the client is not sent on to a
+    /// zone that would read old rows.
+    #[tokio::test]
+    async fn the_yes_is_held_while_its_own_save_cannot_be_written() {
+        let (mut a, _rx) = server(0, crate::pool_tests::nowhere(), vec![]);
+        a.writer.set_sync(false);
+        a.writer
+            .submit(5, |_| async { crate::db::note_fail() })
+            .await;
+        while a.writer.outage().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let id = tester(&mut a);
+        a.cl(id).unwrap().data_loaded = true;
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(!sent_on(&a, id));
+        assert!(a.entity.clients[&id].zone_request.waiting());
     }
 
     #[tokio::test]

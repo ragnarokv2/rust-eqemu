@@ -536,6 +536,21 @@ impl Server {
         }
     }
 
+    /// Hands world's yes back to `zone_to_zone_reply` once the character's saves are written. Never
+    /// when the process goes down before that: the client is not sent on.
+    fn grant_when_saved(&self, cid: u32, ztz: &ZoneToZone_Struct) {
+        let (w, ev) = (self.writer.clone(), self.events.clone());
+        let reply = pod::bytes(ztz).to_vec();
+        tokio::spawn(async move {
+            if w.hold_at(cid, "zone reply (background)").await.is_ok() {
+                let _ = ev.send((
+                    "zone_granted",
+                    crate::servertalk::LinkEvent::Message(0, reply),
+                ));
+            }
+        });
+    }
+
     /// ServerOP_ZoneToZoneRequest answered by world for one of our clients.
     pub async fn zone_to_zone_reply(&mut self, ztz: &ZoneToZone_Struct) {
         let Some(id) = self.entity.by_name(&pod::cstr(&ztz.name)) else {
@@ -546,6 +561,8 @@ impl Server {
         }
         let mut zc2: ZoneChange_Struct = pod::zeroed();
         let response = ztz.response;
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let lost = self.writer.lost(cid); // before the saves made here
         if response <= 0 {
             zc2.success = -1; // ZoningMessage::ZoneNotReady
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -564,7 +581,6 @@ impl Server {
             // A death or a share of coin may have saved since the request was made: the next zone process
             // reads the tables as soon as the client arrives, so that is written before it is sent on.
             // Not on a shared queue that gave up saves of the character: there the next zone waits for it.
-            let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
             let given_up = self.writer.is_shared() && self.writer.lost(cid) != 0;
             if self.writer.pending(cid) && !given_up {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -576,15 +592,7 @@ impl Server {
                 if !self.client_save(id, 0).await {
                     self.client_save_character_data(id).await;
                 }
-                let (w, ev) = (self.writer.clone(), self.events.clone());
-                let reply = pod::bytes(ztz).to_vec();
-                tokio::spawn(async move {
-                    w.flush_at(cid, "zone reply (background)").await;
-                    let _ = ev.send((
-                        "zone_granted",
-                        crate::servertalk::LinkEvent::Message(0, reply),
-                    ));
-                });
+                self.grant_when_saved(cid, ztz);
                 return;
             }
             self.client_update_who(id, 1);
@@ -610,9 +618,23 @@ impl Server {
         // Mob::SetZone -> SaveCharacterData. The next zone's process may read the row at once, and nothing
         // but this wait (the C++ saves in place) puts the save before that read.
         self.client_save_character_data(id).await;
-        if response > 0 && !self.writer.is_shared() {
-            let cid = self.cl(id).map_or(0, |c| c.character_id);
-            self.writer.flush_at(cid, "zone reply").await;
+        if response > 0
+            && !self.writer.is_shared()
+            && self.writer.flush_at(cid, "zone reply").await.is_err()
+        {
+            // not written yet (an outage, a slow save): the client is not sent on. A save lost here
+            // would be lost again by every further try, so then it is.
+            if self.writer.pending(cid) || self.writer.lost(cid) == lost {
+                if let Some(c) = self.cl(id) {
+                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                }
+                self.grant_when_saved(cid, ztz);
+                return;
+            }
+            log!(
+                Error,
+                "Character [{cid}] is not wholly saved (the database refused it), sent to the next zone anyway"
+            );
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -674,6 +696,9 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.kick(why);
             }
+            // what is in a trade or parcel window is in no save: it goes back first
+            self.trade_cancel_for(id, false).await;
+            self.do_parcel_cancel(id).await;
             self.close_object_of(id).await;
             self.client_save(id, 0).await;
         }
@@ -683,6 +708,9 @@ impl Server {
     pub async fn save_and_world_kick_all(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
+            // what is in a trade or parcel window is in no save: it goes back first
+            self.trade_cancel_for(id, false).await;
+            self.do_parcel_cancel(id).await;
             // (the C++ closes an open container in ~Client; here its writes go with the save)
             self.close_object_of(id).await;
             self.client_save(id, 0).await;

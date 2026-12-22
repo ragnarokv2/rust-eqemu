@@ -1002,9 +1002,9 @@ fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
             bot.wait_op(ops::OP_RecipeDetails, since, t).await,
             "the components are listed"
         );
-        // TradeSkillRecipeInspect_Struct {recipe_id, unknown}
+        // TradeSkillRecipeInspect_Struct {recipe_id, padding[17]}
         let mut inspect = 1900060u32.to_le_bytes().to_vec();
-        inspect.extend(0u32.to_le_bytes());
+        inspect.resize(72, 0);
         let since = bot.op_count(ops::OP_ItemLinkResponse);
         bot.send_raw(ops::OP_TradeSkillRecipeInspect, inspect);
         assert!(

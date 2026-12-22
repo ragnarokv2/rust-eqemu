@@ -58,17 +58,17 @@ fn put(buf: &mut [u8], at: usize, s: &[u8], max: usize) {
     buf[at..at + n].copy_from_slice(&s[..n]);
 }
 
-fn now() -> u32 {
-    crate::timer::current_time()
+fn now() -> u64 {
+    crate::timer::current_time64()
 }
 
 /// A deadline `ms` from now (0 is "none")
-fn deadline(ms: u32) -> u32 {
-    now().wrapping_add(ms).max(1)
+fn deadline(ms: u32) -> u64 {
+    now() + u64::from(ms)
 }
 
-fn pending(until: u32) -> bool {
-    until != 0 && (until.wrapping_sub(now()) as i32) > 0
+fn pending(until: u64) -> bool {
+    until > now()
 }
 
 /// The most items a collect adventure scatters over the NPCs of its zone.
@@ -84,12 +84,12 @@ pub struct AdventureClient {
     pub requested_theme: u32,
     pub requested_members: Vec<u8>,
     pub requested_count: u32,
-    pub request_until: u32,
-    pub create_until: u32,
-    pub leave_until: u32,
-    pub door_until: u32,
-    pub stats_until: u32,
-    pub leaderboard_until: u32,
+    pub request_until: u64,
+    pub create_until: u64,
+    pub leave_until: u64,
+    pub door_until: u64,
+    pub stats_until: u64,
+    pub leaderboard_until: u64,
 }
 
 impl AdventureClient {
@@ -2063,6 +2063,18 @@ mod tests {
             "the item stays"
         );
         assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, i32::MAX - 10);
+    }
+
+    /// A request's deadline that nothing clears stays past, also 30 days later (as a u32 it read as pending again).
+    #[test]
+    fn an_old_deadline_does_not_become_pending_again() {
+        crate::timer::set_for_test64(1_000);
+        let d = super::deadline(8_000);
+        assert!(super::pending(d) && !super::pending(0));
+        for days in [1, 30, 60] {
+            crate::timer::set_for_test64(1_000 + days * 86_400_000);
+            assert!(!super::pending(d), "{days} days");
+        }
     }
 
     /// A leaderboard request with the largest numbers wraps like the C++'s uint32 arithmetic instead of

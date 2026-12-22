@@ -119,7 +119,10 @@ fn normalized(b: &[u8]) -> String {
 
 /// Episodes whose rows were left out of the compare because a roll took the stacks different ways (a death, a level-up...).
 pub fn rows_skipped(pairs: &[Pair]) -> usize {
-    pairs.iter().filter(|p| p.ok() && !same_dice(p)).count()
+    pairs
+        .iter()
+        .filter(|p| p.ok() && !(same_dice(p) && same_hits(p)))
+        .count()
 }
 
 /// What a mate (another character of the group) saw in the window: its tokens go into the leader's `mate_tokens`.
@@ -190,6 +193,16 @@ pub fn window(
     mine.push(me_before);
     entries.retain(|e| about_us(e, &mine, names));
     record(action, me_before, entries)
+}
+
+/// Our ids for `unify`: the one we have after the action is 0; the one before it, when a zone-in changed it, is 7, so a
+/// stack that still names the old one differs.
+pub fn own_ids(me_before: u16, me: u16) -> Vec<(u8, u16)> {
+    let mut ids = vec![(0, me)];
+    if me_before != me {
+        ids.push((7, me_before));
+    }
+    ids
 }
 
 /// The record of one window: the packets the zone sent the bot (noise filtered by the caller) and who the bot is.
@@ -293,6 +306,11 @@ pub fn dice(r: &EpRes) -> BTreeSet<&'static str> {
     d
 }
 
+/// A `cut` whose end is the character's own death (`Action::Cut`: the last digit is how).
+fn asked_to_die(w: &WinRec) -> bool {
+    w.kind == "cut" && w.cell.ends_with('1')
+}
+
 /// The dice of one window (see `dice`).
 fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
     let mut d = BTreeSet::new();
@@ -311,6 +329,10 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
             d.insert(name);
         }
     }
+    // (a death the episode asked for is no roll)
+    if asked_to_die(w) {
+        d.remove("died");
+    }
     // what the NPC does of its own accord: its casts (an NPC debuff lands in the buffs, even while the character camps) and
     // its swings, which a live NPC starts when it aggros
     if w.tokens.iter().any(|t| t.starts_with("npccast:")) {
@@ -326,8 +348,12 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
 /// other leaves other buffs and gems, though both "fizzled")? Only then is the state the episode leaves compared.
 pub fn same_dice(p: &Pair) -> bool {
     let seq = |r: &EpRes| r.wins.iter().map(window_dice).collect::<Vec<_>>();
-    // and the same spells hit: a proc of a weapon on one stack leaves buffs the other never had. (Whether a spell ever
-    // procs on a stack is the rates' to say: `window has spelldmg:<id>`)
+    p.cpp.died == p.rust.died && seq(&p.cpp) == seq(&p.rust)
+}
+
+/// Did the same spells hit? A proc of a weapon on one stack leaves buffs the other never had: only the buffs are not
+/// compared then. (Whether a spell ever procs on a stack is the rates' to say: `window has spelldmg:<id>`)
+pub fn same_hits(p: &Pair) -> bool {
     let hit = |r: &EpRes| -> BTreeSet<String> {
         let tokens = r.wins.iter().flat_map(|w| w.tokens.iter());
         tokens
@@ -335,7 +361,7 @@ pub fn same_dice(p: &Pair) -> bool {
             .cloned()
             .collect()
     };
-    p.cpp.died == p.rust.died && seq(&p.cpp) == seq(&p.rust) && hit(&p.cpp) == hit(&p.rust)
+    hit(&p.cpp) == hit(&p.rust)
 }
 
 fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
@@ -852,6 +878,15 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
+        let dead = |w: &WinRec| w.tokens.contains("respawn");
+        if !other_life && asked_to_die(a) && dead(a) != dead(b) {
+            let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
+            out.push(Det {
+                sig: format!("{} death", a.kind),
+                cpp: show(a),
+                rust: show(b),
+            });
+        }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {
             continue;
@@ -932,6 +967,7 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
         return out;
     }
     let rolled = !same_dice(p);
+    let procs = !same_hits(p);
     let any_side = |what: &str| dice(&p.cpp).contains(what) || dice(&p.rust).contains(what);
     let died = rolled && any_side("died");
     let killed = died || (rolled && any_side("a kill"));
@@ -947,11 +983,11 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
             ca.iter().chain(&cb).any(|r| r.starts_with(&corpse))
         };
         let skip = match name {
-            "character_buffs"
-            | "character_memmed_spells"
+            "character_buffs" | "character_pet_buffs" => rolled || procs,
+            "character_memmed_spells"
             | "character_corpses"
+            | "character_corpse_items"
             | "character_pet_info"
-            | "character_pet_buffs"
             | "character_pet_inventory" => rolled,
             "inventory" => items_rolled,
             "character_currency" => died,
@@ -2024,7 +2060,7 @@ mod tests {
             cpp: side(&["spelldmg:1704"], &["character_buffs:0,1704,10"]),
             rust: side(&[], &[]),
         };
-        assert!(!same_dice(&p) && det_diffs(&p, &[], &[]).is_empty());
+        assert!(!same_hits(&p) && det_diffs(&p, &[], &[]).is_empty());
     }
 
     #[test]
@@ -2086,6 +2122,78 @@ mod tests {
                 [format!("det melee {op} count")]
             );
         }
+    }
+
+    #[test]
+    fn a_death_the_episode_asked_for_is_no_roll_and_both_must_die() {
+        let a = Action::Cut(21);
+        let side = |toks: &[&str], rows: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            ..EpRes::default()
+        };
+        let sigs = |c: EpRes, r: EpRes| -> Vec<String> {
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: c,
+                rust: r,
+            };
+            det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect()
+        };
+        // both died of it: an item twice over (still carried, and on the corpse) is found
+        assert_eq!(
+            sigs(
+                side(&["respawn"], &["character_corpse_items:23,5,1"]),
+                side(
+                    &["respawn"],
+                    &["character_corpse_items:23,5,1", "inventory:23,5,1"]
+                )
+            ),
+            ["rows inventory"]
+        );
+        // one did not die
+        assert_eq!(sigs(side(&["respawn"], &[]), side(&[], &[])), ["cut death"]);
+    }
+
+    #[test]
+    fn a_hit_on_one_stack_only_leaves_out_the_buffs_and_nothing_else() {
+        let a = Action::Melee(5);
+        let side = |toks: &[&str], rows: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["spelldmg:1704"], &["character_pet_buffs:0,1704,10"]),
+            rust: side(&[], &["character_memmed_spells:0,93"]),
+        };
+        let sigs: Vec<String> = det_diffs(&p, &[], &[]).into_iter().map(|d| d.sig).collect();
+        assert_eq!(sigs, ["rows character_memmed_spells"]);
+    }
+
+    #[test]
+    fn our_old_id_after_a_zone_in_is_not_our_new_one() {
+        let mut ids = own_ids(7, 30);
+        ids.push((1, 9));
+        let at = |id: u32| vec![entry("OP_Action", &with(8, &[(0, id)]))];
+        let (mut new, mut old) = (at(30), at(7));
+        unify(&mut new, &mut old, &ids, &ids);
+        assert_ne!(new[0].body, old[0].body);
+        assert_eq!(own_ids(7, 7), [(0, 7)]);
+    }
+
+    #[test]
+    fn only_a_pets_one_word_name_is_blanked() {
+        let say = |who: &str| {
+            let mut b = with(12, &[(4, 5501), (8, 10)]);
+            b.extend(who.bytes());
+            b.push(0);
+            entry("OP_FormattedMessage", &b)
+        };
+        let one = |c, r| found(&Action::PetCmd(2), vec![say(c)], vec![say(r)]);
+        assert_eq!(one("Gabaner", "Vasekn"), Vec::<String>::new());
+        assert_eq!(one("Guard Bob", "Guard Tom").len(), 1);
     }
 
     #[test]

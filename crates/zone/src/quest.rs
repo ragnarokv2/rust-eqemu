@@ -1325,6 +1325,21 @@ impl QuestHost for ThreadHost {
             .cloned()
     }
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
+        // Client::GetAlternateCurrencyValue reads the client, whose balance may not be written yet
+        if let eq_quest_lua::DataCall::AltCurrencyValue {
+            char_id,
+            currency_id,
+        } = call
+            && let Some(Some(v)) = self.ask(move |s| {
+                s.entity
+                    .clients
+                    .values()
+                    .find(|c| c.character_id == char_id && c.alt_currency_loaded)
+                    .map(|c| c.alt_currency.get(&currency_id).copied().unwrap_or(0))
+            })
+        {
+            return Some(v.to_string());
+        }
         self.instances.data(call)
     }
     fn bot_row(&self, bot_id: u32) -> Option<eq_quest_lua::BotRow> {

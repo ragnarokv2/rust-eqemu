@@ -1074,7 +1074,7 @@ mod tests {
                 b.base_settings.ranged = true;
                 b.spell_ai.timers.0.push(BotTimer {
                     timer_id: 3,
-                    timer_value: crate::timer::current_time() + 300_000,
+                    timer_value: crate::timer::current_time64() + 300_000,
                     recast_time: 600_000,
                     is_spell: true,
                     is_disc: false,

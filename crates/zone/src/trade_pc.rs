@@ -34,6 +34,8 @@
 //! The player event of a finished trade is `pe_trade`; the hook `ZoneHooks::player_trade` is called beside it.
 //! Not ported: bot trades.
 
+use std::collections::HashMap;
+
 use eq_rof2::ops::{
     OP_CancelTrade, OP_FinishTrade, OP_TradeAcceptClick, OP_TradeBusy, OP_TradeCoins,
     OP_TradeRequest, OP_TradeRequestAck,
@@ -120,6 +122,7 @@ impl Server {
                 ));
             }
         }
+        v.sort_unstable();
         v
     }
 
@@ -328,9 +331,15 @@ impl Server {
         if let Some(i) = shown {
             self.trade_send_item_data(id, &i, slot);
         }
+        // only what is in the slot of this add has now been shown: a slot that changed some other way stays
+        // as the partner last saw it, and the completion refuses the trade
+        let of_slot =
+            |e: &(i16, u32, i16)| e.0 == slot || InventoryProfile::calc_slot_id(e.0) == slot;
         let offer = self.trade_offer(id);
         if let Some(c) = self.cl(id) {
-            c.trade.seen = offer;
+            c.trade.seen.retain(|e| !of_slot(e));
+            c.trade.seen.extend(offer.into_iter().filter(of_slot));
+            c.trade.seen.sort_unstable();
         }
     }
 
@@ -383,8 +392,22 @@ impl Server {
         let unloaded = [id, other]
             .iter()
             .any(|i| self.entity.clients.get(i).is_none_or(|c| !c.items.loaded));
-        let overflow = self.trade_coin_overflows(id, other) || unloaded;
-        if lore || hack_a || hack_b || changed || overflow {
+        // the items change hands only on top of both sides' own saves: a move into the window that
+        // never reached the tables would leave the item there, and the copy at the receiver
+        // shortcut: a refused save that another flush has reported in the meantime is not seen here;
+        // a mark per side from the start of the trade if it happens
+        let mut unsaved = false;
+        for i in [id, other] {
+            let Some(cid) = self.entity.clients.get(&i).map(|c| c.character_id) else {
+                continue;
+            };
+            unsaved |=
+                self.writer.flush_at(cid, "trade").await.is_err() || self.writer.dropped_late(cid);
+        }
+        let overflow = self.trade_coin_overflows(id, other) || unloaded || unsaved;
+        let no_room =
+            self.trade_bags_have_no_room(id, other) || self.trade_bags_have_no_room(other, id);
+        if lore || hack_a || hack_b || changed || overflow || no_room {
             let string = if lore {
                 TRADE_CANCEL_LORE
             } else {
@@ -393,6 +416,12 @@ impl Server {
             for i in [id, other] {
                 if let Some(c) = self.cl(i) {
                     c.message_string(chat_color::RED, string);
+                    if no_room {
+                        c.message(
+                            chat_color::RED,
+                            "The receiver needs a free inventory slot for each bag with items in it.",
+                        );
+                    }
                 }
             }
             self.trade_return_both(id, other).await;
@@ -448,6 +477,25 @@ impl Server {
                 c.trade = TradeState::default();
             }
         }
+    }
+
+    /// A bag with something in it goes to a general slot of the receiver: on the cursor, a load would take it
+    /// apart (its contents come back as items of the queue, `cursor_rows`).
+    fn trade_bags_have_no_room(&self, giver: u16, with: u16) -> bool {
+        let (Some(g), Some(w)) = (
+            self.entity.clients.get(&giver),
+            self.entity.clients.get(&with),
+        ) else {
+            return false;
+        };
+        let bags = (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+            .filter_map(|s| g.items.inv.get(s))
+            .filter(|i| i.is_class_bag() && !i.contents.is_empty())
+            .count();
+        let free = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .filter(|&s| w.items.inv.get(s).is_none() && w.items.inv.slot_enabled(s))
+            .count();
+        bags > free
     }
 
     /// Whether either purse could not take the coin it is about to receive (`AddMoneyToPP` would
@@ -570,20 +618,39 @@ impl Server {
             "Finishing trade with client [{}]",
             self.name_of(with)
         );
+        let taker = self.entity.clients.get(&with).map(|c| c.character_id);
+        // a slot is not cleared once a save of its item on the receiver is lost: marked per slot, at
+        // the first copy, so another refused save (the coin, another item) does not leave it here
+        // shortcut: whatever the receiver queues between that copy and the clear counts too; a mark per
+        // job if an unrelated refusal in there ever leaves a slot with the giver
+        let mut marks: HashMap<i16, crate::writer::Mark> = HashMap::new();
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
+        if !same && coin_in != [0; 4] {
+            Box::pin(self.save_coin_moved(with)).await;
+        }
         let allow = same || self.can_trade_fv_no_drop_item(giver);
         let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
-        // step 1: bags
-        for slot in range.clone() {
-            let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
-                continue;
-            };
-            if inst.is_class_bag() {
-                self.trade_give(giver, with, slot, inst, allow).await;
+        // step 1: bags, those with something in them first: they need the general slots
+        for filled in [true, false] {
+            for slot in range.clone() {
+                let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                    continue;
+                };
+                if inst.is_class_bag() && inst.contents.is_empty() != filled {
+                    let mark = taker.map(|c| {
+                        marks
+                            .entry(slot)
+                            .or_insert_with(|| self.writer.mark(c))
+                            .clone()
+                    });
+                    self.trade_give(giver, with, slot, inst, allow, mark).await;
+                }
             }
         }
         // step 2a: stackables into the partial stacks of the receiver
+        // set once a slot gave part of its units: only memory says so until the merge below is written
+        let mut split: Option<crate::writer::Mark> = None;
         for slot in range.clone() {
             for _ in 0..64 {
                 let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
@@ -624,6 +691,12 @@ impl Server {
                 if let Some(g) = self.cl(giver).and_then(|c| c.items.inv.get_mut(slot)) {
                     g.charges = left as i16;
                 }
+                let mark = taker.map(|c| {
+                    marks
+                        .entry(slot)
+                        .or_insert_with(|| self.writer.mark(c))
+                        .clone()
+                });
                 if !self
                     .put_item_in_inventory(with, part_slot, part, true)
                     .await
@@ -634,15 +707,27 @@ impl Server {
                     break;
                 }
                 if left == 0 {
+                    self.items.behind = mark;
                     self.delete_item_in_inventory(giver, slot, 0, false, true)
                         .await;
+                    self.items.behind = None;
                     break;
                 }
+                split = split.or(mark);
             }
         }
         // step 2b: merge partial stacks inside the window, so step 3 does not overwrite one
+        // one transaction for the giver: the slot that empties goes only with the one that took its units
+        // (step 3 leaves the giver's rows as they are when the receiver's write is lost), and not at
+        // all when what step 2a gave the receiver is lost
+        let cid = self
+            .entity
+            .clients
+            .get(&giver)
+            .map_or(0, |c| c.character_id);
+        self.hold_pay(cid);
         for slot in range.clone().rev() {
-            let Some(c) = self.cl(giver) else { return };
+            let Some(c) = self.cl(giver) else { break };
             let Some(inst) = c.items.inv.get(slot).cloned() else {
                 continue;
             };
@@ -650,6 +735,7 @@ impl Server {
                 continue;
             }
             let mut left = inst.charges as i32;
+            let mut filled = vec![];
             for bias in invslot::TRADE_BEGIN..slot {
                 let Some(b) = c.items.inv.get_mut(bias) else {
                     continue;
@@ -665,24 +751,51 @@ impl Server {
                     (total, 0)
                 };
                 b.charges = nb as i16;
+                filled.push(bias);
                 left = nl;
                 if left == 0 {
                     break;
                 }
             }
+            if filled.is_empty() {
+                continue;
+            }
+            if let Some(g) = c.items.inv.get_mut(slot) {
+                g.charges = left as i16;
+            }
+            // units of one slot are in the other now: neither is cleared unless all of them arrived
+            if let Some(mark) = &split {
+                for s in filled.iter().chain([&slot]) {
+                    marks.insert(*s, mark.clone());
+                }
+            }
+            for bias in filled {
+                self.inv_save(giver, crate::inventory::Save::Slot(bias))
+                    .await;
+            }
             if left == 0 {
                 self.delete_item_in_inventory(giver, slot, 0, false, true)
                     .await;
-            } else if let Some(g) = c.items.inv.get_mut(slot) {
-                g.charges = left as i16;
+            } else {
+                self.inv_save(giver, crate::inventory::Save::Slot(slot))
+                    .await;
             }
         }
+        self.items.behind = split;
+        self.commit_pay(cid).await;
+        self.items.behind = None;
         // step 3: everything else
         for slot in range {
             let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
                 continue;
             };
-            self.trade_give(giver, with, slot, inst, allow).await;
+            let mark = taker.map(|c| {
+                marks
+                    .entry(slot)
+                    .or_insert_with(|| self.writer.mark(c))
+                    .clone()
+            });
+            self.trade_give(giver, with, slot, inst, allow, mark).await;
         }
     }
 
@@ -698,6 +811,7 @@ impl Server {
         slot: i16,
         inst: ItemInstance,
         allow_no_drop: bool,
+        mark: Option<crate::writer::Mark>,
     ) {
         let kind = if inst.is_class_bag() {
             "container"
@@ -771,12 +885,14 @@ impl Server {
             self.push_item_on_cursor(giver, inst, true).await;
         }
         // the two characters' saves run on separate queues: the receiver's copy reaches the database
-        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
-        if placed && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id) {
-            self.writer.flush_at(cid, "trade give").await;
+        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at
+        // worst), and the slot is not cleared at all when the copy was lost
+        if placed {
+            self.items.behind = mark;
         }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;
+        self.items.behind = None;
     }
 
     /// `Handle_OP_CancelTrade` (and the cleanup of a disconnect, zone change or death) for a player

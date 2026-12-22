@@ -13,7 +13,7 @@ use crate::db::Db;
 pub struct BotTimer {
     pub timer_id: u32,
     /// the time (ms) the timer ends
-    pub timer_value: u32,
+    pub timer_value: u64,
     pub recast_time: u32,
     pub is_spell: bool,
     pub is_disc: bool,
@@ -46,13 +46,13 @@ impl BotTimers {
     }
 
     /// `Bot::ClearExpiredTimers` (bot.cpp:9348): the timers that ended are dropped.
-    pub fn clear_expired(&mut self, now: u32) {
+    pub fn clear_expired(&mut self, now: u64) {
         self.0.retain(|t| t.timer_value >= now);
     }
 
     /// `Bot::GetSpellRecastTimer` (bot.cpp:8941): the end time of the spell's timer (the first that is the spell's or
     /// shares its timer id); 0 for none. With `spell_id` 0 the first spell timer.
-    pub fn get_spell_recast_timer(&self, spell_id: u16, spell_timer_id: u32) -> u32 {
+    pub fn get_spell_recast_timer(&self, spell_id: u16, spell_timer_id: u32) -> u64 {
         self.0
             .iter()
             .find(|t| Self::matches(t, spell_id, spell_timer_id))
@@ -64,10 +64,10 @@ impl BotTimers {
         &self,
         spell_id: u16,
         spell_timer_id: u32,
-        now: u32,
+        now: u64,
     ) -> u32 {
         self.get_spell_recast_timer(spell_id, spell_timer_id)
-            .saturating_sub(now)
+            .saturating_sub(now) as u32
     }
 
     /// `Bot::CheckSpellRecastTimer` (bot.cpp:9248 area, 8985): expired timers go first; true when the spell may be cast.
@@ -75,7 +75,7 @@ impl BotTimers {
         &mut self,
         spell_id: u16,
         spell_timer_id: u32,
-        now: u32,
+        now: u64,
     ) -> bool {
         self.clear_expired(now);
         self.get_spell_recast_timer(spell_id, spell_timer_id) < now
@@ -90,7 +90,7 @@ impl BotTimers {
         recast_time: u32,
         recovery_time: u32,
         recast_delay: u32,
-        now: u32,
+        now: u64,
     ) {
         let recast_delay = if recast_delay == 0 {
             calc_spell_recast_timer(recast_time, recovery_time)
@@ -100,7 +100,7 @@ impl BotTimers {
         if self.check_spell_recast_timer(spell_id, spell_timer_id, now) {
             self.0.push(BotTimer {
                 timer_id: spell_timer_id,
-                timer_value: now.wrapping_add(recast_delay),
+                timer_value: now.wrapping_add(u64::from(recast_delay)),
                 recast_time: recast_delay,
                 is_spell: true,
                 is_disc: false,
@@ -112,7 +112,7 @@ impl BotTimers {
             t.is_spell
                 && ((spell_timer_id != 0 && spell_timer_id == t.timer_id) || t.spell_id == spell_id)
         }) {
-            t.timer_value = now.wrapping_add(recast_delay);
+            t.timer_value = now.wrapping_add(u64::from(recast_delay));
             t.recast_time = recast_delay;
         }
     }
@@ -134,7 +134,7 @@ impl BotTimers {
     }
 
     /// `Bot::GetDisciplineReuseTimer` (bot.cpp:9055): the end time of the discipline's timer (0 for none).
-    pub fn get_disc_reuse_timer(&self, spell_id: u16, spell_timer_id: u32) -> u32 {
+    pub fn get_disc_reuse_timer(&self, spell_id: u16, spell_timer_id: u32) -> u64 {
         self.0
             .iter()
             .find(|t| Self::disc_matches(t, spell_id, spell_timer_id))
@@ -146,14 +146,14 @@ impl BotTimers {
         &self,
         spell_id: u16,
         spell_timer_id: u32,
-        now: u32,
+        now: u64,
     ) -> u32 {
         self.get_disc_reuse_timer(spell_id, spell_timer_id)
-            .saturating_sub(now)
+            .saturating_sub(now) as u32
     }
 
     /// `Bot::CheckDisciplineReuseTimer`: expired timers go first; true when the discipline may be used.
-    pub fn check_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) -> bool {
+    pub fn check_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u64) -> bool {
         self.clear_expired(now);
         self.get_disc_reuse_timer(spell_id, spell_timer_id) < now
     }
@@ -167,7 +167,7 @@ impl BotTimers {
         recast_time: u32,
         recovery_time: u32,
         reuse: u32,
-        now: u32,
+        now: u64,
     ) {
         let reuse = if reuse == 0 {
             calc_spell_recast_timer(recast_time, recovery_time)
@@ -177,7 +177,7 @@ impl BotTimers {
         if self.check_disc_reuse_timer(spell_id, spell_timer_id, now) {
             self.0.push(BotTimer {
                 timer_id: spell_timer_id,
-                timer_value: now.wrapping_add(reuse),
+                timer_value: now.wrapping_add(u64::from(reuse)),
                 recast_time: reuse,
                 is_spell: false,
                 is_disc: true,
@@ -189,13 +189,13 @@ impl BotTimers {
             t.is_disc
                 && ((spell_timer_id != 0 && spell_timer_id == t.timer_id) || t.spell_id == spell_id)
         }) {
-            t.timer_value = now.wrapping_add(reuse);
+            t.timer_value = now.wrapping_add(u64::from(reuse));
             t.recast_time = reuse;
         }
     }
 
     /// `Bot::ClearDisciplineReuseTimer` (bot.cpp:9248): the running timers of the discipline (all with 0) end.
-    pub fn clear_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) {
+    pub fn clear_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u64) {
         for t in self.0.iter_mut() {
             if t.is_disc && t.timer_value >= now && Self::disc_matches(t, spell_id, spell_timer_id)
             {
@@ -206,7 +206,7 @@ impl BotTimers {
     }
 
     /// `Bot::ClearSpellRecastTimer`
-    pub fn clear_spell_recast_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) {
+    pub fn clear_spell_recast_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u64) {
         for t in self.0.iter_mut() {
             if t.is_spell && t.timer_value >= now && Self::matches(t, spell_id, spell_timer_id) {
                 t.timer_value = 0;
@@ -216,7 +216,7 @@ impl BotTimers {
     }
 
     /// `Bot::GetItemReuseTimer` (bot.cpp:9157): the end time of the item's timer (0 for none).
-    pub fn get_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) -> u32 {
+    pub fn get_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u64) -> u64 {
         let r = self
             .0
             .iter()
@@ -227,7 +227,7 @@ impl BotTimers {
     }
 
     /// `Bot::CheckItemReuseTimer`
-    pub fn check_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) -> bool {
+    pub fn check_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u64) -> bool {
         self.clear_expired(now);
         self.get_item_reuse_timer(item_id, recast_type, now) < now
     }
@@ -237,10 +237,10 @@ impl BotTimers {
         &mut self,
         item_id: u32,
         recast_type: i32,
-        now: u32,
+        now: u64,
     ) -> u32 {
         self.get_item_reuse_timer(item_id, recast_type, now)
-            .saturating_sub(now)
+            .saturating_sub(now) as u32
     }
 
     /// `Bot::SetItemReuseTimer(item_id, reuse_timer)` (bot.cpp:9100) of an item with `recast_delay` seconds (0: none)
@@ -251,7 +251,7 @@ impl BotTimers {
         recast_delay: i32,
         recast_type: i32,
         reuse: u32,
-        now: u32,
+        now: u64,
     ) {
         if recast_delay <= 0 {
             return;
@@ -268,7 +268,7 @@ impl BotTimers {
                 } else {
                     recast_type as u32
                 },
-                timer_value: now.wrapping_add(ms),
+                timer_value: now.wrapping_add(u64::from(ms)),
                 recast_time: ms,
                 is_spell: false,
                 is_disc: false,
@@ -280,13 +280,13 @@ impl BotTimers {
             t.is_item
                 && ((recast_type != 0 && recast_type as u32 == t.timer_id) || t.item_id == item_id)
         }) {
-            t.timer_value = now.wrapping_add(ms);
+            t.timer_value = now.wrapping_add(u64::from(ms));
             t.recast_time = ms;
         }
     }
 
     /// `Bot::ClearItemReuseTimer`
-    pub fn clear_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) {
+    pub fn clear_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u64) {
         for t in self.0.iter_mut() {
             if t.is_item && t.timer_value >= now && Self::item_matches(t, item_id, recast_type) {
                 t.timer_value = 0;
@@ -298,7 +298,7 @@ impl BotTimers {
 
 /// `BotDatabase::LoadTimers` (bot_database.cpp:837): the saved timers of the bot that have not run out (a row whose
 /// value is below now + its recast time; the C++ compares against the server's clock, which restarts with the zone).
-pub async fn load_timers(db: &Db, bot_id: u32, now: u32) -> Vec<BotTimer> {
+pub async fn load_timers(db: &Db, bot_id: u32, now: u64) -> Vec<BotTimer> {
     let Ok(mut c) = db.conn().await else {
         return Vec::new();
     };
@@ -310,13 +310,21 @@ pub async fn load_timers(db: &Db, bot_id: u32, now: u32) -> Vec<BotTimer> {
     timers_from_rows(&rows, now)
 }
 
+/// A saved `timer_value` (the u32 clock) on the u64 clock: the time within 24.8 days of `now` that has those low bits
+/// (the value itself when that would be before the clock started).
+fn saved_time(value: u32, now: u64) -> u64 {
+    now.checked_add_signed(i64::from(value.wrapping_sub(now as u32) as i32))
+        .unwrap_or(u64::from(value))
+}
+
 /// The filter of `LoadTimers`.
-pub fn timers_from_rows(rows: &[BotTimersRow], now: u32) -> Vec<BotTimer> {
+pub fn timers_from_rows(rows: &[BotTimersRow], now: u64) -> Vec<BotTimer> {
     rows.iter()
-        .filter(|e| e.timer_value < now.wrapping_add(e.recast_time))
-        .map(|e| BotTimer {
+        .map(|e| (e, saved_time(e.timer_value, now)))
+        .filter(|&(e, value)| value < now.wrapping_add(u64::from(e.recast_time)))
+        .map(|(e, value)| BotTimer {
             timer_id: e.timer_id,
-            timer_value: e.timer_value,
+            timer_value: value,
             recast_time: e.recast_time,
             is_spell: e.is_spell != 0,
             is_disc: e.is_disc != 0,
@@ -329,14 +337,15 @@ pub fn timers_from_rows(rows: &[BotTimersRow], now: u32) -> Vec<BotTimer> {
 
 impl BotTimers {
     /// The rows `BotDatabase::SaveTimers` writes (bot_database.cpp:877): the timers that have not ended.
-    pub fn rows(&self, bot_id: u32, now: u32) -> Vec<BotTimersRow> {
+    pub fn rows(&self, bot_id: u32, now: u64) -> Vec<BotTimersRow> {
         self.0
             .iter()
             .filter(|t| t.timer_value > now)
             .map(|t| BotTimersRow {
                 bot_id,
                 timer_id: t.timer_id,
-                timer_value: t.timer_value,
+                // the column is the u32 clock
+                timer_value: t.timer_value as u32,
                 recast_time: t.recast_time,
                 is_spell: u8::from(t.is_spell),
                 is_disc: u8::from(t.is_disc),
@@ -371,7 +380,7 @@ impl Server {
         if timers.0.is_empty() {
             return true;
         }
-        let rows = timers.rows(bot_id, crate::timer::current_time());
+        let rows = timers.rows(bot_id, crate::timer::current_time64());
         if rows.is_empty() {
             return true;
         }
@@ -502,5 +511,20 @@ mod tests {
         assert!(!t.check_spell_recast_timer(60, 0, 2000));
         t.clear_spell_recast_timer(60, 0, 2000);
         assert!(t.check_spell_recast_timer(60, 0, 2000));
+    }
+
+    /// A recast that runs over the u32 clock's wrap (49.7 days) ends on time, also after a save and a load.
+    #[test]
+    fn a_recast_timer_runs_over_the_clock_wrap() {
+        let start = u64::from(u32::MAX) - 1_000;
+        let mut t = BotTimers::default();
+        t.set_spell_recast_timer(100, 7, 6000, 0, 0, start);
+        assert!(!t.check_spell_recast_timer(100, 7, start + 3000));
+        let rows = t.rows(7, start + 3000);
+        for now in [start + 1, start + 3000] {
+            let loaded = timers_from_rows(&rows, now);
+            assert_eq!(loaded[0].timer_value, start + 6000, "loaded at {now}");
+        }
+        assert!(t.check_spell_recast_timer(100, 7, start + 6001));
     }
 }

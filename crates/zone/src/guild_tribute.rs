@@ -417,7 +417,14 @@ impl Server {
             Some(t) => t,
             None => {
                 // only this character's own row: its own saves first, not those of every character
-                self.writer.flush_at(cid, "guild tribute zone-in").await;
+                if self
+                    .writer
+                    .flush_at(cid, "guild tribute zone-in")
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
                 crate::guilds::GuildManager::get_char_info(&self.db, cid)
                     .await
                     .map_or(0, |g| g.total_tribute)
@@ -517,7 +524,9 @@ impl Server {
             .map_or(0, |g| g.char_id);
         // UpdateDbMemberTributeEnabled (nothing when the character is not found)
         if char_id != 0 {
-            self.writer.flush_all().await;
+            if self.writer.flush_all().await.is_err() {
+                return;
+            }
             let db = self.db.clone();
             db.raw(&format!(
                 "UPDATE {} SET tribute_enable = {} WHERE char_id = {char_id} AND guild_id = {gid}",
@@ -663,6 +672,9 @@ impl Server {
 
     /// Handle_OP_GuildTributeDonateItem
     pub async fn handle_guild_tribute_donate_item(&mut self, id: u16, d: &[u8]) {
+        if self.refused_for_outage(id) {
+            return;
+        }
         if d.len() != 36 {
             log!(
                 Error,
@@ -739,6 +751,9 @@ impl Server {
 
     /// Handle_OP_GuildTributeDonatePlat: {quantity, tribute_master_id, unknown, guild_id, unknown}
     pub async fn handle_guild_tribute_donate_plat(&mut self, id: u16, d: &[u8]) {
+        if self.refused_for_outage(id) {
+            return;
+        }
         if d.len() != 20 {
             log!(
                 Error,
@@ -798,26 +813,26 @@ impl Server {
         };
         g.tribute.favor = g.tribute.favor.saturating_add(favor);
         let total = g.tribute.favor;
-        self.writer.flush_all().await;
+        // (a donation during an outage is refused at its start)
+        let _ = self.writer.flush_all().await;
         let db = self.db.clone();
         db.raw(&format!(
             "UPDATE {} SET favor = {total} WHERE id = {gid}",
             db.t("guilds")
         ))
         .await;
-        match self.char_info(cid).await {
-            Some(gci) if !gci.char_name.is_empty() => {
-                let m = gci.total_tribute.saturating_add(favor);
-                db.raw(&format!(
-                    "UPDATE {} SET total_tribute = {m}, last_tribute = {} WHERE char_id = {cid} AND guild_id = {gid}",
-                    db.t("guild_members"),
-                    crate::unix_now() as u32
-                ))
-                .await;
-                m
-            }
-            _ => 0,
-        }
+        // added in place: what was paid for does not depend on a read, or on the queue being flushed
+        db.raw(&format!(
+            "UPDATE {} SET total_tribute = LEAST(total_tribute + {favor}, {}), last_tribute = {} \
+             WHERE char_id = {cid} AND guild_id = {gid}",
+            db.t("guild_members"),
+            u32::MAX,
+            crate::unix_now() as u32
+        ))
+        .await;
+        crate::guilds::GuildManager::get_char_info(&db, cid)
+            .await
+            .map_or(0, |g| g.total_tribute)
     }
 
     /// `ServerOP_GuildTributeUpdateDonations` to world, then the favor and timer request
@@ -1452,5 +1467,47 @@ mod tests {
         s.handle_guild_tribute_save_active(id, &save).await;
         assert!(to_world(&mut rx).is_empty());
         assert_eq!(s.guilds.get_guild(5).unwrap().tribute.time_remaining, 1234);
+    }
+
+    /// A donation that was paid for is credited when the queue of another character cannot be flushed.
+    #[tokio::test]
+    async fn a_donation_is_credited_while_a_save_cannot_be_flushed() {
+        use eq_db_repos::tables::character_data::CharacterData;
+        use eq_db_repos::tables::guild_members::GuildMembers;
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("character_data", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let donor = CharacterData {
+                id: 31,
+                name: "Donor".into(),
+                ..Default::default()
+            };
+            let member = GuildMembers {
+                char_id: 31,
+                guild_id: 5,
+                total_tribute: 10,
+                ..Default::default()
+            };
+            db.repo::<CharacterData>()
+                .insert_one(&mut c, donor)
+                .await
+                .unwrap();
+            db.repo::<GuildMembers>()
+                .insert_one(&mut c, member)
+                .await
+                .unwrap();
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            s.writer.submit(99, |_| std::future::pending::<()>()).await;
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 31;
+            s.guilds.guilds.insert(5, Guild::default());
+            assert_eq!(s.donate_favor(id, 5, 7).await, 17);
+        })
+        .await;
     }
 }

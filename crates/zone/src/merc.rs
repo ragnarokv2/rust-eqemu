@@ -145,7 +145,7 @@ pub struct MercSpell {
     pub slot: i16,
     pub proc_chance: u16,
     /// when the merc can cast it next
-    pub time_cancast: u32,
+    pub time_cancast: u64,
 }
 
 impl MercTemplates {
@@ -920,19 +920,20 @@ impl Server {
 
     /// Handle_OP_MercenarySuspendRequest (zone/client_packet.cpp:10744)
     pub(crate) async fn handle_mercenary_suspend_request(&mut self, id: u16, d: &[u8]) {
-        if d.len() != 4 {
+        // sizeof(SuspendMercenary_Struct): one uint8
+        if d.len() != 1 {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat::RED,
                     &format!(
-                        "Size mismatch in OP_MercenarySuspendRequest expected 4 got {}",
+                        "Size mismatch in OP_MercenarySuspendRequest expected 1 got {}",
                         d.len()
                     ),
                 );
             }
             log!(
                 Debug,
-                "Size mismatch in OP_MercenarySuspendRequest expected [4] got [{}]",
+                "Size mismatch in OP_MercenarySuspendRequest expected [1] got [{}]",
                 d.len()
             );
             return;
@@ -940,7 +941,7 @@ impl Server {
         log!(
             Mercenaries,
             "Suspend ( {} ) received for {}.",
-            u32::from_le_bytes([d[0], d[1], d[2], d[3]]),
+            d[0],
             self.name_of(id)
         );
         if !self.rules.b("Mercs:AllowMercs") {

@@ -1,6 +1,8 @@
 //! Integration tests: the zone process against a fake world (TCP), and later a fake RoF2 client
 //! (UDP). Expected bytes come from the C++ (zone/worldserver.cpp, zone/zone.cpp, common/servertalk.h).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
@@ -385,6 +387,98 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
     }
 }
 
+/// `db`'s scratch tables through a pool of one connection, the smallest the config allows.
+pub fn pool_of_one(db: &Db) -> Db {
+    let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");
+    let mut c = Config::load(std::path::Path::new(&dir))
+        .expect("eqemu_config.json")
+        .db;
+    (c.pool_min, c.pool_max) = (1, 1);
+    Db::with_prefix(Db::connect(&c).pool.expect("a pool"), &db.bare(""))
+        .with_opts(Db::connect_opts(&c))
+}
+
+/// What the proxy of [`db_through_proxy`] does to the network.
+#[derive(Default)]
+pub struct Faults {
+    /// the next COMMIT reaches the server, and its connection closes before the reply is passed back
+    pub lose_commit_reply: AtomicBool,
+    /// as `lose_commit_reply`, for the next packet to the server that holds these bytes
+    pub lose_reply_to: std::sync::Mutex<Option<&'static str>>,
+    /// nothing is passed on any more, and every connection stays open (a host that went silent)
+    pub silent: AtomicBool,
+    /// the server is down: connections close at their next use, new ones at once
+    pub down: AtomicBool,
+}
+
+/// `db`'s scratch tables reached through a proxy that can fail as a network does.
+pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
+    let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");
+    let mut cfg = Config::load(std::path::Path::new(&dir))
+        .expect("eqemu_config.json")
+        .db;
+    let server = (cfg.host.clone(), cfg.port);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    (cfg.host, cfg.port) = ("127.0.0.1".into(), listener.local_addr().unwrap().port());
+    let faults = Arc::new(Faults::default());
+    let f = faults.clone();
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            let (server, f) = (server.clone(), f.clone());
+            tokio::spawn(async move {
+                let Ok(mut db) = TcpStream::connect((server.0.as_str(), server.1)).await else {
+                    return;
+                };
+                if f.down.load(Ordering::SeqCst) {
+                    return;
+                }
+                let (mut cr, mut cw) = client.split();
+                let (mut sr, mut sw) = db.split();
+                let (mut up, mut down) = ([0u8; 4096], [0u8; 4096]);
+                let mut lose = false;
+                loop {
+                    let (buf, n, to_server) = tokio::select! {
+                        n = cr.read(&mut up) => (&up, n, true),
+                        n = sr.read(&mut down) => (&down, n, false),
+                    };
+                    let Ok(n @ 1..) = n else { return };
+                    if f.down.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if f.silent.load(Ordering::SeqCst) {
+                        std::future::pending::<()>().await;
+                    }
+                    let sent = if to_server {
+                        lose |= buf[..n].windows(6).any(|w| w == b"COMMIT")
+                            && f.lose_commit_reply.swap(false, Ordering::SeqCst);
+                        lose |= f
+                            .lose_reply_to
+                            .lock()
+                            .unwrap()
+                            .take_if(|w| buf[..n].windows(w.len()).any(|b| b == w.as_bytes()))
+                            .is_some();
+                        sw.write_all(&buf[..n]).await
+                    } else if lose {
+                        return;
+                    } else {
+                        cw.write_all(&buf[..n]).await
+                    };
+                    if sent.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    // the driver would leave the proxy for the server's unix socket when both are on this machine
+    let opts: mysql_async::Opts = mysql_async::OptsBuilder::from_opts(Db::connect_opts(&cfg))
+        .prefer_socket(false)
+        .into();
+    let through =
+        Db::with_prefix(mysql_async::Pool::new(opts.clone()), &db.bare("")).with_opts(opts);
+    (through, faults)
+}
+
 /// Scratch copies `<PREFIX><table>` (CREATE TABLE ... LIKE), each filled from the real table
 /// with `INSERT ... SELECT * ... <filter>` (filter "" = empty copy, "*" = every row). The copies
 /// are dropped after `body`, even when it panics.
@@ -518,6 +612,8 @@ pub const BOOT_TABLES: &[(&str, &str)] = &[
     ("respawn_times", ""),
     ("grid", ""),
     ("grid_entries", ""),
+    // read by startup, which fails without it (empty: no spells)
+    ("spells_new", ""),
 ];
 
 #[tokio::test]
@@ -595,6 +691,31 @@ async fn startup_keeps_the_zone_version_hook() {
         let zid = s.store.zone_id("qeynos2");
         s.store.zone_with_fallback(&s.rules, zid, 77);
         assert_eq!(seen.load(Ordering::Relaxed), 77, "the hook saw the lookup");
+    })
+    .await;
+}
+
+/// zone/main.cpp:362: a zone whose spells cannot be read does not start; with some missing it would drop players' buffs.
+#[tokio::test]
+async fn a_zone_does_not_start_without_its_spells() {
+    with_scratch(BOOT_TABLES, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let t = db.t("spells_new");
+        assert!(t.contains("zz_rust"), "{t}");
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!("DROP TABLE IF EXISTS {t}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {t} (id INT PRIMARY KEY)"))
+            .await
+            .unwrap();
+        c.query_drop(format!("INSERT INTO {t} VALUES (3000)"))
+            .await
+            .unwrap();
+        let (mut s, _rx) = server(0, db, vec![]);
+        let started = s.startup().await;
+        c.query_drop(format!("DROP TABLE {t}")).await.unwrap();
+        assert!(!started);
     })
     .await;
 }

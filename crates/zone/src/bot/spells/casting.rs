@@ -422,7 +422,7 @@ impl Server {
         let Some(spell) = self.spells.get(spell_id).cloned() else {
             return false;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let (incapacitated, stunned, mezzed, aura, engaged, taunting, pos) = {
             let Some(n) = self.entity.npcs.get(&bot) else {
                 return false;

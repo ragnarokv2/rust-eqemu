@@ -968,7 +968,7 @@ impl Server {
             );
             // (`SetHP` of the per second regen sends nothing: the targeters see it at the next tic's SendHPUpdate)
             if per_second > 0 && n.regen_sec.check() && n.current_hp < n.max_hp {
-                n.current_hp = (n.current_hp + per_second).clamp(0, n.max_hp);
+                n.current_hp = (n.current_hp + per_second).clamp(0, n.max_hp.max(0));
             }
             if !n.regen_tic.check() {
                 continue;
@@ -996,7 +996,7 @@ impl Server {
             } else {
                 plain.max(ooc_calc) + sitting
             };
-            n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp);
+            n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp.max(0));
             hurt.push((n.id, n.current_hp, n.max_hp));
         }
         // SendHPUpdate (npc.cpp:699): when the whole percentage is not the one sent last, to whoever targets it, holds it

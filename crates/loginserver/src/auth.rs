@@ -30,8 +30,6 @@ fn log_err<T>(what: &str, r: Result<T, mysql_async::Error>) -> Option<T> {
 pub enum LoginOutcome {
     Success(Account),
     Failed,
-    /// auto-create insert failed: C++ returns without replying to the client
-    NoReply,
 }
 
 /// Which legacy modes a stored hash of this length could be (VerifyAndUpdateLoginHash / ValidateWorldServerAdminLogin).
@@ -122,7 +120,8 @@ pub async fn password_login(
                 );
                 match create_account_from_context(db, user, pass, loginserver, "", 0).await {
                     Some(a) => a,
-                    None => return LoginOutcome::NoReply,
+                    // the C++ sends nothing here and the client waits for ever
+                    None => return LoginOutcome::Failed,
                 }
             }
         }
@@ -184,12 +183,15 @@ pub async fn create_account_from_context(
     email: &str,
     login_account_id: u32,
 ) -> Option<Account> {
+    // The C++ creates accounts one at a time, in its loop: two at once would both be MAX(id) + 1.
+    static CREATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let mut a = Account::new_entity();
     a.account_password = crypto::hash_bg(user.as_bytes(), pass, MODE_SCRYPT).await;
+    let turn = CREATING.lock().await;
     a.id = if login_account_id > 0 {
         login_account_id
     } else {
-        log_err("free id", db.free_account_id(loginserver).await).unwrap_or(0)
+        log_err("free id", db.free_account_id(loginserver).await)?
     };
     a.account_name = user.to_string();
     a.account_email = if email.is_empty() {
@@ -202,6 +204,7 @@ pub async fn create_account_from_context(
     a.last_login_date = now();
     a.created_at = now();
     let inserted = log_err("account insert", db.insert_account(&a).await).is_some();
+    drop(turn);
     let check = log_err(
         "account lookup",
         db.account_from_context(user, loginserver, email, login_account_id)
@@ -210,8 +213,8 @@ pub async fn create_account_from_context(
     .flatten();
     if !inserted {
         // Fixed vs C++: the C++ runs synchronously; here a concurrent login for the same new name
-        // can win the insert. Only the row in the database counts, and only with this password,
-        // so the caller never writes this request's hash over another one's account.
+        // can have inserted it since this one looked. Only the row in the database counts, and only
+        // with this password, so the caller never writes this request's hash over another one's account.
         let c = check?;
         let same = crypto::verify_bg(
             c.account_name.as_bytes(),
@@ -567,6 +570,67 @@ mod tests {
                 stored(&db, "racer").await.account_password,
                 win.account_password
             );
+        })
+        .await;
+    }
+
+    /// The C++ checks one login at a time: logins sent at the same moment are each answered, as if
+    /// they had come one after another.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn logins_at_the_same_moment_are_answered_as_if_one_after_another() {
+        with_scratch(|db| async move {
+            let at_once = |logins: Vec<(String, &'static str)>| {
+                let db = db.clone();
+                async move {
+                    let tasks: Vec<_> = logins
+                        .into_iter()
+                        .map(|(user, pass)| {
+                            let (db, o) = (db.clone(), opts());
+                            tokio::spawn(async move {
+                                password_login(&db, &o, &user, pass.as_bytes(), "local", "10.1.2.3")
+                                    .await
+                            })
+                        })
+                        .collect();
+                    let mut answers = Vec::new();
+                    for t in tasks {
+                        answers.push(t.await.unwrap());
+                    }
+                    answers
+                }
+            };
+            let id = |r: &LoginOutcome| match r {
+                LoginOutcome::Success(a) => a.id,
+                r => panic!("{r:?}"),
+            };
+            // different new names: each gets an account of its own. The read lock holds back the
+            // inserts until every login has had the time to pick its id.
+            let mut hold = db.pool.get_conn().await.unwrap();
+            hold.query_drop(format!("LOCK TABLES {} READ", db.t.accounts))
+                .await
+                .unwrap();
+            let logins = tokio::spawn(at_once((0..8).map(|i| (format!("new{i}"), "pw")).collect()));
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            hold.query_drop("UNLOCK TABLES").await.unwrap();
+            let new = logins.await.unwrap();
+            let mut ids: Vec<u32> = new.iter().map(&id).collect();
+            ids.sort();
+            assert_eq!(ids, (1..=8).collect::<Vec<u32>>());
+            // one new name: the account is one login's, and the other password is refused
+            let same = at_once(
+                ["a", "b", "a", "b"]
+                    .map(|p| ("twin".to_string(), p))
+                    .to_vec(),
+            )
+            .await;
+            let won = stored(&db, "twin").await;
+            for (r, p) in same.iter().zip(["a", "b", "a", "b"]) {
+                if crypto::verify("twin", p, &won.account_password, MODE_SCRYPT) {
+                    assert_eq!(id(r), won.id);
+                } else {
+                    assert_eq!(*r, LoginOutcome::Failed);
+                }
+            }
         })
         .await;
     }

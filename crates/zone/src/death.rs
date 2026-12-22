@@ -2128,7 +2128,7 @@ pub(crate) fn finish_set_exp(
     }
     send_exp_bar(c, m, rules);
     // [GM] You have gained %1 AXP and %2 EXP (%3).
-    if c.admin >= 200 && c.pp.gm != 0 {
+    if c.admin >= crate::chat::STATUS_GM_ADMIN && c.pp.gm != 0 {
         let (aa, exp) = (c.pp.expAA, c.pp.exp);
         let (aa, exp, next) = (
             aa.to_string(),
@@ -2232,6 +2232,35 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// `Client::SetEXP` tells a GM the experience numbers from status 100 (exp.cpp:869, `AccountStatus::GMAdmin`).
+    /// Before, from 200.
+    #[test]
+    fn a_gm_from_status_100_hears_the_experience_numbers() {
+        let (mut s, id, _npc) = crate::spell_effects::tests::zone_fixture();
+        for (admin, told) in [(80, false), (100, true)] {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let floor = s
+                .rules
+                .f()
+                .exp_for_level(&m, &s.rules.formula, u16::from(c.level));
+            (c.admin, c.pp.gm) = (admin, 1);
+            c.outbox.clear();
+            super::set_exp(
+                c,
+                &s.combat_data,
+                &s.rules,
+                u64::from(floor),
+                super::EXP_SOURCE_GM,
+            );
+            let said = c
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage);
+            assert_eq!(said, told, "status {admin}");
+        }
+    }
+
     /// `Client::SetEXP` (exp.cpp:856-866) does not clamp the bar to the level: experience past the next level's gives more
     /// than 330. Before, it was cut to 330.
     #[test]

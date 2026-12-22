@@ -2267,6 +2267,8 @@ async fn start_rust(
         "guild_members",
         "guilds",
         "guild_tributes",
+        // `#guild delete` refuses when the bank cannot be read
+        "guild_bank",
         "tribute_levels",
         "character_pet_name",
         "account_ip",

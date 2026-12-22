@@ -257,7 +257,9 @@ impl Server {
             self.load_zone_variables_state().await;
         }
         self.quests_start();
-        self.load_level_exp_mods().await;
+        if self.rules.b("Zone:LevelBasedEXPMods") {
+            self.load_level_exp_mods().await;
+        }
         tm.step("quests");
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
@@ -294,9 +296,6 @@ impl Server {
 
     /// Zone::LoadLevelEXPMods (only read with `Zone:LevelBasedEXPMods`, as at upstream's boot)
     pub(crate) async fn load_level_exp_mods(&mut self) {
-        if !self.rules.b("Zone:LevelBasedEXPMods") {
-            return;
-        }
         let db = self.db.clone();
         let rows: Vec<eq_db_repos::tables::level_exp_mods::LevelExpMods> = ok(
             async {

@@ -1160,6 +1160,12 @@ mod tests {
             let v = sample(&mut rng, n);
             assert_eq!(deflate(&v, 2048), deflate_zlib(&v, 2048), "{n} bytes");
         }
+        // up to the longest input it takes, and the first that zlib still gets
+        for n in quick::MAX_INPUT - 1..=quick::MAX_INPUT + 1 {
+            for v in [sample(&mut rng, n), vec![0; n], vec![0xff; n]] {
+                assert_eq!(deflate(&v, 8192), deflate_zlib(&v, 8192), "{n} bytes");
+            }
+        }
     }
 
     /// The datagrams of a mix of queued packets are the ones zlib alone would have made: undo each

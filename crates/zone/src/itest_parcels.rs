@@ -250,7 +250,11 @@ async fn parcels(db: &Db) -> Vec<(u32, u32, u32, u32, String)> {
 
 async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    let (mut zone, rx) = server(
+        listener.local_addr().unwrap().port(),
+        crate::itest::pool_of_one(&db),
+        vec![],
+    );
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     // no delay between parcels: the test sends two in a row

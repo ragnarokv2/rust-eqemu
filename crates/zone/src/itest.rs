@@ -385,6 +385,17 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
     }
 }
 
+/// `db`'s scratch tables through a pool of one connection, the smallest the config allows.
+pub fn pool_of_one(db: &Db) -> Db {
+    let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");
+    let mut c = Config::load(std::path::Path::new(&dir))
+        .expect("eqemu_config.json")
+        .db;
+    (c.pool_min, c.pool_max) = (1, 1);
+    Db::with_prefix(Db::connect(&c).pool.expect("a pool"), &db.bare(""))
+        .with_opts(Db::connect_opts(&c))
+}
+
 /// Scratch copies `<PREFIX><table>` (CREATE TABLE ... LIKE), each filled from the real table
 /// with `INSERT ... SELECT * ... <filter>` (filter "" = empty copy, "*" = every row). The copies
 /// are dropped after `body`, even when it panics.

@@ -143,6 +143,7 @@ pub async fn save(db: &Db, bot_id: u32, rows: Vec<BotBuffs>) -> bool {
     {
         return true;
     }
+    drop(c);
     delete_rows(db, bot_id).await;
     false
 }

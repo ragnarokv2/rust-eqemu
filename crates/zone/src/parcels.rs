@@ -497,6 +497,12 @@ impl Server {
         let send_to = s(&p.send_to);
         let note = s(&p.note);
 
+        // what may need a connection of its own comes first: none while the send's is held
+        self.load_parcels_if_unknown(id).await;
+        if money_flag == PARCEL_SEND_MONEY {
+            self.load_items(vec![PARCEL_MONEY_ITEM_ID]).await;
+        }
+
         // one connection for the statements of the send (the name and count, the free slot, the rows): each
         // `conn()` of its own waited for the pool and these run on the zone thread
         let db = self.db.clone();
@@ -538,7 +544,6 @@ impl Server {
             return;
         }
 
-        self.load_parcels_if_unknown(id).await;
         let count = self.entity.clients.get(&id).map_or(0, |c| c.parcel.count);
         if count >= max {
             self.send_parcel_icon_status(id);
@@ -757,6 +762,8 @@ impl Server {
                     }
                     return;
                 }
+                // the last statement of the send: removing the item may take a connection (evolving items)
+                drop(conn);
                 self.remove_item_by_serial_number(
                     id,
                     inst.serial_number,
@@ -814,7 +821,6 @@ impl Server {
                 self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
             }
             PARCEL_SEND_MONEY => {
-                self.load_items(vec![PARCEL_MONEY_ITEM_ID]).await;
                 if self.get_item(PARCEL_MONEY_ITEM_ID).is_none() {
                     self.do_parcel_cancel(id).await;
                     self.send_parcel_ack(id);

@@ -303,6 +303,8 @@ pub mod pet_rename;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;
+#[cfg(test)]
+mod pool_tests;
 pub mod procs;
 pub mod ptimer;
 pub mod quest;

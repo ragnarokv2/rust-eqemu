@@ -458,17 +458,23 @@ pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 
 }
 
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.
-async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec<Items>) {
+pub(crate) async fn read_inventory(
+    db: &Db,
+    cid: u32,
+) -> (Result<InventoryRaw, String>, Vec<Items>) {
     let r = async {
         let mut c = db.conn().await?;
         db.clear_old_recast_timestamps(&mut c, cid).await?;
         let mut raw = db.read_inventory_raw(&mut c, cid).await?;
+        // `item_rows` takes a connection of its own
+        drop(c);
         let items = crate::item_data::item_rows(db, raw.item_ids()).await?;
         let evo: std::collections::HashMap<u32, u32> = items
             .iter()
             .filter(|i| i.evoitem != 0)
             .map(|i| (i.id as u32, i.evoid as u32))
             .collect();
+        let mut c = db.conn().await?;
         db.ensure_evolving_rows(&mut c, &mut raw, cid, |id| evo.get(&id).copied())
             .await?;
         Ok::<_, mysql_async::Error>((raw, items))

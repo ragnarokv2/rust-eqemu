@@ -843,7 +843,13 @@ impl Server {
             }
         }
         let Some(c) = self.cl(id) else { return false };
+        // Fixed vs C++: a client whose zone change was granted leaves as a zoning client however its end is
+        // seen first: its OP_DeleteSpawn (below, in the packets), its stream closing, or world's drop. It goes
+        // on to world as soon as world answers, which may be before this tick: the branches here are a hard
+        // disconnect, which takes it out of its group and leaves its bots and mercenary behind.
+        let departing = c.zoning && c.lock_save_position;
         match c.client_state {
+            _ if departing => {}
             ClientState::Kicked => {
                 Box::pin(self.client_save(id, 0)).await;
                 Box::pin(self.on_disconnect(id, true)).await;
@@ -864,7 +870,7 @@ impl Server {
             _ => {}
         }
         let Some(c) = self.cl(id) else { return false };
-        if c.client_state != ClientState::LinkDead && !established {
+        if !departing && c.client_state != ClientState::LinkDead && !established {
             let admin = c.admin;
             Box::pin(self.on_disconnect(id, true)).await;
             log!(Info, "Client linkdead: {}", self.name_of(id));
@@ -889,7 +895,13 @@ impl Server {
             Some(c) => c.addr,
             None => return false,
         };
-        self.client_packets(id).await;
+        // (a dropped client's packets are not read)
+        if self
+            .cl(id)
+            .is_some_and(|c| c.client_state != ClientState::Kicked)
+        {
+            self.client_packets(id).await;
+        }
         self.phase("cp: packets", t_cp);
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
         let Some(c) = self.cl(id) else { return false };
@@ -1875,5 +1887,50 @@ mod virtual_zone_line_tests {
         assert_eq!(u16::from_le_bytes([d[0], d[1]]), 4);
         let f = |at: usize| f32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
         assert_eq!((f(4), f(8), f(12), f(16)), (2.0, 1.0, 3.0, 64.0));
+    }
+}
+
+#[cfg(test)]
+mod departing_tests {
+    use crate::client::{ClientState, ConnState};
+    use crate::itest::{dead_db, server};
+
+    /// What `Client::Process` does with a client in a group whose end it sees: whether the member is still
+    /// in the group afterwards.
+    async fn stays_grouped(granted: bool, state: ClientState) -> bool {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let c = s.cl(id).unwrap();
+        c.name = b"Traveller".to_vec();
+        c.client_state = state;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.zoning = true;
+        c.lock_save_position = granted;
+        let mut g = crate::groups::Group::new(1, "Leader".to_string());
+        for (i, n) in ["Leader", "Traveller", "Third"].iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).to_string(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        // no socket: the stream is gone
+        s.client_process(id).await;
+        s.groups.get_group_by_client_name("Traveller").is_some()
+    }
+
+    #[tokio::test]
+    async fn a_granted_zoning_client_keeps_its_group_however_it_is_seen_to_end() {
+        for state in [
+            ClientState::Connected,
+            ClientState::Disconnected,
+            ClientState::Kicked,
+        ] {
+            assert!(stays_grouped(true, state).await, "{state:?}");
+        }
+        // without the grant (a zone request still open) a disconnect is what it was
+        assert!(!stays_grouped(false, ClientState::Disconnected).await);
     }
 }

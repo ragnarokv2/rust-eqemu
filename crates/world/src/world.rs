@@ -2,7 +2,7 @@
 //! socket is read by its own task, which hands parsed frames to this loop, so the state is only
 //! touched here, in order, like the C++ event loop.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -163,6 +163,8 @@ pub struct World {
     /// `DynamicZoneManager::m_process_throttle_timer` (`DynamicZone:WorldProcessRate`)
     pub dz_process_timer: Timer,
     pub dz_proc: HashMap<u32, crate::dz_process::DzProc>,
+    /// Characters last known in the game, for dynamic zone member statuses (`dz_in_game`)
+    pub dz_online: HashSet<u32>,
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
     /// WorldEventScheduler (scheduler.rs)
@@ -236,6 +238,7 @@ impl World {
             purge_instance_timer: Timer::new(450000),
             dz_process_timer: Timer::new(dz_rate),
             dz_proc: HashMap::new(),
+            dz_online: HashSet::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
             scheduler: eq_db_repos::scheduler::Scheduler::new(),

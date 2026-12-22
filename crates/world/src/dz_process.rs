@@ -6,13 +6,13 @@
 //! the leader is gone (`Expedition:ChooseLeaderCooldownTime`). Also `ServerOP_DzSetSecondsRemaining`,
 //! `ServerOP_DzGetMemberStatuses` and `PurgeExpiredDynamicZones` at boot.
 //!
-//! Deviation (world keeps no cache, see dz.rs): the leader is changed when a zone reports the leader offline
-//! (`dz_member_status_changed`) and by looking at the leader's character list entry once per pass instead of on
-//! each member status change, and only to a member that is online (upstream
-//! falls back to any member, which here would pass the lead around every pass); a dynamic zone is judged by its
-//! instance's start time and duration (a never-expiring instance never expires, `GetStaleIDs`).
+//! Deviation (world keeps no dz cache, see dz.rs; only who is in the game, `dz_in_game`): the leader is changed
+//! when a zone reports the leader offline (`dz_member_status_changed`) and by looking at the leader once per pass
+//! instead of on each member status change, and only to a member that is online (upstream falls back to any
+//! member, which here would pass the lead around every pass); a dynamic zone is judged by its instance's start time
+//! and duration (a never-expiring instance never expires, `GetStaleIDs`).
 
-use crate::cle::Status;
+use crate::cle::{Cle, Status};
 use crate::ops;
 use crate::world::World;
 
@@ -197,6 +197,11 @@ impl World {
         status: u8,
     ) {
         const OFFLINE: u8 = 2;
+        if status == OFFLINE {
+            self.dz_online.remove(&character_id);
+        } else {
+            self.dz_online.insert(character_id);
+        }
         let rows = self
             .db
             .rows(&format!(
@@ -217,12 +222,7 @@ impl World {
     /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game (`leader_gone`: a
     /// zone said so).
     async fn dz_check_leader(&mut self, dz_id: u32, leader: u32, leader_gone: bool) {
-        let online = |w: &World, c: u32| {
-            w.find_cle_by_character_id(c)
-                .and_then(|id| w.cle(id))
-                .is_some_and(|c| c.online >= Status::Zoning)
-        };
-        if !leader_gone && online(self, leader) {
+        if !leader_gone && self.dz_in_game(leader) {
             return;
         }
         let cooldown = self.rules.i("Expedition:ChooseLeaderCooldownTime").max(0) as u64;
@@ -242,13 +242,26 @@ impl World {
             .collect();
         let Some(new_leader) = members
             .into_iter()
-            .find(|m| *m != leader && online(self, *m))
+            .find(|m| *m != leader && self.dz_in_game(*m))
         else {
             return;
         };
         if self.dz_set_new_leader(dz_id, new_leader).await {
             self.dz_proc.entry(dz_id).or_default().leader_ok_at = now_ms() + cooldown;
         }
+    }
+
+    /// A member counts as in the game with a character list entry, or while between zones: the old zone's leave
+    /// takes the entry's character away, and upstream's cached status stays online because a zoning client is not
+    /// reported offline.
+    fn dz_in_game(&self, char_id: u32) -> bool {
+        self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id)
+    }
+
+    fn dz_cle(&self, char_id: u32) -> Option<&Cle> {
+        self.find_cle_by_character_id(char_id)
+            .and_then(|c| self.cle(c))
+            .filter(|c| c.online >= Status::Zoning)
     }
 
     /// `DynamicZone::SetSecondsRemaining`: only ever shortens; the instance's duration is rewritten and the zones
@@ -301,14 +314,16 @@ impl World {
         let mut b = dz_id.to_le_bytes().to_vec();
         b.extend((members.len() as u32).to_le_bytes());
         for m in members {
-            let st = match self
-                .find_cle_by_character_id(m)
-                .and_then(|c| self.cle(c))
-                .filter(|c| c.online >= Status::Zoning)
-            {
-                None => 2u8,
-                Some(c) if u32::from(c.instance) == dz_instance && c.zone == dz_zone => 3,
-                Some(_) => 1,
+            let here = self
+                .dz_cle(m)
+                .map(|c| u32::from(c.instance) == dz_instance && c.zone == dz_zone);
+            let st = match here {
+                Some(here) => {
+                    self.dz_online.insert(m);
+                    if here { 3u8 } else { 1 }
+                }
+                None if self.dz_online.contains(&m) => 1,
+                None => 2,
             };
             b.extend(m.to_le_bytes());
             b.push(st);
@@ -478,6 +493,12 @@ mod tests {
             assert_eq!(leader(&w).await, 21);
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 22);
+            // a member between zones has no character list entry and is still in the game, until a zone says offline
+            w.dz_member_status_changed(2, 22, 1).await;
+            w.cles.clear();
+            assert!(w.dz_in_game(22));
+            w.dz_member_status_changed(2, 22, 2).await;
+            assert!(!w.dz_in_game(22));
             for t in TABLES {
                 c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
                     .await

@@ -1130,7 +1130,7 @@ impl Server {
 
     /// attack.cpp `NPC::Death`: a kill counts for a kill adventure, or (for an assassination) for the
     /// boss or the boss's spawn count
-    pub(crate) fn adventure_npc_killed(&mut self, npc_type_id: u32) {
+    pub(crate) async fn adventure_npc_killed(&mut self, npc_type_id: u32) {
         let Some(d) = self.adv_data.as_ref() else {
             return;
         };
@@ -1141,6 +1141,8 @@ impl Server {
                     self.do_adventure_count_increase();
                 } else {
                     self.do_adventure_assassination_count_increase();
+                    // Zone::Process polls this: the kill that fills the count brings the boss
+                    self.do_adventure_actions().await;
                 }
             }
             _ => {}
@@ -1208,7 +1210,12 @@ impl Server {
                 let f =
                     |at: usize| i32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]) as f32;
                 let at = [f(22), f(26), f(30), f(34)];
-                if self.quest_spawn_npc(data_id, at).await.is_some() {
+                if let Some(boss) = self.quest_spawn_npc(data_id, at).await {
+                    // Mob::Shout: GENERIC_SHOUT to every client
+                    let name = self.mob_clean_name(boss);
+                    for c in self.entity.clients.values_mut() {
+                        c.message_string_args(262, 1034, &[name.as_bytes(), b"Rarrrgh!"]);
+                    }
                     self.did_adventure_actions = true;
                 }
             }
@@ -1585,7 +1592,7 @@ mod tests {
             .await;
         sent(&mut rx);
         for _ in 0..4 {
-            s.adventure_npc_killed(777);
+            s.adventure_npc_killed(777).await;
         }
         let got = sent(&mut rx);
         assert_eq!(got.len(), 2, "two counts, then it is full");
@@ -1653,19 +1660,51 @@ mod tests {
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(1, 0, 1, 900))
             .await;
         sent(&mut rx);
-        s.adventure_npc_killed(5);
+        s.adventure_npc_killed(5).await;
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_ASSA_COUNT_UPDATE);
-        s.adventure_npc_killed(900);
+        s.adventure_npc_killed(900).await;
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
         let (mut s, mut rx, _, _) = world();
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 2, 321))
             .await;
         sent(&mut rx);
-        s.adventure_npc_killed(5);
+        s.adventure_npc_killed(5).await;
         s.adventure_item_looted(1);
         assert!(sent(&mut rx).is_empty());
         s.adventure_item_looted(321);
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
+    }
+
+    /// Zone::Process runs DoAdventureActions until it has done its work: the kill that fills the boss
+    /// spawn count brings the boss, who shouts.
+    #[tokio::test]
+    async fn the_kill_that_fills_the_count_spawns_the_boss() {
+        use crate::npc_types::NpcType;
+        let (mut s, _rx, a, _) = world();
+        s.rules.set("Adventure:NumberKillsForBossSpawn", "2");
+        let boss = NpcType {
+            npc_id: 900,
+            ..NpcType::default()
+        };
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "gukc", 0, 0);
+        z.spawns.npctable.insert(900, Arc::new(boss));
+        s.zone = Some(z);
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(1, 0, 1, 900))
+            .await;
+        let bosses = |s: &Server| {
+            let n = s.entity.npcs.values();
+            n.filter(|n| n.npc_type.npc_id == 900).count()
+        };
+        s.adventure_npc_killed(5).await;
+        assert_eq!(bosses(&s), 0, "one kill short");
+        s.adventure_npc_killed(5).await;
+        s.adventure_npc_killed(5).await;
+        assert_eq!(bosses(&s), 1, "once");
+        let out = &s.cl(a).unwrap().outbox;
+        assert!(
+            out.iter()
+                .any(|(_, p)| p.windows(8).any(|w| w == b"Rarrrgh!"))
+        );
     }
 
     /// World holds the result of a member who was away until the zone asks for it at zone-in.

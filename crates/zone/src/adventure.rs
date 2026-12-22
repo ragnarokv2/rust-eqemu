@@ -1193,6 +1193,7 @@ impl Server {
             if ids.is_empty() {
                 return;
             }
+            self.load_items(vec![data_id]).await;
             let item = self.items.source.get_item(data_id);
             while left > 0 {
                 let mut pool = ids.clone();
@@ -1744,15 +1745,28 @@ mod tests {
         assert_eq!(name_of(&got[0].1, 0), b"Alpha");
     }
 
-    /// A collect adventure puts the item in the NPCs about.
+    /// A collect adventure puts the item in the NPCs about, also one this zone has not read yet.
     #[tokio::test]
     async fn collect_scatters_the_item_over_the_npcs() {
         let (mut s, _rx, _, _) = world();
         let n = giver(&mut s, 1, 0, 0);
-        // the add looks the item up
-        let mut src = DbItems::default();
-        src.insert(item(321, 0, 0));
-        s.items.source = Box::new(src);
+        // the add looks the item up: like DbItems, this source knows it once it was asked to load it
+        struct OnDemand(std::sync::Arc<ItemData>, bool);
+        impl crate::item_data::ItemSource for OnDemand {
+            fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
+                (self.1 && id == { self.0.ID }).then(|| self.0.clone())
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                self.1 |= ids.contains(&{ self.0.ID });
+                Box::pin(async { Ok(()) })
+            }
+        }
+        s.items.source = Box::new(OnDemand(std::sync::Arc::new(item(321, 0, 0)), false));
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 4, 321))
             .await;
         let loot = s.entity.npcs[&n]

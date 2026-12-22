@@ -1504,6 +1504,40 @@ mod tests {
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
     }
 
+    /// ClientTaskState::RewardTask pays once: a shared task stays in the slot after it completes, and a later
+    /// update of an optional activity finds it complete again.
+    #[tokio::test]
+    async fn an_optional_activity_after_completion_does_not_pay_again() {
+        let (mut s, id, mut rx) = world();
+        {
+            let t = s.tasks.tasks.get_mut(&7).unwrap();
+            t.cash_reward = 1000;
+            t.activity_count = 2;
+            let mut bonus = t.activities[0].clone();
+            bonus.optional = true;
+            t.activities.push(bonus);
+        }
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        let update = |activity: u32, done: u32| {
+            let mut u = vec![0u8; 20];
+            for (at, v) in [(0, 21), (4, 7), (8, activity), (12, done)] {
+                put(&mut u, at, v);
+            }
+            u
+        };
+        s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &update(0, 2))
+            .await;
+        assert_eq!({ s.cl(id).unwrap().pp.platinum }, 1);
+        for done in [1, 2] {
+            s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &update(1, done))
+                .await;
+        }
+        assert_eq!({ s.cl(id).unwrap().pp.platinum }, 1, "paid again");
+    }
+
     /// Leaving asks world, world's quit removes the task and tells the client.
     #[tokio::test]
     async fn quitting_goes_through_world() {

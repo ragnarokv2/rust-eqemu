@@ -1736,8 +1736,13 @@ impl Server {
         let event_res =
             self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
 
+        // RewardTask: a shared task stays in the slot when it is done, and is paid once
+        let rewarded = task.type_ == TaskType::Shared
+            && self
+                .cl(client_id)
+                .is_some_and(|c| c.tasks.active_shared_task.was_rewarded);
         // If event returns 0, give rewards
-        if event_res == 0 {
+        if event_res == 0 && !rewarded {
             // Emote
             if !task.completion_emote.is_empty()
                 && let Some(c) = self.cl(client_id)

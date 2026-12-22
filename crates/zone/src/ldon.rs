@@ -1132,6 +1132,48 @@ mod tests {
         assert_eq!((l.trap_type, l.spell_id, l.locked_skill), (3, 123, 40));
     }
 
+    /// `NPC::Damage` (attack.cpp:2449-2467): a hit on a locked chest goes on to `CommonDamage` as an invulnerable one:
+    /// it takes nothing, is sent as -5 and counts for the attacker's hit attempts.
+    #[tokio::test]
+    async fn a_hit_on_a_locked_chest_is_an_invulnerable_one() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, true, true, 2);
+        s.entity.npcs.get_mut(&npc).unwrap().ldon.locked_skill = 5;
+        let mut counted = crate::spell_effects::tests::spell(952, 254, 0, 100, false);
+        counted.numhits_type = crate::spell_mods::NUMHIT_OUTGOING_HIT_ATTEMPTS;
+        s.spells.insert_for_test(counted);
+        let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 952,
+            caster_level: 30,
+            ticsremaining: 50,
+            numhits: 5,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(id).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
+        let hp = s.entity.npcs[&npc].current_hp;
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 20,
+            ..Default::default()
+        };
+        s.apply_melee_damage(id, npc, &hit).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, hp);
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.buffs.slots[0].as_ref().map(|b| b.row.numhits), Some(4));
+        let sent: Vec<i32> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Damage)
+            .filter_map(|(_, p)| {
+                eq_rof2::pod::read::<eq_rof2::structs::emu::CombatDamage_Struct>(p).ok()
+            })
+            .map(|d| d.damage as i32)
+            .collect();
+        assert_eq!(sent, [-5]);
+    }
+
     /// A hit on a locked chest does nothing; a hit on an unlocked trapped chest sets the trap off once.
     #[tokio::test]
     async fn hitting_a_chest() {

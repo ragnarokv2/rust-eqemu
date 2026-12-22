@@ -589,16 +589,15 @@ impl Server {
             if r.from_bot_slot == invslot::slotCursor {
                 // a failed trade return: no movement
             } else if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&r.from_bot_slot) {
-                self.put_item_in_inventory(client, r.to_client_slot, r.inst.clone(), false)
-                    .await;
-                self.send_item_packet(
-                    client,
-                    r.to_client_slot,
-                    &r.inst,
-                    crate::inventory::packet_type::TRADE,
-                );
-                self.delete_item_in_inventory(client, r.from_bot_slot, 0, false, true)
-                    .await;
+                let popped = self
+                    .entity
+                    .clients
+                    .get_mut(&client)
+                    .and_then(|c| c.items.inv.pop_item(r.from_bot_slot));
+                if let Some(inst) = popped {
+                    self.return_trade_item(client, r.from_bot_slot, r.to_client_slot, inst)
+                        .await;
+                }
             } else {
                 // a successful trade return: the bot's item (m_inv.PopItem)
                 let popped = self.bot_worn_instance(bot, r.from_bot_slot);

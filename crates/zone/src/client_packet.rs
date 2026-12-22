@@ -146,6 +146,9 @@ impl Server {
         let Some(state) = self.cl(id).map(|c| c.client_state) else {
             return false;
         };
+        // what scripts asked for is done before a packet of any client, and after it (upstream runs a script
+        // call at once): a timer, a signal or another client's event may have queued something since
+        self.run_script_actions().await;
         // ClearMappedOpcode: no handler in either table
         let cleared = self.cleared_opcodes.contains(&op);
         match state {
@@ -158,6 +161,7 @@ impl Server {
                     .cl(id)
                     .is_some_and(|c| c.client_state == ClientState::Kicked)
                 {
+                    self.run_script_actions().await;
                     return false;
                 }
             }
@@ -167,12 +171,29 @@ impl Server {
             }
             _ => {}
         }
+        self.run_script_actions().await;
         // the skill-ups this packet earned are saved at once (SetSkill -> SaveCharacterSkill upstream), not at the
         // next fight: a skill raised by Sense Heading, a cast or a tradeskill reaches the database before camping
         if !self.skill_saves.is_empty() {
             self.flush_skill_saves().await;
         }
         true
+    }
+
+    /// The item, coin and other actions scripts left for the database (`quest_pending`, and a mod's) are run
+    /// now. With nothing waiting this is the lock of an empty list and a length check.
+    pub(crate) async fn run_script_actions(&mut self) {
+        if let Some(a) = self
+            .quests
+            .as_ref()
+            .map(crate::quest::Quests::take_mod_actions)
+            && !a.is_empty()
+        {
+            self.quest_apply(a);
+        }
+        if !self.quest_pending.is_empty() {
+            Box::pin(self.quest_flush()).await;
+        }
     }
 
     /// ConnectingOpcodes. False when the C++ has no handler (or this port has not ported it).

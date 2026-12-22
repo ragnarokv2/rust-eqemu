@@ -505,6 +505,7 @@ async fn a_buyer_is_no_trader() {
 async fn disarming_needs_the_living_and_ends_invisibility() {
     let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
     let id = connected(&mut s, b"Rogue", 1);
+    crate::player_skills::cap_every_skill(&mut s, id);
     let c = s.cl(id).unwrap();
     c.pp.skills[16] = 10;
     c.invisible = 1;

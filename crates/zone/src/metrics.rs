@@ -215,8 +215,8 @@ impl ZoneMetrics {
         }
     }
 
-    /// (ticks, p50, p95, max) in microseconds over the last minute.
-    pub fn tick_window(&self) -> (usize, u32, u32, u32) {
+    /// (ticks, p50, p95, p99, max) in microseconds over the last minute.
+    pub fn tick_window(&self) -> (usize, u32, u32, u32, u32) {
         let mut v: Vec<u32> = self.window.lock().unwrap().iter().map(|e| e.1).collect();
         v.sort_unstable();
         let at = |p: f64| v.get(((v.len() as f64 * p) as usize).min(v.len().saturating_sub(1)));
@@ -224,6 +224,7 @@ impl ZoneMetrics {
             v.len(),
             at(0.5).copied().unwrap_or(0),
             at(0.95).copied().unwrap_or(0),
+            at(0.99).copied().unwrap_or(0),
             v.last().copied().unwrap_or(0),
         )
     }
@@ -241,12 +242,13 @@ impl ZoneMetrics {
     /// The lines of `#perf`.
     pub fn perf_lines(&self, s: &crate::Server) -> Vec<String> {
         let ms = |us: u32| us as f64 / 1000.0;
-        let (n, p50, p95, max) = self.tick_window();
+        let (n, p50, p95, p99, max) = self.tick_window();
         let mut out = vec![
             format!(
-                "Tick, last minute ({n} ticks): p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
+                "Tick, last minute ({n} ticks): p50 {:.2} ms, p95 {:.2} ms, p99 {:.2} ms, max {:.2} ms",
                 ms(p50),
                 ms(p95),
+                ms(p99),
                 ms(max)
             ),
             format!(

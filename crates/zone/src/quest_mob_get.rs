@@ -2159,8 +2159,7 @@ impl Server {
         };
         match key {
             "MultiQuestEnable" => Arc::make_mut(&mut n.npc_type).multiquest_enabled = true,
-            // NPC::AddSpellEffectToNPCList(id, base, limit, max): a zero id does nothing. shortcut: the
-            // list is kept, the bonuses are not recalculated from it (CalcBonuses of AI effects is not ported).
+            // NPC::AddSpellEffectToNPCList(id, base, limit, max, apply_bonus = true): a zero id does nothing, else CalcBonuses
             "AddAISpellEffect" => {
                 if a[0] as i64 as u16 != 0 {
                     n.spell_effects.push((
@@ -2169,10 +2168,14 @@ impl Server {
                         a[2] as i64 as i32,
                         a[3] as i64 as i32,
                     ));
+                    self.recalculate_buffs(id);
                 }
             }
-            // NPC::RemoveSpellEffectFromNPCList
-            "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
+            // NPC::RemoveSpellEffectFromNPCList(id, apply_bonus = true)
+            "RemoveAISpellEffect" => {
+                n.spell_effects.retain(|e| f64::from(e.0) != a[0]);
+                self.recalculate_buffs(id);
+            }
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
             // NPC::pet_spell_id: every NPC has it; a pet's own state is kept in step
             "SetSpellFocusDMG" => n.spell_focus.0 = a[0] as i64 as i32,
@@ -3213,6 +3216,18 @@ mod tests {
     /// level 50: ceil(((50 - 5.0) - 1.0) - ((50 - 45.0) / 2.0))
     fn ceil_minx_50() -> i32 {
         (((50.0f64 - 5.0) - 1.0) - ((50.0 - 45.0) / 2.0)).ceil() as i32
+    }
+
+    /// `Lua_NPC::AddAISpellEffect` / `RemoveAISpellEffect` pass `apply_bonus`, so `CalcBonuses` runs and a haste (SE 11) counts
+    /// at once. Before, the list changed and the bonuses did not.
+    #[test]
+    fn a_scripted_ai_spell_effect_counts_at_once() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let haste = |s: &Server| s.entity.npcs[&id].buffs.stats.haste;
+        s.quest_mob_set(id, "AddAISpellEffect", [11.0, 150.0, 0.0, 0.0]);
+        assert_eq!(haste(&s), 50);
+        s.quest_mob_set(id, "RemoveAISpellEffect", [11.0, 0.0, 0.0, 0.0]);
+        assert_eq!(haste(&s), 0);
     }
 
     #[test]

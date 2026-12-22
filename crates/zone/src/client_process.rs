@@ -847,7 +847,7 @@ impl Server {
         // seen first: its OP_DeleteSpawn (below, in the packets), its stream closing, or world's drop. It goes
         // on to world as soon as world answers, which may be before this tick: the branches here are a hard
         // disconnect, which takes it out of its group and leaves its bots and mercenary behind.
-        let departing = c.zoning && c.lock_save_position;
+        let departing = c.zoning && c.zone_request == ZoneRequest::Granted;
         match c.client_state {
             _ if departing => {}
             ClientState::Kicked => {
@@ -1806,11 +1806,19 @@ mod handoff_tests {
 
         // world says no: the character stays, nothing is held
         a.zone_to_zone_reply(&reply(b"Tester", 0)).await;
+        assert_eq!(
+            a.entity.clients[&id].zone_request,
+            crate::client::ZoneRequest::Idle
+        );
         assert!(all.is_empty());
         assert!(arrives(&b).await);
 
         // world says yes: the client is told to go, and zone B waits
         a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert_eq!(
+            a.entity.clients[&id].zone_request,
+            crate::client::ZoneRequest::Granted
+        );
         assert_eq!(all.len(), 1);
         assert!(!arrives(&b).await, "zone A has not saved the character yet");
         // the client's connection to zone A ends: the last save is queued, zone B may go on
@@ -1903,12 +1911,12 @@ mod virtual_zone_line_tests {
 
 #[cfg(test)]
 mod departing_tests {
-    use crate::client::{ClientState, ConnState};
+    use crate::client::{ClientState, ConnState, ZoneRequest};
     use crate::itest::{dead_db, server};
 
     /// What `Client::Process` does with a client in a group whose end it sees: whether the member is still
     /// in the group afterwards.
-    async fn stays_grouped(granted: bool, state: ClientState) -> bool {
+    async fn stays_grouped(request: ZoneRequest, state: ClientState) -> bool {
         let (mut s, _rx) = server(0, dead_db(), vec![]);
         let id = s.client_new("127.0.0.1:1".parse().unwrap());
         let c = s.cl(id).unwrap();
@@ -1916,7 +1924,9 @@ mod departing_tests {
         c.client_state = state;
         c.conn_state = ConnState::ClientConnectFinished;
         c.zoning = true;
-        c.lock_save_position = granted;
+        // set by Client::DoZoneSuccess before world is asked
+        c.lock_save_position = true;
+        c.zone_request = request;
         let mut g = crate::groups::Group::new(1, "Leader".to_string());
         for (i, n) in ["Leader", "Traveller", "Third"].iter().enumerate() {
             g.members.push(crate::groups::GroupMember {
@@ -1939,9 +1949,13 @@ mod departing_tests {
             ClientState::Disconnected,
             ClientState::Kicked,
         ] {
-            assert!(stays_grouped(true, state).await, "{state:?}");
+            assert!(
+                stays_grouped(ZoneRequest::Granted, state).await,
+                "{state:?}"
+            );
+            // while world has not answered it may still refuse: an end then is what it was
+            let open = ZoneRequest::Asked(std::time::Instant::now());
+            assert!(!stays_grouped(open, state).await, "open, {state:?}");
         }
-        // without the grant (a zone request still open) a disconnect is what it was
-        assert!(!stays_grouped(false, ClientState::Disconnected).await);
     }
 }

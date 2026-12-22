@@ -4,10 +4,10 @@
 //! the Rust-only spells, items and npctypes) are unchanged.
 //!
 //! Not ported: the "<type> reloaded for <zone>." emote to the GMs (`Zone::SendReloadMessage`), the client
-//! removal packets of objects and traps. Types with no cache in this port
-//! (alternate currencies, blocked spells, level EXP mods, loot, NPC emotes, titles, DZ templates, data
-//! buckets) are read from the database when used, so there is nothing to reload; `commands`
-//! and `opcodes` are compiled in and `perl_event_export_settings` has no Perl to feed.
+//! removal packets of objects and traps. Types with no cache in this port (titles, DZ templates, data
+//! buckets) are read from the database when used, so there is nothing to reload; `opcodes` are compiled
+//! in and `perl_event_export_settings` has no Perl to feed. `blocked_spells` loads only while the zone
+//! has none, as the C++ `Zone::LoadZoneBlockedSpells`.
 
 use crate::Server;
 use crate::gmcmd::Sep;
@@ -154,6 +154,23 @@ impl Server {
         }
         let done = |what: &str| vec![format!("{what} reloaded")];
         match kind {
+            2 => {
+                // read again at the next use (Zone::LoadAlternateCurrencies)
+                self.alt_currency_list = None;
+                done("Alternate Currencies")
+            }
+            5 => {
+                Box::pin(self.command_init()).await;
+                done("Commands")
+            }
+            12 => {
+                self.load_level_exp_mods().await;
+                done("Level EXP Mods")
+            }
+            17 => {
+                self.load_npc_emotes().await;
+                done("NPC Emotes")
+            }
             1 => {
                 let aa = std::sync::Arc::new(crate::aa::AaData::load(&self.db).await);
                 if let Some(z) = self.zone.as_mut() {
@@ -318,6 +335,8 @@ impl Server {
         self.load_zone_doors().await;
         self.respawn_all_doors();
         self.vet_rewards = None;
+        self.alt_currency_list = None;
+        self.load_npc_emotes().await;
         self.reload_type_rest(34).await;
     }
 
@@ -436,5 +455,36 @@ mod tests {
         let l = run(&mut s, a, "#reload npctypes").await;
         assert_eq!(l[0], "Attempting to reload [npctypes] locally");
         assert_eq!(s.reload_jobs.len(), 1, "no second items job: {l:?}");
+    }
+
+    #[tokio::test]
+    async fn a_reload_reads_emotes_level_mods_and_currencies_again() {
+        let tables = [("npc_emotes", "1=0"), ("level_exp_mods", "1=0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            db.raw(&format!(
+                "INSERT INTO {} (emoteid, event_, type, text) VALUES (1, 2, 0, 'hi')",
+                db.t("npc_emotes")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (level, exp_mod, aa_exp_mod) VALUES (5, 2, 1)",
+                db.t("level_exp_mods")
+            ))
+            .await;
+            s.alt_currency_list = Some(vec![(1, 2)]);
+            for kind in [17, 12, 2] {
+                s.reload_type_rest(kind).await;
+            }
+            let z = s.zone.as_ref().unwrap();
+            assert_eq!(z.spawns.npc_emotes.len(), 1);
+            assert_eq!(z.level_exp_mod.get(&5), Some(&(2.0, 1.0)));
+            assert!(s.alt_currency_list.is_none());
+        })
+        .await;
     }
 }

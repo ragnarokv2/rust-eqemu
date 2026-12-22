@@ -550,8 +550,10 @@ impl Server {
         mut ty: u32,
         item: &str,
     ) {
-        let Some(c) = self.cl(thief) else { return };
-        let skill = c.pp.skills[SKILL_PICK_POCKETS];
+        let Some(c) = self.entity.clients.get_mut(&thief) else {
+            return;
+        };
+        let skill = c.skill_value(SKILL_PICK_POCKETS, &self.rules);
         if (1..=4).contains(&ty) && amount == 0 {
             ty = PP_FAILED;
         }
@@ -661,7 +663,7 @@ impl Server {
             .entity
             .clients
             .get(&thief)
-            .map_or(0, |c| c.pp.skills[SKILL_PICK_POCKETS] as i32);
+            .map_or(0, |c| c.skill_value(SKILL_PICK_POCKETS, &self.rules) as i32);
         let steal_chance = steal_skill * 100 / (5 * over_level + 5);
         let coin = self.entity.npcs[&npc].loot_coin;
         // platinum, gold, silver, copper: the rich coin only for a skilled thief
@@ -2539,6 +2541,28 @@ mod tests {
         assert!(
             exp.is_some_and(|e| e <= 5_000_000 - 1_666_000),
             "the experience is lost: {exp:?}"
+        );
+    }
+
+    /// `GetSkill`: a worn skill modifier counts, in the reply and in what may be stolen.
+    #[tokio::test]
+    async fn a_pick_pocket_modifier_counts() {
+        let (mut s, a) = setup();
+        let orc = npc(&mut s, "an_orc", 1, true, [0.0; 4]);
+        s.cl(a).unwrap().level = 30;
+        s.cl(a).unwrap().pp.skills[SKILL_PICK_POCKETS] = 100;
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_PICK_POCKETS, 50);
+        sent(&mut s, a, OP_PickPocket);
+        let mut got = vec![];
+        for _ in 0..40 {
+            s.entity.npcs.get_mut(&orc).unwrap().loot_coin.platinum = 1000;
+            s.npc_pick_pocket(orc, a).await;
+            got.extend(sent(&mut s, a, OP_PickPocket));
+        }
+        assert!(got.iter().all(|r| r[8..12] == 150u32.to_le_bytes()));
+        assert!(
+            got.iter().any(|r| r[12..16] == 1u32.to_le_bytes()),
+            "platinum from a skill of 125 up"
         );
     }
 }

@@ -843,8 +843,6 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// `Client::CanMedOnHorse`: on a horse that stands still, and not attacking, the meditation regen is the
-/// sitter's. Before, only sitting counted, so a rider never meditated.
 /// `Client::CalcManaRegen` and `CalcBaseManaRegen` read `GetSkill(SkillMeditate)`: a worn modifier counts.
 /// Before, it did not.
 #[test]
@@ -860,6 +858,8 @@ fn a_meditate_modifier_raises_the_mana_regen() {
     assert!(c.calc_base_mana_regen() > plain.1);
 }
 
+/// `Client::CanMedOnHorse`: on a horse that stands still, and not attacking, the meditation regen is the
+/// sitter's. Before, only sitting counted, so a rider never meditated.
 #[test]
 fn a_rider_on_a_standing_horse_meditates_like_a_sitter() {
     let (mut c, s) = client(30, 11);

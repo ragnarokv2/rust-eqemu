@@ -294,12 +294,12 @@ impl Server {
             .map(|(n, i)| crate::player_events_more::HandinItem::new(*n, i))
             .collect();
         self.handin_items.insert(id, insts);
+        // trading.cpp:620: coin given before the event (a deliver step's reward and what its events gave) is not a
+        // return of this hand-in's, so it is paid out before the note is cleared
+        self.quest_flush().await;
+        self.handin_money_noted.remove(&id);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
-            // trading.cpp:620: coin given before the event (a deliver step's reward and what its events gave) is not a
-            // return of this hand-in's, so it is paid out before the note is cleared
-            self.quest_flush().await;
-            self.handin_money_noted.remove(&id);
             self.quest_event_trade(npc, id, trade);
         } else if self.rules.b("Items:AlwaysReturnHandins") {
             // no quest engine: nothing has EVENT_TRADE, so the whole hand-in goes back
@@ -1114,6 +1114,32 @@ end"#,
             }
             s.handle_trade_accept_click(cid, &[]).await;
             assert_eq!({ s.entity.clients[&cid].pp.platinum }, platinum, "{body}");
+        }
+    }
+
+    /// Hands `platinum` to the NPC through the trade window.
+    async fn hand_platinum(s: &mut Server, cid: u16, nid: u16, platinum: u32) {
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        for (from, to) in [(1u32, 0u32), (0, 3)] {
+            let mv: Vec<u8> = [from, to, 3, 3, platinum]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            s.handle_move_coin(cid, &mv).await;
+        }
+        s.handle_trade_accept_click(cid, &[]).await;
+    }
+
+    /// Before, without a script engine the note of the first hand-in's return ate the second one's coin.
+    #[tokio::test(flavor = "current_thread")]
+    async fn without_a_script_engine_every_hand_in_returns_its_coin() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.quests = None;
+        for _ in 0..2 {
+            hand_platinum(&mut s, cid, nid, 3).await;
+            assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         }
     }
 

@@ -28,6 +28,7 @@ const BODY: u8 = 0x0f;
 const MAIL_NEW: u8 = 0x10;
 const DELIVERY: u8 = 0x12;
 const IGNORE: u8 = 0x15;
+const MAILBOX_CHANGE: u8 = 0x14;
 
 const TABLES: [&str; 7] = [
     "account",
@@ -293,6 +294,16 @@ async fn body(pool: Pool) {
     let mut mallory = Fake::connect(server, 13).await;
     mallory.login("SOE.EQ.devsrv.Bob", "BADBAD00").await;
     mallory.expect_closed().await;
+
+    // a login on the same session starts at the first mailbox again, not at the number selected before
+    alice.cmd("selectmailbox 1").await;
+    alice.expect(MAILBOX_CHANGE, |p| p == b"1\0").await;
+    alice.login("SOE.EQ.devsrv.Alice", "AAAA1111").await;
+    alice.expect(LOGIN, |_| true).await;
+    alice.cmd("getheaders").await;
+    alice
+        .expect(HDR_COUNT, |p| p == z(&["0", "25015275", "1", "0"]))
+        .await;
 
     // channels: the DB channel Lobby is joinable, a reserved name is not, and chat reaches members
     alice.cmd("join lobby, fun").await;

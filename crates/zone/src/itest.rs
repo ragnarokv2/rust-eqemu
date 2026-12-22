@@ -196,8 +196,17 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     client.zoneid = 2;
     client.lsid = 5;
 
-    // world sent someone before it heard that the zone is ending: the zone stays
+    // an accepted zone-to-zone request starts the countdown again: nothing is asked
     s.zone_bootup(2, 0, false).await;
+    let mut ztz: ZoneToZone_Struct = pod::zeroed();
+    ztz.current_zone_id = 3;
+    ztz.requested_zone_id = 2;
+    s.zone.as_mut().unwrap().autoshutdown_timer.trigger();
+    from_world(&mut s, OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz)).await;
+    assert!(s.zone_process().await);
+    assert!(told().is_empty());
+
+    // world sent someone before it heard that the zone is ending: the zone stays
     assert!(idle(&mut s).await);
     assert_eq!(told(), [1]);
     from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;

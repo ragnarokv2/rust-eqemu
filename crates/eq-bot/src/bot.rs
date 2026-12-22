@@ -60,6 +60,8 @@ pub struct Config {
     /// answer (upstream too: "failed zone auth check"). A real client needs seconds to get there; a bot
     /// on the same machine got there in 8 ms and lost that race (Acceptance run 47185153625, arm64).
     pub zone_connect_delay: Duration,
+    /// how long the bot waits after leaving a zone before it comes back to world (a slow client)
+    pub world_return_delay: Duration,
     /// ask for the AA tables during the zone-in like the client does (OP_SendAAStats, OP_SendAATable, OP_UpdateAA);
     /// off by default: only the AA scenarios want the hundreds of packets
     pub request_aa: bool,
@@ -77,6 +79,7 @@ impl Config {
             speed: 28.0,
             capture: None,
             zone_connect_delay: Duration::from_millis(150),
+            world_return_delay: Duration::ZERO,
             request_aa: false,
         }
     }
@@ -166,6 +169,7 @@ enum Cmd {
     Logout,
     ZoneTo(u16, u16),
     HoldZoneChange(u32),
+    SlowReturn(Duration),
     Shutdown,
 }
 
@@ -550,6 +554,10 @@ impl Bot {
         self.cmd(Cmd::Logout);
     }
     /// Ask to zone to `zone_id` (the client's OP_ZoneChange); follows world to the new zone on success.
+    /// From now on wait `d` between leaving a zone and coming back to world (a slow client).
+    pub fn slow_return(&self, d: Duration) {
+        self.cmd(Cmd::SlowReturn(d));
+    }
     pub fn zone_to(&self, zone_id: u16, instance: u16) {
         self.cmd(Cmd::ZoneTo(zone_id, instance));
     }
@@ -1045,6 +1053,7 @@ impl ZoneTask {
         let (id, key) = self.auth.clone();
         let name = self.name();
         self.world = None;
+        tokio::time::sleep(self.cfg.world_return_delay).await;
         let mut w = world_login(&self.cfg, id, &key, true).await?;
         // World sends OP_EnterWorld to a zoning client; client replies with OP_EnterWorld
         let _ = expect(&mut w, ops::OP_EnterWorld, t, |_, _| {}).await?;
@@ -1104,6 +1113,7 @@ impl ZoneTask {
                 );
             }
             Cmd::HoldZoneChange(id) => self.zone_change_hold = Some((id, None)),
+            Cmd::SlowReturn(d) => self.cfg.world_return_delay = d,
             Cmd::Shutdown => {}
         }
     }

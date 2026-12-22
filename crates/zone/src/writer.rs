@@ -23,12 +23,20 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::{Notify, mpsc};
 
+use crate::api_service::{LogEvents, with_zone_log_events, zone_log_events};
 use crate::db::Db;
 
 type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
-/// The latency histogram is the submitting zone's (a shared queue serves several).
-type Shard = mpsc::UnboundedSender<(u32, Job, Option<Arc<eq_metrics::Histogram>>)>;
+/// A queued job: the character, the save, and the submitting zone's latency histogram and websocket log
+/// channel (a shared queue serves several zones).
+type Queued = (
+    u32,
+    Job,
+    Option<Arc<eq_metrics::Histogram>>,
+    Option<LogEvents>,
+);
+type Shard = mpsc::UnboundedSender<Queued>;
 
 const SHARDS: usize = 16;
 
@@ -152,19 +160,25 @@ impl DbWriter {
         let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
         if shards.is_empty() {
             for _ in 0..SHARDS {
-                let (tx, mut rx) =
-                    mpsc::unbounded_channel::<(u32, Job, Option<Arc<eq_metrics::Histogram>>)>();
+                let (tx, mut rx) = mpsc::unbounded_channel::<Queued>();
                 let (db, pending) = (self.db.clone(), self.pending.clone());
                 let shard = async move {
-                    while let Some((cid, job, latency)) = rx.recv().await {
+                    while let Some((cid, job, latency, events)) = rx.recv().await {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
                         let t0 = latency.is_some().then(std::time::Instant::now);
-                        if let Err(e) =
-                            tokio::spawn(async move { run_with_retry(&db2, cid, &job).await }).await
-                        {
-                            crate::log!(Error, "write-behind job of character {cid} failed: {e}");
+                        let run = tokio::spawn(with_zone_log_events(events.clone(), async move {
+                            run_with_retry(&db2, cid, &job).await
+                        }));
+                        if let Err(e) = run.await {
+                            with_zone_log_events(events, async {
+                                crate::log!(
+                                    Error,
+                                    "write-behind job of character {cid} failed: {e}"
+                                );
+                            })
+                            .await;
                         }
                         if let (Some(t0), Some(h)) = (t0, &latency) {
                             h.observe(t0.elapsed());
@@ -186,7 +200,7 @@ impl DbWriter {
             }
         }
         let shard = character_id as usize % SHARDS;
-        let _ = shards[shard].send((character_id, job, self.latency.clone()));
+        let _ = shards[shard].send((character_id, job, self.latency.clone(), zone_log_events()));
     }
 
     /// Wait until every job submitted so far for `character_id` has finished.
@@ -708,5 +722,94 @@ mod tests {
         // counted, so a test can see a save was made; nothing is left to flush
         assert_eq!((w.submitted(1), w.submitted(2), w.queued()), (1, 0, 0));
         w.flush(1).await;
+    }
+
+    /// The jobs of the shared queue run on its thread: their lines go to the websocket subscribers of the
+    /// zone that queued them, a failed save's and a panicked job's alike.
+    #[tokio::test]
+    async fn a_shared_jobs_lines_reach_the_zone_that_queued_it() {
+        let saves = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let w = DbWriter::shared(Db::none(), saves.handle().clone());
+        let (s, _rx) = crate::itest::server(0, Db::none(), vec![]);
+        s.follow_log();
+        let mut lines = s.subscribe_log();
+        let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        w.submit(9_100_007, move |_| {
+            let failed = failed.clone();
+            async move {
+                if !failed.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    crate::db::note_fail();
+                }
+            }
+        })
+        .await;
+        w.submit(9_100_008, |_| async { panic!("the test's job broke") })
+            .await;
+        w.flush_all().await;
+        let heard: Vec<String> = std::iter::from_fn(|| lines.try_recv().ok())
+            .map(|(_, frame)| frame)
+            .collect();
+        for want in [
+            "queued save for character [9100007] failed",
+            "write-behind job of character 9100008 failed",
+        ] {
+            assert!(heard.iter().any(|l| l.contains(want)), "{want}: {heard:?}");
+        }
+        saves.shutdown_background();
+    }
+
+    /// Two zones' jobs are in flight on the save thread at once (two shards), their backoffs overlapping:
+    /// each zone hears its own job's lines only, before and after the wait.
+    #[tokio::test]
+    async fn two_zones_jobs_in_flight_keep_their_lines_apart() {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        let saves = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let w = DbWriter::shared(Db::none(), saves.handle().clone());
+        let both = Arc::new(tokio::sync::Barrier::new(2));
+        let mut zones = vec![];
+        for (cid, other) in [(9_100_001u32, 9_100_002u32), (9_100_002, 9_100_001)] {
+            let (s, _rx) = crate::itest::server(0, Db::none(), vec![]);
+            s.follow_log();
+            zones.push((cid, other, s.subscribe_log()));
+            let (both, failed) = (both.clone(), Arc::new(AtomicBool::new(false)));
+            w.submit(cid, move |_| {
+                let (both, failed) = (both.clone(), failed.clone());
+                async move {
+                    if !failed.swap(true, Relaxed) {
+                        // neither goes on before both jobs run
+                        both.wait().await;
+                        crate::db::note_fail();
+                    } else {
+                        crate::log!(Error, "second try of [{cid}]");
+                    }
+                }
+            })
+            .await;
+        }
+        w.flush_all().await;
+        for (cid, other, mut lines) in zones {
+            let heard: Vec<String> = std::iter::from_fn(|| lines.try_recv().ok())
+                .map(|(_, frame)| frame)
+                .collect();
+            for want in [
+                format!("queued save for character [{cid}] failed"),
+                format!("second try of [{cid}]"),
+            ] {
+                assert!(heard.iter().any(|l| l.contains(&want)), "{want}: {heard:?}");
+            }
+            assert!(
+                !heard.iter().any(|l| l.contains(&format!("[{other}]"))),
+                "{cid} heard the other zone: {heard:?}"
+            );
+        }
+        saves.shutdown_background();
     }
 }

@@ -405,6 +405,8 @@ impl Handins {
         if st.hand_in.money.any() && !money_returned_externally {
             money = st.hand_in.money;
             returned_handin = true;
+            // the coin goes back through Client::AddMoneyToPP, which keeps the note: a second return pays nothing
+            self.external.entry(client).or_default().money = money;
             // a multi-quest NPC does not keep the coin it gave back
             if multi {
                 st.hand_in.money = Money::default();
@@ -540,8 +542,8 @@ pub(crate) fn note_summoned(lua: &Lua, client: u32, item_id: u32) {
     });
 }
 
-/// `m_external_handin_money_returned = {...}` (Client::AddMoneyToPP, through givecash /
-/// CashReward and QuestReward, which only call it for a non-zero amount).
+/// `m_external_handin_money_returned = {...}` (Client::AddMoneyToPP: called by the script, or through AddPlatinum,
+/// CashReward, and givecash and QuestReward, which only call it for a non-zero amount).
 pub(crate) fn note_money(
     lua: &Lua,
     client: u32,
@@ -592,10 +594,11 @@ fn handin_map(
                 out.insert(key, handin_value(&v)?);
             }
             Some(_) => {}
-            None => host.log_quest_error(&format!(
-                "{what} key type [{}] not supported",
-                k.type_name()
-            )),
+            // LogError (lua_general.cpp:5684, lua_npc.cpp:903), not a quest error
+            None => host.log_line(
+                "error",
+                &format!("{what} key type [{}] not supported", k.type_name()),
+            ),
         }
     }
     Ok(out)

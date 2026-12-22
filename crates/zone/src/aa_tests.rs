@@ -1646,7 +1646,7 @@ async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
             s.purchase_aa_rank(id, 500).await;
             let c = &s.entity.clients[&id];
             assert_eq!({ c.pp.aapoints }, 3, "the points stay");
-            assert!(c.aa.ranks.get(&50).is_none(), "no rank");
+            assert!(!c.aa.ranks.contains_key(&50), "no rank");
         },
     )
     .await;

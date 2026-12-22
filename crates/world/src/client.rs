@@ -72,6 +72,9 @@ pub struct Client {
     pub port: u16,
     pub cle: Option<u32>,
     pub char_name: Vec<u8>,
+    /// the new name OP_ApproveName granted, for one OP_CharacterCreate (the C++ keeps it in
+    /// char_name, which entering the world also sets)
+    approved_name: Vec<u8>,
     pub charid: u32,
     pub zone_id: u32,
     pub instance_id: u32,
@@ -327,6 +330,7 @@ impl World {
                     port: a.port(),
                     cle: None,
                     char_name: vec![],
+                    approved_name: vec![],
                     charid: 0,
                     zone_id: 0,
                     instance_id: 0,
@@ -811,6 +815,7 @@ impl World {
         let name = cpy(&cstr(&n.name), 64);
         if let Some(c) = self.client_mut(id) {
             c.char_name = name.clone();
+            c.approved_name.clear();
         }
         let length = cstr(&n.name).len();
         if !crate::charcreate::is_player_race(n.race_id) {
@@ -834,8 +839,12 @@ impl World {
             ok = self.db.reserve_name(acct, &s, &self.rules).await;
         }
         self.queue(id, op::OP_ApproveName, vec![ok as u8]);
-        if !ok && let Some(c) = self.client_mut(id) {
-            c.char_name.clear();
+        if let Some(c) = self.client_mut(id) {
+            if ok {
+                c.approved_name = name;
+            } else {
+                c.char_name.clear();
+            }
         }
         true
     }
@@ -940,7 +949,7 @@ impl World {
         let name = lossy(
             &self
                 .client_mut(id)
-                .map_or(vec![], |c| std::mem::take(&mut c.char_name)),
+                .map_or(vec![], |c| std::mem::take(&mut c.approved_name)),
         );
         if name.is_empty() || self.db.account_id_by_char(&name).await != self.client_account_id(id)
         {
@@ -1538,6 +1547,7 @@ impl World {
                 port: addr.port(),
                 cle,
                 char_name: vec![],
+                approved_name: vec![],
                 charid: 0,
                 zone_id: 0,
                 instance_id: 0,

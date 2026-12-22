@@ -389,5 +389,22 @@ async fn flow(pool: mysql_async::Pool) {
     assert_eq!(cstr(&zsi[..128]), b"127.0.0.1");
     assert_eq!(&zsi[128..130], &7000u16.to_le_bytes());
 
+    // the name of the character that entered is no approved new name: a create is refused
+    c.query_drop(format!(
+        "UPDATE {PREFIX}character_data SET level = 30 WHERE id = {char_id}"
+    ))
+    .await
+    .unwrap();
+    cl.send(op::OP_CharacterCreate, eq_rof2::pod::bytes(&cc))
+        .await;
+    assert_eq!(cl.expect(op::OP_ApproveName).await, vec![0]);
+    let level: Option<u32> = c
+        .query_first(format!(
+            "SELECT level FROM {PREFIX}character_data WHERE id = {char_id}"
+        ))
+        .await
+        .unwrap();
+    assert_eq!(level, Some(30), "the character is left alone");
+
     world.abort();
 }

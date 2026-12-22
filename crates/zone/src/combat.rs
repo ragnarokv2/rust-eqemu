@@ -2293,15 +2293,16 @@ impl Server {
             n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
-        // NPC::SetAttackTimer: the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`; an NPC
-        // never has a two hander equipped, `has_two_hander_equipped`); a bot's too, unless its primary is a two hander
-        // (`Bot::SetAttackTimer`, bot.cpp:5794), and it needs no item in the off hand
-        let primary_2h = is_bot
-            && n.equipment
-                .get(SLOT_PRIMARY as usize)
-                .and_then(|e| e.as_ref())
-                .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
+        // NPC::SetAttackTimer (attack.cpp:6727): the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`) and no
+        // two hander (`HasTwoHanderEquipped`), which the quadruple attack overrides. `Bot::SetAttackTimer` (bot.cpp:5794) has no
+        // such override, and it needs no item in the off hand
+        let two_hander = n
+            .equipment
+            .get(SLOT_PRIMARY as usize)
+            .and_then(|e| e.as_ref())
+            .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35))
+            && (is_bot || m.special[crate::special_attacks::spec::QUADRUPLE_ATTACK] == 0);
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !two_hander;
         if dual && !n.combat.timers.secondary.enabled() {
             if is_bot {
                 n.combat.timers.secondary.start(delay2);

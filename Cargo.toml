@@ -7,3 +7,8 @@ exclude = ["crates/tools/tools/pdbdump", "crates/eq-rof2/tools/pdbgen"]
 # file:line backtraces without the full DWARF (the eq-bot test binaries were 560 MB each)
 [profile.dev]
 debug = "line-tables-only"
+
+# the eq-bot statistics run the zone and 33 bots in one test process: unoptimized zlib could not keep up, the
+# zone's datagrams were dropped and swings arrived in bursts (which the harness counts as double/triple attacks)
+[profile.dev.package.zlib-rs]
+opt-level = 3

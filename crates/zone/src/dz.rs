@@ -517,13 +517,19 @@ impl Server {
         old_status.extend(member);
         match loaded {
             Some(mut d) => {
-                // one first seen that is not here: its status is world's to say
-                let unseen = d.members.iter().any(|m| {
-                    !old_status.contains_key(&m.id) && self.dz_client_by_char(m.id).is_none()
-                });
+                // a link-dead client is still in the entity list, but not online
+                let online_here = |id| {
+                    self.dz_client_by_char(id)
+                        .is_some_and(|c| !self.entity.clients[&c].is_ld())
+                };
+                // one first seen that is not online here: its status is world's to say
+                let unseen = d
+                    .members
+                    .iter()
+                    .any(|m| !old_status.contains_key(&m.id) && !online_here(m.id));
                 for m in &mut d.members {
                     m.status = old_status.get(&m.id).copied().unwrap_or(status::UNKNOWN);
-                    if self.dz_client_by_char(m.id).is_some() {
+                    if online_here(m.id) {
                         m.status = status::ONLINE;
                     }
                 }
@@ -3242,6 +3248,27 @@ mod tests {
             out.iter().filter(|(op, _)| *op == OP_DzMemberList).count(),
             1
         );
+    }
+
+    /// A reload does not put a link-dead member back online, and asks world about one it has not seen.
+    #[test]
+    fn a_reload_leaves_a_linkdead_member_linkdead() {
+        let (mut s, client) = expedition_of_client();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.cl(client).unwrap().client_state = crate::client::ClientState::LinkDead;
+        let mut new = s.dzs[&5].clone();
+        s.dzs.get_mut(&5).unwrap().members[1].status = status::LINKDEAD;
+        s.dz_apply(5, Some(new.clone()));
+        assert_eq!(s.dzs[&5].members[1].status, status::LINKDEAD);
+        assert!(rx.try_recv().is_err(), "nothing to ask world");
+        s.dzs.clear();
+        new.members[1].status = status::UNKNOWN;
+        s.dz_apply(5, Some(new));
+        assert_eq!(s.dzs[&5].members[1].status, status::UNKNOWN);
+        let f = rx.try_recv().expect("asked");
+        let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+        assert_eq!(op, OP_DZ_GET_MEMBER_STATUSES);
     }
 
     /// `DynamicZone::UpdateMembers` (dynamic_zone.cpp:1297): a member first seen from another zone has its status

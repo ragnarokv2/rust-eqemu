@@ -366,9 +366,9 @@ impl Server {
                 Some(inst) => taken.push((inst, from, to)),
                 None => {
                     // put back what was taken so nothing is lost
-                    for (inst, from, _) in taken {
+                    for (inst, from, _) in taken.into_iter().rev() {
                         if let Some(c) = self.cl(id) {
-                            c.items.inv.put_item(from, inst);
+                            c.items.inv.restore(from, inst);
                         }
                     }
                     return;
@@ -382,18 +382,23 @@ impl Server {
                 return;
             };
             let mut seen = vec![];
-            taken.iter().any(|(_, _, to)| {
+            // the swap moves what is in bags: it checks no class, race or level and attunes nothing, so a
+            // worn slot is no end of it (the C++ does not check)
+            let worn = |s: &i16| (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(s);
+            taken.iter().any(|(_, from, to)| {
                 let dup = seen.contains(to);
                 seen.push(*to);
-                dup || c.items.inv.get(*to).is_some()
+                dup || worn(from)
+                    || worn(to)
+                    || c.items.inv.get(*to).is_some()
                     || !c.items.inv.slot_enabled(*to)
                     || !c.items.inv.has_room_at(*to)
             })
         };
         if blocked {
-            for (inst, from, _) in taken {
+            for (inst, from, _) in taken.into_iter().rev() {
                 if let Some(c) = self.cl(id) {
-                    c.items.inv.put_item(from, inst);
+                    c.items.inv.restore(from, inst);
                 }
             }
             return;
@@ -552,6 +557,52 @@ mod tests {
 
     fn at(s: &mut Server, id: u16, slot: i16) -> Option<u32> {
         s.cl(id).unwrap().items.inv.get(slot).map(|i| i.item.ID)
+    }
+
+    /// The swap checks no class, race or level and attunes nothing: it neither puts on nor takes off.
+    #[tokio::test]
+    async fn the_multi_move_swap_does_not_touch_worn_slots() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        give(&mut s, id, 23, 8001);
+        give(&mut s, id, 17, 8002);
+        for (from, to) in [(23, 13), (17, 24)] {
+            let mut d = 1u32.to_le_bytes().to_vec();
+            d.extend(mv((0, from, -1), (0, to, -1), 1));
+            s.handle_move_multiple_items(id, &d).await;
+        }
+        assert_eq!((at(&mut s, id, 13), at(&mut s, id, 23)), (None, Some(8001)));
+        assert_eq!((at(&mut s, id, 17), at(&mut s, id, 24)), (Some(8002), None));
+    }
+
+    /// A refused move that had taken two items off the cursor puts both back, in their order.
+    #[tokio::test]
+    async fn a_refused_multi_move_puts_the_cursor_back_whole() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        give(&mut s, id, 23, 8100);
+        for item in [8001u32, 8002] {
+            let inst =
+                ItemInstance::create_base(s.get_item(item).unwrap(), 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.push_cursor(inst);
+        }
+        // the third target is named twice
+        let mut d = 3u32.to_le_bytes().to_vec();
+        d.extend(mv((0, 33, -1), (0, 25, -1), 1));
+        d.extend(mv((0, 33, -1), (0, 26, -1), 1));
+        d.extend(mv((0, 23, -1), (0, 26, -1), 1));
+        s.handle_move_multiple_items(id, &d).await;
+        let cursor: Vec<u32> = s
+            .cl(id)
+            .unwrap()
+            .items
+            .inv
+            .cursor
+            .iter()
+            .map(|i| i.id())
+            .collect();
+        assert_eq!(cursor, [8001, 8002]);
+        assert_eq!(at(&mut s, id, 23), Some(8100));
     }
 
     /// Ctrl-right-click swaps the contents of two bags: every item survives once, none is duplicated; bad

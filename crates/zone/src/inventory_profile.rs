@@ -392,6 +392,12 @@ impl InventoryProfile {
         self.put_internal(slot, Some(inst), true)
     }
 
+    /// Puts back an item that was just popped from `slot`. On the cursor it goes in front, without taking the
+    /// place of the one that is there now.
+    pub fn restore(&mut self, slot: i16, inst: ItemInstance) {
+        self.put_internal(slot, Some(inst), false);
+    }
+
     /// PushCursor
     pub fn push_cursor(&mut self, inst: ItemInstance) -> i16 {
         self.cursor.push_back(inst);

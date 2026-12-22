@@ -4077,9 +4077,12 @@ impl Server {
                 let max_dmg = self.base_skill_damage_of(id, sk::FRENZY);
                 self.do_anim(id, ANIM_2H_SLASHING);
                 let chance = level * 2 + m.get_skill(sk::FRENZY);
-                for _ in 0..2 {
-                    if self.roll_int(0, 449) < chance {
-                        rounds += 1;
+                // the case is shared with BerserkerGM, the extra rounds are not (special_attacks.cpp:1981)
+                if m.class == class::BERSERKER {
+                    for _ in 0..2 {
+                        if self.roll_int(0, 449) < chance {
+                            rounds += 1;
+                        }
                     }
                 }
                 for _ in 0..rounds {
@@ -8786,6 +8789,27 @@ mod tests {
         crate::timer::set_for_test(10_000 + 1_100);
         s.npc_class_attacks(n, c).await;
         assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
+    }
+
+    /// `Class::BerserkerGM` (35) shares the berserker's case, but only `Class::Berserker` rolls for more rounds of
+    /// frenzy (special_attacks.cpp:1981-1988). Every scripted roll here passes.
+    #[tokio::test]
+    async fn a_guildmaster_berserker_makes_one_frenzy_round() {
+        for (npc_class, rounds) in [(class::BERSERKER, 3), (35, 1)] {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.class_ = npc_class;
+            npc.combat.target = Some(c);
+            crate::timer::set_for_test(10_000 + 1_100);
+            s.npc_class_attacks(n, c).await;
+            let made = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+            assert_eq!(made, rounds, "class {npc_class}");
+        }
     }
 
     /// `AreaRampage` reaches the off hand too (`ProcessAttackRounds`), where a secondary weapon opens it. Before, only the

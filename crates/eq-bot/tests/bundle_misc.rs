@@ -29,6 +29,8 @@ mod bot_lua_misc;
 mod bot_lua_spells;
 #[path = "scenarios/bot_lua_timers.rs"]
 mod bot_lua_timers;
+#[path = "scenarios/bot_path_trade.rs"]
+mod bot_path_trade;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
 #[path = "scenarios/bot_pull.rs"]

@@ -526,10 +526,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// bot.cpp:4266: a trade from the window is cancelled as upstream (the trade is `Trading`), a stranger's trade
-    /// is too, and an engaged owner may not trade.
+    /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
+    /// not trade.
     #[tokio::test]
-    async fn a_window_trade_is_cancelled_like_upstream() {
+    async fn a_trade_not_accepted_is_cancelled() {
         let (mut s, bot, owner) = gear().await;
         let item = s.get_item(5001).unwrap();
         let inst = ItemInstance::create_base(item, 0, &mut s.items.serials);

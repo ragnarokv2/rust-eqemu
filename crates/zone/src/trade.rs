@@ -243,14 +243,25 @@ impl Server {
             self.trade_accept_clients(id, npc, d).await;
             return;
         }
-        // a bot of the client: OP_FinishTrade, then Bot::FinishTrade (which cancels what the window holds, as
-        // upstream: the trade is still `Trading`), then Trade::Reset
+        // a bot of the client: the state is `TradeAccepted` (client_packet.cpp:15431), OP_FinishTrade, then
+        // Bot::FinishTrade, then Trade::Reset
         if self.entity.npcs.get(&npc).is_some_and(|n| n.bot.is_some()) {
             if let Some(c) = self.cl(id) {
+                c.trade.phase = TradePhase::Accepted;
                 c.queue(OP_FinishTrade, vec![]);
             }
             self.bot_finish_trade(npc, id, crate::bot::trade::BotTradeType::ClientNormal, -1)
                 .await;
+            // what the bot did not take goes back: coin (upstream's Trade::Reset drops it) and an item whose
+            // row did not save
+            let left = self.cl(id).is_some_and(|c| {
+                c.trade.coin != [0; 4]
+                    || (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+                        .any(|s| c.items.inv.get(s).is_some())
+            });
+            if left {
+                self.trade_cancel_for(id, false).await;
+            }
             if let Some(c) = self.cl(id) {
                 c.trade = TradeState::default();
             }

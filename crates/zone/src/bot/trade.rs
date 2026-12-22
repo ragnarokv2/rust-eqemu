@@ -3,8 +3,7 @@
 //! slot it fits (in the order of the slots, or the slot asked for), what was there comes back to the owner, and
 //! the bot's stats are worked out again.
 //!
-//! As upstream, a trade from the window is cancelled whatever it holds: `FinishTrade` returns at once when the
-//! client's trade is still in the `Trading` state, which it is when the accept click arrives. Not done: the bot
+//! Done: the bot
 //! quest events are raised (`EVENT_TRADE` takes the items no slot takes when a bot script has it, `EVENT_EQUIP_ITEM_BOT`,
 //! `EVENT_UNEQUIP_ITEM_BOT`). Not done: the partial stack rule that upstream marks as not implemented, and
 //! `m_inv.PopItem` keeping the instance (the instance a bot returns is the one it holds).

@@ -149,8 +149,7 @@ fn script_general() -> Vec<Op> {
     s.push(mv("a move from a slot with no item", 28, 27, 0));
     s.push(mv("a move from an empty slot onto an item", 27, 24, 0));
     s.push(mv("a move onto itself", 24, 24, 0));
-    s.push(mv("a move to an invalid slot", 24, 9999, 0));
-    s.push(mv("a move from an invalid slot", 9999, 24, 0));
+    s.push(mv("a move from a bank bag slot with no bag", 9999, 24, 0));
     // ---- worn slots
     s.push(mv("cap to the cursor again", 23, CURSOR, 0));
     s.push(mv("equip the cap in the head slot", CURSOR, 2, 0));
@@ -218,6 +217,9 @@ fn script_general() -> Vec<Op> {
     ));
     s.push(op("destroy from an empty slot", Act::Destroy(22)));
     s.push(op("destroy an empty cursor", Act::Destroy(CURSOR)));
+    // upstream destroys an item put into a bag slot with no bag (9999: bank slot 2018 holds none), the Rust zone
+    // refuses; last, because the two differ after it
+    s.push(mv("a move to a bank bag slot with no bag", 31, 9999, 0));
     s
 }
 
@@ -226,14 +228,14 @@ fn script_bags() -> Vec<Op> {
     let mut s = vec![];
     s.push(mv("an item into a bag slot", 23, bag(25, 4), 0));
     s.push(mv("a bag into a bag", 26, bag(25, 5), 0));
-    s.push(mv("a bag to the cursor", 26, CURSOR, 0));
+    s.push(mv("a bag to the cursor", bag(25, 5), CURSOR, 0));
     s.push(mv(
         "a bag from the cursor into a bag",
         CURSOR,
         bag(25, 5),
         0,
     ));
-    s.push(mv("the bag back to a general slot", CURSOR, 26, 0));
+    s.push(mv("the bag back to a general slot", bag(25, 5), 26, 0));
     s.push(mv(
         "a medium item into a small bag",
         bag(25, 0),
@@ -337,7 +339,7 @@ fn script_bank() -> Vec<Op> {
     ));
     s.push(mv("an item into the bank bag", 26, bank_bag(1, 3), 0));
     s.push(mv("an item out of the bank bag", bank_bag(1, 0), CURSOR, 0));
-    s.push(mv("cursor to a bank bag slot", CURSOR, bank_bag(1, 4), 0));
+    s.push(mv("cursor to a bank bag slot", CURSOR, bank_bag(1, 1), 0));
     s.push(mv(
         "a bank bag with its contents to another bank slot",
         2001,
@@ -435,10 +437,6 @@ fn script_coin() -> Vec<Op> {
         "coin: shared bank to inventory",
         Act::Coin(4, 1, 3, 3, 3),
     ));
-    s.push(op(
-        "coin: gold to the shared bank (no such coin)",
-        Act::Coin(1, 4, 2, 2, 5),
-    ));
     s.push(op("coin: destroy", Act::Coin(1, -1, 3, 3, 1)));
     s.push(op("coin: from the void", Act::Coin(-1, 1, 3, 3, 1)));
     s.push(op("coin: a negative amount", Act::Coin(1, 0, 3, 3, -5)));
@@ -456,6 +454,11 @@ fn script_coin() -> Vec<Op> {
     s.push(op(
         "coin: into the trade window (no trader: a parcel)",
         Act::Coin(1, 3, 3, 3, 1),
+    ));
+    // upstream takes the coin and stores it nowhere, the Rust zone refuses; last, because the two differ after it
+    s.push(op(
+        "coin: gold to the shared bank (no such coin)",
+        Act::Coin(1, 4, 2, 2, 5),
     ));
     s
 }

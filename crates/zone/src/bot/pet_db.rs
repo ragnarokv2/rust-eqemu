@@ -7,8 +7,9 @@ use eq_db_repos::tables::bot_pet_buffs::BotPetBuffs;
 use eq_db_repos::tables::bot_pet_inventories::BotPetInventories;
 use eq_db_repos::tables::bot_pets::BotPets;
 
-use crate::db::Db;
+use crate::db::{Db, R};
 use crate::spell_data::Spells;
+use eq_db_repos::repo::query_affected;
 
 /// `PET_BUFF_COUNT` (common/eq_packet_structs.h:34)
 pub const PET_BUFF_COUNT: usize = 30;
@@ -43,32 +44,52 @@ async fn pet_index(db: &Db, bot_id: u32) -> Option<u32> {
 }
 
 /// `BotDatabase::DeletePetItems`, `BotDatabase::DeletePetBuffs`, `BotDatabase::DeletePetStats` in that order
-/// (`SavePetStats` stops at the first that fails).
-pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
-    let Some(idx) = pet_index(db, bot_id).await else {
-        return false;
-    };
+/// on a transaction's connection: false when the bot's pet row did not go.
+async fn delete_pet_rows(db: &Db, c: &mut mysql_async::Conn, bot_id: u32) -> R<bool> {
+    let l = db
+        .repo::<BotPets>()
+        .get_where(c, &format!("`bot_id` = {bot_id} LIMIT 1"))
+        .await?;
+    let idx = l.first().map_or(0, |e| e.pets_index);
     if idx == 0 {
-        return true;
+        return Ok(true);
     }
-    let Ok(mut c) = db.conn().await else {
-        return false;
-    };
     // the quirk: DeleteOne(saved_pet_index) on the inventories' own key
-    let _ = db.repo::<BotPetInventories>().delete_one(&mut c, idx).await;
-    let _ = db
-        .repo::<BotPetBuffs>()
-        .delete_where(&mut c, &format!("pets_index = {idx}"))
-        .await;
-    db.repo::<BotPets>()
-        .delete_one(&mut c, idx)
+    db.repo::<BotPetInventories>().delete_one(c, idx).await?;
+    db.repo::<BotPetBuffs>()
+        .delete_where(c, &format!("pets_index = {idx}"))
+        .await?;
+    Ok(db.repo::<BotPets>().delete_one(c, idx).await? == 1)
+}
+
+pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
+    if bot_id == 0 {
+        return false;
+    }
+    let what = format!("BotDatabase::DeletePet: bot [{bot_id}]");
+    crate::db::ok(
+        async {
+            let mut c = db.conn().await?;
+            query_affected(&mut c, "START TRANSACTION").await?;
+            let w = delete_pet_rows(db, &mut c, bot_id).await;
+            let end = if matches!(w, Ok(true)) {
+                "COMMIT"
+            } else {
+                "ROLLBACK"
+            };
+            query_affected(&mut c, end).await?;
+            w
+        }
         .await
-        .is_ok_and(|n| n == 1)
+        .map(Some),
+        &what,
+    ) == Some(true)
 }
 
 /// `BotDatabase::SavePetStats`, `BotDatabase::SavePetBuffs(delete_flag false)`,
 /// `BotDatabase::SavePetItems(delete_flag false)` as
 /// `Bot::SavePet` calls them. `spell_records` is `SPDAT_RECORDS`.
+/// Guard: one transaction, so a save that fails leaves the stored pet with its buffs and items.
 pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) -> bool {
     if bot_id == 0
         || pet.name.is_empty()
@@ -77,39 +98,13 @@ pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) 
     {
         return false;
     }
-    if !delete_pet(db, bot_id).await {
-        return false;
-    }
-    let Ok(mut c) = db.conn().await else {
-        return false;
-    };
-    let Ok(row) = db
-        .repo::<BotPets>()
-        .insert_one(
-            &mut c,
-            BotPets {
-                spell_id: pet.spell_id,
-                bot_id,
-                name: pet.name.clone(),
-                mana: i64::from(pet.mana as u32 as i32),
-                hp: i64::from(pet.hp as u32 as i32),
-                ..Default::default()
-            },
-        )
-        .await
-    else {
-        return false;
-    };
-    if row.pets_index == 0 {
-        return false;
-    }
-    drop(c);
-    // SavePetBuffs / SavePetItems read the index again; their results are not checked by SavePet
-    let Some(idx) = pet_index(db, bot_id).await.filter(|&i| i != 0) else {
-        return true;
-    };
-    let Ok(mut c) = db.conn().await else {
-        return true;
+    let row = BotPets {
+        spell_id: pet.spell_id,
+        bot_id,
+        name: pet.name.clone(),
+        mana: i64::from(pet.mana as u32 as i32),
+        hp: i64::from(pet.hp as u32 as i32),
+        ..Default::default()
     };
     let buffs: Vec<BotPetBuffs> = pet
         .buffs
@@ -117,33 +112,66 @@ pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) 
         .take(PET_BUFF_COUNT)
         .filter(|b| spells.is_valid(b.0))
         .map(|&(spell_id, caster_level, duration)| BotPetBuffs {
-            pets_index: idx,
             spell_id,
             caster_level,
             duration,
             ..Default::default()
         })
         .collect();
-    if !buffs.is_empty() {
-        let _ = db.repo::<BotPetBuffs>().insert_many(&mut c, &buffs).await;
-    }
-    let items: Vec<BotPetInventories> = pet
-        .items
-        .iter()
-        .filter(|&&i| i != 0)
-        .map(|&item_id| BotPetInventories {
-            pets_index: idx,
-            item_id,
-            ..Default::default()
-        })
-        .collect();
-    if !items.is_empty() {
-        let _ = db
-            .repo::<BotPetInventories>()
-            .insert_many(&mut c, &items)
+    let what = format!("BotDatabase::SavePet: bot [{bot_id}], the stored pet stays");
+    crate::db::ok(
+        async {
+            let mut c = db.conn().await?;
+            query_affected(&mut c, "START TRANSACTION").await?;
+            let w: R<bool> = async {
+                if !delete_pet_rows(db, &mut c, bot_id).await? {
+                    return Ok(false);
+                }
+                let idx = db
+                    .repo::<BotPets>()
+                    .insert_one(&mut c, row.clone())
+                    .await?
+                    .pets_index;
+                if idx == 0 {
+                    return Ok(false);
+                }
+                let mut buffs = buffs.clone();
+                for b in &mut buffs {
+                    b.pets_index = idx;
+                }
+                if !buffs.is_empty() {
+                    db.repo::<BotPetBuffs>().insert_many(&mut c, &buffs).await?;
+                }
+                let items: Vec<BotPetInventories> = pet
+                    .items
+                    .iter()
+                    .filter(|&&i| i != 0)
+                    .map(|&item_id| BotPetInventories {
+                        pets_index: idx,
+                        item_id,
+                        ..Default::default()
+                    })
+                    .collect();
+                if !items.is_empty() {
+                    db.repo::<BotPetInventories>()
+                        .insert_many(&mut c, &items)
+                        .await?;
+                }
+                Ok(true)
+            }
             .await;
-    }
-    true
+            let end = if matches!(w, Ok(true)) {
+                "COMMIT"
+            } else {
+                "ROLLBACK"
+            };
+            query_affected(&mut c, end).await?;
+            w
+        }
+        .await
+        .map(Some),
+        &what,
+    ) == Some(true)
 }
 
 /// `BotDatabase::LoadPetIndex`, `BotDatabase::LoadPetStats`, `BotDatabase::LoadPetSpellID` (the stats row has the spell),
@@ -237,6 +265,14 @@ mod tests {
             bad.name.clear();
             assert!(!save_pet(&db, 7, &bad, &spells).await);
             assert!(load_pet(&db, 8).await.is_none());
+            // a save that fails after the old rows are deleted keeps them
+            let t = db.t("bot_pet_inventories");
+            let q = format!("ALTER TABLE {t} ADD CONSTRAINT zz_pet CHECK (item_id <> 56)");
+            assert!(db.raw_ok(&q).await.is_some());
+            let mut next = pet.clone();
+            (next.hp, next.items[3]) = (1, 56);
+            assert!(!save_pet(&db, 7, &next, &spells).await);
+            assert_eq!(load_pet(&db, 7).await.unwrap().hp, 300);
         })
         .await;
     }

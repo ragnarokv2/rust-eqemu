@@ -277,6 +277,11 @@ impl Server {
 
     /// TraderRepository::GetWhere(`char_id` = ...)
     async fn trader_rows(&self, char_id: u32) -> Vec<Trader> {
+        self.trader_listing(char_id).await.unwrap_or_default()
+    }
+
+    /// `trader_rows`, None when they could not be read.
+    async fn trader_listing(&self, char_id: u32) -> Option<Vec<Trader>> {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
@@ -285,7 +290,7 @@ impl Server {
                 .await
         }
         .await;
-        ok(r, "TraderRepository::GetWhere")
+        ok(r.map(Some), "TraderRepository::GetWhere")
     }
 
     async fn trader_delete_where(&self, filter: String) {
@@ -1042,12 +1047,12 @@ impl Server {
         if !stackable {
             quantity = if charges > 0 { charges } else { 1 };
         }
-        // the item is only taken when the table still lists it
-        if !self
-            .trader_rows(char_id)
-            .await
-            .iter()
-            .any(|r| r.item_sn as i32 == serial)
+        // the item is only taken when the table still lists it. Fixed vs C++: a list that could not
+        // be read does not say it is gone (the customer has the item: the trader must not keep it)
+        let listed = self.trader_listing(char_id).await;
+        if listed
+            .as_ref()
+            .is_some_and(|l| !l.iter().any(|r| r.item_sn as i32 == serial))
         {
             log!(
                 Trading,
@@ -1058,7 +1063,16 @@ impl Server {
         if charges <= quantity || (charges <= 0 && quantity == 1) || !stackable {
             self.delete_item_in_inventory(trader, slot, quantity, false, true)
                 .await;
-            let rows = self.trader_rows(char_id).await;
+            let Some(rows) = self.trader_listing(char_id).await.or(listed) else {
+                self.nuke_trader_item(trader, slot, charges, quantity, customer, serial)
+                    .await;
+                self.trader_delete_where(format!(
+                    "`char_id` = '{char_id}' AND `item_sn` = '{}'",
+                    sn as u32
+                ))
+                .await;
+                return;
+            };
             let mut count = 0;
             let mut deleted = false;
             for r in rows.iter().take(BAZAAR_SIZE) {
@@ -1842,7 +1856,9 @@ impl Server {
             return;
         }
         // from here the row is ours: every way out gives it back
-        let Some(item) = self.row_by_id(item.id).await else {
+        let claimed = item.id;
+        let Some(item) = self.row_by_id(claimed).await else {
+            self.trader_active_transaction(claimed, false).await;
             fail(self, tbs, DATA_OUT_DATED);
             return;
         };
@@ -2315,6 +2331,63 @@ mod tests {
     use super::{PURCHASE_REFUSED, PendingParcelBuy, TraderBuy_Struct};
     use crate::itest::{dead_db, server};
     use eq_rof2::pod;
+
+    /// The customer has the item by the time it leaves the trader: a trader list that cannot be read
+    /// does not leave the trader with it too.
+    #[tokio::test]
+    async fn a_sold_item_leaves_the_trader_when_the_listing_cannot_be_read() {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        use crate::item_instance::ItemInstance;
+        let (mut s, customer, _) = crate::spell_effects::tests::zone_fixture();
+        let trader = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut satchel: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (satchel.ID, satchel.ItemClass, satchel.BagSlots) = (1, 1, 4);
+        satchel.BagType = super::item_const::BAG_TYPE_TRADERS_SATCHEL;
+        let mut sold: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (sold.ID, sold.NoDrop) = (2, 1);
+        let mut bag = ItemInstance::new(std::sync::Arc::new(satchel), 1, &mut s.items.serials);
+        let sold = ItemInstance::new(std::sync::Arc::new(sold), 1, &mut s.items.serials);
+        let serial = sold.serial_number;
+        bag.put(0, sold);
+        let c = s.cl(trader).unwrap();
+        c.items.loaded = true;
+        c.items.inv.put_item(invslot::GENERAL_BEGIN, bag);
+        let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
+        s.find_and_nuke_trader_item(trader, serial, 1, customer)
+            .await;
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_none());
+    }
+
+    /// A claim on a row that then cannot be read is given back.
+    #[tokio::test]
+    async fn a_claimed_row_that_cannot_be_read_is_freed() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(&[("trader", "")], |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            let (mut s, _rx) = server(0, through, vec![]);
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            s.cl(id).unwrap().character_id = 991002;
+            db.raw(&format!(
+                "INSERT INTO {} (id, char_id, item_id, item_sn, item_charges, item_cost, active_transaction) VALUES (1, 991001, 2, 77, 1, 100, 0)",
+                db.t("trader")
+            ))
+            .await;
+            let mut buy: TraderBuy_Struct = eq_rof2::pod::zeroed();
+            (buy.trader_id, buy.price, buy.quantity) = (991001, 100, 1);
+            super::pod::strn0cpy(&mut buy.serial_number, b"77");
+            *faults.lose_reply_to.lock().unwrap() = Some("`id` = 1 LIMIT 1");
+            s.buy_trader_item_outside_bazaar(id, &mut buy).await;
+            assert!(faults.lose_reply_to.lock().unwrap().is_none(), "the read was not reached");
+            let mut c = db.conn().await.unwrap();
+            let claimed: Vec<u8> = c
+                .query(format!("SELECT active_transaction FROM {}", db.t("trader")))
+                .await
+                .unwrap();
+            assert_eq!(claimed, vec![0]);
+        })
+        .await;
+    }
 
     /// An answer for a row is not another buyer's pending purchase: the row can have been claimed again. The
     /// buyer it names gets back what it says was paid.

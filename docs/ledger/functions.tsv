@@ -1757,7 +1757,7 @@ zone/client_process.cpp Client::OPMemorizeSpell	present	crates/zone/src/spell_bo
 zone/client_process.cpp Client::OPMoveCoin	present	crates/zone/src/trade.rs	-	
 zone/client_process.cpp Client::OPRezzAnswer	present	crates/zone/src/player_corpse.rs	-	
 zone/client_process.cpp Client::OPTGB	present	crates/zone/src/live_opcodes.rs	-	
-zone/client_process.cpp Client::OnDisconnect	present	crates/zone/src/client_process.rs	-	
+zone/client_process.cpp Client::OnDisconnect	present	crates/zone/src/client_packet.rs	-	
 zone/client_process.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
 zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv

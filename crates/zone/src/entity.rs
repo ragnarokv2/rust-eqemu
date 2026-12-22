@@ -615,6 +615,7 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.kick(why);
             }
+            self.close_object_of(id).await;
             self.client_save(id, 0).await;
         }
     }

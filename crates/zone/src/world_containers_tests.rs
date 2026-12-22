@@ -311,3 +311,14 @@ async fn a_death_keeps_the_open_container_with_the_client() {
     s.close_object_of(new).await;
     assert_eq!(s.entity.objects[&oid].user, None);
 }
+
+/// Zoning with the window open: the items are back in the inventory before the save the next zone reads.
+/// Before, they came out only when the old client was destroyed, after that read.
+#[tokio::test]
+async fn zoning_closes_the_open_container_before_the_save() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    s.do_zone_success(id, &crate::pod::zeroed(), 99, 0, [0.0; 4], 0)
+        .await;
+    assert_eq!(s.entity.objects[&oid].user, None);
+}

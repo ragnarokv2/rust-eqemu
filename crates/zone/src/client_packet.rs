@@ -735,6 +735,8 @@ impl Server {
                 "Ghosting client: Character:[{}]",
                 String::from_utf8_lossy(&char_name)
             );
+            // before the new session reads the inventory
+            self.close_object_of(g).await;
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {

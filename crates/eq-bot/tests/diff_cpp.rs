@@ -1839,6 +1839,11 @@ fn agree_melee(kind: &'static str) {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_melee_hit_counter() {
+    agree_melee("m_hit_counter");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_melee_1h_slash() {
     agree_melee("m_1h_slash");
 }
@@ -2321,6 +2326,7 @@ async fn start_rust(
         tables.extend(diff_zoning::TABLES.iter().map(|t| t.to_string()));
     }
     if kind == "aacast"
+        || kind == "m_hit_counter"
         || diff_death::owns(kind)
         || diff_zoning::owns(kind)
         || diff_quest::owns(kind)
@@ -2464,7 +2470,14 @@ async fn start_rust(
             "spells_new"
                 if matches!(
                     kind,
-                    "basic" | "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
+                    "basic"
+                        | "spells"
+                        | "aacast"
+                        | "aamelee"
+                        | "spfx"
+                        | "spst"
+                        | "world"
+                        | "m_hit_counter"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
                     || diff_zoning::owns(kind)
@@ -2761,6 +2774,14 @@ async fn run(
             }
         }
     }
+    if kind == "aamelee" {
+        // no hit point regen. The 6 s tic has a phase of its own on each stack, and after a buff that raises the maximum
+        // (Infusion of the Faithful lands 3 s into its 6 s window) the tic that starts filling it falls inside the window
+        // on one stack and after it on the other: one OP_HPUpdate more on either side. Regen is compared by diff_stats
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:HPRegenMultiplier', '0')")
+            .await
+            .unwrap();
+    }
     if matches!(kind, "spfx" | "spst") {
         // the bot is a wizard: its innate spell crit (`Spells:WizCritLevel` and up, effects.cpp:60-86) is a roll on each
         // stack and multiplies the damage of a nuke (and adds crit lines) on the stack that rolled it. A level above any
@@ -2882,8 +2903,10 @@ async fn run(
             // a taunt is a 50 % roll even when it always succeeds (Mob::Taunt): the Dummy is immune, so it never joins a fight.
             // It has 1000 hit points and the damage AAs of one class run on it one after the other: the AA at which it dies
             // (Death, DeleteSpawn, MobRename, XTargetResponse, RestState, and every later AA on a respawned Dummy) was a
-            // different one on each stack (class 5: Rust at 486, C++ at 1450); like the spell kinds it has hit points no AA run empties
-            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1', hp = 100000000 WHERE id = 99990001")
+            // different one on each stack (class 5: Rust at 486, C++ at 1450); like the spell kinds it has hit points no AA run empties.
+            // Nor does it swing (39): once an AA's hate has it fight back, when a swing lands is the stack's own, and with it
+            // the character's riposte, hit points and hit counters fall in one stack's AA window and not the other's
+            conn.query_drop("UPDATE npc_types SET special_abilities = '28,1^39,1', hp = 100000000 WHERE id = 99990001")
                 .await
                 .unwrap();
         }
@@ -3432,6 +3455,8 @@ fn watched(kind: &str) -> &'static [&'static str] {
         // (a monk dual wields from level 1, with fists: the same). Mob::DoAnim lets one animation of a mob through every
         // 100 ms, so which of the two hands' animations is seen is how far apart in time the hands swing
         "m_dual_wield" | "m_hand_to_hand" => &["OP_Damage"],
+        // each stack is checked on its own (`diff_melee::check_counter`): swing timing and rolls are its own
+        "m_hit_counter" => &[],
         k if diff_melee::is(k) => diff_melee::WATCHED,
         k if diff_cast::is(k) => diff_cast::WATCHED,
         "merchant" => &[
@@ -3800,7 +3825,7 @@ fn scenario_asserts(
     assert!(
         matches!(
             kind,
-            "m_no_combat" | "m_taunt" | "m_disarm" | "m_intimidation"
+            "m_no_combat" | "m_taunt" | "m_disarm" | "m_intimidation" | "m_hit_counter"
         ) || watched(kind).iter().any(|o| seen(o)),
         "{kind}: the C++ bot saw none of {:?}",
         watched(kind)
@@ -3833,7 +3858,7 @@ async fn scenario_steps(
     db: &(mysql_async::Pool, String),
 ) {
     match kind {
-        k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k).await.err())),
+        k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k, &cap).await.err())),
         k if diff_cast::is(k) => steps.push(("cast", diff_cast::step(bot, k).await.err())),
         "aamelee" => steps.push((
             "aamelee",

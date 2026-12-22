@@ -85,6 +85,8 @@ async fn gm_member(cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String
 /// What one AA left on the wire on one stack: the zone packets of the activation and of the second activation.
 #[derive(Clone, Debug, Default)]
 struct Window {
+    /// the caster's entity id on this stack
+    me: u32,
     first: Vec<diff::Entry>,
     second: Option<Vec<diff::Entry>>,
     /// the OP_Damage, OP_HPUpdate and OP_Death of the activation window with the time since the activation (ms), the
@@ -228,6 +230,48 @@ pub(super) fn zone_rx(t: &[diff::Entry], npc: u16) -> Vec<diff::Entry> {
 fn is_hit_buff_duration(e: &diff::Entry) -> bool {
     let b = &e.body;
     e.op == "OP_Buff" && b.len() == 100 && b[24..28] != [0; 4] && b[96..100] != 1u32.to_le_bytes()
+}
+
+/// The buff pass's OP_Buff refresh of the AA's own buff on the caster (not a fade). `Mob::BuffProcess` sends it at the next
+/// 6 s pass to a slot flagged `UpdateClient` (spell_effects.cpp:3875-3881): a buff with hit numbers or a lengthened one
+/// (`Mob::AddBuff`, spells.cpp:3746-3753), or any buff in a slot whose flag an earlier one left behind when it was nuked
+/// before its pass.
+fn is_own_buff_refresh(e: &diff::Entry, spell: u32, me: u32) -> bool {
+    let b = &e.body;
+    e.op == "OP_Buff"
+        && b.len() == 100
+        && b[0..4] == me.to_le_bytes()
+        && b[12..16] == spell.to_le_bytes()
+        && b[96..100] != 1u32.to_le_bytes()
+}
+
+/// Whether the pass falls inside the window is the phase of the tic: a refresh that one stack's window has and the other's
+/// has not is left out. Where both have it, it is compared, less the duration (the tics left). Two on one side and none on
+/// the other stays a difference.
+fn settle_own_refresh(
+    a: &mut Vec<diff::Entry>,
+    b: &mut Vec<diff::Entry>,
+    spell: u32,
+    me: [u32; 2],
+) {
+    let count = |t: &[diff::Entry], me| {
+        t.iter()
+            .filter(|e| is_own_buff_refresh(e, spell, me))
+            .count()
+    };
+    match (count(a, me[0]), count(b, me[1])) {
+        (1, 0) => a.retain(|e| !is_own_buff_refresh(e, spell, me[0])),
+        (0, 1) => b.retain(|e| !is_own_buff_refresh(e, spell, me[1])),
+        _ => {
+            for (t, me) in [(a, me[0]), (b, me[1])] {
+                for e in t.iter_mut() {
+                    if is_own_buff_refresh(e, spell, me) {
+                        e.body[16..20].fill(0);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The caster's own regen report: `Client::CheckManaEndUpdate` after the 2 s mana tic sends OP_ManaChange with keepcasting
@@ -408,6 +452,7 @@ pub async fn step(
             None
         };
         windows.push(Window {
+            me,
             first,
             second,
             timeline,
@@ -543,14 +588,6 @@ pub(super) fn sketch(t: &[diff::Entry]) -> String {
         .join(" ")
 }
 
-/// AAs whose difference is understood: (class, ability id, why). Anything else fails the test.
-const KNOWN: &[(u32, u32, &str)] = &[
-    // an OP_SkillUpdate is the roll of a skill-up (`CheckIncreaseSkill` of the cast's skill), seen on one stack in one run
-    // and on the other in the next (beastlord, Greater Countenance and Armor of Experience)
-    (15, 586, "skill-up roll"),
-    (15, 2000, "skill-up roll"),
-];
-
 /// The per-AA table (`AARESULT` lines, one per AA) and the failure when any AA differs.
 pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) {
     assert!(
@@ -579,8 +616,10 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
     );
     let mut failed = vec![];
     for (i, r) in rows.iter().enumerate() {
-        let mut d = compare(&cpp[i].first, &rust[i].first);
-        detail(class, r, "first", &cpp[i].first, &rust[i].first, &d);
+        let (mut a, mut b) = (cpp[i].first.clone(), rust[i].first.clone());
+        settle_own_refresh(&mut a, &mut b, r.spell, [cpp[i].me, rust[i].me]);
+        let mut d = compare(&a, &b);
+        detail(class, r, "first", &a, &b, &d);
         if let (Some(a), Some(b)) = (&cpp[i].second, &rust[i].second) {
             let d2 = compare(a, b);
             detail(class, r, "second", a, b, &d2);
@@ -607,11 +646,7 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
             cpp[i].second.as_deref().map(sketch).unwrap_or_default(),
             d.join(" | ")
         );
-        if !d.is_empty()
-            && !KNOWN
-                .iter()
-                .any(|(k, id, _)| *k == class && *id == r.ability)
-        {
+        if !d.is_empty() {
             failed.push(format!("{} {:?}: {}", r.ability, r.name, d.join(" | ")));
         }
     }
@@ -624,7 +659,7 @@ pub fn asserts(class: u32, cpp_err: &Option<String>, rust_err: &Option<String>) 
 
 #[cfg(test)]
 mod tests {
-    use super::{blank_buff_tics, is_hit_buff_duration};
+    use super::{blank_buff_tics, is_hit_buff_duration, settle_own_refresh};
     use crate::diff;
 
     #[test]
@@ -653,6 +688,47 @@ mod tests {
         let mut short = vec![0u8; 12];
         short[9] = 3;
         blank_buff_tics(&mut short);
+    }
+
+    #[test]
+    fn only_a_one_sided_refresh_of_the_casters_own_buff_is_left_out() {
+        let op_buff = |me: u32, spell: u32, tics: u32, fade: u32| {
+            let mut body = vec![0u8; 100];
+            body[0..4].copy_from_slice(&me.to_le_bytes());
+            body[12..16].copy_from_slice(&spell.to_le_bytes());
+            body[16..20].copy_from_slice(&tics.to_le_bytes());
+            body[96..100].copy_from_slice(&fade.to_le_bytes());
+            diff::Entry {
+                link: "zone",
+                sent: false,
+                op: "OP_Buff".into(),
+                body,
+            }
+        };
+        let settled = |a: &[diff::Entry], b: &[diff::Entry]| {
+            let (mut a, mut b) = (a.to_vec(), b.to_vec());
+            settle_own_refresh(&mut a, &mut b, 16995, [5, 6]);
+            (a, b)
+        };
+        let (mine, theirs) = (op_buff(5, 16995, 99, 2), op_buff(6, 16995, 98, 2));
+        let (a, b) = settled(std::slice::from_ref(&mine), &[]);
+        assert!(a.is_empty() && b.is_empty());
+        let (a, b) = settled(&[], std::slice::from_ref(&theirs));
+        assert!(a.is_empty() && b.is_empty());
+        // both sent it: kept, without the duration
+        let (a, b) = settled(std::slice::from_ref(&mine), std::slice::from_ref(&theirs));
+        assert_eq!((a.len(), b.len()), (1, 1));
+        assert_eq!(a[0].body[16..20], [0; 4]);
+        assert_eq!(a[0].body[16..], b[0].body[16..]);
+        // two against none, a fade, another spell and another entity stay
+        for other in [
+            vec![mine.clone(), mine.clone()],
+            vec![op_buff(5, 16995, 99, 1)],
+            vec![op_buff(5, 6881, 99, 2)],
+            vec![op_buff(7, 16995, 99, 2)],
+        ] {
+            assert_eq!(settled(&other, &[]).0.len(), other.len());
+        }
     }
 
     #[test]

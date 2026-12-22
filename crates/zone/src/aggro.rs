@@ -674,16 +674,18 @@ impl Server {
         };
         let (a, b): (Body, Body) = (n.into(), v.into());
         let reach = crate::combat::in_range(a, b, self.rules.r("Combat:HitBoxMod"), true);
-        let pet_owner_client = v
-            .pet
-            .as_ref()
-            .and_then(|p| self.entity.clients.get(&p.owner));
-        let victim_pet_exempt = pet_owner_client.is_some_and(|o| {
-            pet_aggro_exempt(
-                self.rules.b("Aggro:AggroPlayerPets"),
-                o.get_gm(),
-                v.ai.special[AGGRO_IMMUNITY] != 0,
-            )
+        // Mob::IsPetAggroExempt (aggro.cpp:575-600): a client's pet by Aggro:AggroPlayerPets, a
+        // bot's by Aggro:AggroBotPets
+        let owner = v.pet.as_ref().map(|p| p.owner);
+        let victim_pet_exempt = owner.is_some_and(|o| {
+            let (rule, gm) = if let Some(c) = self.entity.clients.get(&o) {
+                ("Aggro:AggroPlayerPets", c.get_gm())
+            } else if self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some()) {
+                ("Aggro:AggroBotPets", false)
+            } else {
+                return false;
+            };
+            pet_aggro_exempt(self.rules.b(rule), gm, v.ai.special[AGGRO_IMMUNITY] != 0)
         });
         let w = WillAggro {
             victim_client: false,
@@ -1060,6 +1062,50 @@ mod tests {
             }
         }
         assert!(finds > 20, "the scan finds victims here: {finds}");
+    }
+
+    /// aggro.cpp:406 and 575-583: an NPC passes over a bot's pet unless Aggro:AggroBotPets is on.
+    /// Before, the rule was never read and a bot's pet was attacked like any NPC.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bots_pet_is_attacked_only_with_aggro_bot_pets() {
+        let (mut s, _rx) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        let npc = |faction: i32| {
+            let mut t = crate::npc_types::NpcType {
+                class_: 1,
+                level: 20,
+                max_hp: 1000,
+                current_hp: 1000,
+                aggroradius: 70,
+                ..Default::default()
+            };
+            t.combat.faction = faction;
+            crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None)
+        };
+        let scanner = s.add_npc(npc(1));
+        let n = s.entity.npcs.get_mut(&scanner).unwrap();
+        (n.spawned, n.npc_aggro) = (true, true);
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let bot = s.add_npc(crate::bot::spawn::bot_from_data(&row, None));
+        let pet = s.add_npc(npc(-4));
+        let p = s.entity.npcs.get_mut(&pet).unwrap();
+        p.spawned = true;
+        p.pet = Some(crate::pets::PetState::new(bot, vec![], 1, 0, 0));
+        for on in [false, true] {
+            s.rules.set("Aggro:AggroBotPets", &on.to_string());
+            assert_eq!(s.npc_will_aggro_npc(scanner, pet), on, "AggroBotPets {on}");
+        }
     }
 
     /// The NPC-to-NPC scan is part of the idle branch of `AI_Process`, after `if (IsCasting()) return;` (mob_ai.cpp:973, :1391): a

@@ -177,12 +177,16 @@ pub fn new_uuid() -> String {
 }
 
 /// Who a request is for: the requester's raid or group as the zone holds it (`Server::dz_party`), leader
-/// first. Not the `group_id` table: that is written behind the zone and may not have a new member yet.
+/// first. The members are not read from the `group_id` table: that is written behind the zone and may not
+/// have a new one yet.
 #[derive(Clone, Debug, Default)]
 pub struct Party {
     pub is_raid: bool,
     pub leader: String,
     pub names: Vec<String>,
+    /// A group whose leader is not in this zone: the zone's name for it may be stale, the request reads
+    /// `group_leaders` (ExpeditionRequest::CanGroupRequest, Group::GetLeaderName).
+    pub leader_group: Option<u32>,
 }
 
 impl Party {
@@ -191,6 +195,7 @@ impl Party {
             is_raid: false,
             leader: name.to_string(),
             names: vec![name.to_string()],
+            leader_group: None,
         }
     }
 }
@@ -787,9 +792,20 @@ impl Db {
         char_name: &str,
         gm_bypass: bool,
         now: i64,
-        party: Party,
+        mut party: Party,
     ) -> Request {
         use RequestMessage::{Str, Text};
+        // the database's leader only if still a member: one who has left is never put into the party
+        if let Some(gid) = party.leader_group
+            && let Some(row) = crate::groups::db_get_leader_row(self, gid).await
+            && let Some(i) = party
+                .names
+                .iter()
+                .position(|n| n.eq_ignore_ascii_case(&row.leadername))
+        {
+            party.names[..=i].rotate_right(1);
+            party.leader.clone_from(&party.names[0]);
+        }
         let mut req = Request {
             is_raid: party.is_raid,
             leader_name: party.leader,

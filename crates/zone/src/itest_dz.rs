@@ -38,6 +38,7 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
         ("dynamic_zone_members", ""),
         ("dynamic_zone_lockouts", ""),
         ("character_expedition_lockouts", ""),
+        ("group_leaders", "1 = 0"),
         ("character_corpses", ""),
         ("data_buckets", ""),
         ("zone_state_spawns", ""),
@@ -74,6 +75,7 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             is_raid: false,
             leader: b.1.clone(),
             names: vec![b.1.clone(), a.1.clone()],
+            leader_group: None,
         };
         let req = db
             .dz_request(&template(), a.0, &a.1, false, now, group.clone())
@@ -83,6 +85,29 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
         assert_eq!(
             req.members.iter().map(|m| m.id).collect::<Vec<_>>(),
             vec![b.0, a.0]
+        );
+
+        // a leader who is not in the zone is the one the database names; the zone's name may be old
+        let mut c = db.pool.as_ref().unwrap().get_conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {} (gid, leadername, marknpc, maintank, assist, puller, mentoree) VALUES (3, '{}', '', '', '', '', '')",
+            db.t("group_leaders"),
+            a.1
+        ))
+        .await
+        .unwrap();
+        drop(c);
+        let stale = crate::dz_db::Party {
+            leader_group: Some(3),
+            ..group.clone()
+        };
+        let got = db
+            .dz_request(&template(), a.0, &a.1, false, now, stale)
+            .await;
+        assert_eq!((got.leader_id, got.leader_name), (a.0, a.1.clone()));
+        assert_eq!(
+            got.members.iter().map(|m| m.id).collect::<Vec<_>>(),
+            vec![a.0, b.0]
         );
 
         // create it

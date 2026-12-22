@@ -996,8 +996,10 @@ impl Server {
             };
             inst.evolving.current_amount = u64::from(p.evolve_amount);
             if inst.is_stackable() {
+                // the whole row, as SetCharges(item_quantity) does: a barter sale returned by parcel can
+                // be more than one stack, and the row is deleted below. 32767 is stored for "unlimited".
                 inst.charges = if quantity > 0 {
-                    quantity.min(inst.item.StackSize.max(1) as u32) as i16
+                    quantity.min(i16::MAX as u32 - 1) as i16
                 } else {
                     1
                 };
@@ -1502,5 +1504,66 @@ mod integrity_tests {
         let in_trade = put(&mut s, invslot::TRADE_BEGIN, 9, &mut serials);
         assert_eq!(s.serial_quantity(id, in_trade), 0);
         assert_eq!(s.serial_quantity(id, 123_456), 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::item_data::{DbItems, ItemData};
+
+    /// A parcel of more than one stack (a barter sale returned by parcel is one) is handed out whole, as the
+    /// C++ does (`SetCharges(item_quantity)`): its row goes with it.
+    #[tokio::test]
+    async fn a_parcel_larger_than_a_stack_is_retrieved_whole() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9002;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.parcel.count = 1;
+        c.parcel.parcels.insert(
+            1,
+            CharacterParcels {
+                id: 1,
+                char_id: 9,
+                item_id: 9002,
+                quantity: 100,
+                slot_id: 1,
+                ..Default::default()
+            },
+        );
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let d: Vec<u8> = [u32::from(npc), u32::from(id), 1, 9002]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_shop_retrieve_parcel(id, &d).await;
+        let held: i64 = s
+            .cl(id)
+            .unwrap()
+            .items
+            .inv
+            .top_items()
+            .map(|(_, i)| i64::from(i.charges))
+            .sum();
+        assert_eq!(held, 100);
     }
 }

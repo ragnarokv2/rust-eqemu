@@ -3699,7 +3699,7 @@ functions	common/rulesys.cpp RuleManager::ListRules	present	crates/zone/src/gmcm
 functions	common/rulesys.cpp RuleManager::ListCategories	present	crates/zone/src/gmcmd_rest13.rs	"list" if arguments == 1 => {
 functions	common/rulesys.cpp RuleManager::FindCategory	present	crates/zone/src/gmcmd_rest13.rs	fn rules_in(category: &str) -> Vec<&'static str> {
 functions	common/rulesys.cpp RuleManager::_GetRuleName	present	crates/zone/src/gmcmd_rest13.rs	fn rules_in(category: &str) -> Vec<&'static str> {
-functions	common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	async fn store_rules(&mut self, name: &str) {
+functions	common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	async fn store_rules(&mut self, id: u16, name: &str) -> bool {
 functions	common/rulesys.cpp RuleManager::_FindOrCreateRuleset	present	crates/zone/src/gmcmd_rest13.rs	/// RuleManager::SaveRules: a named set is created when it does not exist and becomes the active one;
 functions	common/rulesys.cpp RuleManager::UpdateOrphanedRules	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
 functions	common/rulesys.cpp RuleManager::UpdateInjectedRules	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules

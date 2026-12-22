@@ -552,9 +552,7 @@ impl Server {
             self.db.t("character_leadership_abilities"),
             c.character_id
         );
-        if !self.gm_write(id, &sql).await {
-            return;
-        }
+        self.gm_write(id, &sql).await;
     }
 }
 

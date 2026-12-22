@@ -98,21 +98,19 @@ impl Server {
                     {
                         return;
                     }
-                    if fog_min != 0.0 {
-                        if !self
+                    if fog_min != 0.0
+                        && !self
                             .update_zone_row(id, &format!("fog_minclip = {fog_min:.2}"))
                             .await
-                        {
-                            return;
-                        }
+                    {
+                        return;
                     }
-                    if fog_max != 0.0 {
-                        if !self
+                    if fog_max != 0.0
+                        && !self
                             .update_zone_row(id, &format!("fog_maxclip = {fog_max:.2}"))
                             .await
-                        {
-                            return;
-                        }
+                    {
+                        return;
                     }
                 }
                 self.send_newzone_data();
@@ -148,16 +146,15 @@ impl Server {
                 let c = |i: usize| to_int(&sep.a(i)) as u8;
                 let (r, g, b) = (c(3), c(4), c(5));
                 let permanent = to_bool(&sep.a(6));
-                if permanent {
-                    if !self
+                if permanent
+                    && !self
                         .update_zone_row(
                             id,
                             &format!("fog_red = {r}, fog_green = {g}, fog_blue = {b}"),
                         )
                         .await
-                    {
-                        return;
-                    }
+                {
+                    return;
                 }
                 if let Some(z) = self.zone.as_mut() {
                     z.newzone_data.fog_red = [r; 4];
@@ -265,13 +262,12 @@ impl Server {
                 // the C++ tests arg[6] (always set): a missing heading reads as 0
                 let heading = f(6);
                 let permanent = to_bool(&sep.a(7));
-                if permanent {
-                    if !self.update_zone_row(id, &format!(
+                if permanent
+                    && !self.update_zone_row(id, &format!(
                         "safe_x = {x:.2}, safe_y = {y:.2}, safe_z = {z:.2}, safe_heading = {heading:.2}"
                     )).await {
                         return;
                     }
-                }
                 if let Some(zn) = self.zone.as_mut() {
                     zn.newzone_data.safe_x = x;
                     zn.newzone_data.safe_y = y;
@@ -297,10 +293,8 @@ impl Server {
                 }
                 let sky = to_int(&sep.a(3)) as u8;
                 let permanent = to_bool(&sep.a(4));
-                if permanent {
-                    if !self.update_zone_row(id, &format!("sky = {sky}")).await {
-                        return;
-                    }
+                if permanent && !self.update_zone_row(id, &format!("sky = {sky}")).await {
+                    return;
                 }
                 if let Some(z) = self.zone.as_mut() {
                     z.newzone_data.sky = sky;
@@ -324,13 +318,12 @@ impl Server {
                 }
                 let z = f(3);
                 let permanent = to_bool(&sep.a(4));
-                if permanent {
-                    if !self
+                if permanent
+                    && !self
                         .update_zone_row(id, &format!("underworld = {z:.2}"))
                         .await
-                    {
-                        return;
-                    }
+                {
+                    return;
                 }
                 if let Some(zn) = self.zone.as_mut() {
                     zn.newzone_data.underworld = z;

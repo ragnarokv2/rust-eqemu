@@ -310,9 +310,7 @@ impl Server {
                 "UPDATE `{}` SET `is_buried` = 1 WHERE `charid` = {cid}",
                 self.db.t("character_corpses")
             );
-            if !self.db.wrote(&sql).await {
-                return;
-            }
+            self.db.wrote(&sql).await;
         }
     }
 

@@ -42,13 +42,13 @@ impl Server {
         }
         let word = |i: usize| u32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
         let (source, target, skill) = (word(0), word(1), word(2));
+        // `if (!HasSkill(SkillDisarm)) return;`: no skill, no disarm (and no hate, no timer)
+        if !self.has_skill(id, SKILL_DISARM) {
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        // `if (!HasSkill(SkillDisarm)) return;`: no skill, no disarm (and no hate, no timer)
-        if c.pp.skills[SKILL_DISARM] == 0 {
-            return;
-        }
         if c.combat.ability2.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
@@ -274,6 +274,7 @@ mod tests {
         });
         let npc = s.add_npc(n);
         s.entity.clients.get_mut(&client).unwrap().combat.target = Some(npc);
+        crate::player_skills::cap_every_skill(&mut s, client);
         (s, client, npc)
     }
 

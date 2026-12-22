@@ -419,6 +419,8 @@ impl Handins {
         }
 
         st.processed_return = returned_handin;
+        // coin alone: the zone says the line, if it pays (a reward given meanwhile keeps the coin)
+        let zone_says = items.is_empty() && money.any();
 
         if !items.is_empty() || money.any() {
             host.act(HostAction::ReturnHandin {
@@ -431,7 +433,7 @@ impl Handins {
                 platinum: money.platinum,
             });
         }
-        if returned_handin {
+        if returned_handin && !zone_says {
             let name = crate::api::clean_name(&host.mob_name(client));
             host.mob_say(
                 npc,

@@ -769,7 +769,7 @@ impl Server {
         };
 
         // Must be merchant class
-        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+        if npc_class != 41 {
             log!(
                 Merchants,
                 "OP_ShopRequest from [{id}] ignored: NPC [{}] is class [{npc_class}], not a merchant",
@@ -826,6 +826,14 @@ impl Server {
             action = MERCHANT_CLOSE;
         }
 
+        // `GetFeigned() || IsInvisible()`: IsInvisible() without a mob is always false (mob.cpp:701)
+        if self.is_feigned(id) {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::WHITE, "You cannot use a merchant right now.");
+            }
+            action = MERCHANT_CLOSE;
+        }
+
         // Faction check
         let primary_faction = self
             .combat_data
@@ -865,6 +873,19 @@ impl Server {
                 u16::try_from(mc.npc_id).unwrap_or(u16::MAX),
                 primary_faction,
             );
+            action = MERCHANT_CLOSE;
+        }
+
+        // tmp->Charmed()
+        if self
+            .entity
+            .npcs
+            .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
+            .is_some_and(|n| {
+                n.pet.as_ref().map(|p| p.pet_type).or(n.loose_pet_type)
+                    == Some(crate::pets::pet_type::CHARMED)
+            })
+        {
             action = MERCHANT_CLOSE;
         }
 
@@ -1954,21 +1975,27 @@ impl Server {
     }
 
     /// Zone::LoadNewMerchantData (zone/zone.cpp:622).
-    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) {
+    /// False: the read failed, and the list the zone had stays.
+    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) -> bool {
         let db = self.db.clone();
         let filter = self.content.filter_criteria();
         let query = format!("`merchantid` = {merchant_id} {filter} ORDER BY `slot`");
-        let entries = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<Merchantlist>().get_where(&mut c, &query).await
-            }
-            .await,
-            "LoadNewMerchantData",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Merchantlist>().get_where(&mut c, &query).await
+        }
+        .await;
+        let Some(entries) = ok(r.map(Some), "LoadNewMerchantData") else {
+            return false;
+        };
+        // the new list replaces the old one; an empty answer keeps it
+        if !entries.is_empty() {
+            self.merchants.permanent.remove(&merchant_id);
+        }
         for e in entries {
             self.merchants.add_permanent(e);
         }
+        true
     }
 
     /// On-demand load temporary merchant data for a single NPC.
@@ -2349,6 +2376,40 @@ mod tests {
         );
     }
 
+    /// `Handle_OP_ShopRequest` (client_packet.cpp:14643, 14658): a feigned customer and a charmed merchant get the
+    /// window closed, and only a merchant class opens one. Before, both got the window.
+    #[tokio::test]
+    async fn a_feigned_customer_and_a_charmed_merchant_get_no_window() {
+        let (mut s, a, npc) = reject_fixture(&[]);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).merchanttype =
+            7;
+        let mut m: MerchantClick_Struct = pod::zeroed();
+        m.npc_id = u32::from(npc);
+        let click = pod::to_vec(&m);
+        s.entity.clients.get_mut(&a).unwrap().combat.feigned = true;
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "feigned");
+        s.entity.clients.get_mut(&a).unwrap().combat.feigned = false;
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
+            a,
+            b"Owner".to_vec(),
+            crate::pets::pet_type::CHARMED,
+            0,
+            0,
+        ));
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed");
+        // `Charmed()` is the pet type, which a script can set on an NPC that is no pet
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.pet, n.loose_pet_type) = (None, Some(crate::pets::pet_type::CHARMED));
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed type");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.loose_pet_type, n.class_) = (None, 61);
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), None, "not a merchant class");
+    }
+
     #[test]
     fn test_calc_new_price_mod_cases() {
         let rules = Rules::default();
@@ -2505,5 +2566,31 @@ mod tests {
         assert_eq!({ cl.pp.gold }, 10); // 5 + 5
         assert_eq!({ cl.pp.silver }, 5);
         assert_eq!({ cl.pp.copper }, 0);
+    }
+
+    /// The window a player has open shows the old list after `#reload merchants`: a slot that is gone
+    /// gives nothing and takes no money.
+    #[tokio::test]
+    async fn an_open_window_cannot_buy_a_slot_a_reload_removed() {
+        let (mut s, id, npc) = shop_fixture(vec![row(1, |_| {})]);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .merchant_session_entity_id = u32::from(npc);
+        s.merchants.permanent.insert(77, vec![row(2, |_| {})]);
+        let buy = Merchant_Sell_Struct {
+            npcid: u32::from(npc),
+            playerid: u32::from(id),
+            itemslot: 1,
+            unknown12: 0,
+            quantity: 1,
+            price: 0,
+        };
+        s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.platinum }, 10);
+        assert!(c.items.inv.get(23).is_none());
+        assert!(c.outbox.iter().any(|(o, _)| *o == OP_ShopDelItem));
     }
 }

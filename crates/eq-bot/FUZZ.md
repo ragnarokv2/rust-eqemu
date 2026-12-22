@@ -17,7 +17,8 @@ Finds behaviour differences between the upstream C++ servers (1d9cb5c) and the R
 3. **Comparison** (`analyze.rs`):
    - *deterministic*: a window whose outcome tokens (opcodes, message ids, kinds of swing) are the same on both stacks is
      compared packet by packet with `diff::compare` and the masks of `diff_cpp` (`masks()`) and `diff_melee` (damage folded);
-     the rows the character leaves (book, gems, buffs) are compared too;
+     the rows the character leaves (book, gems, buffs, inventory, coin, level and experience, pet, pet buffs and pet
+     items) and its mates' inventory and coin are compared too;
    - *random outcomes*: per cell (the action and its spell or skill, and the action kind as a whole) the rate of each token,
      the swing outcomes and the mean of the damage are tested between the stacks over the whole run: two-proportion z or
      Welch z, `|z| > 4`, at least 8 samples (30 for a mean) per side, a gap of 10 % (5 % for a mean).
@@ -51,6 +52,16 @@ a file with one episode>`. The test fails only when no batch could run; differen
   member (`Handle_OP_GroupDisband`). What a mate sees in a window (a group buff or heal reaching it, its share of the
   experience, the group packets) is kept as `mate_tokens` of the window and judged as rates (`window has mate:<token>`), never
   by bytes and never part of what decides whether the leader's window is compared by bytes. The mates do nothing else.
+- Raids and leaders: `act raid` has the leader invite every mate to a raid and each accept (a member of the leader's own group
+  cannot be invited: the generator puts it before the group more often than after), `act lead <n>` is one act of a leader:
+  1 move the first mate to raid group 2, 2 delegate the main assist to it, 3 raid-mark the NPC, 4 make it the group tank, 5
+  group-mark the NPC, 6 group chat, 7 raid chat. No roll makes a group or raid packet, so for the windows of `group`,
+  `disband`, `raid`, `lead` and `shop` the number of those ops (`SOCIAL_OPS` in `analyze.rs`) is compared even when the
+  window's token sets differ (`det <kind> <op> count`; the report shows both stacks' packets in order, a raid's action word
+  after the colon: 8 create, 14 leader abilities, 0 add, 1 remove, 30 make leader).
+- Merchants: every episode has a merchant (the first class-41 NPC type with a list of 8 to 40 things) 8 units from its NPC and
+  the character has some coin (`seed % 7 * 120` platinum). `act shop <n>` opens the window, buys the n-th thing on the list,
+  sells what landed in the first bag slot back (and, from n 5, the first worn piece), closes.
 - Gear with effects: the catalog adds, up to 20 a slot, worn items with a proc, a click, a focus or a worn effect to the
   plain ones (a third of the candidates), so those effects are in play whenever the episode wears them. `act click <slot>`
   clicks a worn item that has a click effect (OP_ItemVerifyRequest at the NPC, or at the character when the spell can only
@@ -61,17 +72,20 @@ a file with one episode>`. The test fails only when no batch could run; differen
   with `EQBOT_FUZZ_MAPS=<EQEmu/maps layout, base/<zone>.map>` lets the NPCs of the episodes move and cast with their own
   spells, speed and abilities, and aggro: they get faction 265 (Heretics) as primary, which every character is seeded to
   scowl at (`aggro.cpp:491-527`; faction 0 is indifferent), and an aggro radius of 25 units, so only their own character,
-  which stands 10 units from them, is reached (the NPCs stand 50 apart, the first row 40 from the start point). Both zones
+  which stands 10 units from them, is reached (the NPCs stand 50 apart, the first row 40 from the start point; a still run puts them 150 apart, so that an area spell or song of one episode reaches nobody of the characters next to it). Both zones
   load the map (`copy_maps` asserts that the Rust loader takes it, `assert_cpp_map_loaded` that the C++ log says so; the C++
   zone dies without one when an NPC flees or is blinded). `fuzz.yml` fetches the map of the zone at a pinned commit of
   EQEmu/maps; shard 1 stays still, the other shards and the pushed smoke run are live; the merge keeps the two apart.
   What a live NPC does of its own accord is dice: its casts are `npccast:<spell>` tokens, and the episode's rows are not
   compared when the stacks differ in whether it cast or swung. `episodes.txt` and the report say which mode ran. A character that dies stops there (`died` is a token like any other).
-- Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a cast cut short) are compared as rates, per episode
+- Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a resist, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
-  (gems, buffs, corpse rows) is not compared in that episode. A corpse row counts as a death the bot did not see.
+  (gems, buffs, pet and corpse rows) is not compared in that episode, coin only after a death, experience after a death or a
+  kill, and inventory also when a spell of the episode uses a reagent or makes an item. A corpse row counts as a death the
+  bot did not see. A death in a window is an OP_Death naming the character; a zone-in on one stack only, with nothing dead, is
+  a difference. No gem holds a discipline (no mana, an endurance cost or upkeep): no spell book does (they are the `disc` action).
 - The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).
-- Skills are set to `5 * level + 5` (at most 250). Item procs and focus effects are whatever the picked items have.
+- Skills are set to `5 * level + 5` or the class's cap at the level, whichever is less, and only the skills the class has a cap for (`Client::HasSkill`, client.cpp:3171-3187, wants a cap, so no real character has more). The character walks 200 units away from the NPC before it camps, so a death in the 30 s of the camp is rarer. Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that
   took the same branch are judged. A rate needs a few hundred samples of a cell; the first batches of a night mostly
   fill the kind-level cells (`cast:*`, `melee`).
@@ -81,4 +95,15 @@ a file with one episode>`. The test fails only when no batch could run; differen
 `fuzz.yml` runs 3 shards at the same time (a pushed smoke run: 1), seed ranges 20000 apart; each writes `tallies.json` next
 to its report. The `merge` job sums them (`EQBOT_FUZZ_MERGE=<folder with the shards' artifacts>`, test `diff_fuzz_merge`)
 and tests the rates on the sums into `merged.md` (artifact `fuzz-rates`): a cell with too few samples in one shard may have
-enough in three. Clusters of the packet compare are per shard.
+enough in three. Clusters of the packet compare are per shard. `EQBOT_FUZZ_SHARDS` (a list, "[1, 2, 3]") names the
+shards that ran: a shard of it with no episode in a `tallies.json` is named at the top of `merged.md` and fails the step.
+
+- `act trade <slot>` hands the carried item of that general slot to the first mate, or to the merchant when there is no mate
+  (the fuzz NPC would not do: C++ answers a trade request of an engaged NPC with nothing, `Handle_OP_TradeRequest`
+  `!tradee->IsEngaged()`, and whether it is engaged is a roll).
+- `EQBOT_FUZZ_TIMELINE=<seed>` (with `EQBOT_FUZZ_DEBUG=1` and a replay) prints when each action of that episode began and when
+  its group, raid and trade packets came, per stack, to tell a late packet from a different one.
+- Items: the worn gear is one item a slot from the class's candidates; what the character carries (general slots 23-30), what is in
+  a bag of those (4010 + 10 * (slot - 23) + k) and in its bank (2000 +) comes from `1 in 101` of the items table (the residue
+  moves with the base seed, `id % 101 = base / 1000 % 101`) and from bags with 2 to 10 slots. The first zone-in is a window of
+  its own (`enter`: the whole inventory is serialized in it) and the saved inventory and coin are compared after the camp.

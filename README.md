@@ -221,6 +221,9 @@ leave the machine. A port that cannot be bound is logged as a warning and the se
 Series (histograms use buckets of 100 us, 500 us, 1 ms, 5 ms, 10 ms, 32 ms, 100 ms and 1 s):
 
 - zone tick: `zone_tick_seconds{kind="wall"|"cpu"}`, `zone_tick_lag_seconds`, `zone_phase_seconds{phase}`
+- zone health: `zone_tick_worst_microseconds{zone,instance}` (longest tick of the last 60 seconds, only while a
+  zone is booted), and `host_zone_panics_total`, `host_zone_restarts_total` (`rust-server`'s counts, restarts being static zones started again; the same on
+  every zone's page; 0 for a `rust-zone` process)
 - zone state: `zone_clients`, `zone_npcs`, `zone_corpses`, `zone_entity_ids_used`, `zone_groups`, `zone_raids`,
   `zone_world_link_up`, `zone_queryserv_link_up`, `zone_db_queue`, `zone_db_write_seconds`
 - packets: `zone_opcodes_in_total{op}`, `zone_opcodes_out_total{op}`, `zone_opcodes_unhandled_total{op}`,
@@ -347,7 +350,7 @@ The code is `crates/world/src/bazaar_api.rs`.
 Not in the C++. Nothing reloads unless asked. For a GM or a modder: `#reload quests` loads the quest scripts again in the
 running zone (Lua timers survive, nobody is disconnected), `#reload quests reset` also drops the timers,
 `#reload quests hard` is the C++ behaviour (script thread rebuilt), and `global` after any of them asks world to do it in
-every zone. Setting `server.zones.quest_watch` to `true` in `eqemu_config.json` makes a zone reload a quest script
+every zone. For a server owner: [docs/modding.md](docs/modding.md). Setting `server.zones.quest_watch` to `true` in `eqemu_config.json` makes a zone reload a quest script
 as soon as its file changes. `#reload rules|spells|items|npctypes` swap that content live (also with `global`), `#reload status` says what is running. What reloads and what still needs a restart: see "Hot reload" in
 [PORTING_STATUS.md](PORTING_STATUS.md).
 

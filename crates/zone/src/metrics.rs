@@ -32,6 +32,29 @@ const PHASES: [(&str, &str); 9] = [
 /// How long `#perf` remembers ticks.
 const WINDOW: Duration = Duration::from_secs(60);
 
+const WORST_TICK: &str = "zone_tick_worst_microseconds";
+
+/// The sliding maximum of the ticks of the last `WINDOW`: `q` holds, oldest first, the ticks no later tick
+/// reached, so its front is the answer. Amortized O(1) a tick.
+fn worst_tick(q: &mut VecDeque<(Instant, u32)>, now: Instant, us: u32) -> u32 {
+    while q.back().is_some_and(|b| b.1 <= us) {
+        q.pop_back();
+    }
+    q.push_back((now, us));
+    while q.front().is_some_and(|f| now.duration_since(f.0) > WINDOW) {
+        q.pop_front();
+    }
+    q.front().map_or(us, |f| f.1)
+}
+
+/// The worst tick so far in the window and the series of the zone the thread has booted.
+#[derive(Default)]
+struct Worst {
+    queue: VecDeque<(Instant, u32)>,
+    us: u32,
+    zone: Option<(String, u32, Arc<Gauge>)>,
+}
+
 /// A gauge and the function that reads its value from the zone.
 type StateGauge = (Arc<Gauge>, fn(&crate::Server) -> i64);
 
@@ -64,6 +87,9 @@ pub struct ZoneMetrics {
     lua_events: Mutex<HashMap<String, Arc<Histogram>>>,
     /// wall time (us) of the ticks of the last minute, for `#perf`
     window: Mutex<VecDeque<(Instant, u32)>>,
+    worst: Mutex<Worst>,
+    host_panics: Arc<Counter>,
+    host_restarts: Arc<Counter>,
 }
 
 impl ZoneMetrics {
@@ -156,6 +182,17 @@ impl ZoneMetrics {
             scripts: Mutex::default(),
             lua_events: Mutex::default(),
             window: Mutex::default(),
+            worst: Mutex::default(),
+            host_panics: registry.counter(
+                "host_zone_panics_total",
+                "Zone threads of the host that ended in a panic (0 for a zone process of its own).",
+                &[],
+            ),
+            host_restarts: registry.counter(
+                "host_zone_restarts_total",
+                "Static zones the host started again. A dynamic zone is not restarted: another spare takes its place.",
+                &[],
+            ),
             registry,
         })
     }
@@ -165,6 +202,9 @@ impl ZoneMetrics {
         self.tick_wall.observe(wall);
         self.tick_cpu.observe(cpu);
         let now = Instant::now();
+        let mut worst = self.worst.lock().unwrap();
+        worst.us = worst_tick(&mut worst.queue, now, wall.as_micros() as u32);
+        drop(worst);
         let mut w = self.window.lock().unwrap();
         w.push_back((now, wall.as_micros() as u32));
         while w
@@ -248,6 +288,47 @@ impl ZoneMetrics {
     pub fn update(&self, s: &crate::Server) {
         for (g, f) in &self.gauges {
             g.set(f(s));
+        }
+        // one thread calls this, so the difference is what has not been counted yet
+        for (c, host) in [
+            (&self.host_panics, &eq_metrics::HOST_ZONE_PANICS),
+            (&self.host_restarts, &eq_metrics::HOST_ZONE_RESTARTS),
+        ] {
+            c.add(host.get().saturating_sub(c.get()));
+        }
+        self.update_worst(s.zone.as_ref().map(|z| (&*z.short_name, z.instance_id)));
+    }
+
+    /// `zone_tick_worst_microseconds{zone,instance}`: only while a zone is booted.
+    fn update_worst(&self, zone: Option<(&str, u32)>) {
+        let mut w = self.worst.lock().unwrap();
+        let same = match (&w.zone, zone) {
+            (Some((name, id, _)), Some((n, i))) => name == n && *id == i,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            // only the tick just done is the new state's: the others were another zone's, or the sleeping thread's
+            let last = w.queue.pop_back();
+            w.queue.clear();
+            w.us = last.map_or(0, |l| l.1);
+            w.queue.extend(last);
+            if let Some((name, id, _)) = w.zone.take() {
+                let id = id.to_string();
+                self.registry
+                    .remove(WORST_TICK, &[("zone", &name), ("instance", &id)]);
+            }
+            w.zone = zone.map(|(name, id)| {
+                let g = self.registry.gauge(
+                    WORST_TICK,
+                    "Longest zone tick (wall time) of the last 60 seconds.",
+                    &[("zone", name), ("instance", &id.to_string())],
+                );
+                (name.to_string(), id, g)
+            });
+        }
+        if let Some((_, _, g)) = &w.zone {
+            g.set(i64::from(w.us));
         }
     }
 
@@ -363,6 +444,82 @@ mod tests {
             "{t}"
         );
         assert!(!t.contains("client_process"), "{t}");
+    }
+
+    #[test]
+    fn the_worst_tick_of_the_window_and_the_host_counts_render() {
+        let mut q = VecDeque::new();
+        let t0 = Instant::now();
+        let at = |s| t0 + Duration::from_secs(s);
+        assert_eq!(worst_tick(&mut q, at(0), 900), 900);
+        assert_eq!(worst_tick(&mut q, at(1), 500), 900);
+        assert_eq!(worst_tick(&mut q, at(30), 700), 900);
+        // the 900 is more than a minute old: the largest still inside is the 700
+        assert_eq!(worst_tick(&mut q, at(61), 100), 700);
+        assert_eq!(worst_tick(&mut q, at(62), 800), 800);
+
+        let m = ZoneMetrics::new();
+        // a spike while asleep does not reach the zone booted next
+        m.tick_done(Duration::from_micros(9_000), Duration::ZERO);
+        m.tick_done(Duration::from_micros(10), Duration::ZERO);
+        m.update_worst(Some(("qeynos", 3)));
+        let t = m.registry.render();
+        assert!(t.contains("instance=\"3\"} 10\n"), "{t}");
+        m.tick_done(Duration::from_micros(4_200), Duration::ZERO);
+        m.tick_done(Duration::from_micros(10), Duration::ZERO);
+        m.update_worst(Some(("qeynos", 3)));
+        let t = m.registry.render();
+        assert!(
+            t.contains("zone_tick_worst_microseconds{zone=\"qeynos\",instance=\"3\"} 4200\n"),
+            "{t}"
+        );
+        assert!(t.contains("host_zone_panics_total "), "{t}");
+        assert!(t.contains("host_zone_restarts_total "), "{t}");
+        // another zone booted in this thread: the old series goes, and none while asleep
+        m.update_worst(Some(("qeynos2", 0)));
+        let t = m.registry.render();
+        assert!(!t.contains("zone=\"qeynos\""), "{t}");
+        assert!(
+            t.contains("zone_tick_worst_microseconds{zone=\"qeynos2\",instance=\"0\"} 10\n"),
+            "{t}"
+        );
+        m.update_worst(None);
+        assert!(
+            !m.registry
+                .render()
+                .contains("zone_tick_worst_microseconds{")
+        );
+    }
+
+    /// What the worst-tick window costs the tick thread: `cargo test --release -p rust-zone --lib worst_tick_cost
+    /// -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement"]
+    fn worst_tick_cost() {
+        const N: u32 = 1_000_000;
+        for (name, us) in [
+            (
+                "noise",
+                (|i| i.wrapping_mul(2_654_435_761) >> 20) as fn(u32) -> u32,
+            ),
+            // falling: nothing is ever popped from the back, the queue holds the whole minute
+            ("falling", |i| N - i),
+        ] {
+            let mut q = VecDeque::new();
+            let t0 = Instant::now();
+            let start = Instant::now();
+            for i in 0..N {
+                let now = t0 + Duration::from_millis(32) * i;
+                std::hint::black_box(worst_tick(&mut q, now, us(i)));
+            }
+            println!("worst_tick, {name}: {:?} a tick", start.elapsed() / N);
+        }
+        let m = ZoneMetrics::new();
+        let start = Instant::now();
+        for _ in 0..N {
+            m.update_worst(Some(("qeynos", 0)));
+        }
+        println!("update_worst: {:?} a tick", start.elapsed() / N);
     }
 
     #[test]

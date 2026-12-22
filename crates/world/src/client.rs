@@ -1231,6 +1231,7 @@ impl World {
             return;
         };
         let name = self.client(id).map_or(vec![], |c| c.char_name.clone());
+        self.cle_take_over_character(cle, charid);
         if let Some(c) = self.cle_mut(cle) {
             c.char_id = charid;
             c.name = cpy(&name, 64);

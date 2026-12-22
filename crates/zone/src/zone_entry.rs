@@ -157,40 +157,42 @@ pub async fn read_connect(
     (group_seq, seq): (u64, u64),
     (task_system, parcels): (bool, bool),
 ) -> ConnectReads {
-    let zone_flags = db.zone_flags(cid).await;
-    let disciplines = async {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        db.repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
-            .get_where(&mut conn, &format!("`id` = {cid}"))
-            .await
-            .map_err(|e| e.to_string())
-    }
-    .await;
-    // the rows include the group writes still queued (a join just before the zone-in)
-    writer
-        .flush_at(crate::groups::GROUP_KEY, "group_load")
-        .await;
-    let gid = crate::groups::db_get_client_group_id(db, name).await;
-    let group = if gid == 0 {
-        None
-    } else {
-        let rows = crate::groups::db_load_members(db, gid).await;
-        let leader = crate::groups::db_get_leader_row(db, gid).await;
-        Some(GroupReads { gid, rows, leader })
-    };
-    let total_tribute = if in_guild {
-        crate::guilds::GuildManager::get_char_info(db, cid)
-            .await
-            .map(|g| g.total_tribute)
-    } else {
-        None
-    };
-    // Database::GetRaidID
-    let raid_id = {
-        use eq_db_repos::tables::raid_members::RaidMembers;
-        match db.conn().await {
-            Ok(mut conn) => db
-                .repo::<RaidMembers>()
+    // independent reads, run together: each was a round trip the zone-in waited for in turn
+    let (zone_flags, disciplines, group, total_tribute, raid_id, shared_task, dz_lockouts, parcels) = tokio::join!(
+        db.zone_flags(cid),
+        async {
+            let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+            db.repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+                .get_where(&mut conn, &format!("`id` = {cid}"))
+                .await
+                .map_err(|e| e.to_string())
+        },
+        async {
+            // the rows include the group writes still queued (a join just before the zone-in)
+            writer
+                .flush_at(crate::groups::GROUP_KEY, "group_load")
+                .await;
+            let gid = crate::groups::db_get_client_group_id(db, name).await;
+            if gid == 0 {
+                return None;
+            }
+            let rows = crate::groups::db_load_members(db, gid).await;
+            let leader = crate::groups::db_get_leader_row(db, gid).await;
+            Some(GroupReads { gid, rows, leader })
+        },
+        async {
+            if !in_guild {
+                return None;
+            }
+            crate::guilds::GuildManager::get_char_info(db, cid)
+                .await
+                .map(|g| g.total_tribute)
+        },
+        // Database::GetRaidID
+        async {
+            use eq_db_repos::tables::raid_members::RaidMembers;
+            let mut conn = db.conn().await.ok()?;
+            db.repo::<RaidMembers>()
                 .get_where(
                     &mut conn,
                     &format!("name = '{}' LIMIT 1", eq_db_repos::escape(name)),
@@ -198,21 +200,24 @@ pub async fn read_connect(
                 .await
                 .inspect_err(crate::db::note_err)
                 .ok()
-                .and_then(|r| r.first().map(|m| m.raidid as u32)),
-            Err(_) => None,
-        }
-    };
-    let shared_task = if task_system {
-        read_shared_task_rows(db, cid).await
-    } else {
-        None
-    };
-    let dz_lockouts = db.dz_character_lockouts(cid).await;
-    let parcels = if parcels {
-        Some(crate::parcels::read_parcel_rows(db, cid).await)
-    } else {
-        None
-    };
+                .and_then(|r| r.first().map(|m| m.raidid as u32))
+        },
+        async {
+            if task_system {
+                read_shared_task_rows(db, cid).await
+            } else {
+                None
+            }
+        },
+        db.dz_character_lockouts(cid),
+        async {
+            if parcels {
+                Some(crate::parcels::read_parcel_rows(db, cid).await)
+            } else {
+                None
+            }
+        },
+    );
     ConnectReads {
         zone_flags,
         disciplines,
@@ -780,6 +785,21 @@ mod tests {
             "it got no further"
         );
         assert!(c.outbox.is_empty(), "nothing was sent to it");
+    }
+
+    /// The connect reads run together: their failed queries still count for the zone-in's task, so a client
+    /// with such reads is refused.
+    #[tokio::test]
+    async fn failed_connect_reads_are_counted() {
+        let (s, _id, _) = waiting_client().await;
+        let failed = crate::db::ENTRY_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                let c = read_connect(&s.db, &s.writer, 7, "Late", true, (0, 0), (true, true)).await;
+                assert!(c.disciplines.is_err() && c.group.is_none() && c.raid_id.is_none());
+                crate::db::ENTRY_FAILS.with(std::cell::Cell::get)
+            })
+            .await;
+        assert!(failed >= 3, "{failed}");
     }
 
     /// A `calc_max_hp` formula that scales the hit points with a rising maximum, on the stock one: the hit points follow a maximum that rises.

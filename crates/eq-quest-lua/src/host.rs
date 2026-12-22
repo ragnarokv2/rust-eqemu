@@ -988,9 +988,10 @@ pub enum HostAction {
         name: String,
         leader: String,
     },
-    /// A write of the expedition lockouts of a character (`character`; 0: every client in the zone):
+    /// A write of the expedition lockouts of a character (`character`; 0: nobody):
     /// `kind` 0 add `seconds` (a new lockout), 1 add `seconds` to the lockout (a negative number shortens it),
-    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name)
+    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name),
+    /// 4 as 0 for every client in the zone
     DzLockoutOp {
         character: u32,
         kind: u8,

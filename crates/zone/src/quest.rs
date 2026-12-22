@@ -719,15 +719,15 @@ impl ThreadHost {
                 seconds,
                 uuid,
             } => {
-                let character = *character;
+                let (character, kind) = (*character, *kind);
                 let (targets, mult) = self.ask(move |s| {
                     let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
-                    (s.dz_lockout_targets(character), mult)
+                    (s.dz_lockout_targets(character, kind), mult)
                 })?;
                 if targets.is_empty() {
                     return Some(None);
                 }
-                let (kind, seconds) = (*kind, *seconds);
+                let seconds = *seconds;
                 let (expedition, event, uuid) = (expedition.clone(), event.clone(), uuid.clone());
                 self.instances.write(async move |db| {
                     crate::quest_dz_lockouts::write(

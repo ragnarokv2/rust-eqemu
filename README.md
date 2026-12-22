@@ -237,7 +237,7 @@ Series (histograms use buckets of 100 us, 500 us, 1 ms, 5 ms, 10 ms, 32 ms, 100 
   `world_character_logins_total` (use `rate(...[1m])` for logins per minute)
 
 `#perf` (status 100, only with metrics on; it is not in `command_settings` otherwise) prints the last
-minute of tick times (p50, p95, max), clients, NPCs, the database queue and the five slowest opcodes and Lua
+minute of tick times (p50, p95, p99, max), clients, NPCs, the database queue and the five slowest opcodes and Lua
 scripts since boot. A sample scrape config:
 
 ```yaml

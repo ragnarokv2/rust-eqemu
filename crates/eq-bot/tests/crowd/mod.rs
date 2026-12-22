@@ -306,7 +306,11 @@ fn crowd_in_one_zone() {
             eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         };
-        let bin = PathBuf::from(std::env::var("EQBOT_RUST_BIN").expect("EQBOT_RUST_BIN: a folder of release programs"));
+        // asked for by name only: `compare_cpp -- --ignored` runs every ignored test beside each other
+        let Ok(bin) = std::env::var("EQBOT_RUST_BIN").map(PathBuf::from) else {
+            eq_bot::skip("EQBOT_RUST_BIN (a folder of release programs) not set");
+            return;
+        };
         let steps: Vec<usize> = std::env::var("EQBOT_CROWD_STEPS")
             .unwrap_or_else(|_| "25,50,100,200".into())
             .split(',')

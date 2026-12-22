@@ -959,7 +959,8 @@ async fn episode(
                 })
                 .map(|s| s.info.id as u16)
         });
-        let mut ids = vec![(0u8, me), (1, npc)];
+        // (both of our ids: a death and its zone-in inside the window give a new one, and the OP_Death names the old)
+        let mut ids = vec![(0u8, me_before as u16), (0, me), (1, npc)];
         ids.extend(pet.map(|p| (2, p)));
         // the merchant that stands by the NPC (its id is in the shop's packets)
         let shop = bot.with_model(|m| {
@@ -981,7 +982,7 @@ async fn episode(
             vec![spec.name.to_lowercase(), mob.to_lowercase()],
         );
         t.retain(|e| analyze::about_us(e, &mine, &names));
-        let mut w = analyze::record(a, me, t);
+        let mut w = analyze::record(a, me_before as u16, t);
         // what the mates saw (a group buff reaching them, their share of the experience): tokens only
         for mt in &mates {
             let mid = mt.bot.with_model(|m| m.me.id);

@@ -1773,6 +1773,11 @@ impl Server {
             "BreakInvis" => self.client_break_invis(id),
             "Escape" => self.client_escape(id),
             "ClearXTargets" => self.client_clear_xtargets(id),
+            "SetOOCRegen" => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.ooc_regen = Some(a[0] as i64);
+                }
+            }
             // Client::SetMaterial(inventory slot, item): for a known common item, the profile's material of the
             // slot takes what is worn there now (GetEquipmentMaterial; the item itself is not used)
             "SetMaterial" => {

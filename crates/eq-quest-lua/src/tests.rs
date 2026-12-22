@@ -6498,6 +6498,10 @@ end"#,
     host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = host.actions().iter().any(|a| {
+        matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key: "SetOOCRegen", args }, .. } if args[0] == 5.0)
+    });
+    assert!(set, "{:?}", host.actions());
     assert!(host.calls()[0].contains("false"), "{:?}", host.calls());
 }
 

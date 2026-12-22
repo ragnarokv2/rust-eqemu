@@ -2521,8 +2521,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsResumedFromZoneSuspend", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.resumed_from_suspend))
     });
-    // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
-    m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
+    // Mob::SetOOCRegen(percent): the NPC's out-of-combat regen, in place of NPC:OOCRegen
+    m.add_method("SetOOCRegen", |_, e, percent: f64| {
+        e.host.act(crate::host::HostAction::MobOp {
+            id: e.r.id,
+            op: crate::MobOp::Set {
+                key: "SetOOCRegen",
+                args: [percent, 0.0, 0.0, 0.0],
+            },
+        });
+        Ok(())
+    });
     // Mob::SetPseudoRoot(on): the mob stands its ground (no walk or run speed) until it is turned off
     m.add_method("SetPseudoRoot", |_, e, on: bool| {
         e.host.act(crate::host::HostAction::MobOp {

@@ -366,6 +366,8 @@ pub struct Npc {
     pub ldon: crate::ldon::LdonChest,
     /// `m_resumed_from_zone_suspend` and its 10 s shut off timer (zone_state.rs)
     pub resumed_from_suspend: bool,
+    /// `NPC::ooc_regen` as a script set it (`SetOOCRegen`); unset, the `NPC:OOCRegen` rule
+    pub ooc_regen: Option<i64>,
     pub resumed_shutoff: crate::timer::Timer,
     /// `has_bowequipped` / `has_arrowequipped`: a bow and an arrow among its loot (`AddLootDrop`), which lets an NPC shoot with no
     /// RangedAttack ability (mob_ai.cpp:1331)
@@ -747,6 +749,7 @@ impl Npc {
             ai: crate::ai::AiState::new(&t.special_abilities),
             ldon: crate::ldon::LdonChest::default(),
             resumed_from_suspend: false,
+            ooc_regen: None,
             resumed_shutoff: crate::timer::Timer::new(10000),
             has_bow: false,
             has_arrow: false,

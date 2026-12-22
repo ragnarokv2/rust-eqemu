@@ -2896,6 +2896,48 @@ mod tests {
         assert!(c.client_state == ClientState::Kicked);
         assert!(c.items.inv.get(23).is_some() && c.items.inv.get(24).is_none());
     }
+
+    /// The moves that do not kick in mid cast (client_packet.cpp:10912): a bard song goes on, the cursor and
+    /// equipment-to-nowhere range 33..=39 move, a move onto itself is none; destroying a general slot's item
+    /// kicks like any move out of it.
+    #[tokio::test]
+    async fn what_a_move_in_mid_cast_leaves_alone() {
+        let mv = |from: u32, to: u32| -> Vec<u8> {
+            [from, to, 0].iter().flat_map(|x| x.to_le_bytes()).collect()
+        };
+        let casting = async |song: bool| {
+            let (mut s, id) = server_with_client();
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.cl(id).unwrap().client_state = ClientState::Connected;
+            put(&mut s, id, 23, test_item(1001, |_| {}), 1);
+            put(&mut s, id, 33, test_item(1002, |_| {}), 1);
+            let mut sp = crate::spell_data::SpellData::from_row(Default::default(), 6);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.target_type = 6;
+            sp.formula.good_effect = 1;
+            sp.formula.detrimental = false;
+            sp.formula.classes = [255; 16];
+            if song {
+                sp.formula.classes[usize::from(crate::bard::BARD) - 1] = 1;
+            }
+            s.spells.insert_for_test(sp.clone());
+            s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+                .await;
+            assert!(s.cl(id).unwrap().casting.is_casting(), "song {song}");
+            (s, id)
+        };
+        for (song, from, to) in [(true, 23, 24), (false, 33, 24), (false, 23, 23)] {
+            let (mut s, id) = casting(song).await;
+            s.handle_move_item(id, &mv(from, to)).await;
+            let c = s.cl(id).unwrap();
+            assert!(c.client_state != ClientState::Kicked, "{song} {from} {to}");
+        }
+        let (mut s, id) = casting(false).await;
+        s.handle_move_item(id, &mv(23, u32::MAX)).await;
+        assert!(s.cl(id).unwrap().client_state == ClientState::Kicked);
+    }
 }
 
 #[cfg(test)]

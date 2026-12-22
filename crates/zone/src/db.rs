@@ -276,6 +276,14 @@ impl Db {
         Repo::with_table(self.t(T::TABLE))
     }
 
+    /// No connection is to be had now (the server is down, or takes no more). False without a pool.
+    pub async fn unreachable(&self) -> bool {
+        match &self.pool {
+            Some(p) => p.get_conn().await.is_err(),
+            None => false,
+        }
+    }
+
     pub async fn conn(&self) -> R<Conn> {
         match &self.pool {
             Some(p) => {

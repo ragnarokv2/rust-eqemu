@@ -298,13 +298,15 @@ impl DbWriter {
     }
 }
 
-/// Attempts of one queued job, and the wait before the next one (doubling).
+/// Attempts of one queued job, and the wait before the next one (doubling, up to `BACKOFF_MAX_MS`).
 const TRIES: u32 = 5;
 const BACKOFF_MS: u64 = 200;
+const BACKOFF_MAX_MS: u64 = 5000;
 
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
-/// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged
-/// at error level with the character id; its data is then lost.
+/// The saves are idempotent (replace, delete + insert, set). While the database cannot be reached
+/// the job waits for it, however long; a job that still fails `TRIES` times with the database there
+/// is logged at error level with the character id, and its data is then lost.
 async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
     let t0 = std::time::Instant::now();
     run_with_retry_inner(db, cid, job).await;
@@ -315,7 +317,8 @@ async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
 }
 
 async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
-    for attempt in 1..=TRIES {
+    let (mut attempt, mut wait) = (0, BACKOFF_MS);
+    loop {
         let fails = crate::db::WRITE_FAILS
             .scope(std::cell::Cell::new(0), async {
                 job(db.clone()).await;
@@ -325,19 +328,28 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
         if fails == 0 {
             return;
         }
-        if attempt == TRIES {
+        // an outage does not use up the tries: the save waits, and so does whoever flushes it
+        if db.unreachable().await {
             crate::log!(
                 Error,
-                "queued save for character [{cid}] failed {TRIES} times and is lost ({fails} failed queries in the last try)"
+                "queued save for character [{cid}] waits for the database, again in {wait} ms"
             );
-            return;
+        } else {
+            attempt += 1;
+            if attempt == TRIES {
+                crate::log!(
+                    Error,
+                    "queued save for character [{cid}] failed {TRIES} times and is lost ({fails} failed queries in the last try)"
+                );
+                return;
+            }
+            crate::log!(
+                Error,
+                "queued save for character [{cid}] failed ({fails} queries), try {attempt} of {TRIES}, again in {wait} ms"
+            );
         }
-        let wait = BACKOFF_MS << (attempt - 1);
-        crate::log!(
-            Error,
-            "queued save for character [{cid}] failed ({fails} queries), try {attempt} of {TRIES}, again in {wait} ms"
-        );
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+        wait = (wait * 2).min(BACKOFF_MAX_MS);
     }
 }
 
@@ -368,6 +380,37 @@ mod tests {
         }
         w.flush(9).await;
         assert_eq!(h.count(), 3);
+    }
+
+    /// A save made while the database is away is not given up after `TRIES`: it waits until the
+    /// database is there again.
+    #[tokio::test]
+    async fn a_save_outlasts_more_than_its_tries_of_an_unreachable_database() {
+        let db = Db::connect(&crate::config::DbCfg {
+            host: "127.0.0.1".into(),
+            port: 1,
+            user: "nobody".into(),
+            name: "none".into(),
+            ..Default::default()
+        });
+        let w = DbWriter::new(db);
+        let (runs, saved) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+        let (r, s) = (runs.clone(), saved.clone());
+        // fails for two runs more than a job is given, then the database is back
+        w.submit(3, move |_| {
+            let (r, s) = (r.clone(), s.clone());
+            async move {
+                if r.fetch_add(1, Ordering::SeqCst) < TRIES + 1 {
+                    crate::db::note_fail();
+                } else {
+                    s.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        })
+        .await;
+        w.flush(3).await;
+        assert_eq!(saved.load(Ordering::SeqCst), 1);
+        assert_eq!(runs.load(Ordering::SeqCst), TRIES + 2);
     }
 
     #[tokio::test]

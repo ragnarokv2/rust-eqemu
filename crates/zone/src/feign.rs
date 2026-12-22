@@ -33,12 +33,12 @@ impl Server {
     /// `Handle_OP_FeignDeath`.
     pub(crate) fn handle_feign_death(&mut self, id: u16) {
         let reduction = self.skill_reuse_time(id, SKILL_FEIGN_DEATH);
+        if !self.has_skill(id, SKILL_FEIGN_DEATH) {
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.pp.skills[SKILL_FEIGN_DEATH] == 0 {
-            return;
-        }
         if c.combat.feign.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
@@ -344,6 +344,7 @@ mod tests {
             .hate
             .add(client, 100, 0);
         s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(client);
+        crate::player_skills::cap_every_skill(&mut s, client);
         (s, client, npc)
     }
 

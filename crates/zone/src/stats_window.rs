@@ -380,7 +380,7 @@ impl Server {
                         total: c.calc_hp_regen(data, rules, true),
                     },
                     Regen {
-                        base: c.calc_base_mana_regen(),
+                        base: c.calc_base_mana_regen(data, rules),
                         cap: c.calc_mana_regen_cap(rules),
                         total: c.calc_mana_regen(rules, true),
                     },

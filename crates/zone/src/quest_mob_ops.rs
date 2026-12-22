@@ -1115,12 +1115,21 @@ impl Server {
         self.send_illusion(id, &a);
         for slot in 0..9u8 {
             let at = [f64::from(slot), 0.0];
-            let material = self
-                .quest_mob_get(other, "GetEquipmentMaterial", at)
-                .unwrap_or(0.0);
-            let color = self
-                .quest_mob_get(other, "GetEquipmentColor", at)
-                .unwrap_or(0.0);
+            // the armour slots of anyone but a client: the textures and GetArmorTint, not what is worn (mob.cpp:8298)
+            let armor = slot <= 6 && !self.entity.clients.contains_key(&other);
+            let (material, color) = if armor {
+                let m = if slot == 0 {
+                    a.helmet_texture
+                } else {
+                    a.texture
+                };
+                let tint = self.quest_mob_get(other, "GetArmorTint", at);
+                (f64::from(m), tint.unwrap_or(0.0))
+            } else {
+                let m = self.quest_mob_get(other, "GetEquipmentMaterial", at);
+                let c = self.quest_mob_get(other, "GetEquipmentColor", at);
+                (m.unwrap_or(0.0), c.unwrap_or(0.0))
+            };
             self.quest_mob_set(id, "WearChange", [f64::from(slot), material, color, 0.0]);
         }
         let skills = if let Some(o) = self.entity.npcs.get(&other) {
@@ -2565,6 +2574,56 @@ mod tests {
         );
         let name = s.entity.npcs[&id].name.clone();
         assert!(name.starts_with(b"Orc"), "{name:?}");
+    }
+
+    /// `Mob::CloneAppearance` of an NPC (mob.cpp:8298): its armour slots are its texture and its own tint (not the worn
+    /// item's colour), its weapons `GetEquipmentColor`, which falls back to the item's. Before, a script's
+    /// `GetEquipmentColor` of an untinted NPC was 0.
+    #[test]
+    fn clone_appearance_takes_the_tint_for_armour_and_the_item_colour_for_weapons() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, id) = server_with_npc();
+        let t = NpcType {
+            texture: 3,
+            ..Default::default()
+        };
+        let mut other = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        let item = crate::item_instance::test_item(5, |d| d.Color = 0xFF12_3456);
+        (other.equipment[17], other.equipment[13]) = (Some(item.clone()), Some(item));
+        let other = s.add_npc(other);
+        assert_eq!(
+            s.quest_mob_get(other, "GetEquipmentColor", [1.0, 0.0]),
+            Some(f64::from(0xFF12_3456u32))
+        );
+        assert_eq!(
+            s.quest_mob_get(other, "GetArmorTint", [1.0, 0.0]),
+            Some(0.0)
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            id,
+            MobOp::CloneAppearance {
+                other: u32::from(other),
+                clone_name: false,
+            },
+        );
+        let worn: Vec<(u8, u32, u32)> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| {
+                let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(b).unwrap();
+                (w.wear_slot_id, w.material, { w.color.Color })
+            })
+            .collect();
+        assert!(worn.contains(&(1, 3, 0)), "{worn:?}");
+        assert!(
+            worn.iter().any(|w| (w.0, w.2) == (7, 0xFF12_3456)),
+            "{worn:?}"
+        );
     }
 
     /// CloneAppearance on an NPC: the other NPC's primary and secondary skills, or a client's secondary weapon type

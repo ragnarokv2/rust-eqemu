@@ -533,10 +533,10 @@ impl Client {
     }
 
     /// `Client::CalcBaseManaRegen`: sitting (or mounted) with the meditate skill is worth more than 2
-    pub fn calc_base_mana_regen(&self) -> i64 {
+    pub fn calc_base_mana_regen(&self, data: &CombatData, rules: &Rules) -> i64 {
         let level = i64::from(self.level);
         let skill = i64::from(self.pp.skills[MEDITATE]);
-        if (self.is_sitting() || self.horse_id != 0) && skill > 0 {
+        if (self.is_sitting() || self.horse_id != 0) && self.has_skill(data, rules, MEDITATE) {
             ((skill / 10 + (level - level / 4)) / 4) + 4
         } else {
             2

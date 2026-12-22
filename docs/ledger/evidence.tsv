@@ -2556,7 +2556,6 @@ functions	zone/questmgr.cpp QuestManager::faction	excluded		only Perl calls it (
 functions	zone/questmgr.cpp QuestManager::forcedoorclose	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::forcedooropen	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::getspell	excluded		only Perl calls it (the port runs Lua quests only)
-functions	zone/questmgr.cpp QuestManager::givecash	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::gmmove	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::gmsay	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::has_zone_flag	excluded		only Perl calls it (the port runs Lua quests only)

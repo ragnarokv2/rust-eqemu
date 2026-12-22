@@ -1305,6 +1305,53 @@ function event_encounter_unload(e) eq.register_player_event(Event.say, function(
     assert_eq!(q.event_player(Event::EnterZone, CLIENT, "", 0), 0);
 }
 
+/// lua_general.cpp:208-291: a handler that is not a function registers nothing and the script goes on. Before,
+/// "register_npc_event: no matching overload" stopped the encounter's load there.
+#[test]
+fn registering_a_nil_handler_does_nothing() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.load_encounter('boss') end",
+    );
+    d.put(
+        "global/encounters/boss.lua",
+        r#"function event_encounter_load(e)
+  eq.register_npc_event(Event.say, 100, nil)
+  eq.register_npc_event('boss', Event.say, 100, nil)
+  eq.register_item_event(Event.say, 100, nil)
+  eq.register_spell_event(Event.say, 100, nil)
+  eq.register_player_event(Event.enter_zone, nil)
+  eq.register_player_event('boss', Event.enter_zone, 'not a function')
+  eq.register_npc_event(Event.spawn, -1, function(ev) ev.self:Emote("still here") end)
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    q.event_npc(Event::Spawn, 8, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(h.calls().contains(&"emote 8 still here".to_string()));
+    // a handler left out altogether is still no overload
+    for call in [
+        "eq.register_npc_event('boss', Event.say, 100)",
+        "eq.register_player_event('boss', Event.say)",
+    ] {
+        d.put(
+            "global/encounters/boss.lua",
+            &format!("function event_encounter_load(e) {call} end"),
+        );
+        q.reload_quests(false);
+        q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+        assert!(
+            q.errors()
+                .iter()
+                .any(|e| e.contains("no matching overload")),
+            "{call}: {:?}",
+            q.errors()
+        );
+    }
+}
+
 #[test]
 fn zone_controller_script_name() {
     let d = Dir::new();
@@ -1717,6 +1764,8 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
+/// The reward's coin is added with `update_client` false, as `Client::QuestReward`: the reward window carries it.
+/// Before, an OP_MoneyUpdate went out too.
 #[test]
 fn trade_table_has_items_and_coin() {
     let (q, host, _d) = setup(
@@ -1751,12 +1800,13 @@ end"#,
     assert_eq!(
         host.actions(),
         vec![
-            HostAction::GiveCash {
+            HostAction::AddMoneyToPP {
                 client: 3,
                 copper: 1,
                 silver: 2,
                 gold: 3,
-                platinum: 4
+                platinum: 4,
+                update_client: false
             },
             HostAction::QuestReward {
                 client: 3,
@@ -2000,15 +2050,20 @@ fn coin_a_script_gave_back_is_not_returned_again() {
         "AddPlatinum(7, true)",
         "CashReward(0, 0, 0, 7)",
         "GiveCash(0, 0, 0, 7)",
+        "QuestReward(e.self, 0, 0, 0, 7)",
     ] {
         let (q, host, _d) = setup(&format!("function event_trade(e) e.other:{refund} end"));
         let trade = trade_of([None, None, None, None], 7);
         q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
         assert!(q.errors().is_empty(), "{refund}: {:?}", q.errors());
         let actions = host.actions();
-        assert_eq!(actions.len(), 1, "{refund}: {actions:?}");
+        // QuestReward also sends its reward window
+        let n = 1 + usize::from(refund.starts_with("QuestReward"));
+        assert_eq!(actions.len(), n, "{refund}: {actions:?}");
         assert!(
-            !matches!(actions[0], HostAction::ReturnHandin { .. }),
+            !actions
+                .iter()
+                .any(|a| matches!(a, HostAction::ReturnHandin { .. })),
             "{refund}: {actions:?}"
         );
     }

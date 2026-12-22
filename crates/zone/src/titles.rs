@@ -1020,6 +1020,8 @@ mod tests {
         let parts: Vec<u64> = v.iter().map(|&i| purse(&mut s, i)).collect();
         assert_eq!(parts.iter().sum::<u64>(), 7000);
         assert!(parts.iter().all(|&p| p >= 2000));
+        // Client::AddMoneyToPP's note: in a hand-in, each member's handed coin would be kept
+        assert!(v.iter().all(|i| s.handin_money_noted.contains(i)));
         // a splitter outside any group does nothing
         let (mut s, v) = world(2);
         s.quest_group_split_money(v[0], [5, 5, 5, 5]).await;
@@ -1065,5 +1067,6 @@ mod tests {
         );
         assert_eq!(b, c);
         assert_eq!(a, b, "the payer gets the same share back as everybody");
+        assert!(v.iter().all(|i| s.handin_money_noted.contains(i)));
     }
 }

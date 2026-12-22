@@ -168,7 +168,7 @@ impl UserData for Ent {
             })
         });
         m.add_method("GetNPCTypeID", |_, e, ()| {
-            Ok(if e.r.kind == EntKind::Npc {
+            Ok(if matches!(e.r.kind, EntKind::Npc | EntKind::Corpse) {
                 e.host.npc_type_id(e.r.id)
             } else {
                 0

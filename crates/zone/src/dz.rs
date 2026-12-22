@@ -23,7 +23,7 @@ use eq_rof2::structs::emu::{
 
 use crate::db::Db;
 use crate::dz_db::{
-    DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, RequestMessage, status, str_id,
+    DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, Party, RequestMessage, status, str_id,
 };
 use crate::instances::unix_now;
 use crate::pod::{self, Pod, strcpy, to_vec};
@@ -801,6 +801,50 @@ impl Server {
 
     // ---- creating an expedition ----
 
+    /// The raid (leader first, then by raid group) or group (leader first) of `name`, or just `name`
+    /// (`ExpeditionRequest::CanRaidRequest`, `ExpeditionRequest::CanGroupRequest`)
+    pub(crate) fn dz_party(&self, name: &str) -> Party {
+        if let Some(raid) = self.raids.by_member(name) {
+            let mut members: Vec<_> = raid.members.iter().collect();
+            members.sort_by_key(|m| (!m.is_raid_leader, m.group));
+            return Party {
+                is_raid: true,
+                leader: raid.leader.clone(),
+                names: members.iter().map(|m| m.name.clone()).collect(),
+                leader_group: None,
+            };
+        }
+        let Some(group) = self.groups.get_group_by_client_name(name) else {
+            return Party::solo(name);
+        };
+        // another zone's make-leader or leave does not rename the leader here
+        let member = group.has_member(&group.leader_name);
+        let here = member
+            && self
+                .entity
+                .by_name(group.leader_name.as_bytes())
+                .is_some_and(|id| self.entity.clients.contains_key(&id));
+        let leader = if member {
+            group.leader_name.clone()
+        } else {
+            name.to_string()
+        };
+        let mut names = vec![leader.clone()];
+        names.extend(
+            group
+                .members
+                .iter()
+                .map(|m| m.name.clone())
+                .filter(|n| !n.eq_ignore_ascii_case(&leader)),
+        );
+        Party {
+            is_raid: false,
+            leader,
+            names,
+            leader_group: (!here).then_some(group.id),
+        }
+    }
+
     /// Create an expedition for the requester (DynamicZone::TryCreate): the request is validated, the
     /// instance, the row, the members and the inherited lockouts are written, the zones are told.
     /// Returns the new dynamic zone's id (0 = refused, the leader was told why).
@@ -816,7 +860,11 @@ impl Server {
                         .i("Expedition:MinStatusToBypassPlayerCountRequirements"),
                 );
         let now = unix_now() as i64;
-        let req = self.db.dz_request(&dz, char_id, &name, bypass, now).await;
+        let party = self.dz_party(&name);
+        let req = self
+            .db
+            .dz_request(&dz, char_id, &name, bypass, now, party)
+            .await;
         let leader_client = self.dz_client_by_char(req.leader_id);
         self.dz_tell_leader(leader_client, &req.messages);
         if !req.allowed {
@@ -2655,6 +2703,38 @@ mod tests {
         assert_eq!(s.dzs[&5].members[1].status, status::OFFLINE);
     }
 
+    /// What world is left with for a member whose link drops: a link that dies under Client::Process is
+    /// LinkDead() then OnDisconnect(true), so Offline is the last word (client_process.cpp:671-673); so is
+    /// the end of the linkdead time (:159-176). World keeps anything else "in the game".
+    #[tokio::test]
+    async fn a_lost_link_ends_offline_for_the_dynamic_zone() {
+        use crate::servertalk::LinkEvent;
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut told = || {
+            let mut v = vec![];
+            while let Ok(f) = rx.try_recv() {
+                if let Some((op, b)) = eq_servertalk::parse_message(&f[5..])
+                    && op == OP_DZ_UPDATE_MEMBER_STATUS
+                {
+                    v.push(b[10]);
+                }
+            }
+            v
+        };
+        s.entity.clients.get_mut(&client).unwrap().character_id = 1;
+        s.dzs.insert(5, dz());
+        let addr = s.cl(client).unwrap().addr;
+        s.cl(client).unwrap().client_state = crate::client::ClientState::Error;
+        assert!(s.client_after_packets(client, addr).await, "linkdead");
+        assert_eq!(told(), [status::LINKDEAD, status::OFFLINE]);
+        s.cl(client).unwrap().linkdead_timer.start(1);
+        crate::timer::set_for_test(crate::timer::current_time() + 10);
+        assert!(!s.client_process(client).await, "the linkdead time ends it");
+        assert_eq!(told(), [status::OFFLINE]);
+    }
+
     /// A member's status change: world hears it (ServerOP_DzUpdateMemberStatus), the expedition's members here
     /// get OP_DzMemberListStatus; another zone's change lands the same way, this zone's own echo does not;
     /// world's statuses reply fills the list and resends the window.
@@ -2888,6 +2968,27 @@ mod tests {
         s.process_dz_removal_timers();
         assert!(!s.entity.clients[&client].dz_removal_timer.enabled());
     }
+    /// The party of a request is the group the zone holds, whatever the tables say by now.
+    #[tokio::test]
+    async fn an_expedition_request_takes_the_group_from_memory_leader_first() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(s.dz_party("Aa").names, ["Aa"]);
+        let mut g = crate::groups::Group::new(3, "Bb".into());
+        g.add_member("Aa".into(), 1, false);
+        g.add_member("Bb".into(), 2, false);
+        s.groups.groups.insert(3, g);
+        let p = s.dz_party("Aa");
+        assert!(!p.is_raid);
+        assert_eq!(p.leader, "Bb");
+        assert_eq!(p.names, ["Bb", "Aa"]);
+        // Bb is not in this zone: the database is asked who leads
+        assert_eq!(p.leader_group, Some(3));
+        // Bb left from another zone, which leaves the name behind
+        s.groups.get_group_mut(3).unwrap().remove_member("Bb");
+        let p = s.dz_party("Aa");
+        assert_eq!((p.leader.as_str(), p.names), ("Aa", vec!["Aa".to_string()]));
+    }
+
     /// The expedition of the character, the way the map window's expedition button finds it.
     fn expedition_of_client() -> (Server, u16) {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();

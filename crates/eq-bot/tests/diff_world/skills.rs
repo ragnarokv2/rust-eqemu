@@ -286,8 +286,39 @@ pub fn prep(arena: &Arena, plans: &[Plan]) -> Vec<String> {
                 99990001,
             ));
         }
+        if sp.kind == Kind::Pick {
+            // 5 in 100 attempts are noticed and the NPC hates the thief: a level 40 one killed it, and a dead thief's
+            // attempts get no answer (special ability 39, DisableMelee, on both servers)
+            q.push(format!(
+                "UPDATE npc_types SET special_abilities = '39,1' WHERE id = {}",
+                99_990_001 + p.idx
+            ));
+        }
     }
     q
+}
+
+#[test]
+fn a_pick_pocket_target_cannot_kill_the_thief() {
+    let arena = Arena {
+        short: "arena".into(),
+        zone_id: 1,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let caps = (0..SPECS.len()).map(|i| (i, 200)).collect();
+    let plans = plans(&caps, &arena, 2, &["pick".into()]);
+    let q = prep(&arena, &plans);
+    assert!(!plans.is_empty());
+    for p in &plans {
+        let id = format!("WHERE id = {}", 99_990_001 + p.idx);
+        assert!(
+            q.iter()
+                .any(|s| s.contains("special_abilities = '39,1'") && s.ends_with(&id)),
+            "{id}"
+        );
+    }
 }
 
 fn letters(i: usize) -> String {

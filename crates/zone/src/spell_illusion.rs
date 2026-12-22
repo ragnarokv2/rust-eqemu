@@ -121,6 +121,7 @@ impl Server {
         let (a, size) = racial_illusion(base, limit, max, sp.gender);
         sp.race = u32::from(a.race_id);
         sp.gender = a.gender_id;
+        c.loot.illusion = Some((a.race_id, a.gender_id));
         sp.size = size;
         if a.helmet_texture != u8::MAX {
             sp.helm = a.helmet_texture;
@@ -614,9 +615,13 @@ mod tests {
             player: Some(PlayerCorpseData::for_test(7, b"Player")),
         };
         corpse.spawn.spawn.race = 1;
+        corpse.loot.race = 1;
         let id = s.add_player_corpse(corpse, None);
         s.apply_illusion_to_corpse(590, id);
         assert_eq!({ s.entity.corpses[&id].spawn.spawn.race }, 60);
+        // the illusion changes the race, not the base race
+        let i = s.corpse_info(&s.entity.corpses[&id]);
+        assert_eq!((i.race, i.base_race), (60, 1));
         let p = s.entity.clients[&watcher]
             .outbox
             .iter()

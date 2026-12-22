@@ -188,6 +188,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsFindable", Mob, Bool),
     ("IsTrackable", Mob, Bool),
     ("IsCharmed", Mob, Bool),
+    ("Charmed", Mob, Bool),
     ("IsFamiliar", Mob, Bool),
     ("IsPetOwnerClient", Mob, Bool),
     ("IsWarriorClass", Mob, Bool),

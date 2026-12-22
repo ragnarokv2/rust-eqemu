@@ -1350,11 +1350,6 @@ impl Server {
         // Handle_OP_CastSpell: BreakInvisibleSpells
         self.break_invisible_spells(id);
         self.refresh_worn_fx(id);
-        let level = mob
-            .class
-            .checked_sub(1)
-            .and_then(|i| entry.formula.classes.get(usize::from(i)))
-            .copied();
         let f = &entry.formula;
         // silenced: no spells (disciplines are not spells); SILENCED_STRING. The mute focus (SE 357,
         // `focusFcMute`) is a chance to be silenced for this one cast.
@@ -1375,7 +1370,8 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.message_string(13, 207);
             }
-            self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+            // StopCastSpell (spells.cpp:196-199, 550-553): the spell bar, no interrupt
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         let gem = !ability && !discipline;
@@ -1396,12 +1392,6 @@ impl Server {
         }
         // Handle_OP_CastSpell (client_packet.cpp:4396): a gem that does not hold the spell is answered with nothing
         if gem && gems.get(slot as usize) != Some(&u32::from(spell_id)) {
-            return;
-        }
-        if level.is_none_or(|level| level == 255 || mob.level < level)
-            || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
-        {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
         let mut requested = u16::try_from(request.target_id).ok().unwrap_or(0);
@@ -1426,7 +1416,7 @@ impl Server {
         };
         requested = self.cazic_touch_target(requested, entry.id);
         if self.invis_requires_group_fails(id, requested, &entry) {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         // CastSpell: DoCastingChecksOnTarget (spells.cpp:741) stops a cast whose target is nowhere in the zone and says
@@ -3474,6 +3464,40 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// StopCastSpell (spells.cpp:196-199) answers a silenced caster (550-553) and an invisibility spell outside the
+    /// group with the spell bar, not OP_InterruptCast; CastSpell has no level refusal (memorizing has it).
+    #[tokio::test]
+    async fn refusals_before_a_cast_send_no_interrupt() {
+        let sent = |s: &Server, id: u16, op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
+        for invis in [false, true] {
+            let (mut s, client, npc) = world(2);
+            let mut sp = spell(712, -10, 5, !invis);
+            if invis {
+                s.rules.set("Spells:InvisRequiresGroup", "true");
+                sp.formula.effect_id[0] = 12;
+            }
+            s.spells.insert_for_test(sp);
+            let other = s.entity.add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 712;
+            c.buffs.silenced = !invis;
+            c.outbox.clear();
+            let target = if invis { other } else { npc };
+            s.handle_cast_spell(client, &gem_cast(0, 712, target)).await;
+            assert!(!sent(&s, client, eq_rof2::ops::OP_InterruptCast), "invis={invis}");
+            assert!(sent(&s, client, eq_rof2::ops::OP_ManaChange), "invis={invis}");
+        }
+
+        let (mut s, client, npc) = world(2);
+        let mut high = spell(712, -10, 5, true);
+        high.formula.classes = [60; 16];
+        s.spells.insert_for_test(high);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 712;
+        s.handle_cast_spell(client, &gem_cast(0, 712, npc)).await;
+        assert!(!sent(&s, client, eq_rof2::ops::OP_InterruptCast));
+        assert!(sent(&s, client, eq_rof2::ops::OP_BeginCast), "the cast begins");
     }
 
     /// Client::CheckManaEndUpdate (zone/client.cpp:2433): the OP_ManaChange carries `casting_spell_id`, which is still

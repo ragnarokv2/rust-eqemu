@@ -1945,8 +1945,16 @@ impl Server {
             return Err(Refused::NotSaved);
         }
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
-        self.submit_held_saves(seller_cid, seller_out).await;
-        self.submit_held_saves(buyer_cid, buyer_out).await;
+        // the incoming items reuse slots just emptied
+        for (id, character, mut out) in [
+            (seller, seller_cid, seller_out),
+            (buyer, buyer_cid, buyer_out),
+        ] {
+            if let Some(c) = self.entity.clients.get(&id) {
+                crate::inventory::as_it_stands(&mut out, &c.items.inv);
+            }
+            self.submit_held_saves(character, out).await;
+        }
         // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
         // neither tells the client
         if let Some(b) = self.cl(buyer) {
@@ -3066,6 +3074,41 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(rows, [(2, 23, 4)]);
+        })
+        .await;
+    }
+
+    /// Each side receives into the slot it just emptied: the held save of that slot must not clear it.
+    #[tokio::test]
+    async fn a_sale_keeps_what_arrives_in_the_slot_just_emptied() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _rx, buyer, seller) = world_on(db.clone());
+            s.load_items(vec![SWORD, ORE, GEM]).await;
+            give(&mut s, buyer, 23, GEM, 1);
+            stocked(&mut s, buyer, seller, 1, 50, &[(GEM, 1)]).await;
+            give(&mut s, seller, 23, ORE, 1);
+            let t = db.t("inventory");
+            db.raw(&format!(
+                "INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (1, 23, {GEM}, 1, '', 0), (2, 23, {ORE}, 1, '', 0)"
+            ))
+            .await;
+            s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+                .await;
+            assert_eq!((held(&mut s, buyer, ORE), held(&mut s, seller, GEM)), (1, 1));
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<(u32, i32, u32)> = c
+                .query(format!(
+                    "SELECT character_id, slot_id, item_id FROM {t} ORDER BY 1, 2"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, [(1, 23, ORE), (2, 23, GEM)]);
         })
         .await;
     }

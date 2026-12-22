@@ -3540,8 +3540,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        // `Mob::GMMove` only places and tells: a queued run goes on from here (mob.cpp:3621)
         n.position = to;
-        crate::movement::teleport(n, to[0], to[1], to[2], to[3]);
         let p = crate::zone_npcs::npc_position_update(n);
         self.entity
             .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&p));

@@ -2195,34 +2195,21 @@ mod tests {
         assert_eq!(plans[&bot].owner_pos[..2], [200.0, 10.0]);
     }
 
-    /// The callers of `movement::teleport` besides `^botsummon` (`Mob::GMMove` for a knockback or a script's move,
-    /// `Mob::TryMoveAlong`): a following bot, and a pet, have the follow goal set to the teleport's end, so the next
-    /// pass's `NavigateTo` leaves the queued teleport.
+    /// `Mob::GMMove` (tether, leash, summon, knockback, `TryMoveAlong`; mob.cpp:3621) places the mob and leaves
+    /// its movement commands and navigation goal as they are. Before, it also replaced them with a teleport.
     #[tokio::test]
-    async fn a_moved_follower_keeps_its_teleport() {
-        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
-        s.entity.npcs.get_mut(&bot).unwrap().follow_id = owner;
-        // a pet: the fixture's NPC owned by the owner
-        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
-            owner,
-            b"Owner".to_vec(),
-            0,
-            1,
-            0,
-        ));
-        for (id, to) in [(bot, [30.0, 40.0, 0.0, 0.0]), (npc, [50.0, 60.0, 0.0, 0.0])] {
-            s.entity.npcs.get_mut(&id).unwrap().mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
-            s.gm_move_mob(id, to);
-            let n = &s.entity.npcs[&id];
-            assert_eq!([n.mv.nav[0] as f32, n.mv.nav[1] as f32], [to[0], to[1]]);
-            assert!(!n.mv.commands.is_empty());
-        }
-        // TryMoveAlong of a script (no map here: straight on)
-        s.entity.npcs.get_mut(&bot).unwrap().mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
-        s.quest_try_move_along(bot, 10.0, 0.0);
+    async fn a_gm_move_leaves_the_movement_commands() {
+        let (mut s, bot, _, owner) = crate::bot::spells::casting::tests::world().await;
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.follow_id = owner;
+        n.mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
+        n.mv.commands.clear();
+        n.mv.commands.push_back(crate::movement::Cmd::Stop);
+        s.gm_move_mob(bot, [30.0, 40.0, 0.0, 0.0]);
         let n = &s.entity.npcs[&bot];
-        assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
-        assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
+        assert_eq!(n.position[..2], [30.0, 40.0]);
+        assert_eq!(n.mv.nav, [1.0, 2.0, 3.0, 0.0, 1.0]);
+        assert_eq!(n.mv.commands, [crate::movement::Cmd::Stop]);
     }
 
     /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run

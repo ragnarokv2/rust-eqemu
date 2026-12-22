@@ -479,8 +479,7 @@ impl Server {
         self.load_npc_scale_data().await;
         self.load_character_corpses().await;
         if self.rules.b("TaskSystem:EnableTaskSystem") {
-            // an error is logged and remembered there (`TaskManager::unread`)
-            let _ = self.tasks.load_tasks(&self.db).await;
+            self.boot_tasks().await;
             self.task_reward_links().await;
         }
         tm.step("corpses and tasks");
@@ -501,6 +500,40 @@ impl Server {
             z.zone_time.timezone
         );
         true
+    }
+
+    /// The task definitions at a boot. The zones of a process that share their content take the
+    /// definitions one of them read while `CHECKSUM TABLE` of their tables is still the same (asked at
+    /// every boot, so an edit is seen at once, as by the zone's own read); the reward links are the
+    /// zone's own. `#reload tasks` reads the tables.
+    pub(crate) async fn boot_tasks(&mut self) {
+        type Defs = (
+            std::collections::HashMap<u32, crate::tasks::TaskInformation>,
+            std::collections::HashMap<u32, Vec<i32>>,
+        );
+        let slot = match self.hosted.as_ref().and_then(|h| h.content.clone()) {
+            None => None,
+            Some(cache) => {
+                let tables = crate::task_manager::TaskManager::TABLES;
+                match cache.get_checked::<Defs>("tasks", &self.db, &tables).await {
+                    Ok(defs) => {
+                        (self.tasks.tasks, self.tasks.task_sets) = (*defs).clone();
+                        self.tasks.unread = false;
+                        return;
+                    }
+                    Err(slot) => Some(slot),
+                }
+            }
+        };
+        let fails = crate::db::query_fails();
+        // an error is logged and remembered there (`TaskManager::unread`)
+        let read = self.tasks.load_tasks(&self.db).await;
+        if let Some(slot) = slot
+            && read.is_ok()
+            && crate::db::query_fails() == fails
+        {
+            slot.put::<Defs>((self.tasks.tasks.clone(), self.tasks.task_sets.clone()));
+        }
     }
 
     /// ZoneDatabase::LoadStaticZonePoints: every row, virtual ones included (the caller splits).
@@ -879,5 +912,61 @@ mod startup_table_tests {
         use eq_db_repos::Entity;
         type T = eq_db_repos::tables::damageshieldtypes::Damageshieldtypes;
         assert!(super::startup_tables().contains(&T::TABLE));
+    }
+}
+
+#[cfg(test)]
+mod shared_task_tests {
+    use crate::host::{ContentCache, Hosted, Status};
+    use mysql_async::prelude::Queryable;
+
+    fn zone(db: &crate::db::Db, cache: &std::sync::Arc<ContentCache>) -> crate::Server {
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.hosted = Some(Hosted {
+            shutdown: tokio::sync::watch::channel(false).1,
+            world_link: None,
+            status: Status::new(|| {}),
+            content: Some(cache.clone()),
+            saves: None,
+            handoffs: None,
+        });
+        s
+    }
+
+    /// A second zone takes the definitions the first one read, and a zone that boots right after an
+    /// edit of the tables reads the new ones.
+    #[tokio::test(flavor = "current_thread")]
+    async fn shared_task_definitions_are_what_the_tables_hold() {
+        let tables = [("tasks", "*"), ("task_activities", "*"), ("tasksets", "*")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let cache = ContentCache::new();
+            let mut a = zone(&db, &cache);
+            a.boot_tasks().await;
+            assert!(!a.tasks.tasks.is_empty());
+            let mut b = zone(&db, &cache);
+            b.boot_tasks().await;
+            assert_eq!(format!("{:?}", sorted(&a)), format!("{:?}", sorted(&b)));
+            assert_eq!(a.tasks.task_sets, b.tasks.task_sets);
+            let id = *a.tasks.tasks.keys().min().unwrap();
+            let sql = format!(
+                "UPDATE {} SET title = 'edited' WHERE id = {id}",
+                db.t("tasks")
+            );
+            db.conn().await.unwrap().query_drop(sql).await.unwrap();
+            let mut c = zone(&db, &cache);
+            c.boot_tasks().await;
+            assert_eq!(c.tasks.tasks[&id].title, "edited");
+            assert_ne!(
+                a.tasks.tasks[&id].title, "edited",
+                "a running zone keeps its own"
+            );
+        })
+        .await;
+    }
+
+    fn sorted(
+        s: &crate::Server,
+    ) -> std::collections::BTreeMap<u32, &crate::tasks::TaskInformation> {
+        s.tasks.tasks.iter().map(|(k, v)| (*k, v)).collect()
     }
 }

@@ -208,6 +208,28 @@ impl ContentCache {
         db: &crate::db::Db,
         tables: &[&str],
     ) -> Result<Arc<T>, Slot> {
+        self.get_within(key, db, tables, self.recheck).await
+    }
+
+    /// `get` that asks for the checksums at every use: for what a zone must see as the tables have it
+    /// now, also right after another zone read it.
+    pub async fn get_checked<T: Send + Sync + 'static>(
+        &self,
+        key: &'static str,
+        db: &crate::db::Db,
+        tables: &[&str],
+    ) -> Result<Arc<T>, Slot> {
+        self.get_within(key, db, tables, std::time::Duration::ZERO)
+            .await
+    }
+
+    async fn get_within<T: Send + Sync + 'static>(
+        &self,
+        key: &'static str,
+        db: &crate::db::Db,
+        tables: &[&str],
+        recheck: std::time::Duration,
+    ) -> Result<Arc<T>, Slot> {
         let cell = {
             let mut cells = self.cells.lock().unwrap_or_else(|e| e.into_inner());
             cells.entry(key).or_default().clone()
@@ -215,7 +237,7 @@ impl ContentCache {
         let mut cell = cell.lock_owned().await;
         let held = |e: &Entry| e.value.clone().downcast::<T>().ok();
         if let Some(e) = cell.as_ref()
-            && e.checked.elapsed() < self.recheck
+            && e.checked.elapsed() < recheck
             && let Some(v) = held(e)
         {
             return Ok(v);

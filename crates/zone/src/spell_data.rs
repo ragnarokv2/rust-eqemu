@@ -75,8 +75,7 @@ pub struct SpellInts {
     pub max_dist_mod: f32,
 }
 
-#[derive(Clone)]
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SpellData {
     pub extra: Box<SpellExtra>,
     pub id: u16,
@@ -750,7 +749,10 @@ mod lane_tests {
             c.query_drop(format!("DROP TABLE {t}")).await.unwrap();
             assert_eq!(s.failed_reads, 3, "one per block");
             assert!(s.is_empty());
-            assert!(crate::db::query_fails() >= before + 9, "3 tries of 3 blocks");
+            assert!(
+                crate::db::query_fails() >= before + 9,
+                "3 tries of 3 blocks"
+            );
         })
         .await;
     }

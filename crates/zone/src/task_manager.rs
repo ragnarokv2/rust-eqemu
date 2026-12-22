@@ -42,6 +42,12 @@ pub struct TaskRaw {
 }
 
 impl TaskManager {
+    /// What `load_tasks` reads.
+    pub const TABLES: [&'static str; 3] = {
+        use eq_db_repos::Entity;
+        [Tasks::TABLE, TaskActivities::TABLE, Tasksets::TABLE]
+    };
+
     pub fn new() -> Self {
         Self {
             tasks: HashMap::new(),
@@ -53,14 +59,15 @@ impl TaskManager {
     /// `TaskManager::LoadTaskSets`
     pub async fn load_task_sets(&mut self, conn: &mut impl Queryable, db: &crate::db::Db) {
         self.task_sets.clear();
-        let rows = db
-            .repo::<Tasksets>()
-            .get_where(
-                conn,
-                &format!("`id` > 0 AND `id` < {MAXTASKSETS} AND `taskid` >= 0 ORDER BY `id`, `taskid` ASC"),
-            )
-            .await
-            .unwrap_or_default();
+        let rows = crate::db::ok(
+            db.repo::<Tasksets>()
+                .get_where(
+                    conn,
+                    &format!("`id` > 0 AND `id` < {MAXTASKSETS} AND `taskid` >= 0 ORDER BY `id`, `taskid` ASC"),
+                )
+                .await,
+            "LoadTaskSets",
+        );
         for r in rows {
             self.task_sets
                 .entry(r.id)

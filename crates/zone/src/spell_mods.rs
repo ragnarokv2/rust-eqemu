@@ -3026,6 +3026,60 @@ mod tests {
         );
     }
 
+    /// A range focus (SE 129) on a buff with three hits, a haste focus on another, and a nuke of range 100 at a target
+    /// 130 units away.
+    fn focused_caster(cast_time: u32) -> (Server, u16, u16) {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        for (id, effect) in [(621, INCREASE_RANGE), (622, INCREASE_SPELL_HASTE)] {
+            let mut f = sp(id);
+            f.formula.effect_id[0] = effect;
+            f.formula.base_value[0] = 50;
+            s.spells.insert_for_test(f);
+        }
+        let mut nuke = crate::spell_effects::tests::spell(12, 0, -10, 0, true);
+        nuke.formula.classes = [10; 16];
+        nuke.formula.classes[7] = 255;
+        nuke.formula.cast_time = cast_time;
+        nuke.formula.target_type = 5;
+        nuke.formula.mana = 5;
+        nuke.range = 100.0;
+        nuke.npc_no_los = true;
+        s.spells.insert_for_test(nuke);
+        s.entity.npcs.get_mut(&npc).unwrap().position = [130.0, 0.0, 0.0, 0.0];
+        let b = s.buffs_mut(client).unwrap();
+        b.slots.resize_with(4, || None);
+        for (slot, spell_id) in [(0, 621), (1, 622)] {
+            b.slots[slot] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    numhits: 3,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.position = [0.0; 4];
+        c.pp.gm = 1;
+        c.pp.mem_spells[0] = 12;
+        c.max_mana = 100;
+        c.mana = 100;
+        (s, client, npc)
+    }
+
+    /// `CastSpell` asks no range of an AA's spell (spells.cpp:196-228); `SpellFinished` does, with the focused range
+    /// (:2505-2552). Before, a target beyond the spell's own range and inside the focused one was refused at once.
+    #[tokio::test]
+    async fn an_aa_reaches_as_far_as_the_range_focus_takes_it() {
+        let (mut s, client, npc) = focused_caster(0);
+        let entry = s.spells.get(12).unwrap().clone();
+        assert!(s.begin_aa_cast(client, entry, npc, 1, (1, 0)).await);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 990);
+    }
+
     /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.
     #[test]
     fn an_npcs_focus_item_counts_under_the_rule() {

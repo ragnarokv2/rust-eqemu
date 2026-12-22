@@ -524,7 +524,8 @@ HP update. So each activation of a class that regenerates mana starts just after
 ## What still differs
 
 Nothing known. The last two CI runs of main before the fixes of 2026-12 (50705638027, 50896026115) differed only in what
-is fixed or set up away above: the Dummy's swings, the hit point regen tic, a hit counter counted on a miss (Armor of
+is fixed or set up away above: the Dummy's swings (ripostes, hit points, and for AA 484 the "You regain your
+concentration" of a hit during the cast), the hit point regen tic, a hit counter counted on a miss (Armor of
 Experience) and the buff pass's `OP_Buff` refresh.
 
 - Not activated: AAs whose spell leaves the zone (Gate, Teleport, Succor, Translocate, Origin, ...), AAs of other classes,

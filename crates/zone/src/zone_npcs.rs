@@ -1868,6 +1868,19 @@ impl Server {
             }
         }
         self.deliver_updates(updates);
+        // EntityList::ProcessMove runs on every movement step, not only when clients are told
+        if !self.quest_prox.areas.is_empty() {
+            let walking: Vec<(u16, [f32; 3])> = self
+                .entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.moving)
+                .map(|(&id, n)| (id, [n.position[0], n.position[1], n.position[2]]))
+                .collect();
+            for (id, at) in walking {
+                self.quest_npc_area_move(id, at);
+            }
+        }
         let evading: Vec<u16> = self
             .entity
             .npcs

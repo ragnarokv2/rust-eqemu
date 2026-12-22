@@ -1837,6 +1837,15 @@ impl Server {
             }
         }
         self.deliver_updates(updates);
+        let evading: Vec<u16> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter_map(|(&id, n)| std::mem::take(&mut n.mv.evade).then_some(id))
+            .collect();
+        for id in evading {
+            self.npc_evade_combat(id);
+        }
     }
 
     /// main.cpp's frame_time for this loop pass.

@@ -3608,6 +3608,22 @@ pub(crate) mod tests {
         (s, caster, npc)
     }
 
+    /// `EvadeCombatCommand` (stuck behavior 3) fades the buffs, wipes the hate list and restores the health
+    /// (mob_movement_manager.cpp:605). Before, the stuck NPC only healed and stayed engaged.
+    #[tokio::test]
+    async fn a_stuck_npc_that_evades_forgets_its_enemies() {
+        let (mut s, caster, npc) = zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.hate.add(caster, 10, 0);
+        n.combat.target = Some(caster);
+        n.current_hp = 1;
+        n.mv.commands.push_back(crate::movement::Cmd::EvadeCombat);
+        s.movement_process();
+        let n = &s.entity.npcs[&npc];
+        assert!(n.combat.hate.is_empty() && n.combat.target.is_none());
+        assert_eq!(n.current_hp, n.max_hp);
+    }
+
     /// Lua mods' damage and spell hooks: `IsImmuneToSpell` keeps a spell from landing, `CommonDamage` sets a
     /// hit's damage, `HealDamage` a heal's amount and `CalcSpellEffectValue_formula` an effect's value (each with
     /// `ignore_default`); without it the zone's own numbers stand.

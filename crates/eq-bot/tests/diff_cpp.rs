@@ -2258,6 +2258,9 @@ async fn start_rust(
         "zone_flags",
         "trader",
         "inventory",
+        // saved in the inventory's transaction when a world container changes: without the table the whole
+        // move is rolled back
+        "object_contents",
         "sharedbank",
         "character_item_recast",
         "character_evolving_items",

@@ -1357,7 +1357,8 @@ impl Inner {
 
     /// A script that defines `event_*` while running, in its own environment or in `_G`, is reported.
     /// shortcut: not through `rawset`, over a key that already holds a non-function, or after a script
-    /// gives the table a metatable of its own; `#reload quests` covers those.
+    /// gives the table a metatable of its own. `#reload quests` does not cover those either; no quest
+    /// script does that.
     fn watch_handlers(&self, lua: &Lua) -> mlua::Result<()> {
         let host = self.host.clone();
         let watch = lua.create_function(move |_, (t, k, v): (Table, Value, Value)| {

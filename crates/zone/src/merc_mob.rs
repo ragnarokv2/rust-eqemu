@@ -1322,6 +1322,16 @@ impl Server {
         log!(Mercenaries, "SpawnMerc Success for {}.", self.name_of(id));
     }
 
+    /// `Client::TakeMoneyFromPP(copper, true)` for a mercenary's price: the coin is taken and saved.
+    async fn merc_take_money(&mut self, id: u16, copper: u64) {
+        if let Some(c) = self.cl(id)
+            && c.take_money_from_pp(copper, true)
+        {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+
     /// `Client::UpdateMercTimer` (zone/merc.cpp:4830): the upkeep, every `Mercs:UpkeepIntervalMS`.
     pub async fn update_merc_timer(&mut self, id: u16) {
         let Some(merc) = self.get_merc(id) else {
@@ -1346,8 +1356,8 @@ impl Server {
             self.merc_suspend(merc).await;
             return;
         }
-        if charge_upkeep && let Some(c) = self.cl(id) {
-            c.take_money_from_pp(u64::from(upkeep) * 100, true);
+        if charge_upkeep {
+            self.merc_take_money(id, u64::from(upkeep) * 100).await;
         }
         // reset the upkeep timer
         let interval = self.rules.i("Mercs:UpkeepIntervalMS").max(0) as u32;
@@ -1761,9 +1771,7 @@ impl Server {
             let cost = u64::from(self.zone.as_ref().map_or(0, |z| {
                 calc_cost(&z.merc, template.merc_template_id, level, 0)
             })) * 100;
-            if let Some(c) = self.cl(id) {
-                c.take_money_from_pp(cost, true);
-            }
+            self.merc_take_money(id, cost).await;
         }
         // approved hire request
         self.send_merc_merchant_response_packet(id, 0);
@@ -1933,6 +1941,20 @@ mod tests {
         g.add_member("Soldier".into(), 9, true);
         s.groups.groups.insert(5, g);
         (owner, m)
+    }
+
+    /// `Client::UpdateMercTimer` (zone/merc.cpp:4830): the upkeep is taken with `TakeMoneyFromPP`, which saves
+    /// the currency. Before, the coin was taken in memory only, and a crash gave it back.
+    #[tokio::test]
+    async fn the_upkeep_of_a_merc_is_saved() {
+        let mut s = server();
+        s.rules.set("Mercs:ChargeMercUpkeepCost", "true");
+        let (owner, _) = owner_with_merc(&mut s).await;
+        let c = s.cl(owner).unwrap();
+        c.character_id = 9;
+        c.merc_timer.trigger();
+        s.update_merc_timer(owner).await;
+        assert_eq!(s.writer.submitted(9), 1);
     }
 
     /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.

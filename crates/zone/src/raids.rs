@@ -1368,6 +1368,9 @@ impl Server {
                     self.raid_disband_bot(rid, id, b).await;
                     return;
                 }
+                if !self.raid_may_remove(rid, &me, &leader_name) {
+                    return;
+                }
                 self.raid_remove_member(rid, &leader_name).await;
             }
             CMD_MOVE_GROUP => {
@@ -1476,6 +1479,20 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// A member leaves by itself; another one is removed by the raid leader or by the leader of its raid
+    /// group (upstream takes the request from any member).
+    fn raid_may_remove(&self, rid: u32, me: &str, target: &str) -> bool {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return false;
+        };
+        let group = r.group_of(me);
+        me.eq_ignore_ascii_case(target)
+            || r.leader.eq_ignore_ascii_case(me)
+            || (group < MAX_RAID_GROUPS
+                && r.member(me).is_some_and(|m| m.is_group_leader)
+                && r.group_of(target) == group)
     }
 
     pub(crate) fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
@@ -3364,5 +3381,28 @@ mod tests {
         s.handle_raid_command(ids[1], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
             .await;
         assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 2);
+    }
+
+    /// A raid member is removed by itself, by the raid leader or by its group's leader.
+    #[tokio::test]
+    async fn a_raid_member_does_not_remove_the_others() {
+        let (mut s, ids) = fixture(3);
+        for k in [1, 2] {
+            invited(&mut s, ids[k]);
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_ACCEPT_INVITE, "Raider0", &name, 0))
+                .await;
+        }
+        for target in ["Raider0", "Raider2"] {
+            s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", target, 0))
+                .await;
+        }
+        assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 3);
+        s.handle_raid_command(ids[0], &cmd(CMD_DISBAND, "Raider0", "Raider2", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider1").unwrap().count(), 2);
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider1", 0))
+            .await;
+        assert!(s.raids.by_member("Raider1").is_none());
     }
 }

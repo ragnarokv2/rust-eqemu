@@ -628,6 +628,8 @@ pub struct Server {
     /// `Client::m_external_handin_money_returned` for coin the zone gives (`Client::AddMoneyToPP`: a task reward, a money
     /// split, a pickpocket): the clients whose last such call was not zero. `FinishTrade` clears it before EVENT_TRADE.
     pub handin_money_noted: std::collections::HashSet<u16>,
+    /// `m_external_handin_items_returned` (`Client::SummonItem`): the items given to a client during a hand-in.
+    pub handin_items_noted: std::collections::HashSet<(u16, u32)>,
     /// The new entity id of a client that died during its own hand-in: the C++ holds the pointer.
     pub handin_moved: HashMap<u16, u16>,
     /// the item ids already in `discovered_items` (discovery.rs)
@@ -813,6 +815,7 @@ impl Server {
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
             handin_money_noted: Default::default(),
+            handin_items_noted: Default::default(),
             handin_moved: HashMap::new(),
             discovered_items: Default::default(),
             signal_timers: Vec::new(),

@@ -882,9 +882,8 @@ impl Server {
             .npcs
             .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
             .is_some_and(|n| {
-                n.pet
-                    .as_ref()
-                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+                n.pet.as_ref().map(|p| p.pet_type).or(n.loose_pet_type)
+                    == Some(crate::pets::pet_type::CHARMED)
             })
         {
             action = MERCHANT_CLOSE;
@@ -2394,8 +2393,13 @@ mod tests {
         ));
         s.handle_shop_request(a, &click).await;
         assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed");
+        // `Charmed()` is the pet type, which a script can set on an NPC that is no pet
         let n = s.entity.npcs.get_mut(&npc).unwrap();
-        (n.pet, n.class_) = (None, 61);
+        (n.pet, n.loose_pet_type) = (None, Some(crate::pets::pet_type::CHARMED));
+        s.handle_shop_request(a, &click).await;
+        assert_eq!(shop_answer(&mut s, a), Some(MERCHANT_CLOSE), "charmed type");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.loose_pet_type, n.class_) = (None, 61);
         s.handle_shop_request(a, &click).await;
         assert_eq!(shop_answer(&mut s, a), None, "not a merchant class");
     }

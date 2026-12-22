@@ -1962,12 +1962,12 @@ impl Server {
             }
         }
         // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
-        let npc_owners: std::collections::HashSet<u16> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| !n.p_depop && n.current_hp > 0)
-            .map(|(&id, _)| id)
+        // (of the pets' owners only: a zone without pets collects nothing)
+        let npcs = &self.entity.npcs;
+        let npc_owners: std::collections::HashSet<u16> = npcs
+            .values()
+            .filter_map(|n| n.pet.as_ref().map(|p| p.owner))
+            .filter(|o| npcs.get(o).is_some_and(|n| !n.p_depop && n.current_hp > 0))
             .collect();
         let clients = &self.entity.clients;
         let assist_cap = self.rules.i("Combat:NPCAssistCap");
@@ -2759,6 +2759,45 @@ mod tests {
     use super::*;
     use crate::random::Scripted;
     use std::sync::Arc;
+
+    /// NPC::Death's SetPet(0): the pet of an NPC that is dead or gone depops, one of a live NPC stays, and a
+    /// pet of PetType::None is then a pet no more.
+    #[tokio::test]
+    async fn an_npcs_pet_leaves_when_its_owner_is_dead_or_gone() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let npc = |s: &mut crate::Server, hp: i64| {
+            let mut n = crate::npc::Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            n.current_hp = hp;
+            s.add_npc(n)
+        };
+        let alive = npc(&mut s, 10);
+        let dead = npc(&mut s, 0);
+        let cases = [
+            (alive, pet_type::NORMAL),
+            (dead, pet_type::NORMAL),
+            (999, pet_type::NORMAL),
+            (999, pet_type::NONE),
+        ];
+        let pets = cases.map(|(owner, t)| {
+            let id = npc(&mut s, 10);
+            s.entity.npcs.get_mut(&id).unwrap().pet =
+                Some(PetState::new(owner, b"Owner".to_vec(), t, 1234, 0));
+            id
+        });
+        s.pets_tick();
+        let left = pets.map(|id| {
+            let n = &s.entity.npcs[&id];
+            (n.p_depop, n.pet.is_some())
+        });
+        assert_eq!(
+            left,
+            [(false, true), (true, true), (true, true), (false, false)]
+        );
+    }
 
     fn state(t: u8) -> PetState {
         PetState::new(7, b"Owner".to_vec(), t, 1234, 0)

@@ -155,10 +155,19 @@ const SETS: &[(&str, &str)] = &[
 ];
 
 /// The best item of a set for every worn slot the character may use (usable by every race and class, the required
-/// level at most the character's), or for `overlevel` / `wrongclass` the ones it may not. No lore item that conflicts with
-/// one already picked or with `worn` (`Client::CheckLoreConflict`): both servers delete such a copy at zone-in, after upstream
-/// has calculated the bonuses with it (`RemoveDuplicateLore`, DIFF_STATS.md).
-pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32, worn: &[u32]) -> Vec<(u32, u32)> {
+/// level at most the character's), or for `overlevel` / `wrongclass` the ones it may not. With `Some(worn)`, no lore item
+/// that conflicts with one already picked or with `worn` (`Client::CheckLoreConflict`). With `None` the best of every slot
+/// as it is, a lore item twice where it is the best of two: both servers delete the copy at zone-in, after the bonuses are
+/// calculated, and count it until the next calculation.
+pub async fn gear(
+    ctx: &Ctx,
+    set: &str,
+    level: u32,
+    class: u32,
+    worn: Option<&[u32]>,
+) -> Vec<(u32, u32)> {
+    let unique = worn.is_some();
+    let worn = worn.unwrap_or_default();
     let order = SETS.iter().find(|(n, _)| *n == set).unwrap().1;
     let mut c = ctx.pool.get_conn().await.unwrap();
     let mut v: Vec<(u32, u32)> = vec![];
@@ -186,18 +195,16 @@ pub async fn gear(ctx: &Ctx, set: &str, level: u32, class: u32, worn: &[u32]) ->
              AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id LIMIT 60"
         );
         // the best one that is no lore conflict with what is picked: a group above 0 once, -1 one of each item
+        let conflicts = |id: u32, group: i32| {
+            group != 0 && (worn.contains(&id) || v.iter().any(|&(_, p)| p == id))
+                || group > 0 && groups.contains(&group)
+        };
         let best = c
             .query::<(u32, i32), _>(q)
             .await
             .unwrap()
             .into_iter()
-            .find(|&(id, group)| {
-                !worn
-                    .iter()
-                    .chain(&v.iter().map(|&(_, i)| i).collect::<Vec<_>>())
-                    .any(|&p| p == id && group != 0)
-                    && !(group > 0 && groups.contains(&group))
-            });
+            .find(|&(id, group)| !unique || !conflicts(id, group));
         if let Some((id, group)) = best {
             groups.push(group);
             v.push((slot, id));
@@ -260,9 +267,10 @@ pub async fn play(kind: &str, ctx: &Ctx) -> Vec<Obs> {
                 // the set after it in the list is what the character puts on once it is in the zone
                 let at = SETS.iter().position(|(n, _)| *n == s).unwrap();
                 let other = SETS[(at + 1) % SETS.len()].0;
-                let worn = gear(ctx, s, level, combo.class, &[]).await;
+                // the first plan keeps its duplicate lore items (`gear`)
+                let worn = gear(ctx, s, level, combo.class, (i > 0).then_some(&[][..])).await;
                 let ids: Vec<u32> = worn.iter().map(|&(_, id)| id).collect();
-                let swap = gear(ctx, other, level, combo.class, &ids).await;
+                let swap = gear(ctx, other, level, combo.class, Some(&ids)).await;
                 (
                     worn,
                     swap.into_iter()

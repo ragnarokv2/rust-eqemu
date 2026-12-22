@@ -43,7 +43,8 @@ the harness: `alternate_currency` was one).
 
 ## Masks
 
-Everything of `masks()` in `diff_cpp.rs`, and in `diff_stats/mod.rs`:
+Everything of `masks()` in `diff_cpp.rs` (with the 4 unused bytes of an evolving item, uninitialised in the C++), and in
+`diff_stats/mod.rs`:
 
 - `OP_SendCharInfo`: `LastLogin` of each character in the list (the time it was made). The harness's own mask of that op
   (283, 4) only holds for a one character list with a name of nine letters, and zeroes the start of the next name, so this
@@ -61,6 +62,7 @@ Everything of `masks()` in `diff_cpp.rs`, and in `diff_stats/mod.rs`:
 
 | what | C++ | Rust | test |
 |---|---|---|---|
+| an item whose regeneration is a worn effect regenerated nothing (hit points, mana, endurance), and the stats window showed 0 | `Mob::ApplySpellsBonuses` adds worn CurrentHP / CurrentMana / CurrentEndurance to `itembonuses` (bonuses.cpp:1916-1925, 2034) | the regenerations read the items' own fields (`vitals.rs` `worn_regen`) | `vitals_tests::a_worn_effects_regeneration_is_regenerated` |
 | the stats window's item regen column showed what the items add up to (37 for a cap of 30) | `Mob::ProcessItemCaps` holds a client's `itembonuses` regens to their caps (bonuses.cpp:226-228) | capped only where the regeneration is calculated (`stats_window.rs`) | `nondefault_rules_tests::the_stats_window_shows_the_capped_item_regen` |
 | the zone-in's `OP_AltCurrency` list carried icon 1000 and stack size 1000 for every currency | `SendAltCurrencies` (client.cpp:7311) reads the item (`database.GetItem`, every item is in shared memory) | the item source holds what was loaded: the zone-in did not load the currencies' items first (`alt_currency_zone_in`) | `alt_currency::tests::the_currency_list_carries_the_icon_of_an_item_nobody_read_yet` |
 | a new character's zone-in sent `OP_DisciplineUpdate` | `LoadCharacterDisciplines` returns at an empty list before `SendDisciplineUpdate` (zonedb.cpp:703) | sent it with every slot 0 (`load_character_disciplines`) | `client_packet::disciplines_tests::a_character_without_disciplines_gets_no_discipline_update` |
@@ -82,8 +84,8 @@ Run on 2026-12-14 (x86-64, C++ 1d9cb5c built from source, the PEQ dump of that w
 | `sprofile` | 67 (a sample of the combinations) | 200 / 0 |
 | `sstat` | 96 (16 classes x 5 levels, 16 races) | 288 / 0 |
 | `sitem` | 46 items one at a time on a level 65 warrior and wizard (the first 24 items of the warrior also at level 20) | 116 / 0 (30 / 6 at level 20: the six are the order of the intermediate maximum reports, see the note in the code; the stats windows agree) |
-| `sregen` | 11 | 35 / 0 (run on 2026-12-22, with gear sets without lore conflicts) |
-| `sgear` | 24 | see "Open": a part was run again on 2026-12-22 |
+| `sregen` | 11 | 35 / 0 (run on 2026-12-22) |
+| `sgear` | 24 | 159 / 9 on 2026-12-22: the worn regeneration of one character (6, fixed since, its 7 first characters run again: 48 / 1) and an evolving item's unused bytes (3, masked since) |
 
 Before the fixes `sstat` had 80 observations that differed (the zone-in experience bar), `sitem` 92 (the stats window's base race line, the offense, the AC), `screate` none after the character select clock was masked (the first run: 639, all `LastLogin`).
 
@@ -92,12 +94,12 @@ The world side agrees completely: every row written for 641 new characters (`cha
 ## Open
 
 Closed: the totals of a full set of gear at zone-in and the endurance maximum with regeneration gear (`sgear`, `sregen`)
-came from the harness, which gave one character the same lore item twice (both wrists, both rings). Both servers delete
-the second copy at zone-in, upstream after it has calculated the bonuses (`CalcBonuses`, client_packet.cpp:1655, before
-`RemoveDuplicateLore` in `BulkSendInventoryItems`, :1791), so it keeps counting the deleted items until the next
-calculation. That part is **not ported** (the Rust zone counts what the character still has); only a character that
-already owns a second copy of a lore item sees it. The gear sets now hold no lore conflict. The charm slot's item packet
-was fixed by sending the unscaled item (`item_instance::tests::a_charm_file_item_is_sent_unscaled`).
+came from characters that held the same lore item twice (both wrists, both rings). Both servers delete the second copy at
+zone-in after the bonuses are calculated (`CalcBonuses`, client_packet.cpp:1655, before `RemoveDuplicateLore` in
+`BulkSendInventoryItems`, :1791) and count it until the next calculation; the Rust zone does the same
+(`vitals_tests::an_item_gone_without_calc_bonuses_counts_until_the_next`). The gear sets hold no lore conflict, except the
+first of `sgear` and the one of `sregen`, which take the best item of every slot, copies included, so this stays compared.
+The charm slot's item packet was fixed by sending the unscaled item (`item_instance::tests::a_charm_file_item_is_sent_unscaled`).
 
 1. The zone controller's z (-9999.875 against -10000), masked, open since DIFF.md's first runs.
 2. `OP_HPUpdate` after an equipment change: Rust sends one at once (`send_hp_update(true)` in `equipment_changed`), C++ with its next report (the 2 second `hpupdate_timer`, client_process.cpp:108). The maximums agree once the report came; `sitem` compares the last report only.

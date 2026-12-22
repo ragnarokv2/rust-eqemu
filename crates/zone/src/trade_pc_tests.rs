@@ -1,4 +1,4 @@
-//! Tests of trade_pc.rs: two or four fake players in one zone, no database.
+//! Tests of trade_pc.rs: two or four fake players in one zone, most of them with no database.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use eq_rof2::ops::{
 
 use crate::Server;
 use crate::client::{Client, ClientState, ConnState};
-use crate::inventory::MoveItem;
+use crate::inventory::{MoveItem, Save};
 use crate::inventory_profile::invslot;
 use crate::item_data::ItemData;
 use crate::item_instance::{ItemInstance, Serials};
@@ -54,7 +54,11 @@ fn inst(id: u32, charges: i16) -> ItemInstance {
 }
 
 fn world(n: usize) -> (Server, Vec<u16>) {
-    let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+    world_on(itest::dead_db(), n)
+}
+
+fn world_on(db: crate::db::Db, n: usize) -> (Server, Vec<u16>) {
+    let (mut s, _) = itest::server(0, db, vec![]);
     let mut ids = vec![];
     for i in 0..n {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -977,12 +981,8 @@ async fn a_saved_cursor_keeps_the_contents_of_every_bag() {
     .await;
 }
 
-/// A second login of the same character over a live session with a trade open: the window goes back before the
-/// old client is saved, so what the new one reads has the coin.
-#[tokio::test(flavor = "current_thread")]
-async fn a_second_login_returns_the_open_trade_first() {
-    let (mut s, v) = world(2);
-    let (a, b) = (v[0], v[1]);
+/// Trader0 logs in a second time while their session is still in the zone.
+async fn login_again(s: &mut Server) {
     s.zone = Some(crate::zone::Zone::new(
         &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
     ));
@@ -995,15 +995,24 @@ async fn a_second_login_returns_the_open_trade_first() {
             charname: b"Trader0".to_vec(),
             ..Default::default()
         });
-    s.cl(a).unwrap().pp.platinum = 100;
-    begin(&mut s, a, b).await;
-    coin(&mut s, a, 3, 50).await;
     let again = s
         .entity
         .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
     let mut d = vec![0u8; 68];
     d[4..11].copy_from_slice(b"Trader0");
     s.connect_zone_entry(again, &d).await;
+}
+
+/// A second login of the same character over a live session with a trade open: the window goes back before the
+/// old client is saved, so what the new one reads has the coin.
+#[tokio::test(flavor = "current_thread")]
+async fn a_second_login_returns_the_open_trade_first() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().pp.platinum = 100;
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    login_again(&mut s).await;
     assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
     assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
 }
@@ -1055,4 +1064,62 @@ async fn an_account_kick_returns_the_open_trade_first() {
     s.kick_and_save_lsid(77, "second login").await;
     assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
     assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
+}
+
+/// The platinum row and the inventory rows (slot, item) of the character.
+async fn rows(db: &crate::db::Db, cid: u32) -> (Option<u32>, Vec<(u32, u32)>) {
+    use mysql_async::prelude::Queryable;
+    let mut c = db.conn().await.unwrap();
+    let platinum = c
+        .query_first(format!(
+            "SELECT platinum FROM {} WHERE id = {cid}",
+            db.t("character_currency")
+        ))
+        .await
+        .unwrap();
+    let items = c
+        .query(format!(
+            "SELECT slot_id, item_id FROM {} WHERE character_id = {cid} ORDER BY slot_id",
+            db.t("inventory")
+        ))
+        .await
+        .unwrap();
+    (platinum, items)
+}
+
+/// The three kicks above, read back from the tables: what a later login loads has the coin and the item.
+#[tokio::test(flavor = "current_thread")]
+async fn a_kick_in_a_trade_saves_the_coin_and_the_item_back() {
+    let tables: &[(&str, &str)] = &[("inventory", ""), ("character_currency", "")];
+    crate::itest::with_scratch(tables, |db| async move {
+        for kick in ["shutdown", "account kick", "second login"] {
+            let (mut s, v) = world_on(db.clone(), 2);
+            let (a, b) = (v[0], v[1]);
+            for id in [a, b] {
+                let c = s.cl(id).unwrap();
+                (c.client_data_loaded, c.currency_loaded) = (true, true);
+            }
+            put(&mut s, a, 23, inst(SWORD, 0));
+            s.inv_save(a, Save::Slot(23)).await;
+            s.cl(a).unwrap().lsaccountid = 77;
+            s.cl(a).unwrap().pp.platinum = 100;
+            let pp = s.cl(a).unwrap().pp.clone();
+            crate::writer::save_currency(&s.writer, 100, &pp).await;
+            begin(&mut s, a, b).await;
+            coin(&mut s, a, 3, 50).await;
+            assert!(offer(&mut s, a, 23, 3000).await);
+            assert_eq!(rows(&db, 100).await, (Some(50), vec![(3000, SWORD)]));
+            match kick {
+                "shutdown" => s.save_and_world_kick_all().await,
+                "account kick" => s.kick_and_save_lsid(77, kick).await,
+                _ => login_again(&mut s).await,
+            }
+            assert_eq!(
+                rows(&db, 100).await,
+                (Some(100), vec![(23, SWORD)]),
+                "{kick}"
+            );
+        }
+    })
+    .await;
 }

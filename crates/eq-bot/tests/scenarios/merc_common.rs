@@ -99,14 +99,17 @@ pub async fn spawn_npc(gm: &mut Bot, npc_type: u32) -> u16 {
     let known: std::collections::HashSet<u16> =
         gm.with_model(|m| m.spawns.keys().copied().collect());
     gm.say(&format!("#npctypespawn {npc_type}"));
-    gm.wait_until(
-        |m| m.spawns.keys().any(|k| !known.contains(k)),
-        Duration::from_secs(10),
-    )
-    .await
-    .expect("the npc spawns");
-    gm.with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
-        .unwrap()
+    // an NPC, not just any new spawn: another bot can arrive in between
+    let npc = |m: &eq_bot::model::Model| {
+        m.spawns
+            .iter()
+            .find(|(k, s)| s.info.is_npc && !known.contains(k))
+            .map(|(k, _)| *k)
+    };
+    gm.wait_until(|m| npc(m).is_some(), Duration::from_secs(10))
+        .await
+        .expect("the npc spawns");
+    gm.with_model(npc).unwrap()
 }
 
 /// A GM in the zone who hires the merc of `template`: the id and the name of its spawn, once the group lists it.

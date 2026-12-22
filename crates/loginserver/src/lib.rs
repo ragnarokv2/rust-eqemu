@@ -79,6 +79,8 @@ enum CStatus {
 
 struct Client {
     conn: Connection,
+    /// told apart from a later session of the same address
+    serial: u64,
     port: usize,
     status: CStatus,
     base: [u8; 10],
@@ -127,7 +129,8 @@ enum Ev {
     TcpData(u64, Vec<u8>),
     /// connection id and why it ended
     TcpClosed(u64, String),
-    LoginDone((usize, SocketAddr), LoginOutcome),
+    /// the session's key and serial, and what the check of its login found
+    LoginDone((usize, SocketAddr), u64, LoginOutcome),
     WorldRegistered(u64, WorldReg),
     ApiServerList(oneshot::Sender<Value>),
 }
@@ -149,6 +152,7 @@ struct Server {
     max_expansions: i32,
     allow_token_login: bool,
     reject_duplicates: bool,
+    next_serial: u64,
     ev: mpsc::UnboundedSender<Ev>,
 }
 
@@ -198,10 +202,12 @@ impl Server {
                 self.ports[port].version
             );
             conn.process_packet(data, now);
+            self.next_serial += 1;
             self.clients.insert(
                 key,
                 Client {
                     conn,
+                    serial: self.next_serial,
                     port,
                     status: CStatus::NotSentSessionReady,
                     base: [0; 10],
@@ -295,10 +301,11 @@ impl Server {
                             "[client] attempting password login user [{user}] loginserver [{ls}] from {ip}"
                         );
                         c.status = CStatus::Checking;
+                        let serial = c.serial;
                         let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
                         tokio::spawn(async move {
                             let r = auth::password_login(&db, &o, &user, &pass, &ls, &ip).await;
-                            let _ = ev.send(Ev::LoginDone(key, r));
+                            let _ = ev.send(Ev::LoginDone(key, serial, r));
                         });
                     }
                 }
@@ -394,8 +401,8 @@ impl Server {
         self.send_app(key, "OP_LoginAccepted", &login::login_accepted(h, &r));
     }
 
-    fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
-        let Some(c) = self.clients.get_mut(&key) else {
+    fn on_login_done(&mut self, key: (usize, SocketAddr), serial: u64, r: LoginOutcome) {
+        let Some(c) = self.clients.get_mut(&key).filter(|c| c.serial == serial) else {
             return;
         };
         c.status = CStatus::WaitingForLogin;
@@ -697,7 +704,7 @@ impl Server {
             }
             Ev::TcpData(id, d) => self.on_tcp(id, &d),
             Ev::TcpClosed(id, why) => self.drop_world(id, &why),
-            Ev::LoginDone(k, r) => self.on_login_done(k, r),
+            Ev::LoginDone(k, n, r) => self.on_login_done(k, n, r),
             Ev::WorldRegistered(id, reg) => {
                 if let Some(w) = self.worlds.get_mut(&id) {
                     log!(
@@ -1002,6 +1009,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         max_expansions: cfg.int("client_configuration", "max_expansions_mask", 67108863) as i32,
         allow_token_login: cfg.bool("security", "allow_token_login", false),
         reject_duplicates: cfg.bool("worldservers", "reject_duplicate_servers", false),
+        next_serial: 0,
         ev: ev_tx,
     };
     log!("[main] server started");
@@ -1050,6 +1058,7 @@ mod tests {
             max_expansions: 0,
             allow_token_login: false,
             reject_duplicates: false,
+            next_serial: 0,
             ev,
         }
     }
@@ -1064,6 +1073,7 @@ mod tests {
             key,
             Client {
                 conn,
+                serial: 0,
                 port: 0,
                 status: CStatus::LoggedIn,
                 base: [0; 10],
@@ -1092,6 +1102,29 @@ mod tests {
         // the health check of the web API
         s.on_udp(0, "127.0.0.1:1".parse().unwrap(), &req);
         assert_eq!(s.clients.len(), MAX_SESSIONS + 1);
+    }
+
+    /// A new session at 10.0.0.9:`port`, past OP_SessionReady, with its password login sent.
+    fn start_login(s: &mut Server, port: u16) -> (usize, SocketAddr) {
+        let key = (0, SocketAddr::from(([10, 0, 0, 9], port)));
+        s.on_udp(0, key.1, &proto::session_request(1, 512));
+        s.on_app(key, "OP_SessionReady", &[0, 0]);
+        let mut login = login::base_header(3, 0, 2, [0; 4]).to_vec();
+        login.extend(crypto::des_encrypt(b"bob\0pw\0"));
+        s.on_app(key, "OP_Login", &login);
+        key
+    }
+
+    #[tokio::test]
+    async fn a_login_result_is_not_applied_to_a_later_session_of_the_address() {
+        let (ev, mut rx) = mpsc::unbounded_channel();
+        let mut s = test_server(ev).await;
+        let key = start_login(&mut s, 1);
+        s.clients.remove(&key);
+        s.on_udp(0, key.1, &proto::session_request(2, 512));
+        // no database: the check of the first session comes back as failed
+        s.on_event(rx.recv().await.unwrap());
+        assert_eq!(s.clients[&key].status, CStatus::NotSentSessionReady);
     }
 
     /// PlayEverquestRequest for server id 2, sequence 5.

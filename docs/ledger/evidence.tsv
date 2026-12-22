@@ -2764,7 +2764,7 @@ functions	ucs/ucs.cpp crash_func	excluded		a debug crash hook
 functions	ucs/ucs.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
 functions	ucs/ucsconfig.cpp ucsconfig::GetByName	present	crates/ucs/src/lib.rs	fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {
 functions	loginserver/client.cpp Client::AttemptLoginAccountCreation	present	crates/loginserver/src/auth.rs	pub async fn create_account_from_context(
-functions	loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
+functions	loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	fn on_login_done(&mut self, key: (usize, SocketAddr), serial: u64, r: LoginOutcome) {
 functions	loginserver/client.cpp Client::GenerateRandomLoginKey	present	crates/loginserver/src/login.rs	pub fn random_key() -> String {
 functions	loginserver/client.cpp Client::HandleSessionReady	present	crates/loginserver/src/lib.rs	"OP_SessionReady" => {
 functions	loginserver/client.cpp Client::SendFailedLogin	present	crates/loginserver/src/lib.rs	fn send_failed_login(&mut self, key: (usize, SocketAddr)) {

@@ -87,6 +87,7 @@ fn add_client(s: &mut Server, slot: usize) {
         (0, addr_of(slot)),
         Client {
             conn,
+            serial: slot as u64,
             port: 0,
             status,
             base: [0; 10],
@@ -198,6 +199,7 @@ async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, St
         max_expansions: 0,
         allow_token_login: seed.is_multiple_of(2),
         reject_duplicates: seed.is_multiple_of(4),
+        next_serial: 1000,
         ev,
     };
     let mut world_rx: Vec<WorldRx> = (1..=3).map(|id| add_world(&mut s, id)).collect();

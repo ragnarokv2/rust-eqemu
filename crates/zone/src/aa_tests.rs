@@ -2007,3 +2007,68 @@ async fn an_aa_spell_follows_the_implied_targeting_rule() {
         "the rule on: the NPC's target"
     );
 }
+
+/// `ActivateAlternateAdvancementAbility`: a rank above the one owned is not activated (upstream looks
+/// only at the ability).
+#[tokio::test(flavor = "current_thread")]
+async fn a_rank_not_bought_is_not_activated() {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::spell_data::SpellData;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::Arc;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    for id in [4100u16, 4101] {
+        let mut sp = SpellData::from_row(SpellsNew::default(), id);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.resist_type = 0;
+        s.spells.insert_for_test(sp);
+    }
+    s.zone.as_mut().unwrap().can_combat = true;
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![
+            AaRanks {
+                spell: 4100,
+                recast_time: 60,
+                ..rank(500, 1, 1, 501)
+            },
+            AaRanks {
+                spell: 4101,
+                recast_time: 60,
+                ..rank(501, 1, 1, -1)
+            },
+        ],
+        vec![],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 10;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.aa.ranks.insert(50, (1, 0));
+    let id = s.entity.add_client(c);
+    let began = |s: &crate::Server| {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast)
+    };
+    s.activate_aa(id, 501, 0).await;
+    assert!(!began(&s), "the rank that was not bought");
+    s.activate_aa(id, 500, 0).await;
+    assert!(began(&s), "the rank that was");
+}

@@ -1022,8 +1022,9 @@ impl Server {
             return;
         }
         let (value, charges) = env.get_aa(&c.aa, rank_id);
-        // we do not have the AA, or it is expendable and has no charge left
-        if value == 0 || (ability.charges > 0 && charges < 1) {
+        // we do not have the AA or this rank of it (upstream looks only at the AA), or it is expendable and
+        // has no charge left
+        if value == 0 || !env.has_purchased(&c.aa, rank) || (ability.charges > 0 && charges < 1) {
             return;
         }
         // GetDynamicAATimer: an AA the table gave no slot (no recast on its first rank, grant only) takes one now

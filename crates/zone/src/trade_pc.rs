@@ -120,6 +120,7 @@ impl Server {
                 ));
             }
         }
+        v.sort_unstable();
         v
     }
 
@@ -328,9 +329,15 @@ impl Server {
         if let Some(i) = shown {
             self.trade_send_item_data(id, &i, slot);
         }
+        // only what is in the slot of this add has now been shown: a slot that changed some other way stays
+        // as the partner last saw it, and the completion refuses the trade
+        let of_slot =
+            |e: &(i16, u32, i16)| e.0 == slot || InventoryProfile::calc_slot_id(e.0) == slot;
         let offer = self.trade_offer(id);
         if let Some(c) = self.cl(id) {
-            c.trade.seen = offer;
+            c.trade.seen.retain(|e| !of_slot(e));
+            c.trade.seen.extend(offer.into_iter().filter(of_slot));
+            c.trade.seen.sort_unstable();
         }
     }
 

@@ -750,3 +750,39 @@ async fn a_bag_put_in_the_window_is_shown_to_the_partner_in_one_item_packet() {
     assert!(offer(&mut s, a, 23, 3000).await);
     assert_eq!(count(&mut s, b, eq_rof2::ops::OP_ItemPacket), 1);
 }
+
+/// An item that leaves the trade window by a packet that tells the partner nothing is still "shown": a later add
+/// does not make the new window the agreed one, and the completion refuses.
+#[tokio::test(flavor = "current_thread")]
+async fn a_later_add_does_not_accept_a_window_that_changed_unseen() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, a, 24, inst(GEM, 1));
+    s.cl(a).unwrap().character_id = 100;
+    s.cl(b).unwrap().pp.platinum = 5;
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    // OP_MoveMultipleItems, one move, the swap form: trade slot 3000 to general slot 27
+    let mut d = vec![0u8; 40];
+    d[0] = 1;
+    d[8..10].copy_from_slice(&3000i16.to_le_bytes());
+    d[10..12].copy_from_slice(&(-1i16).to_le_bytes());
+    d[20..22].copy_from_slice(&27i16.to_le_bytes());
+    d[22..24].copy_from_slice(&(-1i16).to_le_bytes());
+    s.handle_move_multiple_items(a, &d).await;
+    assert_eq!(
+        slot_item(&mut s, a, 27),
+        Some((SWORD, 0)),
+        "the packet moved it"
+    );
+    assert!(offer(&mut s, a, 24, 3001).await);
+    coin(&mut s, b, 3, 5).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!({ s.cl(b).unwrap().pp.platinum }, 5, "B paid for nothing");
+    assert_eq!(slot_item(&mut s, b, 23), None);
+    assert_eq!(totals(&s, &v), before);
+}

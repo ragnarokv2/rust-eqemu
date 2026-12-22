@@ -1090,3 +1090,57 @@ end"#;
     let text = said(&mut s, cid);
     assert!(text.contains("zone heard Bench_Tester"), "{text}");
 }
+
+/// EVENT_DEATH_ZONE of the zone controller: `e.killed` is the dying NPC and `e.corpse` its corpse, though both have its
+/// entity id (`args = { corpse, this }`, attack.cpp:3012-3030). Before, `e.killed` read as the corpse.
+#[tokio::test(flavor = "current_thread")]
+async fn the_zone_controller_tells_the_killed_npc_from_its_corpse() {
+    let (mut s, cid, nid) = populated_with("", 1, 1);
+    let dir = std::env::temp_dir().join(format!("zz_death_zone_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("testzone")).unwrap();
+    std::fs::write(
+        dir.join("testzone/zone_controller.lua"),
+        r#"function event_death_zone(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "killed " .. e.killed:GetName() .. " corpse " .. e.corpse:GetName())
+  end
+end"#,
+    )
+    .unwrap();
+    s.quests = Some(Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "testzone",
+        0,
+        vec![],
+        HashMap::new(),
+        (1, 0, "Test".into()),
+        None,
+    ));
+    assert!(s.spawn_zone_controller());
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    s.entity.corpses.insert(
+        nid,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: {
+                let mut sp = dying.create_spawn_packet(&s.rules);
+                crate::pod::strn0cpy(&mut sp.spawn.name, &crate::death::corpse_name(&dying, b'`'));
+                sp
+            },
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(
+        text.contains("killed Bench_Tester corpse Bench_Tester`s_corpse1000"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

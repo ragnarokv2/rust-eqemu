@@ -2450,11 +2450,12 @@ impl Server {
         }
         // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
         if let Some((n, corpse)) = known {
-            snap.insert(npc as u32, self.dying_info(n, corpse));
+            snap.insert(u32::from(n.id), self.dying_info(n, corpse));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
-        let known_npc = known.map(|k| k.0);
+        // (the zone controller's event knows the dying NPC without being about its own scripts)
+        let known_npc = known.map(|k| k.0).filter(|n| n.id == npc);
         let is_bot = known_npc
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
@@ -3473,8 +3474,11 @@ impl Server {
             // the NPC's own script gets the corpse alone (`args = { corpse }`): no `e.killed`
             &extra[..1],
         );
-        // EVENT_DEATH_ZONE for the zone controller NPC
-        self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
+        // EVENT_DEATH_ZONE for the zone controller NPC, which reads the dying one as `e.killed`
+        if let Some(c) = self.zone_controller_for(Event::DeathZone, init) {
+            let known = Some((n, corpse.is_some()));
+            self.quest_event_npc_with(Event::DeathZone, c, known, init, &data, 0, &extra);
+        }
         // EVENT_DEATH_ZONE: the same data for the zone script
         self.quest_event_zone_with(
             Event::DeathZone,

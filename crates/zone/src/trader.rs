@@ -287,12 +287,21 @@ impl Server {
 
     async fn trader_delete_where(&self, filter: String) {
         let db = self.db.clone();
-        let r = async {
+        crate::db::retry!("TraderRepository::DeleteWhere", async {
             let mut c = db.conn().await?;
             db.repo::<Trader>().delete_where(&mut c, &filter).await
-        }
-        .await;
-        ok(r, "TraderRepository::DeleteWhere");
+        });
+    }
+
+    /// `trader_rows`, None when they could not be read.
+    async fn trader_listing(&self, char_id: u32) -> Option<Vec<Trader>> {
+        let db = self.db.clone();
+        crate::db::retry!("TraderRepository::GetWhere", async {
+            let mut c = db.conn().await?;
+            db.repo::<Trader>()
+                .get_where(&mut c, &format!("`char_id` = '{char_id}'"))
+                .await
+        })
     }
 
     async fn trader_replace(&self, rows: Vec<Trader>) {
@@ -1002,12 +1011,12 @@ impl Server {
         if !stackable {
             quantity = if charges > 0 { charges } else { 1 };
         }
-        // the item is only taken when the table still lists it
-        if !self
-            .trader_rows(char_id)
-            .await
-            .iter()
-            .any(|r| r.item_sn as i32 == serial)
+        // the item is only taken when the table still lists it. Fixed vs C++: a list that could not
+        // be read does not say it is gone (the customer has the item already: the trader must not keep it)
+        let listed = self.trader_listing(char_id).await;
+        if listed
+            .as_ref()
+            .is_some_and(|l| !l.iter().any(|r| r.item_sn as i32 == serial))
         {
             log!(
                 Trading,
@@ -1018,7 +1027,16 @@ impl Server {
         if charges <= quantity || (charges <= 0 && quantity == 1) || !stackable {
             self.delete_item_in_inventory(trader, slot, quantity, false, true)
                 .await;
-            let rows = self.trader_rows(char_id).await;
+            let Some(rows) = self.trader_listing(char_id).await.or(listed) else {
+                self.nuke_trader_item(trader, slot, charges, quantity, customer, serial)
+                    .await;
+                self.trader_delete_where(format!(
+                    "`char_id` = '{char_id}' AND `item_sn` = '{}'",
+                    sn as u32
+                ))
+                .await;
+                return;
+            };
             let mut count = 0;
             let mut deleted = false;
             for r in rows.iter().take(BAZAAR_SIZE) {
@@ -1028,14 +1046,12 @@ impl Server {
                     deleted = true;
                     let db = self.db.clone();
                     let id = r.id;
-                    let res = async {
+                    crate::db::retry!("TraderRepository::DeleteMany", async {
                         let mut c = db.conn().await?;
                         db.repo::<Trader>()
                             .delete_where(&mut c, &format!("`id` = {id}"))
                             .await
-                    }
-                    .await;
-                    ok(res, "TraderRepository::DeleteMany");
+                    });
                 } else if r.item_id > 0 {
                     count += 1;
                 }
@@ -1642,7 +1658,7 @@ impl Server {
     /// is still what is listed.
     async fn trader_active_transaction(&self, row_id: u64, on: bool) {
         let db = self.db.clone();
-        let r = async {
+        crate::db::retry!("TraderRepository::UpdateActiveTransaction", async {
             let mut c = db.conn().await?;
             eq_db_repos::repo::query_affected(
                 &mut c,
@@ -1653,9 +1669,7 @@ impl Server {
                 ),
             )
             .await
-        }
-        .await;
-        ok(r, "TraderRepository::UpdateActiveTransaction");
+        });
     }
 
     /// One statement claims a row for a purchase: of two buyers (in any zone process) only one
@@ -1754,7 +1768,9 @@ impl Server {
             return;
         }
         // from here the row is ours: every way out gives it back
-        let Some(item) = self.row_by_id(item.id).await else {
+        let claimed = item.id;
+        let Some(item) = self.row_by_id(claimed).await else {
+            self.trader_active_transaction(claimed, false).await;
             fail(self, tbs, DATA_OUT_DATED);
             return;
         };
@@ -1980,7 +1996,7 @@ impl Server {
         self.remove_item_by_serial_number(trader, sn, quantity)
             .await;
         let db = self.db.clone();
-        let r = async {
+        crate::db::retry!("TraderRepository::SettlePurchase", async {
             let mut c = db.conn().await?;
             let sql = if all {
                 format!("DELETE FROM `{}` WHERE id = {row_id}", db.t("trader"))
@@ -1992,9 +2008,7 @@ impl Server {
                 )
             };
             eq_db_repos::repo::query_affected(&mut c, &sql).await
-        }
-        .await;
-        ok(r, "TraderRepository::SettlePurchase");
+        });
         let total = price as u64 * quantity as u64;
         let mut paid = tbs;
         paid.price = price;
@@ -2058,14 +2072,18 @@ impl Server {
             ..Default::default()
         };
         let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>()
-                .insert_one(&mut c, parcel.clone())
-                .await
-        }
-        .await;
-        if slot < 0 || r.as_ref().map_or(0, |x| x.id) == 0 {
+        // no slot (a full mailbox, or one that could not be read): no parcel, the coin goes back
+        let row = if slot < 0 {
+            None
+        } else {
+            crate::db::retry!("BazaarPurchase parcel", async {
+                let mut c = db.conn().await?;
+                db.repo::<CharacterParcels>()
+                    .insert_one(&mut c, parcel.clone())
+                    .await
+            })
+        };
+        if row.map_or(0, |x| x.id) == 0 {
             // the trader is paid and has lost the item: the buyer gets the coin back
             log!(
                 Error,
@@ -2137,7 +2155,12 @@ impl Server {
             "UPDATE `{}` SET copper = copper + {cp} WHERE id = {cid}",
             self.db.t("character_currency")
         );
-        let _ = self.db.raw(&sql).await;
+        let db = self.db.clone();
+        let what = format!("bazaar refund: character [{cid}] is owed [{cp}] copper");
+        crate::db::retry!(what, async {
+            let mut c = db.conn().await?;
+            eq_db_repos::repo::query_affected(&mut c, &sql).await
+        });
     }
 }
 
@@ -2220,5 +2243,35 @@ mod tests {
         s.cl(other).unwrap().bazaar.trader_id = trader;
         s.remove_entity(trader, Some(1));
         assert_eq!(s.cl(other).unwrap().bazaar.trader_id, 0);
+    }
+
+    /// The customer has the item by the time it leaves the trader: a trader list that cannot be read
+    /// does not leave the trader with it too.
+    #[tokio::test]
+    async fn a_sold_item_leaves_the_trader_when_the_listing_cannot_be_read() {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, customer, _) = crate::spell_effects::tests::zone_fixture();
+        let trader = s.client_new("127.0.0.1:1".parse().unwrap());
+        let mut serials = Serials::default();
+        let mut satchel: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        satchel.ID = 1;
+        satchel.ItemClass = 1;
+        satchel.BagSlots = 4;
+        satchel.BagType = crate::item_data::item::BAG_TYPE_TRADERS_SATCHEL;
+        let mut bag = ItemInstance::new(std::sync::Arc::new(satchel), 0, &mut serials);
+        let mut sold: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        sold.ID = 2;
+        let sold = ItemInstance::new(std::sync::Arc::new(sold), 1, &mut serials);
+        let serial = sold.serial_number;
+        bag.put(0, sold);
+        let c = s.cl(trader).unwrap();
+        c.items.loaded = true;
+        c.items.inv.put_item(invslot::GENERAL_BEGIN, bag);
+        let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
+        s.find_and_nuke_trader_item(trader, serial, 1, customer)
+            .await;
+        assert!(s.cl(trader).unwrap().items.inv.get(slot).is_none());
     }
 }

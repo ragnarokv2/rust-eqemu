@@ -220,6 +220,21 @@ impl Server {
         }
     }
 
+    /// The client got a new entity id (its corpse keeps the old one): the open container stays the client's, as
+    /// `m_tradeskill_object` stays with the `Client` in the C++.
+    pub(crate) fn container_rekey(&mut self, old: u16, new: u16) {
+        if let Some(w) = self.tradeskills.objects.remove(&old) {
+            self.tradeskills.objects.insert(new, w);
+        }
+        for o in self.entity.objects.values_mut() {
+            for user in [&mut o.user, &mut o.last_user] {
+                if *user == Some(old) {
+                    *user = Some(new);
+                }
+            }
+        }
+    }
+
     /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
     /// on 1 MB stacks in the tests)
     #[inline(never)]

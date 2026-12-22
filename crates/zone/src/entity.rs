@@ -626,6 +626,7 @@ impl Server {
             // what is in a trade or parcel window is in no save: it goes back first
             self.trade_cancel_for(id, false).await;
             self.do_parcel_cancel(id).await;
+            self.close_object_of(id).await;
             self.client_save(id, 0).await;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.world_kick();

@@ -459,7 +459,9 @@ impl Server {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
                 // the client goes to character select on the reply and world reads the rows there:
                 // the C++ has saved by then (synchronously), so the reply waits for the queued
-                // saves, without holding the loop (the writer reports back through an event)
+                // saves, without holding the loop (the writer reports back through an event); what is in an
+                // open tradeskill container goes back first, so the reply waits for it too
+                self.close_object_of(id).await;
                 heap(|| self.client_save(id, 0)).await;
                 if let Some(c) = self.cl(id) {
                     c.logout_saved = true;
@@ -733,6 +735,8 @@ impl Server {
                 "Ghosting client: Character:[{}]",
                 String::from_utf8_lossy(&char_name)
             );
+            // ~Client closes its container; here before the new session reads the inventory
+            self.close_object_of(g).await;
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {

@@ -303,3 +303,114 @@ async fn leaving_the_zone_takes_the_items_out_of_the_container() {
         );
     }
 }
+
+/// The forge is open with one bread in it.
+async fn bread_in_the_forge() -> (Server, u16, u16) {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    let it = make(&mut s, BREAD, 1);
+    on_cursor(&mut s, id, it);
+    assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    (s, id, oid)
+}
+
+fn breads(s: &Server, id: u16) -> usize {
+    let inv = &s.entity.clients[&id].items.inv;
+    let carried = inv
+        .top_items()
+        .filter(|(slot, _)| *slot != invslot::slotCursor)
+        .map(|(_, i)| i);
+    carried
+        .chain(&inv.cursor)
+        .filter(|i| i.item.ID == BREAD)
+        .count()
+}
+
+/// OP_Logout ends a camp: the container is closed before the save the reply waits for.
+#[tokio::test]
+async fn a_logout_takes_the_items_out_of_the_container_before_the_reply() {
+    let (mut s, id, _oid) = bread_in_the_forge().await;
+    s.handle_packet(id, eq_rof2::ops::OP_Logout, &[]).await;
+    assert_eq!(breads(&s, id), 1);
+}
+
+/// Closing twice gives back one copy (a zone change and then the removal of the client).
+#[tokio::test]
+async fn a_container_gives_its_items_back_once() {
+    let (mut s, id, oid) = bread_in_the_forge().await;
+    s.handle_zone_change(id, &[]).await;
+    s.handle_zone_change(id, &[]).await;
+    s.close_object_of(id).await;
+    assert_eq!(breads(&s, id), 1);
+    s.client_destroy(id).await;
+    assert!(
+        s.entity.objects[&oid]
+            .item
+            .as_ref()
+            .unwrap()
+            .contents
+            .is_empty()
+    );
+}
+
+/// A death does not close the container (Client::Death does not): it stays the client's under its new id, and
+/// its close, at the latest the one of leaving the zone, gives the items back.
+#[tokio::test]
+async fn a_death_keeps_the_container_with_the_client() {
+    let (mut s, id, oid) = bread_in_the_forge().await;
+    s.rules.set("Character:LeaveNakedCorpses", "true");
+    {
+        let c = s.cl(id).unwrap();
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.current_hp = 5;
+    }
+    let npc = s.add_npc(crate::npc::Npc::new(
+        std::sync::Arc::new(crate::npc_types::NpcType::default()),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 1000,
+        ..Default::default()
+    };
+    s.apply_melee_damage(npc, id, &hit).await;
+    let new = *s.entity.clients.keys().next().unwrap();
+    assert_ne!(new, id, "the corpse took the old id");
+    assert_eq!(s.entity.objects[&oid].user, Some(new));
+    s.close_object_of(new).await;
+    assert_eq!(breads(&s, new), 1);
+}
+
+/// The kick of a zone shutdown closes the container before the last save.
+#[tokio::test]
+async fn a_shutdown_takes_the_items_out_of_the_container() {
+    let (mut s, id, _oid) = bread_in_the_forge().await;
+    s.save_and_world_kick_all().await;
+    assert_eq!(breads(&s, id), 1);
+}
+
+/// A login of the same character over the live session saves the old client: its container goes back first, so
+/// the new session reads the item.
+#[tokio::test]
+async fn a_second_login_takes_the_items_out_of_the_old_container() {
+    let (mut s, id, _oid) = bread_in_the_forge().await;
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone
+        .as_mut()
+        .unwrap()
+        .client_auth_list
+        .push(crate::zone::ClientAuth {
+            charid: 9,
+            charname: b"Cook".to_vec(),
+            ..Default::default()
+        });
+    s.cl(id).unwrap().name = b"Cook".to_vec();
+    let again = client(&mut s, 0);
+    let mut d = vec![0u8; 68];
+    d[4..8].copy_from_slice(b"Cook");
+    s.connect_zone_entry(again, &d).await;
+    assert_eq!(breads(&s, id), 1);
+}

@@ -385,7 +385,9 @@ impl Server {
             taken.iter().any(|(_, _, to)| {
                 let dup = seen.contains(to);
                 seen.push(*to);
-                dup || c.items.inv.get(*to).is_some() || !c.items.inv.slot_enabled(*to)
+                dup || c.items.inv.get(*to).is_some()
+                    || !c.items.inv.slot_enabled(*to)
+                    || !c.items.inv.has_room_at(*to)
             })
         };
         if blocked {

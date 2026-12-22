@@ -143,7 +143,22 @@ fn totals(s: &Server, ids: &[u16]) -> (i64, BTreeMap<u32, i64>) {
         coin += 10 * (i64::from(c.pp.silver) + i64::from(t[1]));
         coin += 100 * (i64::from(c.pp.gold) + i64::from(t[2]));
         coin += 1000 * (i64::from(c.pp.platinum) + i64::from(t[3]));
-        for (_, i) in c.items.inv.top_items() {
+        // the cursor's and the bank's coin, and what is in the parcel window
+        let w = c.parcel.coin;
+        coin += i64::from(c.pp.copper_cursor + c.pp.copper_bank + w[3]);
+        coin += 10 * i64::from(c.pp.silver_cursor + c.pp.silver_bank + w[2]);
+        coin += 100 * i64::from(c.pp.gold_cursor + c.pp.gold_bank + w[1]);
+        coin += 1000 * i64::from(c.pp.platinum_cursor + c.pp.platinum_bank + w[0]);
+        // (the cursor is slot 33 and the queue behind it: counted once, from the queue)
+        for (_, i) in c
+            .items
+            .inv
+            .top_items()
+            .filter(|(s, _)| *s != invslot::slotCursor)
+        {
+            add_inst(&mut items, i);
+        }
+        for i in &c.items.inv.cursor {
             add_inst(&mut items, i);
         }
     }
@@ -498,10 +513,35 @@ async fn fuzz_conserves_coin_and_items() {
             x ^= x << 17;
             x % n
         };
-        for step in 0..1500 {
+        // a general slot, a bag slot (of a bag, of something else, past the end), the cursor, the trade window
+        const SLOTS: [(i16, i16); 14] = [
+            (23, -1),
+            (24, -1),
+            (25, -1),
+            (26, -1),
+            (27, -1),
+            (25, 1),
+            (25, 3),
+            (23, 0),
+            (27, 2),
+            (33, -1),
+            (3000, -1),
+            (3001, -1),
+            (3002, -1),
+            (3000, 1),
+        ];
+        const COUNTS: [u32; 8] = [0, 1, 2, 12, 20, 21, 0x7FFF_FFFF, u32::MAX];
+        let slot_id = |(slot, sub): (i16, i16)| {
+            if sub < 0 {
+                slot
+            } else {
+                crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, sub as u8)
+            }
+        };
+        for step in 0..3000 {
             let a = v[rnd(4) as usize];
             let b = v[rnd(4) as usize];
-            let op = rnd(11);
+            let op = rnd(15);
             match op {
                 0 => s.handle_trade_request(a, &pair(b, a)).await,
                 1 | 2 => s.handle_trade_request_ack(b, &pair(a, b)),
@@ -513,6 +553,44 @@ async fn fuzz_conserves_coin_and_items() {
                 6 => coin(&mut s, a, rnd(4) as i32, rnd(40) as i32 - 3).await,
                 7 | 8 => s.handle_trade_accept_click(a, &[0; 8]).await,
                 9 => s.handle_cancel_trade(a, &pair(b, 0)).await,
+                // a move or a split between any two places, with any count
+                11 => {
+                    let from = slot_id(SLOTS[rnd(14) as usize]);
+                    let to = slot_id(SLOTS[rnd(14) as usize]);
+                    let n = COUNTS[rnd(8) as usize];
+                    let _ = s.swap_item(a, &mut mv(from.into(), to.into(), n)).await;
+                }
+                // OP_MoveMultipleItems, one or two moves
+                12 => {
+                    let count = 1 + rnd(2) as u32;
+                    let mut d = count.to_le_bytes().to_vec();
+                    for _ in 0..count {
+                        let mut m = [0u8; 36];
+                        for at in [0, 12] {
+                            let (slot, sub) = SLOTS[rnd(14) as usize];
+                            m[at + 4..at + 6].copy_from_slice(&slot.to_le_bytes());
+                            m[at + 6..at + 8].copy_from_slice(&sub.to_le_bytes());
+                        }
+                        m[24..28].copy_from_slice(&COUNTS[rnd(8) as usize].to_le_bytes());
+                        d.extend(m);
+                    }
+                    s.handle_move_multiple_items(a, &d).await;
+                }
+                // OP_MoveCoin between the cursor, the purse and the trade or parcel window, any type and amount
+                13 | 14 => {
+                    let amounts = [-1, 0, 1, 7, 999, 1000, 3_000_000, i32::MAX];
+                    let d: Vec<u8> = [
+                        rnd(2) as i32,
+                        [0, 1, 3][rnd(3) as usize],
+                        rnd(5) as i32,
+                        rnd(5) as i32,
+                        amounts[rnd(8) as usize],
+                    ]
+                    .iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect();
+                    s.handle_move_coin(a, &d).await;
+                }
                 _ => match rnd(4) {
                     0 => s.trade_cancel_for(a, false).await,
                     1 => s.handle_zone_change(a, &[]).await,
@@ -850,4 +928,23 @@ async fn a_shutdown_returns_the_coin_of_an_open_trade() {
     coin(&mut s, a, 3, 50).await;
     s.save_and_world_kick_all().await;
     assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+}
+
+/// A move or split to a bag slot where no bag is (or past its size) would destroy what is moved (`_PutItem`).
+#[tokio::test(flavor = "current_thread")]
+async fn nothing_moves_into_a_bag_slot_that_is_not_there() {
+    use crate::inventory_profile::InventoryProfile;
+    let (mut s, v) = world(1);
+    let a = v[0];
+    put(&mut s, a, 23, inst(GEM, 12));
+    put(&mut s, a, 25, inst(BAG, 0));
+    let before = totals(&s, &v);
+    // no bag at 26; the bag at 25 has 8 slots
+    for (bag, sub) in [(26, 0), (25, 8)] {
+        for n in [1, 0] {
+            let to = InventoryProfile::calc_slot_id2(bag, sub);
+            let _ = s.swap_item(a, &mut mv(23, to.into(), n)).await;
+            assert_eq!(totals(&s, &v), before, "to {bag}/{sub}, count {n}");
+        }
+    }
 }

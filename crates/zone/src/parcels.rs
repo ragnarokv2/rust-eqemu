@@ -19,6 +19,8 @@ use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::character_parcels_containers::CharacterParcelsContainers;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::Parcel_Struct;
+use mysql_async::Conn;
+use mysql_async::prelude::Queryable;
 
 use crate::Server;
 use crate::chat::clean_mob_name;
@@ -991,7 +993,12 @@ impl Server {
                 };
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
+            let claim;
             if item_id == PARCEL_MONEY_ITEM_ID {
+                let Some(c) = self.claim_parcel(id, p.id).await else {
+                    return;
+                };
+                claim = c;
                 if let Some(c) = self.cl(id) {
                     c.add_money_to_pp(u64::from(p.quantity), true);
                     c.message_string_args(
@@ -1120,6 +1127,10 @@ impl Server {
                     }
                 }
                 let name = inst.item.name();
+                let Some(c) = self.claim_parcel(id, p.id).await else {
+                    return;
+                };
+                claim = c;
                 if self
                     .auto_put_loot_in_inventory(id, &mut inst, false, true)
                     .await
@@ -1157,20 +1168,9 @@ impl Server {
             if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
                 self.writer.flush_at(cid, "parcel retrieve").await;
             }
-            let db = self.db.clone();
-            let pid = p.id;
-            let r = async {
-                let mut c = db.conn().await?;
-                db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
-            }
-            .await;
-            match r {
-                Ok(n) if n > 0 => {
-                    if let Some(c) = self.cl(id) {
-                        c.parcel.count -= 1;
-                    }
-                }
-                _ => log!(Error, "Error deleting parcel id {pid} from the database."),
+            self.delete_claimed_parcel(claim, p.id).await;
+            if let Some(c) = self.cl(id) {
+                c.parcel.count -= 1;
             }
             // SendParcelDelete
             if let Some(c) = self.cl(id) {
@@ -1184,6 +1184,50 @@ impl Server {
         }
         self.send_parcel_retrieve_ack(id);
         self.send_parcel_icon_status(id);
+    }
+
+    /// `Client::DeleteParcel`, first half: the row is deleted in a transaction left open while the client is paid.
+    /// None (the client is answered): the row is not there or the delete failed, and nothing may be paid. Upstream pays
+    /// first and only logs a failed delete, so the parcel is there to retrieve again. A server that dies before the
+    /// commit still has the parcel, as upstream.
+    async fn claim_parcel(&mut self, id: u16, pid: u32) -> Option<Conn> {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            c.query_drop("START TRANSACTION").await?;
+            match db.repo::<CharacterParcels>().delete_one(&mut c, pid).await {
+                Ok(n) if n > 0 => Ok(Some(c)),
+                r => {
+                    c.query_drop("ROLLBACK").await?;
+                    r.map(|_| None)
+                }
+            }
+        }
+        .await;
+        let claim = ok(r, "CharacterParcelsRepository::DeleteOne");
+        if claim.is_none() {
+            log!(Error, "Error deleting parcel id {pid} from the database.");
+            self.send_parcel_retrieve_ack(id);
+        }
+        claim
+    }
+
+    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. A COMMIT that fails
+    /// is followed by the delete on its own.
+    async fn delete_claimed_parcel(&self, mut claim: Conn, pid: u32) {
+        let Err(e) = claim.query_drop("COMMIT").await else {
+            return;
+        };
+        log!(Error, "Commit of the delete of parcel id {pid} failed: {e}");
+        let _ = claim.query_drop("ROLLBACK").await;
+        drop(claim);
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+        }
+        .await;
+        ok(r, "CharacterParcelsRepository::DeleteOne");
     }
 
     /// Client::Handle_OP_ShopSendParcel

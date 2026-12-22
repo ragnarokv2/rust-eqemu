@@ -1057,4 +1057,29 @@ mod tests {
         .expect("the group connect did not wait for the write queue");
         let _ = go.send(true);
     }
+
+    /// `Client::CompleteConnect` (client_packet.cpp:977): with a shared task the member list is asked of world at
+    /// every zone-in. Before, only when the character's own task row was missing, so the window had no members.
+    #[tokio::test]
+    async fn a_zone_in_with_a_shared_task_asks_for_its_members() {
+        let (mut s, id, _) = waiting_client().await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.cl(id).unwrap().tasks.active_shared_task.task_id = 7;
+        let row = ["99", "7", "1"].map(|v| Some(v.as_bytes().to_vec())).to_vec();
+        let mut c = nothing_read(&s);
+        c.shared_task = Some(SharedTaskRows {
+            task: vec![row],
+            activities: vec![],
+        });
+        s.zone_in_connect.insert(id, c);
+        s.load_shared_task_state(id).await;
+        let mut asked = false;
+        while let Ok(f) = rx.try_recv() {
+            let (op, _) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            asked |= op == crate::shared_tasks::OP_SHARED_TASK_REQUEST_MEMBERLIST;
+        }
+        assert!(asked);
+    }
 }

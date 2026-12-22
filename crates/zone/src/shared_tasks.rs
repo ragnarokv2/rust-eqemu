@@ -271,6 +271,13 @@ impl Server {
         }
     }
 
+    fn request_shared_task_members(&mut self, cid: u32, task_id: u32) {
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, cid);
+        put(&mut p, 4, task_id);
+        self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+    }
+
     /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
     pub async fn load_shared_task_state(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
@@ -329,6 +336,7 @@ impl Server {
             };
             self.sync_shared_task_with_persisted(id, shared_id, &acts)
                 .await;
+            self.request_shared_task_members(cid, task_id);
             return;
         }
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
@@ -380,10 +388,7 @@ impl Server {
         c.shared_task_id = shared_id;
         c.tasks.has_explore_task =
             crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
-        let mut p = vec![0u8; 8];
-        put(&mut p, 0, cid);
-        put(&mut p, 4, task_id);
-        self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+        self.request_shared_task_members(cid, task_id);
         self.queue_task_state(id).await;
     }
 

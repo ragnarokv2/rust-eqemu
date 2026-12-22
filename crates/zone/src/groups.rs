@@ -832,7 +832,10 @@ impl Server {
                 self.merc_join_client_group(m).await;
             }
         } else {
-            // Cross-zone follow
+            // Cross-zone follow: out of the merc's group first (client_packet.cpp:7413 LeaveGroup)
+            if let Some(m) = self.get_merc(id) {
+                self.merc_leave_group(m).await;
+            }
             let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
             sgf.character_id = invitee_char_id;
             strcpy(&mut sgf.gf.name1, inviter_name.as_bytes());
@@ -1801,6 +1804,10 @@ impl Server {
                 let invitee_name = String::from_utf8_lossy(&cstr(&ack.name)).to_string();
                 if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
                     self.client_connect_group(invitee_id).await;
+                    // the merc joins its owner's new group (worldserver.cpp:1219)
+                    if let Some(m) = self.get_merc(invitee_id) {
+                        self.merc_join_client_group(m).await;
+                    }
                 }
             }
             OP_SERVER_GROUP_CANCEL_INVITE => {

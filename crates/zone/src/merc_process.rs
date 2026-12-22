@@ -1576,4 +1576,18 @@ mod combat_tests {
         s.on_disconnect(owner, true).await;
         assert!(s.entity.npcs[&m].p_depop);
     }
+
+    /// `Handle_OP_GroupFollow2` to an inviter elsewhere (client_packet.cpp:7413) leaves the old group first; the merc
+    /// follows at the ack (worldserver.cpp:1219). Before, the owner ended up listed in two groups.
+    #[tokio::test]
+    async fn an_accept_to_another_zone_leaves_the_mercs_group_first() {
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.merc_id = m;
+        c.pending_group_invite = Some("Faraway".into());
+        let mut g = [0u8; 128];
+        g[..7].copy_from_slice(b"Faraway");
+        s.handle_group_follow(owner, &g).await;
+        assert!(s.groups.get_group_by_client_name("Owner").is_none());
+    }
 }

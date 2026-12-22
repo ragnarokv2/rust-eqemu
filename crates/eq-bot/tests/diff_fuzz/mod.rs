@@ -950,7 +950,7 @@ async fn episode(
         .await;
         // (a zone-in gives the character another id)
         let me = bot.with_model(|m| m.me.id);
-        let mut t = since(&cap, from);
+        let t = since(&cap, from);
         // a pet: a spawn that came after the episode began and stands by the character
         let pet = bot.with_model(|m| {
             m.spawns
@@ -984,8 +984,7 @@ async fn episode(
             ids.iter().map(|i| i.1).collect(),
             vec![spec.name.to_lowercase(), mob.to_lowercase()],
         );
-        t.retain(|e| analyze::about_us(e, &mine, &names));
-        let mut w = analyze::record(a, me_before as u16, t);
+        let mut w = analyze::window(a, me_before as u16, &mine, &names, t);
         // what the mates saw (a group buff reaching them, their share of the experience): tokens only
         for mt in &mates {
             let mid = mt.bot.with_model(|m| m.me.id);

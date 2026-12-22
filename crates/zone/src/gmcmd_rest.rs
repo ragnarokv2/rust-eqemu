@@ -669,7 +669,8 @@ impl Server {
         }
     }
 
-    /// Client::SendDisciplineTimer
+    /// `Client::SendDisciplineTimer` (effects.cpp:1015-1027): `DisciplineTimer_Struct` is `TimerID`, `Duration` and
+    /// `Unknown08`, which stays 0
     pub(crate) fn send_discipline_timer(&mut self, id: u16, timer_id: u32, duration: u32) {
         if timer_id >= MAX_DISCIPLINE_TIMERS {
             return;
@@ -677,6 +678,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             let mut p = timer_id.to_le_bytes().to_vec();
             p.extend(duration.to_le_bytes());
+            p.extend(0u32.to_le_bytes());
             c.queue(eq_rof2::ops::OP_DisciplineTimer, p);
         }
     }

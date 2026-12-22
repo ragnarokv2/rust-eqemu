@@ -4349,8 +4349,8 @@ mod knight_tests {
             .collect();
         assert_eq!(
             timer,
-            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes()].concat()],
-            "timer 2, 60 seconds"
+            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes(), 0u32.to_le_bytes()].concat()],
+            "timer 2, 60 seconds: the 12 bytes of Client::SendDisciplineTimer (effects.cpp:1015-1027)"
         );
         let now = crate::unix_now() as u32;
         assert_eq!(c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now), 60);

@@ -197,20 +197,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # one process ran all of it and was cancelled at its limit on every push (the plain scenarios and the melee ones take
-        # about 75 and 40 minutes, the spell scenarios over two hours, the nine activated-AA tests about 20 minutes each,
-        # and the env-gated scenario kinds below one to two hours between them): every shard has to end inside its 150
-        # minutes. `args` are the filters after `--` (a test runs when its name has any of the plain filters and none of
-        # the --skip ones); a shard with an `extra` runs that group of env-gated steps below and no filter of its own
+        # one process runs a shard's tests one after another, so the shards are cut from measured test times (about 45
+        # minutes each; the longest single test takes about 36). `args` are the filters after `--` (a test runs when its
+        # name has any of the plain filters and none of the --skip ones). A shard with an `extra` runs those groups of
+        # env-gated steps below and no filter of its own; `world` and `gm` are the filters of the two groups that are
+        # split. Of each split, one side only skips what the other names: a new test lands in it
         include:
           - name: scenarios
-            args: "--skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_"
+            args: "--skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_ --skip _aas"
+          - name: scenarios-aas
+            args: "_aas --skip activated_aas --skip diff_social:: --skip diff_spells:: --skip agree_on_melee_"
           - name: melee
             args: "agree_on_melee_"
-          # the spell scenarios (DIFF_SPELLS.md): about 20 minutes per buff stacking test, the effect batches between them
+          # the spell scenarios (DIFF_SPELLS.md): about 8 minutes per buff stacking test, the effect batches between them
           - name: spells-stacking
             args: "diff_spells::cpp_and_rust_agree_on_buff_stacking"
-          # (four batches took 141 and 131 minutes in one shard, two batches take about 70)
           - name: spells-effects-1
             args: "spell_effects_batch_0 spell_effects_batch_1"
           - name: spells-effects-2
@@ -219,21 +220,31 @@ jobs:
             args: "spell_effects_batch_4 spell_effects_batch_5"
           - name: spells-effects-4
             args: "spell_effects_batch_6 spell_effects_batch_7 resist_rates the_buff_list the_stats_popup"
-          # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md): about 45 minutes, apart so the scenarios shard keeps its margin
+          # NPC AI, groups, guilds, raids, tasks (DIFF_SOCIAL.md)
           - name: social
             args: "diff_social::"
           - name: aas-1
-            args: "activated_aas_of_a_bard activated_aas_of_a_beastlord activated_aas_of_a_berserker"
+            args: "activated_aas_of_a_shadow_knight activated_aas_of_a_warrior"
           - name: aas-2
-            args: "activated_aas_of_a_monk activated_aas_of_a_paladin activated_aas_of_a_ranger"
+            args: "activated_aas_of_a_beastlord activated_aas_of_a_berserker"
           - name: aas-3
-            args: "activated_aas_of_a_rogue activated_aas_of_a_shadow_knight activated_aas_of_a_warrior"
-          - name: world
-            extra: world
-          - name: death-economy-trade
-            extra: death-economy-trade
-          - name: zoning-pets-gm
-            extra: zoning-pets-gm
+            args: "activated_aas_of_a_ranger activated_aas_of_a_rogue"
+          - name: aas-4
+            args: "activated_aas_of_a_bard activated_aas_of_a_monk activated_aas_of_a_paladin"
+          - name: pets
+            extra: pets
+          - name: zoning-death
+            extra: zoning death
+          - name: world-trade
+            extra: world trade
+            world: "diff_world_ --skip non_combat_skills --skip grids_and_wander_types --skip spawns_at_boot"
+          - name: world-gm
+            extra: world gm
+            world: "diff_world_non_combat_skills diff_world_grids_and_wander_types diff_world_spawns_at_boot"
+            gm: "diff_gm --skip of_a_player --skip player_chat --skip on_spawns_the_zone --skip of_a_guide"
+          - name: gm-economy
+            extra: gm economy
+            gm: "diff_gm_commands_of_a_player diff_gm_player_chat diff_gm_commands_of_a_gm_on_spawns_the_zone diff_gm_commands_of_a_guide"
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
@@ -295,14 +306,14 @@ jobs:
           mkdir -p .acceptance/diff/packets
           cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.args }}
       - name: Death, experience, faction and hand-in scenarios (DIFF_DEATH.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'death')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_DEATH: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_death_ -- --nocapture --test-threads 1
       - name: World state and non-combat skills scenarios (DIFF_WORLD.md)
-        if: matrix.extra == 'world'
+        if: contains(matrix.extra, 'world')
         # spawns at boot, respawn timers, spawn conditions, grids, zone time and weather, and the skills of a rogue, monk,
         # ranger and warrior over many attempts; shorter than a local run (more bots and seconds: the knobs in DIFF_WORLD.md)
         env:
@@ -314,30 +325,30 @@ jobs:
           EQBOT_WORLD_SECS: "200"
           EQBOT_WORLD_WEATHER_SECS: "260"
           EQBOT_WORLD_ATTEMPTS: "14"
-        run: cargo test -p eq-bot --test diff_cpp diff_world_ -- --nocapture --test-threads 1
+        run: cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.world }}
       - name: Economy and instance scenarios (DIFF_ECONOMY.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'economy')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ECONOMY: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_economy_ -- --nocapture --test-threads 1
       - name: Merchant and tradeskill scenarios (DIFF_TRADE.md)
-        if: matrix.extra == 'death-economy-trade'
+        if: contains(matrix.extra, 'trade')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_TRADE: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_trade_ -- --nocapture --test-threads 1
       - name: Zoning, bind, teleport, respawn, camp and instance scenarios (DIFF_ZONING.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'zoning')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ZONING: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_zoning_ -- --nocapture --test-threads 1
       - name: Pet scenarios (DIFF_PETS.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'pets')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
@@ -346,12 +357,12 @@ jobs:
           EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
         run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - name: GM commands, status gates and player chat scenarios (DIFF_GM.md)
-        if: matrix.extra == 'zoning-pets-gm'
+        if: contains(matrix.extra, 'gm')
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_GM: "1"
-        run: cargo test -p eq-bot --test diff_cpp diff_gm -- --nocapture --test-threads 1
+        run: cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.gm }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -371,10 +382,10 @@ jobs:
         # the six scenarios did not end inside 150 minutes in one process (the gear one alone took over an hour)
         include:
           - suffix: "-1"
-            args: "diff_stats_character_creation diff_stats_first_zone_in diff_stats_one_item diff_stats_regeneration diff_stats::the_"
-          # (the two vitals scenarios took 124 minutes of the 150 in one shard: the gear one is the slow one)
+            args: "diff_stats_one_item diff_stats::the_"
+          # (one item and the gear window take over half an hour each, the other four about half an hour between them)
           - suffix: "-2"
-            args: "diff_stats_vitals_and_stats_window_by_race"
+            args: "diff_stats_vitals_and_stats_window_by_race diff_stats_character_creation diff_stats_first_zone_in diff_stats_regeneration"
           - suffix: "-3"
             args: "diff_stats_vitals_and_stats_window_with_gear"
     env:

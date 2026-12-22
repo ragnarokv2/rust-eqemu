@@ -77,8 +77,10 @@ pub(crate) struct DeathSave {
     /// comes back has read the tables again, and may get the same id)
     pub client: u16,
     pub session: std::sync::Arc<()>,
-    /// when it died: a row with this time is this corpse, however often it is tried
+    /// when it died
     pub time: i64,
+    /// the row id an earlier try reached COMMIT with (0: none): that try may have made the corpse
+    pub row: std::sync::atomic::AtomicU32,
 }
 
 /// A queued new corpse: its row, its items and what the death took.
@@ -559,6 +561,7 @@ impl Server {
                         client: id,
                         session: c.session.clone(),
                         time: now_secs(),
+                        row: Default::default(),
                     });
                 }
             } else {
@@ -761,7 +764,7 @@ impl Server {
             return;
         };
         // nothing to update before the queued row is there
-        if !self.settle_new_corpse(id) {
+        if !self.settle_new_corpse(id).await {
             return;
         }
         let Some(c) = self.entity.corpses.get(&id) else {
@@ -786,12 +789,12 @@ impl Server {
             && let Some(mut death) = death_save
         {
             if !self.death_as_it_stands(owner_character, &mut death) {
-                // shortcut: an owner who left before the corpse could be written keeps their rows, and the
-                // coin is only in this line; give it back by hand until that happens to somebody.
+                // shortcut: an owner who left before the corpse could be written keeps their rows. Coin
+                // still on the corpse (they left while the write waited) is only in this line.
                 log!(
                     Error,
-                    "Corpse of character [{owner_character}] is not saved and its owner has left: it stays locked. Coin (pp, gp, sp, cp, then cursor) {:?}",
-                    death.coin
+                    "Corpse of character [{owner_character}] is not saved and its owner has left: it stays locked. Its coin: {:?}",
+                    self.entity.corpses.get(&id).map(|c| c.loot.coin)
                 );
                 if let Some(p) = self
                     .entity
@@ -928,12 +931,12 @@ impl Server {
             (p.queued, p.changed) = (Some((made, job)), false);
         }
         let _ = self.writer.wait_at(owner, "new corpse").await;
-        self.settle_new_corpse(id);
+        self.settle_new_corpse(id).await;
     }
 
     /// The queued new corpse once its job is over: the row it made, or, when it wrote nothing (refused,
     /// given up), the death save back for the next corpse save. False: the job still waits.
-    fn settle_new_corpse(&mut self, id: u16) -> bool {
+    async fn settle_new_corpse(&mut self, id: u16) -> bool {
         let Some(p) = self
             .entity
             .corpses
@@ -954,12 +957,36 @@ impl Server {
                 0 => {
                     (p.death_save, p.changed) = (Some(death), true);
                     p.retry.start(10_000);
+                    self.give_death_coin_back(id).await;
                     return false;
                 }
                 new => p.db_id = new,
             },
         }
         true
+    }
+
+    /// A death save that wrote nothing left the coin in the owner's row, but the dying session's purse is
+    /// empty and its next save would write that: the coin goes back from the corpse to that purse.
+    async fn give_death_coin_back(&mut self, id: u16) {
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        let Some(p) = c.player.as_ref() else { return };
+        let Some(death) = p.death_save.as_ref() else {
+            return;
+        };
+        // a COMMIT whose reply was lost may have left the coin on a stored corpse
+        if death.row.load(std::sync::atomic::Ordering::SeqCst) != 0
+            || !self.entity.clients.get(&death.client).is_some_and(|cl| {
+                cl.character_id == p.character_id
+                    && std::sync::Arc::ptr_eq(&cl.session, &death.session)
+            })
+        {
+            return;
+        }
+        let (client, coin) = (death.client, std::mem::take(&mut c.loot.coin));
+        self.add_money_to_pp(client, coin).await;
     }
 
     /// The death save as the dying client has those slots and coin now, so that making it late does not
@@ -2349,8 +2376,8 @@ pub(crate) fn rezz_player_packet(
 }
 
 /// The death's inventory and coin writes, the corpse row and its items, all or nothing. Returns the
-/// row's id, also when an earlier run made it and its COMMIT's reply was lost (one corpse a second per
-/// character).
+/// row's id, also when an earlier try made it and its COMMIT's reply was lost. Another death of the
+/// same second is not taken for this one.
 async fn write_new_corpse(
     db: &Db,
     owner: u32,
@@ -2359,12 +2386,17 @@ async fn write_new_corpse(
     death: &DeathSave,
 ) -> crate::db::R<u32> {
     use eq_db_repos::repo::query_affected;
+    use std::sync::atomic::Ordering::SeqCst;
     let mut c = db.conn().await?;
     let corpses = db.repo::<CharacterCorpses>();
-    let newest = format!("`charid` = {owner} ORDER BY `id` DESC LIMIT 20");
-    let old = corpses.get_where(&mut c, &newest).await?;
-    if let Some(old) = old.iter().find(|o| o.time_of_death == row.time_of_death) {
-        return Ok(old.id);
+    let tried = death.row.load(SeqCst);
+    if tried != 0 {
+        let made = format!("`id` = {tried} AND `charid` = {owner}");
+        let old = corpses.get_where(&mut c, &made).await?;
+        if old.iter().any(|o| o.time_of_death == row.time_of_death) {
+            return Ok(tried);
+        }
+        death.row.store(0, SeqCst);
     }
     // as in the currency save: no exit hands the pool an open transaction
     c.reset_connection(true);
@@ -2397,6 +2429,7 @@ async fn write_new_corpse(
                 .replace_many(&mut c, &items)
                 .await?;
         }
+        death.row.store(id, SeqCst);
         Ok(id)
     }
     .await;
@@ -2950,6 +2983,63 @@ mod tests {
         .await;
     }
 
+    /// A second death in the same second as a stored corpse makes its own corpse (before, it was taken for
+    /// the stored one, and what it took stayed with the character as well). A try whose COMMIT's reply was
+    /// lost is found again, not made twice.
+    #[tokio::test]
+    async fn a_new_corpse_is_known_by_its_own_row() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (inventory, corpses) = (db.t("inventory"), db.t("character_corpses"));
+            let mut admin = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {inventory} (character_id, slot_id, item_id) VALUES (7, 23, 1001)"),
+                format!("INSERT INTO {corpses} (charid, time_of_death) VALUES (7, FROM_UNIXTIME(1700000000))"),
+            ] {
+                admin.query_drop(q).await.unwrap();
+            }
+            let row = db
+                .repo::<CharacterCorpses>()
+                .get_where(&mut admin, "`charid` = 7")
+                .await
+                .unwrap()
+                .remove(0);
+            let row = CharacterCorpses { id: 0, ..row };
+            let death = DeathSave {
+                inv: vec![crate::inventory::InvOp::Slot(23, None)],
+                coin: [0; 8],
+                client: 0,
+                session: Default::default(),
+                time: 1_700_000_000,
+                row: Default::default(),
+            };
+            let (proxied, faults) = crate::itest::db_through_proxy(&db).await;
+            faults
+                .lose_commit_reply
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(write_new_corpse(&proxied, 7, &row, &[], &death).await.is_err());
+            let made = write_new_corpse(&proxied, 7, &row, &[], &death).await.unwrap();
+            let rows: Vec<u32> = admin
+                .query(format!("SELECT id FROM {corpses} ORDER BY id"))
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2, "the stored one and this death's, once");
+            assert_eq!(made, rows[1]);
+            let held: Vec<u32> = admin
+                .query(format!("SELECT item_id FROM {inventory}"))
+                .await
+                .unwrap();
+            assert!(held.is_empty(), "the death's writes were made: {held:?}");
+        })
+        .await;
+    }
+
     /// A refused corpse is written late with what its owner holds now, but only while that stay in the zone
     /// lasts: who left and came back has read the old rows again, also under the same entity id.
     #[tokio::test]
@@ -2963,6 +3053,7 @@ mod tests {
             client: c,
             session: cl.session.clone(),
             time: 0,
+            row: Default::default(),
         };
         assert!(s.death_as_it_stands(7, &mut death));
         s.cl(c).unwrap().session = Default::default();

@@ -1103,3 +1103,126 @@ async fn removing_the_owner_or_a_stale_id_keeps_the_corpse() {
     s.process_clients().await;
     assert!(s.entity.corpses.contains_key(&old));
 }
+
+async fn number(db: &Db, query: String) -> u32 {
+    let mut c = db.conn().await.unwrap();
+    c.query_first(query).await.unwrap().unwrap_or(0)
+}
+
+async fn sql(db: &Db, query: String) {
+    db.conn().await.unwrap().query_drop(query).await.unwrap();
+}
+
+/// The death that cannot be saved, in the order it happens: the death, its failed save, the
+/// client_save that ends it, a relog, and the corpse's next save. The coin and the item are there
+/// once, with and without the hover window.
+#[tokio::test]
+async fn a_death_that_could_not_be_saved_loses_and_doubles_nothing() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    for (hover, relogs) in [(true, true), (false, true), (true, false), (false, false)] {
+        let t = [
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+            ("character_currency", ""),
+            ("inventory", ""),
+        ];
+        with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+            let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.rules
+                .set("Character:RespawnFromHover", &hover.to_string());
+            // the fixture has no experience, so the death's loss would take its level
+            s.rules.set("Character:DeathItemLossLevel", "1");
+            let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+            let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+            sql(
+                &db,
+                format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+            )
+            .await;
+            sql(
+                &db,
+                format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001)"),
+            )
+            .await;
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            let item = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            let session = |s: &mut Server, id: u16, platinum: u32| {
+                let cl = s.cl(id).unwrap();
+                cl.character_id = 9;
+                cl.client_data_loaded = true;
+                // so that client_save writes the purse
+                cl.currency_loaded = true;
+                cl.items.loaded = true;
+                cl.pp.platinum = platinum as _;
+                cl.items.inv.put_item(23, item.clone());
+            };
+            session(&mut s, c, 7);
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN charname TO gone"),
+            )
+            .await;
+
+            let hit = eq_formulas::combat::DamageHitInfo {
+                damage_done: 100,
+                ..Default::default()
+            };
+            let mut client = s.client_melee_death(c, npc, &hit, None, None).await;
+            s.writer.flush(9).await.ok();
+            let purse = format!("SELECT platinum FROM {money} WHERE id = 9");
+            let held = format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9");
+            // nothing was written, so the rows and the living session still hold the coin
+            assert_eq!(number(&db, purse.clone()).await, 7, "hover: {hover}");
+            assert_eq!(number(&db, held.clone()).await, 1, "hover: {hover}");
+            assert_eq!({ s.cl(client).unwrap().pp.platinum }, 7, "hover: {hover}");
+            assert_eq!(s.entity.corpses[&c].loot.coin.platinum, 0);
+
+            if relogs {
+                // a new session holds what the rows say, and saves it
+                let mut again = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                again.client_state = ClientState::Connected;
+                again.conn_state = ConnState::ClientConnectFinished;
+                again.position = s.entity.corpses[&c].position;
+                s.remove_entity(client, None);
+                client = s.entity.add_client(again);
+                session(&mut s, client, 7);
+            }
+            s.client_save(client, 0).await;
+            s.writer.flush(9).await.ok();
+
+            // still unsaved: the corpse gives nothing to take twice
+            s.handle_loot_request(client, &u32::from(c).to_le_bytes())
+                .await;
+            assert_eq!(s.entity.corpses[&c].loot.being_looted_by, None);
+
+            sql(
+                &db,
+                format!("ALTER TABLE {corpses} RENAME COLUMN gone TO charname"),
+            )
+            .await;
+            s.save_player_corpse(c).await;
+            s.writer.flush(9).await.ok();
+            // (an owner who left has no corpse row: their rows are not written over)
+            let coin = number(&db, purse).await
+                + number(
+                    &db,
+                    format!("SELECT COALESCE(SUM(platinum), 0) FROM {corpses}"),
+                )
+                .await;
+            assert_eq!(coin, 7, "hover: {hover}, relogs: {relogs}");
+            let stored = number(&db, held).await
+                + number(&db, format!("SELECT COUNT(*) FROM {items}")).await;
+            assert_eq!(stored, 1, "hover: {hover}, relogs: {relogs}");
+        })
+        .await;
+    }
+}

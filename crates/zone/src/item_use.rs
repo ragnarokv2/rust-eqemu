@@ -629,7 +629,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let tolerance = i32::from(c.pp.skills[SKILL_ALCOHOL_TOLERANCE] as i16);
+        let tolerance = i32::from(c.skill_value(SKILL_ALCOHOL_TOLERANCE, &self.rules) as i16);
         // int16 IntoxicationIncrease = (270 - tol) * 0.111111108 + 10: the sum is truncated once
         let mut increase = (((270 - tolerance) as f64 * 0.111_111_108) + 10.0) as i16;
         if increase < 0 {
@@ -1247,6 +1247,18 @@ mod tests {
         assert_eq!(out(&mut s, id, OP_Stamina).len(), 1);
         // a bad size is ignored
         s.handle_consume(id, &c[..8]).await;
+    }
+
+    /// `Client::DrinkAlcohol` reads `GetSkill`: a worn Alcohol Tolerance modifier keeps the drinker soberer.
+    /// Before, only the trained value counted.
+    #[test]
+    fn an_alcohol_tolerance_modifier_lowers_the_intoxication() {
+        let (mut s, id) = fixture();
+        s.entity.clients.get_mut(&id).unwrap().pp.skills[SKILL_ALCOHOL_TOLERANCE] = 100;
+        crate::bonuses::wear_skill_mod(&mut s, id, SKILL_ALCOHOL_TOLERANCE, 100);
+        s.drink_alcohol(id, "Ale");
+        // (270 - 200) / 9 + 10, against 28 untouched
+        assert!(s.entity.clients[&id].pp.intoxication <= 18);
     }
 
     #[tokio::test]

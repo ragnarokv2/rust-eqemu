@@ -446,7 +446,8 @@ impl Server {
             return;
         }
         let target = c.combat.target;
-        let (my_level, skill) = (c.level, c.pp.skills[SKILL_BEGGING] as i32);
+        let my_level = c.level;
+        let skill = self.entity.clients[&id].skill_value(SKILL_BEGGING, &self.rules) as i32;
         let Some(t) = target else { return };
         if skill == 0 {
             return;
@@ -1901,6 +1902,29 @@ mod tests {
         s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
+    }
+
+    /// `Handle_OP_Begging` reads `GetSkill`: a modifier that lifts the skill to 50 begs silver. Before, the
+    /// trained value kept it at copper.
+    #[tokio::test]
+    async fn a_begging_modifier_begs_silver() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().pp.skills[SKILL_BEGGING] = 40;
+        s.cl(a).unwrap().level = 50;
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_BEGGING, 100);
+        let rat = npc(&mut s, "a_rat", 1, true, [0.0; 4]);
+        s.cl(a).unwrap().combat.target = Some(rat);
+        for _ in 0..400 {
+            s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+            s.handle_begging(a).await;
+            let r = sent(&mut s, a, OP_Begging);
+            let result = u32::from_le_bytes(r[0][12..16].try_into().unwrap());
+            if result != 0 {
+                assert_eq!(result, 3, "silver");
+                return;
+            }
+        }
+        panic!("never begged anything");
     }
 
     /// An NPC far above the beggar always takes offence (ChanceToAttack 195..200): it swings once

@@ -512,8 +512,9 @@ pub(crate) fn wear_skill_mod(s: &mut crate::Server, id: u16, skill: usize, pct: 
     inv.pop_item(13);
     inv.put_item(13, inst);
     let c = s.entity.clients.get_mut(&id).unwrap();
-    // an item of "all races" still needs the wearer to have one
+    // an item of "all races and classes" still needs the wearer to have one of each
     c.pp.race = c.pp.race.max(1);
+    c.class_ = c.class_.max(1);
     c.calc_bonuses(&s.combat_data, &s.rules);
 }
 

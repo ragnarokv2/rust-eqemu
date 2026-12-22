@@ -265,10 +265,11 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (class, level, skill) = (
+        let (class, level, trained, skill) = (
             c.class_,
             c.level,
-            i64::from(c.pp.skills[SKILL_BIND_WOUND] as u16),
+            c.pp.skills[SKILL_BIND_WOUND],
+            i64::from(c.skill_value(SKILL_BIND_WOUND, &self.rules) as u16),
         );
         let Some((hp, max)) = self.mob_hp(t) else {
             return;
@@ -297,7 +298,7 @@ impl Server {
             return;
         }
         let mut percent_base = 50;
-        if skill > 200
+        if trained > 200
             && (class == CLASS_MONK
                 || class == CLASS_BEASTLORD
                 || (level > 50 && matches!(class, CLASS_WARRIOR | CLASS_ROGUE | CLASS_CLERIC)))
@@ -548,6 +549,25 @@ mod tests {
         assert_eq!(hp(&s, npc), 50 + 25, "skill 100 / 4");
         assert!(bind_types(&s, client).contains(&1), "bind done");
         assert!(s.entity.clients[&client].combat.bindwound.is_none());
+    }
+
+    /// `Client::BindWound` heals by `GetSkill`: a worn modifier heals more. Before, it healed by the trained
+    /// value.
+    #[tokio::test]
+    async fn a_bind_wound_modifier_heals_more() {
+        let (mut s, client, npc) = world();
+        crate::bonuses::wear_skill_mod(&mut s, client, SKILL_BIND_WOUND, 20);
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(23, bandage());
+        s.handle_bind_wound(client, &request(npc)).await;
+        crate::timer::set_for_test(10_000 + 10_001);
+        s.bind_wound_tick(client).await;
+        assert_eq!(hp(&s, npc), 50 + 30, "skill 100 +20% / 4");
     }
 
     /// The target moving away, the bandager sitting up and the target leaving all end it without a heal.

@@ -128,8 +128,13 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
    upstream; the PEQ server loads its own `lua_modules`, so removing the natives is a decision for the maintainers.
 7. **Hate-list and NPC-list userdata**: C++ hands `Lua_HateList` / `Lua_NPC_List` userdata, Rust a table with `entries`;
    the probe prints both as `<list n>`, so scripts that use `.entries` work on both and `type()` differs.
-8. The **equip step** of `qevents` (`move_item_slot(23, 1)`, an earring to the left ear) is SAME on both stacks: both
+8. **Order of `event_hate_list`** (`qevents` `kill`, ORDER): C++ raises "joined" inside `AddToHateList`, before
+   `event_combat`; here the list's changes are read at the next quest pass or at the death, so it comes after.
+9. **A script's `Mob:Damage`** (`qorder` `npc calls`): C++ raises `event_hate_list` (joined and left) and
+   `event_target_change` for the damaged NPC and passes the call's `avoidable = false` to the damage events; here the
+   hate list events are absent and `is_avoidable` is true. Not traced.
+10. The **equip step** of `qevents` (`move_item_slot(23, 1)`, an earring to the left ear) is SAME on both stacks: both
    answer `Inventory Desyncronization detected` (the bot's move is refused on both; no `EVENT_EQUIP_ITEM_CLIENT`), so the
    equip events are not compared yet; the seeded item or the move needs fixing (harness).
-9. Not written: task events (`EVENT_TASK_*`), `event_click_door` / `event_loot` / `event_item_click` with a clickable item,
+11. Not written: task events (`EVENT_TASK_*`), `event_click_door` / `event_loot` / `event_item_click` with a clickable item,
     proximity and `aggro_say`, waypoints, encounters, group events, `EVENT_DISCOVER_ITEM`, fishing/foraging, merchant events.

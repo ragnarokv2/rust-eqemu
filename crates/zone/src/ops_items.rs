@@ -496,8 +496,8 @@ impl Server {
         }
         .await;
         let Ok(mut row) = found else { return };
-        // the C++ does not look at whose row it is
-        if row.id == 0 {
+        // only the owner's (upstream does not look at whose row it is)
+        if row.id == 0 || row.character_id != cid {
             return;
         }
         row.activated = u8::from(activated);

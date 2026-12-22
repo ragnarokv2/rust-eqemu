@@ -352,3 +352,28 @@ async fn only_the_looter_ends_the_looting() {
     let c = &s.entity.corpses[&700].loot;
     assert_eq!((c.being_looted_by, c.depop), (None, true));
 }
+
+/// `DoEvolveItemToggle`: a character switches its own evolving items only.
+#[tokio::test]
+async fn an_evolving_item_is_switched_by_its_owner() {
+    with_scratch(&[("character_evolving_items", "")], |db| async move {
+        db.raw(&format!(
+            "INSERT INTO {} (`id`, `character_id`, `item_id`, `activated`) VALUES (9, 1, 1001, 0)",
+            db.t("character_evolving_items")
+        ))
+        .await;
+        let (mut s, _) = server(0, db.clone(), vec![]);
+        let owner = connected(&mut s, b"Owner", 1);
+        let other = connected(&mut s, b"Other", 2);
+        let mut p = vec![0u8; 24];
+        p[8..16].copy_from_slice(&9u64.to_le_bytes());
+        p[20..24].copy_from_slice(&1u32.to_le_bytes());
+        let activated =
+            async || column(&db, "character_evolving_items", "activated", "id = 9").await;
+        s.handle_evolve_item(other, &p).await;
+        assert_eq!(activated().await, ["0"]);
+        s.handle_evolve_item(owner, &p).await;
+        assert_eq!(activated().await, ["1"]);
+    })
+    .await;
+}

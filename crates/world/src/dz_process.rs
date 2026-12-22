@@ -204,7 +204,7 @@ impl World {
             self.dz_online.insert(character_id);
         }
         if status == OFFLINE || status == LINKDEAD {
-            self.dz_away.insert(character_id);
+            self.dz_away.insert(character_id, status);
         } else {
             self.dz_away.remove(&character_id);
         }
@@ -249,7 +249,7 @@ impl World {
         // ChooseNewLeader: IsOnline() (not linkdead) and a character list entry in a zone
         let Some(new_leader) = members.into_iter().find(|m| {
             *m != leader
-                && !self.dz_away.contains(m)
+                && !self.dz_away.contains_key(m)
                 && self.dz_cle(*m).is_some_and(|c| c.online == Status::InZone)
         }) else {
             return;
@@ -303,7 +303,7 @@ impl World {
     }
 
     /// `DynamicZone::SendZoneMemberStatuses`: ServerDzMemberStatuses_Struct { dz_id, count, { character_id u32,
-    /// online_status u8 }[] } to the asking zone; 1 online, 2 offline, 3 in the dynamic zone.
+    /// online_status u8 }[] } to the asking zone; 1 online, 2 offline, 3 in the dynamic zone, 4 link-dead.
     pub async fn dz_send_member_statuses(&mut self, dz_id: u32, zone: u32, instance: u32) {
         let rows = self
             .db
@@ -325,13 +325,15 @@ impl World {
             let here = self
                 .dz_cle(m)
                 .map(|c| u32::from(c.instance) == dz_instance && c.zone == dz_zone);
-            let st = match here {
-                Some(here) => {
+            // a link-dead member keeps its list entry and zone: what the zone last said wins over the entry
+            let st = match (self.dz_away.get(&m), here) {
+                (Some(&away), _) => away,
+                (None, Some(here)) => {
                     self.dz_online.insert(m);
                     if here { 3u8 } else { 1 }
                 }
-                None if self.dz_online.contains(&m) => 1,
-                None => 2,
+                (None, None) if self.dz_online.contains(&m) => 1,
+                (None, None) => 2,
             };
             b.extend(m.to_le_bytes());
             b.push(st);
@@ -527,6 +529,19 @@ mod tests {
                 .collect();
             got.sort_unstable();
             assert_eq!(got, [(21, 2), (22, 1)]);
+            // a link-dead member still has its list entry in a zone: the answer is link-dead, not online
+            let mut e = crate::cle::Cle::blank(22);
+            e.char_id = 22;
+            e.online = Status::InZone;
+            w.cles.push(e);
+            w.dz_member_status_changed(2, 22, 4).await;
+            w.dz_send_member_statuses(2, 2, 0).await;
+            let m = rx.try_recv().expect("the asking zone is answered");
+            assert!(
+                m[m.len() - 10..]
+                    .chunks(5)
+                    .any(|e| e[..4] == 22u32.to_le_bytes() && e[4] == 4)
+            );
             for t in TABLES {
                 c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
                     .await

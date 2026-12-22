@@ -1360,7 +1360,7 @@ impl Server {
     }
 
     /// Client::SetAppearance(eaStanding)
-    fn stand_up(&mut self, id: u16) {
+    pub(crate) fn stand_up(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
             c.combat.sitting = false;
         }

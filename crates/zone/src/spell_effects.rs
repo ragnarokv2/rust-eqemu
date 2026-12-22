@@ -1463,7 +1463,13 @@ impl Server {
             }
             // SE_SummonHorse: a client's mount
             if effect == crate::horse::SE_SUMMON_HORSE {
-                if self.entity.clients.contains_key(&target) {
+                // spell_effects.cpp:1778: a feigned player does not ride away: SetFeigned(false), Stand()
+                if let Some(c) = self.entity.clients.get(&target) {
+                    let down = c.combat.feigned || c.combat.sitting;
+                    self.set_feigned(target, false);
+                    if down {
+                        self.stand_up(target);
+                    }
                     Box::pin(self.summon_horse(target, entry.id)).await;
                 }
                 continue;

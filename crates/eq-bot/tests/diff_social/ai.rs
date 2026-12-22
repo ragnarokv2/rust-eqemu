@@ -320,9 +320,18 @@ fn flee_script(c: &mut Ctx) -> Fut<'_> {
             c.bots[0].say("#damage 600");
             tokio::time::sleep(Duration::from_secs(8)).await;
             observe(c, &[(name, *off)], start, "at 40% ");
-            c.bots[0].say("#damage 150");
+            // Not to 250 of 1000: that is the edge of a 25 % step of `hp_bucket`, so whether the bot's one swing had
+            // landed (it only faces Fleepercent) decided the note, on either stack. Below `Combat:FleeHPRatio` (25)
+            // only the two that do not flee there: Fleepercent (its ratio is the ability's level, 1 %,
+            // fearpath.cpp:29) and Noflee. The others would, and the C++ zone crashes then without a map of the zone
+            // (`Mob::CalculateNewFearpoint` calls `zonemap->FindCeiling`, fearpath.cpp:370)
+            let (damage, label) = match *name {
+                "Fleepercent" | "Noflee" => ("#damage 200", "at 20% "),
+                _ => ("#damage 100", "at 30% "),
+            };
+            c.bots[0].say(damage);
             tokio::time::sleep(Duration::from_secs(8)).await;
-            observe(c, &[(name, *off)], start, "at 20% ");
+            observe(c, &[(name, *off)], start, label);
             c.step(&format!("fought {name}")).await;
         }
         Ok(())

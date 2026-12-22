@@ -454,6 +454,21 @@ async fn a_raid_group_leaders_ranks_reach_the_raid_group() {
     assert_eq!(sent(&s, cee, OP_InspectBuffs).len(), 1);
 }
 
+/// `Raid::SendRaidMoveAll` (raids.cpp:1297) and `Raid::GroupUpdate` (:1446) send a member moved out of all raid
+/// groups no `raidSetLeaderAbilities` (the raid's ranks come with the make-leader); a change of the raid leader's ranks still reaches it (`SendAllRaidLeadershipAA`, :1636).
+#[tokio::test]
+async fn leaving_a_raid_group_sends_no_ranks() {
+    let (mut s, [lead, _, cee]) = raid_fixture(0);
+    s.raid_sync_leadership().await;
+    s.raids.raids.get_mut(&7).unwrap().members[2].group = crate::raids::RAID_GROUPLESS;
+    s.raid_sync_leadership().await;
+    assert_eq!(raid_aa_packets(&s, cee).len(), 1);
+    // the raid ranks are the raid leader's own (`Raid::UpdateRaidAAs`, raids.cpp:465)
+    s.cl(lead).unwrap().pp.leader_abilities.ranks[26] = 1;
+    s.raid_sync_leadership().await;
+    assert_eq!(raid_aa_packets(&s, cee).len(), 2);
+}
+
 #[tokio::test]
 async fn the_raid_leaders_ranks_need_eighteen() {
     let (mut s, [lead, _, cee]) = raid_fixture(0);

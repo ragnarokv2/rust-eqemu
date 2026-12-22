@@ -21,8 +21,8 @@ pub use console::OriginationInfo;
 pub use db::Tables;
 pub use sys::{
     ConsoleHook, DiscordHook, DiscordWebhook, GmsayHook, Level, LogEnabled, LogSettings, LogSys,
-    MAX_DISCORD_WEBHOOK_ID, Platform, chat, crash_log_path, gmsay_color, resolve_log_path,
-    time_stamp,
+    MAX_DISCORD_WEBHOOK_ID, Platform, ThreadScope, chat, crash_log_path, gmsay_color,
+    resolve_log_path, time_stamp,
 };
 
 use std::sync::OnceLock;

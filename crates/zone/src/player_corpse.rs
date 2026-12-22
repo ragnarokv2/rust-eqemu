@@ -738,6 +738,7 @@ impl Server {
         let corpses = db.repo::<CharacterCorpses>();
         let new_id = if row.id == 0 {
             // the death's inventory and coin writes go in the corpse's transaction
+            let mut failed = false;
             if let Some(ds) = &death_save {
                 let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
                 crate::db::ok(tx.map(|_| ()), "TransactionBegin");
@@ -751,6 +752,7 @@ impl Server {
                             db.save_cursor(&mut conn, owner_character, cur).await
                         }
                     };
+                    failed |= r.is_err();
                     crate::db::ok(r, "SaveInventory");
                 }
                 let v = ds.coin.map(|c| c.max(0));
@@ -763,6 +765,7 @@ impl Server {
                     ),
                 )
                 .await;
+                failed |= r.is_err();
                 crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
             }
             // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
@@ -796,16 +799,33 @@ impl Server {
                 i.corpse_id = r.id;
             }
             if !items.is_empty() {
-                crate::db::ok(
-                    db.repo::<CharacterCorpseItems>()
-                        .replace_many(&mut conn, &items)
-                        .await,
-                    "SaveCharacterCorpse items",
-                );
+                let w = db
+                    .repo::<CharacterCorpseItems>()
+                    .replace_many(&mut conn, &items)
+                    .await;
+                failed |= w.is_err();
+                crate::db::ok(w, "SaveCharacterCorpse items");
             }
             if death_save.is_some() {
-                let r = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
-                crate::db::ok(r.map(|_| ()), "TransactionCommit");
+                // one failed statement undoes all of it (the C++ commits what did go through): the next
+                // save of the corpse tries again
+                if !failed {
+                    let w = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
+                    failed = w.is_err();
+                    crate::db::ok(w.map(|_| ()), "TransactionCommit");
+                }
+                if failed {
+                    let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
+                    if let Some(p) = self
+                        .entity
+                        .corpses
+                        .get_mut(&id)
+                        .and_then(|c| c.player.as_mut())
+                    {
+                        p.death_save = death_save;
+                    }
+                    return;
+                }
             }
             r.id
         } else {
@@ -2436,6 +2456,68 @@ mod tests {
         let p = s.entity.corpses[&id].player.as_ref().unwrap();
         assert!(p.death_save.is_some(), "the death save is kept");
         assert!(p.changed, "the corpse is still to be saved");
+    }
+
+    /// A statement of the death's transaction that fails rolls all of it back: committed without the corpse's
+    /// items, the character's rows would be emptied and the corpse would have nothing.
+    #[tokio::test]
+    async fn a_death_save_with_a_failed_statement_leaves_the_character_its_items() {
+        // character_corpse_items is left out: that insert fails
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (990001, 23, 1001, 1, '', 0)",
+                db.t("inventory")
+            ))
+            .await
+            .unwrap();
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            let inst = crate::item_instance::ItemInstance::new(
+                std::sync::Arc::new(d),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            {
+                let cl = s.cl(c).unwrap();
+                cl.character_id = 990001;
+                cl.items.loaded = true;
+                cl.items.inv.put_item(23, inst);
+            }
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            s.entity
+                .corpses
+                .get_mut(&id)
+                .and_then(|c| c.player.as_mut())
+                .unwrap()
+                .changed = true;
+            s.save_player_corpse(id).await;
+            let rows: Option<u32> = conn
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {} WHERE character_id = 990001 AND slot_id = 23",
+                    db.t("inventory")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows, Some(1), "the character's row is still there");
+            let corpses: Option<u32> = conn
+                .query_first(format!("SELECT COUNT(*) FROM {}", db.t("character_corpses")))
+                .await
+                .unwrap();
+            assert_eq!(corpses, Some(0));
+            let p = s.entity.corpses[&id].player.as_ref().unwrap();
+            assert!(p.death_save.is_some(), "tried again with the next save");
+        })
+        .await;
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

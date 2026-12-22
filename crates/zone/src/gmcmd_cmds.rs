@@ -2309,20 +2309,14 @@ impl Server {
         // Guard: one transaction: an insert that fails after the delete would lose the whole book
         let db = self.db.clone();
         crate::db::retry!("SaveSpells: the stored spell book is unchanged", async {
-            use eq_db_repos::repo::query_affected;
             let repo = db.repo::<CharacterSpells>();
             let mut conn = db.conn().await?;
-            query_affected(&mut conn, "START TRANSACTION").await?;
-            let w: crate::db::R<()> = async {
-                repo.delete_where(&mut conn, &format!("id = {cid}")).await?;
-                if !rows.is_empty() {
-                    repo.insert_many(&mut conn, &rows).await?;
-                }
-                Ok(())
+            let mut tx = conn.start_transaction(Default::default()).await?;
+            repo.delete_where(&mut tx, &format!("id = {cid}")).await?;
+            if !rows.is_empty() {
+                repo.insert_many(&mut tx, &rows).await?;
             }
-            .await;
-            query_affected(&mut conn, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-            w
+            tx.commit().await
         });
     }
 
@@ -2551,5 +2545,43 @@ mod tests {
                 .iter()
                 .all(|(op, _)| *op != eq_rof2::ops::OP_ClearAA)
         );
+    }
+
+    /// The rows of the abilities and the points they give back are saved together or not at all.
+    #[tokio::test]
+    async fn an_aa_reset_keeps_the_rows_when_the_points_cannot_be_saved() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_alternate_abilities", ""),
+            ("character_data", ""),
+            ("aa_ability", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.cl(id).unwrap().character_id = 9;
+            let (rows, chars) = (
+                db.t("character_alternate_abilities"),
+                db.t("character_data"),
+            );
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {rows} (id, aa_id, aa_value, charges) VALUES (9, 100, 1, 0)"),
+                format!("INSERT INTO {chars} (id, name, aa_points) VALUES (9, 'Zzaa', 5)"),
+                format!("ALTER TABLE {chars} ADD CONSTRAINT zz_aa CHECK (aa_points = 5)"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.reset_aa(id).await;
+            let left: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {rows}"))
+                .await
+                .unwrap();
+            assert_eq!(left, Some(1));
+        })
+        .await;
     }
 }

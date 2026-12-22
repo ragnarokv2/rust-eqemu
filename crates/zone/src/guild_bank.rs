@@ -409,6 +409,19 @@ impl Server {
             return;
         }
         self.bank_load(gid).await;
+        if !self.guilds.banks.contains_key(&gid) {
+            say(
+                self,
+                chat_color::RED,
+                "The guild bank could not be read. Please try again.",
+            );
+            if action == ACT_DEPOSIT {
+                self.bank_deposit_ack(id, true, action);
+            } else {
+                self.bank_ack(id);
+            }
+            return;
+        }
         let perm = |s: &Self, a: u32| s.guilds.check_permission(gid, rank, a);
         match action {
             ACT_PROMOTE => {

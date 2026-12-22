@@ -1961,10 +1961,9 @@ impl Server {
                 .map(i32::to_string)
                 .collect::<Vec<_>>()
                 .join(",");
-            if !self
-                .delete_aa_rows(&format!("`id` = {cid} AND `aa_id` IN ({list})"))
-                .await
-            {
+            let points = c.pp.aapoints.wrapping_add(refunded.max(0) as u32);
+            let filter = format!("`id` = {cid} AND `aa_id` IN ({list})");
+            if !self.delete_aa_rows(cid, &filter, Some(points)).await {
                 return 0;
             }
         }
@@ -2019,13 +2018,27 @@ impl Server {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        // DeleteCharacterAAs: grant-only abilities stay. Guard: once before the points come back (a
-        // delete that fails after the refund leaves both) and, as the C++ order, once after SaveAA
+        // DeleteCharacterAAs: grant-only abilities stay. Guard: the rows go in one transaction with
+        // the points they give back (before anything else), and, as the C++ order, again after SaveAA
         let filter = format!(
             "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
             self.db.t("aa_ability")
         );
-        if !self.delete_aa_rows(&filter).await {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        // what RefundAA below gives back
+        let back =
+            c.aa.ranks
+                .iter()
+                .filter_map(|(&aa, &(value, charges))| {
+                    let (ability, rank) = data.ability_and_rank(aa, value as i32)?;
+                    let kept = (ability.charges > 0 && charges < 1) || ability.grant_only;
+                    (!kept).then_some(rank.total_cost)
+                })
+                .fold(0i32, i32::wrapping_add);
+        let points = c.pp.aapoints.wrapping_add(back.max(0) as u32);
+        if !self.delete_aa_rows(cid, &filter, Some(points)).await {
             if let Some(c) = self.cl(id) {
                 c.message(chat_color::RED, "Your AA points could not be reset.");
             }
@@ -2086,17 +2099,32 @@ impl Server {
             c.send_aa_points(&env);
             c.send_aa_stats(required);
         }
-        self.delete_aa_rows(&filter).await;
+        self.delete_aa_rows(cid, &filter, None).await;
     }
 
-    async fn delete_aa_rows(&self, filter: &str) -> bool {
+    /// Deletes AA rows; with `points`, the character's unspent points become that in the same
+    /// transaction: rows gone with the points only queued would lose both in a crash.
+    async fn delete_aa_rows(&self, cid: u32, filter: &str, points: Option<u32>) -> bool {
+        if points.is_some() {
+            // a queued save of the character must not write the old points over these
+            self.writer.flush_at(cid, "aa refund").await;
+        }
         let db = self.db.clone();
         let what = format!("DeleteCharacterAAs ({filter})");
         crate::db::retry!(what, async {
             let mut conn = db.conn().await?;
+            let mut tx = conn.start_transaction(Default::default()).await?;
             db.repo::<CharacterAlternateAbilities>()
-                .delete_where(&mut conn, filter)
-                .await
+                .delete_where(&mut tx, filter)
+                .await?;
+            if let Some(p) = points {
+                let sql = format!(
+                    "UPDATE {} SET aa_points = {p} WHERE id = {cid}",
+                    db.t("character_data")
+                );
+                eq_db_repos::repo::query_affected(&mut tx, &sql).await?;
+            }
+            tx.commit().await
         })
         .is_some()
     }

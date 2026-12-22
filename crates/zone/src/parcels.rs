@@ -1021,6 +1021,8 @@ impl Server {
                     .await;
                     let contents = match r {
                         Ok(c) => c,
+                        // a database without the table has no bag contents to lose
+                        Err(e) if crate::db::is_missing_table(&e) => vec![],
                         Err(e) => {
                             crate::db::note_err(&e);
                             log!(

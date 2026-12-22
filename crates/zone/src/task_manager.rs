@@ -1928,36 +1928,29 @@ impl Server {
             format!("CompleteTask: task [{task_id}] of character [{cid}] is not saved as done");
         crate::db::retry!(what, async {
             let mut conn = db.conn().await?;
-            query_affected(&mut conn, "START TRANSACTION").await?;
-            let w: crate::db::R<()> = async {
-                if erased > 0 {
-                    query_affected(
-                        &mut conn,
-                        &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
-                    )
-                    .await?;
-                }
-                if record {
-                    query_affected(
-                        &mut conn,
-                        &format!(
-                            "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
-                        ),
-                    )
-                    .await?;
-                }
-                for t in [&ct_table, &ca_table] {
-                    query_affected(
-                        &mut conn,
-                        &format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}"),
-                    )
-                    .await?;
-                }
-                Ok(())
+            let mut tx = conn.start_transaction(Default::default()).await?;
+            // a database without `completed_tasks` records nothing and the task still ends (upstream
+            // goes on): rolled back for that, it would pay again at every login
+            let there = |r: crate::db::R<u64>| match r {
+                Err(e) if crate::db::is_missing_table(&e) => Ok(0),
+                r => r,
+            };
+            if erased > 0 {
+                let sql =
+                    format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}");
+                there(query_affected(&mut tx, &sql).await)?;
             }
-            .await;
-            query_affected(&mut conn, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-            w
+            if record {
+                let sql = format!(
+                    "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
+                );
+                there(query_affected(&mut tx, &sql).await)?;
+            }
+            for t in [&ct_table, &ca_table] {
+                let sql = format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}");
+                query_affected(&mut tx, &sql).await?;
+            }
+            tx.commit().await
         });
     }
 

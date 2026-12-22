@@ -1291,7 +1291,7 @@ end"#,
                 .unwrap()
                 .items
                 .inv
-                .pop_item(crate::inventory_profile::invslot::slotCursor as i16);
+                .pop_item(crate::inventory_profile::invslot::slotCursor);
         }
     }
 
@@ -1380,7 +1380,7 @@ end"#,
         s.accept_task(cid, 7, nid, false).await;
         s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
         hand_platinum(&mut s, cid, nid, 3).await;
-        let slot = crate::inventory_profile::invslot::slotCursor as i16;
+        let slot = crate::inventory_profile::invslot::slotCursor;
         let c = &s.entity.clients[&cid];
         // the reward in the first general slot, and no handed item on the cursor
         assert_eq!(c.items.inv.get(23).map(|i| i.id()), Some(1234));

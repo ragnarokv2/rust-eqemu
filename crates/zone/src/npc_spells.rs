@@ -3365,6 +3365,9 @@ mod tests {
         timer::set_for_test(20_000);
         let id = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
         assert_eq!(s.ai_gates[&id].buff, 20_400);
+        // bots and mercenaries go in by another door
+        let id = s.add_bot(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        assert_eq!(s.ai_gates[&id].buff, 20_400);
     }
 
     /// `AICheckCloseBeneficialSpells` walks a close mob list that holds the caster: a hurt healer with nobody else near

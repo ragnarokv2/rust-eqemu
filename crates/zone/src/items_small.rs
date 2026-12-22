@@ -378,8 +378,13 @@ impl Server {
         {
             return;
         }
+        // the rows of the cursor bag are also those of the items queued behind it: after a move into or out of
+        // it the whole cursor is written again
+        let in_cursor_bag =
+            |s: i16| (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s);
         let all_from_cursor = moves.iter().all(|m| m.from.0 == invslot::slotCursor);
         if all_from_cursor {
+            let mut queue_rows = false;
             for m in &moves {
                 let from = if m.from.1 == -1 {
                     m.from.0
@@ -387,20 +392,32 @@ impl Server {
                     InventoryProfile::calc_slot_id2(m.from.0, m.from.1 as u8)
                 };
                 let to = slot_of(m.to_type, m.to);
+                let place = self.swap_place(id, m.to_type, m.to).is_some();
                 let Some(c) = self.entity.clients.get(&id) else {
                     return;
                 };
-                let Some(item) = c.items.inv.get(from) else {
-                    return;
-                };
+                let item = c.items.inv.get(from).map(|i| i.is_stackable());
                 let mut mi = MoveItem {
                     from_slot: from as u16 as u32,
                     to_slot: to as u16 as u32,
-                    number_in_stack: if item.is_stackable() { m.stack } else { 0 },
+                    number_in_stack: if item == Some(true) { m.stack } else { 0 },
                 };
+                if item.is_none() || !place {
+                    // the client has moved it already, as in the swap below
+                    self.cannot_move(id, "there is nothing there, or no such place");
+                    self.swap_item_resync(id, &mi).await;
+                    continue;
+                }
+                queue_rows |= in_cursor_bag(from) || in_cursor_bag(to);
+                // one transaction each, as a single move's
+                self.begin_transaction(id).await;
                 if !self.swap_item(id, &mut mi).await {
                     self.swap_item_resync(id, &mi).await;
                 }
+                self.commit_transaction(id).await;
+            }
+            if queue_rows {
+                self.inv_save(id, crate::inventory::Save::Cursor).await;
             }
             return;
         }
@@ -422,12 +439,7 @@ impl Server {
         };
         if let Some(why) = refused {
             // the client has moved them already: tell why and send what is really there
-            if let Some(c) = self.cl(id) {
-                c.message(
-                    chat_color::RED,
-                    &format!("The items cannot be moved: {why}."),
-                );
-            }
+            self.cannot_move(id, why);
             let mut sent = std::collections::BTreeSet::new();
             for &(from, to) in &places {
                 let parent = |s: i16| match InventoryProfile::calc_slot_id(s) {
@@ -488,7 +500,22 @@ impl Server {
         for (inst, _, to) in taken {
             self.put_item_in_inventory(id, to, inst, false).await;
         }
+        if places
+            .iter()
+            .any(|&(a, b)| in_cursor_bag(a) || in_cursor_bag(b))
+        {
+            self.inv_save(id, crate::inventory::Save::Cursor).await;
+        }
         self.commit_transaction(id).await;
+    }
+
+    fn cannot_move(&mut self, id: u16, why: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(
+                chat_color::RED,
+                &format!("The items cannot be moved: {why}."),
+            );
+        }
     }
 
     /// Whether every move of a swap (`places`: from, to) can be made and may be: each source holds its own
@@ -592,8 +619,12 @@ mod tests {
     use crate::item_instance::ItemInstance;
 
     fn world(n: u32) -> (Server, Vec<u16>) {
+        world_on(crate::itest::dead_db(), n)
+    }
+
+    fn world_on(db: crate::db::Db, n: u32) -> (Server, Vec<u16>) {
         crate::timer::set_for_test(10_000);
-        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (mut s, _) = crate::itest::server(0, db, vec![]);
         let mut ids = vec![];
         for i in 0..n {
             let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
@@ -918,7 +949,7 @@ mod tests {
             s.cl(id).unwrap().items.inv.push_cursor(inst);
         }
         let before = held(&mut s, id);
-        let cases: [&[(End, End)]; 5] = [
+        let cases: [&[(End, End)]; 7] = [
             // a bag's content and the bag, onto a taken slot
             &[((0, 23, 0), (0, 27, -1)), ((0, 23, -1), (0, 26, -1))],
             // into a bag that moves away
@@ -929,6 +960,9 @@ mod tests {
             &[((0, 33, -1), (0, 26, -1)), ((0, 25, -1), (0, 27, -1))],
             // the same source twice
             &[((0, 25, -1), (0, 27, -1)), ((0, 25, -1), (0, 28, -1))],
+            // ctrl-left-click: to a place that is worn, and from a place that holds nothing
+            &[((0, 33, -1), (0, 13, -1))],
+            &[((0, 33, 5), (0, 27, -1))],
         ];
         for (n, moves) in cases.iter().enumerate() {
             s.cl(id).unwrap().outbox.clear();
@@ -983,5 +1017,89 @@ mod tests {
             .await;
         assert_eq!(at(&mut s, id, 25), Some(8001));
         assert!(!s.cl(id).unwrap().bazaar.trader);
+    }
+
+    /// OP_MoveMultipleItems writes what it moved: out of the cursor bag (an item queued behind the bag shares
+    /// its rows and stays), out of a shared bank bag, and each move or swap as one transaction.
+    #[tokio::test]
+    async fn moving_many_items_writes_rows_that_hold_what_the_player_has() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("sharedbank", ""),
+            ("character_data", "1=0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, v) = world_on(db.clone(), 1);
+            let id = v[0];
+            banker(&mut s, 10.0);
+            s.cl(id).unwrap().account_id = 7;
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {} (id, account_id, name) VALUES (100, 7, 'Player0')",
+                db.t("character_data")
+            ))
+            .await
+            .unwrap();
+            let shared = invslot::SHARED_BANK_BEGIN;
+            let cursor = invslot::slotCursor;
+            let sub = InventoryProfile::calc_slot_id2;
+            // a bag of two on the cursor with an item queued behind it, an empty bag, a bag in the shared bank
+            let bag = ItemInstance::create_base(s.get_item(8100).unwrap(), 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.push_cursor(bag);
+            let queued = ItemInstance::create_base(s.get_item(8001).unwrap(), 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.push_cursor(queued);
+            give(&mut s, id, sub(cursor, 0), 8001);
+            give(&mut s, id, sub(cursor, 1), 8002);
+            give(&mut s, id, 23, 8100);
+            give(&mut s, id, shared, 8100);
+            give(&mut s, id, sub(shared, 0), 8002);
+            give(&mut s, id, sub(shared, 1), 8001);
+            for save in [crate::inventory::Save::Slot(23), crate::inventory::Save::Slot(shared), crate::inventory::Save::Cursor] {
+                s.inv_save(id, save).await;
+            }
+            macro_rules! rows {
+                ($t:literal) => {{
+                    s.writer.flush_all().await;
+                    let r: Vec<(i16, u32)> = c
+                        .query(format!("SELECT slot_id, item_id FROM {} ORDER BY slot_id", db.t($t)))
+                        .await
+                        .unwrap();
+                    r
+                }};
+            }
+            let cb = |n| sub(cursor, n);
+
+            // a swap: out of place 1 of the cursor bag and out of the shared bank bag
+            let d = many(&[((0, cursor, 1), (0, 23, 0)), ((2, 0, 0), (0, 23, 1))]);
+            s.handle_move_multiple_items(id, &d).await;
+            let mut want = vec![(23, 8100), (sub(23, 0), 8002), (sub(23, 1), 8002), (cursor, 8100), (cb(0), 8001), (cb(1), 8001)];
+            want.sort_unstable();
+            assert_eq!(rows!("inventory"), want);
+            assert_eq!(rows!("sharedbank"), [(shared, 8100), (sub(shared, 1), 8001)]);
+
+            // ctrl-left-click out of the cursor bag
+            s.handle_move_multiple_items(id, &many(&[((0, cursor, 0), (0, 23, 2))])).await;
+            want.retain(|r| r.0 != cb(0));
+            want.push((sub(23, 2), 8001));
+            want.sort_unstable();
+            assert_eq!(rows!("inventory"), want);
+
+            // a write that fails takes back the whole swap, and the whole ctrl-left-click move
+            c.query_drop(format!(
+                "CREATE TRIGGER {t}_fail BEFORE INSERT ON {t} FOR EACH ROW \
+                 IF NEW.slot_id IN ({}, 26) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF",
+                sub(23, 3),
+                t = db.t("inventory"),
+            ))
+            .await
+            .unwrap();
+            s.handle_move_multiple_items(id, &many(&[((2, 0, 1), (0, 23, 3))])).await;
+            assert_eq!(rows!("inventory"), want);
+            assert_eq!(rows!("sharedbank"), [(shared, 8100), (sub(shared, 1), 8001)]);
+            s.handle_move_multiple_items(id, &many(&[((0, cursor, -1), (0, 26, -1))])).await;
+            assert_eq!(rows!("inventory"), want);
+        })
+        .await;
     }
 }

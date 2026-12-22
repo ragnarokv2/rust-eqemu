@@ -1279,11 +1279,6 @@ impl Server {
             let (cid, pp) = (c.character_id, c.pp.clone());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
-        // `Trader->AddMoneyToPP(.., true)` comes right after the buyer's payment (trading.cpp:1463): the trader's money update
-        // is the first packet of a sale; the saves of both are submitted below, in the order that cannot lose an item
-        if let Some(c) = self.cl(trader) {
-            c.add_money_to_pp(total, true);
-        }
         // ReturnTraderReq: the customer's answer (item id 0 for RoF+, as the C++ passes it)
         let mut ret = *tbs;
         ret.item_id = 0;
@@ -1340,9 +1335,6 @@ impl Server {
         if !self.writer.landed(&got, "bazaar buy").await {
             // the buyer's copy is not in the tables: the trader keeps theirs and the coin goes back
             self.unbuy(id, before, on_cursor).await;
-            if let Some(c) = self.cl(trader) {
-                c.take_money_from_pp(total, true);
-            }
             if let Some(c) = self.cl(id) {
                 c.add_money_to_pp(total, true);
                 let (cid, pp) = (c.character_id, c.pp.clone());
@@ -1350,6 +1342,11 @@ impl Server {
             }
             self.trade_request_failed(id, tbs);
             return;
+        }
+        // `Trader->AddMoneyToPP(.., true)` (trading.cpp:1463), here only once the sale stands: a sale that
+        // is taken back has told the trader nothing
+        if let Some(c) = self.cl(trader) {
+            c.add_money_to_pp(total, true);
         }
         // SendTraderItem's Save, after `landed`: a refused row of another table is not the item's
         self.client_save(id, 0).await;
@@ -2830,7 +2827,10 @@ mod tests {
             let _ = s.writer.hold_all().await;
             let mut c = db.conn().await.unwrap();
             let owners = format!("SELECT character_id FROM {}", db.t("inventory"));
+            let told = s.cl(trader).unwrap().outbox.iter();
+            let told = told.filter(|(op, _)| *op == eq_rof2::ops::OP_MoneyUpdate).count();
             if table != "inventory" || trader_behind {
+                assert_eq!(told, 1, "the trader hears of the sale");
                 assert_eq!(
                     (coin(&mut s, trader), coin(&mut s, buyer)),
                     (before.0 + 100, before.1 - 100)
@@ -2839,6 +2839,7 @@ mod tests {
                 assert_eq!(rows, [991002]);
                 return;
             }
+            assert_eq!(told, 0, "no money update for a sale that was not made");
             assert_eq!((coin(&mut s, trader), coin(&mut s, buyer)), before);
             assert!(s.cl(trader).unwrap().items.inv.get(slot).is_some());
             assert!(

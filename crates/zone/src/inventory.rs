@@ -1215,6 +1215,40 @@ impl Server {
         }
     }
 
+    /// Handle_OP_MoveItem: a client that moves an item out of the inventory, a bag or the bank while it casts
+    /// a spell that is no bard song is kicked, so that its slots and the server's cannot drift apart.
+    fn kick_for_move_in_cast(&mut self, id: u16, mi: &MoveItem) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let Some(spell) = c.casting.casting_spell_id() else {
+            return false;
+        };
+        let (from, to) = (mi.from_slot, mi.to_slot);
+        if self
+            .spells
+            .get(spell)
+            .is_some_and(|s| crate::bard::is_bard_song(s))
+            || from == to
+            || (from > invslot::GENERAL_END as u32 && from <= 39)
+            || !is_valid_slot(&c.items.inv, from)
+            || !is_valid_slot(&c.items.inv, to)
+        {
+            return false;
+        }
+        let item = |s: u32| c.items.inv.get(s as i16).map_or(0, |i| i.id());
+        let msg = format!(
+            "Player issued a move item from {from}(item id {}) to {to}(item id {}) while casting {spell}.",
+            item(from),
+            item(to)
+        );
+        self.pe_possible_hack(id, &msg);
+        if let Some(c) = self.cl(id) {
+            c.kick("Inventory desync");
+        }
+        true
+    }
+
     /// Handle_OP_MoveItem
     pub async fn handle_move_item(&mut self, id: u16, d: &[u8]) {
         let Some(cl) = self.cl(id) else { return };
@@ -1230,8 +1264,9 @@ impl Server {
             return;
         };
         self.reset_afk_timer(id);
-        // not ported: the kick of a client that moves an item while it casts a spell that is no bard song
-        // ("Inventory desync", with a POSSIBLE_HACK player event); the move is made
+        if self.kick_for_move_in_cast(id, &mi) {
+            return;
+        }
         self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
@@ -2831,6 +2866,35 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
+    }
+
+    /// `Handle_OP_MoveItem` (client_packet.cpp:10912): a client that moves an item out of the inventory, a bag
+    /// or the bank while it casts a spell that is no song is kicked, and the move is not made.
+    #[tokio::test]
+    async fn an_item_moved_in_mid_cast_kicks() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.cl(id).unwrap().client_state = ClientState::Connected;
+        let item = test_item(1001, |_| {});
+        put(&mut s, id, 23, item, 1);
+        let mv = |from: u32, to: u32| -> Vec<u8> {
+            [from, to, 0].iter().flat_map(|x| x.to_le_bytes()).collect()
+        };
+        let mut sp = crate::spell_data::SpellData::from_row(Default::default(), 6);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.good_effect = 1;
+        sp.formula.detrimental = false;
+        sp.formula.classes = [255; 16];
+        s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+            .await;
+        assert!(s.cl(id).unwrap().casting.is_casting());
+        s.handle_move_item(id, &mv(23, 24)).await;
+        let c = s.cl(id).unwrap();
+        assert!(c.client_state == ClientState::Kicked);
+        assert!(c.items.inv.get(23).is_some() && c.items.inv.get(24).is_none());
     }
 }
 

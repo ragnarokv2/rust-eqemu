@@ -1047,15 +1047,18 @@ impl Server {
                 .await
         });
         if deleted.is_none()
-            && let Some(p) = self
-                .entity
-                .corpses
-                .get_mut(&id)
-                .and_then(|c| c.player.as_mut())
+            && let Some(c) = self.entity.corpses.get_mut(&id)
         {
-            // the row stays: the depop's save writes what is left (the coin that was taken) over it
-            p.db_id = db_id;
-            p.changed = true;
+            // an emptied corpse depopped now would be back at the next boot: kept, deleted later
+            if c.loot.is_empty() {
+                c.loot.depop = false;
+                c.decay.start(1000);
+            }
+            // the row stays: the next save writes what is left (the coin that was taken) over it
+            if let Some(p) = c.player.as_mut() {
+                p.db_id = db_id;
+                p.changed = true;
+            }
         }
     }
 
@@ -1495,7 +1498,7 @@ impl Server {
         }
         if !shadow {
             self.delete_player_corpse(id).await;
-            return true;
+            return self.entity.corpses.get(&id).is_none_or(|c| c.loot.depop);
         }
         let db_id = self
             .entity

@@ -1210,6 +1210,11 @@ async fn a_failed_corpse_write_neither_loses_nor_duplicates() {
         s.delete_player_corpse(id).await;
         let p = s.entity.corpses[&id].player.as_ref().unwrap();
         assert!(p.db_id == db_id && p.changed);
+        // an emptied one stays up to be deleted later: depopped, its row brings it back
+        let l = &mut s.entity.corpses.get_mut(&id).unwrap().loot;
+        (l.items, l.coin, l.depop) = (vec![], Default::default(), false);
+        s.delete_player_corpse(id).await;
+        assert!(!s.entity.corpses[&id].loot.depop, "kept");
         sql(
             &db,
             format!("ALTER TABLE {corpses} RENAME COLUMN gone TO id"),

@@ -33,6 +33,8 @@ pub const RAID_DISBAND: u32 = 5;
 pub const RAID_CREATE: u32 = 8;
 pub const RAID_LOCK: u32 = 17;
 pub const RAID_UNLOCK: u32 = 18;
+/// raid invitations a client can have open at once
+const OPEN_RAID_INVITES: usize = 8;
 pub const RAID_SET_LEADER: u32 = 20; // also "invite to raid"
 pub const RAID_MAKE_LEADER: u32 = 30;
 pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
@@ -1336,7 +1338,13 @@ impl Server {
                 }
                 // the invitation names its real sender, and only it can be accepted
                 if let Some(c) = self.cl(inv) {
-                    c.pending_raid_invite = Some(me.clone());
+                    // a few stay open: a second inviter does not void the first
+                    c.pending_raid_invites
+                        .retain(|i| !i.eq_ignore_ascii_case(&me));
+                    c.pending_raid_invites.push(me.clone());
+                    if c.pending_raid_invites.len() > OPEN_RAID_INVITES {
+                        c.pending_raid_invites.remove(0);
+                    }
                 }
                 self.raid_queue_to(
                     inv,
@@ -1346,16 +1354,23 @@ impl Server {
             }
             // the invited player's own answer to its open invitation (upstream takes anybody's, for anybody)
             CMD_ACCEPT_INVITE => {
-                let invited = leader_name.eq_ignore_ascii_case(&me)
-                    && self
-                        .cl(id)
-                        .and_then(|c| {
-                            c.pending_raid_invite
-                                .take_if(|i| i.eq_ignore_ascii_case(&player))
-                        })
-                        .is_some();
-                if invited {
-                    self.raid_accept(id, &player, &leader_name).await;
+                if !leader_name.eq_ignore_ascii_case(&me) {
+                    return;
+                }
+                let Some(c) = self.cl(id) else { return };
+                let open = c
+                    .pending_raid_invites
+                    .iter()
+                    .position(|i| i.eq_ignore_ascii_case(&player));
+                match open {
+                    Some(n) => {
+                        c.pending_raid_invites.remove(n);
+                        self.raid_accept(id, &player, &leader_name).await;
+                    }
+                    None => c.message(
+                        chat::RED,
+                        &format!("You have no open raid invitation from {player}."),
+                    ),
                 }
             }
             CMD_DISBAND => {
@@ -3376,7 +3391,7 @@ mod tests {
 
     /// `Raider0`'s invitation is open at this client.
     fn invited(s: &mut Server, id: u16) {
-        s.cl(id).unwrap().pending_raid_invite = Some("Raider0".into());
+        s.cl(id).unwrap().pending_raid_invites = vec!["Raider0".into()];
     }
 
     /// `RaidCommandAcceptInvite` is the invited player's own answer to an invitation: nobody answers for
@@ -3474,5 +3489,23 @@ mod tests {
         )
         .await;
         assert_eq!(group(&s, "Raider2"), free);
+    }
+
+    /// Two open invitations: the second voids neither, and an answer to none is told.
+    #[tokio::test]
+    async fn a_second_raid_invite_does_not_void_the_first() {
+        let (mut s, ids) = fixture(3);
+        for k in [0, 1] {
+            let name = format!("Raider{k}");
+            s.handle_raid_command(ids[k], &cmd(CMD_INVITE, "Raider2", &name, 0))
+                .await;
+        }
+        drain(&mut s, ids[2]);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Nobody", "Raider2", 0))
+            .await;
+        assert!(!drain(&mut s, ids[2]).is_empty(), "told");
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider2").unwrap().leader, "Raider0");
     }
 }

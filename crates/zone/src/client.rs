@@ -352,7 +352,7 @@ pub struct Client {
     /// the player whose group invite is open (OP_GroupFollow answers it; nothing else joins a group)
     pub pending_group_invite: Option<String>,
     /// who invited this client to a raid and has no answer yet
-    pub pending_raid_invite: Option<String>,
+    pub pending_raid_invites: Vec<String>,
     /// what `Client::CalculateLeadershipExp` needs from the group or raid (set by the exp split, taken by `apply_exp`)
     pub lead_exp: Option<crate::leadership::LeadExpCtx>,
     /// the group and raid leadership AA bonuses (hp, mana, hp regen, offense) of the group or raid
@@ -606,7 +606,7 @@ impl Client {
             pending_rezz_corpse_name: String::new(),
             pending_rezz_loc: (0, 0, [0.0; 3]),
             pending_group_invite: None,
-            pending_raid_invite: None,
+            pending_raid_invites: Vec::new(),
             lead_exp: None,
             lead_bonus: Default::default(),
             lead_sent: None,

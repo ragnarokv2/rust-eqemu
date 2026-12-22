@@ -403,6 +403,12 @@ function event_signal(e)
     say('later', x:HasLockout('Boss'), keys(x:GetLockouts()))
     return
   end
+  if e.signal == 3 then
+    held:RemoveAllMembers()
+    held:AddLockout('After', 60)
+    return
+  end
+  held = x
   x:AddLockout('Boss', 600)
   say('add', x:HasLockout('Boss'), x:GetLockouts()['Boss'] > 590, keys(x:GetLockouts()))
   x:AddLockoutDuration('Boss', 1000)
@@ -539,6 +545,25 @@ end
         for (table, rows) in [("dynamic_zone_lockouts", 2), ("character_expedition_lockouts", 3)] {
             let n: Option<u32> = c
                 .query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(rows), "{table}");
+        }
+        // an instance past its time is still this dynamic zone: a change is made to its rows, not to the state
+        // before the event, which still has the member
+        db.dz_add_member(&dz, a.0).await;
+        s.dz_reload(id).await;
+        c.query_drop(format!("UPDATE {} SET duration = 0", db.t("instance_list")))
+            .await
+            .unwrap();
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "3", 0, &[]);
+        s.quest_flush().await;
+        for (table, rows) in [("dynamic_zone_lockouts", 1), ("character_expedition_lockouts", 0)] {
+            let n: Option<u32> = c
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {} WHERE event_name = 'After'",
+                    db.t(table)
+                ))
                 .await
                 .unwrap();
             assert_eq!(n, Some(rows), "{table}");

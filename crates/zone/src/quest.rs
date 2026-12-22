@@ -704,13 +704,13 @@ impl ThreadHost {
             } => None,
             HostAction::DzOp { dz_id, op } => {
                 let (id, o) = (*dz_id, op.clone());
-                let (cached, mult, zone_id) = self.ask(move |s| {
+                let (mult, zone_id) = self.ask(move |s| {
                     let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
-                    (s.dzs.get(&id).cloned(), mult, s.dz_op_zone(&o))
+                    (mult, s.dz_op_zone(&o))
                 })?;
                 let op = op.clone();
                 self.instances.write(async move |db| {
-                    let dz = db.dz_load(id).await.or(cached)?;
+                    let dz = db.dz_load_any(id).await?;
                     crate::dz::dz_write(&db, &dz, mult, zone_id, &op)
                         .await
                         .then(|| Action::DzWritten(Box::new((dz, op))))

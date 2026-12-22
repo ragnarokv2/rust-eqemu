@@ -532,7 +532,7 @@ impl Server {
     }
 
     /// The doors the scripts of the next event can look at (`EntityList:FindDoor`)
-    fn snap_doors(&self) {
+    pub(crate) fn snap_doors(&self) {
         let Some(q) = self.quests.as_ref() else {
             return;
         };

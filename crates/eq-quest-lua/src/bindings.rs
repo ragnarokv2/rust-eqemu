@@ -847,6 +847,7 @@ impl Inner {
                 encounter: name.to_string(),
                 func,
             });
+        self.host.handlers_changed();
     }
 
     pub(crate) fn unregister_event(&self, package: &str, name: &str, event: i32) {

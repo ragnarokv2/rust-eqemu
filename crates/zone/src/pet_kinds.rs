@@ -1027,7 +1027,9 @@ impl Server {
             .collect();
         for n in self.entity.npcs.values_mut() {
             let Some(s) = n.swarm.as_mut() else { continue };
-            if !n.asleep && !n.p_depop && (s.duration.check() || !alive.contains(&s.owner)) {
+            // only the timer sleeps: a mob that goes takes its swarm pets along (`~Mob`, `DestroyTempPets`)
+            let expired = !n.asleep && s.duration.check();
+            if !n.p_depop && (expired || !alive.contains(&s.owner)) {
                 n.p_depop = true;
             }
         }

@@ -2566,12 +2566,13 @@ mod idle_zone_tests {
     async fn a_sleeping_npc_keeps_its_script_scan_and_swarm_timers() {
         let (mut s, id) = hurt_npc(0);
         s.zone.as_mut().unwrap().can_combat = true;
+        let owner = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
         let n = s.entity.npcs.get_mut(&id).unwrap();
         n.npc_aggro = true;
         n.ai.scan_area = Some(Timer::new(1000));
         n.swarm = Some(crate::pet_kinds::SwarmInfo {
             owner_bonus: Default::default(),
-            owner: 4000,
+            owner,
             duration: Timer::new(1000),
             target: 0,
         });
@@ -2585,6 +2586,9 @@ mod idle_zone_tests {
         assert!(n.quest_tic.check(), "EVENT_TICK");
         assert!(n.ai.scan_area.as_mut().unwrap().check(), "aggro scan");
         assert!(!n.p_depop, "swarm pet");
+        s.entity.npcs.get_mut(&owner).unwrap().p_depop = true;
+        s.swarm_pets_tick();
+        assert!(s.entity.npcs[&id].p_depop, "it goes with its owner");
     }
 
     /// MobProcess still asks a sleeping mob `GetDepop()`.

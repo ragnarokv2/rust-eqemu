@@ -137,6 +137,7 @@ mod tests {
         let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         let mut loot = crate::corpse::CorpseLoot::empty(12, 0);
         loot.npc_type_id = 1234;
+        (loot.race, loot.gender) = (5, 1);
         let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
         spawn.spawn.race = 5;
         spawn.spawn.class_ = 3;
@@ -153,10 +154,10 @@ mod tests {
         };
         let i = s.corpse_info(&c);
         assert_eq!((i.npc_type_id, i.level), (1234, 12));
-        assert_eq!((i.race, i.class, i.gender, i.bodytype), (5, 3, 1, 7));
+        assert_eq!((i.race, i.class, i.gender, i.bodytype), (5, 3, 1, 1));
         assert_eq!(
             (i.base_race, i.base_gender, i.size, i.deity),
-            (5, 1, 6.5, 396)
+            (5, 1, 6.5, 140)
         );
     }
 

@@ -501,7 +501,8 @@ impl Server {
     /// A corpse as scripts see it: its name, position, whose it is, and what Mob keeps of the dead.
     pub(crate) fn corpse_info(&self, c: &crate::death::Corpse) -> EntInfo {
         let sp = &c.spawn.spawn;
-        let (race, gender) = ({ sp.race } as u16, sp.gender);
+        let base = (c.loot.race, c.loot.gender);
+        let (race, gender) = c.loot.illusion.unwrap_or(base);
         EntInfo {
             kind: Some(EntKind::Corpse),
             name: String::from_utf8_lossy(&crate::pod::cstr(&c.spawn.spawn.name)).into_owned(),
@@ -518,13 +519,16 @@ impl Server {
             npc_type_id: c.loot.npc_type_id,
             level: i32::from(c.loot.level),
             race,
-            base_race: race,
+            base_race: base.0,
             class: sp.class_,
             gender,
-            base_gender: gender,
-            bodytype: sp.bodytype,
+            base_gender: base.1,
+            bodytype: 1, // BodyType::Humanoid
             size: sp.size,
-            deity: u32::from({ sp.deity }),
+            // `Mob::Mob` keeps a u8 of the deity
+            deity: u32::from({ sp.deity } as u8),
+            texture: c.loot.texture,
+            helmtexture: c.loot.helmtexture,
             ..Default::default()
         }
     }

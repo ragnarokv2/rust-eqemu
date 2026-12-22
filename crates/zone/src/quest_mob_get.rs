@@ -533,9 +533,16 @@ impl Server {
                 }
             }
             // `Mob::base_size` of a client is never set (0; the oracle's `GetBaseSize`, DIFF_QUEST.md)
-            "GetBaseSize" => npc.map_or(0.0, |n| f64::from(n.npc_type.size)),
+            "GetBaseSize" => npc.map_or_else(
+                || {
+                    let corpse = self.entity.corpses.get(&id);
+                    corpse.map_or(0.0, |c| f64::from(c.loot.size))
+                },
+                |n| f64::from(n.npc_type.size),
+            ),
             "GetAggroRange" => f64::from(npc?.aggro_range()),
             "GetAssistRange" => f64::from(npc?.assist_range()),
+            "GetOrigBodyType" if self.entity.corpses.contains_key(&id) => 1.0,
             "GetOrigBodyType" => b(ms?.orig_bodytype),
             "GetInvisibleLevel" => b(ms?.invisible),
             "GetInvisibleUndeadLevel" => b(ms?.invisible_undead),

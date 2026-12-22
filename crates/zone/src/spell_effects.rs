@@ -4259,6 +4259,30 @@ pub(crate) mod tests {
         let _ = caster;
     }
 
+    /// `NPC::Death`: `BuffFadeAll` (attack.cpp:2561) ends the charm before the faction hits, the owner test and the corpse.
+    /// The killer is the top damager from before the charm's hate wipe. Before, a charmed NPC left no corpse.
+    #[tokio::test]
+    async fn a_charmed_npc_that_dies_ends_its_charm_and_leaves_a_corpse() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(311, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc));
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(caster, 1, 100);
+        // an NPC strikes the last blow: the corpse is made for the client that did the most
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 10,
+            ..Default::default()
+        };
+        s.apply_melee_damage(other, npc, &hit).await;
+        assert!(!s.entity.npcs.contains_key(&npc));
+        assert!(s.entity.corpses.contains_key(&npc));
+        assert_eq!(s.pet_of(caster), None);
+    }
+
     /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the
     /// rule only a pet that could not see the owner either loses the charm.
     #[tokio::test]

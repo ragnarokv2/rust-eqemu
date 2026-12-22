@@ -2556,6 +2556,65 @@ mod tests {
         assert_eq!(moves, vec![want(13), want(23)]);
     }
 
+    /// Loot whose save is given up stays on the player corpse, and the looter is dropped.
+    #[tokio::test]
+    async fn loot_whose_save_is_lost_stays_on_the_corpse() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let d = std::sync::Arc::new(d);
+        let mut src = crate::item_data::DbItems::default();
+        src.insert((*d).clone());
+        s.items.source = Box::new(src);
+        let inst = crate::item_instance::ItemInstance::new(
+            d,
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let cl = s.cl(c).unwrap();
+            cl.character_id = 9;
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        let at = s.entity.corpses[&id].position;
+        s.cl(c).unwrap().position = at;
+        {
+            // as a corpse that was written
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            p.death_save = None;
+            p.db_id = 1;
+        }
+        s.handle_loot_request(c, &u32::from(id).to_le_bytes()).await;
+        let slot = s.entity.corpses[&id].loot.items[0].lootslot;
+        let mut loot = vec![0u8; 16];
+        loot[..4].copy_from_slice(&u32::from(id).to_le_bytes());
+        loot[4..8].copy_from_slice(&u32::from(c).to_le_bytes());
+        loot[8..10].copy_from_slice(&slot.to_le_bytes());
+        s.writer.set_sync(false);
+        // past the corpse's loot cooldown
+        crate::timer::set_for_test(10_000);
+        s.handle_loot_item(c, &loot).await;
+        assert_eq!(
+            s.entity.corpses[&id].loot.items.len(),
+            1,
+            "still on the corpse"
+        );
+        assert_eq!(
+            s.cl(c).unwrap().client_state,
+            crate::client::ClientState::Kicked
+        );
+    }
+
     /// A death that cannot be written makes no corpse: the character keeps the items and the coin, as the database
     /// does, and nothing is left to be replayed over what they do next.
     #[tokio::test]

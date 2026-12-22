@@ -4319,6 +4319,29 @@ mod tests {
         assert_eq!(c.items.inv.get(4010).map(|i| i.item.ID), Some(ORE));
     }
 
+    /// A sale whose receiving saves are given up (no database, the queued writer) moves no coin and drops both, so
+    /// that neither writes its half.
+    #[tokio::test]
+    async fn a_local_sale_with_a_lost_save_pays_nothing() {
+        let (mut s, _rx, buyer, seller) = world();
+        stocked(&mut s, buyer, seller, 5, 100, &[]).await;
+        give(&mut s, seller, 23, ORE, 4);
+        let coin = |s: &mut Server, id: u16| {
+            let c = s.cl(id).unwrap();
+            ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, {
+                c.pp.copper
+            })
+        };
+        let before = (coin(&mut s, buyer), coin(&mut s, seller));
+        s.writer.set_sync(false);
+        s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, IN_BAZAAR, 100))
+            .await;
+        assert_eq!((coin(&mut s, buyer), coin(&mut s, seller)), before);
+        for id in [buyer, seller] {
+            assert_eq!(s.cl(id).unwrap().client_state, ClientState::Kicked);
+        }
+    }
+
     /// A sale in the buyer's zone moves the coin without a money update to either (trading.cpp:1995-1996).
     #[tokio::test]
     async fn a_local_sale_sends_no_money_update() {

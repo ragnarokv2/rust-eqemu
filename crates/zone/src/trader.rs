@@ -2261,7 +2261,7 @@ mod tests {
         PRICE_CHANGE_FAIL, PURCHASE_REFUSED, PendingParcelBuy, TraderBuy_Struct,
         TraderPriceUpdate_Struct, item_const, u32le,
     };
-    use crate::inventory_profile::invslot;
+    use crate::inventory_profile::{InventoryProfile, invslot};
     use crate::itest::{dead_db, server};
     use eq_rof2::ops::OP_Trader;
     use eq_rof2::pod;
@@ -2349,6 +2349,87 @@ mod tests {
         let coin = 1000 * pp.platinum + 100 * pp.gold + 10 * pp.silver + pp.copper;
         let fee = s.parcel_delivery_fee(200) as i32;
         assert_eq!(coin, 200 + fee);
+    }
+
+    /// A bazaar buy whose item cannot be saved on the buyer: the trader keeps it, the coin goes back, both are
+    /// dropped. The buyer's inventory inserts are made to fail.
+    #[tokio::test]
+    async fn a_bazaar_buy_with_a_lost_save_gives_the_coin_back() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let tables: &[(&str, &str)] = &[
+            ("trader", ""),
+            ("inventory", ""),
+            ("character_currency", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            let (inv, coin) = (db.t("inventory"), db.t("character_currency"));
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let mut serials = Serials::default();
+            let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            bag.ID = 1;
+            bag.ItemClass = 1;
+            bag.BagSlots = 10;
+            bag.BagType = item_const::BAG_TYPE_TRADERS_SATCHEL;
+            let mut ware: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            ware.ID = 2;
+            ware.NoDrop = 1;
+            let mut src = crate::item_data::DbItems::default();
+            src.insert(ware);
+            s.items.source = Box::new(src);
+            let item = ItemInstance::new(s.get_item(2).unwrap(), 1, &mut serials);
+            let serial = item.serial_number;
+            let mut satchel = ItemInstance::new(std::sync::Arc::new(bag), 0, &mut serials);
+            satchel.contents.insert(0, item);
+            let trader = s.client_new("127.0.0.1:1".parse().unwrap());
+            let buyer = s.client_new("127.0.0.1:2".parse().unwrap());
+            for (id, cid) in [(trader, 991001), (buyer, 991002)] {
+                let c = s.cl(id).unwrap();
+                c.character_id = cid;
+                c.items.loaded = true;
+                c.currency_loaded = true;
+            }
+            s.cl(buyer).unwrap().pp.platinum = 10;
+            let c = s.cl(trader).unwrap();
+            c.items.inv.put_item(invslot::GENERAL_BEGIN, satchel);
+            c.bazaar.trader = true;
+            let held = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+            for sql in [
+                format!(
+                    "INSERT INTO {} (char_id, item_id, item_sn, item_charges, item_cost) VALUES (991001, 2, {serial}, 1, 100)",
+                    db.t("trader")
+                ),
+                format!("INSERT INTO {inv} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (991001, {held}, 2, 1, '', 0)"),
+                format!("CREATE TRIGGER {inv}_full BEFORE INSERT ON {inv} FOR EACH ROW BEGIN IF NEW.character_id = 991002 THEN SIGNAL SQLSTATE '45000'; END IF; END"),
+            ] {
+                conn.query_drop(sql).await.unwrap();
+            }
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let mut buy: TraderBuy_Struct = pod::zeroed();
+            buy.price = 100;
+            buy.quantity = 1;
+            for (i, b) in serial.to_string().bytes().enumerate() {
+                buy.serial_number[i] = b as _;
+            }
+            s.buy_trader_item(buyer, &mut buy, trader).await;
+            let kept: Option<u32> = conn
+                .query_first(format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 991001"))
+                .await
+                .unwrap();
+            assert_eq!(kept, Some(1), "the trader's row is still there");
+            for id in [buyer, trader] {
+                assert_eq!(s.cl(id).unwrap().client_state, crate::client::ClientState::Kicked);
+            }
+            s.writer.flush_all().await;
+            let paid: Vec<(u32, u32, u32, u32, u32)> = conn
+                .query(format!("SELECT id, platinum, gold, silver, copper FROM {coin} ORDER BY id"))
+                .await
+                .unwrap();
+            let value = |r: &(u32, u32, u32, u32, u32)| 1000 * r.1 + 100 * r.2 + 10 * r.3 + r.4;
+            assert_eq!(paid.iter().map(|r| (r.0, value(r))).collect::<Vec<_>>(), [(991002, 10_000)]);
+        })
+        .await;
     }
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).

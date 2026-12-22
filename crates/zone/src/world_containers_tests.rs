@@ -428,3 +428,32 @@ async fn a_lost_save_on_close_keeps_the_container_rows() {
     // the inventory save only: no delete of the container's rows is queued
     assert_eq!(s.writer.submitted(cid) - jobs, 1);
 }
+
+/// Taking out: the container's row is not deleted when the inventory save is given up. Putting in: the inventory
+/// does not let go when the container's row is given up. Either way the client is dropped to read back the database.
+#[tokio::test]
+async fn a_lost_save_on_a_container_move_leaves_the_other_side() {
+    // (the jobs a move queues: a take the inventory save only, a put the container's two statements only)
+    for (put, jobs) in [(false, 1), (true, 2)] {
+        let (mut s, id, _oid) = bread_in_the_forge().await;
+        if put {
+            let it = make(&mut s, BREAD, 1);
+            on_cursor(&mut s, id, it);
+        }
+        s.writer.set_sync(false);
+        let cid = s.cl(id).unwrap().character_id;
+        let before = s.writer.submitted(cid);
+        let (from, to) = if put {
+            (invslot::slotCursor, 4001)
+        } else {
+            (4000, invslot::slotCursor)
+        };
+        assert!(mv(&mut s, id, from, to).await);
+        assert_eq!(
+            s.cl(id).unwrap().client_state,
+            ClientState::Kicked,
+            "put {put}"
+        );
+        assert_eq!(s.writer.submitted(cid) - before, jobs, "put {put}");
+    }
+}

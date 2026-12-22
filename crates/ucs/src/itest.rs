@@ -369,10 +369,34 @@ async fn body(pool: Pool) {
             .concat()
         })
         .await;
-    alice.cmd(&format!("setmessagestatus R {id}")).await;
-    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail WHERE status = 3", 1).await;
-    alice.cmd(&format!("setmessagestatus D {id}")).await;
-    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail", 0).await;
+    // only the mail of the account's own characters changes: Altalice's does, Bob's does not
+    q(
+        &pool,
+        "INSERT INTO zz_rustucs_mail (msgid, charid, `timestamp`, `from`, subject, body, `to`, status) VALUES \
+         (900001, 990102, 0, 'x', 's', 'b', '', 1), (900002, 990103, 0, 'x', 's', 'b', '', 1)",
+    )
+    .await;
+    alice
+        .cmd(&format!("setmessagestatus R 900002 {id} 900001"))
+        .await;
+    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail WHERE status = 3", 2).await;
+    rows_eventually(
+        &pool,
+        "SELECT 1 FROM zz_rustucs_mail WHERE msgid = 900002 AND status = 1",
+        1,
+    )
+    .await;
+    alice
+        .cmd(&format!("setmessagestatus D 900002 {id} 900001"))
+        .await;
+    rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_mail", 1).await;
+    rows_eventually(
+        &pool,
+        "SELECT 1 FROM zz_rustucs_mail WHERE msgid = 900002",
+        1,
+    )
+    .await;
+    q(&pool, "DELETE FROM zz_rustucs_mail").await;
 
     // world: mail from a quest, chat by channel number, and a directed (permanent) join + leave
     let mut wm = vec![0u8; 256];

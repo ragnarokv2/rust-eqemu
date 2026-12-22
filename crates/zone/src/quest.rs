@@ -2474,6 +2474,12 @@ impl Server {
             && known_npc
                 .or_else(|| self.entity.npcs.get(&npc))
                 .is_some_and(|n| n.merc.is_some());
+        // set before the call: what the script says goes out while it still runs
+        let departed = known_npc.map(|n| {
+            let name = clean_mob_name(&String::from_utf8_lossy(&n.name));
+            (npc, name, [n.position[0], n.position[1], n.position[2]])
+        });
+        let before = std::mem::replace(&mut self.quest_prox.departed, departed);
         let r = if is_merc {
             self.quest_call(|reply| Req::Merc {
                 event,
@@ -2511,6 +2517,7 @@ impl Server {
             })
         };
         self.quest_apply(r.actions);
+        self.quest_prox.departed = before;
         r.ret
     }
 
@@ -3045,7 +3052,9 @@ impl Server {
     }
 
     pub(crate) fn mob_clean_name(&self, id: u16) -> String {
-        if let Some(n) = self.entity.npcs.get(&id) {
+        if let Some((_, name, _)) = self.quest_prox.departed.as_ref().filter(|d| d.0 == id) {
+            name.clone()
+        } else if let Some(n) = self.entity.npcs.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&n.name))
         } else if let Some(c) = self.entity.clients.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&c.name))
@@ -3058,10 +3067,12 @@ impl Server {
     /// speaker gets the text as a dialogue window, nobody else hears it.
     pub(crate) fn say_in_dialogue_windows(&mut self, talker: u16, msg: &str) {
         let Some(pos) = self
-            .entity
-            .npcs
-            .get(&talker)
-            .map(|n| n.position)
+            .quest_prox
+            .departed
+            .as_ref()
+            .filter(|d| d.0 == talker)
+            .map(|(_, _, p)| [p[0], p[1], p[2], 0.0])
+            .or_else(|| self.entity.npcs.get(&talker).map(|n| n.position))
             .or_else(|| self.entity.clients.get(&talker).map(|c| c.position))
         else {
             return;
@@ -3093,7 +3104,10 @@ impl Server {
         string_id: u32,
         msg: &str,
     ) {
-        let pos = if let Some(n) = self.entity.npcs.get(&sender) {
+        let departed = self.quest_prox.departed.as_ref().filter(|d| d.0 == sender);
+        let pos = if let Some((_, _, p)) = departed {
+            [p[0], p[1], p[2], 0.0]
+        } else if let Some(n) = self.entity.npcs.get(&sender) {
             n.position
         } else if let Some(c) = self.entity.clients.get(&sender) {
             c.position

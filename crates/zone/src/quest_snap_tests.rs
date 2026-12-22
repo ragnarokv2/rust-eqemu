@@ -259,6 +259,40 @@ end"#,
     );
 }
 
+/// Say, Emote and Shout of a dying NPC's `event_death_complete` carry its name and text: the C++ sends them while the mob
+/// is there; here they are applied after it left the NPC list, where the shout had neither name nor text (a Warder of
+/// Sleeper's Tomb) and the say and emote were dropped.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_speaks_with_its_name() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e) e.self:Say("said") e.self:Emote("emoted") e.self:Shout("shouted") end"#,
+        1,
+        1,
+    );
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, None);
+    s.quest_flush().await;
+    let lines: Vec<(u32, String)> = s.entity.clients[&cid]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage)
+        .map(|(_, d)| {
+            let id = u32::from_le_bytes(d[4..8].try_into().unwrap());
+            (id, String::from_utf8_lossy(&d[12..]).replace('\0', "|"))
+        })
+        .collect();
+    let line = |id, text: &str| (id, format!("Bench Tester|{text}||"));
+    assert_eq!(
+        lines,
+        [
+            line(1032, "said"),
+            line(1036, "emoted"),
+            line(1034, "shouted")
+        ]
+    );
+}
+
 /// The C++ zeroes a dying NPC's id before its death events, and `IsMobSpawnedByNpcTypeID` / `CountSpawnedNPCs` skip an NPC
 /// whose id is 0: a script that spawns the next stage when the last of its type is dead (the Plane of Air stormriders) sees none.
 #[tokio::test(flavor = "current_thread")]

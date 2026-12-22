@@ -42,6 +42,9 @@ pub struct Prox {
 
 #[derive(Default)]
 pub struct QuestProx {
+    /// (entity id, clean name, position) of the NPC whose event is being applied after it left the NPC list (a dying
+    /// NPC): the C++ speaks while the mob still exists, here what its script said is sent afterwards
+    pub(crate) departed: Option<(u16, String, [f32; 3])>,
     /// an NPC with an entry here is NPC::IsProximitySet
     /// EntityList::proximity_list with each NPC's NPCProximity
     pub npcs: HashMap<u16, Prox>,

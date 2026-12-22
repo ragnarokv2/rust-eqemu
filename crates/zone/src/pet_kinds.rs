@@ -1198,4 +1198,24 @@ mod tests {
             assert_eq!(p.combat.hate.contains(mob), !shy, "hate, shy {shy}");
         }
     }
+
+    /// `AddTempPetsToHateListOnOwnerDamage` has no owner check (entity.cpp:4364): an idle swarm pet of one who hurts itself
+    /// refuses the hate (its own owner) and still takes it as its target.
+    #[tokio::test]
+    async fn swarm_pets_of_one_who_hurts_itself_target_it_without_hate() {
+        use crate::client::{Client, ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.max_hp = 100;
+        c.current_hp = 100;
+        let owner = s.entity.add_client(c);
+        let pet = swarm_pet(&mut s, owner, 60);
+        s.self_damage(owner, 10).await;
+        let p = &s.entity.npcs[&pet];
+        assert_eq!(p.combat.target, Some(owner));
+        assert!(!p.combat.hate.contains(owner));
+    }
 }

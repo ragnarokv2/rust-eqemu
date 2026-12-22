@@ -2410,6 +2410,10 @@ mod tests {
         s.apply_melee_damage(npc, b, &hit(100)).await;
         assert_eq!(hp(&mut s, b), 950);
         assert_eq!(hp(&mut s, a), 925);
+        // B hurts itself: no swing, so no split
+        s.self_damage(b, 100).await;
+        assert_eq!(hp(&mut s, b), 850);
+        assert_eq!(hp(&mut s, a), 925);
         // a warrior is out of /shield for 3 minutes
         s.shield_ability_finish(a);
         assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, 0);
@@ -2420,7 +2424,7 @@ mod tests {
         ));
         // no more split after the end
         s.apply_melee_damage(npc, b, &hit(100)).await;
-        assert_eq!(hp(&mut s, b), 850);
+        assert_eq!(hp(&mut s, b), 750);
         assert_eq!(hp(&mut s, a), 925);
     }
 

@@ -222,6 +222,18 @@ impl Server {
         Box::pin(self.apply_damage(source, target, hit, None, false)).await;
     }
 
+    /// `Mob::Damage(this, amount, 0, SkillEvocation, false)` (spell_effects.cpp:4190, :9747): spell 0 is no spell to
+    /// `Damage`, so the hit counters and the melee runes apply
+    pub(crate) async fn self_damage(&mut self, id: u16, amount: i64) {
+        const EVOCATION: usize = 14;
+        let hit = DamageHitInfo {
+            damage_done: amount,
+            skill: EVOCATION,
+            ..Default::default()
+        };
+        self.apply_melee_damage(id, id, &hit).await;
+    }
+
     pub(crate) async fn apply_spell_damage(
         &mut self,
         source: u16,
@@ -307,7 +319,8 @@ impl Server {
         hit: &DamageHitInfo,
         is_spell: bool,
     ) -> Option<DamageHitInfo> {
-        if is_spell {
+        // C++ splits in `CommonOutgoingHitSuccess` (attack.cpp:6473), which a hit on oneself never runs
+        if is_spell || source == target {
             return None;
         }
         let (shielder, taken, rest) = self.shield_plan(target, hit)?;
@@ -326,6 +339,15 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // `Client::Damage` returns for a dead player before anything (attack.cpp:1779)
+        if self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|c| c.combat.dead)
+        {
+            return;
+        }
         // Mob::CommonDamage's AddToHateList(attacker): a client's list counts while the zone runs it (charmed,
         // link dead)
         if source != target
@@ -783,7 +805,9 @@ impl Server {
             // Mob::Damage: a pet joins the fight when its owner is attacked
             self.pet_defend_owner(target, source);
         }
-        if dealt > 0 && source != target {
+        // `AddTempPetsToHateListOnOwnerDamage` (entity.cpp:4364) excludes no owner: an idle swarm pet of one who
+        // hurts itself refuses the hate, but still takes it as its target
+        if dealt > 0 {
             self.swarm_defend_owner(target, source);
         }
         if let Some(health) = targeter_health {

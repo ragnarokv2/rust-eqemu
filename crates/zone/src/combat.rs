@@ -2121,7 +2121,12 @@ impl Server {
             return;
         }
         let amount = (damage as f32 * (tap as f32 / 100.0)) as i64;
-        Box::pin(self.spell_hit_points(id, id, amount, 0, false)).await;
+        if amount < 0 {
+            // `Damage(this, -amount, 0, SkillEvocation, false)`: a hit of no spell
+            Box::pin(self.self_damage(id, amount.saturating_neg())).await;
+        } else {
+            Box::pin(self.spell_hit_points(id, id, amount, 0, false)).await;
+        }
     }
 
     /// `m` after a skill-up: the skill and whether the client has it, as the client has them now (the combat code reads a mob made

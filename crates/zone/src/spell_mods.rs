@@ -3877,6 +3877,48 @@ mod tests {
             (left(&mut s, shielder), left(&mut s, npc)),
             (Some(3), Some(2))
         );
+        // `Client::Damage` returns for a dead player before anything (attack.cpp:1779)
+        s.entity.clients.get_mut(&client).unwrap().combat.dead = true;
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(
+            (left(&mut s, shielder), left(&mut s, npc)),
+            (Some(3), Some(2))
+        );
+    }
+
+    /// `Mob::Damage(this, amount, 0, SkillEvocation, false)` (a resource tap with a negative base, spell_effects.cpp:9747;
+    /// SE_Duration_HP_Pct with a negative base, :4190): spell 0 is no spell, so it is a counted hit.
+    #[tokio::test]
+    async fn damage_to_oneself_of_no_spell_is_a_counted_hit() {
+        let (mut s, client, _npc) = world();
+        let mut counted = ds_spell(952, 254, 0, 0);
+        counted.numhits_type = NUMHIT_INCOMING_HIT_ATTEMPTS;
+        s.spells.insert_for_test(counted);
+        let bleed = ds_spell(959, 524, -10, 0);
+        s.spells.insert_for_test(bleed);
+        buff_at(&mut s, client, 0, 952, |r| r.numhits = 5);
+        let left = |s: &Server| {
+            s.entity.clients[&client].buffs.slots[0]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        let tap = ds_spell(958, 457, -500, 0);
+        s.resource_tap(client, 100, &tap).await;
+        assert_eq!(left(&s), Some(4), "resource tap");
+        buff_at(&mut s, client, 1, 959, |_| {});
+        crate::timer::set_for_test(20_000);
+        s.process_spell_ticks().await;
+        assert_eq!(left(&s), Some(3), "percent of hit points");
+        // a melee lifetap of a negative percent (mob.cpp:6850-6866)
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .buffs
+            .stats
+            .melee_lifetap = -50;
+        s.melee_life_tap(client, 100).await;
+        assert_eq!(left(&s), Some(2), "negative melee lifetap");
     }
 
     /// A detrimental spell that lands or is resisted counts for the caster's outgoing and the target's incoming spells

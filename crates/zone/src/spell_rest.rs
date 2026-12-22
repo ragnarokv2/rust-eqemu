@@ -897,10 +897,7 @@ impl Server {
                     self.spell_hit_points(caster, caster, damage, 0, false)
                         .await
                 }
-                0 => {
-                    self.apply_spell_damage(caster, caster, -damage, 0, false)
-                        .await
-                }
+                0 => self.self_damage(caster, -damage).await,
                 1 => self.mana_effect(caster, damage),
                 2 => self.endurance_effect(caster, damage),
                 _ => {}

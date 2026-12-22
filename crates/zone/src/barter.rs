@@ -1946,6 +1946,8 @@ impl Server {
         }
         let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
         // the incoming items reuse slots just emptied
+        // what each side received is saved: what left the other is not dropped however late
+        self.items.moving = true;
         for (id, character, mut out) in [
             (seller, seller_cid, seller_out),
             (buyer, buyer_cid, buyer_out),
@@ -1955,6 +1957,7 @@ impl Server {
             }
             self.submit_held_saves(character, out).await;
         }
+        self.items.moving = false;
         // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),
         // neither tells the client
         if let Some(b) = self.cl(buyer) {
@@ -3075,6 +3078,43 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(rows, [(1, 23, ORE), (2, 23, GEM)]);
+        })
+        .await;
+    }
+
+    /// The seller's session is dropped as late: what left them is written all the same, the buyer has it.
+    #[tokio::test]
+    async fn a_sale_takes_the_item_from_a_seller_whose_saves_are_late() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("data_buckets", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _rx, buyer, seller) = world_on(db.clone());
+            // the test server's own queue runs a job inside submit, where nothing is late
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            stocked(&mut s, buyer, seller, 1, 50, &[]).await;
+            give(&mut s, seller, 23, ORE, 1);
+            let t = db.t("inventory");
+            db.raw(&format!(
+                "INSERT INTO {t} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (2, 23, {ORE}, 1, '', 0)"
+            ))
+            .await;
+            s.writer
+                .submit(2, |_| async { crate::db::note_dropped() })
+                .await;
+            s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+                .await;
+            let _ = s.writer.hold_all().await;
+            assert_eq!(held(&mut s, buyer, ORE), 1);
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<u32> = c
+                .query(format!("SELECT character_id FROM {t}"))
+                .await
+                .unwrap();
+            assert_eq!(rows, [1]);
         })
         .await;
     }

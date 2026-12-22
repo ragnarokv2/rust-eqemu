@@ -1368,7 +1368,10 @@ impl Server {
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
         let trader_out = self.take_held_saves(true);
+        // the buyer's copy is saved: what leaves the trader is not dropped however late
+        self.items.moving = true;
         self.submit_held_saves(trader_cid, trader_out).await;
+        self.items.moving = false;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {
             if let Some(cl) = self.entity.clients.get(&who) {
@@ -2122,8 +2125,11 @@ impl Server {
         }
         let (all, row_id) = (row.item_charges <= quantity as i32, row.id);
         // the item first, the row, then the coin
+        // the parcel is written: what leaves the trader is not dropped however late
+        self.items.moving = true;
         self.remove_item_by_serial_number(trader, sn, quantity)
             .await;
+        self.items.moving = false;
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
@@ -2560,22 +2566,28 @@ mod tests {
     /// is there only when the trader's item is not.
     #[tokio::test]
     async fn a_bazaar_parcel_whose_insert_reply_is_lost_is_not_a_second_copy() {
-        bazaar_parcel_reply_lost(|f| {
+        let lose: fn(&crate::itest::Faults) = |f| {
             *f.lose_reply_to.lock().unwrap() = Some("Delivered from a Bazaar Purchase");
-        })
-        .await;
+        };
+        bazaar_parcel_purchase(lose, false).await;
     }
 
     #[tokio::test]
     async fn a_bazaar_parcel_whose_commit_reply_is_lost_is_not_a_second_copy() {
-        bazaar_parcel_reply_lost(|f| {
+        let lose: fn(&crate::itest::Faults) = |f| {
             f.lose_commit_reply
                 .store(true, std::sync::atomic::Ordering::SeqCst);
-        })
-        .await;
+        };
+        bazaar_parcel_purchase(lose, false).await;
     }
 
-    async fn bazaar_parcel_reply_lost(lose: fn(&crate::itest::Faults)) {
+    /// As the bazaar buy: what left a trader whose session is dropped as late is written all the same.
+    #[tokio::test]
+    async fn a_bazaar_parcel_takes_the_item_from_a_trader_whose_saves_are_late() {
+        bazaar_parcel_purchase(|_| {}, true).await;
+    }
+
+    async fn bazaar_parcel_purchase(lose: fn(&crate::itest::Faults), trader_behind: bool) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
         let tables = [("trader", ""), ("inventory", ""), ("character_parcels", "")];
@@ -2607,6 +2619,19 @@ mod tests {
                 db.t("trader")
             ))
             .await;
+            db.raw(&format!(
+                "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (991001, {slot}, 2, 1, '', 0)",
+                db.t("inventory")
+            ))
+            .await;
+            if trader_behind {
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                s.writer
+                    .submit(991001, |_| async { crate::db::note_dropped() })
+                    .await;
+                // the loss itself has been told: what is asked here is where later saves go
+                let _ = s.writer.flush(991001).await;
+            }
             let mut buy: TraderBuy_Struct = pod::zeroed();
             (buy.trader_id, buy.price, buy.quantity) = (991001, 100, 1);
             super::pod::strn0cpy(&mut buy.serial_number, serial.to_string().as_bytes());
@@ -2614,6 +2639,7 @@ mod tests {
             d[308..312].copy_from_slice(&991002u32.to_le_bytes());
             lose(&faults);
             s.bazaar_purchase_request(&d, buy, 1).await;
+            let _ = s.writer.hold_all().await;
             let mut c = db.conn().await.unwrap();
             let parcels: Vec<u32> = c
                 .query(format!("SELECT char_id FROM {}", db.t("character_parcels")))
@@ -2621,6 +2647,12 @@ mod tests {
                 .unwrap();
             let sold = s.cl(id).unwrap().items.inv.get(slot).is_none();
             assert_eq!(parcels, if sold { vec![991002] } else { vec![] });
+            let rows: Vec<u32> = c
+                .query(format!("SELECT item_id FROM {}", db.t("inventory")))
+                .await
+                .unwrap();
+            assert!(!trader_behind || sold);
+            assert_eq!(rows.is_empty(), sold);
         })
         .await;
     }
@@ -2628,22 +2660,28 @@ mod tests {
     /// A purchase whose copy the tables refuse is undone: the trader keeps the item, the coin goes back.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_not_saved_gives_the_coin_back() {
-        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'").await;
+        bazaar_buy_refused_by("inventory", "SIGNAL SQLSTATE '45000'", false).await;
     }
 
     /// The same when the write is only slow: it lands after the purchase was undone and is taken out again.
     #[tokio::test]
     async fn a_bazaar_buy_whose_item_is_saved_late_leaves_one_copy() {
-        bazaar_buy_refused_by("inventory", "DO SLEEP(3)").await;
+        bazaar_buy_refused_by("inventory", "DO SLEEP(3)", false).await;
     }
 
     /// A row of the buyer's that has nothing to do with the purchase does not undo it.
     #[tokio::test]
     async fn a_bazaar_buy_stands_when_another_save_of_the_buyer_is_refused() {
-        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'").await;
+        bazaar_buy_refused_by("character_data", "SIGNAL SQLSTATE '45000'", false).await;
     }
 
-    async fn bazaar_buy_refused_by(table: &'static str, fault: &'static str) {
+    /// The trader's session is dropped as late: what left them is written all the same, the buyer has it.
+    #[tokio::test]
+    async fn a_bazaar_buy_takes_the_item_from_a_trader_whose_saves_are_late() {
+        bazaar_buy_refused_by("inventory", "DO 0", true).await;
+    }
+
+    async fn bazaar_buy_refused_by(table: &'static str, fault: &'static str, trader_behind: bool) {
         use crate::inventory_profile::{InventoryProfile, invslot};
         use mysql_async::prelude::Queryable;
         let tables = [
@@ -2718,11 +2756,16 @@ mod tests {
             let mut buy: TraderBuy_Struct = pod::zeroed();
             (buy.price, buy.quantity) = (100, 1);
             super::pod::strn0cpy(&mut buy.serial_number, serial.to_string().as_bytes());
+            if trader_behind {
+                s.writer
+                    .submit(991001, |_| async { crate::db::note_dropped() })
+                    .await;
+            }
             s.buy_trader_item(buyer, &mut buy, trader).await;
             let _ = s.writer.hold_all().await;
             let mut c = db.conn().await.unwrap();
             let owners = format!("SELECT character_id FROM {}", db.t("inventory"));
-            if table != "inventory" {
+            if table != "inventory" || trader_behind {
                 assert_eq!(
                     (coin(&mut s, trader), coin(&mut s, buyer)),
                     (before.0 + 100, before.1 - 100)

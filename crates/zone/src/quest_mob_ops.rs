@@ -123,6 +123,37 @@ impl Server {
         }
     }
 
+    /// `NPC::ResumeWandering`: a grid paused by a quest (negative) goes on at once, with the waypoint a
+    /// MoveTo put aside; a plain pause timer is triggered. On its waypoint already, it goes on to the next.
+    fn resume_wandering(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.wp.grid < 0 {
+            n.ai_walking_timer.disable();
+            n.wp.grid = n.wp.grid.saturating_neg();
+            if n.wp.cur_wp == crate::movement::WP_QUEST_CONTROL_GRID {
+                n.wp.cur_wp = n.wp.save_wp;
+                crate::movement::update_waypoint(n, n.wp.cur_wp);
+            }
+        } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
+            n.ai_walking_timer.trigger();
+        } else {
+            return;
+        }
+        if n.wp.current[..2] == n.position[..2]
+            && let Some(z) = self.zone.as_mut()
+        {
+            let sp = &mut z.spawns;
+            crate::movement::calculate_new_waypoint(n, sp.map.as_ref(), sp.random.as_mut());
+            n.wp.departed = Some(n.wp.cur_wp);
+            if n.appearance != crate::npc::EA_STANDING {
+                n.appearance = crate::npc::EA_STANDING;
+                self.npc_appearance_packet(id, crate::npc::EA_STANDING, false);
+            }
+        }
+    }
+
     pub(crate) fn quest_mob_op(&mut self, id: u16, op: MobOp) {
         match op {
             MobOp::SetSpecialAbility { ability, level } => {
@@ -295,16 +326,7 @@ impl Server {
                 }
             }
             MobOp::ResumeWandering => {
-                // NPC::ResumeWandering: a grid paused by a quest (negative) goes on at once; a plain
-                // pause timer is triggered
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    if n.wp.grid < 0 {
-                        n.ai_walking_timer.disable();
-                        n.wp.grid = n.wp.grid.saturating_neg();
-                    } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
-                        n.ai_walking_timer.trigger();
-                    }
-                }
+                self.resume_wandering(id);
             }
             MobOp::NavigateTo { x, y, z, run } => {
                 let Some(zone) = self.zone.as_mut() else {
@@ -2825,6 +2847,41 @@ mod tests {
         s.quest_mob_op(nid, MobOp::SetGrid(i32::MIN));
         s.quest_mob_op(nid, MobOp::ResumeWandering);
         assert_eq!(s.entity.npcs[&nid].wp.grid, i32::MAX);
+    }
+
+    /// `NPC::ResumeWandering` (waypoints.cpp:135): after a MoveTo the saved waypoint comes back, and an NPC
+    /// standing on its waypoint goes on to the next one with a depart event. Before, neither happened.
+    #[test]
+    fn resume_wandering_restores_the_waypoint_and_departs() {
+        use crate::movement::{GRID_CIRCULAR, WP_QUEST_CONTROL_GRID, Wp};
+        let (mut s, nid) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.wp.list = (0..3)
+            .map(|i| Wp {
+                index: i,
+                x: i as f32 * 50.0,
+                ..Wp::default()
+            })
+            .collect();
+        n.wp.max_wp = 3;
+        n.wp.wandertype = GRID_CIRCULAR;
+        n.wp.grid = -7;
+        n.wp.cur_wp = WP_QUEST_CONTROL_GRID;
+        n.wp.save_wp = 1;
+        n.position = [0.0; 4];
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.grid, n.wp.cur_wp, n.wp.departed), (7, 1, None));
+        // paused on the waypoint itself: on to the next at once
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.position = [50.0, 0.0, 0.0, 0.0];
+        n.ai_walking_timer.start(10_000);
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.cur_wp, n.wp.departed), (2, Some(2)));
     }
 
     #[test]

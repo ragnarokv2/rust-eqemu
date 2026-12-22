@@ -18,6 +18,11 @@ Repository documentation, grouped by purpose.
 ## Extending
 
 - [forking.md](forking.md): How a custom server keeps its own rules, formulas, packet extensions and hooks in a separate Cargo workspace, without forking rust-eqemu.
+- [modding.md](modding.md): How a server owner changes the server without rebuilding it: quests, Lua mods, rules, database content, `#reload`, and the `quest-check` script checker.
+
+## Running a server
+
+- [content-audit.md](content-audit.md): `eq-devtools content-audit`, a read-only check of a server's database and maps for broken content.
 
 ## Per crate
 

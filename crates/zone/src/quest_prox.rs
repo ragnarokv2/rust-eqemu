@@ -54,8 +54,8 @@ pub struct QuestProx {
     pub group_state: HashMap<u16, (bool, bool)>,
     /// `EntityList::area_list`
     pub areas: Vec<Area>,
-    /// where each NPC was when its area boxes were last checked (shortcut: the C++ reads the NPC's own position
-    /// before the step; here the movement updates that are delivered)
+    /// where each NPC was when its area boxes were last checked (the C++ reads the NPC's own position before the
+    /// step; here the last step or movement update)
     pub npc_last: HashMap<u16, [f32; 3]>,
     /// NPC::SetEntityVariable
     pub npc_vars: HashMap<(u16, String), String>,
@@ -96,7 +96,7 @@ impl Server {
         };
         let hate = q.event_mentioned("event_hate_list");
         let group = q.event_mentioned("event_group_change");
-        crate::hate_list::RECORD_CHANGES.store(hate, std::sync::atomic::Ordering::Relaxed);
+        crate::hate_list::RECORD_CHANGES.set(hate);
         if hate {
             let mut ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
             ids.sort_unstable();

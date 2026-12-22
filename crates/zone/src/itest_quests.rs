@@ -500,6 +500,8 @@ end
 function event_death_complete(e)
   log("complete killer=" .. e.killer_id .. " entity=" .. e.killed_entity_id .. " corpse=" .. e.corpse:GetID())
   e.other:Message(15, "You slew " .. e.killed:GetName())
+  log("spawned missing type valid=" .. tostring(eq.spawn2(987654, 0, 0, 1, 2, 3, 0).valid))
+  log("spawned known type valid=" .. tostring(eq.spawn2(1, 0, 0, 1, 2, 3, 0).valid))
   error("deliberate error in death_complete")
 end
 "#
@@ -596,6 +598,12 @@ end
         assert!(
             lines.contains(&want_complete),
             "event_death_complete: {lines:?}"
+        );
+        // QuestManager::spawn2 answers nil for a type without a npc_types row
+        assert!(
+            lines.contains("spawned missing type valid=false")
+                && lines.contains("spawned known type valid=true"),
+            "eq.spawn2: {lines:?}"
         );
         assert!(
             lines.find(&want_death) < lines.find(&want_complete),

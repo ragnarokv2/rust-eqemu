@@ -3,6 +3,7 @@
 
 pub mod client_files;
 pub mod combat;
+pub mod content_audit;
 pub mod crashes;
 pub mod floor;
 pub mod oplist;

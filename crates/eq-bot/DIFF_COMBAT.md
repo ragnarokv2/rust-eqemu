@@ -138,8 +138,8 @@ keeps a dead NPC's entry (deaths and respawns are read from `OP_Death` and `OP_Z
 - A tolerance of 6 points cannot see a bug of 2 points; a bigger run (`EQBOT_COMBAT_SECS`, `EQBOT_COMBAT_BOTS`) narrows it
   with the square root of the samples.
 - A dual wielding client's off hand timer in its first 2 s differs (a client swings its off hand at once, benign); the
-  reviews noted it. (The NPC's swing timers are retimed on every melee tick as `NPC::SetAttackTimer` does on a buff change
-  and a new target: until then a slow or haste after an NPC's first fight did not change its swing time.)
+  reviews noted it. (The NPC's swing timers are retimed as `NPC::SetAttackTimer` does: on a buff change, new target,
+  charm, item or `ModifyNPCStat`.)
 
 ## Cost
 

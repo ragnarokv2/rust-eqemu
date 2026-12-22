@@ -2016,40 +2016,48 @@ impl Server {
             self.rules.i("Character:ResurrectionSicknessSpellID")
         };
         let fade = self.rules.b("Spells:BuffsFadeOnDeath");
-        // effectdescnum 82 / 39067 marks a rez spell; the spell data here has its Revive effect
-        let is_rez = self
+        // GetSpellEffectDescriptionNumber
+        let desc = self
             .spells
             .get(spell_id)
-            .is_some_and(|s| s.formula.effect_id.contains(&81));
-        // the sickness a player already carries is looked for before the buffs fade
-        let had_sickness = sickness_rule && self.has_rez_sickness(id);
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
-        let (max_hp, max_mana, max_end) = (c.max_hp, c.max_mana, c.max_end);
-        // spell 2738 is Divine Resurrection (SPELL_DIVINE_REZ)
-        let (hp, mana, end, with_sickness, fade_buffs) = if sickness_rule && is_rez {
-            (max_hp / 5, 0, c.endurance, true, fade)
-        } else if spell_id == 2738 {
-            (max_hp, max_mana, max_end, false, fade)
-        } else {
-            // the buffs fade here only under UseResurrectionSickness
-            (
-                max_hp / 20,
-                max_mana / 20,
-                max_end / 20,
-                false,
-                sickness_rule && fade,
-            )
-        };
-        c.set_hp(hp);
-        c.set_mana(mana);
-        c.set_endurance(end);
-        if fade_buffs {
-            self.fade_non_persist_buffs(id);
-        }
-        if with_sickness || had_sickness {
+            .map_or(-1, |s| s.extra.ints.effect_desc_num);
+        // client_process.cpp:1070: `rule && 82 || 39067`, so 39067 is sick with the rule off too
+        if sickness_rule && desc == 82 || desc == 39067 {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp / 5);
+                c.set_mana(0);
+            }
+            if fade {
+                self.fade_non_persist_buffs(id);
+            }
             self.land_rez_sickness(id, sickness as u16).await;
+        } else if spell_id == 2738 {
+            // Divine Resurrection (SPELL_DIVINE_REZ): the buffs fade, then everything is restored
+            if fade {
+                self.fade_non_persist_buffs(id);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp);
+                c.set_mana(c.max_mana);
+                c.set_endurance(c.max_end);
+            }
+        } else {
+            // the buffs fade here only under UseResurrectionSickness, and only here is a sickness
+            // the player already carries (looked for first) landed again (client_process.cpp:1079)
+            if sickness_rule {
+                let had_sickness = self.has_rez_sickness(id);
+                if fade {
+                    self.fade_non_persist_buffs(id);
+                }
+                if had_sickness {
+                    self.land_rez_sickness(id, sickness as u16).await;
+                }
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.set_hp(c.max_hp / 20);
+                c.set_mana(c.max_mana / 20);
+                c.set_endurance(c.max_end / 20);
+            }
         }
     }
 
@@ -2224,7 +2232,7 @@ mod tests {
     /// to be written with it in one transaction: the emptied slots, the cursor, the coin at 0. Before, the
     /// inventory rows were cleared by queued saves and the coin only at the next save, so a crash could leave
     /// the items nowhere or the coin twice.
-    /// `Client::OPRezzAnswer`: a rez that is not the sickness kind (not an effect 81 spell) still fades the buffs
+    /// `Client::OPRezzAnswer`: a rez that is not the sickness kind still fades the buffs
     /// of the player under `UseResurrectionSickness`. Before, the buffs stayed.
     #[tokio::test]
     async fn a_plain_rez_fades_the_buffs_under_the_sickness_rule() {
@@ -2258,6 +2266,81 @@ mod tests {
         assert!(held(&s));
         s.rez_restore_vitals(id, 1).await;
         assert!(!held(&s), "the buffs faded");
+    }
+
+    /// client_process.cpp:1070: the sickness rez (a fifth of the hit points) is the spell's effect
+    /// description number, 82 under `Character:UseResurrectionSickness` and 39067 always; any other
+    /// leaves a twentieth. Before, every spell with a Revive effect was the sickness kind, and 39067
+    /// was not with the rule off.
+    #[tokio::test]
+    async fn the_sickness_rez_goes_by_the_effect_description_number() {
+        for (rule, desc, hp) in [
+            (true, 82, 200),
+            (false, 82, 50),
+            (false, 39067, 200),
+            (true, 0, 50),
+        ] {
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.rules
+                .set("Character:UseResurrectionSickness", &rule.to_string());
+            let mut rez = crate::spell_effects::tests::spell(391, 81, 0, 0, true);
+            rez.extra.ints.effect_desc_num = desc;
+            s.spells.insert_for_test(rez);
+            s.entity.clients.get_mut(&c).unwrap().max_hp = 1000;
+            s.rez_restore_vitals(c, 391).await;
+            assert_eq!(s.entity.clients[&c].mob.current_hp, hp, "{rule} {desc}");
+        }
+    }
+
+    /// client_process.cpp:1070-1110: a sickness the player carries is landed again only by a plain
+    /// rez; Divine Resurrection (2738) fades it with the rest and restores what is left. Before,
+    /// 2738 landed it again.
+    #[tokio::test]
+    async fn only_a_plain_rez_lands_a_carried_sickness_again() {
+        for (rez, sick_after) in [(2738u16, false), (391, true)] {
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            let sickness = s.rules.i("Character:ResurrectionSicknessSpellID") as u16;
+            for id in [sickness, rez] {
+                s.spells
+                    .insert_for_test(crate::spell_effects::tests::spell(id, 0, 0, 100, false));
+            }
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_hp = 1000;
+            cl.buffs.slots.resize_with(25, || None);
+            let mob = s.spell_mob(c).unwrap();
+            let entry = s.spells.get(sickness).unwrap().clone();
+            s.land_spell(c, c, &mob, &entry).await;
+            let sick = |s: &Server| {
+                let slots = &s.entity.clients[&c].buffs.slots;
+                slots.iter().flatten().any(|b| b.row.spell_id == sickness)
+            };
+            assert!(sick(&s));
+            s.rez_restore_vitals(c, rez).await;
+            assert_eq!(sick(&s), sick_after, "rez {rez}");
+        }
+    }
+
+    /// client_process.cpp:1088-1097: Divine Resurrection fades the buffs first and restores after, so
+    /// a carried buff that lowers the maximum does not leave the player short of the full hit points.
+    #[tokio::test]
+    async fn divine_resurrection_restores_the_hit_points_of_the_faded_player() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        // SE_TotalHP (69), -500 while it lasts
+        let curse = crate::spell_effects::tests::spell(250, 69, -500, 100, false);
+        let rez = crate::spell_effects::tests::spell(2738, 0, 0, 0, true);
+        for sp in [&curse, &rez] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.buffs.slots.resize_with(25, || None);
+        cl.calc_max_values(&s.combat_data, &s.rules);
+        let full = cl.max_hp;
+        let mob = s.spell_mob(c).unwrap();
+        s.land_spell(c, c, &mob, &curse).await;
+        assert!(s.entity.clients[&c].max_hp < full, "the curse lowers it");
+        s.rez_restore_vitals(c, 2738).await;
+        let cl = &s.entity.clients[&c];
+        assert_eq!((cl.max_hp, cl.hp()), (full, full));
     }
 
     #[tokio::test]

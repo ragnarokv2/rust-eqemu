@@ -262,6 +262,8 @@ pub struct Client {
     pub display_mob_info_window: bool,
     pub first_login: u32,
     pub ingame: bool,
+    /// this session queued `character_data.ingame` = 0 (`write_offline`)
+    pub ingame_cleared: bool,
     pub is_afk: bool,
     /// idle with `Character:AutoIdleFilterPackets`: position updates are not queued (afk.rs)
     pub afk_idle: bool,
@@ -565,6 +567,7 @@ impl Client {
             display_mob_info_window: true,
             first_login: 0,
             ingame: false,
+            ingame_cleared: false,
             is_afk: false,
             afk_idle: false,
             summon_immunity: Timer::disabled(),

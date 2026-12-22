@@ -596,6 +596,8 @@ impl Server {
                 return;
             }
             self.client_update_who(id, 1);
+            // before the save below, whose flush the next zone's process waits for
+            self.write_offline(id).await;
             // Merc::ProcessClientZoneChange: the merc zones with its owner, saved before the client is told
             if let Some(m) = self.get_merc(id) {
                 self.merc_process_client_zone_change(m, Some(id)).await;

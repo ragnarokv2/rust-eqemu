@@ -1154,7 +1154,7 @@ impl Server {
                                 true,
                             );
                             self.client_update_who(lid, 0);
-                            self.send_guild_zone_in_packets(lid).await;
+                            self.send_guild_zone_in_packets(lid, true).await;
                         }
                     }
                     Err(e) => {
@@ -1303,7 +1303,7 @@ impl Server {
                             true,
                         );
                         self.client_update_who(tid, 0);
-                        self.send_guild_zone_in_packets(tid).await;
+                        self.send_guild_zone_in_packets(tid, true).await;
                     }
                     crate::guilds::GuildManager::send_char_refresh(
                         &self.world,

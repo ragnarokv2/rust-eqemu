@@ -780,6 +780,10 @@ impl Server {
         if !self.client_save(id, 0).await {
             self.client_save_character_data(id).await;
         }
+        // to another zone the write waits for world's yes (zone_to_zone_reply)
+        if zone_id as u32 == cur_zone && instance_id == cur_inst {
+            self.write_offline(id).await;
+        }
         let Some(c) = self.cl(id) else { return };
         c.lock_save_position = true;
         if zone_id as u32 == cur_zone && instance_id == cur_inst {

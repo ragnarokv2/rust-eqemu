@@ -1082,8 +1082,8 @@ impl Server {
         }
     }
 
-    /// EntityList::MobProcess for the clients.
-    /// The packet loop of Client::Process: what the client's stream holds, in order.
+    /// The packet loop of Client::Process: what the client's stream holds, in order, up to and including
+    /// the first `until`.
     pub(crate) async fn client_packets(&mut self, id: u16, until: Option<eq_rof2::EmuOp>) {
         let Some(addr) = self.cl(id).map(|c| c.addr) else {
             return;
@@ -1135,6 +1135,7 @@ impl Server {
         }
     }
 
+    /// EntityList::MobProcess for the clients.
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {

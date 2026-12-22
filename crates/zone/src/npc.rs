@@ -199,6 +199,8 @@ pub struct Npc {
     /// what every mob has (mob.rs); `Deref` keeps `c.position` and friends working
     pub mob: crate::mob::MobState,
     pub npc_type: Arc<NpcType>,
+    /// `EntityList::MobProcess` leaves its `Process()` out this pass (an idle zone): set by `Server::update_sleepers`
+    pub asleep: bool,
     /// m_SpawnPoint
     pub spawn_point: [f32; 4],
     /// m_GuardPoint
@@ -688,6 +690,7 @@ impl Npc {
             spawn_group_id: 0,
             orig_name: Vec::new(),
             follow_id: 0,
+            asleep: false,
             follow_distance: 100,
             follow_can_run: true,
             pet_spell_id: 0,

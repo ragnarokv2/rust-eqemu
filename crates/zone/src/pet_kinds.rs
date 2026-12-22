@@ -956,7 +956,8 @@ impl Server {
         for n in self.entity.npcs.values_mut() {
             // a bot regenerates in Bot::Process (bot/process.rs), a merc in Merc::Process (merc_calc.rs), and an aura's
             // `Aura::Process` takes the place of `NPC::Process`: it never regenerates
-            if n.p_depop
+            if n.asleep
+                || n.p_depop
                 || n.current_hp <= 0
                 || n.bot.is_some()
                 || n.merc.is_some()
@@ -1026,7 +1027,7 @@ impl Server {
             .collect();
         for n in self.entity.npcs.values_mut() {
             let Some(s) = n.swarm.as_mut() else { continue };
-            if !n.p_depop && (s.duration.check() || !alive.contains(&s.owner)) {
+            if !n.asleep && !n.p_depop && (s.duration.check() || !alive.contains(&s.owner)) {
                 n.p_depop = true;
             }
         }

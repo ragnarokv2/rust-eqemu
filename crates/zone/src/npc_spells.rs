@@ -1399,6 +1399,7 @@ impl Server {
                 (n.spell_ai.is_some() || n.ai.bare_autocast.is_some() || n.mob.casting.is_casting())
                     && n.current_hp > 0
                     && !n.p_depop
+                    && !n.asleep
                     // `Aura::Process` replaces `NPC::Process` and never reaches `AI_Process` (aura.cpp:738-791): an aura casts only
                     // through its own timer
                     && n.aura.is_none()

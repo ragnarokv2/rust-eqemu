@@ -1070,6 +1070,8 @@ impl Server {
             self.update_frame_time();
             self.sync_evolving_delay();
             self.check_spawn_queue();
+            // MobProcess's idle rule, before any pass over the NPCs
+            self.update_sleepers().await;
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();

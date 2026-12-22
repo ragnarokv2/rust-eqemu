@@ -625,8 +625,10 @@ impl Server {
         if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() || n.merc.is_some() {
             return;
         }
-        let engaged = !n.combat.hate.is_empty();
-        self.sync_stun_state(id);
+        let (engaged, asleep) = (!n.combat.hate.is_empty(), n.asleep);
+        if !asleep {
+            self.sync_stun_state(id);
+        }
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
@@ -649,6 +651,10 @@ impl Server {
             let mut b = u32::from(id).to_le_bytes().to_vec();
             b.extend(AGGRESSIVE.to_le_bytes());
             self.entity.queue_clients(None, false, op, &b);
+        }
+        // Engaging and disengaging come with the hate list (`AddToHateList`), asleep or not; what follows is Process()
+        if asleep {
+            return;
         }
         // the tic timer: `if (currently_fleeing) ProcessFlee();` (npc.cpp:631; a fleeing NPC whose hate list
         // emptied still stops)

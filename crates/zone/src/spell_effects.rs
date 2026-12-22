@@ -2485,7 +2485,7 @@ impl Server {
         // NPC::Process: the resumed-from-zone-suspend protection ends after 10 s
         if self.rules.b("Zone:StateSavingOnShutdown") {
             for n in self.entity.npcs.values_mut() {
-                if n.resumed_shutoff.check() {
+                if !n.asleep && n.resumed_shutoff.check() {
                     n.resumed_shutoff.disable();
                     n.resumed_from_suspend = false;
                 }
@@ -2495,7 +2495,7 @@ impl Server {
             .entity
             .npcs
             .values_mut()
-            .filter(|n| !n.p_depop)
+            .filter(|n| !n.p_depop && !n.asleep)
             .filter_map(|n| n.quest_tic.check().then_some((n.id, n.npc_type.npc_id)))
             .collect();
         // the rescued NPC of an LDoN rescue adventure reaching its exit
@@ -2617,7 +2617,7 @@ impl Server {
                     .npcs
                     .values_mut()
                     // (`Aura::Process` takes the place of `NPC::Process`: an aura's buffs never tic)
-                    .filter(|n| !n.p_depop && n.aura.is_none())
+                    .filter(|n| !n.p_depop && !n.asleep && n.aura.is_none())
                     .filter_map(|n| {
                         (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
                     }),

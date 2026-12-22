@@ -983,7 +983,11 @@ impl Server {
             let plain = base_regen + item_regen + n.buffs.stats.hp_regen;
             let sitting = if n.appearance == 1 { 3 } else { 0 };
             let ooc = n.ooc_regen.unwrap_or(rule);
-            let ooc_calc = if ooc > 0 { n.max_hp * ooc / 100 } else { 0 };
+            let ooc_calc = if ooc > 0 {
+                n.max_hp.saturating_mul(ooc) / 100
+            } else {
+                0
+            };
             let engaged = !n.combat.hate.is_empty();
             let gain = if engaged {
                 plain

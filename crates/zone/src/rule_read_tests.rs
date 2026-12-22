@@ -84,6 +84,11 @@ fn npc_regen_tick_and_the_ooc_regen_rule() {
     crate::timer::set_for_test(24004);
     s.npc_regen_tick();
     assert_eq!(s.entity.npcs[&id].current_hp, 89);
+    // a script's absurd percent does not overflow the tick
+    s.quest_mob_set(id, "SetOOCRegen", [1e30, 0.0, 0.0, 0.0]);
+    crate::timer::set_for_test(30005);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 100);
 }
 
 /// `Combat:BerserkerFrenzyStart` / `End`: a Warrior goes berserk under the start percent of its hit

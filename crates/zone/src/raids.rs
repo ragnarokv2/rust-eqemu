@@ -315,7 +315,6 @@ pub(crate) fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
 enum RaidCol {
     Group,
     GroupLeader,
-    RaidLeader,
     Looter,
 }
 
@@ -941,7 +940,6 @@ impl Server {
         let (column, value) = match col {
             RaidCol::Group => ("groupid", m.group),
             RaidCol::GroupLeader => ("isgroupleader", u32::from(m.is_group_leader)),
-            RaidCol::RaidLeader => ("israidleader", u32::from(m.is_raid_leader)),
             RaidCol::Looter => ("islooter", u32::from(m.is_looter)),
         };
         self.db
@@ -1244,8 +1242,15 @@ impl Server {
             m.is_raid_leader = m.name.eq_ignore_ascii_case(name);
         }
         r.leader = name.to_string();
-        self.raid_db_update(rid, &old, RaidCol::RaidLeader).await;
-        self.raid_db_update(rid, name, RaidCol::RaidLeader).await;
+        // one statement where the C++ has two (raids.cpp:379-392): a failure between them left no leader
+        self.db
+            .raw(&format!(
+                "UPDATE `{}` SET `israidleader` = (name = '{new}') WHERE name IN ('{}', '{new}')",
+                self.db.t("raid_members"),
+                escape(&old),
+                new = escape(name)
+            ))
+            .await;
         self.raid_send_make_leader_all(rid, name);
         self.raid_world_send(OP_RAID_LEADER, rid, 0, name);
     }
@@ -2580,6 +2585,49 @@ mod tests {
             .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_ADD.to_le_bytes())
             .count();
         assert_eq!(adds, 0);
+    }
+
+    /// The old leader's flag and the new one's change together: with the second write refused, the raid keeps its leader.
+    #[tokio::test]
+    async fn a_failed_leader_change_keeps_the_old_leader() {
+        crate::itest::with_scratch(&[("raid_members", "1 = 0")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut r = Raid::new(7, "Raider0");
+            for (i, name) in ["Raider0", "Raider1"].iter().enumerate() {
+                let mut c = db.conn().await.unwrap();
+                c.query_drop(format!(
+                    "INSERT INTO {} (raidid, charid, bot_id, groupid, _class, level, name, isgroupleader, israidleader, islooter, is_marker, is_assister, note) \
+                     VALUES (7, {i}, 0, 0, 1, 50, '{name}', 0, {}, 0, 0, 0, '')",
+                    db.t("raid_members"),
+                    u8::from(i == 0)
+                ))
+                .await
+                .unwrap();
+            }
+            s.raids.raids.insert(7, r.clone());
+            s.raid_reload(7).await;
+            r = s.raids.raids[&7].clone();
+            assert_eq!(r.members.len(), 2);
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "CREATE TRIGGER {t}_refuse BEFORE UPDATE ON {t} FOR EACH ROW \
+                 BEGIN IF NEW.name = 'Raider1' THEN SIGNAL SQLSTATE '45000'; END IF; END",
+                t = db.t("raid_members")
+            ))
+            .await
+            .unwrap();
+            s.raid_set_leader(7, "Raider1").await;
+            let leaders: Vec<String> = c
+                .query(format!(
+                    "SELECT name FROM {} WHERE israidleader = 1",
+                    db.t("raid_members")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(leaders, ["Raider0"]);
+        })
+        .await;
     }
 
     /// `Raid::LockRaid` writes the `locked` column alone. Before, the whole `raid_details` row was rewritten from the

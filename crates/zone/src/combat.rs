@@ -2339,6 +2339,7 @@ impl Server {
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.level > 35 && doubles && self.npc_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                Box::pin(self.pet_double_attack_flurry(id, target)).await;
             }
         }
         // now the special attacks (kick, bash, ...)

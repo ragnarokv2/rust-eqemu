@@ -3784,9 +3784,9 @@ impl Server {
         }
     }
 
-    /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that landed a double attack (the live combat rounds) may
-    /// flurry, by the chance of its own buffs.
-    async fn pet_double_attack_flurry(&mut self, id: u16, target: u16) {
+    /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that made a double attack (an off hand one, or the main hand of the live
+    /// combat rounds) may flurry, by the chance of its own buffs.
+    pub(crate) async fn pet_double_attack_flurry(&mut self, id: u16, target: u16) {
         if self.pet_bonus_owner(id).is_none() {
             return;
         }

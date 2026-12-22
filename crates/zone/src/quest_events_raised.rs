@@ -547,3 +547,13 @@ async fn a_death_while_the_client_is_removed_leaves_its_corpse() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A queued action of a client that left is dropped: a later client may get the same entity id.
+#[tokio::test]
+async fn an_action_for_a_client_that_left_is_dropped() {
+    let (mut s, cid, dir) = carrying("function event_say(e) e.self:Kick() end");
+    s.quest_event_player(crate::quest::Event::Say, cid, "from elsewhere");
+    s.client_destroy(cid).await;
+    assert!(s.quest_pending.is_empty(), "{} left", s.quest_pending.len());
+    let _ = std::fs::remove_dir_all(dir);
+}

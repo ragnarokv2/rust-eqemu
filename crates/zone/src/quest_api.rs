@@ -3575,6 +3575,67 @@ fn waits_for_tick(a: &HostAction) -> bool {
     }
 }
 
+/// Does this queued action work on the client with entity id `who`? Those of a client that left are dropped:
+/// a later client may get the id.
+pub(crate) fn acts_on(a: &HostAction, who: u32) -> bool {
+    use HostAction as H;
+    match a {
+        H::ClientOp { id, .. }
+        | H::MobOp { id, .. }
+        | H::Act { id, .. }
+        | H::SetHp { id, .. }
+        | H::SetLevel { id, .. }
+        | H::Teleport { id, .. }
+        | H::Illusion { id, .. }
+        | H::GrantAa { id, .. }
+        | H::GrantAllAa { id, .. } => *id == who,
+        H::SpellFinished { caster, target, .. } | H::CastSpell { caster, target, .. } => {
+            *caster == who || *target == who
+        }
+        H::TypesTemporaryPets { owner, .. } => *owner == who,
+        H::ItemSet { client, .. }
+        | H::InvDelete { client, .. }
+        | H::InvPut { client, .. }
+        | H::InvPushCursor { client, .. }
+        | H::InvPop { client, .. }
+        | H::InvSwap { client, .. }
+        | H::DecreaseByID { client, .. }
+        | H::PutItemInInventory { client, .. }
+        | H::RemoveItem { client, .. }
+        | H::DeleteItem { client, .. }
+        | H::DropItem { client, .. }
+        | H::AddItem { client, .. }
+        | H::SummonBaggedItems { client, .. }
+        | H::SummonItemIntoInventory { client, .. }
+        | H::AddMoneyToPP { client, .. }
+        | H::TakeMoneyFromPP { client, .. }
+        | H::GiveCash { client, .. }
+        | H::CashReward { client, .. }
+        | H::QuestReward { client, .. }
+        | H::ReturnHandin { client, .. }
+        | H::AddAaPoints { client, .. }
+        | H::AddLevelBasedExp { client, .. }
+        | H::SetSkill { client, .. }
+        | H::LdonPoints { client, .. }
+        | H::LdonWinLoss { client, .. }
+        | H::MovePc { client, .. }
+        | H::MovePcInstance { client, .. }
+        | H::MovePcDynamicZone { client, .. }
+        | H::CreateTaskDynamicZone { client, .. }
+        | H::TaskActivity { client, .. }
+        | H::ZoneFlag { client, .. }
+        | H::SignalClient { client, .. }
+        | H::Guild { client, .. }
+        | H::Rename { client, .. }
+        | H::SetPvp { client, .. }
+        | H::GrantPetNameChange { client, .. }
+        | H::RewardFaction { client, .. }
+        | H::NpcFactionHits { client, .. }
+        | H::Faction { client, .. } => *client == who,
+        _ => false,
+    }
+}
+
 /// Can the zone do this mob operation synchronously? `quest_do` awaits the others (they save, kill, damage, cast,
 /// hit the database); they stay queued for `quest_flush`.
 pub(crate) fn mob_op_is_sync(op: &eq_quest_lua::MobOp) -> bool {

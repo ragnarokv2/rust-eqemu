@@ -148,6 +148,8 @@ pub struct PlayerCorpseData {
     pub(crate) queued: Option<QueuedCorpse>,
     /// a save that found the database away is tried again
     pub(crate) retry: Timer,
+    /// the saves in a row that the database has answered with an error (`save_later`)
+    failed_saves: u32,
     /// the item rows (slot, item) that looting this corpse has asked to delete
     pub(crate) looted: Vec<(i16, u32)>,
 }
@@ -187,8 +189,19 @@ impl PlayerCorpseData {
             save_now: false,
             queued: None,
             retry: Timer::disabled(),
+            failed_saves: 0,
             looted: vec![],
         }
+    }
+
+    /// A refused save is made again, each time after twice as long, six times and then no more: the corpse
+    /// stays `changed`, so whatever saves it next still tries. True: this one gave up.
+    pub(crate) fn save_later(&mut self) -> bool {
+        self.failed_saves += 1;
+        if self.failed_saves <= 6 {
+            self.retry.start(10_000 << (self.failed_saves - 1));
+        }
+        self.failed_saves == 7
     }
 
     #[cfg(test)]
@@ -956,14 +969,31 @@ impl Server {
             Ok((_, _, death)) => match made.load(std::sync::atomic::Ordering::SeqCst) {
                 0 => {
                     (p.death_save, p.changed) = (Some(death), true);
-                    p.retry.start(10_000);
+                    let gave_up = p.save_later();
                     self.give_death_coin_back(id).await;
+                    if gave_up {
+                        self.log_unsaved_corpse(id);
+                    }
                     return false;
                 }
-                new => p.db_id = new,
+                new => (p.db_id, p.failed_saves) = (new, 0),
             },
         }
         true
+    }
+
+    /// What a corpse that is given up on holds, for whoever has to restore it
+    fn log_unsaved_corpse(&self, id: u16) {
+        let Some(c) = self.entity.corpses.get(&id) else {
+            return;
+        };
+        let items: Vec<u32> = c.loot.items.iter().map(|i| i.item_id).collect();
+        log!(
+            Error,
+            "Corpse of character [{}] is still not saved after 7 tries, no more are timed. Coin: {:?}, items: {items:?}",
+            c.player.as_ref().map_or(0, |p| p.character_id),
+            c.loot.coin
+        );
     }
 
     /// A death save that wrote nothing left the coin in the owner's row, but the dying session's purse is
@@ -3038,6 +3068,54 @@ mod tests {
             assert!(held.is_empty(), "the death's writes were made: {held:?}");
         })
         .await;
+    }
+
+    /// A new corpse the database keeps refusing (a lock wait timeout that does not end) is not saved for ever
+    #[tokio::test]
+    async fn a_refused_new_corpse_is_not_retried_without_end() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        let corpse = crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: Some(PlayerCorpseData::new(7, 1, b"Bob".to_vec(), 1000)),
+        };
+        let id = s.add_player_corpse(corpse, None);
+        let mut death = DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: 0,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        };
+        for tries in 1..=7 {
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            p.retry.disable();
+            // the queued job is over and made no row
+            let job = (CharacterCorpses::default(), vec![], death);
+            p.queued = Some((Default::default(), std::sync::Arc::new(job)));
+            s.save_player_corpse(id).await;
+            let p = s
+                .entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap();
+            assert_eq!(p.retry.enabled(), tries < 7, "try {tries}");
+            assert!(p.changed, "what saves it next still tries");
+            death = p.death_save.take().unwrap();
+        }
     }
 
     /// A refused corpse is written late with what its owner holds now, but only while that stay in the zone

@@ -322,8 +322,8 @@ Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
 Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
 Zone:ForageChance	present	crates/zone/src/fishing.rs	-	int
 Zone:FishingChance	present	crates/zone/src/fishing.rs	-	int
-Zone:AllowCrossZoneSpellsOnBots	excluded	S1 bots: the cross zone spell packets that name a bot	-	evidence.tsv
-Zone:AllowCrossZoneSpellsOnMercs	excluded	S2 mercenaries: the cross zone spell packets that name a merc	-	evidence.tsv
+Zone:AllowCrossZoneSpellsOnBots	present	crates/zone/src/czww.rs	-	bool
+Zone:AllowCrossZoneSpellsOnMercs	present	crates/zone/src/czww.rs	-	bool
 Zone:AllowCrossZoneSpellsOnPets	present	crates/zone/src/czww.rs	-	bool
 Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
 Zone:StateSaveEntityVariables	present	crates/zone/src/zone_state.rs	-	bool

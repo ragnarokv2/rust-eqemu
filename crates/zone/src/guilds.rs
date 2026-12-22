@@ -2228,6 +2228,54 @@ mod tests {
         .await;
     }
 
+    /// `Handle_OP_GuildDemote` (client_packet.cpp:8064): the banker flag follows the new rank. Before, a demoted
+    /// member stayed a banker and could still take banker-only items.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_demoted_member_stops_being_a_banker() {
+        use crate::client::{Client, ClientState, ConnState};
+        let tables = [("guild_members", "1 = 0"), ("character_data", "1 = 0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            db.raw(&format!(
+                "INSERT INTO {} (`id`, `account_id`, `name`) VALUES (2, 9002, 'Second')",
+                db.t("character_data")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES (2, 5, 2, 0, 0, 0, 1, '', 0, 0)",
+                db.t("guild_members")
+            ))
+            .await;
+            s.guilds.guilds.insert(
+                5,
+                Guild {
+                    id: 5,
+                    ..Default::default()
+                },
+            );
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Second".to_vec();
+            c.character_id = 2;
+            c.guild_id = 5;
+            c.guildrank = 2;
+            let id = s.entity.add_client(c);
+            // GuildDemoteStruct: name[64], target[64], rank
+            let mut d = vec![0u8; 132];
+            d[..6].copy_from_slice(b"Second");
+            d[64..70].copy_from_slice(b"Second");
+            d[128..132].copy_from_slice(&3u32.to_le_bytes());
+            s.handle_guild_demote(id, &d).await;
+            let row = db
+                .raw(&format!("SELECT `rank`, `banker` FROM {}", db.t("guild_members")))
+                .await;
+            assert_eq!(row[0][0].as_deref(), Some(&b"3"[..]));
+            assert_eq!(row[0][1].as_deref(), Some(&b"0"[..]));
+        })
+        .await;
+    }
+
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told
     /// (ServerOP_RefreshGuild, ServerOP_GuildURL); world's ServerOP_GuildURL then sends it to the
     /// guild's clients (EntityList::SendGuildURL). Before, the change was dropped.

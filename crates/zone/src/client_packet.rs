@@ -2712,6 +2712,16 @@ impl Server {
         self.guilds
             .set_guild_rank(&self.db, gci.char_id, new_rank)
             .await;
+        // the banker flag goes with the rank
+        let banker = self.guilds.get_guild_banker_status(gid, new_rank);
+        self.db
+            .raw(&format!(
+                "UPDATE {} SET `banker` = {} WHERE `char_id` = {}",
+                self.db.t("guild_members"),
+                u8::from(banker),
+                gci.char_id
+            ))
+            .await;
         if let Some(tid) = self.entity.by_name(&target_name) {
             if let Some(tc) = self.cl(tid) {
                 tc.guildrank = new_rank;
@@ -2728,7 +2738,7 @@ impl Server {
             gid,
             &target_name,
             new_rank,
-            gci.banker,
+            banker,
             gci.alt,
         );
         self.send_guild_members_list_to_guild(gid).await;

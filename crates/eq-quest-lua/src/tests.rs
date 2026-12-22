@@ -229,6 +229,9 @@ impl QuestHost for Fake {
     fn log_quest_error(&self, msg: &str) {
         self.log.borrow_mut().push(msg.to_string());
     }
+    fn log_debug(&self, level: i32, msg: &str) {
+        self.rec(format!("debug {level} {msg}"));
+    }
     fn expedition_call(&self, c: crate::ExpCall) -> crate::ExpReply {
         use crate::ExpCall::*;
         self.exp_log.borrow_mut().push(format!("{c:?}"));
@@ -1072,6 +1075,24 @@ fn error_list_is_capped_at_30() {
     let errs = q.errors();
     assert_eq!(errs.len(), 30);
     assert!(errs[0].contains("x10") && errs[29].contains("x39"));
+}
+
+/// quest_interface.h:377: the list keeps `World:MaximumQuestErrors` errors. Before, always 30.
+#[test]
+fn error_list_is_capped_by_the_rule() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_say(e) error('x') end",
+    );
+    let (q, h) = engine(&d);
+    h.rules
+        .borrow_mut()
+        .insert("World:MaximumQuestErrors".into(), "3".into());
+    for _ in 0..5 {
+        q.event_npc(Event::Say, NPC, Some(EntRef::client(1)), "", 0, &[]);
+    }
+    assert_eq!(q.errors().len(), 3);
 }
 
 #[test]
@@ -1969,6 +1990,74 @@ end"#
         host.calls(),
         vec!["say 7 I have no need for this mob, you can have it back. None"]
     );
+}
+
+/// Every way a script gives coin ends in Client::AddMoneyToPP, which sets m_external_handin_money_returned:
+/// ReturnHandinItems must not pay the handed coin a second time.
+#[test]
+fn coin_a_script_gave_back_is_not_returned_again() {
+    for refund in [
+        "AddMoneyToPP(0, 0, 0, 7)",
+        "AddMoneyToPP(0, 0, 0, 7, true)",
+        "AddPlatinum(7)",
+        "AddPlatinum(7, true)",
+        "CashReward(0, 0, 0, 7)",
+        "GiveCash(0, 0, 0, 7)",
+    ] {
+        let (q, host, _d) = setup(&format!("function event_trade(e) e.other:{refund} end"));
+        let trade = trade_of([None, None, None, None], 7);
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{refund}: {:?}", q.errors());
+        let actions = host.actions();
+        assert_eq!(actions.len(), 1, "{refund}: {actions:?}");
+        assert!(
+            !matches!(actions[0], HostAction::ReturnHandin { .. }),
+            "{refund}: {actions:?}"
+        );
+    }
+    // the note is for this trade only: coin handed to a script that gives nothing comes back
+    let (q, host, _d) = setup(
+        r#"function event_say(e) e.other:AddMoneyToPP(0, 0, 0, 7) end
+function event_trade(e) end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let trade = trade_of([None, None, None, None], 7);
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(
+        host.actions()
+            .iter()
+            .any(|a| matches!(a, HostAction::ReturnHandin { platinum: 7, .. }))
+    );
+}
+
+/// A script that calls return_items twice gets its items and coin back once (npc.cpp:4704-4726: the coin goes back
+/// through AddMoneyToPP, which notes it).
+#[test]
+fn returning_a_hand_in_twice_gives_the_coin_once() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  e.self:ReturnHandinItems(e.other)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+    );
+    let trade = trade_of([Some(item(1001, 0)), None, None, None], 7);
+    for _ in 0..2 {
+        let before = host.actions().len();
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        assert_eq!(
+            host.actions()[before..],
+            [HostAction::ReturnHandin {
+                npc: 7,
+                client: 3,
+                items: vec![(0, None)],
+                copper: 0,
+                silver: 0,
+                gold: 0,
+                platinum: 7
+            }]
+        );
+    }
 }
 
 #[test]
@@ -7031,7 +7120,7 @@ end"#,
 fn log_calls_instance_ids_and_spawned_npc_counts() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
-  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c")
+  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c") eq.debug("d") eq.debug("e", 2)
   local mine, other = eq.get_instance_ids("qeynos2"), eq.get_instance_ids_by_char_id("qeynos2", 5)
   e.self:Say(#mine .. "," .. #other .. "," .. eq.count_spawned_npcs({100, 101}) .. "," .. eq.count_spawned_npcs({}) .. "," ..
     eq.count_spawned_npcs(5))
@@ -7049,6 +7138,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let d = host.data_log.borrow().join("|");
     assert!(d.contains("instance_ids") && d.contains("qeynos2"), "{d}");
+    assert!(host.calls().join("|").contains("debug 1 d|debug 2 e"));
     assert!(
         host.calls().join("|").contains("say 7 0,0,1,0,0"),
         "{:?}",

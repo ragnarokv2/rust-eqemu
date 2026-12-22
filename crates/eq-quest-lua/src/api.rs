@@ -3119,8 +3119,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     m.add_method(
         "CashReward",
-        |_, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
+        |lua, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
             client_only(e, "CashReward")?;
+            crate::handin::note_money(lua, e.r.id, copper, silver, gold, platinum);
             e.host.act(HostAction::CashReward {
                 client: e.r.id,
                 copper,
@@ -4234,8 +4235,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     m.add_method(
         "AddMoneyToPP",
-        |_, e, (c, s, g, p, update): (u32, u32, u32, u32, Option<bool>)| {
+        |lua, e, (c, s, g, p, update): (u32, u32, u32, u32, Option<bool>)| {
             client_only(e, "AddMoneyToPP")?;
+            crate::handin::note_money(lua, e.r.id, c, s, g, p);
             e.host.act(HostAction::AddMoneyToPP {
                 client: e.r.id,
                 copper: c,
@@ -6287,7 +6289,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         .rule(&a)
         .unwrap_or_default()));
     def!("debug", |_l, inn, a: (String, Option<i32>)| {
-        inn.host.log_quest_error(&format!("eq.debug: {}", a.0));
+        // lua_debug (lua_general.cpp:1602-1611): the QuestDebug category, not an error
+        inn.host.log_debug(a.1.unwrap_or(1), &a.0);
         Ok(())
     });
     def!("seconds", |_l, _inn, a: Value| {

@@ -988,7 +988,7 @@ impl Server {
                 Some(std::mem::replace(&mut c.casting.item_cast_slot, slot))
             };
             let before = clicked(Some(item_slot)).flatten();
-            let mob = crate::spell_mods::with_focus_messages(
+            let mob = crate::spell_mods::with_focus_reads(
                 true,
                 crate::spell_mods::CAST_TIME_FOCI,
                 || self.spell_mob_for(caster, entry),
@@ -1488,11 +1488,11 @@ impl Server {
         }
         // the cast time's focus says so here (DoCastSpell: after the refusals and the fizzle, before the mana,
         // spells.cpp:381, :423); the others when their number is used, as the cast finishes
-        let Some(mob) =
-            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
-                self.spell_mob_for(id, &entry)
-            })
-        else {
+        let Some(mob) = crate::spell_mods::with_focus_reads(
+            true,
+            crate::spell_mods::cast_time_foci(f.cast_time),
+            || self.spell_mob_for(id, &entry),
+        ) else {
             return;
         };
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
@@ -2150,11 +2150,11 @@ impl Server {
             self.tell_others_regain_cast(id);
         }
         // (the cast time's focus spoke when the cast began)
-        let Some(mob) = crate::spell_mods::with_focus_messages(
-            false,
-            crate::spell_mods::CAST_TIME_FOCI,
-            || self.spell_mob_for(id, entry),
-        ) else {
+        let Some(mob) =
+            crate::spell_mods::with_focus_reads(false, crate::spell_mods::CAST_TIME_FOCI, || {
+                self.spell_mob_for(id, entry)
+            })
+        else {
             return false;
         };
         // CastedSpellFinished: the components go before SpellFinished's range, sight and target checks
@@ -2606,11 +2606,11 @@ impl Server {
             return false;
         }
         // DoCastSpell: the cast time's focus, before the mana
-        let Some(mob) =
-            crate::spell_mods::with_focus_messages(true, crate::spell_mods::CAST_TIME_FOCI, || {
-                self.spell_mob_for(id, &entry)
-            })
-        else {
+        let Some(mob) = crate::spell_mods::with_focus_reads(
+            true,
+            crate::spell_mods::cast_time_foci(f.cast_time),
+            || self.spell_mob_for(id, &entry),
+        ) else {
             return false;
         };
         let mana = f.mana.max(0) as u32;

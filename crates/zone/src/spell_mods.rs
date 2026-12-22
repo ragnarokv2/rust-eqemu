@@ -67,7 +67,7 @@ thread_local! {
     /// Which foci `spell_mob_for` reads now: `(true, kinds)` only those, `(false, kinds)` all but those. A read says
     /// "Your X feels alive with power." and takes a hit of a hit-limited buff, so a cast reads each once, when upstream
     /// asks for its number: the cast time's at DoCastSpell, the rest from SpellFinished on.
-    static FOCUS_MESSAGES: std::cell::Cell<Option<(bool, &'static [FocusKind])>> =
+    static FOCUS_READS: std::cell::Cell<Option<(bool, &'static [FocusKind])>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -78,20 +78,25 @@ pub(crate) const CAST_TIME_FOCI: &[FocusKind] = &[
     FocusKind::CastTimeAmt,
 ];
 
+/// The foci a cast reads as it begins: an instant spell's none (`if (cast_time)`, spells.cpp:377-382).
+pub(crate) fn cast_time_foci(cast_time: u32) -> &'static [FocusKind] {
+    if cast_time == 0 { &[] } else { CAST_TIME_FOCI }
+}
+
 /// Run `f` with the focus reads limited to (`only`) or without (`!only`) the `kinds`.
-pub(crate) fn with_focus_messages<T>(
+pub(crate) fn with_focus_reads<T>(
     only: bool,
     kinds: &'static [FocusKind],
     f: impl FnOnce() -> T,
 ) -> T {
-    let before = FOCUS_MESSAGES.replace(Some((only, kinds)));
+    let before = FOCUS_READS.replace(Some((only, kinds)));
     let out = f();
-    FOCUS_MESSAGES.set(before);
+    FOCUS_READS.set(before);
     out
 }
 
-fn focus_message_allowed(kind: FocusKind) -> bool {
-    FOCUS_MESSAGES
+fn focus_read_now(kind: FocusKind) -> bool {
+    FOCUS_READS
         .get()
         .is_none_or(|(only, kinds)| kinds.contains(&kind) == only)
 }
@@ -1135,7 +1140,7 @@ impl Server {
         // "Your <item> feels alive with power."
         if let Some((_, Some(name))) = used_item
             && (rand_effectiveness || total_items != 0)
-            && focus_message_allowed(kind)
+            && focus_read_now(kind)
         {
             let string = kind.message(total_items != 0);
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -1581,7 +1586,7 @@ impl Server {
     /// (boxed: a `Mob` is 17.8 KB, and the callers hold it across the awaits of the spell path)
     pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Box<Mob>> {
         self.mob_ref(id)?;
-        let f = |s: &mut Self, kind| match focus_message_allowed(kind) {
+        let f = |s: &mut Self, kind| match focus_read_now(kind) {
             true => i64::from(s.focus_effect(id, kind, spell)),
             false => 0,
         };
@@ -2354,21 +2359,18 @@ mod tests {
     /// message of a focus goes out at the moment its number is used, once.
     #[test]
     fn a_focus_message_goes_out_when_its_number_is_used() {
-        assert!(
-            focus_message_allowed(FocusKind::Duration),
-            "outside a cast: all"
-        );
-        with_focus_messages(true, CAST_TIME_FOCI, || {
-            assert!(focus_message_allowed(FocusKind::Haste));
-            assert!(!focus_message_allowed(FocusKind::Duration));
-            assert!(!focus_message_allowed(FocusKind::ManaCost));
+        assert!(focus_read_now(FocusKind::Duration), "outside a cast: all");
+        with_focus_reads(true, CAST_TIME_FOCI, || {
+            assert!(focus_read_now(FocusKind::Haste));
+            assert!(!focus_read_now(FocusKind::Duration));
+            assert!(!focus_read_now(FocusKind::ManaCost));
         });
-        with_focus_messages(false, CAST_TIME_FOCI, || {
-            assert!(!focus_message_allowed(FocusKind::Haste));
-            assert!(focus_message_allowed(FocusKind::Range));
-            assert!(focus_message_allowed(FocusKind::Duration));
+        with_focus_reads(false, CAST_TIME_FOCI, || {
+            assert!(!focus_read_now(FocusKind::Haste));
+            assert!(focus_read_now(FocusKind::Range));
+            assert!(focus_read_now(FocusKind::Duration));
         });
-        assert!(focus_message_allowed(FocusKind::Haste), "restored");
+        assert!(focus_read_now(FocusKind::Haste), "restored");
     }
 
     fn sp(id: u16) -> SpellData {
@@ -3082,32 +3084,33 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 990);
     }
 
-    /// A cast reads the cast time's foci as it begins and the others as it finishes, each once: a refused one uses no hit
-    /// of the others' buffs, a finished one a hit of each. Before, both reads took all of them.
+    /// A cast reads the cast time's foci as it begins, a timed spell's only (`if (cast_time)`, spells.cpp:377-382), and the
+    /// others as it finishes, each once: a refused one uses no hit of the others' buffs, a finished one a hit of each.
+    /// Before, an instant spell took a hit of the haste focus too.
     #[tokio::test]
     async fn a_cast_takes_one_hit_of_each_focus_buff() {
-        let (mut s, client, npc) = focused_caster(0);
-        let mut press: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
-        press.spell_id = 12;
-        press.inventoryslot = 0xFFFF;
-        press.target_id = u32::from(npc);
-        let press = eq_rof2::pod::to_vec(&press);
-        let hits = |s: &Server| {
-            let slots = &s.entity.clients[&client].buffs.slots;
-            [0, 1].map(|i| slots[i].as_ref().map_or(0, |b| b.row.numhits))
-        };
-        s.entity.clients.get_mut(&client).unwrap().mana = 0;
-        s.handle_cast_spell(client, &press).await;
-        assert_eq!(
-            hits(&s),
-            [3, 2],
-            "no mana: the cast time's focus alone was read"
-        );
-        let c = s.entity.clients.get_mut(&client).unwrap();
-        c.casting = Default::default();
-        c.mana = 100;
-        s.handle_cast_spell(client, &press).await;
-        assert_eq!(hits(&s), [2, 1], "a finished cast: one more of each");
+        for (cast_time, refused, finished) in [(3000, [3, 2], [2, 1]), (0, [3, 3], [2, 3])] {
+            let (mut s, client, npc) = focused_caster(cast_time);
+            let mut press: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+            press.spell_id = 12;
+            press.inventoryslot = 0xFFFF;
+            press.target_id = u32::from(npc);
+            let press = eq_rof2::pod::to_vec(&press);
+            let hits = |s: &Server| {
+                let slots = &s.entity.clients[&client].buffs.slots;
+                [0, 1].map(|i| slots[i].as_ref().map_or(0, |b| b.row.numhits))
+            };
+            s.entity.clients.get_mut(&client).unwrap().mana = 0;
+            s.handle_cast_spell(client, &press).await;
+            assert_eq!(hits(&s), refused, "no mana, cast time {cast_time}");
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.casting = Default::default();
+            c.mana = 100;
+            s.handle_cast_spell(client, &press).await;
+            crate::timer::set_for_test(20_000);
+            s.process_client_spells().await;
+            assert_eq!(hits(&s), finished, "a finished cast, cast time {cast_time}");
+        }
     }
 
     /// `CastSpell` hastes a click's cast time (spells.cpp:385) by a focus whose limit (SE 415) takes item clicks.

@@ -1011,7 +1011,8 @@ impl Server {
             inst.evolving.current_amount = u64::from(p.evolve_amount);
             if inst.is_stackable() {
                 inst.charges = if quantity > 0 {
-                    quantity.min(inst.item.StackSize.max(1) as u32) as i16
+                    // the whole count, also past a stack (parcels.cpp:688): the row goes with it
+                    quantity.min(i16::MAX as u32) as i16
                 } else {
                     1
                 };

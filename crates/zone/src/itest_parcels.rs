@@ -28,6 +28,7 @@ const NPC_ID: u32 = 1900101;
 const SWORD_ID: u32 = 1201;
 const MONEY_ITEM_ID: u32 = 99990;
 const BAG_ID: u32 = 1202;
+const ARROW_ID: u32 = 1203;
 
 /// Also: a retrieve pays only for a row it deletes. Before, a delete that failed, or found no row, was logged after the
 /// coin or item had been handed out, and the parcel could be taken again.
@@ -703,4 +704,37 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
             && parcels(&db).await.is_empty()
     })
     .await;
+
+    // ---- more than a stack in one parcel is handed out whole, as upstream does ----
+    run(format!(
+        "INSERT INTO {} (id, Name, idfile, nodrop, norent, price, size, stackable, stacksize, itemtype) VALUES ({ARROW_ID}, 'Test Parcel Arrow', 'IT63', 1, 1, 1, 1, 1, 20, 27)",
+        db.t("items")
+    ))
+    .await;
+    run(format!(
+        "INSERT INTO {table} (id, char_id, item_id, slot_id, quantity, from_name, note, sent_date) VALUES (901, {}, {ARROW_ID}, 3, 30, '{}', 'arrows', NOW())",
+        cids[1], names[0]
+    ))
+    .await;
+    b.got.clear();
+    world
+        .send(OP_PARCEL_DELIVERY, &delivery(3, &names[1]))
+        .await;
+    settle(&mut b, &[ops::OP_ItemPacket]).await;
+    let mut arrows = Vec::new();
+    for v in [merchant, b_id, 3, ARROW_ID] {
+        arrows.extend(v.to_le_bytes());
+    }
+    b.got.clear();
+    b.send(ops::OP_ShopRetrieveParcel, &arrows);
+    settle(&mut b, &[ops::OP_ShopDeleteParcel]).await;
+    let sum = format!(
+        "SELECT CAST(COALESCE(SUM(charges), 0) AS UNSIGNED) FROM {} WHERE character_id = {} AND item_id = {ARROW_ID}",
+        db.t("inventory"),
+        cids[1]
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut conn = db.conn().await.unwrap();
+    let got: Option<u32> = conn.query_first(sum).await.unwrap();
+    assert_eq!(got, Some(30), "none of it is lost with the row");
 }

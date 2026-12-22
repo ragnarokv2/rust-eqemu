@@ -1445,6 +1445,14 @@ impl Server {
             };
             c.message(YELLOW, &t);
         }
+        // exp.cpp:613-671: the gain message comes before the points, the level and the GM line
+        if gain_message {
+            self.send_exp_message(id);
+        }
+        let (data, rules) = (&self.combat_data, &self.rules);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         let mut aaxp = set_aaxp;
         if aaxp >= required {
             let last = c.pp.aapoints;
@@ -1464,9 +1472,6 @@ impl Server {
         }
         crate::death::finish_set_exp(c, data, rules, &m, set_exp);
         self.client_exp_changed(id, old_level, old_exp).await;
-        if gain_message {
-            self.send_exp_message(id);
-        }
         self.process_evolve_exp(id, None).await;
         self.flush_client_events(id);
         self.client_save_character_data(id).await;

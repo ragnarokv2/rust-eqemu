@@ -1252,8 +1252,15 @@ mod tests {
         };
         for (line, points) in [("#set exp aa", 2), ("#set aa_exp aa", 4)] {
             let line = format!("{line} {}", required * 2 + 7);
+            s.entity.clients.get_mut(&id).unwrap().outbox.clear();
             s.command_dispatch(id, line.as_bytes(), false).await;
             let c = &s.entity.clients[&id];
+            // exp.cpp:652 before :754: the experience message, then the points it was worth
+            let at = |op| c.outbox.iter().position(|(o, _)| *o == op).unwrap();
+            assert!(
+                at(eq_rof2::ops::OP_SimpleMessage) < at(eq_rof2::ops::OP_FormattedMessage),
+                "{line}"
+            );
             assert_eq!(({ c.pp.aapoints }, { c.pp.expAA }), (points, 7), "{line}");
         }
     }

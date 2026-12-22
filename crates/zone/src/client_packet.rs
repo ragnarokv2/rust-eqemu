@@ -143,12 +143,13 @@ impl Server {
         if op == OP_AckPacket {
             return true;
         }
-        let Some(state) = self.cl(id).map(|c| c.client_state) else {
-            return false;
-        };
         // what scripts asked for is done before a packet of any client, and after it (upstream runs a script
         // call at once): a timer, a signal or another client's event may have queued something since
         self.run_script_actions().await;
+        // read after it: a death run by it gave the client a new id, and this packet reaches nothing
+        let Some(state) = self.cl(id).map(|c| c.client_state) else {
+            return false;
+        };
         // ClearMappedOpcode: no handler in either table
         let cleared = self.cleared_opcodes.contains(&op);
         match state {
@@ -181,7 +182,7 @@ impl Server {
     }
 
     /// The item, coin and other actions scripts left for the database (`quest_pending`, and a mod's) are run
-    /// now. Kicks and signals stay for the tick (`waits_for_tick`).
+    /// now, and a trade's returns. Kicks and signals stay for the tick (`waits_for_tick`).
     pub(crate) async fn run_script_actions(&mut self) {
         if let Some(a) = self
             .quests
@@ -191,7 +192,9 @@ impl Server {
         {
             self.quest_apply(a);
         }
-        if !self.quest_pending.is_empty() {
+        if !self.quest_pending.is_empty()
+            || self.entity.clients.values().any(|c| c.trade.return_items)
+        {
             // held by `quest_do`, not filtered here: a flushed action can raise an event that asks for one
             let outer = self.held_for_tick.replace(Vec::new());
             Box::pin(self.quest_flush()).await;

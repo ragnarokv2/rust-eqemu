@@ -1030,7 +1030,7 @@ mod tests {
             // an attuneable item of a worn slot loads attuned, whatever the row says (a row from before)
             let mut loose = row.clone();
             loose.inst_no_drop = 0;
-            let mut attuneable = (*item).clone();
+            let mut attuneable = *item.as_ref();
             attuneable.Attuneable = 1;
             let attuneable = std::sync::Arc::new(attuneable);
             assert!(s.bot_instance_from_row(&attuneable, &loose).attuned);

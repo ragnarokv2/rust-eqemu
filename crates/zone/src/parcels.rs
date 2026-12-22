@@ -1488,8 +1488,9 @@ mod integrity_tests {
         assert_eq!(s.serial_quantity(id, 123_456), 0);
     }
 
-    /// `Client::Client`'s `parcel_timer(RuleI(Parcel, ParcelDeliveryDelay))`: the delay runs from the client's creation.
-    /// Before, a delay other than the default restarted the timer at the first send.
+    /// `Client::Client`'s `parcel_timer(RuleI(Parcel, ParcelDeliveryDelay))`: a client keeps the delay the rule had when
+    /// it was made, timed from then. Before, it was made with 30 s and took the rule's delay at each send (a 0 was not
+    /// taken).
     #[test]
     fn the_parcel_timer_runs_from_the_clients_creation() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

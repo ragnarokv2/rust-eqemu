@@ -2279,17 +2279,15 @@ impl Server {
         let delay2 = hasted(units2);
         let is_bot = n.bot.is_some();
         // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
-        if !n.combat.timers.primary.enabled() {
-            if is_bot {
-                n.combat.timers.primary.start(delay);
-                n.combat.timers.primary.trigger();
-            } else {
-                // NPC::SetAttackTimer (attack.cpp:6727): `SetAtTrigger(speed, true, true)` leaves the clock of
-                // `attack_timer(2000)` (mob.cpp:105) running from the NPC's making, so a freshly made NPC swings
-                // `delay` after it appeared, an older one at once
-                n.combat.timers.primary.set_trigger(delay, true, true);
-            }
-        } else if is_bot {
+        if !is_bot {
+            // NPC::SetAttackTimer (attack.cpp:6727), run by every buff change (`Mob::CalcBonuses`) and new target: a slow
+            // or haste retimes the swing already waited for. `SetAtTrigger(speed, true, true)` leaves the clock running
+            // (from `attack_timer(2000)`, mob.cpp:105, for a new NPC: it swings `delay` after it appeared)
+            n.combat.timers.primary.set_trigger(delay, true, true);
+        } else if !n.combat.timers.primary.enabled() {
+            n.combat.timers.primary.start(delay);
+            n.combat.timers.primary.trigger();
+        } else {
             n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
@@ -2302,15 +2300,13 @@ impl Server {
                 .and_then(|e| e.as_ref())
                 .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
         let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
-        if dual && !n.combat.timers.secondary.enabled() {
-            if is_bot {
-                n.combat.timers.secondary.start(delay2);
-                n.combat.timers.secondary.trigger();
-            } else {
-                // `attack_dw_timer(2000)` runs from the NPC's making too (see the primary timer above)
-                n.combat.timers.secondary.set_trigger(delay2, true, true);
-            }
-        } else if dual && is_bot {
+        if dual && !is_bot {
+            // `attack_dw_timer` too (see the primary timer above)
+            n.combat.timers.secondary.set_trigger(delay2, true, true);
+        } else if dual && !n.combat.timers.secondary.enabled() {
+            n.combat.timers.secondary.start(delay2);
+            n.combat.timers.secondary.trigger();
+        } else if dual {
             n.combat.timers.secondary.set_attack_delay(delay2);
         }
         if is_bot {
@@ -4554,7 +4550,7 @@ mod tests {
         c.position = [1.0, 6.0, 3.0, 0.0];
         c.current_hp = 50_000;
         let id = s.entity.add_client(c);
-        let t = NpcType {
+        let mut t = NpcType {
             class_: 1,
             level: 1,
             max_hp: 1000,
@@ -4562,6 +4558,7 @@ mod tests {
             runspeed: 1.25,
             ..Default::default()
         };
+        t.combat.attack_delay = 1000;
         let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
         s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(id);
         // 100 ms after its making: the delay (at least the 400 ms of Combat:MinHastedDelay) has not run
@@ -4579,6 +4576,13 @@ mod tests {
         crate::timer::set_for_test(1000 + delay + 1);
         s.npc_melee_tick(npc).await;
         assert_eq!(s.entity.npcs[&npc].combat.timers.primary.remaining(), delay);
+        // NPC::SetAttackTimer on a buff change (Mob::CalcBonuses): a slow that lands on a fighting NPC slows the swing it is
+        // already waiting for, the clock kept. Before, the delay stayed what it was when the NPC's timer was switched on.
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.haste = -50;
+        s.npc_melee_tick(npc).await;
+        let t = &s.entity.npcs[&npc].combat.timers.primary;
+        assert_eq!((t.duration(), t.at_trigger()), (delay * 2, delay * 2));
+        assert_eq!(t.remaining(), delay * 2);
     }
 
     /// `Mob::CheckWillAggro`: an underwater-only NPC does not aggro a client out of the water; in the water it does.

@@ -1739,12 +1739,10 @@ impl Server {
         // Finally, send em home
         let hover = leave_corpse && self.rules.b("Character:RespawnFromHover");
         if hover {
-            let secs = self.rules.i("Character:RespawnFromHoverTimer").max(0) as u32;
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.combat.death_timer = None;
-                c.hover_timer = Some(Timer::new(secs * 1000));
             }
-            self.send_respawn_binds(id);
+            self.start_hover(id);
         } else if let Some(c) = self.entity.clients.get_mut(&id)
             && bind.zone_id != 0
             && self.store.zone_name(bind.zone_id).is_some()

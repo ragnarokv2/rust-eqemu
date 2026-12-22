@@ -150,6 +150,8 @@ pub struct PlayerCorpseData {
     pub(crate) retry: Timer,
     /// the saves in a row that the database has answered with an error (`save_later`)
     failed_saves: u32,
+    /// the deletes of the emptied corpse that the database has not taken: it is deleted, never buried
+    failed_deletes: u32,
     /// the item rows (slot, item) that looting this corpse has asked to delete
     pub(crate) looted: Vec<(i16, u32)>,
 }
@@ -190,6 +192,7 @@ impl PlayerCorpseData {
             queued: None,
             retry: Timer::disabled(),
             failed_saves: 0,
+            failed_deletes: 0,
             looted: vec![],
         }
     }
@@ -849,6 +852,8 @@ impl Server {
             }
         };
         let corpses = db.repo::<CharacterCorpses>();
+        // false: the database did not take the update
+        let mut stored = true;
         let new_id = if row.id == 0 {
             // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
             // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
@@ -879,25 +884,27 @@ impl Server {
         } else {
             // UpdateCharacterCorpse changes the columns it lists and keeps the rest
             let id = row.id;
-            let old = crate::db::ok(corpses.find_one(&mut conn, id).await, "FindOne");
-            if old.id != 0 {
-                let e = CharacterCorpses {
-                    time_of_death: old.time_of_death,
-                    is_rezzed: old.is_rezzed,
-                    is_buried: old.is_buried,
-                    was_at_graveyard: old.was_at_graveyard,
-                    rezzable: old.rezzable,
-                    rez_time: old.rez_time,
-                    killed_by: old.killed_by,
-                    gm_exp: old.gm_exp,
-                    entity_variables: old.entity_variables,
-                    ..row
-                };
-                crate::db::ok(
-                    corpses.update_one(&mut conn, &e).await,
-                    "UpdateCharacterCorpse",
-                );
+            let updated: crate::db::R<()> = async {
+                let old = corpses.find_one(&mut conn, id).await?;
+                if old.id != 0 {
+                    let e = CharacterCorpses {
+                        time_of_death: old.time_of_death,
+                        is_rezzed: old.is_rezzed,
+                        is_buried: old.is_buried,
+                        was_at_graveyard: old.was_at_graveyard,
+                        rezzable: old.rezzable,
+                        rez_time: old.rez_time,
+                        killed_by: old.killed_by,
+                        gm_exp: old.gm_exp,
+                        entity_variables: old.entity_variables,
+                        ..row
+                    };
+                    corpses.update_one(&mut conn, &e).await?;
+                }
+                Ok(())
             }
+            .await;
+            stored = crate::db::ok(updated.map(Some), "UpdateCharacterCorpse").is_some();
             id
         };
         if let Some(p) = self
@@ -907,7 +914,11 @@ impl Server {
             .and_then(|c| c.player.as_mut())
         {
             p.db_id = new_id;
-            p.changed = false;
+            if stored {
+                (p.changed, p.failed_saves) = (false, 0);
+            } else if p.save_later() {
+                self.log_unsaved_corpse(id);
+            }
         }
     }
 
@@ -1072,31 +1083,57 @@ impl Server {
         !matches!(rows, Ok(0))
     }
 
-    /// Corpse::Delete: the rows go, and the next Process removes the corpse
+    /// Corpse::Delete: the rows go, and the next Process removes the corpse. A row that cannot be deleted
+    /// keeps its `db_id`; an emptied corpse also stays, without its coin and items in the row, and its
+    /// decay deletes it later (six times, then the row stays, empty of coin).
     pub(crate) async fn delete_player_corpse(&mut self, id: u16) {
         let Some(c) = self.entity.corpses.get_mut(&id) else {
             return;
         };
         c.loot.depop = true;
-        let Some(p) = c.player.as_mut() else { return };
-        let db_id = std::mem::take(&mut p.db_id);
+        let Some(db_id) = c.player.as_ref().map(|p| p.db_id) else {
+            return;
+        };
         if db_id == 0 {
             return;
         }
         let db = self.db.clone();
+        let mut gone = false;
         if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpses>()
-                    .delete_one(&mut conn, db_id)
-                    .await,
-                "DeleteCharacterCorpse",
-            );
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
-                    .await,
-                "DeleteCharacterCorpse items",
-            );
+            let r = db
+                .repo::<CharacterCorpses>()
+                .delete_one(&mut conn, db_id)
+                .await;
+            gone = crate::db::ok(r.map(Some), "DeleteCharacterCorpse").is_some();
+            if gone {
+                crate::db::ok(
+                    db.repo::<CharacterCorpseItems>()
+                        .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
+                        .await,
+                    "DeleteCharacterCorpse items",
+                );
+            }
+        }
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        let Some(p) = c.player.as_mut() else { return };
+        if gone {
+            p.db_id = 0;
+        } else if c.loot.is_empty() {
+            // the row still has what was looted: the next pass writes it empty
+            c.loot.depop = false;
+            (p.changed, p.save_now) = (true, true);
+            p.failed_deletes += 1;
+            if p.failed_deletes <= 6 {
+                c.decay.start(10_000 << (p.failed_deletes - 1));
+            } else {
+                c.decay.disable();
+                log!(
+                    Error,
+                    "Emptied corpse [{db_id}] cannot be deleted: its row stays"
+                );
+            }
         }
     }
 
@@ -1518,9 +1555,14 @@ impl Server {
         if let Some(c) = self.entity.corpses.get_mut(&id) {
             c.decay.disable();
         }
-        if !shadow {
+        let emptied = self
+            .entity
+            .corpses
+            .get(&id)
+            .is_some_and(|c| c.player.as_ref().is_some_and(|p| p.failed_deletes > 0));
+        if !shadow || emptied {
             self.delete_player_corpse(id).await;
-            return true;
+            return self.entity.corpses.get(&id).is_none_or(|c| c.loot.depop);
         }
         let db_id = self
             .entity
@@ -2123,6 +2165,9 @@ impl Server {
         let corpse_name = c.pending_rezz_corpse_name.clone();
         let action = r.action;
         if action == 1 {
+            if !self.mark_rezzed(id).await {
+                return;
+            }
             self.pe_rez(id, &pod::cstr(&{ r.rezzer_name }), spell);
         }
         self.rezz_answer(id, action, spell, zone, instance, pos)
@@ -2138,7 +2183,47 @@ impl Server {
         }
     }
 
-    /// Client::OPRezzAnswer
+    /// The offered corpse is marked as resurrected in the database (it may be buried, or its zone shut
+    /// down), before anything of the rez is given. False, and the offer is over, when it could not be: an
+    /// unmarked corpse can be resurrected again, for the experience again.
+    pub(crate) async fn mark_rezzed(&mut self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let (pending, db_id) = (c.pending_rezz_exp, c.pending_rezz_corpse_db_id);
+        if pending < 0 {
+            return true;
+        }
+        let db = self.db.clone();
+        let marked = match db.conn().await {
+            Ok(mut conn) => {
+                let r = db
+                    .repo::<CharacterCorpses>()
+                    .resurrect_corpse(&mut conn, db_id)
+                    .await;
+                crate::db::ok(r.map(Some), "MarkCorpseAsResurrected").is_some()
+            }
+            Err(e) => {
+                log!(
+                    Error,
+                    "MySQL connection failed (MarkCorpseAsResurrected): {e}"
+                );
+                false
+            }
+        };
+        // (without a row, or without experience to give, there is nothing to get twice)
+        if marked || db_id == 0 || pending == 0 {
+            return true;
+        }
+        if let Some(c) = self.cl(id) {
+            c.pending_rezz_exp = -1;
+            c.pending_rezz_spell_id = 0;
+            c.message(chat::RED, "The resurrection failed. Please try again.");
+        }
+        false
+    }
+
+    /// Client::OPRezzAnswer (the caller has `mark_rezzed`)
     pub(crate) async fn rezz_answer(
         &mut self,
         id: u16,
@@ -2154,18 +2239,8 @@ impl Server {
             c.message(chat::RED, "You have already been resurrected.\n");
             return;
         }
-        let (pending, db_id) = (c.pending_rezz_exp, c.pending_rezz_corpse_db_id);
+        let pending = c.pending_rezz_exp;
         if action == 1 {
-            // marked in the database in case the corpse has buried or the zone shut down
-            let db = self.db.clone();
-            if let Ok(mut conn) = db.conn().await {
-                crate::db::ok(
-                    db.repo::<CharacterCorpses>()
-                        .resurrect_corpse(&mut conn, db_id)
-                        .await,
-                    "MarkCorpseAsResurrected",
-                );
-            }
             let percent = self
                 .spells
                 .get(spell_id)

@@ -44,6 +44,15 @@ impl Server {
         ]
     }
 
+    /// The hover window of a dead player: its timer and OP_RespawnWindow
+    pub(crate) fn start_hover(&mut self, id: u16) {
+        let secs = self.rules.i("Character:RespawnFromHoverTimer").max(0) as u32;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.hover_timer = Some(crate::timer::Timer::new(secs * 1000));
+        }
+        self.send_respawn_binds(id);
+    }
+
     /// Client::SendRespawnBinds: OP_RespawnWindow fills the Respawn from Death window
     pub(crate) fn send_respawn_binds(&mut self, id: u16) {
         let options = self.respawn_options(id);
@@ -107,7 +116,11 @@ impl Server {
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         if chosen.zone_id == zone_id && chosen.instance_id == instance_id {
             if is_rez {
-                self.respawn_resurrect(id).await;
+                if !self.respawn_resurrect(id).await {
+                    // still hovering: the window again, or nothing takes them to the bind point
+                    self.start_hover(id);
+                    return;
+                }
             } else {
                 // not a rez: to the bind point in this zone
                 let pos = chosen.pos;
@@ -153,27 +166,31 @@ impl Server {
     }
 
     /// The "Resurrect" option: the hover rez at the pending corpse
-    async fn respawn_resurrect(&mut self, id: u16) {
+    /// False: the corpse could not be marked, so nothing happened and they still hover.
+    async fn respawn_resurrect(&mut self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
-            return;
+            return true;
         };
         if c.pending_rezz_exp < 0 || c.pending_rezz_spell_id == 0 {
             log!(Debug, "Unexpected Rezz from hover request");
-            return;
+            return true;
         }
         let (spell, name) = (c.pending_rezz_spell_id, c.pending_rezz_corpse_name.clone());
+        if !self.mark_rezzed(id).await {
+            return false;
+        }
         let corpse = self.corpse_by_name(name.as_bytes());
         let (zone_id, instance_id) = self
             .zone
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
-        let Some(c) = self.cl(id) else { return };
+        let Some(c) = self.cl(id) else { return true };
         c.set_hp(c.max_hp / 5);
         let mut pos = c.position;
         if let Some(cp) = corpse.and_then(|cid| self.entity.corpses.get(&cid)) {
             pos[..3].copy_from_slice(&cp.position[..3]);
         }
-        let Some(c) = self.cl(id) else { return };
+        let Some(c) = self.cl(id) else { return true };
         c.position = pos;
         let mut p = (zone_id as u16).to_le_bytes().to_vec();
         p.extend((instance_id as u16).to_le_bytes());
@@ -201,6 +218,7 @@ impl Server {
         if let Some(c) = corpse {
             self.save_player_corpse(c).await;
         }
+        true
     }
 
     /// Client::ClearHover: the player is back among the living

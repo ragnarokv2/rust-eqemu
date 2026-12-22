@@ -106,14 +106,18 @@ impl Server {
         graveyard: Option<(u32, [f32; 4])>,
         zone_id: u32,
         instance_id: u32,
-    ) {
+    ) -> bool {
         self.save_player_corpse(id).await;
-        let db_id = self
+        let (db_id, unsaved) = self
             .entity
             .corpses
             .get(&id)
             .and_then(|c| c.player.as_ref())
-            .map_or(0, |p| p.db_id);
+            .map_or((0, false), |p| (p.db_id, p.changed || p.queued.is_some()));
+        // the save failed: taken out of the zone now, what it holds would be lost
+        if unsaved {
+            return false;
+        }
         let t = self.db.t("character_corpses");
         let sql = match graveyard {
             Some((gz, p)) => format!(
@@ -127,7 +131,10 @@ impl Server {
             None => format!("UPDATE `{t}` SET `instance_id` = 0 WHERE `id` = {db_id}"),
         };
         if db_id != 0 {
-            self.db.raw(&sql).await;
+            // the row still says this zone: it stays up here, or it would be up in both
+            if self.db.raw_ok(&sql).await.is_none() {
+                return false;
+            }
             // SendWorldSpawnPlayerCorpseInZone: the zone it now lies in puts it up
             let to = graveyard.map_or(zone_id, |g| g.0);
             let mut p = db_id.to_le_bytes().to_vec();
@@ -135,6 +142,7 @@ impl Server {
             self.world.send(crate::worldops::OP_SPAWN_PLAYER_CORPSE, &p);
         }
         self.remove_entity(id, None);
+        true
     }
 
     /// `Corpse::MovePlayerCorpseToGraveyard` for the corpse whose graveyard timer ran out: false when
@@ -148,8 +156,7 @@ impl Server {
             return false;
         };
         self.send_corpse_to_graveyard(id, Some(graveyard), zone_id, instance_id)
-            .await;
-        true
+            .await
     }
 
     /// EntityList::MovePlayerCorpsesToGraveyard(force_move_from_instance): Corpse::Save, then the row goes to
@@ -176,9 +183,12 @@ impl Server {
             .collect();
         let mut moved = 0;
         for id in ids {
-            self.send_corpse_to_graveyard(id, graveyard, zone_id, instance_id)
-                .await;
-            moved += 1;
+            if self
+                .send_corpse_to_graveyard(id, graveyard, zone_id, instance_id)
+                .await
+            {
+                moved += 1;
+            }
         }
         moved
     }

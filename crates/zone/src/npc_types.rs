@@ -119,13 +119,22 @@ impl NpcType {
     /// first 25 levels, with AC and ATK too. The caller gives the NPC `roll` as its level.
     pub fn level_scaled(&self, roll: u8, new_scaling: bool, zone_id: u32) -> NpcType {
         let mut t = self.clone();
-        let level = i32::from(self.level.max(1));
+        let level = i32::from(self.level);
         let diff = i32::from(roll) - level;
-        let scaling = ((f32::from(roll) / level as f32) - 1.0) * (self.scalerate as f32 / 100.0);
-        let scale = |v: i32, adjust: i32| v + (v as f32 * scaling / adjust as f32) as i32;
+        // `uint32 scalerate`. The sums below wrap as the server's build does; its float casts saturate as `as` does.
+        // A level 0 type divides by 0.0 there too.
+        let scaling =
+            ((f32::from(roll) / level as f32) - 1.0) * (self.scalerate as u32 as f32 / 100.0);
+        // npc.cpp:201: a reversed damage pair is swapped before the scaling adds to it
+        if t.combat.max_damage < t.combat.min_damage {
+            std::mem::swap(&mut t.combat.min_damage, &mut t.combat.max_damage);
+        }
+        let scale =
+            |v: i32, adjust: i32| v.wrapping_add((v as f32 * scaling / adjust as f32) as i32);
         let dmg = |c: &mut crate::combat_data::NpcCombatData, adjust: i32| {
             if c.max_damage != 0 {
-                let add = |v: u32| v as i64 + (v as f32 * scaling / adjust as f32) as i64;
+                let add =
+                    |v: u32| i64::from(v).wrapping_add((v as f32 * scaling / adjust as f32) as i64);
                 c.max_damage = add(c.max_damage) as u32;
                 c.min_damage = add(c.min_damage) as u32;
             }
@@ -149,15 +158,14 @@ impl NpcType {
             if self.scalerate == 0 || self.maxlevel <= 25 {
                 if t.max_hp > 0 {
                     let per = if zone_id < 200 || level < 48 { 20 } else { 100 };
-                    t.max_hp += i64::from(diff * per);
+                    t.max_hp = t.max_hp.wrapping_add(i64::from(diff * per));
                     t.current_hp = t.max_hp;
                 }
                 if t.combat.max_damage > 0 {
-                    t.combat.max_damage =
-                        (i64::from(t.combat.max_damage) + i64::from(diff * 2)).max(0) as u32;
+                    t.combat.max_damage = t.combat.max_damage.wrapping_add_signed(diff * 2);
                 }
             } else {
-                t.max_hp += (t.max_hp as f32 * scaling) as i64;
+                t.max_hp = t.max_hp.wrapping_add((t.max_hp as f32 * scaling) as i64);
                 t.current_hp = t.max_hp;
                 dmg(&mut t.combat, 1);
                 stats(&mut t.combat, 1);
@@ -172,7 +180,7 @@ impl NpcType {
             };
             t.combat.ac = scale(t.combat.ac, 1);
             t.combat.atk = scale(t.combat.atk, 1);
-            t.max_hp += (t.max_hp as f32 * scaling) as i64;
+            t.max_hp = t.max_hp.wrapping_add((t.max_hp as f32 * scaling) as i64);
             t.current_hp = t.max_hp;
             stats(&mut t.combat, adjust);
             dmg(&mut t.combat, adjust);

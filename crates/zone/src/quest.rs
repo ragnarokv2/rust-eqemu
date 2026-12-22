@@ -70,11 +70,18 @@ pub enum Action {
     SpeakWith(u32, u32, u16),
     /// a write to the zone's entity or zone variables
     Var(VarWrite),
-    /// An expedition change whose rows the script thread wrote: the zone's half, with the dz as it was before.
-    DzWritten(Box<(crate::dz_db::Dz, eq_quest_lua::DzOpKind)>),
+    /// An expedition change whose rows the script thread wrote: the zone's half, with the dz as it was before and
+    /// the lockout written.
+    DzWritten(Box<DzWrite>),
     /// Lockout rows the script thread wrote for these characters: their clients here get the timers.
     DzLockoutRows(Vec<u32>),
 }
+
+type DzWrite = (
+    crate::dz_db::Dz,
+    eq_quest_lua::DzOpKind,
+    Option<crate::dz_db::DzLockout>,
+);
 
 /// A script's write to `quest_prox.npc_vars` / `zone_vars` (None deletes).
 #[derive(Clone, Debug, PartialEq)]
@@ -712,11 +719,8 @@ impl ThreadHost {
                 // a failed load: `None`, so the queued action changes the zone's own copy
                 let done = self.instances.write(async move |db| {
                     let dz = db.dz_load_any(id).await?;
-                    Some(
-                        crate::dz::dz_write(&db, &dz, mult, zone_id, &op)
-                            .await
-                            .then(|| Action::DzWritten(Box::new((dz, op)))),
-                    )
+                    let written = crate::dz::dz_write(&db, &dz, mult, zone_id, &op).await;
+                    Some(written.map(|l| Action::DzWritten(Box::new((dz, op, l)))))
                 });
                 done.flatten()
             }
@@ -3647,7 +3651,8 @@ impl Server {
                 }
                 Box::pin(self.quest_do(h)).await;
             } else if let Action::DzWritten(w) = a {
-                self.dz_written(&w.0, &w.1).await;
+                let (dz, op, lockout) = *w;
+                self.dz_written(&dz, &op, lockout).await;
             } else if let Action::DzLockoutRows(characters) = a {
                 self.dz_lockout_written(&characters).await;
             } else if let Action::AddExp(id, exp) = a {

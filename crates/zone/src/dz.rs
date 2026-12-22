@@ -124,26 +124,25 @@ fn dz_op_lockout(dz: &Dz, mult: f32, op: &eq_quest_lua::DzOpKind) -> Option<DzLo
     }
 }
 
-/// The rows of one change (`dz`: as it was before; `zone_id`: see `Server::dz_op_zone`); false: nothing
-/// to write.
+/// The rows of one change (`dz`: as it was before; `zone_id`: see `Server::dz_op_zone`). None: nothing to
+/// write; else the lockout written, if the change has one.
 pub(crate) async fn dz_write(
     db: &Db,
     dz: &Dz,
     mult: f32,
     zone_id: u32,
     op: &eq_quest_lua::DzOpKind,
-) -> bool {
+) -> Option<Option<DzLockout>> {
     use eq_quest_lua::DzOpKind::*;
     // DynamicZoneBase::GetMemberIds
     let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+    let lockout = dz_op_lockout(dz, mult, op);
     match op {
         // DynamicZone::AddLockout: an event lockout for the expedition and every member
         AddLockout { .. } => {
-            let Some(l) = dz_op_lockout(dz, mult, op) else {
-                return false;
-            };
-            db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
-            db.dz_add_character_lockout(&ids, &l).await;
+            let l = lockout.as_ref()?;
+            db.dz_save_lockouts(dz.id, std::slice::from_ref(l)).await;
+            db.dz_add_character_lockout(&ids, l).await;
         }
         // DynamicZone::AddLockoutDuration: `seconds` more on the event's lockout (a new one when there
         // is none), for the expedition (unless members_only) and every member
@@ -152,10 +151,8 @@ pub(crate) async fn dz_write(
             seconds,
             members_only,
         } => {
-            let Some(fresh) = dz_op_lockout(dz, mult, op) else {
-                return false;
-            };
-            db.dz_add_character_lockout_duration(&ids, &fresh, (*seconds as f32 * mult) as i32)
+            let fresh = lockout.as_ref()?;
+            db.dz_add_character_lockout_duration(&ids, fresh, (*seconds as f32 * mult) as i32)
                 .await;
             if !members_only {
                 let l = match dz.lockouts.iter().find(|l| l.event == *event) {
@@ -164,7 +161,7 @@ pub(crate) async fn dz_write(
                         duration: (i64::from(old.duration) + i64::from(*seconds)).max(0) as u32,
                         ..old.clone()
                     },
-                    None => fresh,
+                    None => fresh.clone(),
                 };
                 db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
             }
@@ -178,13 +175,11 @@ pub(crate) async fn dz_write(
         }
         // DynamicZone::UpdateLockoutDuration: nothing happens for an event without a lockout
         UpdateLockoutDuration { members_only, .. } => {
-            let Some(l) = dz_op_lockout(dz, mult, op) else {
-                return false;
-            };
+            let l = lockout.as_ref()?;
             if !members_only {
-                db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
+                db.dz_save_lockouts(dz.id, std::slice::from_ref(l)).await;
             }
-            db.dz_add_character_lockout(&ids, &l).await;
+            db.dz_add_character_lockout(&ids, l).await;
         }
         SetCompass { x, y, z, .. } => {
             let loc = DzLoc {
@@ -222,9 +217,9 @@ pub(crate) async fn dz_write(
         SetReplayOnJoin(v) => db.dz_set_replay_on_join(dz.id, *v).await,
         SetSwitchId(v) => db.dz_set_switch_id(dz.id, *v).await,
         RemoveAllMembers => db.dz_remove_all_members(dz).await,
-        SetDuration(_) | SetLootEvent { .. } => return false,
+        SetDuration(_) | SetLootEvent { .. } => return None,
     }
-    true
+    Some(lockout)
 }
 
 /// The write-behind key of the lockout writes that failed (no character's: never dropped as late)
@@ -1107,15 +1102,23 @@ impl Server {
             return;
         };
         let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        if dz_write(&self.db, &dz, mult, self.dz_op_zone(&op), &op).await {
-            self.dz_written(&dz, &op).await;
+        if let Some(l) = dz_write(&self.db, &dz, mult, self.dz_op_zone(&op), &op).await {
+            self.dz_written(&dz, &op, l).await;
         }
     }
 
     /// The zone's half of a change whose rows are written: the other zones, this zone's copy and the players
-    /// here. `dz` is as it was before the change.
-    pub(crate) async fn dz_written(&mut self, dz: &Dz, op: &eq_quest_lua::DzOpKind) {
+    /// here. `dz` is as it was before the change, `lockout` what `dz_write` wrote.
+    pub(crate) async fn dz_written(
+        &mut self,
+        dz: &Dz,
+        op: &eq_quest_lua::DzOpKind,
+        lockout: Option<DzLockout>,
+    ) {
         use eq_quest_lua::DzOpKind::*;
+        // a zone entry's earlier read of the dz is stale
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let code = match op {
             AddLockout { .. } | RemoveLockout(_) | UpdateLockoutDuration { .. } => OP_DZ_LOCKOUT,
             AddLockoutDuration { .. } => OP_DZ_LOCKOUT_DURATION,
@@ -1128,8 +1131,6 @@ impl Server {
             RemoveAllMembers => OP_DZ_REMOVE_ALL_MEMBERS,
             SetDuration(_) | SetLootEvent { .. } => return,
         };
-        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        let lockout = dz_op_lockout(dz, mult, op);
         let longer = match op {
             AddLockoutDuration { seconds, .. } => Some(*seconds),
             _ => None,

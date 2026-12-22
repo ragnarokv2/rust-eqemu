@@ -325,7 +325,8 @@ impl Server {
             return;
         }
         let count = u32_at(d, 0) as usize;
-        if count == 0 || d.len() != 4 + 36 * count {
+        // a swap is between two bags: no more moves than two full ones hold
+        if count == 0 || count > 2 * invbag::SLOT_COUNT as usize || d.len() != 4 + 36 * count {
             return;
         }
         // InventorySlot_Struct {Type, Unknown02, Slot, SubIndex, AugIndex, Unknown01}: 12 bytes
@@ -396,94 +397,165 @@ impl Server {
             return;
         }
         // the swap: everything comes out first, then goes in at its new place. It rearranges what the bags,
-        // the general slots and the bank hold: nothing reaches another slot (upstream puts any item anywhere)
-        let Some(slots) = moves
+        // the general slots and the bank hold: nothing reaches another slot (upstream puts any item anywhere).
+        // All of it is checked before anything comes out, so a refused swap changes nothing
+        let places: Vec<(i16, i16)> = moves
             .iter()
-            .map(|m| {
-                Some((
-                    self.swap_place(id, m.from_type, m.from)?,
-                    self.swap_place(id, m.to_type, m.to)?,
-                ))
-            })
-            .collect::<Option<Vec<_>>>()
-        else {
-            return;
-        };
-        let shared = |s: i16| {
-            (invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END).contains(&s)
-                || (invbag::SHARED_BANK_BAGS_BEGIN..=invbag::SHARED_BANK_BAGS_END).contains(&s)
-        };
-        let banked = |s: i16| {
-            shared(s)
-                || (invslot::BANK_BEGIN..=invslot::BANK_END).contains(&s)
-                || (invbag::BANK_BAGS_BEGIN..=invbag::BANK_BAGS_END).contains(&s)
-        };
-        // the bag places of the general, cursor, bank and shared bank slots
-        let in_a_bag = |s: i16| {
-            (invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
-                || (invbag::BANK_BAGS_BEGIN..=invbag::BANK_BAGS_END).contains(&s)
-                || (invbag::SHARED_BANK_BAGS_BEGIN..=invbag::SHARED_BANK_BAGS_END).contains(&s)
-        };
-        if slots.iter().any(|&(a, b)| banked(a) || banked(b)) && !self.close_to_banker(id) {
+            .map(|m| (slot_of(m.from_type, m.from), slot_of(m.to_type, m.to)))
+            .collect();
+        let checked = moves.iter().all(|m| {
+            self.swap_place(id, m.from_type, m.from).is_some()
+                && self.swap_place(id, m.to_type, m.to).is_some()
+        });
+        if !checked || !self.swap_allowed(id, &places).await {
+            // the client has moved them already: send what is really there
+            let mut sent = std::collections::BTreeSet::new();
+            for &(from, to) in &places {
+                let parent = |s: i16| match InventoryProfile::calc_slot_id(s) {
+                    crate::inventory_profile::INVALID_INDEX => s,
+                    p => p,
+                };
+                if sent.insert((parent(from), parent(to))) {
+                    let mi = MoveItem {
+                        from_slot: from as u16 as u32,
+                        to_slot: to as u16 as u32,
+                        number_in_stack: 0,
+                    };
+                    self.swap_item_resync(id, &mi).await;
+                }
+            }
             return;
         }
-        // no bag goes into a bag, and nothing NO DROP into the shared bank
-        if slots.iter().any(|&(from, to)| {
-            self.entity
-                .clients
-                .get(&id)
-                .and_then(|c| c.items.inv.get(from))
-                .is_some_and(|i| {
-                    (in_a_bag(to) && i.item.ItemClass == 1) || (shared(to) && i.item.NoDrop == 0)
+        // as SwapItem: a trader who moves a satchel or what is in it stops trading
+        if self.entity.clients.get(&id).is_some_and(|c| {
+            c.bazaar.trader
+                && places.iter().any(|&(from, to)| {
+                    [
+                        from,
+                        InventoryProfile::calc_slot_id(from),
+                        InventoryProfile::calc_slot_id(to),
+                    ]
+                    .into_iter()
+                    .filter_map(|s| c.items.inv.get(s))
+                    .any(|i| i.item.BagType == crate::item_data::item::BAG_TYPE_TRADERS_SATCHEL)
                 })
         }) {
-            return;
+            self.trader_end_trader(id).await;
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    "You cannot move your Trader Satchels, or items inside them, while Trading.",
+                );
+            }
         }
         let mut taken = vec![];
-        for (from, to) in slots {
+        for &(from, to) in &places {
             let Some(c) = self.cl(id) else { return };
-            match c.items.inv.pop_item(from) {
-                Some(inst) => taken.push((inst, from, to)),
-                None => {
-                    // put back what was taken so nothing is lost
-                    for (inst, from, _) in taken {
-                        if let Some(c) = self.cl(id) {
-                            c.items.inv.put_item(from, inst);
-                        }
-                    }
-                    return;
-                }
+            if let Some(inst) = c.items.inv.pop_item(from) {
+                taken.push((inst, from, to));
             }
         }
-        // a target that is taken (or named twice), or not a slot at all, would destroy what is there:
-        // everything goes back instead
-        let blocked = {
-            let Some(c) = self.entity.clients.get(&id) else {
-                return;
+        for &(_, from, _) in &taken {
+            // the cursor's rows are its whole queue: written again, not cleared
+            let save = if from == invslot::slotCursor {
+                crate::inventory::Save::Cursor
+            } else {
+                crate::inventory::Save::Clear(from)
             };
-            let mut seen = vec![];
-            taken.iter().any(|(_, _, to)| {
-                let dup = seen.contains(to);
-                seen.push(*to);
-                dup || c.items.inv.get(*to).is_some() || !c.items.inv.slot_enabled(*to)
-            })
-        };
-        if blocked {
-            for (inst, from, _) in taken {
-                if let Some(c) = self.cl(id) {
-                    c.items.inv.put_item(from, inst);
-                }
-            }
-            return;
-        }
-        for (_, from, _) in &taken {
-            self.inv_save(id, crate::inventory::Save::Clear(*from))
-                .await;
+            self.inv_save(id, save).await;
         }
         for (inst, _, to) in taken {
             self.put_item_in_inventory(id, to, inst, false).await;
         }
-        let _ = chat_color::WHITE;
+    }
+
+    /// Whether every move of a swap (`places`: from, to) can be made and may be: each source holds its own
+    /// item, each target is free or emptied by the swap, no move reaches into a bag that moves itself, and
+    /// the rules of a single move for the bank, the shared bank and bags hold.
+    async fn swap_allowed(&mut self, id: u16, places: &[(i16, i16)]) -> bool {
+        let within = |s: i16, a: i16, b: i16| (a..=b).contains(&s);
+        let shared = |s: i16| {
+            within(s, invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END)
+                || within(
+                    s,
+                    invbag::SHARED_BANK_BAGS_BEGIN,
+                    invbag::SHARED_BANK_BAGS_END,
+                )
+        };
+        let banked = |s: i16| {
+            shared(s)
+                || within(s, invslot::BANK_BEGIN, invslot::BANK_END)
+                || within(s, invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END)
+        };
+        // the bag places of the general, cursor, bank and shared bank slots
+        let in_a_bag = |s: i16| {
+            within(s, invbag::GENERAL_BAGS_BEGIN, invbag::CURSOR_BAG_END)
+                || within(s, invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END)
+                || within(
+                    s,
+                    invbag::SHARED_BANK_BAGS_BEGIN,
+                    invbag::SHARED_BANK_BAGS_END,
+                )
+        };
+        if places.iter().any(|&(a, b)| banked(a) || banked(b))
+            && self
+                .closest_banker(id)
+                .is_none_or(|b| b.1 > crate::inventory::USE_NPC_RANGE2)
+        {
+            return false;
+        }
+        let fv_exempt = self.can_trade_fv_no_drop_item(id);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let inv = &c.items.inv;
+        let (mut from_set, mut to_set) = (
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        );
+        let once = places
+            .iter()
+            .all(|&(from, to)| from_set.insert(from) && to_set.insert(to));
+        let mut from_shared = vec![];
+        for &(from, to) in places {
+            let Some(item) = inv.get(from) else {
+                return false;
+            };
+            let moving_bag = [from, to].into_iter().filter(|&s| in_a_bag(s)).any(|s| {
+                let bag = InventoryProfile::calc_slot_id(s);
+                from_set.contains(&bag) || to_set.contains(&bag)
+            });
+            if moving_bag
+                || (inv.get(to).is_some() && !from_set.contains(&to))
+                || !inv.slot_enabled(to)
+                // no bag goes into a bag, and nothing NO DROP (itself or inside) into the shared bank
+                || (in_a_bag(to) && item.item.ItemClass == 1)
+                || (shared(to) && inv.check_no_drop(from, true) && !fv_exempt)
+            {
+                return false;
+            }
+            if shared(from) {
+                from_shared.push((from, item.clone()));
+            }
+        }
+        if !once {
+            return false;
+        }
+        // what leaves the shared bank is what the database has there (another character may have taken it)
+        for (slot, item) in from_shared {
+            if !self.verify_shared(id, slot, &item).await {
+                return false;
+            }
+            if item.is_class_bag() {
+                for (&x, b) in &item.contents {
+                    let bs = InventoryProfile::calc_slot_id2(slot, x);
+                    if !self.verify_shared(id, bs, b).await {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
 }
 
@@ -723,5 +795,140 @@ mod tests {
         let mut d = 1u32.to_le_bytes().to_vec();
         d.extend(mv((1, i16::MAX, -1), (2, i16::MAX, -1), 1));
         s.handle_move_multiple_items(id, &d).await;
+    }
+
+    /// A banker `away` units from the player.
+    fn banker(s: &mut Server, away: f32) {
+        let n = crate::npc_types::NpcType {
+            class_: 40,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(n),
+            0,
+            [away, 0.0, 0.0, 0.0],
+            None,
+        ));
+    }
+
+    fn many(moves: &[((i16, i16, i16), (i16, i16, i16))]) -> Vec<u8> {
+        let mut d = (moves.len() as u32).to_le_bytes().to_vec();
+        for &(from, to) in moves {
+            d.extend(mv(from, to, 1));
+        }
+        d
+    }
+
+    /// Everything the player has, by slot: top slots, bag contents and the cursor queue.
+    fn held(s: &mut Server, id: u16) -> Vec<(i16, u32)> {
+        let inv = &s.cl(id).unwrap().items.inv;
+        let mut v = vec![];
+        for (slot, i) in inv.top_items() {
+            v.push((slot, i.item.ID));
+            v.extend(
+                i.contents
+                    .iter()
+                    .map(|(x, c)| (slot * 100 + i16::from(*x), c.item.ID)),
+            );
+        }
+        v.extend(
+            inv.cursor
+                .iter()
+                .enumerate()
+                .map(|(n, i)| (-1 - n as i16, i.item.ID)),
+        );
+        v.sort_unstable();
+        v
+    }
+
+    /// NO DROP and attuned items do not reach the shared bank through OP_MoveMultipleItems, alone or in a bag;
+    /// with World:FVNoDropFlag 1 an item the rule frees does, as with a single move.
+    #[tokio::test]
+    async fn moving_many_items_puts_nothing_no_drop_into_the_shared_bank() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        banker(&mut s, 10.0);
+        let mut no_drop: ItemData = eq_rof2::pod::zeroed();
+        no_drop.ID = 8003;
+        let inst = ItemInstance::create_base(std::sync::Arc::new(no_drop), 1, &mut s.items.serials);
+        give(&mut s, id, 23, 8100);
+        s.cl(id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(InventoryProfile::calc_slot_id2(23, 0), inst);
+        give(&mut s, id, 24, 8001);
+        s.cl(id).unwrap().items.inv.get_mut(24).unwrap().attuned = true;
+        let before = held(&mut s, id);
+        for slot in [23, 24] {
+            let d = many(&[((0, slot, -1), (2, 0, -1))]);
+            s.handle_move_multiple_items(id, &d).await;
+            assert_eq!(held(&mut s, id), before, "slot {slot}");
+        }
+        // FV rules: an item whose FVNoDrop is 0 may be traded, NO DROP or not
+        s.rules.set("World:FVNoDropFlag", "1");
+        s.cl(id).unwrap().items.inv.fv_no_drop_rule = 1;
+        let d = many(&[((0, 23, 0), (2, 0, -1))]);
+        s.handle_move_multiple_items(id, &d).await;
+        assert_eq!(at(&mut s, id, invslot::SHARED_BANK_BEGIN), Some(8003));
+    }
+
+    /// A swap that cannot be made whole moves nothing and loses nothing, and the client is sent the slots again.
+    #[tokio::test]
+    async fn a_refused_swap_of_many_items_loses_nothing() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        give(&mut s, id, 23, 8100);
+        give(&mut s, id, InventoryProfile::calc_slot_id2(23, 0), 8001);
+        give(&mut s, id, 25, 8002);
+        give(&mut s, id, 26, 8001);
+        for n in [8001, 8002, 8001] {
+            let item = s.get_item(n).unwrap();
+            let inst = ItemInstance::create_base(item, 1, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.push_cursor(inst);
+        }
+        let before = held(&mut s, id);
+        let cases: [&[((i16, i16, i16), (i16, i16, i16))]; 5] = [
+            // a bag's content and the bag, onto a taken slot
+            &[((0, 23, 0), (0, 27, -1)), ((0, 23, -1), (0, 26, -1))],
+            // into a bag that moves away
+            &[((0, 23, -1), (0, 27, -1)), ((0, 25, -1), (0, 23, 1))],
+            // from a bag that moves away
+            &[((0, 23, -1), (0, 27, -1)), ((0, 23, 0), (0, 28, -1))],
+            // the cursor, onto a taken slot (with a second move: all from the cursor is the other kind)
+            &[((0, 33, -1), (0, 26, -1)), ((0, 25, -1), (0, 27, -1))],
+            // the same source twice
+            &[((0, 25, -1), (0, 27, -1)), ((0, 25, -1), (0, 28, -1))],
+        ];
+        for (n, moves) in cases.iter().enumerate() {
+            s.cl(id).unwrap().outbox.clear();
+            s.handle_move_multiple_items(id, &many(moves)).await;
+            assert_eq!(held(&mut s, id), before, "case {n}");
+            assert!(!s.cl(id).unwrap().outbox.is_empty(), "case {n}: resync");
+        }
+    }
+
+    /// The bank is moved in only next to a banker, and only what the database has leaves the shared bank.
+    #[tokio::test]
+    async fn moving_many_bank_items_needs_the_banker_and_a_true_shared_bank() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        give(&mut s, id, 23, 8001);
+        banker(&mut s, 300.0);
+        s.handle_move_multiple_items(id, &many(&[((0, 23, -1), (1, 0, -1))]))
+            .await;
+        assert_eq!(at(&mut s, id, 23), Some(8001), "300 units is too far");
+        banker(&mut s, 100.0);
+        s.handle_move_multiple_items(id, &many(&[((0, 23, -1), (1, 0, -1))]))
+            .await;
+        assert_eq!(at(&mut s, id, invslot::BANK_BEGIN), Some(8001));
+        // a shared bank item the database does not know (the test has none) stays where it is
+        give(&mut s, id, invslot::SHARED_BANK_BEGIN, 8002);
+        s.handle_move_multiple_items(id, &many(&[((2, 0, -1), (0, 24, -1))]))
+            .await;
+        assert_eq!(at(&mut s, id, 24), None);
+        assert_eq!(at(&mut s, id, invslot::SHARED_BANK_BEGIN), Some(8002));
     }
 }

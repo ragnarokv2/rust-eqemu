@@ -1959,7 +1959,7 @@ impl Server {
         }
     }
 
-    async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
+    pub(crate) async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
         let (aid, cid) = self
             .entity
             .clients

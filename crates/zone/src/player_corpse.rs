@@ -72,11 +72,9 @@ pub(crate) struct DeathSave {
     pub inv: Vec<crate::inventory::InvOp>,
     /// platinum, gold, silver, copper, then the cursor's, as the character has them now
     pub coin: [i32; 8],
-    /// the owner is not the session that died: a slot's row goes only where it still holds what
-    /// the corpse took
+    /// the owner is not the session that died: the corpse gets what their rows still hold as
+    /// the death left it
     pub only_same: bool,
-    /// the owner is not here: the stored coin is what they last saved
-    pub keep_coin: bool,
 }
 
 /// What a player corpse is on top of the shared corpse state (the `m_is_player_corpse` half of
@@ -349,8 +347,9 @@ fn corpse_equipment_color(tint: u32, item: Option<&crate::item_data::ItemData>) 
 }
 
 /// One try of Corpse::Save, in one transaction: a new corpse's row, its items and the death's
-/// inventory and coin writes (`death`), or the row of a saved one. The row's id. `look_first`: an
-/// earlier try of this new corpse failed, and may have been committed with its reply lost.
+/// inventory and coin writes (`death`), or the row of a saved one. The row's id and the items
+/// the corpse has. `look_first`: an earlier try of this new corpse failed, and may have been
+/// committed with its reply lost.
 async fn write_corpse(
     db: &crate::db::Db,
     owner_character: u32,
@@ -358,16 +357,17 @@ async fn write_corpse(
     row: &CharacterCorpses,
     items: &[CharacterCorpseItems],
     look_first: bool,
-) -> crate::db::R<u32> {
+) -> crate::db::R<(u32, Vec<CharacterCorpseItems>)> {
     use eq_db_repos::repo::query_affected;
     let mut conn = db.conn().await?;
     // (not the library's transaction: the inventory writes take the connection itself)
     query_affected(&mut conn, "START TRANSACTION").await?;
     // Guard: a statement that fails takes the whole transaction with it. Committed without
     // one, the items are gone (no corpse rows) or in both places (still in the inventory)
-    let w: crate::db::R<u32> = async {
+    let w: crate::db::R<(u32, Vec<CharacterCorpseItems>)> = async {
         let corpses = db.repo::<CharacterCorpses>();
         let mut id = row.id;
+        let mut held = items.to_vec();
         if id == 0 && look_first && row.time_of_death > 0 {
             let filter = format!(
                 "`charid` = {owner_character} AND `time_of_death` = FROM_UNIXTIME({}) LIMIT 1",
@@ -378,6 +378,12 @@ async fn write_corpse(
                 .await?
                 .first()
                 .map_or(0, |c| c.id);
+            if id != 0 && death.is_some() {
+                held = db
+                    .repo::<CharacterCorpseItems>()
+                    .get_where(&mut conn, &format!("`corpse_id` = {id}"))
+                    .await?;
+            }
         }
         if id != 0 {
             // UpdateCharacterCorpse changes the columns it lists and keeps the rest
@@ -398,10 +404,11 @@ async fn write_corpse(
                 };
                 corpses.update_one(&mut conn, &e).await?;
             }
-            return Ok(id);
+            return Ok((id, held));
         }
         if let Some(ds) = death {
             if ds.only_same {
+                held.clear();
                 for i in items {
                     let sql = format!(
                         "DELETE FROM {} WHERE character_id = {owner_character} AND slot_id = {} AND item_id = {}",
@@ -409,7 +416,9 @@ async fn write_corpse(
                         i.equip_slot,
                         i.item_id
                     );
-                    query_affected(&mut conn, &sql).await?;
+                    if query_affected(&mut conn, &sql).await? > 0 {
+                        held.push(i.clone());
+                    }
                 }
             } else {
                 for op in &ds.inv {
@@ -424,18 +433,22 @@ async fn write_corpse(
                     };
                 }
             }
-            if !ds.keep_coin {
-                let v = ds.coin.map(|c| c.max(0));
-                query_affected(
-                    &mut conn,
-                    &format!(
-                        "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
-                        db.t("character_currency"),
-                        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
-                    ),
-                )
-                .await?;
+            let v = ds.coin.map(|c| c.max(0));
+            let mut sql = format!(
+                "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
+                db.t("character_currency"),
+                v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
+            );
+            // another session: only a purse no save has touched since the death still holds the
+            // coin the corpse has
+            if ds.only_same {
+                let taken = copper([row.platinum, row.gold, row.silver, row.copper].map(i64::from));
+                let before = copper(v.map(i64::from)) + taken;
+                sql += &format!(
+                    " AND (platinum + platinum_cursor) * 1000 + (gold + gold_cursor) * 100 + (silver + silver_cursor) * 10 + copper + copper_cursor = {before}"
+                );
             }
+            query_affected(&mut conn, &sql).await?;
         }
         // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
         // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
@@ -444,16 +457,15 @@ async fn write_corpse(
             ..row.clone()
         };
         let id = corpses.insert_one(&mut conn, row).await?.id;
-        let mut items = items.to_vec();
-        for i in &mut items {
+        for i in &mut held {
             i.corpse_id = id;
         }
-        if !items.is_empty() {
+        if !held.is_empty() {
             db.repo::<CharacterCorpseItems>()
-                .replace_many(&mut conn, &items)
+                .replace_many(&mut conn, &held)
                 .await?;
         }
-        Ok(id)
+        Ok((id, held))
     }
     .await;
     let end = if w.is_ok() { "COMMIT" } else { "ROLLBACK" };
@@ -463,6 +475,14 @@ async fn write_corpse(
         return Err(e);
     }
     w
+}
+
+/// Coin in copper: platinum, gold, silver, copper, and the same again for the cursor's.
+fn copper<const N: usize>(v: [i64; N]) -> i64 {
+    v.iter()
+        .enumerate()
+        .map(|(i, c)| c * [1000, 100, 10, 1][i % 4])
+        .sum()
 }
 
 impl Server {
@@ -632,7 +652,6 @@ impl Server {
                         inv,
                         coin,
                         only_same: false,
-                        keep_coin: false,
                     });
                 }
             } else {
@@ -854,9 +873,21 @@ impl Server {
             .map_or((None, 0, false), |p| {
                 (p.death_save.take(), p.died_at, p.save_failed)
             });
-        if failed_before && let Some(ds) = death_save.as_mut() {
-            self.replay_death_save(owner_character, died_at, &items, ds)
-                .await;
+        if failed_before
+            && let Some(ds) = death_save.as_mut()
+            && !self
+                .replay_death_save(id, owner_character, died_at, &row, &items, ds)
+                .await
+        {
+            if let Some(p) = self
+                .entity
+                .corpses
+                .get_mut(&id)
+                .and_then(|c| c.player.as_mut())
+            {
+                p.death_save = death_save;
+            }
+            return;
         }
         // the owner's earlier queued saves land first; a new corpse's death save (the inventory and coin the
         // death took) goes in one transaction with the corpse rows, so a crash leaves the items and coin on
@@ -864,7 +895,7 @@ impl Server {
         self.writer.flush(owner_character).await;
         let db = self.db.clone();
         let mut tries = 0;
-        let Some(new_id) = crate::db::retry!("SaveCharacterCorpse", async {
+        let Some((new_id, held)) = crate::db::retry!("SaveCharacterCorpse", async {
             tries += 1;
             let look_first = failed_before || tries > 1;
             write_corpse(
@@ -890,42 +921,50 @@ impl Server {
             }
             return;
         };
-        if let Some(p) = self
-            .entity
-            .corpses
-            .get_mut(&id)
-            .and_then(|c| c.player.as_mut())
-        {
-            p.db_id = new_id;
-            p.changed = false;
+        if let Some(c) = self.entity.corpses.get_mut(&id) {
+            if held.len() < items.len() {
+                c.loot.items.retain(|l| {
+                    held.iter()
+                        .any(|h| h.equip_slot == l.equip_slot as u32 && h.item_id == l.item_id)
+                });
+            }
+            if let Some(p) = c.player.as_mut() {
+                p.db_id = new_id;
+                p.changed = false;
+            }
         }
     }
 
     /// A death save that failed is not written later as it was recorded: what the player has put
     /// into those slots since would go with it. The session that died has what it holds now
     /// written; for another (or none) a row goes only where it still holds the corpse's item.
+    /// False to wait: the owner is online in another zone, where nothing of theirs can be seen.
     async fn replay_death_save(
         &mut self,
+        corpse: u16,
         character_id: u32,
         died_at: i64,
+        row: &CharacterCorpses,
         items: &[CharacterCorpseItems],
         ds: &mut DeathSave,
-    ) {
+    ) -> bool {
         let owner = self
             .entity
             .clients
             .iter()
             .find(|(_, c)| c.character_id == character_id)
             .map(|(&i, _)| i);
-        let Some(owner) = owner else {
-            (ds.only_same, ds.keep_coin) = (true, true);
-            return;
-        };
-        let Some(c) = self.entity.clients.get(&owner) else {
-            return;
+        let Some((owner, c)) = owner.and_then(|i| Some((i, self.entity.clients.get(&i)?))) else {
+            ds.only_same = true;
+            return !self
+                .entity
+                .corpses
+                .get(&corpse)
+                .and_then(|c| c.player.as_ref())
+                .is_some_and(|p| p.owner_online);
         };
         let pp = &c.pp;
-        ds.coin = [
+        let purse = [
             pp.platinum,
             pp.gold,
             pp.silver,
@@ -936,16 +975,28 @@ impl Server {
             pp.copper_cursor,
         ];
         if c.death_stamp == died_at && c.items.loaded {
+            ds.coin = purse;
             for op in &mut ds.inv {
                 match op {
                     crate::inventory::InvOp::Slot(s, inst) => *inst = c.items.inv.get(*s).cloned(),
                     crate::inventory::InvOp::Cursor(q) => *q = c.items.inv.cursor.clone(),
                 }
             }
-            return;
+            return true;
         }
-        // loaded again from the rows the death never reached: the corpse's items leave it
+        // loaded again from the rows the death never reached: what the corpse has leaves it
         ds.only_same = true;
+        let taken = copper([row.platinum, row.gold, row.silver, row.copper].map(i64::from));
+        if copper(purse.map(i64::from)) == copper(ds.coin.map(i64::from)) + taken
+            && taken > 0
+            && let Some(c) = self.entity.clients.get_mut(&owner)
+        {
+            let v = ds.coin;
+            (c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper) = (v[0], v[1], v[2], v[3]);
+            (c.pp.platinum_cursor, c.pp.gold_cursor) = (v[4], v[5]);
+            (c.pp.silver_cursor, c.pp.copper_cursor) = (v[6], v[7]);
+            c.send_money_update();
+        }
         for i in items {
             let slot = i.equip_slot as i16;
             let held = self
@@ -959,6 +1010,7 @@ impl Server {
                     .await;
             }
         }
+        true
     }
 
     /// Corpse::Delete: the rows go, and the next Process removes the corpse

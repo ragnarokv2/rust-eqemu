@@ -1404,3 +1404,70 @@ async fn a_rez_that_cannot_be_marked_gives_nothing() {
     })
     .await;
 }
+
+/// A death written late for an owner who has gone: not while they are online elsewhere, and only
+/// what their rows still hold as the death left it goes into the corpse.
+#[tokio::test]
+async fn a_late_death_save_for_an_owner_who_left_takes_only_what_is_still_there() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let (inv, money) = (db.t("inventory"), db.t("character_currency"));
+        sql(&db, format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)")).await;
+        sql(&db, format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001), (9, 24, 1002)")).await;
+        {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.pp.platinum = 7;
+            for (slot, item) in [(23, 1001), (24, 1002)] {
+                let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+                d.ID = item;
+                cl.items.inv.put_item(
+                    slot,
+                    crate::item_instance::ItemInstance::new(
+                        std::sync::Arc::new(d),
+                        1,
+                        &mut crate::item_instance::Serials::default(),
+                    ),
+                );
+            }
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        sql(&db, format!("ALTER TABLE {items} RENAME COLUMN attuned TO gone")).await;
+        s.save_player_corpse(id).await;
+        sql(&db, format!("ALTER TABLE {items} RENAME COLUMN gone TO attuned")).await;
+
+        // the owner leaves; in another zone one of the items has moved
+        s.remove_entity(c, None);
+        sql(&db, format!("UPDATE {inv} SET slot_id = 30 WHERE character_id = 9 AND item_id = 1001")).await;
+        let count = format!("SELECT COUNT(*) FROM {corpses}");
+        s.save_player_corpse(id).await;
+        assert_eq!(number(&db, count.clone()).await, 0, "the owner is online elsewhere");
+
+        s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap().owner_online = false;
+        s.save_player_corpse(id).await;
+        assert_eq!(number(&db, count).await, 1);
+        let held = format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9 AND item_id = 1001");
+        assert_eq!(number(&db, held).await, 1, "the moved item stays with its owner");
+        let taken = format!("SELECT SUM(item_id) FROM {items}");
+        assert_eq!(number(&db, format!("SELECT CAST(({taken}) AS SIGNED)")).await, 1002);
+        let left: Vec<u32> = s.entity.corpses[&id].loot.items.iter().map(|i| i.item_id).collect();
+        assert_eq!(left, [1002]);
+        // the coin was never taken off the stored purse: taken now, and in the corpse once
+        assert_eq!(number(&db, format!("SELECT platinum FROM {money} WHERE id = 9")).await, 0);
+        assert_eq!(number(&db, format!("SELECT platinum FROM {corpses}")).await, 7);
+    })
+    .await;
+}

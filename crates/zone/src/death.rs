@@ -326,6 +326,15 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // `Client::Damage` returns for a dead player before anything (attack.cpp:1779)
+        if self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|c| c.combat.dead)
+        {
+            return;
+        }
         // Mob::CommonDamage's AddToHateList(attacker): a client's list counts while the zone runs it (charmed,
         // link dead)
         if source != target

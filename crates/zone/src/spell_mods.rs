@@ -3681,6 +3681,13 @@ mod tests {
             (left(&mut s, shielder), left(&mut s, npc)),
             (Some(3), Some(2))
         );
+        // `Client::Damage` returns for a dead player before anything (attack.cpp:1779)
+        s.entity.clients.get_mut(&client).unwrap().combat.dead = true;
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(
+            (left(&mut s, shielder), left(&mut s, npc)),
+            (Some(3), Some(2))
+        );
     }
 
     /// A detrimental spell that lands or is resisted counts for the caster's outgoing and the target's incoming spells

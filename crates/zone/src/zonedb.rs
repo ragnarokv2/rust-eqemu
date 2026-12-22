@@ -655,7 +655,8 @@ impl Db {
             e.level = pp.level;
             e.deity = pp.deity;
             e.birthday = pp.birthday;
-            e.last_login = pp.lastlogin;
+            // never back: a save of this row alone holds the value as loaded, older than the entry's stamp
+            e.last_login = e.last_login.max(pp.lastlogin);
             e.time_played = pp.timePlayedMin;
             e.pvp_status = pp.pvp;
             e.level2 = pp.level2;
@@ -990,8 +991,8 @@ impl Db {
     }
 
     /// Whether the character (`account`: any character of its account) has entered a zone after `at` (unix
-    /// seconds). `last_login` says so: a zone writes it at CompleteConnect and with every character save,
-    /// each with the time the save was queued.
+    /// seconds). `last_login` says so: a zone writes it at every CompleteConnect and with every full save,
+    /// each with the time the write was queued.
     pub async fn entered_a_zone_since(
         &self,
         c: &mut mysql_async::Conn,
@@ -1011,6 +1012,14 @@ impl Db {
         )
         .await?;
         Ok(n.unwrap_or(0) > 0)
+    }
+
+    pub async fn set_last_login(&self, cid: u32, at: u32) {
+        let t = self.t("character_data");
+        self.raw(&format!(
+            "UPDATE `{t}` SET `last_login` = {at} WHERE `id` = {cid}"
+        ))
+        .await;
     }
 
     /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.

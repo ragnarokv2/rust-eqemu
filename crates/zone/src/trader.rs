@@ -2259,11 +2259,13 @@ impl Server {
             }
             return;
         }
-        let sql = format!(
-            "UPDATE `{}` SET copper = copper + {cp} WHERE id = {cid}",
-            self.db.t("character_currency")
-        );
-        let _ = self.db.raw(&sql).await;
+        // behind what the buyer left queued here, which holds the purse from before
+        let move_id = rand::random();
+        self.writer
+            .submit_always(cid, move |db| async move {
+                db.add_character_copper(cid, cp, move_id).await;
+            })
+            .await;
     }
 }
 
@@ -2359,6 +2361,69 @@ mod tests {
         let coin = 1000 * pp.platinum + 100 * pp.gold + 10 * pp.silver + pp.copper;
         let fee = s.parcel_delivery_fee(200) as i32;
         assert_eq!(coin, 200 + fee);
+    }
+
+    /// The coin of a refused purchase for a buyer who is not in this zone lands after the saves they left
+    /// queued here, which would otherwise write the purse from before over it.
+    #[tokio::test]
+    async fn a_refund_for_a_buyer_who_left_is_not_overwritten_by_their_queued_save() {
+        use mysql_async::prelude::Queryable;
+        crate::itest::with_scratch(
+            &[("character_currency", ""), ("data_buckets", "")],
+            |db| async move {
+                let (mut s, _rx) = server(0, db.clone(), vec![]);
+                s.writer = crate::writer::DbWriter::new(db.clone());
+                s.writer
+                    .submit(9, |db| async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                        let mut pp: crate::structs::emu::PlayerProfile_Struct =
+                            crate::pod::zeroed();
+                        pp.copper = 5;
+                        db.save_character_currency(9, &mut pp).await;
+                    })
+                    .await;
+                let mut tbs: TraderBuy_Struct = pod::zeroed();
+                tbs.price = 100;
+                tbs.quantity = 2;
+                tbs.already_sold = PURCHASE_REFUSED;
+                let mut m = pod::to_vec(&tbs);
+                for v in [0, 0, 0, 0, 0, 0, 9, 7, 0u32] {
+                    m.extend(v.to_le_bytes());
+                }
+                s.world_bazaar_purchase(&m).await;
+                s.writer.flush(9).await.unwrap();
+                let copper: Option<u64> = db
+                    .conn()
+                    .await
+                    .unwrap()
+                    .query_first(format!(
+                        "SELECT copper FROM {} WHERE id = 9",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                let paid = 5 + 200 + s.parcel_delivery_fee(200);
+                assert_eq!(copper, Some(paid));
+                // a run again after its reply was lost finds the id used
+                let mut c = db.conn().await.unwrap();
+                c.query_drop(format!(
+                    "INSERT INTO {} (`key`, value) VALUES ('rust-coin-1', '1')",
+                    db.t("data_buckets")
+                ))
+                .await
+                .unwrap();
+                db.add_character_copper(9, 40, 1).await;
+                let copper: Option<u64> = c
+                    .query_first(format!(
+                        "SELECT copper FROM {} WHERE id = 9",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(copper, Some(paid), "the move was made once");
+            },
+        )
+        .await;
     }
 
     /// A client that leaves is nobody's customer and nobody's trader (the ids are reused).

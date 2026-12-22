@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 
-use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_db_repos::tables::lootdrop::Lootdrop;
 use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
@@ -316,7 +315,11 @@ impl Server {
         // Fixed vs C++: the old rows are replaced in one transaction (the C++ deletes them first, and
         // loses the saved corpses and loot when the insert then fails)
         for attempt in 1..=3 {
-            match self.replace_zone_state(zone_id, instance_id, &spawns).await {
+            match self
+                .db
+                .replace_zone_state(zone_id, instance_id, &spawns)
+                .await
+            {
                 Ok(()) => {
                     log!(Info, "Saved [{n}] zone state spawns");
                     return;
@@ -332,31 +335,13 @@ impl Server {
                     // hand the same loot out again
                     self.clear_zone_state(zone_id, instance_id).await;
                 }
-                Err(_) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
+                // jitter: two that deadlocked must not meet again
+                Err(_) => {
+                    let pause = 200 + ::rand::random::<u64>() % 200;
+                    tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
+                }
             }
         }
-    }
-
-    async fn replace_zone_state(
-        &self,
-        zone_id: u32,
-        instance_id: u32,
-        spawns: &[ZoneStateSpawns],
-    ) -> crate::db::R<()> {
-        let mut c = self.db.conn().await?;
-        let repo = self.db.repo::<ZoneStateSpawns>();
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w: crate::db::R<()> = async {
-            let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
-            repo.delete_where(&mut c, &filter).await?;
-            if !spawns.is_empty() {
-                repo.insert_many(&mut c, spawns).await?;
-            }
-            Ok(())
-        }
-        .await;
-        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-        w
     }
 
     /// Zone::LoadZoneVariablesState
@@ -902,4 +887,27 @@ fn buffs_parse(data: &str, n: &Npc) -> Option<Vec<Buff>> {
         .enumerate()
         .map(|(i, b)| buff_from_json(b, i))
         .collect()
+}
+
+impl crate::db::Db {
+    /// The saved state of one zone replaced in one transaction. READ COMMITTED: the default level
+    /// takes a gap lock for a delete that finds nothing, and first saves at once deadlocked.
+    pub(crate) async fn replace_zone_state(
+        &self,
+        zone_id: u32,
+        instance_id: u32,
+        spawns: &[ZoneStateSpawns],
+    ) -> crate::db::R<()> {
+        let mut c = self.conn().await?;
+        let repo = self.repo::<ZoneStateSpawns>();
+        let mut opts = mysql_async::TxOpts::default();
+        opts.with_isolation_level(Some(mysql_async::IsolationLevel::ReadCommitted));
+        let mut tx = c.start_transaction(opts).await?;
+        let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
+        repo.delete_where(&mut tx, &filter).await?;
+        if !spawns.is_empty() {
+            repo.insert_many(&mut tx, spawns).await?;
+        }
+        tx.commit().await
+    }
 }

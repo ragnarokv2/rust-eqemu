@@ -571,3 +571,49 @@ async fn a_kept_zone_state_is_not_restored_once_it_can_be_read_again() {
     })
     .await;
 }
+
+/// Many zones saving their state for the first time at once: the delete of a zone with no rows
+/// takes a gap lock under REPEATABLE READ, and two such saves deadlocked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn first_saves_of_zone_state_at_once_do_not_deadlock() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_scratch_at(
+        Scratch("zz_"),
+        &[("zone_state_spawns", "")],
+        |db| async move {
+            let tasks: Vec<_> = (1..=4u32)
+                .map(|zone_id| {
+                    let db = db.clone();
+                    tokio::spawn(async move {
+                        let mut failed = 0u32;
+                        for instance_id in 0..100u32 {
+                            let row = ZoneStateSpawns {
+                                zone_id,
+                                instance_id,
+                                ..Default::default()
+                            };
+                            let rows = vec![row; 3];
+                            if db
+                                .replace_zone_state(zone_id, instance_id, &rows)
+                                .await
+                                .is_err()
+                            {
+                                failed += 1;
+                            }
+                        }
+                        failed
+                    })
+                })
+                .collect();
+            let mut failed = 0;
+            for t in tasks {
+                failed += t.await.unwrap();
+            }
+            assert_eq!(failed, 0, "saves that failed of 400");
+            assert_eq!(state_rows(&db).await.len(), 1200);
+        },
+    )
+    .await;
+}

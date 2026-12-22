@@ -526,6 +526,96 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A stack that comes back to the owner goes to a free slot: `FindFreeSlotForTradeItem` offers a part stack of
+    /// the same item, and the return is put there whole. Before, the owner's stack was destroyed (as in the C++).
+    #[tokio::test]
+    async fn a_returned_stack_does_not_overwrite_the_owners_part_stack() {
+        let in_bag =
+            crate::inventory_profile::InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        for (held, window) in [
+            (invslot::GENERAL_BEGIN, false),
+            (in_bag, false),
+            (invslot::GENERAL_BEGIN, true),
+            (in_bag, true),
+        ] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            for id in [5010, 5011] {
+                let mut arrows = item(id, 1 << invslot::slotAmmo, 27);
+                arrows.Stackable = 1;
+                arrows.StackSize = 100;
+                src.insert(arrows);
+            }
+            let mut bag = item(5012, 0, 0);
+            bag.ItemClass = 1;
+            bag.BagSlots = 4;
+            bag.BagSize = 4;
+            src.insert(bag);
+            s.items.source = Box::new(src);
+            s.load_items(vec![5010, 5011, 5012]).await;
+            let mut make = |s: &mut Server, id, n| {
+                let item = s.get_item(id).unwrap();
+                ItemInstance::create_base(item, n, &mut s.items.serials)
+            };
+            if held == in_bag {
+                let bag = make(&mut s, 5012, 0);
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::GENERAL_BEGIN, bag);
+            }
+            let five = make(&mut s, 5010, 5);
+            s.cl(owner).unwrap().items.inv.put_item(held, five);
+            let full = make(&mut s, 5010, 100);
+            if window {
+                // two full stacks in the window: the second has no slot on the bot and comes back
+                let other = make(&mut s, 5010, 100);
+                let c = s.cl(owner).unwrap();
+                c.items.inv.put_item(invslot::TRADE_BEGIN, full);
+                c.items.inv.put_item(invslot::TRADE_BEGIN + 1, other);
+                c.trade = crate::trade::TradeState {
+                    with: Some(bot),
+                    phase: crate::trade::TradePhase::Accepted,
+                    ..Default::default()
+                };
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+                    .await;
+            } else {
+                // ^inventorygive of another kind: the arrows the bot wears come back
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::slotCursor, full);
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                    .await;
+                let b = make(&mut s, 5011, 100);
+                s.cl(owner)
+                    .unwrap()
+                    .items
+                    .inv
+                    .put_item(invslot::slotCursor, b);
+                s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                    .await;
+                assert_eq!(s.bot_item_by_slot(bot, invslot::slotAmmo), 5011);
+            }
+            let inv = &s.cl(owner).unwrap().items.inv;
+            let owned: i32 = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .chain((0..4).map(|b| {
+                    crate::inventory_profile::InventoryProfile::calc_slot_id2(
+                        invslot::GENERAL_BEGIN,
+                        b,
+                    )
+                }))
+                .filter_map(|slot| inv.get(slot))
+                .filter(|i| i.id() == 5010)
+                .map(|i| i32::from(i.charges))
+                .sum();
+            assert_eq!(owned, 105, "held in {held}, window {window}");
+        }
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

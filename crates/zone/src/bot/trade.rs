@@ -508,10 +508,11 @@ impl Server {
                 let mut general = invslot::GENERAL_BEGIN;
                 let mut bag = invbag::SLOT_BEGIN as u8;
                 loop {
+                    // an empty slot: the C++ puts a returned stack over the owner's part stack and destroys it
                     let test = self.entity.clients.get(&client).map_or(INVALID, |c| {
                         c.items
                             .inv
-                            .find_free_slot_for_trade_item(&inst, general, bag)
+                            .find_empty_slot_for_trade_item(&inst, general, bag)
                     });
                     if test == INVALID {
                         break;

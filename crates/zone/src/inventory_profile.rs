@@ -879,12 +879,33 @@ impl InventoryProfile {
         INVALID_INDEX
     }
 
-    /// FindFreeSlotForTradeItem(inst, general_start, bag_start)
+    /// FindFreeSlotForTradeItem(inst, general_start, bag_start): for a stack, a part stack of the item first
     pub fn find_free_slot_for_trade_item(
         &self,
         inst: &ItemInstance,
         general_start: i16,
         bag_start: u8,
+    ) -> i16 {
+        self.trade_item_slot(inst, general_start, bag_start, true)
+    }
+
+    /// The same without the part stacks: never a slot that holds something (the cursor apart), for a caller that
+    /// puts the item there whole.
+    pub fn find_empty_slot_for_trade_item(
+        &self,
+        inst: &ItemInstance,
+        general_start: i16,
+        bag_start: u8,
+    ) -> i16 {
+        self.trade_item_slot(inst, general_start, bag_start, false)
+    }
+
+    fn trade_item_slot(
+        &self,
+        inst: &ItemInstance,
+        general_start: i16,
+        bag_start: u8,
+        onto_stacks: bool,
     ) -> i16 {
         use invslot::*;
         if !within(general_start, GENERAL_BEGIN, GENERAL_END)
@@ -913,7 +934,7 @@ impl InventoryProfile {
                 .find(|&b| f(main.get(b)))
                 .map(|b| Self::calc_slot_id2(s, b))
         };
-        if inst.is_stackable() {
+        if onto_stacks && inst.is_stackable() {
             for s in slots() {
                 if let Some(m) = self.inv.get(&s)
                     && m.id() == inst.id()

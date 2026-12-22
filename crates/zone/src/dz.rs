@@ -2017,7 +2017,8 @@ impl Server {
                 }
             }
             OP_DZ_DURATION_UPDATE => {
-                // ServerDzSetDuration_Struct { dz_id, seconds }: the new duration from the original start time
+                // DynamicZone::SetUpdatedDuration, ServerDzSetDuration_Struct { dz_id, seconds }: the new duration
+                // from the original start time
                 let Some(seconds) = d
                     .get(4..8)
                     .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))

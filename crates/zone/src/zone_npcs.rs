@@ -1518,6 +1518,8 @@ impl Server {
         }
         let area = self.fear_area();
         // the blind run at a moving target: which targets move
+        let mut npcs = self.entity.npcs.values();
+        let blind = npcs.any(|n| n.mob.buffs.stats.more.is_blind);
         let moving: std::collections::HashSet<u16> = self
             .entity
             .clients
@@ -1531,6 +1533,7 @@ impl Server {
                     .filter(|(_, n)| n.moving)
                     .map(|(&id, _)| id),
             )
+            .filter(|_| blind)
             .collect();
         {
             let Some(z) = self.zone.as_mut() else { return };

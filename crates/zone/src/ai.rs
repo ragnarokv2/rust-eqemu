@@ -303,6 +303,7 @@ pub fn calculate_new_fearpoint(
     // the blind run at their target, most of the time when it moves
     if n.mob.buffs.stats.more.is_blind
         && !n.mob.buffs.feared
+        && !n.ai.flee_mode // IsFeared (mob.h:1238)
         && let Some(t) = target
         && rng.int(0, 99) < if area.target_moving { 80 } else { 20 }
     {
@@ -1545,6 +1546,9 @@ mod tests {
             point(&mut blind, &[20.0], FearArea::default(), at),
             [7.0, 8.0, 9.0]
         );
+        // one that flees at low hit points (IsFeared, mob.h:1238) runs away, not at its target
+        blind.ai.flee_mode = true;
+        assert_ne!(point(&mut blind, &[20.0], moving, at), [7.0, 8.0, 9.0]);
         let mut fish = npc("");
         std::sync::Arc::make_mut(&mut fish.npc_type).underwater = true;
         let kedge = FearArea {

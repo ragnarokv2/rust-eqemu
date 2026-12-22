@@ -177,7 +177,7 @@ impl Server {
 mod tests {
     use super::*;
 
-    /// A charmed client's stand-in runs at a client's speed: the buffs take their percent (mob.cpp:816).
+    /// A charmed client's stand-in runs at a client's speed: the buffs take their percent (mob.cpp:855).
     #[test]
     fn a_stand_in_has_a_clients_run_speed_under_buffs() {
         let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();

@@ -766,10 +766,11 @@ impl Npc {
 
     /// Rooted, stunned, mezzed or pseudo rooted: no walk, run or fear speed.
     pub(crate) fn immobile(&self) -> bool {
-        self.is_rooted()
-            || self.pseudo_rooted
-            || self.combat.stun.running()
-            || self.mob.buffs.mezzed
+        self.held() || self.pseudo_rooted
+    }
+    /// What also stops a fleeing NPC (`_GetFearSpeed`, mob.cpp:892-896, does not ask for a pseudo root)
+    pub(crate) fn held(&self) -> bool {
+        self.is_rooted() || self.combat.stun.is_active() || self.mob.buffs.mezzed
     }
     /// `Mob::_GetWalkSpeed` of an NPC or a bot: the movement buffs take their percent of
     /// the run speed, at most -85. shortcut: a bot's run speed cap is not applied.

@@ -850,7 +850,7 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
                     n.base_runspeed,
                     i32::from(n.hp_ratio()),
                     n.buffs.speed,
-                    n.immobile(),
+                    n.held(),
                 )
             } else if *mode == Mode::Running {
                 n.runspeed_int()
@@ -1824,6 +1824,27 @@ mod tests {
             "{} {want}",
             n.position[0]
         );
+    }
+
+    /// A pseudo root stops the run, not the flight (`_GetFearSpeed`, mob.cpp:892-896); a root stops both.
+    #[test]
+    fn a_pseudo_rooted_npc_still_flees() {
+        let rules = Rules::default();
+        let (mut pf, mut out) = (PathfinderNull, vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        for (feared, rooted, moves) in [
+            (false, false, false),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            let mut n = npc();
+            n.pseudo_rooted = true;
+            n.mob.buffs.feared = feared;
+            n.mob.buffs.rooted = rooted;
+            push_move(&mut n, MoveKind::Move, 90.0, 0.0, 0.0, Mode::Running);
+            process(&mut c, &mut n);
+            assert_eq!(n.position[0] > 0.0, moves, "{feared} {rooted}");
+        }
     }
 
     /// `Mob::SendTo`'s z: with Map:FixPathingZOnSendTo the floor under the spot plus 1 (within the max delta),

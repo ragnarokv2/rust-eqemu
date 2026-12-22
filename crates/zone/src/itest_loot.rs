@@ -692,3 +692,63 @@ async fn a_spell_list_is_read_from_the_tables_once() {
     })
     .await;
 }
+
+/// `Zone::Init` spawns the first NPCs before `is_zone_loaded`, so `global_zone.lua` hears them and the zone's own script
+/// does not; a spawn after the boot reaches both (`zone_init_npcs`). Before, `zone.lua` heard the spawns of the boot.
+#[tokio::test]
+async fn a_zone_boot_spawns_before_the_zone_script_is_there() {
+    let (zone_id, short) = (2u32, "qeynos2");
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
+    let npcs = format!("SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups})");
+    let spawn2 = format!("zone = '{short}'");
+    let sg = format!("id IN ({groups})");
+    let se = format!("spawngroupID IN ({groups})");
+    let nt = format!("id IN ({npcs})");
+    let mut tables = BOOT_TABLES.to_vec();
+    for (t, f) in [
+        ("spawn2", spawn2.as_str()),
+        ("spawngroup", sg.as_str()),
+        ("spawnentry", se.as_str()),
+        ("npc_types", nt.as_str()),
+        ("grid", ""),
+    ] {
+        tables.retain(|(n, _)| *n != t);
+        tables.push((t, f));
+    }
+    with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        let (mut s, _rx) = server(0, db, vec![]);
+        assert!(s.startup().await);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, zone_id, 0, 0, short, 0, 0,
+        ));
+        assert!(s.zone_init(false).await, "zone init {short}");
+        let dir = std::env::temp_dir().join(format!("zz_boot_scripts_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let count = |who: &str| {
+            format!(
+                "function event_spawn_zone(e) e.self:SetVariable('{who}', (e.self:GetVariable('{who}') or '') .. 'x') end\n"
+            )
+        };
+        std::fs::create_dir_all(dir.join("quests").join(short)).unwrap();
+        std::fs::create_dir_all(dir.join("quests/global")).unwrap();
+        std::fs::write(dir.join("quests").join(short).join("zone.lua"), count("own")).unwrap();
+        std::fs::write(dir.join("quests/global/global_zone.lua"), count("global")).unwrap();
+        s.cfg.dir = dir.clone();
+        s.cfg.quest_dir = "quests".into();
+        assert!(s.zone_init_npcs().await);
+        s.quest_flush().await;
+        let heard = |s: &crate::Server, who: &str| {
+            s.quest_prox.zone_vars.get(who).map_or(0, String::len)
+        };
+        let booted = heard(&s, "global");
+        assert!(booted > 20, "global_zone.lua heard the boot: {booted}");
+        assert_eq!(heard(&s, "own"), 0, "zone.lua did not");
+        let t = s.entity.npcs.values().next().unwrap().npc_type.clone();
+        s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        s.quest_flush().await;
+        assert_eq!(heard(&s, "own"), 1);
+        assert_eq!(heard(&s, "global"), booted + 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

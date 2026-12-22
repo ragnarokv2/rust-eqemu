@@ -173,7 +173,7 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
         op(
             h,
             0,
-            0,
+            4,
             &text(&a, 0),
             &text(&a, 1),
             int(&a, 2),

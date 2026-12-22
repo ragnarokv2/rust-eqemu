@@ -1394,7 +1394,8 @@ impl Server {
             match self.implied_target(id, requested, &entry) {
                 Some(t) => requested = t,
                 None => {
-                    self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+                    // StopCastSpell (spells.cpp:186)
+                    self.send_spell_bar_enable(id, i32::from(spell_id));
                     return;
                 }
             }
@@ -3982,6 +3983,33 @@ mod knight_tests {
                 "an NPC, combat {can_combat}"
             );
         }
+    }
+
+    /// An implied target that fails the checks is `StopCastSpell` (spells.cpp:186): the spell bar is freed, nothing is
+    /// interrupted. Before, the client read that its spell was interrupted.
+    #[tokio::test]
+    async fn a_refused_implied_target_is_not_an_interrupt() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Spells:UseSpellImpliedTargeting", "true");
+        let mut nuke = spell(720, -100, 0, true);
+        nuke.pcnpc_only = 2;
+        s.spells.insert_for_test(nuke);
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.combat.target = Some(client);
+        let friend = s.entity.add_client(c);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 720;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 720, friend)).await;
+        let c = &s.entity.clients[&client];
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast),
+            "no interrupt"
+        );
     }
 
     /// CastSpell (spells.cpp:196-201): a cast the target checks refuse (a charm while the caster has a pet) says why

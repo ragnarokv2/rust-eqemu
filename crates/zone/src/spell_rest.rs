@@ -1047,6 +1047,21 @@ mod tests {
         assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
     }
 
+    /// spell_effects.cpp:741-746: a spell with no max level stuns up to Spells:BaseImmunityLevel.
+    #[tokio::test]
+    async fn the_base_immunity_level_rule_bounds_a_stun() {
+        // the NPC fixture is level 10
+        for (level, stunned) in [("9", false), ("10", true)] {
+            let (mut s, client, npc) = zone_fixture();
+            s.rules.set("Spells:BaseImmunityLevel", level);
+            let mob = s.spell_mob(client).unwrap();
+            let stun = spell(303, 21, 3000, 0, true);
+            s.land_spell(client, npc, &mob, &stun).await;
+            let got = s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active();
+            assert_eq!(got, stunned, "level {level}");
+        }
+    }
+
     /// SE_Stun: a player's stun above its max level tells the caster IMMUNE_STUN; an NPC's ignores the max level
     /// (Spells:NPCIgnoreBaseImmunity); a player whose StunResist wins the roll shakes it off (SHAKE_OFF_STUN).
     #[tokio::test]

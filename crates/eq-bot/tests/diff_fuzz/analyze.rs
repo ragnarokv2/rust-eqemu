@@ -317,7 +317,16 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
 /// other leaves other buffs and gems, though both "fizzled")? Only then is the state the episode leaves compared.
 pub fn same_dice(p: &Pair) -> bool {
     let seq = |r: &EpRes| r.wins.iter().map(window_dice).collect::<Vec<_>>();
-    p.cpp.died == p.rust.died && seq(&p.cpp) == seq(&p.rust)
+    // and the same spells hit: a proc of a weapon on one stack leaves buffs the other never had. (Whether a spell ever
+    // procs on a stack is the rates' to say: `window has spelldmg:<id>`)
+    let hit = |r: &EpRes| -> BTreeSet<String> {
+        let tokens = r.wins.iter().flat_map(|w| w.tokens.iter());
+        tokens
+            .filter(|t| t.starts_with("spelldmg:"))
+            .cloned()
+            .collect()
+    };
+    p.cpp.died == p.rust.died && seq(&p.cpp) == seq(&p.rust) && hit(&p.cpp) == hit(&p.rust)
 }
 
 fn tally_side(pairs: &[&Pair], rust: bool) -> Tallies {
@@ -659,6 +668,22 @@ pub fn unify(a: &mut [Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)
 /// Seconds-scale noise of a buff's time left: the stacks cast at different moments.
 const TICK_SLACK: i32 = 1;
 
+/// The duration of the first of the 42 buff records (80 bytes each) in the RoF2 player profile (`enc_big.rs`).
+const PROFILE_BUFF_TICKS: usize = 9909 + 14;
+const PROFILE_BUFFS: usize = 42;
+
+/// `b` takes `a`'s ticks at `at` when they are no more than `TICK_SLACK` apart.
+fn slack(a: &[u8], b: &mut [u8], at: usize) {
+    if a.len() < at + 4 || b.len() < at + 4 {
+        return;
+    }
+    let (ta, tb) = (u32_at(a, at) as i32, u32_at(b, at) as i32);
+    // (-1 is a permanent buff, not a time)
+    if ta >= 0 && tb >= 0 && (ta - tb).abs() <= TICK_SLACK {
+        b[at..at + 4].copy_from_slice(&a[at..at + 4]);
+    }
+}
+
 /// Where each entry's ticks are in an OP_BuffCreate or OP_TargetBuffs (rof2.cpp `ENCODE(OP_BuffCreate)`): 11 bytes of
 /// header, then per entry slot, spell, ticks, hits and the caster's name.
 fn buff_ticks(b: &[u8]) -> Vec<usize> {
@@ -712,16 +737,17 @@ fn settle(a: &[Entry], b: &mut [Entry], ia: &[(u8, u16)], ib: &[(u8, u16)]) {
                 eb.body[o..o + 4].copy_from_slice(&ea.body[o..o + 4]);
             }
         }
+        if ea.op == "OP_PlayerProfile" {
+            for x in (0..PROFILE_BUFFS).map(|i| PROFILE_BUFF_TICKS + 80 * i) {
+                slack(&ea.body, &mut eb.body, x);
+            }
+        }
         if matches!(ea.op.as_str(), "OP_BuffCreate" | "OP_TargetBuffs") {
             for (x, y) in buff_ticks(&ea.body).into_iter().zip(buff_ticks(&eb.body)) {
-                if x != y || eb.body.len() < y + 4 {
+                if x != y {
                     break;
                 }
-                let (ta, tb) = (u32_at(&ea.body, x) as i32, u32_at(&eb.body, y) as i32);
-                // (-1 is a permanent buff, not a time)
-                if ta >= 0 && tb >= 0 && (ta - tb).abs() <= TICK_SLACK {
-                    eb.body[y..y + 4].copy_from_slice(&ea.body[x..x + 4]);
-                }
+                slack(&ea.body, &mut eb.body, x);
             }
         }
     }
@@ -884,6 +910,10 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     // the rows the character and its mates left. When a roll took the two stacks different ways their buffs, gems, pets and
     // corpses are not compared (`stats` has the rolls as rates); coin only after a death, experience after a death or a kill,
     // and what is carried also when a spell of the episode eats or makes items
+    // (a side whose character was dead at the end has no rows collected: there is nothing to hold the others against)
+    if p.cpp.died || p.rust.died {
+        return out;
+    }
     let rolled = !same_dice(p);
     let any_side = |what: &str| dice(&p.cpp).contains(what) || dice(&p.rust).contains(what);
     let died = rolled && any_side("died");
@@ -1941,6 +1971,59 @@ mod tests {
             diffs(&["mate1 inventory:23,5,1"], &dead),
             ["rows mate1 inventory"]
         );
+    }
+
+    #[test]
+    fn a_dead_side_has_no_rows_to_compare_with() {
+        let a = Action::Cast(1);
+        let side = |died: bool, rows: &[&str]| EpRes {
+            wins: vec![win(&a, &[], &[])],
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            died,
+            ..EpRes::default()
+        };
+        let pair = |died: bool| Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(died, &[]),
+            rust: side(false, &["character_spells:0,253"]),
+        };
+        assert!(det_diffs(&pair(true), &[], &[]).is_empty());
+        assert_eq!(
+            det_diffs(&pair(false), &[], &[])[0].sig,
+            "rows character_spells"
+        );
+    }
+
+    #[test]
+    fn a_proc_on_one_stack_is_a_roll() {
+        let a = Action::Melee(6);
+        let side = |toks: &[&str], rows: &[&str]| EpRes {
+            wins: vec![win(&a, toks, &[])],
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            ..EpRes::default()
+        };
+        let p = Pair {
+            ep: ep(1, vec![a.clone()]),
+            cpp: side(&["spelldmg:1704"], &["character_buffs:0,1704,10"]),
+            rust: side(&[], &[]),
+        };
+        assert!(!same_dice(&p) && det_diffs(&p, &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_tick_of_a_buff_in_the_profile_may_differ() {
+        let p = "OP_PlayerProfile";
+        // the second buff record's duration
+        let at = 9909 + 14 + 80;
+        let pair = |c: u32, r: u32| {
+            found(
+                &Action::Zone,
+                vec![entry(p, &with(16000, &[(at, c)]))],
+                vec![entry(p, &with(16000, &[(at, r)]))],
+            )
+        };
+        assert_eq!(pair(291, 290), Vec::<String>::new());
+        assert_eq!(pair(291, 200), [format!("det zone {p} @{at}")]);
     }
 
     #[test]

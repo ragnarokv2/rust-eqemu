@@ -1371,13 +1371,6 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
-            // `Mob::AI_Init`: `m_dont_buff_me_before = now + 400`. The autocast timer fires as soon as the list is built, inside
-            // those 400 ms, so a new NPC's first idle check finds nothing to cast and waits the idle recast (6 to 60 s).
-            let first_look = timer::current_time().wrapping_add(400);
-            self.ai_gates.entry(id).or_insert(AiGates {
-                buff: first_look,
-                ..AiGates::default()
-            });
             if self
                 .entity
                 .npcs
@@ -3331,6 +3324,16 @@ mod tests {
         assert!(!cast(&mut s));
         s.entity.npcs.get_mut(&ally).unwrap().pet = None;
         assert!(cast(&mut s));
+    }
+
+    /// `Mob::AI_Init`: every mob that is made takes no buff for 400 ms, and a reused entity id starts fresh. Before, only
+    /// an NPC with a spell list got the gate, at the first spell pass that saw it.
+    #[tokio::test]
+    async fn a_new_npc_takes_no_buff_for_400_ms() {
+        let (mut s, _, _) = fixture();
+        timer::set_for_test(20_000);
+        let id = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        assert_eq!(s.ai_gates[&id].buff, 20_400);
     }
 
     /// a caster pet of the client, fighting `foe` (the fixture's hostile NPC)

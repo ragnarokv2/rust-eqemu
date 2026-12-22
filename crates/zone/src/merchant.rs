@@ -1573,6 +1573,55 @@ impl Server {
             actual_qty = 1;
         }
 
+        self.quest_merchant_trade(
+            id,
+            crate::quest::Event::MerchantSell,
+            [
+                npc_type_id,
+                merchant_id,
+                { inst.item.ID },
+                mp.quantity,
+                price,
+            ],
+        );
+        let del_qty = if !inst.is_stackable() {
+            0
+        } else {
+            actual_qty as i16
+        };
+        // client_update stays false as in C++ (a client delete packet makes the client
+        // print "Tried to sell possessions that were NULL")
+        // the item and the coin: one transaction
+        self.hold_pay(char_id);
+        let Some(before) = self.cl(id).map(|c| c.items.inv.clone()) else {
+            return;
+        };
+        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
+            .await;
+        self.hold_coin(id);
+        let mark = self.writer.mark(char_id);
+        self.commit_pay(char_id).await;
+        // a refused row takes the whole transaction back: memory follows, or the save below writes the coin
+        // shortcut: with the database away the wait returns at once and a later refusal still leaves the coin;
+        // answering the sale from the write's result would close that
+        let _ = self.writer.wait_at(char_id, "merchant sale").await;
+        if mark.lost() {
+            if let Some(cl) = self.cl(id) {
+                cl.take_money_from_pp(price as u64, false);
+                cl.items.inv = before;
+                // the dummy packet of a cancelled sale: the client keeps its item
+                let mco = Merchant_Purchase_Struct {
+                    npcid: npc_id as u32,
+                    itemslot: u32::MAX,
+                    quantity: 0,
+                    price: 0,
+                };
+                cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
+                cl.send_money_update();
+            }
+            return;
+        }
+
         let charges = actual_qty;
         if keeps_sold_items {
             let freeslot = self
@@ -1599,31 +1648,6 @@ impl Server {
                 self.send_item_packet(id, (freeslot - 1) as i16, &inst2, packet_type::MERCHANT);
             }
         }
-
-        self.quest_merchant_trade(
-            id,
-            crate::quest::Event::MerchantSell,
-            [
-                npc_type_id,
-                merchant_id,
-                { inst.item.ID },
-                mp.quantity,
-                price,
-            ],
-        );
-        let del_qty = if !inst.is_stackable() {
-            0
-        } else {
-            actual_qty as i16
-        };
-        // client_update stays false as in C++ (a client delete packet makes the client
-        // print "Tried to sell possessions that were NULL")
-        // the item and the coin: one transaction
-        self.hold_pay(char_id);
-        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
-            .await;
-        self.hold_coin(id);
-        self.commit_pay(char_id).await;
 
         if inst.is_charged() {
             actual_qty = 1;
@@ -2206,6 +2230,83 @@ mod tests {
         };
         f(&mut e);
         e
+    }
+
+    /// A sale whose item row the database refuses is no sale: the save that follows the transaction must not
+    /// write the coin, and the merchant gets no copy.
+    #[tokio::test]
+    async fn a_refused_sale_keeps_the_item_and_pays_nothing() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_data", ""),
+            ("merchantlist_temp", ""),
+        ];
+        crate::itest::with_scratch(&tables, move |db| async move {
+            let (mut s, id, npc) = shop_fixture(vec![]);
+            std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type)
+                .keeps_sold_items = true;
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (d.ID, d.NoDrop, d.Price, d.SellRate) = (1001, 1, 1000, 1.0);
+            let ware =
+                crate::item_instance::ItemInstance::new(Arc::new(d), 1, &mut s.items.serials);
+            let slot = crate::inventory_profile::invslot::GENERAL_BEGIN;
+            let c = s.cl(id).unwrap();
+            (c.character_id, c.account_id) = (991003, 2);
+            (c.client_data_loaded, c.data_loaded, c.currency_loaded) = (true, true, true);
+            c.items.loaded = true;
+            c.items.inv.put_item(slot, ware);
+            let before = c.get_carried_money();
+            for q in [
+                format!(
+                    "INSERT INTO {} (id, account_id, name) VALUES (991003, 2, 's')",
+                    db.t("character_data")
+                ),
+                format!(
+                    "INSERT INTO {} (id, platinum) VALUES (991003, 10)",
+                    db.t("character_currency")
+                ),
+                format!(
+                    "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (991003, {slot}, 1001, 1, '', 0)",
+                    db.t("inventory")
+                ),
+                format!(
+                    "CREATE TRIGGER {t}_kept BEFORE DELETE ON {t} FOR EACH ROW BEGIN IF OLD.character_id = 991003 THEN SIGNAL SQLSTATE '45000'; END IF; END",
+                    t = db.t("inventory")
+                ),
+            ] {
+                db.raw(&q).await;
+            }
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let sell = Merchant_Purchase_Struct {
+                npcid: npc as u32,
+                itemslot: slot as u32,
+                quantity: 1,
+                price: 0,
+            };
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            let _ = s.writer.hold_all().await;
+            let mut c = db.conn().await.unwrap();
+            let coin: Option<(u32, u32, u32, u32)> = c
+                .query_first(format!(
+                    "SELECT platinum, gold, silver, copper FROM {} WHERE id = 991003",
+                    db.t("character_currency")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(coin, Some((10, 0, 0, 0)));
+            let temp: Vec<u32> = c
+                .query(format!("SELECT itemid FROM {}", db.t("merchantlist_temp")))
+                .await
+                .unwrap();
+            assert!(temp.is_empty(), "{temp:?}");
+            let player = s.cl(id).unwrap();
+            assert_eq!(player.get_carried_money(), before);
+            assert!(player.items.inv.get(slot).is_some());
+        })
+        .await;
     }
 
     /// `Client::BulkSendMerchantInventory` (client_process.cpp:866-905): a row the merchant's faction (none: 0) is

@@ -410,7 +410,16 @@ impl Server {
                 self.writer.journal.lock().unwrap().push("flour saved");
             }
         }
+        // The cursor's rows are not by slot number (`cursor_rows`: a queued item may take the row of a
+        // front bag's content), so a save of any of them writes the queue as memory has it now.
+        let by_queue = |s: i16| {
+            s == invslot::slotCursor
+                || (invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
+        };
         let op = match what {
+            Save::Slot(s) | Save::Clear(s) | Save::Inst(_, s) if by_queue(s) => {
+                InvOp::Cursor(inv.cursor.clone())
+            }
             Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
             Save::Clear(s) => InvOp::Slot(s, None),
             Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
@@ -1964,10 +1973,10 @@ impl Server {
                         Inventory,
                         "Dest ([{dst}]) source ([{src}]) was entirely consumed. ([{used}] moved)"
                     );
-                    self.inv_save(id, Save::Clear(src)).await;
                     if let Some(cl) = self.cl(id) {
                         cl.items.inv.delete_item(src, 0);
                     }
+                    self.inv_save(id, Save::Clear(src)).await;
                     all_to_stack = true;
                 }
             } else if mi.number_in_stack as i16 >= src_i.charges {
@@ -3203,6 +3212,115 @@ mod tests {
         s.handle_move_item(b, &d).await;
         assert!(s.cl(b).unwrap().items.inv.get(24).is_some(), "moved");
         assert_eq!(s.writer.submitted(2), before + 1);
+    }
+
+    /// A queued cursor item takes the row of the front bag's content, which then saves to another one: a
+    /// save by slot number would hit the queued item's row. Each item is in the rows exactly once.
+    #[tokio::test]
+    async fn cursor_bag_saves_keep_the_queued_items() {
+        const TABLES: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("sharedbank", ""),
+            ("character_data", ""),
+            ("character_item_recast", ""),
+            ("character_evolving_items", ""),
+        ];
+        crate::itest::with_scratch(TABLES, |db| async move {
+            // without its character row a load finds no account and counts as failed
+            db.raw(&format!(
+                "INSERT INTO {} (id, account_id, name) VALUES (7, 1, 'a')",
+                db.t("character_data")
+            ))
+            .await;
+            let (mut s, _rx) = crate::itest::server(0, db.clone(), vec![]);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.character_id = 7;
+            c.items.loaded = true;
+            let id = s.entity.add_client(c);
+            let bag = test_item(9001, |d| {
+                d.ItemClass = 1;
+                d.BagSlots = 10;
+                d.BagSize = 4;
+                d.Slots = 1 << 13;
+            });
+            let (t, j, k) = (
+                test_item(9002, |_| {}),
+                test_item(9003, |_| {}),
+                test_item(9004, |_| {}),
+            );
+            let mut items = crate::item_data::DbItems::default();
+            for d in [&bag, &t, &j, &k] {
+                items.insert((**d).clone());
+            }
+            s.items.source = Box::new(items);
+            let content = invbag::CURSOR_BAG_BEGIN + 1;
+
+            // the bag with T in it on the cursor, J queued behind it
+            let fill = |s: &mut Server| {
+                let inv = &mut s.cl(id).unwrap().items.inv;
+                *inv = InventoryProfile::default();
+                let mut serials = Default::default();
+                let mut b = ItemInstance::new(bag.clone(), 0, &mut serials);
+                b.contents
+                    .insert(1, ItemInstance::new(t.clone(), 0, &mut serials));
+                inv.push_cursor(b);
+                inv.push_cursor(ItemInstance::new(j.clone(), 0, &mut serials));
+            };
+            async fn reloaded(s: &mut Server, id: u16) -> Vec<u32> {
+                assert!(s.load_inventory(id).await);
+                let inv = &s.cl(id).unwrap().items.inv;
+                let mut ids: Vec<u32> = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                    .filter_map(|slot| inv.get(slot))
+                    .chain(inv.cursor.iter())
+                    .flat_map(|i| {
+                        std::iter::once(i.id()).chain(i.contents.values().map(ItemInstance::id))
+                    })
+                    .collect();
+                ids.sort_unstable();
+                ids
+            }
+            let mv = |from: i16, to: i16| {
+                let mut d = (from as u32).to_le_bytes().to_vec();
+                d.extend((to as u32).to_le_bytes());
+                d.extend(0u32.to_le_bytes());
+                d
+            };
+
+            // moved out of the bag
+            fill(&mut s);
+            s.inv_save(id, Save::Cursor).await;
+            s.handle_move_item(id, &mv(content, 23)).await;
+            assert_eq!(reloaded(&mut s, id).await, [9001, 9002, 9003], "move out");
+
+            // moved into the bag
+            fill(&mut s);
+            let inv = &mut s.cl(id).unwrap().items.inv;
+            inv.put_item(23, ItemInstance::new(k.clone(), 0, &mut Default::default()));
+            s.inv_save(id, Save::Cursor).await;
+            s.inv_save(id, Save::Slot(23)).await;
+            s.handle_move_item(id, &mv(23, content + 1)).await;
+            assert_eq!(
+                reloaded(&mut s, id).await,
+                [9001, 9002, 9003, 9004],
+                "move in"
+            );
+
+            // deleted by slot (a combine in the bag does this), and by item id (alternate currency reclaim)
+            for by_id in [false, true] {
+                fill(&mut s);
+                s.inv_save(id, Save::Cursor).await;
+                if by_id {
+                    s.nuke_item(id, 9002, INV_WHERE_CURSOR).await;
+                } else {
+                    s.delete_item_in_inventory(id, content, 0, false, true)
+                        .await;
+                }
+                assert_eq!(reloaded(&mut s, id).await, [9001, 9003], "delete {by_id}");
+            }
+        })
+        .await;
     }
 
     /// The first failed statement ends the job: after a deadlock InnoDB has rolled the transaction back, and

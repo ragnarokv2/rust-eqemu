@@ -76,6 +76,8 @@ pub(crate) struct Cast {
     pub(crate) resist_adjust: i32,
     /// the inventory slot an item click cast from (a charge is used when the cast lands), else -1
     pub(crate) item_slot: i16,
+    /// the clicked item paid a charge when the cast began, so what is there when it lands must too
+    pub(crate) item_pays: bool,
     /// the AA rank a cast activates (casting_spell_aa_id), 0 for none
     pub(crate) aa_rank: i32,
     /// the persistent timer a finished cast starts (casting_spell_timer, duration in seconds)
@@ -85,6 +87,11 @@ pub(crate) struct Cast {
     pub(crate) event_target: Option<u16>,
     /// the cast ends in a direct `SpellFinished`, which raises no EVENT_CAST: a bard's instant item click (spells.cpp:7305-7308)
     pub(crate) no_cast_event: bool,
+}
+
+/// Whether a click of `spell` with this item costs a charge (or the item): Mob::GetItemSlotToConsumeCharge.
+fn click_pays(i: &crate::item_instance::ItemInstance, spell: u16) -> bool {
+    i.charges != 0 && i.item.Click.Effect == i32::from(spell) && { i.item.MaxCharges } > -1
 }
 
 /// The target types a cast needs no target for, and `DoCastSpell` gives the caster as the target id when it is 0 (group spells,
@@ -129,6 +136,7 @@ impl Cast {
             ai_index: index,
             resist_adjust,
             item_slot: -1,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -217,6 +225,7 @@ impl Cast {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -1008,6 +1017,12 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
+            item_pays: self
+                .entity
+                .clients
+                .get(&caster)
+                .and_then(|c| c.items.inv.get(item_slot))
+                .is_some_and(|i| click_pays(i, entry.id)),
             aa_rank: 0,
             recast: None,
             event_target: Some(event_target),
@@ -1260,6 +1275,7 @@ impl Server {
                 ai_index: 0,
                 resist_adjust: 0,
                 item_slot: -1,
+                item_pays: false,
                 aa_rank: 0,
                 recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
                 event_target: None,
@@ -1520,6 +1536,7 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: 0,
             recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
             event_target: Some(event_target),
@@ -2157,15 +2174,18 @@ impl Server {
         // GetItemSlotToConsumeCharge (spells.cpp:1734, 7399): the item of a click is gone from its slot. The C++
         // says so, interrupts and still lands the spell; here the cast stops, or the clicky would cost no charge
         // (a guard kept beyond the C++). Nor does another item moved there stand in for it: it, or an augment
-        // of it, has this click effect.
+        // of it, has this click effect, and it pays a charge if the one clicked did.
         if cast.item_slot >= 0 {
             let clicks =
                 |i: &crate::item_instance::ItemInstance| i.item.Click.Effect == i32::from(entry.id);
             let present = self.entity.clients.get(&id).is_some_and(|c| {
-                c.items
-                    .inv
-                    .get(cast.item_slot)
-                    .is_some_and(|i| clicks(i) || (0..6u8).filter_map(|r| i.augment(r)).any(clicks))
+                c.items.inv.get(cast.item_slot).is_some_and(|i| {
+                    if cast.item_pays {
+                        click_pays(i, entry.id)
+                    } else {
+                        clicks(i) || (0..6u8).filter_map(|r| i.augment(r)).any(clicks)
+                    }
+                })
             });
             if !present {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -2423,11 +2443,10 @@ impl Server {
         if cast.item_slot >= 0 {
             let slot = cast.item_slot;
             let used = self.entity.clients.get(&id).is_some_and(|c| {
-                c.items.inv.get(slot).is_some_and(|i| {
-                    i.charges != 0 && i.item.Click.Effect == i32::from(entry.id) && {
-                        i.item.MaxCharges
-                    } > -1
-                })
+                c.items
+                    .inv
+                    .get(slot)
+                    .is_some_and(|i| click_pays(i, entry.id))
             });
             if used {
                 self.delete_item_in_inventory(id, slot, 1, true, true).await;
@@ -2538,6 +2557,7 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: rank,
             recast: Some(timer),
             event_target: None,
@@ -2650,6 +2670,7 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: rank,
             recast: Some(timer),
             // the id the AA was given, the caster's own for a spell needing no target when it was 0 (spells.cpp:362-374)
@@ -3622,6 +3643,7 @@ mod knight_tests {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: 23,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -3669,6 +3691,7 @@ mod knight_tests {
                 ai_index: 0,
                 resist_adjust: 0,
                 item_slot: 23,
+                item_pays: false,
                 aa_rank: 0,
                 recast: None,
                 event_target: None,
@@ -3680,6 +3703,52 @@ mod knight_tests {
                 lands,
                 "item {own}, augment {augment:?}"
             );
+        }
+    }
+
+    /// A click that would pay a charge when it began lands only with an item that pays one: not a copy with no
+    /// charge left or an augment of the same effect swapped in; another stack or copy with charges does.
+    #[tokio::test]
+    async fn a_click_that_began_with_a_charge_pays_one() {
+        let item = |effect: i32, charges: i16| {
+            crate::item_instance::ItemInstance::new(
+                crate::item_instance::test_item(4100, |d| {
+                    (d.Click.Effect, d.MaxCharges) = (effect, 5);
+                    (d.Classes, d.Races, d.Slots) = (0xffff, 0xffff, 0xff_ffff);
+                }),
+                charges,
+                &mut crate::item_instance::Serials::default(),
+            )
+        };
+        for (own, augment, charges, left) in [
+            (709, false, 0, None),
+            (0, true, 1, None),
+            (709, false, 3, Some(2)),
+        ] {
+            let (mut s, client, npc) = world(5);
+            let sp = Arc::new(spell(709, -100, 5, true));
+            s.spells.insert_for_test((*sp).clone());
+            let inv = &mut s.entity.clients.get_mut(&client).unwrap().items.inv;
+            inv.put_item(23, item(709, 5));
+            s.cast_spell_from_item_slot(client, npc, &sp, 23, 1000)
+                .await;
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            let cast = c.casting.active.take().expect("casting");
+            let mut there = item(own, charges);
+            if augment {
+                there.contents.insert(0, item(709, 1));
+            }
+            c.items.inv.put_item(23, there);
+            s.finish_client_spell_inner(client, &cast, true).await;
+            assert_eq!(
+                s.entity.npcs[&npc].current_hp < 10_000,
+                left.is_some(),
+                "item {own}, augment {augment}, charges {charges}"
+            );
+            if let Some(left) = left {
+                let inv = &s.entity.clients[&client].items.inv;
+                assert_eq!(inv.get(23).unwrap().charges, left);
+            }
         }
     }
 
@@ -4539,6 +4608,7 @@ mod knight_tests {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -4614,6 +4684,7 @@ mod knight_tests {
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -4674,6 +4745,7 @@ mod knight_tests {
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,
@@ -4843,6 +4915,7 @@ mod knight_tests {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            item_pays: false,
             aa_rank: 0,
             recast: None,
             event_target: None,

@@ -1366,7 +1366,15 @@ mod tests {
             ],
             |db| async move {
                 let (mut s, id, _rx) = world_with(db.clone());
-                s.cl(id).unwrap().data_loaded = true;
+                let c = s.cl(id).unwrap();
+                (c.data_loaded, c.account_id) = (true, 1);
+                let mut conn = db.conn().await.unwrap();
+                let characters = db.t("character_data");
+                conn.query_drop(format!(
+                    "INSERT INTO {characters} (id, account_id, name) VALUES (21, 1, 'Alice')"
+                ))
+                .await
+                .unwrap();
                 let dir = std::env::temp_dir().join(format!("zz_st_sync_{}", std::process::id()));
                 let _ = std::fs::remove_dir_all(&dir);
                 std::fs::create_dir_all(dir.join("global")).unwrap();
@@ -1390,7 +1398,8 @@ mod tests {
                 ));
                 let task = s.tasks.tasks.get_mut(&7).unwrap();
                 task.cash_reward = 5;
-                task.experience_reward = 1000;
+                // 10 percent of level 30
+                task.experience_reward = -3010;
                 task.replay_timer_seconds = 60;
                 let task = task.clone();
                 let c = s.cl(id).unwrap();

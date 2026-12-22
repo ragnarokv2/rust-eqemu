@@ -229,30 +229,42 @@ mod tests {
         const OGRE: u16 = 10;
         let cases: [(bool, usize, &str, &str, bool); 9] = [
             // the client is a level 50 warrior
-            (true, KICK, "PCKickStunLevel", "56", false),
-            (true, KICK, "PCKickStunLevel", "50", true),
+            (true, KICK, "Combat:PCKickStunLevel", "56", false),
+            (true, KICK, "Combat:PCKickStunLevel", "50", true),
             // the NPC is a level 10 warrior
-            (false, KICK, "NPCKickStunLevel", "1", true),
-            (false, KICK, "NPCKickStunLevel", "20", false),
+            (false, KICK, "Combat:NPCKickStunLevel", "1", true),
+            (false, KICK, "Combat:NPCKickStunLevel", "20", false),
             // the NPC is an ogre, bashed from the front
-            (true, BASH, "NPCsUseFrontalStunImmunityRaces", "true", false),
-            (true, BASH, "NPCsUseFrontalStunImmunityRaces", "false", true),
-            (true, BASH, "FrontalStunImmunityRaces", "0", true),
+            (
+                true,
+                BASH,
+                "Combat:NPCsUseFrontalStunImmunityRaces",
+                "true",
+                false,
+            ),
+            (
+                true,
+                BASH,
+                "Combat:NPCsUseFrontalStunImmunityRaces",
+                "false",
+                true,
+            ),
+            (true, BASH, "Combat:FrontalStunImmunityRaces", "0", true),
             // an ogre illusion on a human: the base race counts
             (true, BASH, "illusion", "", true),
             (
                 true,
                 BASH,
-                "NPCsUseFrontalStunImmunityClasses",
+                "Combat:NPCsUseFrontalStunImmunityClasses",
                 "true",
                 false,
             ),
         ];
         for (by_client, skill, rule, value, stuns) in cases {
             let (mut s, c, npc) = zone_fixture();
-            s.rules.set(&format!("Combat:{rule}"), value);
+            s.rules.set(rule, value);
             // every class is immune, when NPCs use the class rule
-            if rule == "NPCsUseFrontalStunImmunityClasses" {
+            if rule == "Combat:NPCsUseFrontalStunImmunityClasses" {
                 s.rules.set("Combat:FrontalStunImmunityClasses", "65535");
                 s.rules
                     .set("Combat:NPCsUseFrontalStunImmunityRaces", "false");

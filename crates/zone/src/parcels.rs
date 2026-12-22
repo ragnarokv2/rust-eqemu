@@ -978,7 +978,10 @@ impl Server {
                 self.send_parcel_retrieve_ack(id);
                 return;
             }
-            let Some(mut inst) = self.parcel_instance(&p).await else {
+            // Fixed vs C++: an augment or a bag's contents that could not be read are not there when
+            // the row is deleted, so a failed read refuses the parcel
+            let (inst, unread) = crate::db::unread(self.parcel_instance(&p)).await;
+            let Some(mut inst) = inst.filter(|_| !unread) else {
                 self.send_parcel_retrieve_ack(id);
                 return;
             };
@@ -1016,7 +1019,19 @@ impl Server {
                             .await
                     }
                     .await;
-                    for i in ok(r, "CharacterParcelsContainersRepository::GetWhere") {
+                    let contents = match r {
+                        Ok(c) => c,
+                        Err(e) => {
+                            crate::db::note_err(&e);
+                            log!(
+                                Error,
+                                "MySQL query failed (contents of parcel [{pid}], it stays): {e}"
+                            );
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        }
+                    };
+                    for i in contents {
                         bag_rows.push((
                             i.item_id,
                             [
@@ -1039,7 +1054,10 @@ impl Server {
                             i.aug_slot_6,
                         ]);
                         ids.retain(|&x| x != 0);
-                        self.load_items(ids).await;
+                        if crate::db::unread(self.load_items(ids)).await.1 {
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        }
                         let Some(mut item) = self.create_parcel_item(
                             i.item_id,
                             i.quantity,
@@ -1159,13 +1177,13 @@ impl Server {
             }
             let db = self.db.clone();
             let pid = p.id;
-            let r = async {
+            let what = format!("DeleteParcel: parcel [{pid}] was taken out and its row stays");
+            let r = crate::db::retry!(what, async {
                 let mut c = db.conn().await?;
                 db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
-            }
-            .await;
+            });
             match r {
-                Ok(n) if n > 0 => {
+                Some(n) if n > 0 => {
                     if let Some(c) = self.cl(id) {
                         c.parcel.count -= 1;
                     }
@@ -1490,5 +1508,61 @@ mod integrity_tests {
         let in_trade = put(&mut s, invslot::TRADE_BEGIN, 9, &mut serials);
         assert_eq!(s.serial_quantity(id, in_trade), 0);
         assert_eq!(s.serial_quantity(id, 123_456), 0);
+    }
+
+    /// A parcel whose bag contents or augment cannot be read stays in the mailbox: handed out
+    /// without them it would be deleted, and they with it.
+    #[tokio::test]
+    async fn a_parcel_that_cannot_be_read_whole_stays() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [
+            ("character_parcels", ""),
+            ("character_parcels_containers", ""),
+            ("items", "id IN (1001, 1002, 17005)"),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id, npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.cl(id).unwrap().items.loaded = true;
+            let cid = s.entity.clients[&id].character_id;
+            let parcels = db.t("character_parcels");
+            let contents = db.t("character_parcels_containers");
+            let items = db.t("items");
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {parcels} (id, char_id, item_id, aug_slot_1, slot_id, quantity) VALUES (1, {cid}, 17005, 0, 1, 1), (2, {cid}, 1001, 1002, 2, 1)"),
+                format!("INSERT INTO {contents} (parcels_id, slot_id, item_id, quantity) VALUES (1, 0, 1001, 1)"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            for p in super::read_parcel_rows(&db, cid).await {
+                s.cl(id).unwrap().parcel.parcels.insert(p.slot_id, p);
+            }
+            let take = |slot: u32, item: u32| {
+                [u32::from(npc), 0, slot, item]
+                    .iter()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect::<Vec<u8>>()
+            };
+            let rows = format!("SELECT COUNT(*) FROM {parcels}");
+            // the bag's contents cannot be read
+            c.query_drop(format!("ALTER TABLE {contents} RENAME COLUMN parcels_id TO gone")).await.unwrap();
+            s.do_parcel_retrieve(id, &take(1, 17005)).await;
+            assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(2));
+            c.query_drop(format!("ALTER TABLE {contents} RENAME COLUMN gone TO parcels_id")).await.unwrap();
+            // the augment cannot be read (the item itself already was)
+            s.load_items(vec![1001]).await;
+            c.query_drop(format!("ALTER TABLE {items} RENAME COLUMN Name TO gone")).await.unwrap();
+            s.do_parcel_retrieve(id, &take(2, 1001)).await;
+            assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(2));
+            c.query_drop(format!("ALTER TABLE {items} RENAME COLUMN gone TO Name")).await.unwrap();
+            // and read again it is handed out
+            s.do_parcel_retrieve(id, &take(2, 1001)).await;
+            assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(1));
+        })
+        .await;
     }
 }

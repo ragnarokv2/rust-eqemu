@@ -161,6 +161,7 @@ pub(crate) fn add_entity_list_methods<M: UserDataMethods<EntityList>>(m: &mut M)
             l.list(lua, refs)
         },
     );
+    // shortcut: a script cannot signal bots yet (C++ zone/lua_entity_list.cpp), port when a script uses it
     for n in [
         "SignalAllBotsByOwnerCharacterID",
         "SignalAllBotsByOwnerName",

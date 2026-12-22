@@ -6498,7 +6498,26 @@ end"#,
     host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = host.actions().iter().any(|a| {
+        matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key: "SetOOCRegen", args }, .. } if args[0] == 5.0)
+    });
+    assert!(set, "{:?}", host.actions());
     assert!(host.calls()[0].contains("false"), "{:?}", host.calls());
+}
+
+#[test]
+fn a_corpse_answers_its_npc_type_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = eq.get_entity_list():GetCorpseByID(9)
+  e.self:Say("type " .. c:GetNPCTypeID())
+end"#,
+    );
+    host.add_mob(9, EntKind::Corpse, "a_rat`s_corpse", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("type 555"), "{:?}", host.calls());
 }
 
 #[test]

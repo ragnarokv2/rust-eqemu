@@ -149,26 +149,42 @@ impl Server {
 
     /// `ProcessReload` for the types of this file; what to tell the GM
     pub(crate) async fn reload_type_rest(&mut self, kind: i32) -> Vec<String> {
+        let done = |what: &str| vec![format!("{what} reloaded")];
+        let kept = |what: &str| {
+            vec![format!(
+                "{what} not reloaded: the read failed (kept the running ones)"
+            )]
+        };
+        // ServerReload::Commands needs no booted zone
+        if kind == 5 {
+            if !Box::pin(self.command_init()).await {
+                return kept("Commands");
+            }
+            if self.rules.b("Bots:Enabled") && !Box::pin(self.bot_command_init()).await {
+                return kept("Bot commands");
+            }
+            return done("Commands");
+        }
         if self.zone.is_none() {
             return vec![];
         }
-        let done = |what: &str| vec![format!("{what} reloaded")];
         match kind {
             2 => {
-                // read again at the next use (Zone::LoadAlternateCurrencies)
-                self.alt_currency_list = None;
+                if !self.load_alt_currencies().await {
+                    return kept("Alternate Currencies");
+                }
                 done("Alternate Currencies")
             }
-            5 => {
-                Box::pin(self.command_init()).await;
-                done("Commands")
-            }
             12 => {
-                self.load_level_exp_mods().await;
+                if !self.load_level_exp_mods().await {
+                    return kept("Level EXP Mods");
+                }
                 done("Level EXP Mods")
             }
             17 => {
-                self.load_npc_emotes().await;
+                if !self.load_npc_emotes().await {
+                    return kept("NPC Emotes");
+                }
                 done("NPC Emotes")
             }
             1 => {
@@ -386,9 +402,11 @@ impl Server {
         self.load_zone_doors().await;
         self.respawn_all_doors();
         self.vet_rewards = None;
-        self.alt_currency_list = None;
+        self.load_alt_currencies().await;
         self.load_npc_emotes().await;
         self.apply_zone_cfg();
+        self.content.set_expansion_context(&self.rules);
+        self.content.reload_content_flags(&self.db).await;
     }
 
     /// `ReloadType::Tasks`: the clients' states are saved, the tasks are read again, the states are read again
@@ -510,7 +528,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_reload_reads_emotes_level_mods_and_currencies_again() {
-        let tables = [("npc_emotes", "1=0"), ("level_exp_mods", "1=0")];
+        let tables = [
+            ("npc_emotes", "1=0"),
+            ("level_exp_mods", "1=0"),
+            ("alternate_currency", "1=0"),
+        ];
         crate::itest::with_scratch(&tables, |db| async move {
             let (mut s, _) =
                 crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
@@ -527,6 +549,11 @@ mod tests {
                 db.t("level_exp_mods")
             ))
             .await;
+            db.raw(&format!(
+                "INSERT INTO {} (id, item_id) VALUES (7, 9)",
+                db.t("alternate_currency")
+            ))
+            .await;
             s.alt_currency_list = Some(vec![(1, 2)]);
             for kind in [17, 12, 2] {
                 s.reload_type_rest(kind).await;
@@ -534,7 +561,7 @@ mod tests {
             let z = s.zone.as_ref().unwrap();
             assert_eq!(z.spawns.npc_emotes.len(), 1);
             assert_eq!(z.level_exp_mod.get(&5), Some(&(2.0, 1.0)));
-            assert!(s.alt_currency_list.is_none());
+            assert_eq!(s.alt_currency_list, Some(vec![(7, 9)]));
         })
         .await;
     }
@@ -571,6 +598,15 @@ mod tests {
             s.reload_type_rest(16).await;
             let items: Vec<_> = s.merchants.permanent[&77].iter().map(|m| m.item).collect();
             assert_eq!(items, vec![1002]);
+            // an empty answer and a failed one keep the list
+            let items = |s: &crate::Server| s.merchants.permanent[&77].len();
+            db.raw(&format!("DELETE FROM {}", db.t("merchantlist")))
+                .await;
+            s.reload_type_rest(16).await;
+            assert_eq!(items(&s), 1);
+            s.db = crate::itest::dead_db();
+            s.reload_type_rest(16).await;
+            assert_eq!(items(&s), 1);
         })
         .await;
     }
@@ -592,5 +628,80 @@ mod tests {
             },
         )
         .await;
+    }
+
+    /// A read that fails keeps what the zone runs with.
+    #[tokio::test]
+    async fn a_failed_reload_keeps_the_old_data() {
+        let (mut s, _, _) = gm();
+        s.command_init().await;
+        // a level that is not the built-in one, as command_settings would set it
+        s.gm_commands.set_status_for_test("repop", 250);
+        let z = s.zone.as_mut().unwrap();
+        z.level_exp_mod.insert(5, (2.0, 1.0));
+        z.spawns.npc_emotes.push(crate::npc_emotes::NpcEmote {
+            emoteid: 1,
+            event: 2,
+            typ: 0,
+            text: "hi".into(),
+        });
+        for kind in [5, 12, 17] {
+            let said = s.reload_type_rest(kind).await;
+            assert!(said[0].contains("not reloaded"), "{said:?}");
+        }
+        assert_eq!(s.gm_commands.status_of("repop"), Some(250));
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(z.level_exp_mod.len(), 1);
+        assert_eq!(z.spawns.npc_emotes.len(), 1);
+    }
+
+    /// A sleeping zone process reloads its commands too (ServerReload::Commands needs no booted zone),
+    /// bot commands with them.
+    #[tokio::test]
+    async fn a_commands_reload_reaches_a_sleeping_zone_and_the_bot_commands() {
+        let tables = [("command_settings", "1=0"), ("command_subsettings", "1=0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.rules.set("Bots:Enabled", "true");
+            // the PEQ dump has no bot tables
+            let bots = db.t("bot_command_settings");
+            db.raw(&format!("DROP TABLE IF EXISTS {bots}")).await;
+            db.raw(&format!(
+                "CREATE TABLE {bots} (bot_command varchar(128) PRIMARY KEY, access int NOT NULL, aliases varchar(256) NOT NULL DEFAULT '')"
+            ))
+            .await;
+            s.command_init().await;
+            s.bot_command_init().await;
+            s.bot_commands.attack_flags.insert(3, (vec![9], 1));
+            s.bot_commands.owner_opts.insert((9, 1), true);
+            db.raw(&format!(
+                "UPDATE {} SET access = 250 WHERE command = 'repop'",
+                db.t("command_settings")
+            ))
+            .await;
+            db.raw(&format!(
+                "UPDATE {} SET access = 77 WHERE bot_command = 'follow'",
+                db.t("bot_command_settings")
+            ))
+            .await;
+            assert!(s.zone.is_none());
+            s.server_reload(5, None).await;
+            assert_eq!(s.gm_commands.status_of("repop"), Some(250));
+            assert_eq!(s.bot_commands.access_of("follow"), Some(77));
+            assert_eq!(s.bot_commands.attack_flags.len(), 1);
+            assert_eq!(s.bot_commands.owner_opts.len(), 1);
+            db.raw(&format!("DROP TABLE {bots}")).await;
+        })
+        .await;
+    }
+
+    /// `Zone::Init` reads the currencies and veteran rewards again, so a zone that sleeps forgets them.
+    #[tokio::test]
+    async fn a_zone_that_sleeps_forgets_currencies_and_veteran_rewards() {
+        let (mut s, _, _) = gm();
+        s.alt_currency_list = Some(vec![(1, 2)]);
+        s.vet_rewards = Some(vec![]);
+        s.reset_zone_state();
+        assert!(s.alt_currency_list.is_none() && s.vet_rewards.is_none());
     }
 }

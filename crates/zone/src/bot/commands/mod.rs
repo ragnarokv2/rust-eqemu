@@ -160,7 +160,8 @@ impl Server {
 
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    pub async fn bot_command_init(&mut self) {
+    /// False: the table could not be read and the running commands stay.
+    pub async fn bot_command_init(&mut self) -> bool {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
         let table = self.db.t("bot_command_settings");
@@ -172,9 +173,12 @@ impl Server {
             ))
             .await
         else {
+            if self.bot_commands.loaded && self.bot_commands.available {
+                return false;
+            }
             cmds.available = false;
-            self.bot_commands = cmds;
-            return;
+            self.set_bot_commands(cmds);
+            return true;
         };
         let text =
             |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
@@ -262,6 +266,14 @@ impl Server {
                 );
             }
         }
+        self.set_bot_commands(cmds);
+        true
+    }
+
+    /// The new table; the attack flags and owner options the C++ keeps outside it stay.
+    fn set_bot_commands(&mut self, mut cmds: BotCommands) {
+        cmds.attack_flags = std::mem::take(&mut self.bot_commands.attack_flags);
+        cmds.owner_opts = std::mem::take(&mut self.bot_commands.owner_opts);
         self.bot_commands = cmds;
     }
 

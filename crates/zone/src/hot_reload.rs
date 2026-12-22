@@ -120,9 +120,8 @@ impl Server {
                 // the zone's active set (over `default`), not `default` alone
                 let set = self.rules.active_name.clone();
                 let ok = self.load_rules(&set, true).await;
-                if ok {
-                    self.content_changed();
-                }
+                // also after a failure: `default` may have been applied before the set failed
+                self.content_changed();
                 vec![format!(
                     "Rules reloaded{} (content generation {})",
                     if ok { "" } else { " with errors, see the log" },

@@ -55,7 +55,10 @@ impl WorldContent {
             Ok((f, i))
         }
         .await;
-        let (flags, inst) = ok(r, "ReloadContentFlags");
+        // a failed read keeps the flags that are running
+        let Some((flags, inst)) = ok(r.map(Some), "ReloadContentFlags") else {
+            return;
+        };
         for f in &flags {
             log!(
                 Info,

@@ -33,27 +33,49 @@ fn u32_at(d: &[u8], at: usize) -> u32 {
 }
 
 impl Server {
-    /// `Zone::AlternateCurrencies`: (currency id, item id)
-    pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
-        if let Some(l) = &self.alt_currency_list {
-            return l.clone();
-        }
-        let Ok(mut conn) = self.db.conn().await else {
-            return vec![];
-        };
-        let rows: Vec<AlternateCurrency> = crate::db::ok(
+    /// `Zone::LoadAlternateCurrencies`. A read that fails changes nothing (the C++ keeps an empty list,
+    /// and a purchase is then free).
+    pub(crate) async fn load_alt_currencies(&mut self) -> bool {
+        let r = async {
+            let mut conn = self.db.conn().await?;
             self.db
                 .repo::<AlternateCurrency>()
                 .get_where(&mut conn, "TRUE ORDER BY id")
-                .await,
-            "LoadAlternateCurrencies",
+                .await
+        }
+        .await;
+        let Some(rows) = crate::db::ok(r.map(Some), "LoadAlternateCurrencies") else {
+            return false;
+        };
+        self.alt_currency_list = Some(
+            rows.into_iter()
+                .map(|r| (r.id as u32, r.item_id as u32))
+                .collect(),
         );
-        let list: Vec<(u32, u32)> = rows
-            .into_iter()
-            .map(|r| (r.id as u32, r.item_id as u32))
-            .collect();
-        self.alt_currency_list = Some(list.clone());
-        list
+        true
+    }
+
+    /// `Zone::AlternateCurrencies`: (currency id, item id); empty while it cannot be read
+    pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+        if self.alt_currency_list.is_none() {
+            self.load_alt_currencies().await;
+        }
+        self.alt_currency_list.clone().unwrap_or_default()
+    }
+
+    /// Before an item moves: the currency is on the list and the balance is known, so the other half of
+    /// the trade can happen. (The C++ moves the item whatever `AddAlternateCurrencyValue` does.)
+    async fn alt_currency_ready(&mut self, id: u16, currency_id: u32) -> bool {
+        let listed = self
+            .alt_currencies()
+            .await
+            .iter()
+            .any(|(c, _)| *c == currency_id);
+        let ready = listed && self.ensure_alt_currency(id).await;
+        if !ready && let Some(c) = self.cl(id) {
+            c.message(chat_color::RED, "That currency cannot be used right now.");
+        }
+        ready
     }
 
     /// `Zone::GetCurrencyItemID`
@@ -404,6 +426,9 @@ impl Server {
         {
             return;
         }
+        if !self.alt_currency_ready(id, currency).await {
+            return;
+        }
         let item_id = u32_at(d, 4);
         self.load_alt_merchant(merchant).await;
         let entry = self
@@ -517,7 +542,7 @@ impl Server {
             return;
         }
         let item_id = self.currency_item_id(currency).await;
-        if item_id == 0 {
+        if item_id == 0 || !self.alt_currency_ready(id, currency).await {
             return;
         }
         if flag == 1 {
@@ -623,6 +648,9 @@ impl Server {
             .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
             .await
         {
+            return;
+        }
+        if !self.alt_currency_ready(id, currency).await {
             return;
         }
         let slot = u32_at(d, 4) as i16;
@@ -1505,5 +1533,69 @@ mod tests {
             Some("5:4242:77:9100:50")
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A balance of 150, wares at 100 and one wares item to sell.
+    fn trading() -> (Server, u16, u16) {
+        let (mut s, id, npc) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 150);
+        let wares = s.get_item(WARES).unwrap();
+        let inst = ItemInstance::create_base(wares, 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.inv.insert(23, inst);
+        (s, id, npc)
+    }
+
+    async fn buy(s: &mut Server, id: u16, npc: u16) {
+        s.handle_alt_currency_purchase(id, &le(&[u32::from(npc), WARES, 0]))
+            .await;
+    }
+
+    async fn sell(s: &mut Server, id: u16, npc: u16) {
+        s.handle_alt_currency_sell(id, &le(&[u32::from(npc), 23, 1, 0]))
+            .await;
+    }
+
+    fn balance(s: &mut Server, id: u16) -> u32 {
+        s.cl(id).unwrap().alt_currency[&CURRENCY]
+    }
+
+    /// A reload that cannot read keeps the list, so a purchase is still paid for.
+    #[tokio::test]
+    async fn a_failed_currency_reload_does_not_make_wares_free() {
+        let (mut s, id, npc) = trading();
+        s.reload_type_rest(2).await;
+        for _ in 0..3 {
+            buy(&mut s, id, npc).await;
+        }
+        assert_eq!(balance(&mut s, id), 50);
+        assert_eq!(
+            count_of(&mut s, id, WARES),
+            2,
+            "the one held and one bought"
+        );
+    }
+
+    /// No list (never read), a removed currency, unread balances: nothing is bought, sold or reclaimed.
+    #[tokio::test]
+    async fn nothing_moves_when_the_currency_cannot_be_paid() {
+        for case in ["unread list", "removed", "unread balance"] {
+            let (mut s, id, npc) = trading();
+            match case {
+                "unread list" => s.alt_currency_list = None,
+                "removed" => s.alt_currency_list = Some(vec![]),
+                _ => s.cl(id).unwrap().alt_currency_loaded = false,
+            }
+            buy(&mut s, id, npc).await;
+            assert_eq!(count_of(&mut s, id, WARES), 1, "{case}: bought");
+            sell(&mut s, id, npc).await;
+            assert_eq!(count_of(&mut s, id, WARES), 1, "{case}");
+            assert_eq!(balance(&mut s, id), 150, "{case}");
+            if case == "unread list" {
+                assert!(s.alt_currency_list.is_none(), "an error is not cached");
+            }
+        }
     }
 }

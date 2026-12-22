@@ -1580,8 +1580,7 @@ impl Server {
         let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
             let units = 100
-                * weapon(c, hand)
-                    .filter(|w| w.is_weapon())
+                * crate::special_attacks::timed_item(c, hand as i16)
                     .map_or(fist_delay, |w| i32::from(w.item.Delay));
             hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp)
         };
@@ -4770,6 +4769,38 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = false;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Client::SetAttackTimer` (attack.cpp:6668-6680) times a common item with damage and delay only when it is of a weapon type
+    /// (up to large throwing, martial, 2H piercing); any other gives the hand to hand delay. Before, any item with a damage and a
+    /// delay gave its own.
+    #[test]
+    fn an_item_of_no_weapon_type_swings_at_the_fist_delay() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 20;
+        c.combat.auto_attack = true;
+        let id = s.entity.add_client(c);
+        let mut serials = crate::item_instance::Serials::default();
+        // 11: miscellaneous; a 1H slasher (0) for the control
+        for (item_type, delay) in [(11, 3500), (45, 2000), (0, 2000)] {
+            let item = crate::item_instance::test_item(1, |d| {
+                (d.ItemType, d.Damage, d.Delay) = (item_type, 5, 20);
+            });
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.items.inv.put_item(
+                SLOT_PRIMARY as _,
+                crate::item_instance::ItemInstance::new(item, 0, &mut serials),
+            );
+            s.refresh_client_attack_timers(id);
+            let got = s.entity.clients[&id].combat.timers.primary.at_trigger();
+            assert_eq!(got, delay, "type {item_type}");
+        }
     }
 
     /// `Client::Handle_OP_AutoAttack` + `Client::SetAttackTimer` (client_packet.cpp:3537, attack.cpp:6625): `Timer::SetAtTrigger`

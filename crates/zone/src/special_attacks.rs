@@ -535,10 +535,10 @@ fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     o
 }
 
-/// The range item `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
+/// The item of `slot` that `Client::SetAttackTimer` times (upstream 1d9cb5c attack.cpp:6650-6681): a common item with damage and delay
 /// and a type it can swing. `ItemInstance::is_weapon` is not it: that one lets an arrow without a delay through, and any type.
-fn timed_range_item(c: &Client) -> Option<&crate::item_instance::ItemInstance> {
-    c.items.inv.get(invslot::slotRange).filter(|i| {
+pub(crate) fn timed_item(c: &Client, slot: i16) -> Option<&crate::item_instance::ItemInstance> {
+    c.items.inv.get(slot).filter(|i| {
         let t = i.item.ItemType;
         i.item.ItemClass == 0
             && i.item.Damage != 0
@@ -557,7 +557,7 @@ pub(crate) fn ranged_timer_ms(
     rules: &Rules,
 ) -> u32 {
     let m = client_mob(c, data, rules);
-    let item = timed_range_item(c);
+    let item = timed_item(c, invslot::slotRange);
     let delay = item.map_or_else(
         || crate::combat::fist(c, rules).1,
         |i| i32::from(i.item.Delay),

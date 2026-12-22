@@ -236,6 +236,13 @@ impl World {
             c.online = status;
         }
         let online_now = c.online;
+        // out of the game, whatever no zone said (a crashed zone, a member removed before logging out): the
+        // dynamic zone member caches go with it. Not at the lower statuses a zoning client passes through.
+        if status == Status::Offline {
+            let char_id = c.char_id;
+            self.dz_online.remove(&char_id);
+            self.dz_away.remove(&char_id);
+        }
         self.numplayers = self.numplayers.wrapping_add_signed(players);
         if players == 1
             && let Some(m) = &self.metrics
@@ -661,5 +668,20 @@ mod tests {
         let (bob, n) = (bob.unwrap().id, w.cles.len());
         w.cl_client_update(3, &report(bob, 20, 200, b"Bob"));
         assert_eq!((w.cle(bob).unwrap().server, w.cles.len()), (Some(3), n));
+    }
+
+    #[test]
+    fn a_crashed_zones_players_are_no_longer_in_the_game_for_dynamic_zones() {
+        let mut w = world();
+        w.cl_client_update(1, &report(1, 10, 100, b"Alice"));
+        w.cl_client_update(2, &report(2, 20, 200, b"Bob"));
+        w.dz_online.extend([100, 200]);
+        w.dz_away.insert(100);
+        // a zoning member's entry drops to Online (the client is back at world) and stays in the game
+        let bob = w.find_character(b"Bob").unwrap();
+        w.cle_set_online(bob, Status::Online);
+        w.cle_remove_zs_ref(1);
+        assert_eq!(w.dz_online.iter().copied().collect::<Vec<_>>(), [200]);
+        assert!(w.dz_away.is_empty());
     }
 }

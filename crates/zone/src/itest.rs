@@ -462,8 +462,12 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
             });
         }
     });
-    let through = Db::with_prefix(Db::connect(&cfg).pool.expect("a pool"), &db.bare(""))
-        .with_opts(Db::connect_opts(&cfg));
+    // the driver would leave the proxy for the server's unix socket when both are on this machine
+    let opts: mysql_async::Opts = mysql_async::OptsBuilder::from_opts(Db::connect_opts(&cfg))
+        .prefer_socket(false)
+        .into();
+    let through =
+        Db::with_prefix(mysql_async::Pool::new(opts.clone()), &db.bare("")).with_opts(opts);
     (through, faults)
 }
 

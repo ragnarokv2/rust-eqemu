@@ -690,6 +690,11 @@ impl ThreadHost {
                 self.ask(move |s| s.dz_set_loot_event(dz, id, kind, event));
                 None
             }
+            // only world shortens an instance: nothing to write here
+            HostAction::DzOp {
+                op: DzOpKind::SetDuration(_),
+                ..
+            } => None,
             HostAction::DzOp { dz_id, op } => {
                 let (id, o) = (*dz_id, op.clone());
                 let (cached, mult, zone_id) = self.ask(move |s| {

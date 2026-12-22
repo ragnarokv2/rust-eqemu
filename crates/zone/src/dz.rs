@@ -43,6 +43,7 @@ pub const SYSTEM: u32 = 335;
 // ServerOP_Dz*
 pub const OP_DZ_ADD_REMOVE_MEMBER: u16 = 0x0450;
 pub const OP_DZ_REMOVE_ALL_MEMBERS: u16 = 0x0451;
+pub const OP_DZ_SET_SECONDS_REMAINING: u16 = 0x0452;
 pub const OP_DZ_SET_COMPASS: u16 = 0x0454;
 pub const OP_DZ_SET_SAFE_RETURN: u16 = 0x0455;
 pub const OP_DZ_SET_ZONE_IN: u16 = 0x0456;
@@ -210,12 +211,7 @@ pub(crate) async fn dz_write(
         SetReplayOnJoin(v) => db.dz_set_replay_on_join(dz.id, *v).await,
         SetSwitchId(v) => db.dz_set_switch_id(dz.id, *v).await,
         RemoveAllMembers => db.dz_remove_all_members(dz).await,
-        // DynamicZone::SetUpdatedDuration: the instance lives `seconds` from now
-        SetDuration(seconds) => {
-            db.set_instance_duration(dz.instance_id as u16, *seconds)
-                .await
-        }
-        SetLootEvent { .. } => return false,
+        SetDuration(_) | SetLootEvent { .. } => return false,
     }
     true
 }
@@ -1060,6 +1056,13 @@ impl Server {
             self.dz_set_loot_event(dz_id, id, kind, event);
             return;
         }
+        // DynamicZone::SetSecondsRemaining: only world is told; it shortens the instance, never lengthens it,
+        // and answers with OP_DZ_DURATION_UPDATE
+        if let eq_quest_lua::DzOpKind::SetDuration(seconds) = op {
+            let b = [dz_id.to_le_bytes(), seconds.to_le_bytes()].concat();
+            self.world.send(OP_DZ_SET_SECONDS_REMAINING, &b);
+            return;
+        }
         let Some(dz) = self.dzs.get(&dz_id).cloned() else {
             return;
         };
@@ -1075,7 +1078,7 @@ impl Server {
         use eq_quest_lua::DzOpKind::*;
         let code = match op {
             AddLockout { .. } | RemoveLockout(_) | UpdateLockoutDuration { .. } => OP_DZ_LOCKOUT,
-            AddLockoutDuration { .. } | SetDuration(_) => OP_DZ_LOCKOUT_DURATION,
+            AddLockoutDuration { .. } => OP_DZ_LOCKOUT_DURATION,
             SetLocked(_) => OP_DZ_LOCK,
             SetReplayOnJoin(_) => OP_DZ_REPLAY_ON_JOIN,
             SetCompass { .. } => OP_DZ_SET_COMPASS,
@@ -1083,7 +1086,7 @@ impl Server {
             SetZoneIn { .. } => OP_DZ_SET_ZONE_IN,
             SetSwitchId(_) => OP_DZ_SET_SWITCH_ID,
             RemoveAllMembers => OP_DZ_REMOVE_ALL_MEMBERS,
-            SetLootEvent { .. } => return,
+            SetDuration(_) | SetLootEvent { .. } => return,
         };
         self.dz_announce(code, dz.id);
         self.dz_reload(dz.id).await;
@@ -1103,7 +1106,6 @@ impl Server {
                     self.dz_kick_if_inside(dz, m.id);
                 }
             }
-            SetDuration(s) => self.send_instance_update_time(dz.instance_id, *s),
             _ => {}
         }
     }

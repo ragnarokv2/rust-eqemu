@@ -108,7 +108,11 @@ impl Server {
     }
 
     /// `BuffFadeBySlot`: no fear or blind buff left means the NPC stops fleeing.
-    pub(crate) fn fear_faded(&mut self, id: u16) {
+    /// With no fear pathing the fade of a fear (`fear`, not a blind) calls `UnStun()`, whatever else is up.
+    pub(crate) fn fear_faded(&mut self, id: u16, fear: bool) {
+        if fear && !self.rules.b("Combat:EnableFearPathing") {
+            self.unstun(id);
+        }
         let (feared, blind) = self
             .entity
             .mob_ref(id)
@@ -189,5 +193,14 @@ mod tests {
             stun.map(|(_, d)| &d[..4]),
             Some(&11_000u32.to_le_bytes()[..])
         );
+        // the fade un-stuns (spell_effects.cpp:4564-4567), even with another fear still up
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.buffs.feared = true;
+        c.outbox.clear();
+        s.fear_faded(owner, true);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        assert!(!c.combat.stun.active());
+        let stun = c.outbox.iter().find(|(o, _)| *o == eq_rof2::ops::OP_Stun);
+        assert_eq!(stun.map(|(_, d)| &d[..4]), Some(&[0; 4][..]));
     }
 }

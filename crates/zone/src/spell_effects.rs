@@ -1318,18 +1318,7 @@ impl Server {
             }
             // SE_Mez: Mob::Mesmerize ends the cast and stops the walk (the mezzed flag follows the buff)
             if effect == 31 {
-                if let Some(song) = self.pulsing_song(target) {
-                    self.interrupt_song(target, song);
-                } else if self
-                    .entity
-                    .mob_ref(target)
-                    .is_some_and(|m| m.casting.is_casting())
-                {
-                    self.interrupt_active_spell(target);
-                }
-                if let Some(n) = self.entity.npcs.get_mut(&target) {
-                    crate::movement::stop_navigation(n);
-                }
+                self.mesmerize_interrupts(target);
                 continue;
             }
             // SE_SkillAttack: the caster's skill attack on the target, the base value as weapon damage and the limit value the chance
@@ -2418,6 +2407,35 @@ impl Server {
         self.send_cast_interrupt(id, song, 0, crate::spells::INTERRUPTED);
         if let Some(cast) = cast.filter(|c| c.aa_rank != 0) {
             self.aa_cast_failed(id, cast.aa_rank);
+        }
+    }
+
+    /// Mob::UnStun stops a running stun timer; Client::UnStun tells the client with OP_Stun 0 either way
+    pub(crate) fn unstun(&mut self, id: u16) {
+        if let Some(m) = self.mob_mut(id)
+            && m.combat.stun.active()
+        {
+            m.combat.stun.stop();
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            let packet: eq_rof2::structs::emu::Stun_Struct = eq_rof2::pod::zeroed();
+            c.queue(eq_rof2::ops::OP_Stun, eq_rof2::pod::bytes(&packet).to_vec());
+        }
+    }
+
+    /// Mob::Mesmerize (spells.cpp:5833): `bardsong ? bardsong : casting_spell_id` breaks and the walk stops
+    pub(crate) fn mesmerize_interrupts(&mut self, id: u16) {
+        if let Some(song) = self.pulsing_song(id) {
+            self.interrupt_song(id, song);
+        } else if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.casting.is_casting())
+        {
+            self.interrupt_active_spell(id);
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            crate::movement::stop_navigation(n);
         }
     }
 

@@ -335,6 +335,17 @@ impl Server {
             self.send_cast_interrupt(id, song.spell.id, song.slot, SONG_ENDS_ABRUPTLY);
         }
     }
+
+    /// DoCastingChecksOnCaster: Divine Aura alone is refused with InterruptSpell, which ends a pulsing song without
+    /// a word (spells.cpp:565); stun, mez, fear and silence are refused first and leave it.
+    pub(crate) fn divine_aura_ends_song(&mut self, id: u16) {
+        if self.entity.clients.get_mut(&id).is_some_and(|c| {
+            c.buffs.divine_aura
+                && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared || c.buffs.silenced)
+        }) {
+            self.end_song(id, false);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -652,6 +663,34 @@ mod tests {
         s.start_song(id, &Arc::new(song), 0, id);
         assert!(s.spell_on_target(id, id, 805).await);
         assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
+    }
+
+    /// Mob::Mesmerize (spells.cpp:5833) interrupts `bardsong` for a script's call too.
+    #[tokio::test]
+    async fn a_scripts_mesmerize_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.quest_act(id, eq_quest_lua::ActOp::Mesmerize).await;
+        assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    /// aa.cpp:1338 goes through DoCastingChecksOnCaster: Divine Aura ends the song, silence keeps it.
+    #[tokio::test]
+    async fn an_aa_refused_by_divine_aura_ends_the_song_and_one_by_silence_does_not() {
+        for (silenced, ends) in [(true, false), (false, true)] {
+            let (mut s, id) = bard_fixture();
+            let song = heal_song(801, 10);
+            s.spells.insert_for_test(song.clone());
+            s.start_song(id, &Arc::new(song), 0, id);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.buffs.divine_aura = true;
+            c.buffs.silenced = silenced;
+            assert!(s.aa_caster_checks_fail(id, &Arc::new(heal_song(802, 1))));
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.casting.song.is_none(), ends, "silenced {silenced}");
+        }
     }
 
     /// Mob::Stun returns early on a longer stun (spells.cpp:5771): no interrupt, no new time. Client::Stun

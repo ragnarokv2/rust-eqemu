@@ -281,6 +281,15 @@ impl InventoryProfile {
         }
     }
 
+    /// A timer on any worn, carried or cursor item, or on one inside such an item.
+    pub fn has_possession_timer(&self) -> bool {
+        fn any(i: &ItemInstance) -> bool {
+            !i.timers.is_empty() || i.contents.values().any(any)
+        }
+        let top = self.worn.values().chain(self.inv.values());
+        top.chain(&self.cursor).any(any)
+    }
+
     /// _GetItem(bucket, slot): the possessions/bank checks, then the map.
     fn get_top(&self, slot: i16) -> Option<&ItemInstance> {
         if slot == invslot::slotCursor {
@@ -1274,6 +1283,37 @@ mod tests {
         assert_eq!(InventoryProfile::calc_slot_id2(24, 3), 4213);
         assert_eq!(InventoryProfile::calc_bag_idx(4213), 3);
         assert_eq!(InventoryProfile::calc_slot_id2(22, 0), -1);
+    }
+
+    #[test]
+    fn a_timer_is_found_wherever_the_item_timer_check_looks() {
+        let mut inv = InventoryProfile::new(-1, false, false);
+        let mut serials = crate::item_instance::Serials::default();
+        let mut item = |id| ItemInstance::new(test_item(id, |_| {}), 1, &mut serials);
+        let timer = |i: &mut ItemInstance| {
+            i.timers.insert("t".into(), crate::timer::Timer::new(1));
+        };
+        let mut inner = item(1);
+        let mut bag = item(2);
+        inv.inv.insert(23, bag.clone());
+        inv.worn.insert(13, item(3));
+        assert!(!inv.has_possession_timer());
+        timer(&mut inner);
+        bag.contents.insert(0, inner.clone());
+        // in a bag, as an augment of a worn item, in a bag on the cursor, on an item itself
+        inv.inv.insert(23, bag.clone());
+        assert!(inv.has_possession_timer());
+        inv.inv.clear();
+        inv.worn.get_mut(&13).unwrap().contents.insert(0, inner);
+        assert!(inv.has_possession_timer());
+        inv.worn.clear();
+        inv.cursor.push_back(bag);
+        assert!(inv.has_possession_timer());
+        inv.cursor.clear();
+        let mut plain = item(4);
+        timer(&mut plain);
+        inv.inv.insert(24, plain);
+        assert!(inv.has_possession_timer());
     }
 
     #[test]

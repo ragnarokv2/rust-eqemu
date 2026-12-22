@@ -2531,13 +2531,10 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
+        // `!HasSkill(x) && GetSkill(x) == 0` (client_packet.cpp:8885, 14712): a skill of 0 is refused whatever the cap,
+        // a trained one goes on even without a cap
         let have = c.pp.skills[s];
-        if self
-            .combat_data
-            .client_cap(c.class_, c.class_mask, c.level, s)
-            == 0
-            && have == 0
-        {
+        if have == 0 {
             return;
         }
         let rogue = c.has_class(class::ROGUE);

@@ -1727,6 +1727,121 @@ mod tests {
         assert!(!s.has_skill(a, SKILL_SENSE_HEADING));
     }
 
+    /// The handlers that ask `Client::HasSkill` (client_packet.cpp:3951, 5752, 5865, 6418, 9877, 10377, 15345;
+    /// client_mods.cpp:642): a trained value does nothing without a cap for the class, and a cap nothing without a value.
+    /// `Handle_OP_Hide` and `Handle_OP_Sneak` ask for the value alone (client_packet.cpp:8885, 14712).
+    #[tokio::test]
+    async fn the_skill_handlers_want_a_value_and_a_cap() {
+        use crate::spell_effects::tests::zone_fixture;
+        const WHAT: [(&str, usize); 12] = [
+            ("mend", 32),
+            ("feign death", 25),
+            ("disarm", 16),
+            ("disarm traps", 17),
+            ("begging", 67),
+            ("taunt", 73),
+            ("ldon pick lock", 35),
+            ("ldon sense traps", 62),
+            ("ldon disarm traps", 17),
+            ("meditate regen", 31),
+            ("hide", 29),
+            ("sneak", 42),
+        ];
+        for (value, cap) in [(100, true), (100, false), (0, true)] {
+            for (what, skill) in WHAT {
+                let (mut s, c, npc) = zone_fixture();
+                if cap {
+                    let max = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+                    // at the max level (`CanHaveSkill`) and at its own (`GetSkill` of 0 with a cap: hide and sneak)
+                    let level = s.entity.clients[&c].level;
+                    let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+                    caps.insert((6, max, skill as u8), 250);
+                    caps.insert((6, level, skill as u8), 250);
+                }
+                let client = s.entity.clients.get_mut(&c).unwrap();
+                client.pp.skills[skill] = value;
+                client.combat.target = Some(npc);
+                client.combat.sitting = true;
+                let now = crate::unix_now() as u32;
+                let allowed = match what {
+                    "hide" | "sneak" => value > 0,
+                    _ => value > 0 && cap,
+                };
+                let said = |s: &mut crate::Server, text: &[u8]| {
+                    let out = &s.entity.clients[&c].outbox;
+                    out.iter()
+                        .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
+                };
+                let timer = |s: &mut crate::Server, t: u32| {
+                    let client = s.entity.clients.get_mut(&c).unwrap();
+                    !client.ptimers.expired(t, false, now)
+                };
+                let did = match what {
+                    "mend" => {
+                        s.handle_mend(c);
+                        timer(&mut s, crate::ptimer::MEND)
+                    }
+                    "feign death" => {
+                        s.handle_feign_death(c);
+                        s.entity.clients.get_mut(&c).unwrap().combat.feign.active()
+                    }
+                    "disarm" => {
+                        let d = [u32::from(c), u32::from(npc), 16, 0];
+                        s.handle_disarm(c, &d.map(u32::to_le_bytes).concat());
+                        s.entity
+                            .clients
+                            .get_mut(&c)
+                            .unwrap()
+                            .combat
+                            .ability2
+                            .active()
+                    }
+                    "disarm traps" => {
+                        s.handle_disarm_traps(c).await;
+                        timer(&mut s, 13)
+                    }
+                    "begging" => {
+                        s.handle_begging(c).await;
+                        s.entity.clients[&c]
+                            .outbox
+                            .iter()
+                            .any(|(op, _)| *op == OP_Begging)
+                    }
+                    "taunt" => {
+                        s.handle_taunt(c, &u32::from(npc).to_le_bytes()).await;
+                        s.entity.clients.get_mut(&c).unwrap().combat.taunt.active()
+                    }
+                    "ldon pick lock" => {
+                        s.handle_ldon_pick_lock(c).await;
+                        !said(&mut s, b"do not have")
+                    }
+                    "ldon sense traps" => {
+                        s.handle_ldon_sense_traps(c);
+                        !said(&mut s, b"do not have")
+                    }
+                    "ldon disarm traps" => {
+                        s.handle_ldon_disarm_traps(c).await;
+                        !said(&mut s, b"do not have")
+                    }
+                    "meditate regen" => {
+                        let client = &s.entity.clients[&c];
+                        client.calc_base_mana_regen(&s.combat_data, &s.rules) > 2
+                    }
+                    _ => {
+                        s.handle_hide_sneak(c, what == "sneak", &[]).await;
+                        let client = s.entity.clients.get_mut(&c).unwrap();
+                        if what == "sneak" {
+                            client.combat.sneak.active()
+                        } else {
+                            client.combat.hide.active()
+                        }
+                    }
+                };
+                assert_eq!(did, allowed, "{what}: value {value}, cap {cap}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn sense_traps_needs_the_skill_and_waits_for_the_timer() {
         let (mut s, a) = setup();

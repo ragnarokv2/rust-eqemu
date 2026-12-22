@@ -1497,7 +1497,11 @@ impl Server {
                     exp,
                     aa_exp,
                     resexp,
-                } => self.quest_set_exp(id as u16, exp, aa_exp, resexp).await,
+                } => {
+                    let source = crate::death::EXP_SOURCE_QUEST;
+                    self.client_set_exp_and_aa(id as u16, source, exp, aa_exp, resexp)
+                        .await;
+                }
                 eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
                     // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
                     Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;

@@ -1349,10 +1349,17 @@ impl Server {
         c.queue(eq_rof2::ops::OP_Fling, b);
     }
 
-    /// Client::SetEXP(ExpSource::Quest, set_exp, set_aaxp, isrezzexp): the gain or loss message, the
+    /// Client::SetEXP(source, set_exp, set_aaxp, isrezzexp): the gain or loss message, the
     /// ability points the AA experience is worth, then the level, the cap and the bar
-    /// (`death::finish_set_exp`). Not ported: the Lua SetEXP / SetAAEXP mod hooks, QueryServ's AA rate.
-    pub(crate) async fn quest_set_exp(&mut self, id: u16, set_exp: u64, set_aaxp: u64, rez: bool) {
+    /// (`death::finish_set_exp`). Not ported: QueryServ's AA rate.
+    pub(crate) async fn client_set_exp_and_aa(
+        &mut self,
+        id: u16,
+        source: u8,
+        set_exp: u64,
+        set_aaxp: u64,
+        rez: bool,
+    ) {
         const CHAT_EXPERIENCE: u32 = 334;
         const YELLOW: u32 = 15;
         const RED: u32 = 13;
@@ -1366,7 +1373,7 @@ impl Server {
         let (set_exp, set_aaxp) = crate::death::mod_set_exp(
             rules,
             &m,
-            crate::death::EXP_SOURCE_QUEST,
+            source,
             (u64::from(c.pp.exp), set_exp),
             (u64::from(c.pp.expAA), set_aaxp),
             rez,
@@ -2187,14 +2194,14 @@ mod tests {
                 u64::from(f.required_aa_experience(&m, r)),
             )
         };
-        s.quest_set_exp(cid, exp5 + 1, required * 2 + 7, false)
+        s.client_set_exp_and_aa(cid, 0, exp5 + 1, required * 2 + 7, false)
             .await;
         let c = &s.entity.clients[&cid];
         assert_eq!(c.level, 5);
         assert_eq!({ c.pp.exp } as u64, exp5 + 1);
         assert_eq!(({ c.pp.aapoints }, { c.pp.expAA }), (2, 7));
         s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
-        s.quest_set_exp(cid, exp5 + 1, 0, false).await;
+        s.client_set_exp_and_aa(cid, 0, exp5 + 1, 0, false).await;
         let said = s.entity.clients[&cid]
             .outbox
             .iter()

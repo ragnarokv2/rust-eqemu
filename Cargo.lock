@@ -384,6 +384,7 @@ dependencies = [
  "eq-stream",
  "mysql_async",
  "rand 0.9.5",
+ "rust-server",
  "rust-world",
  "rust-zone",
  "serde",

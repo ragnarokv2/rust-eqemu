@@ -10,7 +10,9 @@ use std::time::Duration;
 use eq_db_repos::tables::zone::Zone as ZoneRow;
 use rust_server::{HostConfig, LocalLinks, Supervisor, ZoneInfo, ZoneMain, ZoneStart};
 use rust_world::pod::{set_cstr, to_vec, zeroed};
-use rust_world::structs::emu::ServerZoneStateChange_Struct;
+use rust_world::structs::emu::{
+    ServerZoneIncomingClient_Struct, ServerZoneStateChange_Struct, WorldToZone_Struct,
+};
 use rust_world::{Ev, World, ops};
 use rust_zone::Server;
 use rust_zone::host::State;
@@ -84,6 +86,8 @@ struct Host {
     world: World,
     events: UnboundedReceiver<Ev>,
     zones: Supervisor,
+    /// the ops zones have sent to world
+    ops: Vec<u16>,
 }
 
 /// `ports`: the zone ports world hands out (UDP on 127.0.0.1; each test has its own range).
@@ -118,6 +122,7 @@ fn host(ports: (u16, u16), cfg: HostConfig) -> Host {
         world,
         events,
         zones: Supervisor::new(cfg, zone_main(), Some(links.zone_link())),
+        ops: vec![],
     }
 }
 
@@ -127,6 +132,9 @@ impl Host {
         while let Ok(Some(ev)) =
             tokio::time::timeout(Duration::from_millis(10), self.events.recv()).await
         {
+            if let Ev::TcpMsg { op, .. } = &ev {
+                self.ops.push(*op);
+            }
             self.world.on_event(ev).await;
         }
         self.zones.pass();
@@ -287,6 +295,57 @@ async fn a_static_zone_is_always_up() {
             })
     })
     .await;
+    assert!(h.zones.stop_all(Duration::from_secs(20)).await);
+}
+
+/// World sends a client before it has heard that the zone is down: the zone, which would end its
+/// thread, boots again for that client, and then answers world's question for one coming from
+/// character select (AcceptWorldEntrance).
+#[tokio::test(flavor = "current_thread")]
+async fn a_client_sent_during_a_shutdown_boots_the_zone_again() {
+    let mut h = host(
+        (41260, 41269),
+        HostConfig {
+            spare_zones: 1,
+            max_zones: 4,
+            static_zones: vec![],
+            ..Default::default()
+        },
+    );
+    h.until("a sleeping zone", |w, z| {
+        w.zs.len() == 1 && count(z, State::Sleeping) == 1
+    })
+    .await;
+    let zs = h.world.zones_trigger_bootup(2, 0);
+    let is_up = |z: &[ZoneInfo]| z.iter().any(|z| z.state == State::Booted && z.zone_id == 2);
+    h.until("zone 2 booted", |_, z| is_up(z)).await;
+    let booted = h
+        .zones
+        .zones()
+        .into_iter()
+        .find(|z| z.zone_id == 2)
+        .unwrap();
+
+    let p = h.state_change(zs, 2);
+    h.world.zone_send(zs, ops::ZoneShutdown, &p);
+    let mut client: ServerZoneIncomingClient_Struct = zeroed();
+    client.zoneid = 2;
+    h.world.zone_send(zs, ops::ZoneIncClient, &to_vec(&client));
+    let entrance: WorldToZone_Struct = zeroed();
+    h.world
+        .zone_send(zs, ops::AcceptWorldEntrance, &to_vec(&entrance));
+    h.ops.clear();
+    // longer than a zone that shut down still serves before it ends
+    let end = std::time::Instant::now() + Duration::from_secs(7);
+    while std::time::Instant::now() < end {
+        h.turn().await;
+    }
+    let zones = h.zones.zones();
+    assert!(
+        is_up(&zones) && zones.iter().any(|z| z.n == booted.n),
+        "{zones:#?}"
+    );
+    assert!(h.ops.contains(&ops::AcceptWorldEntrance), "{:?}", h.ops);
     assert!(h.zones.stop_all(Duration::from_secs(20)).await);
 }
 

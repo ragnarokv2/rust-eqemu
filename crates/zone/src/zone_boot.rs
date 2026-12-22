@@ -644,7 +644,9 @@ impl Server {
             // ResetShutdownTimer
             let d = z.autoshutdown_timer.duration();
             z.autoshutdown_timer.start(d);
-            if numclients == 0 {
+            // (guard, the C++ counts only connected clients) an admission not yet used is a client on
+            // the way: the zone stays until it arrives or the auth sweep drops it
+            if numclients == 0 && z.client_auth_list.is_empty() {
                 return false;
             }
         }
@@ -721,11 +723,8 @@ impl Server {
                 );
             }
         }
+        // `serve` ends the process (`Zone:KillProcessOnDynamicShutdown`) once late messages are in
         self.zone_destroy();
-        if self.rules.b("Zone:KillProcessOnDynamicShutdown") {
-            log!(Info, "Shutting down");
-            self.running = false;
-        }
     }
 
     /// Zone::~Zone (safe_delete(zone)): world hears SetZoneData(0) while `zone` is still set.

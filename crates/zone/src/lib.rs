@@ -1562,6 +1562,13 @@ async fn drain_link_events(s: &mut Server, rx: &mut UnboundedReceiver<(&'static 
     }
 }
 
+/// How long a zone that is to end after its shutdown still serves. World may have sent a client here
+/// before it heard that the zone is down: that ServerOP_ZoneIncClient boots the zone again. The C++
+/// exits at once and loses it.
+/// shortcut: a message world sends in the last instant before the exit is still lost (world's own
+/// bootup timeout answers a client that waits for a boot); close it with a retire handshake if seen.
+const SHUTDOWN_LINGER: Duration = Duration::from_secs(5);
+
 pub async fn serve(
     mut s: Server,
     mut rx: UnboundedReceiver<(&'static str, LinkEvent)>,
@@ -1626,17 +1633,30 @@ pub async fn serve(
     });
     let status = s.hosted.as_ref().map(|h| h.status.clone());
     let mut was_loaded = false;
+    let mut down_since: Option<Instant> = None;
     while s.running {
+        let loaded = s.is_zone_loaded();
         if let Some(st) = &status {
-            let loaded = s.is_zone_loaded();
             st.report(&s);
-            if was_loaded && !loaded {
-                // a hosted zone does not go back to sleep: its thread ends and the host starts a fresh
-                // one when it wants another sleeping zone (content is shared, a start costs little)
+        }
+        if loaded {
+            down_since = None;
+        } else if was_loaded {
+            down_since = Some(Instant::now());
+        }
+        was_loaded = loaded;
+        if down_since.is_some_and(|t| t.elapsed() >= SHUTDOWN_LINGER) {
+            // a hosted zone does not go back to sleep: its thread ends and the host starts a fresh
+            // one when it wants another sleeping zone (content is shared, a start costs little)
+            if s.hosted.is_some() {
                 log!(Info, "Zone shut down, ending its thread");
                 break;
             }
-            was_loaded = loaded;
+            if s.rules.b("Zone:KillProcessOnDynamicShutdown") {
+                log!(Info, "Shutting down");
+                break;
+            }
+            down_since = None;
         }
         tokio::select! {
             due = tick.tick() => {

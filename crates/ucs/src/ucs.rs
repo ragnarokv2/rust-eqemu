@@ -2018,7 +2018,11 @@ impl Ucs {
     }
 
     /// ProcessSetMessageStatus: "R|T|<other> id id ..." (ids are scanned from the first 1-9 digit).
-    async fn process_set_message_status(&self, s: &[u8]) {
+    async fn process_set_message_status(&self, id: u64, s: &[u8]) {
+        let chars: Vec<i32> = self
+            .client(id)
+            .map(|c| c.chars.iter().map(|e| e.id).collect())
+            .unwrap_or_default();
         let status = match at(s, 0) {
             b'R' => 3,
             b'T' => 4,
@@ -2029,12 +2033,12 @@ impl Ucs {
             let end = find_first_of(s, b" ", start);
             if end == NPOS {
                 self.db
-                    .set_message_status(to_int(&s[start..]), status)
+                    .set_message_status(&chars, to_int(&s[start..]), status)
                     .await;
                 break;
             }
             self.db
-                .set_message_status(to_int(&s[start..end]), status)
+                .set_message_status(&chars, to_int(&s[start..end]), status)
                 .await;
             start = find_first_of(s, b"123456789", end);
         }
@@ -2220,7 +2224,7 @@ impl Ucs {
             Some("mailto") => self.process_mail_to(id, &params).await,
             Some("setmessagestatus") => {
                 eq_log::info!("[mail] Set Message Status, Params: [{}]", latin1(&params));
-                self.process_set_message_status(&params).await;
+                self.process_set_message_status(id, &params).await;
             }
             Some("selectmailbox") => {
                 // the C++ substr(npos) throws when there is no digit; we ignore the command

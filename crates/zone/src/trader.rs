@@ -1348,7 +1348,16 @@ impl Server {
                 log!(Trading, "End Trader Session");
             }
             act::TRADER_ON => {
-                // IsBuyer(): the buyer mode is not ported, nobody is one
+                if self.entity.clients.get(&id).is_some_and(|c| c.buyer.active) {
+                    self.trader_end_trader(id).await;
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::RED,
+                            "You cannot be a Trader and Buyer at the same time.",
+                        );
+                    }
+                    return;
+                }
                 if self
                     .transfer_blocked(id, Transfer::PlayerMarket, None, true)
                     .await

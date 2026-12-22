@@ -433,3 +433,21 @@ async fn no_shop_while_feigned_or_at_a_charmed_merchant() {
     ));
     assert_eq!(answer(&mut s).await, 0, "charmed");
 }
+
+/// `TraderOn`: a character that is a buyer does not become a trader.
+#[tokio::test]
+async fn a_buyer_is_no_trader() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let id = connected(&mut s, b"Both", 1);
+    s.cl(id).unwrap().buyer.active = true;
+    s.handle_trader(id, &crate::trader::act::TRADER_ON.to_le_bytes())
+        .await;
+    let c = s.cl(id).unwrap();
+    assert!(!c.bazaar.trader);
+    let said: String = c
+        .outbox
+        .iter()
+        .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+        .collect();
+    assert!(said.contains("Trader and Buyer"), "{said}");
+}

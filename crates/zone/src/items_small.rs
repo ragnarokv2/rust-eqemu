@@ -10,7 +10,7 @@ use eq_rof2::ops::*;
 
 use crate::Server;
 use crate::inventory::{MoveItem, chat_color};
-use crate::inventory_profile::{InventoryProfile, invslot};
+use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 
 /// `DUEL_DECLINE`, `DUEL_CONSIDERING`, `DUEL_INPROGRESS`
 const DUEL_DECLINE: u32 = 1383;
@@ -292,6 +292,31 @@ impl Server {
         }
     }
 
+    /// The slot id of a place to move several items from or to: a general, bank or shared bank slot
+    /// (`sub` -1), or place `sub` of the bag the character has there. None for anything else.
+    fn swap_place(&self, id: u16, ty: i16, (slot, sub): (i16, i16)) -> Option<i16> {
+        let (begin, end) = match ty {
+            0 => (invslot::GENERAL_BEGIN, invslot::slotCursor),
+            TYPE_BANK => (invslot::BANK_BEGIN, invslot::BANK_END),
+            TYPE_SHARED_BANK => (invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END),
+            _ => return None,
+        };
+        let slot = if ty == 0 {
+            slot
+        } else {
+            slot.checked_add(begin)?
+        };
+        if !(begin..=end).contains(&slot) {
+            return None;
+        }
+        if sub == -1 {
+            return Some(slot);
+        }
+        let bag = self.entity.clients.get(&id)?.items.inv.get(slot)?;
+        (bag.item.ItemClass == 1 && (0..i16::from(bag.item.BagSlots)).contains(&sub))
+            .then(|| InventoryProfile::calc_slot_id2(slot, sub as u8))
+    }
+
     /// `Handle_OP_MoveMultipleItems`: MultiMoveItem_Struct {count, moves[count]} with 36 byte moves
     /// (from slot, to slot, number in stack). Ctrl-left-click adds what is on the cursor to a bag, ctrl-right
     /// click swaps the contents of two bags.
@@ -324,9 +349,10 @@ impl Server {
             })
             .collect();
         let slot_of = |ty: i16, (slot, sub): (i16, i16)| -> i16 {
+            // a number past the slot range is no slot (the swap below refuses it, `swap_item` too)
             let slot = match ty {
-                TYPE_BANK => slot + invslot::BANK_BEGIN,
-                TYPE_SHARED_BANK => slot + invslot::SHARED_BANK_BEGIN,
+                TYPE_BANK => slot.saturating_add(invslot::BANK_BEGIN),
+                TYPE_SHARED_BANK => slot.saturating_add(invslot::SHARED_BANK_BEGIN),
                 _ => slot,
             };
             if sub == -1 {
@@ -369,11 +395,52 @@ impl Server {
             }
             return;
         }
-        // the swap: everything comes out first, then goes in at its new place
+        // the swap: everything comes out first, then goes in at its new place. It rearranges what the bags,
+        // the general slots and the bank hold: nothing reaches another slot (upstream puts any item anywhere)
+        let Some(slots) = moves
+            .iter()
+            .map(|m| {
+                Some((
+                    self.swap_place(id, m.from_type, m.from)?,
+                    self.swap_place(id, m.to_type, m.to)?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        let shared = |s: i16| {
+            (invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END).contains(&s)
+                || (invbag::SHARED_BANK_BAGS_BEGIN..=invbag::SHARED_BANK_BAGS_END).contains(&s)
+        };
+        let banked = |s: i16| {
+            shared(s)
+                || (invslot::BANK_BEGIN..=invslot::BANK_END).contains(&s)
+                || (invbag::BANK_BAGS_BEGIN..=invbag::BANK_BAGS_END).contains(&s)
+        };
+        // the bag places of the general, cursor, bank and shared bank slots
+        let in_a_bag = |s: i16| {
+            (invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END).contains(&s)
+                || (invbag::BANK_BAGS_BEGIN..=invbag::BANK_BAGS_END).contains(&s)
+                || (invbag::SHARED_BANK_BAGS_BEGIN..=invbag::SHARED_BANK_BAGS_END).contains(&s)
+        };
+        if slots.iter().any(|&(a, b)| banked(a) || banked(b)) && !self.close_to_banker(id) {
+            return;
+        }
+        // no bag goes into a bag, and nothing NO DROP into the shared bank
+        if slots.iter().any(|&(from, to)| {
+            self.entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(from))
+                .is_some_and(|i| {
+                    (in_a_bag(to) && i.item.ItemClass == 1) || (shared(to) && i.item.NoDrop == 0)
+                })
+        }) {
+            return;
+        }
         let mut taken = vec![];
-        for m in &moves {
-            let from = slot_of(m.from_type, m.from);
-            let to = slot_of(m.to_type, m.to);
+        for (from, to) in slots {
             let Some(c) = self.cl(id) else { return };
             match c.items.inv.pop_item(from) {
                 Some(inst) => taken.push((inst, from, to)),
@@ -631,5 +698,30 @@ mod tests {
             assert_eq!(at(&mut s, id, 23), Some(8001), "{to}");
             assert_eq!(at(&mut s, id, to), None);
         }
+    }
+
+    /// OP_MoveMultipleItems rearranges bags, general slots and the bank: nothing reaches an equipment slot.
+    #[tokio::test]
+    async fn moving_many_items_reaches_no_equipment_slot() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        s.cl(id).unwrap().character_id = 1;
+        give(&mut s, id, 23, 8100);
+        give(&mut s, id, 25, 8001);
+        let in_bag = InventoryProfile::calc_slot_id2(23, 0);
+        give(&mut s, id, in_bag, 8002);
+        // a general slot and a bag's content, each to an equipment slot
+        for from in [(0, 25, -1), (0, 23, 0)] {
+            let mut d = 1u32.to_le_bytes().to_vec();
+            d.extend(mv(from, (0, 17, -1), 1));
+            s.handle_move_multiple_items(id, &d).await;
+        }
+        assert_eq!(at(&mut s, id, 17), None);
+        assert_eq!(at(&mut s, id, 25), Some(8001));
+        assert_eq!(at(&mut s, id, in_bag), Some(8002));
+        // a slot number past the i16 range is nothing
+        let mut d = 1u32.to_le_bytes().to_vec();
+        d.extend(mv((1, i16::MAX, -1), (2, i16::MAX, -1), 1));
+        s.handle_move_multiple_items(id, &d).await;
     }
 }

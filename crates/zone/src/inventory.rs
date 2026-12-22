@@ -1411,7 +1411,7 @@ impl Server {
     }
 
     /// Mob::IsCloseToBanker: a Class::Banker NPC in the close mob list (the scan distance)
-    fn close_to_banker(&self, id: u16) -> bool {
+    pub(crate) fn close_to_banker(&self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };

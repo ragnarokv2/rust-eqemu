@@ -148,8 +148,9 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ),
     ("e.self:SetGMStatus(150)", "e.self:GetGMStatus()", "150"),
     ("e.self:SetIPExemption(2)", "e.self:GetIPExemption()", "2"),
-    ("e.self:SetHorseId(7)", "e.self:GetHorseId()", "7"),
     ("e.self:SetFeigned(true)", "e.self:GetFeigned()", "true"),
+    // after the feign: Mob::SetFeigned(true) dismounts (SetHorseId(0), mob.cpp:8072)
+    ("e.self:SetHorseId(7)", "e.self:GetHorseId()", "7"),
     ("e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
     (
         "e.self:SetTargetable(false)",

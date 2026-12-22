@@ -2732,7 +2732,10 @@ impl Server {
             Ok(r) if r > gci.rank && r <= crate::guilds::GUILD_MAX_RANK => r,
             _ => {
                 if let Some(c) = self.cl(id) {
-                    c.message(chat::RED, "Invalid rank.");
+                    c.message(
+                        chat::RED,
+                        &format!("{target_str} cannot be demoted any further!"),
+                    );
                 }
                 return;
             }
@@ -3057,7 +3060,11 @@ impl Server {
                 }
                 // char rank_name[76] of GuildUpdateRankNamesStruct
                 rank_name_bytes.truncate(75);
-                let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
+                let mut name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
+                // bytes that are no UTF-8 grew
+                while name_str.len() > 75 {
+                    name_str.pop();
+                }
                 if let Some(g) = self.guilds.guilds.get_mut(&gid)
                     && (rank as usize) < g.rank_names.len()
                 {

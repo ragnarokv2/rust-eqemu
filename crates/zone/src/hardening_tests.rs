@@ -88,6 +88,18 @@ async fn a_demotion_only_lowers_the_rank() {
         }
         s.handle_guild_demote(id, &demote(&name, 4)).await;
         assert_eq!(rank().await, ["4"]);
+        // (rank 3 again, which may demote itself)
+        s.cl(id).unwrap().guildrank = 3;
+        s.cl(id).unwrap().outbox.clear();
+        s.handle_guild_demote(id, &demote(&name, 9)).await;
+        let said: String = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect();
+        assert!(said.contains("cannot be demoted any further!"), "{said}");
     })
     .await;
 }
@@ -182,6 +194,8 @@ async fn a_guild_update_takes_only_ranks_and_actions_there_are() {
         );
         assert_eq!(column(&db, "guild_ranks", "rank", "1").await, ["8"]);
         assert!(s.guilds.get_guild(7).unwrap().rank_names[8].len() <= 75);
+        s.handle_guild_update(id, &name(7, &[0xff; 75])).await;
+        assert!(s.guilds.get_guild(7).unwrap().rank_names[7].len() <= 75);
     })
     .await;
 }

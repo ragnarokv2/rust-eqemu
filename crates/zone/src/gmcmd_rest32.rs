@@ -209,7 +209,19 @@ impl Server {
                 done("Maps")
             }
             16 => {
-                self.load_merchants().await;
+                // EntityList::ReloadMerchants: the lists of the merchants standing in the zone
+                let mut ids: Vec<u32> = self
+                    .entity
+                    .npcs
+                    .values()
+                    .map(|n| n.npc_type.merchanttype)
+                    .filter(|&m| m != 0)
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                for m in ids {
+                    self.load_new_merchant_data(m).await;
+                }
                 done("Merchants")
             }
             18 => {
@@ -258,20 +270,16 @@ impl Server {
                 out
             }
             34 => {
-                let (short, file, version) = {
-                    let z = self.zone.as_ref().unwrap();
-                    (
-                        z.short_name.clone(),
-                        z.file_name.clone(),
-                        z.instance_version,
-                    )
-                };
-                if let Some(mut z) = self.zone.take() {
-                    if !z.load_zone_cfg(&self.store, &self.rules, &short, version) {
-                        z.load_zone_cfg(&self.store, &self.rules, &file, version);
-                    }
-                    self.zone = Some(z);
+                // ZoneStore::LoadZones + Zone::LoadZoneCFG
+                let fresh = crate::zone_store::ZoneStore::load(&self.db).await;
+                if fresh.zones.is_empty() {
+                    return vec![
+                        "Zone data not reloaded: the load came back empty (kept the running one)"
+                            .into(),
+                    ];
                 }
+                self.store.zones = fresh.zones;
+                self.apply_zone_cfg();
                 done("Zone data")
             }
             35 => {
@@ -298,6 +306,22 @@ impl Server {
             }
             _ => vec!["Nothing to reload for this type in this port".into()],
         }
+    }
+
+    /// `Zone::LoadZoneCFG` from the zone table the process holds, by short name, else file name
+    fn apply_zone_cfg(&mut self) {
+        let Some(mut z) = self.zone.take() else {
+            return;
+        };
+        let (short, file, version) = (
+            z.short_name.clone(),
+            z.file_name.clone(),
+            z.instance_version,
+        );
+        if !z.load_zone_cfg(&self.store, &self.rules, &short, version) {
+            z.load_zone_cfg(&self.store, &self.rules, &file, version);
+        }
+        self.zone = Some(z);
     }
 
     /// `Zone::ReloadMaps`
@@ -337,7 +361,7 @@ impl Server {
         self.vet_rewards = None;
         self.alt_currency_list = None;
         self.load_npc_emotes().await;
-        self.reload_type_rest(34).await;
+        self.apply_zone_cfg();
     }
 
     /// `ReloadType::Tasks`: the clients' states are saved, the tasks are read again, the states are read again
@@ -485,6 +509,61 @@ mod tests {
             assert_eq!(z.level_exp_mod.get(&5), Some(&(2.0, 1.0)));
             assert!(s.alt_currency_list.is_none());
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_merchant_reload_replaces_the_lists_of_standing_merchants() {
+        crate::itest::with_scratch(&[("merchantlist", "1=0")], |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let t = crate::npc_types::NpcType {
+                merchanttype: 77,
+                ..Default::default()
+            };
+            s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(t),
+                0,
+                [0.0; 4],
+                None,
+            ));
+            let row = |item: u32| {
+                format!(
+                    "INSERT INTO {} (merchantid, slot, item) VALUES (77, 1, {item})",
+                    db.t("merchantlist")
+                )
+            };
+            db.raw(&row(1001)).await;
+            s.reload_type_rest(16).await;
+            db.raw(&format!("DELETE FROM {}", db.t("merchantlist")))
+                .await;
+            db.raw(&row(1002)).await;
+            s.reload_type_rest(16).await;
+            let items: Vec<_> = s.merchants.permanent[&77].iter().map(|m| m.item).collect();
+            assert_eq!(items, vec![1002]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_zone_data_reload_reads_the_zone_table_again() {
+        crate::itest::with_scratch(
+            &[("zone", "zoneidnumber = 2 AND version = 0")],
+            |db| async move {
+                let (mut s, _) =
+                    crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+                s.zone = Some(crate::zone::Zone::new(
+                    &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+                ));
+                db.raw(&format!("UPDATE {} SET safe_x = 4321", db.t("zone")))
+                    .await;
+                s.reload_type_rest(34).await;
+                assert_eq!(s.zone.as_ref().unwrap().safe_points[0], 4321.0);
+            },
+        )
         .await;
     }
 }

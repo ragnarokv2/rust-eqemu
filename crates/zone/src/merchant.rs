@@ -1966,6 +1966,10 @@ impl Server {
             .await,
             "LoadNewMerchantData",
         );
+        // the new list replaces the old one; an empty answer keeps it
+        if !entries.is_empty() {
+            self.merchants.permanent.remove(&merchant_id);
+        }
         for e in entries {
             self.merchants.add_permanent(e);
         }

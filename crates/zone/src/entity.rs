@@ -561,6 +561,8 @@ impl Server {
         }
         let mut zc2: ZoneChange_Struct = pod::zeroed();
         let response = ztz.response;
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let lost = self.writer.lost(cid); // before the saves made here
         if response <= 0 {
             zc2.success = -1; // ZoningMessage::ZoneNotReady
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -579,7 +581,6 @@ impl Server {
             // A death or a share of coin may have saved since the request was made: the next zone process
             // reads the tables as soon as the client arrives, so that is written before it is sent on.
             // Not on a shared queue that gave up saves of the character: there the next zone waits for it.
-            let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
             let given_up = self.writer.is_shared() && self.writer.lost(cid) != 0;
             if self.writer.pending(cid) && !given_up {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -617,16 +618,23 @@ impl Server {
         // Mob::SetZone -> SaveCharacterData. The next zone's process may read the row at once, and nothing
         // but this wait (the C++ saves in place) puts the save before that read.
         self.client_save_character_data(id).await;
-        if response > 0 && !self.writer.is_shared() {
-            let cid = self.cl(id).map_or(0, |c| c.character_id);
-            // not written (an outage, a slow or lost save): the client is not sent on yet
-            if self.writer.flush_at(cid, "zone reply").await.is_err() {
+        if response > 0
+            && !self.writer.is_shared()
+            && self.writer.flush_at(cid, "zone reply").await.is_err()
+        {
+            // not written yet (an outage, a slow save): the client is not sent on. A save lost here
+            // would be lost again by every further try, so then it is.
+            if self.writer.pending(cid) || self.writer.lost(cid) == lost {
                 if let Some(c) = self.cl(id) {
                     c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
                 }
                 self.grant_when_saved(cid, ztz);
                 return;
             }
+            log!(
+                Error,
+                "Character [{cid}] is not wholly saved (the database refused it), sent to the next zone anyway"
+            );
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;

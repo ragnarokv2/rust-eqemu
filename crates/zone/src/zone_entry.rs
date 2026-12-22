@@ -585,6 +585,7 @@ impl Server {
             if flush_first || self.writer.is_shared() {
                 let _ = self.writer.hold_at(job.cid, "zone_entry").await;
             }
+            self.writer.new_session(job.cid);
             let reads = read_zone_entry(job).await;
             Box::pin(self.finish_zone_entry(id, reads)).await;
             return;
@@ -638,6 +639,7 @@ impl Server {
                     return;
                 }
             }
+            writer.new_session(cid);
             let _slot = gate.acquire_owned().await;
             // the task's own count of failed queries says whether a read came back empty because its
             // query failed

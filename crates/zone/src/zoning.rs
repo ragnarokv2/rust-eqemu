@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 
+use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -13,6 +14,41 @@ use crate::structs::emu::*;
 use crate::worldserver::chat;
 use crate::zone::{Zone, ZonePoint};
 use crate::{Server, log};
+
+/// Clicks of one client handled between two ticks; what comes on top waits for the tick.
+const CLICKS_PER_TICK: u8 = 8;
+
+/// A packet that may be handled on arrival: nothing in it is paced by the tick (docs/adr/0003 names
+/// why each one is here, and what is not).
+fn is_click(op: EmuOp, d: &[u8]) -> bool {
+    match op {
+        // '#' and '^' commands wait: a bot's ^attack or ^cast is combat
+        OP_ChannelMessage => {
+            let text = d.get(core::mem::offset_of!(ChannelMessage_Struct, message)..);
+            !matches!(text.and_then(<[u8]>::first), Some(b'#' | b'^'))
+        }
+        _ => [
+            OP_TargetMouse,
+            OP_TargetCommand,
+            OP_ClickDoor,
+            OP_ClickObject,
+            OP_ClickObjectAction,
+            OP_GroundSpawn,
+            OP_LootRequest,
+            OP_LootItem,
+            OP_EndLootRequest,
+            OP_MoveItem,
+            OP_MoveCoin,
+            OP_DeleteItem,
+            OP_ShopRequest,
+            OP_ShopPlayerBuy,
+            OP_ShopPlayerSell,
+            OP_ShopEnd,
+            OP_BankerChange,
+        ]
+        .contains(&op),
+    }
+}
 
 /// ZONEPOINT_NOZONE_RANGE / ZONEPOINT_ZONE_RANGE (zone/common.h)
 const ZONEPOINT_RANGE: f32 = 40000.0;
@@ -185,8 +221,8 @@ impl Server {
 
     /// A datagram from `addr` was taken in. The packets of a client that is zoning (entering, or asking
     /// to leave) are handled now and answered at once, not at the next 32 ms tick and stream tick: a
-    /// zoning is a row of such round trips. Packet order is the stream's; everything else waits for the
-    /// tick as before.
+    /// zoning is a row of such round trips. So are the clicks of a client in the zone (`clicks`). Packet
+    /// order is the stream's; everything else waits for the tick as before.
     pub(crate) async fn zoning_datagram(
         &mut self,
         addr: SocketAddr,
@@ -212,15 +248,13 @@ impl Server {
         let Some(n) = self.net.as_ref() else { return };
         // a client in the zone: its packets up to the zone request, what follows is the tick's
         let until = (c.client_state == ClientState::Connected).then_some(OP_ZoneChange);
-        let wanted = match c.client_state {
-            ClientState::Connecting => true,
+        match c.client_state {
+            ClientState::Connecting => {}
             // only the request itself: the OP_DeleteSpawn that follows it waits for the tick, which reads
             // world first, so its OP_LogoutReply stays behind world's OP_ZoneChange
-            ClientState::Connected => n.queued(&addr, OP_ZoneChange).is_some(),
-            _ => false,
-        };
-        if !wanted {
-            return;
+            ClientState::Connected if n.queued(&addr, OP_ZoneChange).is_some() => {}
+            ClientState::Connected => return Box::pin(self.clicks(id, addr)).await,
+            _ => return,
         }
         if c.conn_state == ConnState::NoPacketsReceived {
             // world's word of this client may still be on its way, and an OP_ZoneEntry handled without
@@ -242,8 +276,42 @@ impl Server {
                 return;
             }
         }
-        self.client_packets(id, until).await;
+        self.client_packets(id, until, false).await;
         self.send_client_now(id);
+    }
+
+    /// The clicks at the head of a client's stream, handled on arrival (docs/adr/0003). Stream order
+    /// holds: the first packet that is not a click waits for the tick, and so does all behind it.
+    async fn clicks(&mut self, id: u16, addr: SocketAddr) {
+        if !self.click_next(id) {
+            return;
+        }
+        self.client_packets(id, None, true).await;
+        // a kick or a death by one of them is dealt with as after the tick's packets
+        if !Box::pin(self.client_after_packets(id, addr)).await {
+            Box::pin(self.client_destroy(id)).await;
+        }
+        // what the others see of it leaves as after a tick; the answer to the clicker leaves now
+        self.pump_all();
+        if let Some(n) = self.net.as_mut() {
+            n.flush();
+        }
+        self.send_client_now(id);
+    }
+
+    /// Whether the next packet of client `id` may be handled before the tick.
+    pub(crate) fn click_next(&self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        c.client_state == ClientState::Connected
+            && !c.zoning
+            && matches!(c.zone_request, crate::client::ZoneRequest::Idle)
+            && c.early_taken < CLICKS_PER_TICK
+            && self
+                .net
+                .as_ref()
+                .is_some_and(|n| n.established(&c.addr) && n.next_where(&c.addr, is_click))
     }
 
     /// The answers that a world message or a finished read queued for a zoning client leave now.
@@ -967,7 +1035,7 @@ mod wake_tests {
         cl.zoning = true;
         cl.zone_request = state;
         send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
-        s.client_packets(id, None).await;
+        s.client_packets(id, None, false).await;
         !s.net.as_ref().unwrap().has_input(&addr)
     }
 
@@ -1022,6 +1090,130 @@ mod wake_tests {
         s.zoning_datagram(addr, &mut rx).await;
         let n = s.net.as_ref().unwrap();
         assert!(n.next_is(&addr, OP_Jump), "left for the tick");
+    }
+
+    /// A client that is in the zone, and nothing in its stream yet.
+    async fn in_zone() -> (Server, eq_stream::Connection, SocketAddr, u16) {
+        let (mut s, c, addr) = streamed().await;
+        let id = s.client_new(addr);
+        let cl = s.cl(id).unwrap();
+        cl.client_state = ClientState::Connected;
+        cl.conn_state = ConnState::ClientConnectFinished;
+        s.net.as_mut().unwrap().peers.get_mut(&addr).unwrap().ident = crate::net::Ident::Identified;
+        (s, c, addr, id)
+    }
+
+    /// How many packets of the stream of `addr` are waiting for the tick.
+    fn left(s: &Server, addr: SocketAddr) -> usize {
+        s.net.as_ref().unwrap().peers[&addr].conn.incoming.len()
+    }
+
+    async fn arrive(s: &mut Server, addr: SocketAddr) {
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.zoning_datagram(addr, &mut rx).await;
+    }
+
+    fn say(text: &str) -> Vec<u8> {
+        let mut b = vec![0; size_of::<ChannelMessage_Struct>()];
+        b.extend_from_slice(text.as_bytes());
+        b.push(0);
+        b
+    }
+
+    /// `say(text)` as the RoF2 client writes it: two names, 4 bytes, language, channel, 5, skill, text.
+    fn say_wire(text: &str) -> Vec<u8> {
+        let mut b = vec![0; 2 + 4 + 4 + 4 + 5 + 4];
+        b.extend_from_slice(text.as_bytes());
+        b.push(0);
+        b
+    }
+
+    /// A click is handled when it arrives, but never ahead of an earlier packet: what follows a packet
+    /// that waits for the tick waits with it.
+    #[tokio::test]
+    async fn clicks_are_taken_on_arrival_up_to_the_first_packet_that_is_not_one() {
+        let (mut s, mut c, addr, _id) = in_zone().await;
+        for op in [OP_ShopEnd, OP_ShopEnd, OP_AutoAttack, OP_ShopEnd] {
+            send(&mut s, &mut c, addr, op, &[0; 4]);
+        }
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 2);
+        assert!(s.net.as_ref().unwrap().next_is(&addr, OP_AutoAttack));
+        // a click that arrives later does not pass them either
+        send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 3);
+
+        // movement ahead of a click holds it
+        let (mut s, mut c, addr, _id) = in_zone().await;
+        send(&mut s, &mut c, addr, OP_Jump, &[]);
+        send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 2);
+    }
+
+    /// Combat, movement, item clicks and '#' / '^' commands keep the tick's pace; talking does not.
+    #[tokio::test]
+    async fn combat_and_commands_are_left_for_the_tick() {
+        for op in [
+            OP_AutoAttack,
+            OP_AutoFire,
+            OP_CastSpell,
+            OP_CombatAbility,
+            OP_Taunt,
+            OP_ClientUpdate,
+            OP_SpawnAppearance,
+            OP_ItemVerifyRequest,
+        ] {
+            assert!(!is_click(op, &[0; 64]), "{op:?}");
+        }
+        assert!(is_click(OP_ChannelMessage, &say("Hail, a guard")));
+        for command in ["^attack", "#kill"] {
+            assert!(!is_click(OP_ChannelMessage, &say(command)), "{command}");
+        }
+        for (text, waits) in [("Hail, a guard", 0), ("^attack", 1)] {
+            let (mut s, mut c, addr, _id) = in_zone().await;
+            send(&mut s, &mut c, addr, OP_ChannelMessage, &say_wire(text));
+            arrive(&mut s, addr).await;
+            assert_eq!(left(&s, addr), waits, "{text}");
+        }
+    }
+
+    /// A client gets `CLICKS_PER_TICK` of them between two ticks; the tick takes the rest and starts the
+    /// count again.
+    #[tokio::test]
+    async fn a_flood_of_clicks_is_limited_between_ticks() {
+        let (mut s, mut c, addr, id) = in_zone().await;
+        for _ in 0..20 {
+            send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+        }
+        arrive(&mut s, addr).await;
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 20 - CLICKS_PER_TICK as usize);
+        assert!(s.client_process(id).await);
+        assert_eq!(left(&s, addr), 0);
+        send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 0);
+    }
+
+    /// A client that is zoning, waits for world, is linkdead or was kicked: its clicks are the tick's.
+    #[tokio::test]
+    async fn a_client_on_its_way_out_keeps_its_clicks_for_the_tick() {
+        let out: [fn(&mut Client); 5] = [
+            |c| c.zoning = true,
+            |c| c.zone_request = ZoneRequest::Asked(std::time::Instant::now()),
+            |c| c.zone_request = ZoneRequest::Granted(std::time::Instant::now()),
+            |c| c.client_state = ClientState::LinkDead,
+            |c| c.client_state = ClientState::Kicked,
+        ];
+        for (i, leave) in out.into_iter().enumerate() {
+            let (mut s, mut c, addr, id) = in_zone().await;
+            leave(s.cl(id).unwrap());
+            send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+            arrive(&mut s, addr).await;
+            assert_eq!(left(&s, addr), 1, "case {i}");
+        }
     }
 
     /// One zone request at a time: a second OP_ZoneChange before world answered neither saves nor asks
@@ -1113,7 +1305,7 @@ mod wake_tests {
             let (mut s, mut c, addr) = streamed().await;
             let id = traveller(&mut s, addr, state);
             send(&mut s, &mut c, addr, OP_MoveItem, &[0; 28]);
-            s.client_packets(id, None).await;
+            s.client_packets(id, None, false).await;
             assert!(s.net.as_ref().unwrap().has_input(&addr), "{state:?}");
         }
     }
@@ -1129,7 +1321,7 @@ mod wake_tests {
             let id = traveller(&mut s, addr, ZoneRequest::Granted(granted));
             send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(0));
             send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
-            s.client_packets(id, None).await;
+            s.client_packets(id, None, false).await;
             let cl = s.cl(id).unwrap();
             // the cancel clears both
             assert_eq!((cl.zoning, cl.lock_save_position), (ignored, ignored));
@@ -1146,10 +1338,10 @@ mod wake_tests {
         let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
         s.move_pc_mode(id, 2, 0, [10.0, 20.0, 3.0, 0.0], ZoneMode::GMSummon);
         send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(2));
-        s.client_packets(id, None).await;
+        s.client_packets(id, None, false).await;
         assert!(s.net.as_ref().unwrap().has_input(&addr), "waits");
         s.zone_to_zone_reply(&refusal()).await;
-        s.client_packets(id, None).await;
+        s.client_packets(id, None, false).await;
         let cl = s.cl(id).unwrap();
         assert!(matches!(cl.zone_request, ZoneRequest::Granted(_)));
         assert_eq!(cl.position[..3], [10.0, 20.0, 3.0]);
@@ -1161,10 +1353,10 @@ mod wake_tests {
         let (mut s, mut c, addr) = streamed().await;
         let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
         send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
-        s.client_packets(id, None).await;
+        s.client_packets(id, None, false).await;
         assert_eq!(s.cl(id).unwrap().client_state, ClientState::Connected);
         s.zone_to_zone_reply(&refusal()).await;
-        s.client_packets(id, None).await;
+        s.client_packets(id, None, false).await;
         assert_eq!(s.cl(id).unwrap().client_state, ClientState::Disconnected);
     }
 

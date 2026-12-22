@@ -193,6 +193,20 @@ impl Net {
             .is_some_and(|a| a.starts_with(&wire))
     }
 
+    /// Whether `f` takes the next packet of the stream of `addr`, decoded; it stays in the queue.
+    pub fn next_where(&self, addr: &SocketAddr, f: impl Fn(EmuOp, &[u8]) -> bool) -> bool {
+        let Some([a, b, body @ ..]) = self
+            .peers
+            .get(addr)
+            .and_then(|p| p.conn.incoming.front())
+            .map(|app| &app[..])
+        else {
+            return false;
+        };
+        let op = self.ops.eq_to_emu(u16::from_le_bytes([*a, *b]));
+        eq_rof2::decode_emu(op, body).is_ok_and(|(op, d)| f(op, &d))
+    }
+
     /// The decoded body of an `op` waiting in the stream of `addr`; it stays in the queue.
     pub fn queued(&self, addr: &SocketAddr, op: EmuOp) -> Option<Vec<u8>> {
         let wire = self.ops.emu_to_eq(op).to_le_bytes();

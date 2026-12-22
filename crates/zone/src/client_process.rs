@@ -923,14 +923,27 @@ impl Server {
             Some(c) => c.addr,
             None => return false,
         };
+        if let Some(c) = self.cl(id) {
+            c.early_taken = 0;
+        }
         // (a dropped client's packets are not read)
         if self
             .cl(id)
             .is_some_and(|c| c.client_state != ClientState::Kicked)
         {
-            self.client_packets(id, None).await;
+            self.client_packets(id, None, false).await;
         }
         self.phase("cp: packets", t_cp);
+        Box::pin(self.client_after_packets(id, addr)).await
+    }
+
+    /// The end of Client::Process, after its packets: a client that one of them kicked, or whose stream
+    /// closed, leaves. False = remove the client.
+    pub(crate) async fn client_after_packets(
+        &mut self,
+        id: u16,
+        addr: std::net::SocketAddr,
+    ) -> bool {
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
         let Some(c) = self.cl(id) else { return false };
         if c.client_state != ClientState::LinkDead
@@ -1121,8 +1134,13 @@ impl Server {
     }
 
     /// The packet loop of Client::Process: what the client's stream holds, in order, up to and including
-    /// the first `until`.
-    pub(crate) async fn client_packets(&mut self, id: u16, until: Option<eq_rof2::EmuOp>) {
+    /// the first `until`; `early` (between ticks) only the clicks at its head.
+    pub(crate) async fn client_packets(
+        &mut self,
+        id: u16,
+        until: Option<eq_rof2::EmuOp>,
+        early: bool,
+    ) {
         let Some(addr) = self.cl(id).map(|c| c.addr) else {
             return;
         };
@@ -1135,11 +1153,17 @@ impl Server {
             if request.is_some_and(|r| r.open()) {
                 break;
             }
+            if early && !self.click_next(id) {
+                break;
+            }
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
             let Some((op, d, wire)) = p else { break };
             // granted: the client only leaves. A repeated OP_ZoneChange would be a cheat report and a cancel.
             if request.is_some_and(|r| r.just_granted()) && op != OP_DeleteSpawn {
                 continue;
+            }
+            if early && let Some(c) = self.cl(id) {
+                c.early_taken += 1;
             }
             let t = self.timed().then(std::time::Instant::now);
             let cpu0 = self

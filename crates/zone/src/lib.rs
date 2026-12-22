@@ -1597,6 +1597,8 @@ pub async fn serve(
             }
             Some((a, d)) = udp_rx.recv() => {
                 let t0 = Instant::now();
+                // a packet handled on arrival starts its timers from now, not from the last tick
+                timer::set_current_time(start);
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }

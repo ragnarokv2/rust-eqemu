@@ -423,10 +423,20 @@ impl Server {
         } else {
             hit
         };
-        // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
-        if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
-            return;
-        }
+        // NPC::Damage on an LDoN chest: a hit on a locked one goes on as an invulnerable one (attack.cpp:2449-2467), a
+        // trapped one goes off
+        let locked;
+        let hit = if self.entity.npcs.contains_key(&target)
+            && self.ldon_chest_is_hit(target, source).await
+        {
+            locked = DamageHitInfo {
+                damage_done: eq_formulas::combat::DMG_INVULNERABLE,
+                ..hit.clone()
+            };
+            &locked
+        } else {
+            hit
+        };
         // a /shield takes its share of a hit on the shielded mob
         let shielded = Box::pin(self.shield_split(source, target, hit, spell.is_some())).await;
         let hit = shielded.as_ref().unwrap_or(hit);

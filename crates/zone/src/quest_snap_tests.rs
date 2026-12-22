@@ -1171,3 +1171,30 @@ function event_death_complete(e) e.other:Message(15, "[complete]") end"#,
     let left = at("[Bench_Tester joined false]");
     assert!(joined < left && left < at("[complete]"), "{text}");
 }
+
+/// The `modify_stat_` variables an NPC's scaling leaves raise EVENT_ENTITY_VARIABLE_SET before EVENT_SPAWN
+/// (`NPC::ModifyNPCStat` calls `SetEntityVariable`, npc.cpp:2270). Before, they were set with no event.
+#[tokio::test(flavor = "current_thread")]
+async fn a_scaled_stat_raises_the_entity_variable_event_at_spawn() {
+    let (mut s, cid, nid) = populated_with(
+        r#"local function tell(text)
+  for c in eq.get_entity_list():GetClientList().entries do c:Message(15, text) end
+end
+function event_entity_variable_set(e) tell("[" .. e.variable_name .. "=" .. e.variable_value .. "]") end
+function event_spawn(e) tell("[spawn " .. e.self:GetEntityVariable("modify_stat_atk") .. "]") end"#,
+        1,
+        1,
+    );
+    let t = s.entity.npcs.remove(&nid).unwrap().npc_type.clone();
+    let mut npc = Npc::new(t, 0, [0.0; 4], None);
+    npc.modified_stats
+        .push(("modify_stat_atk".into(), "5".into()));
+    s.add_npc(npc);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = |line: &str| {
+        text.find(line)
+            .unwrap_or_else(|| panic!("no {line}: {text}"))
+    };
+    assert!(at("[modify_stat_atk=5]") < at("[spawn 5]"), "{text}");
+}

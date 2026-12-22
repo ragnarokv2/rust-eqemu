@@ -537,7 +537,7 @@ Client:SetConsumption	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	
 Client:SetDeity	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetDuelTarget	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetDueling	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:SetEXP	present	crates/eq-quest-lua	tests/diff_gm/cmds.rs tests/scenarios/gm_events_points.rs	method, 2 overloads
+Client:SetEXP	present	crates/eq-quest-lua	tests/scenarios/gm_events_points.rs	method, 2 overloads
 Client:SetEXPEnabled	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetEXPModifier	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method, 3 overloads
 Client:SetEbonCrystals	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method

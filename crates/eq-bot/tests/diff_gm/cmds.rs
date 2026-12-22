@@ -564,22 +564,7 @@ pub const KNOWN: &[(&str, &str)] = &[
     ("#depop 1", "the aggro meter packets of the next target"),
     ("#npcspawn create", "the entity info window of the NPC"),
     ("#npcspawn bogus", "the entity info window of the NPC"),
-    (
-        "#set exp exp 1000",
-        "the AA half of Client::SetEXP is not ported (gmcmd_cmds.rs client_set_exp)",
-    ),
-    (
-        "#set exp aa 100",
-        "the AA half of Client::SetEXP (see #set exp exp)",
-    ),
-    (
-        "#set aa_exp aa 10",
-        "the AA half of Client::SetEXP (see #set exp exp)",
-    ),
-    (
-        "#set exp exp 50",
-        "the experience loss of a player (see #set exp exp)",
-    ),
+    ("#set exp exp 50", "the experience loss of a player"),
     (
         "#castspell 99999",
         "upstream reads a spell past the end of its table and casts whatever is there; the Rust zone refuses",

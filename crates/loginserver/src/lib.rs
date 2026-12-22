@@ -72,7 +72,6 @@ enum CStatus {
     WaitingForLogin,
     /// waiting for the DB task (C++ does this synchronously; packets stay queued meanwhile)
     Checking,
-    CreatingAccount,
     FailedToLogin,
     LoggedIn,
 }
@@ -489,7 +488,6 @@ impl Server {
                 elog!("[client] login failed from {}", key.1);
                 self.send_failed_login(key);
             }
-            LoginOutcome::NoReply => c.status = CStatus::CreatingAccount,
             LoginOutcome::Success(a) => {
                 log!(
                     "[client] login ok user [{}] id [{}] loginserver [{}]",

@@ -838,7 +838,10 @@ mod tests {
         ));
     }
 
-    fn many(moves: &[((i16, i16, i16), (i16, i16, i16))]) -> Vec<u8> {
+    /// type, slot and sub slot of one end of a move
+    type End = (i16, i16, i16);
+
+    fn many(moves: &[(End, End)]) -> Vec<u8> {
         let mut d = (moves.len() as u32).to_le_bytes().to_vec();
         for &(from, to) in moves {
             d.extend(mv(from, to, 1));
@@ -915,7 +918,7 @@ mod tests {
             s.cl(id).unwrap().items.inv.push_cursor(inst);
         }
         let before = held(&mut s, id);
-        let cases: [&[((i16, i16, i16), (i16, i16, i16))]; 5] = [
+        let cases: [&[(End, End)]; 5] = [
             // a bag's content and the bag, onto a taken slot
             &[((0, 23, 0), (0, 27, -1)), ((0, 23, -1), (0, 26, -1))],
             // into a bag that moves away
@@ -962,5 +965,23 @@ mod tests {
             .await;
         assert_eq!(at(&mut s, id, 24), None);
         assert_eq!(at(&mut s, id, invslot::SHARED_BANK_BEGIN), Some(8002));
+    }
+
+    /// As `SwapItem`: a trader who takes something out of a satchel with the multi-move stops trading.
+    #[tokio::test]
+    async fn a_multi_move_out_of_a_satchel_ends_trading() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        let mut satchel: ItemData = eq_rof2::pod::zeroed();
+        (satchel.ID, satchel.ItemClass, satchel.BagSlots) = (8200, 1, 8);
+        satchel.BagType = crate::item_data::item::BAG_TYPE_TRADERS_SATCHEL;
+        let bag = ItemInstance::create_base(std::sync::Arc::new(satchel), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(23, bag);
+        give(&mut s, id, InventoryProfile::calc_slot_id2(23, 0), 8001);
+        s.cl(id).unwrap().bazaar.trader = true;
+        s.handle_move_multiple_items(id, &many(&[((0, 23, 0), (0, 25, -1))]))
+            .await;
+        assert_eq!(at(&mut s, id, 25), Some(8001));
+        assert!(!s.cl(id).unwrap().bazaar.trader);
     }
 }

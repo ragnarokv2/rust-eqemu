@@ -1060,6 +1060,8 @@ impl Server {
         {
             return false;
         }
+        // CanMemoryBlurFromMez (:61): read before this spell's own mez is added
+        let was_mezzed = self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed);
         let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
@@ -1221,6 +1223,7 @@ impl Server {
             buff_slot,
             timed,
             reflect_effectiveness,
+            was_mezzed,
         ))
         .await;
         Box::pin(self.finish_summoned_item(target, summoned)).await;
@@ -1244,6 +1247,7 @@ impl Server {
         buff_slot: i32,
         timed: bool,
         reflect_effectiveness: i32,
+        was_mezzed: bool,
     ) -> Option<crate::item_instance::ItemInstance> {
         let s = &entry.formula;
         let mut trigger_done = false;
@@ -1751,7 +1755,7 @@ impl Server {
                 189 | 198 => self.endurance_effect(target, amount),
                 57 => self.levitate_effect(target, entry.limit_value[i]),
                 89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
-                63 => self.wipe_hate_lands(caster, target, entry, amount),
+                63 => self.wipe_hate_lands(caster, target, entry, amount, was_mezzed),
                 68 => self.reclaim_pet_effect(caster, target),
                 // SE_IllusionOther: Project Illusion
                 202 => {
@@ -2796,7 +2800,6 @@ impl Server {
                             self.wipe_hate_effect(
                                 buff.caster,
                                 id,
-                                &entry,
                                 i64::from(entry.formula.base_value[i]),
                             );
                         }
@@ -7166,8 +7169,7 @@ end"#,
         };
         let (blurred, forgotten) = (make(&mut s), make(&mut s));
         s.pets_tick();
-        let blur = spell(31_901, 63, 100, 0, true);
-        s.wipe_hate_effect(client, blurred, &blur, 100);
+        s.wipe_hate_effect(client, blurred, 100);
         assert_eq!(s.entity.npcs[&blurred].combat.target, None, "it forgot");
         s.pets_tick();
         assert!(!s.entity.npcs[&blurred].p_depop, "a blur sets no target");

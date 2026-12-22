@@ -335,7 +335,7 @@ mod tests {
             add_hate(&mut s);
             let blur = spell(302, 63, 0, 0, true);
             // a tic of the blur does not read the rule (DoBuffTic, spell_effects.cpp:4030)
-            s.wipe_hate_effect(npc, client, &blur, 0);
+            s.wipe_hate_effect(npc, client, 0);
             assert!(hates(&s), "memory blur tic, rule {on}");
             let caster = s.spell_mob(npc).unwrap();
             s.land_spell(npc, client, &caster, &blur).await;
@@ -350,7 +350,7 @@ mod tests {
             let remembers = s.entity.npcs[&npc].combat.feign_memory.contains(&client);
             assert_eq!(remembers, !on, "evacuate, rule {on}");
 
-            // the same of an NPC that is evacuated
+            // an NPC that is evacuated keeps its enemies (the wipe is inside `if (IsClient())`, :544)
             let other = s.add_npc(crate::npc::Npc::new(
                 s.entity.npcs[&npc].npc_type.clone(),
                 0,
@@ -361,7 +361,7 @@ mod tests {
             n.combat.hate.add(other, 100, 0);
             s.teleport_effect(other, other, &evac, 0, 88).await;
             let hates_npc = s.entity.npcs[&npc].combat.hate.contains(other);
-            assert_eq!(hates_npc, !on, "evacuate an NPC, rule {on}");
+            assert!(hates_npc, "evacuate an NPC, rule {on}");
 
             // Call of the Hero: the client's DoT on the NPC no longer names it
             let dot = spell(304, 0, -10, 6, true);
@@ -381,6 +381,29 @@ mod tests {
             let buffs = &s.entity.npcs[&npc].mob.buffs.slots;
             let of = buffs.iter().flatten().next().expect("the DoT").caster;
             assert_eq!(of, if on { 0 } else { client }, "Call of the Hero, {on}");
+        }
+    }
+
+    /// The blur of a mez spell (spell_effects.cpp:61, :1533): it works on a target that was awake, and is not checked again
+    /// when the mez is recast on a mezzed one. Before, the mez of the same landing counted, so it never worked.
+    #[tokio::test]
+    async fn a_mez_with_a_memory_blur_blurs_only_who_was_not_mezzed() {
+        let (mut s, client, npc) = zone_fixture();
+        let hates = |s: &crate::Server| s.entity.npcs[&npc].combat.hate.contains(client);
+        let mut mez = spell(305, 31, 65, 6, true);
+        mez.formula.max_value[0] = 100;
+        mez.formula.effect_id[1] = 63;
+        mez.formula.formula[1] = 100;
+        mez.formula.base_value[1] = 100;
+        s.spells.insert_for_test(mez.clone());
+        let caster = s.spell_mob(client).unwrap();
+        for awake in [true, false] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(client, 100, 0);
+            assert_eq!(n.buffs.mezzed, !awake);
+            s.land_spell(client, npc, &caster, &mez).await;
+            assert!(s.entity.npcs[&npc].buffs.mezzed);
+            assert_eq!(hates(&s), !awake, "awake {awake}");
         }
     }
 

@@ -342,8 +342,12 @@ impl Server {
             // GMMove (an NPC; a client-owned pet is moved too)
             self.gm_move_npc(target, [x, y, z, heading]);
         }
-        // spell_effects.cpp:581: whoever was moved, a bot or an NPC too
-        if same && effect == SE_SUCCOR && self.rules.b("Spells:EvacClearAggroInSameZone") {
+        // spell_effects.cpp:581, inside the `if (IsClient())` of :544: not a bot or another NPC
+        if is_client
+            && same
+            && effect == SE_SUCCOR
+            && self.rules.b("Spells:EvacClearAggroInSameZone")
+        {
             self.clear_aggro(target);
         }
     }

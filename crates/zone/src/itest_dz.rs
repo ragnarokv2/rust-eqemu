@@ -746,6 +746,12 @@ async fn lockouts_reach_non_members_inside_the_instance() {
         assert_eq!(rows("Trash").await, [(a.0, 100), (INSIDE, 100)]);
         relay(&mut outside, RemoveLockout("Trash".into())).await;
         assert_eq!(rows("Trash").await, [(INSIDE, 100)]);
+
+        // every member is removed before the instance hears of the lockout: they are still the ones it knows
+        // (C++ asks its cached m_members), and none gets the duration a second time
+        outside.dz_apply_op(id, longer("Last")).await;
+        relay(&mut outside, RemoveAllMembers).await;
+        assert_eq!(rows("Last").await, [(a.0, 1000), (INSIDE, 1000)]);
     })
     .await;
 }

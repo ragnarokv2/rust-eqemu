@@ -79,12 +79,18 @@ impl Server {
         if item.LoreFlag == 0 || item.LoreGroup == 0 {
             return false;
         }
-        let worn = self.bot_state_worn(bot);
+        // what is worn and the augments in it (HasItem / HasItemByLoreGroup over m_worn)
+        let mut worn = self.bot_state_worn(bot).iter().flat_map(|w| {
+            let augments = w
+                .inst
+                .iter()
+                .flat_map(|i| (0..6).filter_map(|s| i.augment(s)));
+            std::iter::once(&*w.item).chain(augments.map(|a| &*a.item))
+        });
         if item.LoreGroup == -1 {
-            // standard lore items: look at what is worn
-            return worn.iter().any(|w| w.item.ID == item.ID);
+            return worn.any(|i| i.ID == item.ID);
         }
-        worn.iter().any(|w| w.item.LoreGroup == item.LoreGroup)
+        worn.any(|i| i.LoreGroup == item.LoreGroup)
     }
 
     /// `Bot::BotAddEquipItem(slot_id, item_id)`: the item goes to the NPC equipment only for a slot that shows (a
@@ -743,6 +749,42 @@ mod tests {
                     .any(|(_, d)| String::from_utf8_lossy(d).contains("Updating ")),
                 "{fail:?}: recalculated"
             );
+        }
+    }
+
+    /// `Bot::CheckLoreConflict` reads `m_inv.HasItem` / `HasItemByLoreGroup` (inventory_profile.cpp:1492), which
+    /// look into the augments of what is worn. Before, a lore augment could be had twice.
+    #[tokio::test]
+    async fn a_lore_augment_in_a_worn_item_is_a_conflict() {
+        // (LoreGroup of the augment and of the ring given): a standard lore item, a lore group
+        for group in [-1, 9] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            src.insert(item(5001, 1 << invslot::slotPrimary, 0));
+            let mut aug = item(5030, 1 << 15, 10);
+            (aug.LoreFlag, aug.LoreGroup) = (1, group);
+            src.insert(aug);
+            let mut ring = item(5031, 1 << 15, 10);
+            (ring.LoreFlag, ring.LoreGroup) = (1, group);
+            src.insert(ring);
+            s.items.source = Box::new(src);
+            s.load_items(vec![5001, 5030, 5031]).await;
+            let mut sword =
+                ItemInstance::create_base(s.get_item(5001).unwrap(), 0, &mut s.items.serials);
+            let gem = ItemInstance::create_base(s.get_item(5030).unwrap(), 0, &mut s.items.serials);
+            sword.put_augment(0, gem);
+            s.cl(owner)
+                .unwrap()
+                .items
+                .inv
+                .put_item(invslot::slotCursor, sword);
+            s.bot_finish_trade(bot, owner, BotTradeType::ClientNoDropNoTrade, -1)
+                .await;
+            assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 5001);
+            // the same lore item alone (standard), or one of its group
+            let given = if group == -1 { 5030 } else { 5031 };
+            give(&mut s, bot, owner, given, -1).await;
+            assert_eq!(s.bot_item_by_slot(bot, 15), 0, "group {group}");
         }
     }
 

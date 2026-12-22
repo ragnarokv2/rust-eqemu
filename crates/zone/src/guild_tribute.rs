@@ -800,7 +800,8 @@ impl Server {
         let total = g.tribute.favor;
         self.writer.flush_all().await;
         let db = self.db.clone();
-        db.raw(&format!(
+        // the platinum or item is gone already: the favor it bought is tried three times
+        db.exec(&format!(
             "UPDATE {} SET favor = {total} WHERE id = {gid}",
             db.t("guilds")
         ))
@@ -808,7 +809,7 @@ impl Server {
         match self.char_info(cid).await {
             Some(gci) if !gci.char_name.is_empty() => {
                 let m = gci.total_tribute.saturating_add(favor);
-                db.raw(&format!(
+                db.exec(&format!(
                     "UPDATE {} SET total_tribute = {m}, last_tribute = {} WHERE char_id = {cid} AND guild_id = {gid}",
                     db.t("guild_members"),
                     crate::unix_now() as u32

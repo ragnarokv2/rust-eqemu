@@ -380,6 +380,15 @@ impl Db {
             .collect()
     }
 
+    /// A write that is safe to repeat (it sets, replaces or deletes), tried three times: the rows it
+    /// changed, None (logged) when it failed.
+    pub async fn exec(&self, sql: &str) -> Option<u64> {
+        retry!(sql, async {
+            let mut c = self.conn().await?;
+            eq_db_repos::repo::query_affected(&mut c, sql).await
+        })
+    }
+
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
     pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
         self.raw_ok(sql).await.unwrap_or_default()

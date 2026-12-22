@@ -943,16 +943,19 @@ impl Server {
         {
             // LeaveGroup: the leader going takes the group with it (Group::DelMember disbands for its leader)
             self.client_leave_group(id).await;
+            self.merc_follow_owner(id).await;
         } else if let Some(member) = member_to_disband {
             if is_leader {
                 // the group leader can kick other members out of the group: a client (`memberToDisband->IsClient()`);
                 // a bot stays, and a merc is only suspended (mercs are not ported)
-                if self.entity.by_name(member.as_bytes()).is_some() {
+                if let Some(kicked) = self.entity.by_name(member.as_bytes()) {
                     self.remove_group_member(gid, &member).await;
+                    self.merc_follow_owner(kicked).await;
                 }
             } else {
                 // other members can only remove themselves
                 self.remove_group_member(gid, &client_name).await;
+                self.merc_follow_owner(id).await;
             }
         } else {
             log!(
@@ -962,6 +965,15 @@ impl Server {
         }
         // a player that looks for players is listed alone from here
         self.update_lfp(id).await;
+    }
+
+    /// `Merc::MercJoinClientGroup` for a client whose group changed: its merc leaves the group it was in and
+    /// joins the owner's.
+    async fn merc_follow_owner(&mut self, owner: u16) {
+        if let Some(m) = self.get_merc(owner) {
+            self.merc_leave_group(m).await;
+            self.merc_join_client_group(m).await;
+        }
     }
 
     /// `Handle_OP_GroupDisband`'s raid branch (client_packet.cpp:7207-7253): the member to disband is the player, or, for a raid

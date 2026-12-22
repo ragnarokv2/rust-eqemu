@@ -1853,6 +1853,11 @@ impl Server {
             .or_else(|| n.bot.as_ref().and_then(|b| b.owner))
     }
 
+    /// `Mob::GetOwner()` as `CheckWillAggro` reads it: `owner_of_npc`, or a merc's client (merc.cpp:4120-4130)
+    pub(crate) fn aggro_owner_of(n: &crate::npc::Npc) -> Option<u16> {
+        Self::owner_of_npc(n).or_else(|| n.merc.as_deref().map(|m| m.owner))
+    }
+
     /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does
     /// "if other is a pet, add the pet owner".
     pub(crate) fn pet_owner_joins_hate(&mut self, pet: u16, target: u16) {

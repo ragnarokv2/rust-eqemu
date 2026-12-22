@@ -17,6 +17,10 @@ use crate::{Server, log};
 /// ZONEPOINT_NOZONE_RANGE / ZONEPOINT_ZONE_RANGE (zone/common.h)
 const ZONEPOINT_RANGE: f32 = 40000.0;
 
+/// How long the save of a zoning character is waited for when the database is giving its jobs up: about
+/// what two such jobs take, the character row and the buffs, which is all that was waited for before.
+const HANDOVER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(6);
+
 /// ZoningMessage
 const ZONE_SUCCESS: i32 = 1;
 const ZONE_NO_EXPANSION: i32 = -6;
@@ -689,10 +693,11 @@ impl Server {
         // The whole of Client::Save, not just the character row: the next zone reads the pet, its items,
         // the timers, tasks and coin too, and the save that ~Client queues here may land after that read.
         self.do_parcel_cancel(id).await;
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let lost = self.writer.lost(cid);
         if !self.client_save(id, 0).await {
             self.client_save_character_data(id).await;
         }
-        let cid = self.cl(id).map_or(0, |c| c.character_id);
         let Some(c) = self.cl(id) else { return };
         c.lock_save_position = true;
         if zone_id as u32 == cur_zone && instance_id == cur_inst {
@@ -729,7 +734,12 @@ impl Server {
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    w.flush_at(cid, "zone request (background)").await;
+                    if !w.flush_handover(cid, lost, HANDOVER_PATIENCE).await {
+                        log!(
+                            Error,
+                            "Character [{cid}] is not wholly saved (the database is failing), world is asked for the next zone anyway"
+                        );
+                    }
                     let _ = ev.send((
                         "zone_request",
                         crate::servertalk::LinkEvent::Message(id, req),

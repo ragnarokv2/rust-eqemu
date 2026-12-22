@@ -47,6 +47,8 @@ struct Pending {
     /// character id -> flushes asked for (tests check that a write waited for the queue)
     flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
+    /// character id -> jobs whose save is not in the tables
+    lost: Mutex<HashMap<u32, u64>>,
 }
 
 #[derive(Clone)]
@@ -171,7 +173,12 @@ impl DbWriter {
                         let run = tokio::spawn(with_zone_log_events(events.clone(), async move {
                             run_with_retry(&db2, cid, &job).await
                         }));
-                        if let Err(e) = run.await {
+                        let ended = run.await;
+                        if !matches!(ended, Ok(true)) {
+                            let mut lost = pending.lost.lock().unwrap_or_else(|e| e.into_inner());
+                            *lost.entry(cid).or_default() += 1;
+                        }
+                        if let Err(e) = ended {
                             with_zone_log_events(events, async {
                                 crate::log!(
                                     Error,
@@ -227,6 +234,40 @@ impl DbWriter {
             .get(&character_id)
             .map(|c| (character_id, c.0));
         self.wait_for(target.into_iter().collect(), site).await;
+    }
+
+    /// The jobs of `character_id` that are not in the tables: given up after all their tries, or panicked.
+    pub fn lost(&self, character_id: u32) -> u64 {
+        self.pending
+            .lost
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// `flush` before the next zone is asked for a character: a slow save is waited for, a database that is
+    /// not taking its saves (a job given up since `lost_before`) is not waited out job by job past
+    /// `patience`. False: something of the character is not written.
+    pub async fn flush_handover(
+        &self,
+        character_id: u32,
+        lost_before: u64,
+        patience: std::time::Duration,
+    ) -> bool {
+        let flush = self.flush_at(character_id, "zone request (background)");
+        tokio::pin!(flush);
+        let t0 = std::time::Instant::now();
+        while tokio::time::timeout(std::time::Duration::from_millis(100), &mut flush)
+            .await
+            .is_err()
+        {
+            if t0.elapsed() >= patience && self.lost(character_id) != lost_before {
+                return false;
+            }
+        }
+        self.lost(character_id) == lost_before
     }
 
     /// Wait for everything submitted so far (shutdown, reads of other characters' rows).
@@ -319,16 +360,17 @@ const BACKOFF_MS: u64 = 200;
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
 /// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged
 /// at error level with the character id; its data is then lost.
-async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry(db: &Db, cid: u32, job: &Job) -> bool {
     let t0 = std::time::Instant::now();
-    run_with_retry_inner(db, cid, job).await;
+    let written = run_with_retry_inner(db, cid, job).await;
     let ms = t0.elapsed().as_millis();
     if ms >= 300 {
         crate::log!(Warning, "queued save for character [{cid}] took {ms} ms");
     }
+    written
 }
 
-async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) -> bool {
     for attempt in 1..=TRIES {
         let fails = crate::db::WRITE_FAILS
             .scope(std::cell::Cell::new(0), async {
@@ -337,14 +379,14 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
             })
             .await;
         if fails == 0 {
-            return;
+            return true;
         }
         if attempt == TRIES {
             crate::log!(
                 Error,
                 "queued save for character [{cid}] failed {TRIES} times and is lost ({fails} failed queries in the last try)"
             );
-            return;
+            return false;
         }
         let wait = BACKOFF_MS << (attempt - 1);
         crate::log!(
@@ -353,6 +395,7 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
         );
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
     }
+    false
 }
 
 /// SaveCharacterCurrency, queued (the profile is copied).
@@ -406,6 +449,30 @@ mod tests {
         w.submit(5, job(n.clone())).await;
         w.flush(5).await;
         assert_eq!(n.load(Ordering::SeqCst), 2);
+    }
+
+    /// The hand over to the next zone waits for a slow save, but not for one job after another of a
+    /// database that takes none of them; and it says when something is not written.
+    #[tokio::test]
+    async fn the_hand_over_gives_up_on_a_failing_database_and_not_on_a_slow_one() {
+        use std::time::{Duration, Instant};
+        let w = DbWriter::new(Db::none());
+        let patience = Duration::from_millis(100);
+        let lost = w.lost(3);
+        for _ in 0..3 {
+            w.submit(3, |_| async { crate::db::note_fail() }).await;
+        }
+        let t0 = Instant::now();
+        assert!(!w.flush_handover(3, lost, patience).await);
+        // one job's tries (3 s), not the three jobs' (9 s)
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+
+        let slow = Duration::from_millis(600);
+        let lost = w.lost(4);
+        w.submit(4, move |_| tokio::time::sleep(slow)).await;
+        let t0 = Instant::now();
+        assert!(w.flush_handover(4, lost, patience).await);
+        assert!(t0.elapsed() >= slow, "waited for: {:?}", t0.elapsed());
     }
 
     #[tokio::test]

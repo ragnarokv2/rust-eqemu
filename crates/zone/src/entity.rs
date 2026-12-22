@@ -543,6 +543,27 @@ impl Server {
                 String::from_utf8_lossy(&pod::cstr(&ztz.name))
             );
         } else {
+            // A death or a share of coin may have saved since the request was made: the next zone process
+            // reads the tables as soon as the client arrives, so that is written before it is sent on.
+            let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+            if self.writer.pending(cid) {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.zone_id = ztz.requested_zone_id as u16;
+                    c.pp.zoneInstance = ztz.requested_instance_id as u16;
+                    c.zone_request = crate::client::ZoneRequest::Saving(std::time::Instant::now());
+                }
+                self.client_save_character_data(id).await;
+                let (w, ev) = (self.writer.clone(), self.events.clone());
+                let reply = pod::bytes(ztz).to_vec();
+                tokio::spawn(async move {
+                    w.flush_at(cid, "zone reply (background)").await;
+                    let _ = ev.send((
+                        "zone_granted",
+                        crate::servertalk::LinkEvent::Message(0, reply),
+                    ));
+                });
+                return;
+            }
             self.client_update_who(id, 1);
             // Merc::ProcessClientZoneChange: the merc zones with its owner, saved before the client is told
             if let Some(m) = self.get_merc(id) {
@@ -570,7 +591,9 @@ impl Server {
         };
         c.queue(OP_ZoneChange, pod::to_vec(&zc2));
         if response > 0 {
-            c.zone_request = crate::client::ZoneRequest::Granted;
+            c.zone_request = crate::client::ZoneRequest::Granted(std::time::Instant::now());
+            // a zone change that was still waiting is dropped, and its mode with it
+            c.zone_mode = crate::client::ZoneMode::ZoneUnsolicited;
         }
         match response {
             -2 => c.message(

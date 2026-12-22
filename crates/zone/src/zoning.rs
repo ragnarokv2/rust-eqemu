@@ -711,7 +711,7 @@ impl Server {
             zc2.instanceID = instance_id as u16;
             zc2.success = 1;
             c.queue(OP_ZoneChange, pod::to_vec(&zc2));
-            c.zone_request = ZoneRequest::Granted;
+            c.zone_request = ZoneRequest::Granted(std::time::Instant::now());
         } else {
             let mut ztz: ZoneToZone_Struct = pod::zeroed();
             ztz.response = 0;
@@ -725,7 +725,7 @@ impl Server {
             ztz.guild_id = c.guild_id;
             // the next zone reads the character row: world is asked once it is written
             let req = pod::bytes(&ztz).to_vec();
-            c.zone_request = ZoneRequest::Saving;
+            c.zone_request = ZoneRequest::Saving(std::time::Instant::now());
             if self.writer.is_sync() {
                 self.world.send(OP_ZONE_TO_ZONE_REQUEST, &req);
                 if let Some(c) = self.cl(id) {
@@ -976,9 +976,9 @@ mod wake_tests {
     #[tokio::test]
     async fn delete_spawn_waits_for_worlds_answer_to_the_zone_request() {
         use std::time::{Duration, Instant};
-        assert!(!delete_spawn_served(ZoneRequest::Saving).await);
+        assert!(!delete_spawn_served(ZoneRequest::Saving(Instant::now())).await);
         assert!(!delete_spawn_served(ZoneRequest::Asked(Instant::now())).await);
-        assert!(delete_spawn_served(ZoneRequest::Granted).await);
+        assert!(delete_spawn_served(ZoneRequest::Granted(Instant::now())).await);
         assert!(delete_spawn_served(ZoneRequest::Idle).await);
         // world never answered
         let long_ago = Instant::now() - Duration::from_secs(6);
@@ -1073,5 +1073,117 @@ mod wake_tests {
         assert!(ends[0].1.recv(&mut buf).is_ok(), "sent without a tick");
         assert!(ends[1].1.recv(&mut buf).is_err());
         assert_eq!(s.cl(ends[1].0).unwrap().outbox.len(), 1);
+    }
+
+    fn traveller(s: &mut Server, addr: SocketAddr, state: ZoneRequest) -> u16 {
+        let id = s.client_new(addr);
+        let cl = s.cl(id).unwrap();
+        cl.name = b"Tester".to_vec();
+        cl.client_state = ClientState::Connected;
+        cl.conn_state = ConnState::ClientConnectFinished;
+        cl.zoning = true;
+        cl.lock_save_position = true;
+        cl.zone_request = state;
+        id
+    }
+
+    fn zone_change(zone_id: u16) -> Vec<u8> {
+        let mut zc: ZoneChange_Struct = pod::zeroed();
+        zc.zoneID = zone_id;
+        let wire = eq_rof2::encode(&Default::default(), OP_ZoneChange, pod::bytes(&zc)).unwrap();
+        wire[0].data.clone()
+    }
+
+    fn refusal() -> crate::structs::emu::ZoneToZone_Struct {
+        let mut z: crate::structs::emu::ZoneToZone_Struct = pod::zeroed();
+        pod::strn0cpy(&mut z.name, b"Tester");
+        z.current_zone_id = 2;
+        z.requested_zone_id = 4;
+        z
+    }
+
+    /// An item move served while world has not answered would save behind the flush the request waits
+    /// for, and the next zone process would read the item where it was: everything waits.
+    #[tokio::test]
+    async fn every_packet_waits_for_worlds_answer_to_the_zone_request() {
+        for state in [
+            ZoneRequest::Saving(Instant::now()),
+            ZoneRequest::Asked(Instant::now()),
+        ] {
+            let (mut s, mut c, addr) = streamed().await;
+            let id = traveller(&mut s, addr, state);
+            send(&mut s, &mut c, addr, OP_MoveItem, &[0; 28]);
+            s.client_packets(id, None).await;
+            assert!(s.net.as_ref().unwrap().has_input(&addr), "{state:?}");
+        }
+    }
+
+    /// From world's yes only the OP_DeleteSpawn is served: a repeated OP_ZoneChange would be a cheat
+    /// report and a cancel. After a few seconds a client that stayed is served as before.
+    #[tokio::test]
+    async fn after_the_grant_only_delete_spawn_is_served() {
+        use std::time::Duration;
+        let long_ago = Instant::now() - Duration::from_secs(6);
+        for (granted, ignored) in [(Instant::now(), true), (long_ago, false)] {
+            let (mut s, mut c, addr) = streamed().await;
+            let id = traveller(&mut s, addr, ZoneRequest::Granted(granted));
+            send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(0));
+            send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
+            s.client_packets(id, None).await;
+            let cl = s.cl(id).unwrap();
+            // the cancel clears both
+            assert_eq!((cl.zoning, cl.lock_save_position), (ignored, ignored));
+            assert_eq!(cl.client_state == ClientState::Disconnected, true);
+        }
+    }
+
+    /// A summon (respawn, evac) while the first request is open: its OP_ZoneChange is not lost when
+    /// world refuses the first, and runs with its zone mode.
+    #[tokio::test]
+    async fn a_zone_change_that_waited_runs_when_world_refuses_the_first() {
+        use crate::client::ZoneMode;
+        let (mut s, mut c, addr) = streamed().await;
+        let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
+        s.move_pc_mode(id, 2, 0, [10.0, 20.0, 3.0, 0.0], ZoneMode::GMSummon);
+        send(&mut s, &mut c, addr, OP_ZoneChange, &zone_change(2));
+        s.client_packets(id, None).await;
+        assert!(s.net.as_ref().unwrap().has_input(&addr), "waits");
+        s.zone_to_zone_reply(&refusal()).await;
+        s.client_packets(id, None).await;
+        let cl = s.cl(id).unwrap();
+        assert!(matches!(cl.zone_request, ZoneRequest::Granted(_)));
+        assert_eq!(cl.position[..3], [10.0, 20.0, 3.0]);
+        assert_eq!(cl.zone_mode, ZoneMode::ZoneUnsolicited);
+    }
+
+    #[tokio::test]
+    async fn a_held_delete_spawn_is_served_after_a_refusal() {
+        let (mut s, mut c, addr) = streamed().await;
+        let id = traveller(&mut s, addr, ZoneRequest::Asked(Instant::now()));
+        send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
+        s.client_packets(id, None).await;
+        assert_eq!(s.cl(id).unwrap().client_state, ClientState::Connected);
+        s.zone_to_zone_reply(&refusal()).await;
+        s.client_packets(id, None).await;
+        assert_eq!(s.cl(id).unwrap().client_state, ClientState::Disconnected);
+    }
+
+    /// The entity id a request was saved for changes when the client dies meanwhile.
+    #[tokio::test]
+    async fn a_client_rekeyed_while_saving_is_still_asked_and_saving_ends() {
+        let (mut s, _c, addr) = streamed().await;
+        let old = traveller(&mut s, addr, ZoneRequest::Saving(Instant::now()));
+        let new = s.entity.rekey_client(old).unwrap();
+        let req = pod::to_vec(&refusal());
+        s.on_link_event(
+            "zone_request",
+            crate::servertalk::LinkEvent::Message(old, req),
+        );
+        assert!(matches!(
+            s.cl(new).unwrap().zone_request,
+            ZoneRequest::Asked(_)
+        ));
+        let long_ago = Instant::now() - std::time::Duration::from_secs(31);
+        assert!(!ZoneRequest::Saving(long_ago).open());
     }
 }

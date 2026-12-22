@@ -940,16 +940,23 @@ impl Server {
             // a zone request after the character row is written (Client::DoZoneSuccess): world is
             // asked, then the client gets its logout packets and goes to world
             "zone_request" => {
-                if let LinkEvent::Message(id, d) = e {
+                if let LinkEvent::Message(_, d) = e {
                     self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                    // by name: a death while the row was written gave the client another entity id
                     let name = d.get(..64).map(pod::cstr_u8);
-                    // the entity id may have been reused while the row was written
-                    if let Some(c) = self.cl(id)
-                        && name.as_deref() == Some(&c.name[..])
-                    {
+                    let id = name.and_then(|n| self.entity.by_name(&n));
+                    if let Some(c) = id.and_then(|id| self.cl(id)) {
                         c.zone_request = client::ZoneRequest::Asked(std::time::Instant::now());
                         c.send_logout_packets();
                     }
+                }
+            }
+            // world's yes, after what was saved since the request is written
+            "zone_granted" => {
+                if let LinkEvent::Message(_, d) = e
+                    && let Some(ztz) = pod::read(&d)
+                {
+                    self.defer(worldserver::Deferred::ZoneToZoneReply(Box::new(ztz)));
                 }
             }
             "zone_entry" => {

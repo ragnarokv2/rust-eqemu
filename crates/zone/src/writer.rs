@@ -236,6 +236,16 @@ impl DbWriter {
         self.wait_for(target.into_iter().collect(), site).await;
     }
 
+    /// Whether a job of `character_id` is still to run.
+    pub fn pending(&self, character_id: u32) -> bool {
+        self.pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .is_some_and(|c| c.1 < c.0)
+    }
+
     /// The jobs of `character_id` that are not in the tables: given up after all their tries, or panicked.
     pub fn lost(&self, character_id: u32) -> u64 {
         self.pending
@@ -247,9 +257,9 @@ impl DbWriter {
             .unwrap_or(0)
     }
 
-    /// `flush` before the next zone is asked for a character: a slow save is waited for, a database that is
-    /// not taking its saves (a job given up since `lost_before`) is not waited out job by job past
-    /// `patience`. False: something of the character is not written.
+    /// `flush` before the next zone is asked for a character: a slow save is waited for. On a shared queue a
+    /// database that is not taking its saves (a job given up since `lost_before`) is not waited out job by
+    /// job past `patience`. False: something of the character is not written.
     pub async fn flush_handover(
         &self,
         character_id: u32,
@@ -263,7 +273,12 @@ impl DbWriter {
             .await
             .is_err()
         {
-            if t0.elapsed() >= patience && self.lost(character_id) != lost_before {
+            // only a shared queue may give up: there the next zone waits for the jobs left (`flush`), and
+            // between processes nothing would keep them from landing after it has read the character
+            if self.is_shared()
+                && t0.elapsed() >= patience
+                && self.lost(character_id) != lost_before
+            {
                 return false;
             }
         }
@@ -456,7 +471,7 @@ mod tests {
     #[tokio::test]
     async fn the_hand_over_gives_up_on_a_failing_database_and_not_on_a_slow_one() {
         use std::time::{Duration, Instant};
-        let w = DbWriter::new(Db::none());
+        let w = DbWriter::shared(Db::none(), tokio::runtime::Handle::current());
         let patience = Duration::from_millis(100);
         let lost = w.lost(3);
         for _ in 0..3 {
@@ -475,7 +490,31 @@ mod tests {
         assert!(t0.elapsed() >= slow, "waited for: {:?}", t0.elapsed());
     }
 
+/// With a process for each zone nothing but this wait keeps a late save from landing after the next
+    /// zone read the character: it is waited out, also past `patience`.
     #[tokio::test]
+    async fn the_hand_over_of_an_own_queue_waits_for_every_job() {
+        use std::time::Duration;
+        let w = DbWriter::new(Db::none());
+        let lost = w.lost(3);
+        let (go, gate) = tokio::sync::watch::channel(false);
+        w.submit(3, |_| async { crate::db::note_fail() }).await;
+        w.submit(3, move |_| {
+            let mut gate = gate.clone();
+            async move {
+                let _ = gate.wait_for(|g| *g).await;
+            }
+        })
+        .await;
+        let flush = w.flush_handover(3, lost, Duration::from_millis(100));
+        tokio::pin!(flush);
+        let early = tokio::time::timeout(Duration::from_secs(4), &mut flush).await;
+        assert!(early.is_err(), "a job is still pending");
+        go.send(true).unwrap();
+        assert!(!flush.await);
+    }
+
+        #[tokio::test]
     async fn jobs_of_one_character_run_in_order_and_flush_waits() {
         let w = DbWriter::new(Db::none());
         let log = Arc::new(Mutex::new(vec![]));

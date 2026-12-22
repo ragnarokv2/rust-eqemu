@@ -471,7 +471,7 @@ impl Server {
         Some(mid)
     }
 
-    /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or a group of the client and its own
+/// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or a group of the client and its own
     /// merc (fewer than 3). Such a client can still be invited to a group.
     pub fn merc_only_or_no_group(&self, id: u16) -> bool {
         let name = self.name_of(id);
@@ -1957,7 +1957,24 @@ mod tests {
         assert!(gone(&s, merc));
     }
 
-    /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
+    /// A GM whose stream is lost leaves at once: the merc is saved first (client_process.cpp:587-591).
+    #[tokio::test]
+    async fn a_linkdead_gms_merc_is_saved() {
+        let mut s = server();
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        let c = s.cl(owner).unwrap();
+        c.admin = 255;
+        c.client_state = crate::client::ClientState::Connected;
+        assert!(!s.client_process(owner).await);
+        // the database is dead, so the save says it failed
+        let said = s.cl(owner).unwrap().outbox.iter().any(|(_, d)| {
+            String::from_utf8_lossy(d).contains("Unable to save mercenary")
+        });
+        assert!(said);
+        assert!(s.entity.npcs.get(&merc).is_none_or(|n| n.p_depop));
+    }
+
+        /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
     #[tokio::test]
     async fn a_client_with_only_its_merc_has_no_group() {
         let mut s = server();

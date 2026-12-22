@@ -25,29 +25,38 @@ pub enum ClientState {
     Error,
 }
 
-/// How long world is given to answer a zone request before the client's OP_DeleteSpawn is served anyway.
+/// How long world is given to answer a zone request before the client's packets are served anyway, and how
+/// long after its yes only the client's leaving is served.
 const ZONE_REPLY_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the save before the request may take, for the client's packets to wait for it.
+const ZONE_SAVE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The request of Client::DoZoneSuccess for the next zone (the C++ keeps no state of it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneRequest {
     Idle,
     /// the character is being saved; world is asked when it is
-    Saving,
+    Saving(std::time::Instant),
     /// world was asked then
     Asked(std::time::Instant),
     /// the OP_ZoneChange that sends the client on is queued
-    Granted,
+    Granted(std::time::Instant),
 }
 
 impl ZoneRequest {
     /// Not answered, and still worth waiting for.
     pub fn open(self) -> bool {
         match self {
-            ZoneRequest::Saving => true,
+            ZoneRequest::Saving(t) => t.elapsed() < ZONE_SAVE_PATIENCE,
             ZoneRequest::Asked(t) => t.elapsed() < ZONE_REPLY_PATIENCE,
-            ZoneRequest::Idle | ZoneRequest::Granted => false,
+            ZoneRequest::Idle | ZoneRequest::Granted(_) => false,
         }
+    }
+
+    /// Granted a moment ago: the client is on its way out.
+    pub fn just_granted(self) -> bool {
+        matches!(self, ZoneRequest::Granted(t) if t.elapsed() < ZONE_REPLY_PATIENCE)
     }
 }
 

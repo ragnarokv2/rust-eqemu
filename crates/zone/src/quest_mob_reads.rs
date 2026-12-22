@@ -51,8 +51,13 @@ impl Server {
         let skill = args[0] as i64 as usize;
         let m = || self.fighter(id).map(|m| *m);
         Some(match key {
-            // Mob::GetSkill: a client's skill value, an NPC's from its class and level caps
-            "GetSkill" => f64::from(m()?.get_skill(skill)),
+            // Mob::GetSkill: a client's skill value, an NPC's from its class and level caps (without building the
+            // combat Mob)
+            "GetSkill" => f64::from(match (client, npc) {
+                (Some(c), _) => crate::combat::client_skill(c, skill),
+                (None, Some(n)) => crate::combat::npc_skill(n, &self.combat_data, skill),
+                (None, None) => return None,
+            }),
             "GetSkillDmgAmt" => f64::from(f.skill_dmg_amt(&m()?, skill)),
             "GetMeleeDamageMod_SE" => f64::from(f.melee_damage_mod_se(&m()?, skill)),
             "GetMeleeMinDamageMod_SE" => f64::from(f.melee_min_damage_mod_se(&m()?, skill)),
@@ -426,5 +431,73 @@ mod tests {
         assert!(s.entity.clients[&c].outbox.iter().any(|(op, b)| *op
             == eq_rof2::ops::OP_SimpleMessage
             && b[..4] == 1234u32.to_le_bytes()));
+    }
+
+    /// `Mob:GetSkill` for every skill id: a client's value with its item modifier, an NPC's caps by class and level
+    #[test]
+    fn get_skill_answers_every_skill_with_and_without_an_item_modifier() {
+        use eq_formulas::mob::{HIGHEST_SKILL, skill};
+        let (mut s, c, npc) = zone_fixture();
+        let get =
+            |s: &crate::Server, id: u16, sk: i64| s.quest_mob_get(id, "GetSkill", [sk as f64, 0.0]);
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        // the profile is packed: fill a copy
+        let mut skills: [u32; 100] = std::array::from_fn(|i| i as u32 * 3 + 1);
+        // past 16 bits the value is cut; a modified one stops at the top; a modifier of 0 or less changes nothing
+        skills[7] = 0x1_0005;
+        skills[8] = 60000;
+        cl.pp.skills = skills;
+        let mods = [
+            (0, 10),
+            (5, 50),
+            (6, -20),
+            (8, 50),
+            (9, 0),
+            (HIGHEST_SKILL, 100),
+        ];
+        cl.vitals.item.skillmod = mods.into();
+        for sk in -1..=101i64 {
+            // the modified ones, e.g. skill 5: 16 * 150 / 100
+            let modified = [(0, 1), (5, 24), (7, 5), (8, 65535), (77, 464)];
+            let plain = if (0..=77).contains(&sk) {
+                sk as u32 * 3 + 1
+            } else {
+                0
+            };
+            let want = modified.iter().find(|m| m.0 == sk).map_or(plain, |m| m.1);
+            assert_eq!(get(&s, c, sk), Some(f64::from(want)), "client skill {sk}");
+        }
+
+        let cd = std::sync::Arc::get_mut(&mut s.combat_data).unwrap();
+        for level in [3u8, 60] {
+            for i in 0..=HIGHEST_SKILL + 1 {
+                cd.caps.insert((1, level, i as u8), i as u16 + 100);
+            }
+        }
+        for level in [3u8, 60] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            (n.class_, n.level) = (1, level);
+            for sk in -1..=101i64 {
+                let want = match sk as usize {
+                    // from the level, not the caps; no dual wield before level 4
+                    skill::DOUBLE_ATTACK => {
+                        if level == 3 {
+                            15
+                        } else {
+                            250
+                        }
+                    }
+                    skill::DUAL_WIELD if level > 3 => 250,
+                    i if i <= HIGHEST_SKILL => i as u32 + 100,
+                    _ => 0,
+                };
+                assert_eq!(
+                    get(&s, npc, sk),
+                    Some(f64::from(want)),
+                    "level {level} npc skill {sk}"
+                );
+            }
+        }
+        assert_eq!(get(&s, 60000, 0), None);
     }
 }

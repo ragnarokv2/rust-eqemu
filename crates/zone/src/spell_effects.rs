@@ -3612,6 +3612,41 @@ pub(crate) mod tests {
         (s, caster, npc)
     }
 
+    /// `MoveToCommand` calls `EntityList::ProcessMove` on every step (mob_movement_manager.cpp:244). Before, the
+    /// areas of a walking NPC were asked only when an update went to the clients, at most every 5 s.
+    #[tokio::test]
+    async fn a_walking_npcs_areas_are_asked_every_step() {
+        let (mut s, _, npc) = zone_fixture();
+        s.quest_prox.areas.push(crate::quest_prox::Area {
+            id: 1,
+            kind: 0,
+            min: [0.0; 3],
+            max: [1.0; 3],
+        });
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.position = [10.0, 0.0, 0.0, 0.0];
+        n.mv.commands.push_back(crate::movement::Cmd::Move {
+            kind: crate::movement::MoveKind::Move,
+            x: 1000.0,
+            y: 0.0,
+            z: 0.0,
+            mode: crate::movement::Mode::Running,
+            started: false,
+            last_sent_time: 0.0,
+            last_sent_speed: 0,
+            total_h_dist: 0.0,
+            total_v_dist: 0.0,
+            moved_since_correction: 0.0,
+        });
+        s.zone.as_mut().unwrap().spawns.frame_time = 0.05;
+        for _ in 0..3 {
+            s.movement_process();
+        }
+        let here = s.entity.npcs[&npc].position;
+        assert!(here[0] > 12.0);
+        assert_eq!(s.quest_prox.npc_last[&npc][0], here[0]);
+    }
+
     /// `EvadeCombatCommand` (stuck behavior 3) fades the buffs, wipes the hate list and restores the health
     /// (mob_movement_manager.cpp:605). Before, the stuck NPC only healed and stayed engaged.
     #[tokio::test]

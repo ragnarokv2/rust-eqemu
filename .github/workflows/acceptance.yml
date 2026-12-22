@@ -172,10 +172,25 @@ jobs:
           fi
 
 
-  # crates/eq-bot/tests/diff_cpp.rs: the same scripted bot sessions against the vanilla C++ servers (same pinned
-  # build and ccache as the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
+  # the C++ servers, built at most once per run: the jobs that start them wait for this one and then find them
+  # in the cache (without it every one of those jobs built them, 8 to 13 minutes each)
+  cpp:
+    name: C++ servers (linux-arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
+      CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
+      CCACHE_MAXSIZE: 1500M
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/cpp-servers
+
+  # crates/eq-bot/tests/diff_cpp.rs: the same scripted bot sessions against the vanilla C++ servers (the pinned
+  # build of the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
   # are compared after the masks. Its own job so that the performance comparison keeps its time.
   diff-cpp:
+    needs: cpp
     name: differential, C++ vs Rust (linux-arm64-${{ matrix.name }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -263,30 +278,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: More database connections for one process that runs every scenario
         # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
         # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
@@ -369,6 +361,7 @@ jobs:
   # crates/eq-bot/DIFF_STATS.md: character creation, character stats and regeneration, C++ against Rust. The same C++ build
   # and database as the job above; its own jobs because the scenarios take about two hours between them (two shards).
   diff-stats:
+    needs: cpp
     name: differential stats, C++ vs Rust (linux-arm64${{ matrix.suffix }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
@@ -428,30 +421,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: More database connections for one process that runs every scenario
         # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
         # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
@@ -472,13 +442,14 @@ jobs:
           path: .acceptance/diff
 
   # crates/eq-bot/tests/compare_cpp.rs: the vanilla upstream C++ servers (EQEmu/Server at CPP_SHA, with the test
-  # patch of crates/eq-bot/DIFF.md, built by crates/eq-bot/diff/build-linux.sh, ccache kept in actions/cache) and
+  # patch of crates/eq-bot/DIFF.md, built by the `cpp` job) and
   # the Rust release build under the same five bots, on this runner and this database. scripts/compare_rounds.sh
   # runs a discarded warm-up of each, then three rounds of C++, Rust, C++, Rust ... (servers on CPUs 2-3, bots and
   # database on the rest) and reports medians with the spread of the runs. The table goes to the job summary and
   # to a notice, the files to the artifact. The job fails only when the harness breaks (no bot finishes a loop,
   # a build or a stack that does not start); how the numbers compare is never a failure.
   compare:
+    needs: cpp
     name: comparison, C++ and Rust (linux-arm64)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
@@ -529,30 +500,7 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: C++ build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
-      - name: Upstream source at the pinned commit
-        run: |
-          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
-          git init -q
-          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
-          git checkout -q FETCH_HEAD
-      - uses: actions/cache/restore@v4
-        id: ccache
-        with:
-          path: .acceptance/ccache
-          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
-          restore-keys: ccache-${{ env.CPP_SHA }}-
-      - name: Build the C++ servers
-        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
-      - uses: actions/cache/save@v4
-        if: steps.ccache.outputs.cache-hit != 'true'
-        with:
-          path: .acceptance/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/cpp-servers
       - name: Release build of the Rust servers and the harness
         run: |
           cargo build --release -p rust-login -p rust-world -p rust-zone

@@ -361,16 +361,20 @@ const LEASH_NPCS: &[Def] = &[
     ),
 ];
 
+fn tethered_spawn(start: (f32, f32)) -> (f32, f32) {
+    let (_, off, ..) = LEASH_NPCS[2];
+    (start.0 + off.0, start.1 + off.1)
+}
+
 /// The tethered NPC never comes to rest: it runs after the bot and is put back past 100 units, over and over, and
 /// its client sees it wherever the last update caught it. It is looked at when the GM move has just brought it home.
 async fn tethered_home(c: &Ctx, start: (f32, f32)) {
-    let (_, off, ..) = LEASH_NPCS[2];
+    let (hx, hy) = tethered_spawn(start);
     let _ = c.bots[0]
         .wait_until(
             |m| {
-                m.spawn_by_name(LEASH_NPCS[2].0).is_some_and(|s| {
-                    (s.info.x - start.0 - off.0).hypot(s.info.y - start.1 - off.1) < 5.0
-                })
+                m.spawn_by_name(LEASH_NPCS[2].0)
+                    .is_some_and(|s| (s.info.x - hx).hypot(s.info.y - hy) < 5.0)
             },
             Duration::from_secs(20),
         )
@@ -404,6 +408,18 @@ fn leash_script(c: &mut Ctx) -> Fut<'_> {
         c.step("later").await;
         tethered_home(c, start).await;
         observe(c, &offsets(LEASH_NPCS), start, "later ");
+        // and it keeps running out: the client sees it away from home again
+        let (hx, hy) = tethered_spawn(start);
+        let out = c.bots[0]
+            .wait_until(
+                |m| {
+                    m.spawn_by_name(LEASH_NPCS[2].0)
+                        .is_some_and(|s| (s.info.x - hx).hypot(s.info.y - hy) > 10.0)
+                },
+                Duration::from_secs(30),
+            )
+            .await;
+        c.note("Tethered runs out again", out.is_ok().to_string());
         Ok(())
     })
 }

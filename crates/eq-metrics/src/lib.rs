@@ -119,7 +119,7 @@ impl Registry {
         Arc::new(Registry::default())
     }
 
-    fn get(&self, name: &str, help: &str, labels: Labels, make: fn() -> Kind) -> Kind {
+    fn get(&self, name: &str, help: &str, labels: Labels, make: impl FnOnce() -> Kind) -> Kind {
         let want: Vec<(String, String)> = labels
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -161,6 +161,16 @@ impl Registry {
             Kind::Histogram(h) => h,
             _ => panic!("metric {name} is not a histogram"),
         }
+    }
+
+    /// Shows a counter that somebody else counts in (the first handle of a name and label set stays).
+    pub fn add_counter(&self, name: &str, help: &str, labels: Labels, c: Arc<Counter>) {
+        self.get(name, help, labels, || Kind::Counter(c));
+    }
+
+    /// `add_counter` for a histogram.
+    pub fn add_histogram(&self, name: &str, help: &str, labels: Labels, h: Arc<Histogram>) {
+        self.get(name, help, labels, || Kind::Histogram(h));
     }
 
     /// Takes a series out again (a label value that no longer applies).

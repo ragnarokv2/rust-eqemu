@@ -230,6 +230,12 @@ Series (histograms use buckets of 100 us, 500 us, 1 ms, 5 ms, 10 ms, 32 ms, 100 
   every zone's page; 0 for a `rust-zone` process)
 - zone state: `zone_clients`, `zone_npcs`, `zone_corpses`, `zone_entity_ids_used`, `zone_groups`, `zone_raids`,
   `zone_world_link_up`, `zone_queryserv_link_up`, `zone_db_queue`, `zone_db_write_seconds`
+- saves, with `scope="zone"` (queued by this zone) and `scope="all"` (its whole queue): `zone_db_jobs_waiting`,
+  `zone_db_oldest_waiting_milliseconds`, `zone_db_characters_unsaved` (their last save failed),
+  `zone_db_writes_total` (`rate()` of it is writes per second), `zone_db_writes_failed_total`,
+  `zone_db_write_retries_total`; write times `zone_db_write_seconds` (zone) and `zone_db_write_all_seconds`. The log
+  warns once when the oldest waiting save is over 30 s old ("Saves are falling behind") and once when it has
+  caught up
 - packets: `zone_opcodes_in_total{op}`, `zone_opcodes_out_total{op}`, `zone_opcodes_unhandled_total{op}`,
   `zone_opcode_seconds{op}` (handler time)
 - Lua: `zone_lua_script_seconds{script}`, `zone_lua_event_seconds{event}`, `zone_lua_errors_total{script}`

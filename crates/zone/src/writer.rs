@@ -23,11 +23,14 @@
 //! it, and the saves of a character run in submit order across zones, so the zone a character arrives
 //! in waits for the saves of the zone it left (`flush`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use eq_metrics::{Counter, Histogram};
 
 use tokio::sync::{Notify, mpsc};
 
@@ -37,8 +40,8 @@ use crate::db::Db;
 type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// A queued job: the character, the save, the submitting zone's latency histogram and websocket log
-/// channel (a shared queue serves several zones), when it was queued (`None` in a shared queue), and
-/// whose jobs (up to which) it waits for before it runs (`order`).
+/// channel (a shared queue serves several zones), when it was queued (`None` in a shared queue),
+/// whose jobs (up to which) it waits for before it runs (`order`), and how it is counted.
 type Queued = (
     u32,
     Job,
@@ -46,6 +49,7 @@ type Queued = (
     Option<LogEvents>,
     Option<i64>,
     Option<After>,
+    Note,
 );
 type Shard = mpsc::UnboundedSender<Queued>;
 
@@ -83,6 +87,62 @@ impl Mark {
 
 const SHARDS: usize = 16;
 
+/// How one queued job is told of in the metrics and the log.
+struct Note {
+    /// its number in the `waiting` maps: the lowest is the oldest
+    id: u64,
+    /// the function that queued it
+    what: &'static str,
+    /// the zone that queued it
+    tally: Arc<Tally>,
+}
+
+/// The save counts of one zone, or of the whole queue.
+#[derive(Default)]
+pub struct Tally {
+    /// jobs not finished: number -> when queued
+    waiting: Mutex<BTreeMap<u64, Instant>>,
+    /// jobs that wrote what they had to
+    pub written: Arc<Counter>,
+    /// jobs given up: what they held is not in the tables
+    pub failed: Arc<Counter>,
+    /// runs of a job after its first
+    pub retried: Arc<Counter>,
+    /// time of one job, retries included (the whole queue's; a zone's is `DbWriter::latency`)
+    pub seconds: Arc<Histogram>,
+    /// characters whose last save failed
+    failing: AtomicU64,
+}
+
+impl Tally {
+    fn waiting_map(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Instant>> {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn waiting(&self) -> u64 {
+        self.waiting_map().len() as u64
+    }
+
+    /// How long the oldest job that is not finished has waited.
+    pub fn oldest(&self) -> Option<Duration> {
+        self.waiting_map()
+            .first_key_value()
+            .map(|(_, t)| t.elapsed())
+    }
+
+    pub fn failing(&self) -> u64 {
+        self.failing.load(Relaxed)
+    }
+}
+
+tokio::task_local! {
+    /// The zone tally of the running job, for its retries.
+    static ZONE_TALLY: Arc<Tally>;
+}
+
+/// An oldest waiting save older than this is warned about.
+const SAVE_LATE: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 30_000 });
+
 /// From this many characters' counts on, the counts of those with nothing waiting are dropped.
 const MAX_IDLE: usize = 1024;
 
@@ -102,11 +162,19 @@ struct Pending {
     /// set when the process goes down (`close`): no flush waits past it
     deadline: Mutex<Option<tokio::time::Instant>>,
     outage: Mutex<Outage>,
+    /// the save counts of the whole queue
+    all: Arc<Tally>,
+    /// character id -> the zone whose save of it was the last and failed
+    failing: Mutex<HashMap<u32, Arc<Tally>>>,
+    /// the next `Note::id`
+    next_id: AtomicU64,
     /// no count that was dropped was higher: a character's numbering goes on from here, so that a
     /// `Mark` taken before the drop still holds
     floor: AtomicU64,
     /// drop idle counts when there are this many (0: `MAX_IDLE`)
     prune_at: AtomicU64,
+    /// whether the late saves were warned about and have not recovered
+    late: AtomicBool,
 }
 
 #[derive(Default)]
@@ -173,6 +241,53 @@ impl Pending {
         }
         let floor = self.floor.load(Relaxed);
         c.entry(cid).or_insert((floor, floor))
+    }
+
+    /// A job of `cid` is over. Before it counts as done: who waited for it sees these.
+    fn tell(&self, cid: u32, note: &Note, written: bool, marker: bool) {
+        for t in [&self.all, &note.tally] {
+            t.waiting_map().remove(&note.id);
+        }
+        if marker {
+            return;
+        }
+        for t in [&self.all, &note.tally] {
+            if written { &t.written } else { &t.failed }.inc();
+        }
+        if cid >= FIRST_OTHER_KEY {
+            return;
+        }
+        let mut f = self.failing.lock().unwrap_or_else(|e| e.into_inner());
+        let before = if written {
+            f.remove(&cid)
+        } else {
+            note.tally.failing.fetch_add(1, Relaxed);
+            f.insert(cid, note.tally.clone())
+        };
+        if let Some(t) = before {
+            t.failing.fetch_sub(1, Relaxed);
+        }
+        self.all.failing.store(f.len() as u64, Relaxed);
+    }
+
+    /// The line to log when the queue starts to be late, and when it has caught up.
+    fn late_line(&self) -> Option<String> {
+        let oldest = self.all.oldest().unwrap_or_default();
+        let late = self.late.load(Relaxed);
+        // caught up only well under the limit, so an age around it does not log in turns
+        let now_late = oldest > if late { SAVE_LATE / 2 } else { SAVE_LATE };
+        if now_late == late {
+            return None;
+        }
+        self.late.store(now_late, Relaxed);
+        let (s, n) = (oldest.as_secs(), self.all.waiting());
+        Some(if now_late {
+            format!(
+                "Saves are falling behind: the oldest waiting save is {s} s old, {n} job(s) wait"
+            )
+        } else {
+            format!("Saves have caught up: the oldest waiting save is {s} s old, {n} job(s) wait")
+        })
     }
 
     /// The number of the job of `cid` that runs now.
@@ -325,6 +440,8 @@ pub struct DbWriter {
     locked: Arc<Mutex<HashSet<u32>>>,
     /// time of each job this handle submits (metrics; None = off)
     latency: Option<Arc<eq_metrics::Histogram>>,
+    /// the save counts of the jobs this handle and its clones submit
+    tally: Arc<Tally>,
     /// where the jobs run; `None`: on the runtime of the first `submit`
     runtime: Option<tokio::runtime::Handle>,
 }
@@ -340,6 +457,7 @@ impl DbWriter {
             pending: Arc::default(),
             locked: Arc::default(),
             latency: None,
+            tally: Arc::default(),
             runtime: None,
         }
     }
@@ -362,6 +480,21 @@ impl DbWriter {
     /// Time every job this handle submits into `h`.
     pub fn set_latency(&mut self, h: Arc<eq_metrics::Histogram>) {
         self.latency = Some(h);
+    }
+
+    /// From here on this handle and its clones are counted apart, as one zone of a shared queue.
+    pub fn count_apart(&mut self) {
+        self.tally = Arc::default();
+    }
+
+    /// The save counts of this handle's zone.
+    pub fn zone_tally(&self) -> &Arc<Tally> {
+        &self.tally
+    }
+
+    /// The save counts of the whole queue.
+    pub fn all_tally(&self) -> &Arc<Tally> {
+        &self.pending.all
     }
 
     /// Jobs run inside `submit` (tests).
@@ -511,6 +644,7 @@ impl DbWriter {
             (e.0, e.1) = (e.0 + 1, e.1 + 1);
             return;
         }
+        let what = std::any::type_name::<F>();
         let job: Job = Box::new(move |db| Box::pin(job(db)));
         let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
         if shards.is_empty() {
@@ -518,10 +652,13 @@ impl DbWriter {
                 let (tx, mut rx) = mpsc::unbounded_channel::<Queued>();
                 let (db, pending) = (self.db.clone(), self.pending.clone());
                 let shard = async move {
-                    while let Some((cid, job, latency, events, queued_at, after)) = rx.recv().await
+                    while let Some((cid, job, latency, events, queued_at, after, note)) =
+                        rx.recv().await
                     {
                         // every wait is for jobs queued before this one, so there is no cycle
                         let mut skip = false;
+                        // the empty job of `order`: it saves nothing
+                        let marker = after.as_ref().is_some_and(|a| a.unless_lost.is_none());
                         if let Some(a) = after {
                             let _ = pending.wait(&[(a.first, a.target)], false, true).await;
                             skip = a
@@ -531,9 +668,10 @@ impl DbWriter {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
-                        let t0 = latency.is_some().then(std::time::Instant::now);
+                        let t0 = std::time::Instant::now();
                         let outage = pending.clone();
-                        let run = tokio::spawn(with_zone_log_events(events.clone(), async move {
+                        let zone = note.tally.clone();
+                        let run = with_zone_log_events(events.clone(), async move {
                             if skip {
                                 crate::log!(
                                     Error,
@@ -542,11 +680,12 @@ impl DbWriter {
                                 return false;
                             }
                             run_with_retry(&db2, cid, &job, queued_at, &outage).await
-                        }));
+                        });
+                        let run = tokio::spawn(ZONE_TALLY.scope(zone, run));
                         let written = match run.await {
                             Ok(written) => written,
                             Err(e) => {
-                                with_zone_log_events(events, async {
+                                with_zone_log_events(events.clone(), async {
                                     crate::log!(
                                         Error,
                                         "write-behind job of character {cid} failed: {e}"
@@ -560,9 +699,25 @@ impl DbWriter {
                         if !written {
                             pending.lose(cid);
                         }
-                        if let (Some(t0), Some(h)) = (t0, &latency) {
-                            h.observe(t0.elapsed());
+                        if !written && !marker {
+                            let what = note.what.replace("::{{closure}}", "");
+                            let what = what.replace("rust_zone::", "");
+                            let who = if cid < FIRST_OTHER_KEY {
+                                "character"
+                            } else {
+                                "queue"
+                            };
+                            with_zone_log_events(events, async move {
+                                crate::log!(Error, "save for {who} [{cid}] was not stored: {what}");
+                            })
+                            .await;
                         }
+                        let took = t0.elapsed();
+                        if let Some(h) = &latency {
+                            h.observe(took);
+                        }
+                        pending.all.seconds.observe(took);
+                        pending.tell(cid, &note, written, marker);
                         {
                             let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(e) = c.get_mut(&cid) {
@@ -578,19 +733,43 @@ impl DbWriter {
                 }
                 shards.push(tx);
             }
+            // not tied to any job: a queue that is stuck finishes none
+            let (pending, alive) = (self.pending.clone(), Arc::downgrade(&self.shards));
+            let watch = async move {
+                while alive.strong_count() > 0 {
+                    tokio::time::sleep(SAVE_LATE / 10).await;
+                    if let Some(line) = pending.late_line() {
+                        crate::log!(Warning, "{line}");
+                    }
+                }
+            };
+            match &self.runtime {
+                Some(rt) => drop(rt.spawn(watch)),
+                None => drop(tokio::spawn(watch)),
+            }
         }
         let shard = character_id as usize % SHARDS;
         let queued_at = (guard && !self.is_shared()).then(eq_db_repos::now);
         // counted and sent under the one lock: a job of another zone that waits for the jobs counted so far
         // must not come before one of them in their shard, where it would wait for ever
-        {
+        let note = {
             let mut c = self
                 .pending
                 .counts
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
             self.pending.count(&mut c, character_id).0 += 1;
-        }
+            let id = self.pending.next_id.fetch_add(1, Relaxed);
+            let now = Instant::now();
+            for t in [&self.pending.all, &self.tally] {
+                t.waiting_map().insert(id, now);
+            }
+            Note {
+                id,
+                what,
+                tally: self.tally.clone(),
+            }
+        };
         let _ = shards[shard].send((
             character_id,
             job,
@@ -598,6 +777,7 @@ impl DbWriter {
             zone_log_events(),
             queued_at,
             after,
+            note,
         ));
         drop(shards);
         let waiting = self.queued();
@@ -983,6 +1163,8 @@ async fn run_with_retry_inner(
                 fails.all
             );
         }
+        pending.all.retried.inc();
+        let _ = ZONE_TALLY.try_with(|t| t.retried.inc());
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
         // an outage is asked about often: what waited is written as soon as the database is back
         wait = (wait * 2).min(if away { 1000 } else { BACKOFF_MAX_MS });
@@ -1929,6 +2111,140 @@ mod tests {
         assert_eq!(w.outage(), None);
     }
 
+    type Lines = Arc<Mutex<Vec<String>>>;
+
+    fn capture() -> (Lines, Option<Lines>) {
+        let sink = Arc::new(Mutex::new(Vec::<String>::new()));
+        let before = eq_log::instance().capture_console(Some(sink.clone()));
+        (sink, before)
+    }
+
+    /// Jobs waiting, the oldest one's age, writes, failures and retries are counted for the zone that
+    /// queued the job and for the queue.
+    #[tokio::test]
+    async fn saves_are_counted_per_zone_and_in_all() {
+        let mut a = DbWriter::shared(Db::none(), tokio::runtime::Handle::current());
+        let mut b = a.clone();
+        a.count_apart();
+        b.count_apart();
+        let (go, gone) = tokio::sync::watch::channel(false);
+        a.submit(1, move |_| {
+            let mut gone = gone.clone();
+            async move {
+                let _ = gone.wait_for(|g| *g).await;
+            }
+        })
+        .await;
+        // waits behind the first job of its character
+        b.submit(1, failing).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let all = a.all_tally().clone();
+        assert_eq!((a.zone_tally().waiting(), b.zone_tally().waiting()), (1, 1));
+        assert_eq!(all.waiting(), 2);
+        assert!(all.oldest().unwrap() >= Duration::from_millis(20));
+        go.send(true).unwrap();
+        a.hold_all().await.unwrap();
+        assert_eq!((all.waiting(), all.oldest()), (0, None));
+        let counts = |t: &Tally| {
+            (
+                t.written.get(),
+                t.failed.get(),
+                t.retried.get(),
+                t.failing(),
+            )
+        };
+        assert_eq!(counts(a.zone_tally()), (1, 0, 0, 0));
+        assert_eq!(counts(b.zone_tally()), (0, 1, u64::from(TRIES) - 1, 1));
+        assert_eq!(counts(&all), (1, 1, u64::from(TRIES) - 1, 1));
+        assert_eq!(all.seconds.count(), 2);
+        // a later save of the character that is written, from either zone, ends its being unsaved
+        a.submit(1, |_| async {}).await;
+        a.hold_all().await.unwrap();
+        assert_eq!((b.zone_tally().failing(), all.failing()), (0, 0));
+    }
+
+    /// A save given up names the character and what was to be stored.
+    #[tokio::test]
+    async fn a_lost_save_says_whose_and_what() {
+        async fn save_of_the_test(_: Db) {
+            panic!("broke")
+        }
+        // the capture is the process's: a test that sets its own meanwhile costs a try
+        let mut lines = Vec::new();
+        for _ in 0..10 {
+            let (sink, before) = capture();
+            let w = DbWriter::new(Db::none());
+            w.submit(4321, save_of_the_test).await;
+            w.hold_all().await.unwrap();
+            eq_log::instance().capture_console(before);
+            lines = sink.lock().unwrap().clone();
+            if lines.iter().any(|l| l.contains("was not stored")) {
+                break;
+            }
+        }
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("save for character [4321] was not stored: ")
+                    && l.contains("save_of_the_test")),
+            "{lines:?}"
+        );
+    }
+
+    /// Late saves are told of once, and their catching up once.
+    #[test]
+    fn late_saves_are_warned_about_once_and_their_recovery_once() {
+        let p = Pending::default();
+        let waits = |age: Duration| {
+            let mut w = p.all.waiting_map();
+            w.clear();
+            w.insert(0, Instant::now().checked_sub(age).unwrap());
+        };
+        assert_eq!(p.late_line(), None);
+        waits(SAVE_LATE * 3 / 4);
+        assert_eq!(p.late_line(), None, "not late yet");
+        waits(SAVE_LATE * 2);
+        let line = p.late_line().unwrap();
+        assert!(line.starts_with("Saves are falling behind"), "{line}");
+        assert_eq!(p.late_line(), None, "told once");
+        waits(SAVE_LATE * 3 / 4);
+        assert_eq!(p.late_line(), None, "not well under the limit yet");
+        p.all.waiting_map().clear();
+        let line = p.late_line().unwrap();
+        assert!(line.starts_with("Saves have caught up"), "{line}");
+        assert_eq!(p.late_line(), None, "told once");
+    }
+
+    /// The warning comes from a queue that finishes nothing.
+    #[tokio::test]
+    async fn a_stuck_queue_is_warned_about() {
+        let w = DbWriter::shared(Db::none(), tokio::runtime::Handle::current());
+        let (go, gone) = tokio::sync::watch::channel(false);
+        w.submit(1, move |_| {
+            let mut gone = gone.clone();
+            async move {
+                let _ = gone.wait_for(|g| *g).await;
+            }
+        })
+        .await;
+        // the capture is the process's: a test that sets its own meanwhile costs a try (the line is
+        // made again by another queue)
+        let mut seen = false;
+        for _ in 0..3 {
+            let (sink, before) = capture();
+            w.pending.late.store(false, Relaxed);
+            tokio::time::sleep(SAVE_LATE * 3 / 2).await;
+            eq_log::instance().capture_console(before);
+            let lines = sink.lock().unwrap();
+            seen = lines.iter().any(|l| l.contains("Saves are falling behind"));
+            if seen {
+                break;
+            }
+        }
+        go.send(true).unwrap();
+        assert!(seen);
+    }
+
     /// The counts of characters with nothing waiting are not kept for ever, and dropping them does not
     /// hide a later loss from a `Mark` taken before.
     #[tokio::test]
@@ -1951,5 +2267,37 @@ mod tests {
         w.submit(1, failing).await;
         w.hold_at(1, "test").await.unwrap();
         assert!(mark.lost());
+    }
+
+    /// What the queue's bookkeeping costs the zone thread and a job: `cargo test --release -p rust-zone --lib
+    /// queue_cost -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "a measurement"]
+    async fn queue_cost() {
+        const N: u32 = 500_000;
+        let (mut s, _rx) = crate::itest::server(1, Db::none(), vec![]);
+        s.writer.set_sync(false);
+        s.cfg.metrics_port = 1;
+        s.enable_metrics_if_configured();
+        let m = s.metrics.clone().unwrap();
+        for run in 0..3 {
+            let t0 = std::time::Instant::now();
+            for i in 0..N {
+                // 200 players, and never more than a few hundred waiting
+                s.writer.submit(i % 200 + 1, |_| async {}).await;
+                if i % 200 == 199 {
+                    s.writer.hold_all().await.unwrap();
+                }
+            }
+            println!("run {run}: {:?} a job", t0.elapsed() / N);
+            let t0 = std::time::Instant::now();
+            for _ in 0..N {
+                m.update(&s);
+            }
+            println!(
+                "run {run}: {:?} a tick (ZoneMetrics::update)",
+                t0.elapsed() / N
+            );
+        }
     }
 }

@@ -1208,7 +1208,7 @@ impl Server {
             return;
         }
         let m = metrics::ZoneMetrics::new();
-        self.writer.set_latency(m.db_write.clone());
+        m.watch_saves(&mut self.writer);
         self.metrics = Some(m);
     }
 

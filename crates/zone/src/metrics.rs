@@ -78,7 +78,7 @@ pub struct ZoneMetrics {
     pub tick_lag: Arc<Histogram>,
     /// one queued database job, including its retries
     pub db_write: Arc<Histogram>,
-    gauges: [StateGauge; 9],
+    gauges: Vec<StateGauge>,
     phases: HashMap<&'static str, Arc<Histogram>>,
     ops: Mutex<HashMap<&'static str, Arc<OpSeries>>>,
     /// per Lua script (package name): handler time and errors
@@ -114,7 +114,7 @@ impl ZoneMetrics {
             })
             .collect();
         let g = |name, help| registry.gauge(name, help, &[]);
-        let gauges: [StateGauge; 9] = [
+        let mut gauges: Vec<StateGauge> = vec![
             (g("zone_clients", "Clients in the zone."), |s| {
                 s.entity.clients.len() as i64
             }),
@@ -163,6 +163,39 @@ impl ZoneMetrics {
                 |s| s.writer.queued() as i64,
             ),
         ];
+        // `scope="zone"`: the saves this zone queued; `scope="all"`: everything in its queue (the
+        // same as the zone's unless the zones of one process share it)
+        type Read = fn(&crate::Server) -> i64;
+        let saves: [(&str, &str, Read, Read); 3] = [
+            (
+                "zone_db_jobs_waiting",
+                "Save jobs not finished yet.",
+                |s| s.writer.zone_tally().waiting() as i64,
+                |s| s.writer.all_tally().waiting() as i64,
+            ),
+            (
+                "zone_db_oldest_waiting_milliseconds",
+                "Age of the oldest save job not finished yet (0: none).",
+                |s| {
+                    let age = s.writer.zone_tally().oldest();
+                    age.map_or(0, |a| a.as_millis() as i64)
+                },
+                |s| {
+                    let age = s.writer.all_tally().oldest();
+                    age.map_or(0, |a| a.as_millis() as i64)
+                },
+            ),
+            (
+                "zone_db_characters_unsaved",
+                "Characters whose last save failed.",
+                |s| s.writer.zone_tally().failing() as i64,
+                |s| s.writer.all_tally().failing() as i64,
+            ),
+        ];
+        for (name, help, zone, all) in saves {
+            gauges.push((registry.gauge(name, help, &[("scope", "zone")]), zone));
+            gauges.push((registry.gauge(name, help, &[("scope", "all")]), all));
+        }
         Arc::new(ZoneMetrics {
             db_write: registry.histogram(
                 "zone_db_write_seconds",
@@ -195,6 +228,36 @@ impl ZoneMetrics {
             ),
             registry,
         })
+    }
+
+    /// The save counts and write times of `w`'s zone and of its queue.
+    pub fn watch_saves(&self, w: &mut crate::writer::DbWriter) {
+        w.set_latency(self.db_write.clone());
+        w.count_apart();
+        for (scope, t) in [("zone", w.zone_tally()), ("all", w.all_tally())] {
+            for (name, help, c) in [
+                ("zone_db_writes_total", "Save jobs written.", &t.written),
+                (
+                    "zone_db_writes_failed_total",
+                    "Save jobs given up: not stored.",
+                    &t.failed,
+                ),
+                (
+                    "zone_db_write_retries_total",
+                    "Runs of a save job after its first.",
+                    &t.retried,
+                ),
+            ] {
+                self.registry
+                    .add_counter(name, help, &[("scope", scope)], c.clone());
+            }
+        }
+        self.registry.add_histogram(
+            "zone_db_write_all_seconds",
+            "zone_db_write_seconds over every zone of the queue.",
+            &[],
+            w.all_tally().seconds.clone(),
+        );
     }
 
     /// A tick finished: into the histograms and the last-minute window.
@@ -661,5 +724,32 @@ mod tests {
             ),
             "{t}"
         );
+    }
+
+    /// The save series, for a zone and for all of its queue.
+    #[tokio::test]
+    async fn the_save_queue_is_served_per_zone_and_in_all() {
+        let (mut s, _rx) = crate::itest::server(1, crate::db::Db::none(), vec![]);
+        s.writer.set_sync(false);
+        let m = ZoneMetrics::new();
+        m.watch_saves(&mut s.writer);
+        s.writer.submit(5, |_| async {}).await;
+        s.writer.hold_all().await.unwrap();
+        m.update(&s);
+        let text = m.registry.render();
+        for line in [
+            "zone_db_writes_total{scope=\"zone\"} 1",
+            "zone_db_writes_total{scope=\"all\"} 1",
+            "zone_db_writes_failed_total{scope=\"all\"} 0",
+            "zone_db_write_retries_total{scope=\"all\"} 0",
+            "zone_db_jobs_waiting{scope=\"zone\"} 0",
+            "zone_db_jobs_waiting{scope=\"all\"} 0",
+            "zone_db_oldest_waiting_milliseconds{scope=\"all\"} 0",
+            "zone_db_characters_unsaved{scope=\"all\"} 0",
+            "zone_db_write_seconds_count 1",
+            "zone_db_write_all_seconds_count 1",
+        ] {
+            assert!(text.contains(line), "no `{line}` in\n{text}");
+        }
     }
 }

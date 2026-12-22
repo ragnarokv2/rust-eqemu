@@ -5,8 +5,8 @@
 //! The object's `item` is the container instance (an `ItemInstWorldContainer` for a plain object); the
 //! client's `m_tradeskill_object` is `tradeskills.objects`. Not ported: `Object::Save()` after each put
 //! (it rewrites the unchanged object row; only `object_contents` is saved).
-use crate::inventory::packet_type;
-use crate::inventory_profile::{InventoryProfile, invslot};
+use crate::inventory::{InvOp, packet_type};
+use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invslot};
 use crate::item_data::item;
 use crate::item_instance::{ByFlag, ItemInstance};
 use crate::tradeskills::WorldContainer;
@@ -143,21 +143,17 @@ impl Server {
         }
         let t = self.db.t("object_contents");
         let cid = self.cl(client).map_or(0, |c| c.character_id);
-        self.queue_sql(
-            cid,
-            format!("DELETE FROM {t} WHERE parentid = {parent} AND zoneid = {zone_id}"),
-        )
-        .await;
+        let mut ops = vec![InvOp::Sql(format!(
+            "DELETE FROM {t} WHERE parentid = {parent} AND zoneid = {zone_id}"
+        ))];
         if !rows.is_empty() {
-            self.queue_sql(
-                cid,
-                format!(
-                    "REPLACE INTO {t} (zoneid, parentid, bagidx, itemid, charges, droptime, augslot1, augslot2, augslot3, augslot4, augslot5, augslot6) VALUES {}",
-                    rows.join(",")
-                ),
-            )
-            .await;
+            ops.push(InvOp::Sql(format!(
+                "REPLACE INTO {t} (zoneid, parentid, bagidx, itemid, charges, droptime, augslot1, augslot2, augslot3, augslot4, augslot5, augslot6) VALUES {}",
+                rows.join(",")
+            )));
         }
+        // during a move the rows commit in the inventory's transaction: a crash keeps both or neither
+        self.save_in_transaction(cid, ops).await;
     }
 
     /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
@@ -242,6 +238,14 @@ impl Server {
         }
     }
 
+    /// Closes the container for whoever has it open, before the object is removed (the C++ drops it
+    /// with what is inside).
+    pub(crate) async fn close_object_user(&mut self, oid: u16) {
+        if let Some(user) = self.entity.objects.get(&oid).and_then(|o| o.user) {
+            self.close_object_of(user).await;
+        }
+    }
+
     /// Object::Close for the container this client is using: what is left inside goes back into the
     /// client's inventory, OP_ClearObject goes to the client.
     async fn close_object_of_body(&mut self, id: u16) {
@@ -302,6 +306,14 @@ impl Server {
         if world.contains(&src) {
             // picking up an item from the world container
             let idx = InventoryProfile::calc_bag_idx(src);
+            // Fixed vs C++: a destination that cannot hold the item destroyed it (a crafted packet)
+            let holds = self.cl(id).is_some_and(|c| can_receive(&c.items.inv, dst));
+            if !holds {
+                if let Some(it) = self.world_inst(id).and_then(|i| i.get(idx)).cloned() {
+                    self.send_item_packet(id, src, &it, packet_type::WORLD_CONTAINER);
+                }
+                return Some(false);
+            }
             let popped = self
                 .entity
                 .objects
@@ -403,4 +415,31 @@ impl Server {
             i.put(idx, it);
         }
     }
+}
+
+/// Whether an item taken out of the container can go to `slot` without anything being destroyed.
+fn can_receive(inv: &InventoryProfile, slot: i16) -> bool {
+    use invslot::*;
+    if slot == slotCursor {
+        return true;
+    }
+    if !inv.slot_enabled(slot) || inv.get(slot).is_some() {
+        return false;
+    }
+    let parent = InventoryProfile::calc_slot_id(slot);
+    if parent != INVALID_INDEX {
+        return inv.get(parent).is_some_and(|b| {
+            b.is_class_bag() && InventoryProfile::calc_bag_idx(slot) < b.item.BagSlots
+        });
+    }
+    [
+        POSSESSIONS_BEGIN..=POSSESSIONS_END,
+        TRIBUTE_BEGIN..=TRIBUTE_END,
+        GUILD_TRIBUTE_BEGIN..=GUILD_TRIBUTE_END,
+        BANK_BEGIN..=BANK_END,
+        SHARED_BANK_BEGIN..=SHARED_BANK_END,
+        TRADE_BEGIN..=TRADE_END,
+    ]
+    .iter()
+    .any(|r| r.contains(&slot))
 }

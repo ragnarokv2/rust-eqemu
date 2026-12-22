@@ -57,6 +57,9 @@ pub struct Items {
     /// collected and written as one transaction by the write-behind queue.
     tx_ops: Vec<InvOp>,
     tx_open: bool,
+    /// what each transaction held when it was submitted
+    #[cfg(test)]
+    pub(crate) batches: Vec<Vec<String>>,
 }
 
 /// One queued inventory write.
@@ -65,6 +68,8 @@ pub(crate) enum InvOp {
     Slot(i16, Option<ItemInstance>),
     /// SaveCursor
     Cursor(std::collections::VecDeque<ItemInstance>),
+    /// A statement that commits with the saves beside it (the world container's rows)
+    Sql(String),
 }
 
 impl Default for Items {
@@ -74,6 +79,8 @@ impl Default for Items {
             serials: Serials::default(),
             tx_ops: vec![],
             tx_open: false,
+            #[cfg(test)]
+            batches: vec![],
         }
     }
 }
@@ -1301,12 +1308,32 @@ impl Server {
         if ops.is_empty() {
             return;
         }
+        #[cfg(test)]
+        self.items.batches.push(
+            ops.iter()
+                .map(|op| match op {
+                    InvOp::Slot(s, _) => format!("slot {s}"),
+                    InvOp::Cursor(_) => "cursor".to_string(),
+                    InvOp::Sql(sql) => sql.clone(),
+                })
+                .collect(),
+        );
         self.writer
             .submit(cid, {
                 let ops = std::sync::Arc::new(ops);
                 move |db| write_inventory(db, cid, ops.clone(), true)
             })
             .await;
+    }
+
+    /// `ops` of character `cid` join the held saves if a transaction is open, else they are one of
+    /// their own.
+    pub(crate) async fn save_in_transaction(&mut self, cid: u32, ops: Vec<InvOp>) {
+        if self.items.tx_open {
+            self.items.tx_ops.extend(ops);
+        } else {
+            self.submit_held_saves(cid, ops).await;
+        }
     }
 
     /// TransactionCommit: the collected saves go out as one transaction.
@@ -1316,14 +1343,7 @@ impl Server {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        if !ops.is_empty() {
-            self.writer
-                .submit(cid, {
-                    let ops = std::sync::Arc::new(ops);
-                    move |db| write_inventory(db, cid, ops.clone(), true)
-                })
-                .await;
-        }
+        self.submit_held_saves(cid, ops).await;
     }
 
     /// Handle_OP_DeleteItem (destroying an item from the inventory window; drinking alcohol)
@@ -2099,6 +2119,9 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
         let r = match op {
             InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
             InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
+            InvOp::Sql(sql) => eq_db_repos::repo::query_affected(&mut c, sql)
+                .await
+                .map(|_| true),
         };
         failed |= r.is_err();
         crate::db::ok(r, "SaveInventory");
@@ -2115,7 +2138,7 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
 /// Whether saving the op is more than one statement (see `write_inventory`).
 fn op_is_several_statements(op: &InvOp) -> bool {
     match op {
-        InvOp::Cursor(_) => true,
+        InvOp::Cursor(_) | InvOp::Sql(_) => true,
         InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }
 }

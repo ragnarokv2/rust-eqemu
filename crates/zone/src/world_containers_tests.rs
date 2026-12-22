@@ -322,3 +322,112 @@ async fn zoning_closes_the_open_container_before_the_save() {
         .await;
     assert_eq!(s.entity.objects[&oid].user, None);
 }
+
+async fn packet_move(s: &mut Server, id: u16, from: i16, to: i16) {
+    let mut d = (from as u32).to_le_bytes().to_vec();
+    d.extend((to as u32).to_le_bytes());
+    d.extend(0u32.to_le_bytes());
+    s.handle_move_item(id, &d).await;
+}
+
+/// One move gives one transaction, with the container's rows and the inventory save in it.
+async fn moved_in_one_transaction(
+    s: &mut Server,
+    id: u16,
+    from: i16,
+    to: i16,
+    rows_left: bool,
+    inv: &str,
+) {
+    s.items.batches.clear();
+    let jobs = s.writer.submitted(9);
+    packet_move(s, id, from, to).await;
+    assert_eq!(s.writer.submitted(9), jobs + 1, "one job");
+    let b = &s.items.batches[0];
+    assert!(b.iter().any(|o| o.starts_with("DELETE FROM")), "{b:?}");
+    assert_eq!(
+        b.iter().any(|o| o.starts_with("REPLACE INTO")),
+        rows_left,
+        "{b:?}"
+    );
+    assert!(b.iter().any(|o| o == inv), "{b:?}");
+}
+
+async fn open_forge() -> (Server, u16) {
+    let (mut s, id, oid) = setup();
+    s.writer.set_sync(true);
+    s.handle_click_object(id, &click(id, oid)).await;
+    (s, id)
+}
+
+async fn put_in(s: &mut Server, id: u16, item: u32, charges: i16) {
+    let it = make(s, item, charges);
+    on_cursor(s, id, it);
+    packet_move(s, id, invslot::slotCursor, 4000).await;
+}
+
+#[tokio::test]
+async fn putting_in_saves_container_and_inventory_together() {
+    let (mut s, id) = open_forge().await;
+    let it = make(&mut s, FLOUR, 1);
+    on_cursor(&mut s, id, it);
+    moved_in_one_transaction(&mut s, id, invslot::slotCursor, 4000, true, "cursor").await;
+}
+
+#[tokio::test]
+async fn taking_out_saves_container_and_inventory_together() {
+    let (mut s, id) = open_forge().await;
+    put_in(&mut s, id, FLOUR, 1).await;
+    moved_in_one_transaction(&mut s, id, 4000, 23, false, "slot 23").await;
+}
+
+#[tokio::test]
+async fn swapping_saves_container_and_inventory_together() {
+    let (mut s, id) = open_forge().await;
+    put_in(&mut s, id, FLOUR, 1).await;
+    let it = make(&mut s, BREAD, 1);
+    on_cursor(&mut s, id, it);
+    moved_in_one_transaction(&mut s, id, invslot::slotCursor, 4000, true, "cursor").await;
+}
+
+#[tokio::test]
+async fn splitting_a_stack_saves_container_and_inventory_together() {
+    let (mut s, id) = open_forge().await;
+    put_in(&mut s, id, FLOUR, 15).await;
+    let it = make(&mut s, FLOUR, 10);
+    on_cursor(&mut s, id, it);
+    moved_in_one_transaction(&mut s, id, invslot::slotCursor, 4000, true, "cursor").await;
+    let c = s.cl(id).unwrap().items.inv.get(invslot::slotCursor);
+    assert_eq!(c.unwrap().charges, 5);
+}
+
+/// A crafted move out of the container to a place that cannot hold the item: refused, the item stays.
+#[tokio::test]
+async fn a_move_from_the_container_to_nowhere_keeps_the_item() {
+    let (mut s, id) = open_forge().await;
+    put_in(&mut s, id, FLOUR, 1).await;
+    let it = make(&mut s, BREAD, 1);
+    s.cl(id).unwrap().items.inv.put_item(24, it);
+    // another world slot, a bag slot with no bag, an occupied slot, no slot, not a slot
+    for to in [4001, 251, 24, -1, 9999] {
+        out(&mut s, id, OP_ItemPacket);
+        packet_move(&mut s, id, 4000, to).await;
+        let w = s.world_inst(id).unwrap();
+        assert_eq!(w.get(0).map(|i| i.id()), Some(FLOUR), "to {to}");
+        assert_eq!(s.cl(id).unwrap().items.inv.get(24).unwrap().id(), BREAD);
+    }
+}
+
+#[tokio::test]
+async fn deleting_the_object_gives_back_what_is_in_it() {
+    let (mut s, id) = open_forge().await;
+    put_in(&mut s, id, BREAD, 1).await;
+    let oid = s.tradeskills.objects[&id].entity;
+    s.gm_tools.object.insert(id, oid);
+    s.cmd_object(id, &crate::gmcmd::Sep::new(b"#object delete"))
+        .await;
+    assert!(!s.entity.objects.contains_key(&oid));
+    assert!(!s.tradeskills.objects.contains_key(&id));
+    let inv = &s.cl(id).unwrap().items.inv;
+    assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == BREAD)));
+}

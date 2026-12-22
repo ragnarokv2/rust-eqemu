@@ -195,10 +195,10 @@ impl Server {
     pub(crate) async fn handle_disarm_traps(&mut self, id: u16) {
         let now = crate::unix_now() as u32;
         let reduction = self.skill_reuse_time(id, SKILL_DISARM_TRAPS);
-        let Some(c) = self.cl(id) else { return };
-        if c.pp.skills[SKILL_DISARM_TRAPS] == 0 {
+        if !self.has_skill(id, SKILL_DISARM_TRAPS) {
             return;
         }
+        let Some(c) = self.cl(id) else { return };
         if !c.ptimers.expired(PTIMER_DISARM_TRAPS, false, now) {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
@@ -428,6 +428,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         let id = s.entity.add_client(c);
+        crate::player_skills::cap_every_skill(&mut s, id);
         (s, id)
     }
 

@@ -332,7 +332,9 @@ jobs:
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
       - uses: ./.github/actions/cpp-servers
+      # the last setup step: the `extra` groups below run when it did, also after an earlier group failed
       - name: More database connections for one process that runs every scenario
+        id: setup
         # each scenario leaves its Rust world and zone (and their connection pools) running until the test binary
         # exits: with the 18 AA scenarios the default 151 connections ran out ("Too many connections")
         run: mysql -h127.0.0.1 -uroot -e "SET GLOBAL max_connections = 3000"
@@ -348,14 +350,14 @@ jobs:
           mkdir -p .acceptance/diff/packets
           cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.args }}
       - name: Death, experience, faction and hand-in scenarios (DIFF_DEATH.md)
-        if: contains(matrix.extra, 'death')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'death') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_DEATH: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_death_ -- --nocapture --test-threads 1
       - name: World state and non-combat skills scenarios (DIFF_WORLD.md)
-        if: contains(matrix.extra, 'world')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'world') }}
         # spawns at boot, respawn timers, spawn conditions, grids, zone time and weather, and the skills of a rogue, monk,
         # ranger and warrior over many attempts; shorter than a local run (more bots and seconds: the knobs in DIFF_WORLD.md)
         env:
@@ -369,28 +371,28 @@ jobs:
           EQBOT_WORLD_ATTEMPTS: "14"
         run: cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 ${{ matrix.world }}
       - name: Economy and instance scenarios (DIFF_ECONOMY.md)
-        if: contains(matrix.extra, 'economy')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'economy') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ECONOMY: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_economy_ -- --nocapture --test-threads 1
       - name: Merchant and tradeskill scenarios (DIFF_TRADE.md)
-        if: contains(matrix.extra, 'trade')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'trade') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_TRADE: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_trade_ -- --nocapture --test-threads 1
       - name: Zoning, bind, teleport, respawn, camp and instance scenarios (DIFF_ZONING.md)
-        if: contains(matrix.extra, 'zoning')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'zoning') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_ZONING: "1"
         run: cargo test -p eq-bot --test diff_cpp diff_zoning_ -- --nocapture --test-threads 1
       - name: Pet scenarios (DIFF_PETS.md)
-        if: contains(matrix.extra, 'pets')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'pets') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
@@ -399,7 +401,7 @@ jobs:
           EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
         run: cargo test -p eq-bot --test diff_cpp diff_pets_ -- --nocapture --test-threads 1
       - name: GM commands, status gates and player chat scenarios (DIFF_GM.md)
-        if: contains(matrix.extra, 'gm')
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(matrix.extra, 'gm') }}
         env:
           EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu

@@ -126,14 +126,21 @@ Then `#reload quest global`. For a plain experience rate you do not need a mod: 
 
 ## Rules
 
-Rules are settings, stored in the `rule_values` table as `ruleset_id`, `rule_name`, `rule_value`. Zones start with the rule
-set named `default`, so change the rows of that set. Edit the table, then type `#reload rules global`.
-`#rules values <part of a name>` shows rules in the game, and `#rules setdb <name> <value>` writes one to the
-set the zone is using (follow it with `#reload rules global`).
+Rules are settings, stored in the `rule_values` table as `ruleset_id`, `rule_name`, `rule_value`. The sets have
+names in the `rule_sets` table. Every zone starts from the set named `default`. A zone whose `ruleset` column in
+the `zone` table names another set loads that one on top of `default`, so for such a zone a row in its own set
+wins. Stand in the zone and type `#rules current` to see which set it uses.
+
+Edit the rows of that set (or of `default`, for every zone that does not override the rule), then type
+`#reload rules global`: each zone reads its own set again. In the game, `#rules get <full name>` shows one rule
+(`#rules get Character:ExpMultiplier`), and `#rules values <category>` lists a category (`Character`, capital
+letters exactly) or `all`. `#rules setdb <name> <value>` writes one rule to the set your zone uses; follow it
+with `#reload rules global`.
 
 Two limits:
 
-- If you delete a row to go back to the built-in value, the old value stays until the server restarts.
+- If you delete a row and neither `default` nor the zone's set still has that rule, the old value stays until
+  the server restarts.
 - A few rules are only read when the server starts (network settings, for example). If a change does nothing,
   restart.
 
@@ -149,25 +156,31 @@ every zone (`#reload loot global`). Without it only the zone you stand in change
 | `npc_types` | `#reload npctypes` | used from the next spawn; standing NPCs keep the old data. `#repop` does it at once |
 | spawns (`spawn2`, `spawngroup`, `spawnentry`, `grid`) | `#repop` | `#repop force` also ignores respawn timers |
 | loot tables | `#reload loot` | |
-| `merchantlist`, new items only | `#reload merchants` | it only adds; to remove or replace an item, restart the zone |
+| `merchantlist` | `#reload merchants` | for the merchants standing in the zone; a list you emptied completely stays until the zone restarts |
+| `npc_emotes` | `#reload npc_emotes` | |
 | NPC spell lists | `#reload npc_spells` | |
 | doors, objects, ground spawns, traps, zone points | `#reload static_zone_data` | |
+| the `zone` table | `#reload zone_data` | the world server (character select, who list) keeps its copy until restarted |
+| `level_exp_mods` | `#reload level_exp_mods` | used when the `Zone:LevelBasedEXPMods` rule is on |
+| `alternate_currency` | `#reload alternate_currencies` | |
 | factions, base data, skill caps | `#reload factions` | |
 | AA tables | `#reload aa_data` | |
 | tasks | `#reload tasks` | |
 | content flags | `#reload content_flags` | |
 | `variables` | `#reload variables` | |
+| `command_settings` | `#reload commands` | |
 | log settings | `#reload logs` | |
 | map files | `#reload maps` | |
 
-`#reload` alone lists every name. Some names answer `Nothing to reload for this type in this port`. For
-these, and anything not in the table above:
+`#reload` alone lists every name. `titles` and `dz_templates` answer `Nothing to reload for this type in this
+port` because the server reads those tables each time it needs them.
 
-| You changed | You need |
-|---|---|
-| `npc_emotes`, `level_exp_mods`, `blocked_spells`, removed `merchantlist` rows | the zone restarted: `#zoneshutdown <zone short name>`, then enter it again |
-| the `zone` table, `alternate_currency`, `command_settings` | the server restarted |
-| anything else, or you are not sure | restart the server; it reads everything again |
+Two cases need more:
+
+- `blocked_spells`: `#reload blocked_spells` only loads them in a zone that had none. Otherwise restart the zone:
+  `#zoneshutdown zone <zone short name>`, then enter it again.
+- A table that is not listed here, or a change that does not show: restart the server; it reads everything
+  again.
 
 `#reload status` says whether a background load (spells, items) is still running. For spells, items and
 `npc_types`, a load that fails or comes back empty keeps the data that was running.

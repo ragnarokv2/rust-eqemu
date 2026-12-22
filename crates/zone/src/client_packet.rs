@@ -1955,7 +1955,7 @@ impl Server {
                 self.quest_event_player(crate::quest::Event::Connect, id, &data);
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
-            // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
+            // UpdateLoginTimes, and the trader and buyer rows of a first login: queued with the character's saves
             self.writer
                 .submit(cid, move |db| async move {
                     let (_, _, first) = db.update_login_times(cid, at).await;
@@ -1967,6 +1967,7 @@ impl Server {
                                 db.t("trader")
                             ))
                             .await;
+                        db.delete_buyer(cid).await;
                     }
                 })
                 .await;

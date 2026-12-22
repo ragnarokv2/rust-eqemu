@@ -1022,6 +1022,23 @@ impl Db {
         .await;
     }
 
+    /// BuyerRepository::DeleteBuyer: the buyer row of `cid`, its buy lines and their items
+    pub async fn delete_buyer(&self, cid: u32) {
+        let r = async {
+            let mut c = self.conn().await?;
+            self.repo::<eq_db_repos::tables::buyer::Buyer>()
+                .delete_buyer(
+                    &mut c,
+                    cid,
+                    &self.t("buyer_buy_lines"),
+                    &self.t("buyer_trade_items"),
+                )
+                .await
+        }
+        .await;
+        crate::db::ok(r, "DeleteBuyer");
+    }
+
     /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.
     pub async fn update_login_times(&self, cid: u32, at: u32) -> (u32, u32, bool) {
         let r: R<(u32, u32, bool)> = async {

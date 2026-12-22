@@ -695,6 +695,18 @@ impl Server {
                             0,
                             &[],
                         );
+                        // upstream raises EVENT_SLAY alone (attack.cpp:1918). Scripts that keep the own names hear a
+                        // player's death as `event_npc_slay` too.
+                        if self.hooks.lua_own_event_names() {
+                            self.quest_event_npc(
+                                crate::quest::Event::NpcSlay,
+                                source,
+                                Some(crate::quest::EntRef::client(u32::from(target))),
+                                "",
+                                0,
+                                &[],
+                            );
+                        }
                     }
                     return;
                 }

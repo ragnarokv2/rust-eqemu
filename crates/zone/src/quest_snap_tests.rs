@@ -1193,3 +1193,98 @@ function event_spawn(e) tell("[spawn " .. e.self:GetEntityVariable("modify_stat_
     };
     assert!(at("[modify_stat_atk=5]") < at("[spawn 5]"), "{text}");
 }
+
+/// A server whose scripts keep the Perl event names (`ZoneHooks::lua_own_event_names`).
+struct OwnNames;
+
+impl crate::hooks::ZoneHooks for OwnNames {
+    fn lua_own_event_names(&self) -> bool {
+        true
+    }
+}
+
+/// An NPC that attacks and kills a player: vanilla Lua runs `event_slay` once and none of `event_aggro`, `event_attack`,
+/// `event_npc_slay` (`ConvertLuaEvent`; attack.cpp:1918 raises EVENT_SLAY alone for a player). With the hook on, the
+/// three run under their own names, a player's death included. The engine is the zone's own (`quests_start`).
+#[tokio::test(flavor = "current_thread")]
+async fn a_server_can_keep_the_perl_event_names() {
+    for own in [false, true] {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        if own {
+            s.hooks = Arc::new(OwnNames);
+        }
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_own_names_{own}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("quests/global")).unwrap();
+        let add = |name: &str| {
+            format!(
+                "function event_{name}(e) e.self:SetEntityVariable('log', e.self:GetEntityVariable('log') .. '{name},') end\n"
+            )
+        };
+        let script: String = ["aggro", "attack", "slay", "npc_slay"].map(add).concat();
+        std::fs::write(dir.join("quests/global/global_npc.lua"), script).unwrap();
+        s.cfg.dir = dir.clone();
+        s.cfg.quest_dir = "quests".into();
+        s.quests_start();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Victim".to_vec();
+        c.level = 5;
+        c.set_combat_hp(10);
+        let cid = s.entity.add_client(c);
+        let t = Arc::new(NpcType {
+            npc_id: 100,
+            name: "a_brute".into(),
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        });
+        let nid = s.add_npc(Npc::new(t, 0, [0.0; 4], None));
+        // EVENT_ATTACK: 12 seconds after the last hit on the NPC
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .attacked_timer
+            .trigger();
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_damage(cid, nid, &hit, None, false).await;
+        s.quest_flush().await;
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .add_hate(cid, 10, 0, false);
+        // AI_Event_Engaged: EVENT_AGGRO for the client that drew it in
+        s.ai_event_engaged(nid);
+        let kill = eq_formulas::combat::DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(nid, cid, &kill, None, false).await;
+        s.quest_flush().await;
+        let log = s
+            .quest_prox
+            .npc_vars
+            .get(&(nid, "log".to_string()))
+            .cloned()
+            .unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let ran = |name: &str| log.split(',').filter(|e| *e == name).count();
+        assert_eq!(ran("slay"), 1, "own {own}: {log}");
+        for name in ["attack", "npc_slay"] {
+            assert_eq!(ran(name), usize::from(own), "own {own} {name}: {log}");
+        }
+        // drawn into combat by the client's hit
+        assert_eq!(ran("aggro") > 0, own, "own {own}: {log}");
+    }
+}

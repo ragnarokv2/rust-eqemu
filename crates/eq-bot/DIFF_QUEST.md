@@ -98,7 +98,7 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
 | `EVENT_DEATH` / `DEATH_COMPLETE` spell 0; `e.corpse` read as the NPC; the NPC's script got `e.killed`; a kill by one blow had `combat_start_time` and `damage_received` 0 | `quest.rs` `quest_npc_death_complete`, `death.rs` `apply_damage` |
 | the zone controller's `EVENT_DEATH_ZONE` read `e.killed` as the corpse | `zone_controller.rs` `zone_controller_for` |
 | no `EVENT_HATE_LIST` for a dying NPC's list (neither "left", nor "joined" for a kill before the next quest pass) | `quest_prox.rs` `quest_npc_hate_wiped` |
-| `event_aggro` and `event_attack` ran, and an NPC's NPC kill ran `event_npc_slay`: upstream's `ConvertLuaEvent` (lua_parser.cpp:1583-1605) runs no Lua for the first two and `event_slay` for the third. A player's death raised `EVENT_NPC_SLAY` as well as `EVENT_SLAY` | `eq-quest-lua` `Event::converted`, `death.rs` |
+| `event_aggro` and `event_attack` ran, and an NPC's NPC kill ran `event_npc_slay`: upstream's `ConvertLuaEvent` (lua_parser.cpp:1583-1605) runs no Lua for the first two and `event_slay` for the third. A player's death raised `EVENT_NPC_SLAY` as well as `EVENT_SLAY`. A server can keep the Perl names (`ZoneHooks::lua_own_event_names`, docs/plugins.md) | `eq-quest-lua` `Event::converted`, `death.rs` |
 | an NPC's AI cast raised no `EVENT_CAST_BEGIN` | `npc_spells.rs` `npc_begin_cast` |
 | `GetMR` .. `GetDR` of a client 0, of an NPC without its buffs | `quest_mob_get.rs` |
 | `GetLevelCon(my, other)` took `my` as the other level; `IsTrackable` / `GetWalkspeed` of a client false / 0 | `quest_mob_get.rs`, `run_speed.rs` |

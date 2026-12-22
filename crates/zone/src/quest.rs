@@ -285,6 +285,8 @@ enum Req {
     SetContent(HashMap<String, String>, Vec<bool>),
     /// `is_zone_loaded`
     SetLoaded(bool),
+    /// `ZoneHooks::lua_own_event_names`
+    SetOwnEventNames(bool),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -1521,6 +1523,7 @@ fn engine_thread(
                 let _ = reply.send(engine.reload_file(&f));
             }
             Req::SetLoaded(loaded) => host.booting.set(!loaded),
+            Req::SetOwnEventNames(on) => engine.set_own_event_names(on),
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
@@ -1825,6 +1828,13 @@ impl Quests {
             .unwrap_or_else(|e| e.into_inner())
             .clear();
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
+    }
+
+    /// `ZoneHooks::lua_own_event_names`
+    pub fn set_own_event_names(&self, on: bool) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetOwnEventNames(on));
+        }
     }
 
     /// `is_zone_loaded`, which `Zone::Bootup` sets after `Zone::Init`: while it is false the zone's own script is not
@@ -2299,6 +2309,7 @@ impl Server {
                 .collect(),
         });
         quests.set_watch(self.cfg.quest_watch);
+        quests.set_own_event_names(self.hooks.lua_own_event_names());
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
         quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
         std::sync::Arc::make_mut(&mut self.rules.formula).mods =
@@ -2455,6 +2466,10 @@ impl Server {
         if self.quests.is_none() {
             return 0;
         };
+        // no Lua handler can run for these two (`ConvertLuaEvent`): not worth the snapshot and the thread
+        if matches!(event, Event::Aggro | Event::Attack) && !self.hooks.lua_own_event_names() {
+            return 0;
+        }
         let mut snap = self.snap_begin();
         // (`known` can be another NPC than the event's: the zone controller hears of a dying one)
         if known.is_none_or(|(n, _)| n.id != npc) {

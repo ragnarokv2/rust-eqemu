@@ -149,12 +149,18 @@ hooks that are already registered (`ItemHooksTaken`).
 | `corpse_loot_check` | first: the first refusal |
 | `npc_corpse_created` | notify |
 | `lua_extension` | combine: every extension is registered, in order |
+| `lua_own_event_names` | first (`true` wins) |
 | `quest_custom_action` | notify: every plugin sees every name and ignores the ones it does not own |
 | `client_died` | handled |
 | `transfer_check` | first: the first refusal |
 | `tradeskill_supply` | the first plugin that supplies anything owns that combine |
 | `tradeskill_take_supply` | goes to that plugin; `true` when none supplied |
 | `world_message` | handled |
+
+`lua_own_event_names`: upstream's Lua engine never calls `event_aggro` or `event_attack`, and calls `event_slay` for an
+NPC's kill (`LuaParser::ConvertLuaEvent`); its Perl engine calls all three under their own names. A script cannot raise
+them itself, so a server whose scripts were converted from Perl turns this on: the NPC, bot and merc scripts then hear
+`event_aggro`, `event_attack` and `event_npc_slay`, a player's death raising both `event_slay` and `event_npc_slay`.
 
 ### `NpcHooks` (`crates/zone/src/npc_hooks.rs`)
 

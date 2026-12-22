@@ -1,5 +1,5 @@
-# The hooks of eq-plugin API 1.0: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
-version	1.0
+# The hooks of eq-plugin API 1.1: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
+version	1.1
 ZoneHooks	player_trade	fn player_trade(&self, z: &Server, trade: &crate::trade_pc::PlayerTradeLog)
 ZoneHooks	client_packet	fn client_packet<'a>( &'a self, z: &'a mut Server, client: u16, op: EmuOp, d: &'a [u8], ) -> Fut<'a, bool>
 ZoneHooks	character_loaded	fn character_loaded<'a>( &'a self, z: &'a Server, client: u16, char_id: u32, pp: &'a mut PlayerProfile_Struct, ) -> Fut<'a, ()>
@@ -30,6 +30,7 @@ ZoneHooks	can_loot_corpse	fn can_loot_corpse(&self, z: &Server, client: u16, cor
 ZoneHooks	corpse_loot_check	fn corpse_loot_check<'a>( &'a self, z: &'a Server, client: u16, corpse: u16, ) -> Fut<'a, Option<String>>
 ZoneHooks	npc_corpse_created	fn npc_corpse_created<'a>( &'a self, z: &'a mut Server, corpse: u16, killer: Option<u16>, ) -> Fut<'a, ()>
 ZoneHooks	lua_extension	fn lua_extension(&self) -> Option<eq_quest_lua::LuaExtension>
+ZoneHooks	lua_own_event_names	fn lua_own_event_names(&self) -> bool
 ZoneHooks	quest_custom_action	fn quest_custom_action<'a>( &'a self, z: &'a mut Server, name: &'a str, id: u32, args: &'a [String], ) -> Fut<'a, ()>
 ZoneHooks	client_died	fn client_died<'a>( &'a self, z: &'a mut Server, client: u16, killer: Option<u16>, ) -> Fut<'a, bool>
 ZoneHooks	transfer_check	fn transfer_check<'a>( &'a self, z: &'a Server, client: u16, what: Transfer, other: Option<u32>, ) -> Fut<'a, Option<String>>

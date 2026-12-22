@@ -1519,7 +1519,7 @@ impl Server {
         };
         let group = r.group_of(me);
         me.eq_ignore_ascii_case(target)
-            || self.raid_deputy(r, me, target)
+            || self.raid_deputy(r, me)
             || r.leader.eq_ignore_ascii_case(me)
             || (group < MAX_RAID_GROUPS
                 && !r.leader.eq_ignore_ascii_case(target)
@@ -1535,20 +1535,15 @@ impl Server {
             return false;
         };
         me.eq_ignore_ascii_case(target)
-            || self.raid_deputy(r, me, target)
+            || self.raid_deputy(r, me)
             || r.leader.eq_ignore_ascii_case(me)
             || (to == RAID_GROUPLESS && self.raid_may_remove(rid, me, target))
     }
 
-    /// Whether `me` manages the raid in its leader's place: any member once the leader is none of them, and a
-    /// group leader, over all but the leader, while the leader is not in this zone (offline, or elsewhere: the
-    /// zone cannot tell the two apart).
-    fn raid_deputy(&self, r: &Raid, me: &str, target: &str) -> bool {
-        let Some(m) = r.member(me) else { return false };
-        r.member(&r.leader).is_none()
-            || (m.is_group_leader
-                && !r.leader.eq_ignore_ascii_case(target)
-                && self.entity.by_name(r.leader.as_bytes()).is_none())
+    /// Whether `me` manages the raid in its leader's place: any member, once the leader is none of them. A
+    /// leader in another zone keeps the raid (a member can make itself a group leader).
+    fn raid_deputy(&self, r: &Raid, me: &str) -> bool {
+        r.member(me).is_some() && r.member(&r.leader).is_none()
     }
 
     pub(crate) fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
@@ -3510,6 +3505,15 @@ mod tests {
                 .await;
         }
         assert_eq!((group(&s, "Raider0"), group(&s, "Raider2")), (free, free));
+        // nor while the leader is in another zone, where it cannot kick either
+        let here = s.entity.clients.remove(&ids[0]).unwrap();
+        s.handle_raid_command(ids[1], &cmd(CMD_MOVE_GROUP, "Raider1", "Raider2", 5))
+            .await;
+        assert_eq!(group(&s, "Raider2"), free);
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider2", 0))
+            .await;
+        assert!(s.raids.by_member("Raider2").is_some());
+        s.entity.clients.insert(ids[0], here);
         // the leader moves anyone
         s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider2", 5))
             .await;
@@ -3576,10 +3580,10 @@ mod tests {
         }
     }
 
-    /// A raid whose leader is away is not stuck: its group leaders manage it, over all but the leader; once
-    /// the leader is no member of it, any member does, as upstream.
+    /// While the leader is away a group leader manages its own group; once the leader is no member of the
+    /// raid, any member manages it, as upstream.
     #[tokio::test]
-    async fn a_raid_without_its_leader_at_hand_is_still_managed() {
+    async fn a_raid_without_its_leader_is_managed_by_any_member() {
         let (mut s, ids) = fixture(4);
         let mut r = Raid::new(9, "Raider0");
         for n in 0..4u32 {
@@ -3598,25 +3602,18 @@ mod tests {
             .await;
         assert_eq!(group(&s, "Raider1"), 0);
         s.entity.clients.remove(&ids[0]);
-        // the leader is gone from the zone: still not a plain member, but the group leader does
-        s.handle_raid_command(ids[3], &cmd(CMD_MOVE_GROUP, "Raider3", "Raider1", 3))
+        // the leader is gone from the zone: the group leader still manages its own group only
+        for (action, parameter) in [(CMD_MOVE_GROUP, 1), (CMD_DISBAND, 0)] {
+            s.handle_raid_command(ids[2], &cmd(action, "Raider2", "Raider1", parameter))
+                .await;
+            assert_eq!(group(&s, "Raider1"), 0, "{action}");
+        }
+        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider3", 0))
             .await;
-        assert_eq!(group(&s, "Raider1"), 0);
-        s.handle_raid_command(ids[2], &cmd(CMD_MOVE_GROUP, "Raider2", "Raider1", 3))
-            .await;
-        assert_eq!(group(&s, "Raider1"), 3);
-        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider0", 0))
-            .await;
-        assert!(
-            s.raids.raids[&9].member("Raider0").is_some(),
-            "not the leader"
-        );
-        s.handle_raid_command(ids[2], &cmd(CMD_DISBAND, "Raider2", "Raider1", 0))
-            .await;
-        assert!(s.raids.raids[&9].member("Raider1").is_none());
+        assert!(s.raids.raids[&9].member("Raider3").is_none());
         // no member leads it: any member manages it
         s.raids.raids.get_mut(&9).unwrap().leader = "Nobody".into();
-        s.handle_raid_command(ids[3], &cmd(CMD_DISBAND, "Raider3", "Raider2", 0))
+        s.handle_raid_command(ids[1], &cmd(CMD_DISBAND, "Raider1", "Raider2", 0))
             .await;
         assert!(s.raids.raids[&9].member("Raider2").is_none());
     }

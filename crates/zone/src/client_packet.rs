@@ -2860,7 +2860,15 @@ impl Server {
             }
             return;
         }
-        self.guilds.delete_guild(&self.db, gid).await;
+        if !self.guilds.delete_guild(&self.db, gid).await {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "The guild bank still holds items: remove them first.",
+                );
+            }
+            return;
+        }
         crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
         let list = self.guilds.make_guild_list();
         for c in self.entity.clients.values_mut() {

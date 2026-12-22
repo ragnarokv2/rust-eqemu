@@ -91,3 +91,23 @@ async fn a_demotion_only_lowers_the_rank() {
     })
     .await;
 }
+
+/// `UpdateDbDeleteGuild`: a guild with items in its bank is not deleted.
+#[tokio::test]
+async fn a_guild_with_bank_items_is_not_deleted() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, _, _) = guild_zone(&db, GUILD_LEADER).await;
+        db.raw(&format!(
+            "INSERT INTO {} (`guild_id`, `area`, `slot`, `item_id`) VALUES (7, 1, 0, 1001)",
+            db.t("guild_bank")
+        ))
+        .await;
+        s.handle_guild_delete(id, &[]).await;
+        assert_eq!(column(&db, "guilds", "id", "id = 7").await, ["7"]);
+        assert_eq!(s.cl(id).unwrap().guild_id, 7);
+        db.raw(&format!("DELETE FROM {}", db.t("guild_bank"))).await;
+        s.handle_guild_delete(id, &[]).await;
+        assert!(column(&db, "guilds", "id", "id = 7").await.is_empty());
+    })
+    .await;
+}

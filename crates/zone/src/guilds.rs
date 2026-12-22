@@ -922,6 +922,16 @@ impl GuildManager {
 
     /// Deletes a guild from the database and local cache.
     pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+        // UpdateDbDeleteGuild: not while its bank holds items
+        let banked = db
+            .raw(&format!(
+                "SELECT `guild_id` FROM {} WHERE `guild_id` = {guild_id} LIMIT 1",
+                db.t("guild_bank")
+            ))
+            .await;
+        if !banked.is_empty() {
+            return false;
+        }
         db.raw(&format!(
             "DELETE FROM {} WHERE `id` = {guild_id}",
             db.t("guilds")

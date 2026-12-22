@@ -1603,7 +1603,9 @@ Reload types above 35 (spells 100, items 101, npctypes 102) are Rust-only `Serve
 Limits: Rust hooks (native code) are never reloaded. The three classes above are the Rust-only types; factions, loot,
 merchants, zone points, doors, objects, ground spawns, traps, NPC spells, AA, tasks and the rest reload with the
 `ServerReload` types of `gmcmd_rest32.rs`, and `#repop` reads spawns, grids and `npc_types` again. Blocked spells load
-only while the zone has none, and an emptied merchant list is kept, both as the C++. What an owner types for each table:
+only while the zone has none, and an emptied merchant list is kept, both as the C++. A content flags reload (and static
+zone data) reads the `default` rules, which become the active set, as `SetExpansionContext` does; the world process
+does not reload its own content flags on it yet (the C++ world does, zonelist.cpp). What an owner types for each table:
 [docs/modding.md](docs/modding.md). The watcher knows only scripts that are already loaded; a new script file, or one that shadows a lower
 priority script, needs `#reload quests`. Lua globals of a reloaded script are lost (a new environment). `#reload quests` is the soft reload; the C++ behaviour
 is `#reload quests hard`.

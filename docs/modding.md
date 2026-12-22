@@ -169,7 +169,7 @@ every zone (`#reload loot global`). Without it only the zone you stand in change
 | factions, base data, skill caps | `#reload factions` | |
 | AA tables | `#reload aa_data` | |
 | tasks | `#reload tasks` | |
-| content flags | `#reload content_flags` | |
+| content flags | `#reload content_flags` | also reads the `default` rules and the `zone` table again, as the C++ server does: a zone with its own rule set is on `default` afterwards (`#rules load <set name>` brings its own back). `#reload static_zone_data` does the same |
 | `variables` | `#reload variables` | |
 | `command_settings`, `bot_command_settings` | `#reload commands` | |
 | log settings | `#reload logs` | |
@@ -190,8 +190,8 @@ Two cases need more:
 
 If the server cannot read the database during a reload, it keeps what it had for: rules, spells, items,
 `npc_types`, merchant lists, NPC emotes, level experience mods, alternate currencies, the `zone` table, content
-flags and command settings. Other tables may be left empty in that zone: reload them again once the database
-answers.
+flags, command settings, AA data and variables; static zone data is left alone when there is no database
+connection. Other tables may be left empty in that zone: reload them again once the database answers.
 
 ## What needs a new build
 

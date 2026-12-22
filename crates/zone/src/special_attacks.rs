@@ -785,13 +785,6 @@ impl Server {
         if owner_of(target) == Some(source) || owner_of(source) == Some(target) {
             return false;
         }
-        let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
-        if target_owner == source || our_owner == target {
-            return false;
-        }
-        // Mob::IsAttackAllowed's bot logic (aggro.cpp:766, with `Bot::IsBotAttackAllowed`): a bot never attacks what
-        // belongs to a client or a bot (its own owner, other bots, their pets), and a bot is a client's pet for the
-        // matrix: the client cannot hit it (its owner) and another client may only with both in PvP.
         let bot_owner = |id: u16| {
             self.entity
                 .npcs
@@ -799,6 +792,21 @@ impl Server {
                 .and_then(|n| n.bot.as_deref())
                 .map(|b| b.owner)
         };
+        // a bot's pet answers through its bot, which is no NPC to the matrix (bot.h:326): `Bot::IsBotAttackAllowed`
+        // (bot.cpp:5663) decides, not "client vs npc"
+        let bot_of_pet = |id: u16| owner_of(id).filter(|&o| bot_owner(o).is_some());
+        let pet_of_a_bot = bot_of_pet(target).is_some();
+        let (source, target) = (
+            bot_of_pet(source).unwrap_or(source),
+            bot_of_pet(target).unwrap_or(target),
+        );
+        let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
+        if target_owner == source || our_owner == target {
+            return false;
+        }
+        // Mob::IsAttackAllowed's bot logic (aggro.cpp:766, with `Bot::IsBotAttackAllowed`): a bot never attacks what
+        // belongs to a client or a bot (its own owner, other bots, their pets), and a bot is a client's pet for the
+        // matrix: the client cannot hit it (its owner) and another client may only with both in PvP.
         if let Some(our) = bot_owner(source) {
             let their = match bot_owner(target) {
                 Some(o) => o,
@@ -816,6 +824,10 @@ impl Server {
             }
         }
         if let Some(Some(owner)) = bot_owner(target) {
+            // a bot's pet: both flagged, the player's own bot's too; no duel, which is between two clients
+            if pet_of_a_bot && let Some(a) = self.entity.clients.get(&our_owner) {
+                return a.get_pvp() && self.entity.clients.get(&owner).is_some_and(|b| b.get_pvp());
+            }
             if owner == source {
                 return false;
             }

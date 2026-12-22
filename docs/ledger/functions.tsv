@@ -2807,7 +2807,7 @@ zone/entity.cpp EntityList::AddDoor	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddGroup	present	crates/zone/src/groups.rs	-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
-zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	

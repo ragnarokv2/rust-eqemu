@@ -1182,7 +1182,11 @@ impl Server {
                 .entity
                 .npcs
                 .iter()
-                .filter(|(_, n)| n.pet.is_none() && n.class_ != crate::ldon::CLASS_LDON_TREASURE)
+                .filter(|(_, n)| {
+                    n.pet.is_none()
+                        && n.class_ != crate::ldon::CLASS_LDON_TREASURE
+                        && !matches!(n.bodytype, 11 | 60 | 67)
+                })
                 .map(|(id, _)| *id)
                 .collect();
             ids.sort_unstable();
@@ -1673,6 +1677,27 @@ mod tests {
         assert!(sent(&mut rx).is_empty());
         s.adventure_item_looted(321);
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
+    }
+
+    /// EntityList::AddLootToNPCS: nothing goes to an NPC nobody can target (body types 11, 60, 67).
+    #[tokio::test]
+    async fn collect_items_go_only_to_npcs_that_can_be_targeted() {
+        let (mut s, _rx, _, _) = world();
+        let npcs: Vec<u16> = [1u8, 11, 60, 67]
+            .iter()
+            .map(|&body| {
+                let mut n = Npc::new(Arc::default(), 0, [0.0; 4], None);
+                n.bodytype = body;
+                s.add_npc(n)
+            })
+            .collect();
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 2, SOLD))
+            .await;
+        let got = npcs
+            .iter()
+            .map(|id| s.entity.npcs[id].loot_items.len())
+            .collect::<Vec<_>>();
+        assert_eq!(got, [5, 0, 0, 0]);
     }
 
     /// Zone::Process runs DoAdventureActions until it has done its work: the kill that fills the boss

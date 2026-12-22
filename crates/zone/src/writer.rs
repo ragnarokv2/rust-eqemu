@@ -481,18 +481,6 @@ impl DbWriter {
             (e.0, e.1) = (e.0 + 1, e.1 + 1);
             return;
         }
-        {
-            let mut c = self
-                .pending
-                .counts
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            c.entry(character_id).or_default().0 += 1;
-        }
-        let waiting = self.queued();
-        if self.pending.grew(waiting) {
-            crate::log!(Warning, "The save queue is growing: {waiting} jobs wait");
-        }
         let job: Job = Box::new(move |db| Box::pin(job(db)));
         let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
         if shards.is_empty() {
@@ -563,6 +551,16 @@ impl DbWriter {
         }
         let shard = character_id as usize % SHARDS;
         let queued_at = (guard && !self.is_shared()).then(eq_db_repos::now);
+        // counted and sent under the one lock: a job of another zone that waits for the jobs counted so far
+        // must not come before one of them in their shard, where it would wait for ever
+        {
+            let mut c = self
+                .pending
+                .counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            c.entry(character_id).or_default().0 += 1;
+        }
         let _ = shards[shard].send((
             character_id,
             job,
@@ -571,6 +569,11 @@ impl DbWriter {
             queued_at,
             after,
         ));
+        drop(shards);
+        let waiting = self.queued();
+        if self.pending.grew(waiting) {
+            crate::log!(Warning, "The save queue is growing: {waiting} jobs wait");
+        }
     }
 
     /// `Some(n)` while the database is away: the n-th outage of this queue.
@@ -594,12 +597,18 @@ impl DbWriter {
 
     /// `flush`, with the place named in the slow-wait log.
     pub async fn flush_at(&self, character_id: u32, site: &'static str) -> Result<(), NotWritten> {
-        self.wait_for(self.targets_of(character_id), site, true)
-            .await?;
+        self.wait_at(character_id, site).await?;
         if character_id < FIRST_OTHER_KEY {
             self.pending.report(character_id)?;
         }
         Ok(())
+    }
+
+    /// `flush_at` for a caller that has its own way to see whether its write landed: a loss stays for the
+    /// next flush to tell. An error: the jobs are not over.
+    pub async fn wait_at(&self, character_id: u32, site: &'static str) -> Result<(), NotWritten> {
+        self.wait_for(self.targets_of(character_id), site, true)
+            .await
     }
 
     /// `flush_at` for a task off the zone loop: it waits out an outage, and fails only when the process
@@ -1727,6 +1736,11 @@ mod tests {
         w.submit_item(8, job(ran.clone()), false, Some(mark)).await;
         w.hold_at(8, "test").await.unwrap();
         assert_eq!(ran.load(Ordering::SeqCst), 1, "only the one queued before");
+        assert_eq!(
+            w.wait_at(7, "test").await,
+            Ok(()),
+            "over, and not told here"
+        );
         assert_eq!(w.flush(7).await, Err(NotWritten));
         assert_eq!(w.flush(7).await, Ok(()));
         assert_eq!(w.flush(8).await, Err(NotWritten), "its half is not made");

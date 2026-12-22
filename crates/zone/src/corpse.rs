@@ -861,8 +861,17 @@ impl Server {
         // remove it from the corpse (the database first for a player corpse); the item the
         // looter just received is queued, so it is written before the corpse row goes
         if let Some(db_id) = player_db_id.filter(|&d| d != 0 && !reward) {
-            let gone = std::iter::once((li.equip_slot, li.item_id))
-                .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)));
+            let gone: Vec<(i16, u32)> = std::iter::once((li.equip_slot, li.item_id))
+                .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)))
+                .collect();
+            if let Some(p) = self
+                .entity
+                .corpses
+                .get_mut(&lootee)
+                .and_then(|c| c.player.as_mut())
+            {
+                p.looted.extend(&gone);
+            }
             for (equip_slot, item_id) in gone {
                 // after the looter's save and not without it: the trade rule
                 let job = move |db| async move {

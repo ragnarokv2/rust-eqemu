@@ -567,7 +567,8 @@ async fn a_shutdown_all_ends_when_the_database_never_answers() {
     assert!(!s.running);
 }
 
-/// A looted item leaves the corpse's rows only when the looter's copy is written.
+/// A looted item leaves the corpse's rows only when the looter's copy is written. The row of an item a script
+/// took off the corpse goes with it: kept, the item would be back at the next boot.
 #[tokio::test]
 async fn a_corpse_keeps_the_row_of_an_item_whose_looted_copy_was_refused() {
     use eq_db_repos::tables::character_corpse_items::CharacterCorpseItems;
@@ -592,8 +593,17 @@ async fn a_corpse_keeps_the_row_of_an_item_whose_looted_copy_was_refused() {
                 .insert_one(&mut c, row)
                 .await
                 .unwrap();
+            let removed = CharacterCorpseItems {
+                equip_slot: 24,
+                item_id: 1002,
+                ..item.clone()
+            };
             db.repo::<CharacterCorpseItems>()
                 .insert_one(&mut c, item)
+                .await
+                .unwrap();
+            db.repo::<CharacterCorpseItems>()
+                .insert_one(&mut c, removed)
                 .await
                 .unwrap();
             if refused {
@@ -639,7 +649,7 @@ async fn a_corpse_keeps_the_row_of_an_item_whose_looted_copy_was_refused() {
                 one_u32(&db, format!("SELECT COUNT(*) FROM {}", db.t(table))).await
             };
             let kept = u32::from(refused);
-            assert_eq!(rows("character_corpse_items").await, kept, "refused={refused}");
+            assert_eq!(rows("character_corpse_items").await, 2 * kept, "refused={refused}");
             assert_eq!(rows("character_corpses").await, kept, "refused={refused}");
             assert!(s.entity.corpses[&700].loot.depop);
         })

@@ -73,8 +73,12 @@ pub(crate) struct DeathSave {
     pub inv: Vec<crate::inventory::InvOp>,
     /// platinum, gold, silver, copper, then the cursor's, as the character has them now
     pub coin: [i32; 8],
-    /// the dying client's entity id: these writes are made only while that session is in the zone
+    /// the dying client's entity id and session: these writes are made only while it is in the zone (who
+    /// comes back has read the tables again, and may get the same id)
     pub client: u16,
+    pub session: std::sync::Arc<()>,
+    /// when it died: a row with this time is this corpse, however often it is tried
+    pub time: i64,
 }
 
 /// A queued new corpse: its row, its items and what the death took.
@@ -142,6 +146,8 @@ pub struct PlayerCorpseData {
     pub(crate) queued: Option<QueuedCorpse>,
     /// a save that found the database away is tried again
     pub(crate) retry: Timer,
+    /// the item rows (slot, item) that looting this corpse has asked to delete
+    pub(crate) looted: Vec<(i16, u32)>,
 }
 
 impl PlayerCorpseData {
@@ -179,6 +185,7 @@ impl PlayerCorpseData {
             save_now: false,
             queued: None,
             retry: Timer::disabled(),
+            looted: vec![],
         }
     }
 
@@ -550,6 +557,8 @@ impl Server {
                         inv,
                         coin: purse(&c.pp),
                         client: id,
+                        session: c.session.clone(),
+                        time: now_secs(),
                     });
                 }
             } else {
@@ -794,6 +803,10 @@ impl Server {
                 }
                 return;
             }
+            let row = CharacterCorpses {
+                time_of_death: death.time,
+                ..row
+            };
             self.queue_new_corpse(id, owner_character, row, items, death)
                 .await;
             return;
@@ -915,7 +928,7 @@ impl Server {
         {
             (p.queued, p.changed) = (Some((made, job)), false);
         }
-        let _ = self.writer.flush(owner).await;
+        let _ = self.writer.wait_at(owner, "new corpse").await;
         self.settle_new_corpse(id);
     }
 
@@ -953,12 +966,9 @@ impl Server {
     /// The death save as the dying client has those slots and coin now, so that making it late does not
     /// delete what they have picked up since. False: that session is gone, and their rows are not ours.
     fn death_as_it_stands(&self, owner: u32, death: &mut DeathSave) -> bool {
-        let Some(c) = self
-            .entity
-            .clients
-            .get(&death.client)
-            .filter(|c| c.character_id == owner)
-        else {
+        let Some(c) = self.entity.clients.get(&death.client).filter(|c| {
+            c.character_id == owner && std::sync::Arc::ptr_eq(&c.session, &death.session)
+        }) else {
             return false;
         };
         for op in &mut death.inv {
@@ -972,29 +982,42 @@ impl Server {
         true
     }
 
-    /// Whether the emptied corpse still has item rows: what was looted from it is not written (yet).
+    /// Whether the emptied corpse still has a row of an item that was looted from it: the looter's save is
+    /// not written (yet). A row that a script left (`RemoveItemByID`) goes with the corpse, as upstream.
     pub(crate) async fn corpse_keeps_items(&mut self, looter: u16, id: u16) -> bool {
-        let db_id = self
+        let (db_id, looted) = self
             .entity
             .corpses
             .get(&id)
             .and_then(|c| c.player.as_ref())
-            .map_or(0, |p| p.db_id);
+            .map_or((0, vec![]), |p| (p.db_id, p.looted.clone()));
         let Some(cid) = self.cl(looter).map(|c| c.character_id) else {
             return false;
         };
-        if db_id == 0 {
+        if db_id == 0 || looted.is_empty() {
             return false;
         }
         // the looter's saves and the deletes behind them; what did not finish is still a row
-        let _ = self.writer.flush(cid).await;
+        if self.writer.wait_at(cid, "looted corpse").await.is_err() {
+            return true;
+        }
         let Ok(mut conn) = self.db.conn().await else {
             return true;
         };
         let rows = self
             .db
             .repo::<CharacterCorpseItems>()
-            .count(&mut conn, &format!("`corpse_id` = {db_id}"))
+            .count(
+                &mut conn,
+                &format!(
+                    "`corpse_id` = {db_id} AND ({})",
+                    looted
+                        .iter()
+                        .map(|(s, i)| format!("(`equip_slot` = {s} AND `item_id` = {i})"))
+                        .collect::<Vec<_>>()
+                        .join(" OR ")
+                ),
+            )
             .await;
         !matches!(rows, Ok(0))
     }
@@ -2345,10 +2368,9 @@ async fn write_new_corpse(
     use eq_db_repos::repo::query_affected;
     let mut c = db.conn().await?;
     let corpses = db.repo::<CharacterCorpses>();
-    let newest = format!("`charid` = {owner} ORDER BY `id` DESC LIMIT 1");
-    if let Some(old) = corpses.get_where(&mut c, &newest).await?.first()
-        && old.time_of_death == row.time_of_death
-    {
+    let newest = format!("`charid` = {owner} ORDER BY `id` DESC LIMIT 20");
+    let old = corpses.get_where(&mut c, &newest).await?;
+    if let Some(old) = old.iter().find(|o| o.time_of_death == row.time_of_death) {
         return Ok(old.id);
     }
     // as in the currency save: no exit hands the pool an open transaction
@@ -2903,7 +2925,12 @@ mod tests {
             }
             let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
             let id = s.add_player_corpse(corpse, None);
-            s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap().changed = true;
+            // it died a while ago: the row says so, also when it is made late (a second death's row, tried in
+            // the same second, must not be taken for this one)
+            let died = now_secs() - 100;
+            let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut().unwrap();
+            p.changed = true;
+            p.death_save.as_mut().unwrap().time = died;
             s.save_player_corpse(id).await;
             s.make_loot_request_packets(c, id, &[0; 4]).await;
             assert_eq!(s.entity.corpses[&id].loot.being_looted_by, None);
@@ -2929,9 +2956,30 @@ mod tests {
                 .unwrap();
             assert_eq!(rows.len(), 1, "one corpse with the item of the death");
             assert_eq!(rows[0].1, 1001);
+            let row = db.repo::<CharacterCorpses>().find_one(&mut admin, rows[0].0).await.unwrap();
+            assert_eq!(row.time_of_death, died);
             assert_eq!(s.entity.corpses[&id].player.as_ref().unwrap().db_id, rows[0].0);
         })
         .await;
+    }
+
+    /// A refused corpse is written late with what its owner holds now, but only while that stay in the zone
+    /// lasts: who left and came back has read the old rows again, also under the same entity id.
+    #[tokio::test]
+    async fn a_late_death_save_is_not_made_of_the_owners_next_session() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let cl = s.cl(c).unwrap();
+        cl.character_id = 7;
+        let mut death = DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: c,
+            session: cl.session.clone(),
+            time: 0,
+        };
+        assert!(s.death_as_it_stands(7, &mut death));
+        s.cl(c).unwrap().session = Default::default();
+        assert!(!s.death_as_it_stands(7, &mut death));
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

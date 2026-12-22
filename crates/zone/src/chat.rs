@@ -1181,14 +1181,17 @@ impl Server {
                     .get_guild_name(gid)
                     .unwrap_or("Unknown")
                     .to_string();
+                // ZoneGuildManager::DeleteGuild: a guild that stays is not told to anybody as gone
                 let ok = self.guilds.delete_guild(&self.db, gid).await;
-                crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
-                let list = self.guilds.make_guild_list();
-                for c in self.entity.clients.values_mut() {
-                    if c.guild_id == gid {
-                        c.guild_id = crate::guilds::GUILD_NONE;
-                        c.guildrank = crate::guilds::GUILD_RANK_NONE;
-                        c.queue(eq_rof2::ops::OP_GuildsList, list.clone());
+                if ok {
+                    crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+                    let list = self.guilds.make_guild_list();
+                    for c in self.entity.clients.values_mut() {
+                        if c.guild_id == gid {
+                            c.guild_id = crate::guilds::GUILD_NONE;
+                            c.guildrank = crate::guilds::GUILD_RANK_NONE;
+                            c.queue(eq_rof2::ops::OP_GuildsList, list.clone());
+                        }
                     }
                 }
                 if let Some(c) = self.cl(id) {

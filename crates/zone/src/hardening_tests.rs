@@ -476,3 +476,38 @@ async fn disarming_needs_the_living_and_ends_invisibility() {
     let c = s.cl(id).unwrap();
     assert!(c.combat.ability2.active() && c.invisible == 0);
 }
+
+/// `#guild delete` of a guild that stays (its bank holds items) tells nobody it is gone.
+#[tokio::test]
+async fn a_guild_command_that_cannot_delete_changes_nothing() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, _, _) = guild_zone(&db, GUILD_LEADER).await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        db.raw(&format!(
+            "INSERT INTO {} (`guild_id`, `area`, `slot`, `item_id`) VALUES (7, 1, 0, 1001)",
+            db.t("guild_bank")
+        ))
+        .await;
+        s.cl(id).unwrap().admin = 255;
+        s.cl(id).unwrap().pp.gm = 1;
+        s.command_dispatch(id, b"#guild delete 7", false).await;
+        let said: String = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect();
+        assert!(said.contains("Guild Unsuccessfully Deleted"), "{said}");
+        assert_eq!(s.cl(id).unwrap().guild_id, 7);
+        let sent: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert!(
+            !sent.contains(&crate::servertalk::OP_DELETE_GUILD),
+            "{sent:?}"
+        );
+    })
+    .await;
+}

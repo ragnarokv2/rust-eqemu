@@ -176,3 +176,18 @@ What a combine consumes is compared exactly: the rows after the run (the stacks 
   and `keyring` (the last two empty).
 - Doors need a copy of a stock door to be loaded by both zones (the `name` is a model name); the copy is rebuilt from the
   defaults for each door, an earlier door's guild or invert state leaked into the next ones at first.
+
+## Tradeskills, read against the C++ (2026-12-22)
+
+Fixed, each with a test in `crates/zone`: an open container was not closed on leaving, zoning or dying (its items
+were deleted by the next opening); a worn modifier did not count for a recipe's needed skill and the search;
+enabling or disabling a recipe waited for a zone restart.
+
+Left open (read, not run):
+
+- `tradeskills.made` (the made count held in memory) is never dropped: a character who combines in another zone and
+  comes back to this zone process gets the old count plus one written.
+- Saving, for the branches that change it: the close also saves the emptied world container (the C++ leaves the
+  rows), there is no `Object::Save()` after a put, and `object_contents`, `char_recipe_list` and inventory writes are
+  queued where the C++ writes at once. A queued write is dropped while the character is locked in the writer, and an
+  inventory write while the inventory was never loaded.

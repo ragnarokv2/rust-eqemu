@@ -394,6 +394,48 @@ async fn a_trade_whose_receiver_is_not_saved_takes_nothing_from_the_giver() {
     .await;
 }
 
+/// A refused save of something else of the receiver (the coin) does not leave the given item with
+/// the giver as well.
+#[tokio::test]
+async fn an_unrelated_refused_save_of_the_receiver_does_not_keep_the_giver_the_item() {
+    let tables = [INVENTORY_TABLES, &[("character_currency", "")]].concat();
+    with_scratch(&tables, |db| async move {
+        let t = db.t("character_currency");
+        raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW IF NEW.id = 32 THEN SIGNAL SQLSTATE '45000'; END IF")).await;
+        let (mut s, giver, taker) = a_trade(&db).await;
+        s.finish_trade(giver, taker, [1, 0, 0, 0]).await;
+        s.writer.hold_all().await.unwrap();
+        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 1);
+        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 0);
+        assert!(s.writer.flush(32).await.is_err(), "the coin was refused");
+    })
+    .await;
+}
+
+/// A save of the giver was dropped (as a late one is), and another flush has told of it since: what
+/// is in the window may not be in the giver's rows as it is here, so the trade is not made.
+#[tokio::test]
+async fn a_trade_after_a_dropped_save_is_not_made() {
+    with_scratch(INVENTORY_TABLES, |db| async move {
+        let (mut s, giver, taker) = a_trade(&db).await;
+        s.writer
+            .submit(31, |_| async { crate::db::note_dropped() })
+            .await;
+        assert!(s.writer.flush(31).await.is_err(), "told");
+        for (id, with) in [(giver, taker), (taker, giver)] {
+            let seen = s.trade_offer(id);
+            let t = &mut s.cl(id).unwrap().trade;
+            (t.with, t.seen) = (Some(with), seen);
+        }
+        s.cl(taker).unwrap().trade.phase = crate::trade::TradePhase::Accepted;
+        s.trade_accept_clients(giver, taker, &[]).await;
+        s.writer.hold_all().await.unwrap();
+        assert_eq!(one_u32(&db, rows_of(&db, 32)).await, 0);
+        assert_eq!(one_u32(&db, rows_of(&db, 31)).await, 1);
+    })
+    .await;
+}
+
 /// The giver's save waited and the character has entered a zone since: the receiver has the item, so
 /// its removal is made all the same.
 #[tokio::test]
@@ -523,4 +565,128 @@ async fn a_shutdown_all_ends_when_the_database_never_answers() {
     in_time(s.shutdown_process()).await;
     assert!(waited.load(Ordering::SeqCst), "the queue was closed first");
     assert!(!s.running);
+}
+
+/// A looted item leaves the corpse's rows only when the looter's copy is written.
+#[tokio::test]
+async fn a_corpse_keeps_the_row_of_an_item_whose_looted_copy_was_refused() {
+    use eq_db_repos::tables::character_corpse_items::CharacterCorpseItems;
+    use eq_db_repos::tables::character_corpses::CharacterCorpses;
+    let mut tables = INVENTORY_TABLES.to_vec();
+    tables.extend([("character_corpses", ""), ("character_corpse_items", "")]);
+    for refused in [true, false] {
+        with_scratch(&tables, |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let row = CharacterCorpses {
+                id: 5,
+                charid: 31,
+                ..Default::default()
+            };
+            let item = CharacterCorpseItems {
+                corpse_id: 5,
+                equip_slot: 23,
+                item_id: 1001,
+                ..Default::default()
+            };
+            db.repo::<CharacterCorpses>()
+                .insert_one(&mut c, row)
+                .await
+                .unwrap();
+            db.repo::<CharacterCorpseItems>()
+                .insert_one(&mut c, item)
+                .await
+                .unwrap();
+            if refused {
+                let t = db.t("inventory");
+                raw(&db, format!("CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW SIGNAL SQLSTATE '45000'")).await;
+            }
+            crate::timer::set_for_test(1_000);
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            s.load_items(vec![1001]).await;
+            let looter = client(&mut s, 31);
+            s.cl(looter).unwrap().items.loaded = true;
+            let mut loot = crate::corpse::CorpseLoot::empty(0, 0);
+            loot.being_looted_by = Some(looter);
+            loot.request_type = crate::corpse::LootRequestType::SelfLoot;
+            loot.items.push(crate::loot::LootItem {
+                item_id: 1001,
+                equip_slot: 23,
+                lootslot: 23,
+                charges: 1,
+                ..Default::default()
+            });
+            let mut player = crate::player_corpse::PlayerCorpseData::for_test(31, b"Owner");
+            player.db_id = 5;
+            s.entity.corpses.insert(
+                700,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn: crate::pod::zeroed(),
+                    decay: crate::timer::Timer::new(600_000),
+                    loot,
+                    player: Some(player),
+                },
+            );
+            crate::timer::set_for_test(2_000);
+            let mut p = [0u8; 16];
+            p[0..2].copy_from_slice(&700u16.to_le_bytes());
+            p[8..10].copy_from_slice(&23u16.to_le_bytes());
+            s.handle_loot_item(looter, &p).await;
+            s.handle_end_loot_request(looter, &700u32.to_le_bytes()).await;
+            let _ = s.writer.flush(31).await;
+            let rows = async |table: &str| {
+                one_u32(&db, format!("SELECT COUNT(*) FROM {}", db.t(table))).await
+            };
+            let kept = u32::from(refused);
+            assert_eq!(rows("character_corpse_items").await, kept, "refused={refused}");
+            assert_eq!(rows("character_corpses").await, kept, "refused={refused}");
+            assert!(s.entity.corpses[&700].loot.depop);
+        })
+        .await;
+    }
+}
+
+/// A process for each zone, the character row refused for good: the reply does not save, lose and wait for
+/// ever.
+#[tokio::test]
+async fn a_refused_save_at_the_yes_does_not_hold_the_client() {
+    use eq_db_repos::tables::character_data::CharacterData;
+    with_scratch(&[("character_data", "")], |db| async move {
+        let mut c = db.conn().await.unwrap();
+        let row = CharacterData {
+            id: 31,
+            ..Default::default()
+        };
+        db.repo::<CharacterData>()
+            .insert_one(&mut c, row)
+            .await
+            .unwrap();
+        let t = db.t("character_data");
+        raw(
+            &db,
+            format!(
+                "CREATE TRIGGER {t}_no BEFORE INSERT ON {t} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+            ),
+        )
+        .await;
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+        s.writer.set_sync(false);
+        let id = client(&mut s, 31);
+        let c = s.cl(id).unwrap();
+        c.data_loaded = true;
+        c.account_id = 1;
+        c.name = b"Tester".to_vec();
+        c.zone_request = crate::client::ZoneRequest::Asked(std::time::Instant::now());
+        let mut yes: crate::structs::emu::ZoneToZone_Struct = crate::pod::zeroed();
+        crate::pod::strn0cpy(&mut yes.name, b"Tester");
+        yes.requested_zone_id = 2;
+        yes.response = 1;
+        s.zone_to_zone_reply(&yes).await;
+        assert!(matches!(
+            s.entity.clients[&id].zone_request,
+            crate::client::ZoneRequest::Granted(_)
+        ));
+    })
+    .await;
 }

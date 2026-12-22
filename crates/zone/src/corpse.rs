@@ -366,7 +366,11 @@ impl Server {
         }
         // a new corpse that still waits for the database is written as it was at the death: nothing
         // leaves it until then
-        if cp.player.as_ref().is_some_and(|p| p.queued.is_some()) {
+        if cp
+            .player
+            .as_ref()
+            .is_some_and(|p| p.queued.is_some() || p.death_save.is_some())
+        {
             loot_req_error(self, id, response::SOMEONE_ELSE);
             if let Some(c) = self.cl(id) {
                 c.message(
@@ -840,6 +844,8 @@ impl Server {
             inst.recast_timestamp = ts.get(&key).copied().unwrap_or(0);
         }
         // first add it to the looter
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let mark = self.writer.mark(cid);
         if auto_loot > 0 {
             if !self
                 .auto_put_loot_in_inventory(id, &mut inst, true, true)
@@ -854,23 +860,17 @@ impl Server {
         }
         // remove it from the corpse (the database first for a player corpse); the item the
         // looter just received is queued, so it is written before the corpse row goes
-        if let Some(db_id) = player_db_id.filter(|_| !reward) {
-            let cid = self.cl(id).map_or(0, |c| c.character_id);
-            let now = self.writer.flush(cid).await.is_ok();
+        if let Some(db_id) = player_db_id.filter(|&d| d != 0 && !reward) {
             let gone = std::iter::once((li.equip_slot, li.item_id))
                 .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)));
             for (equip_slot, item_id) in gone {
-                if now {
-                    self.delete_item_off_corpse(db_id, equip_slot, item_id)
-                        .await;
-                } else {
-                    // behind the looter's queued saves, in the order a crash can bear
-                    self.writer
-                        .submit_always(cid, move |db| async move {
-                            delete_corpse_item_row(&db, db_id, equip_slot, item_id).await
-                        })
-                        .await;
-                }
+                // after the looter's save and not without it: the trade rule
+                let job = move |db| async move {
+                    delete_corpse_item_row(&db, db_id, equip_slot, item_id).await
+                };
+                self.writer
+                    .submit_item(cid, job, false, Some(mark.clone()))
+                    .await;
             }
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
@@ -985,11 +985,15 @@ impl Server {
         cp.loot.being_looted_by = None;
         let (empty, player) = (cp.loot.is_empty(), cp.player.is_some());
         if player {
-            // EndLoot: an emptied player corpse is deleted, else saved
-            if empty {
+            // EndLoot: an emptied player corpse is deleted, else saved. One with an item row still
+            // there (the looter's save is not written) is kept, and comes back with that item.
+            if empty && !self.corpse_keeps_items(id, corpse).await {
                 self.delete_player_corpse(corpse).await;
             } else {
                 self.save_player_corpse(corpse).await;
+                if let Some(c) = self.entity.corpses.get_mut(&corpse) {
+                    c.loot.depop |= empty;
+                }
             }
         } else if empty {
             cp.loot.depop = true;

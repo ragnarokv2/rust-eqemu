@@ -12,7 +12,8 @@
 //!
 //! While the database is away (or takes no writes) the jobs stay in the queue, in order, however long;
 //! a statement it refuses is given up at once, loudly, and holds nothing up. The next flush on a zone
-//! loop says so (once), and `Mark` says it to what must not follow a lost save.
+//! loop says so (once), and `Mark` says it to what must not follow a lost save. A job dropped as late
+//! takes with it everything that session of the character saves after it (`new_session` ends that).
 //!
 //! In tests (`sync`) a job runs inline in `submit`, so a test sees the rows as soon as the
 //! handler returns.
@@ -22,7 +23,7 @@
 //! it, and the saves of a character run in submit order across zones, so the zone a character arrives
 //! in waits for the saves of the zone it left (`flush`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -48,25 +49,34 @@ type Queued = (
 type Shard = mpsc::UnboundedSender<Queued>;
 
 /// What a job waits for: the jobs of `first` up to `target`. `unless_lost`: it does not run when one of
-/// them was lost after that count.
+/// them that was queued after that many was lost.
 struct After {
     first: u32,
     target: u64,
     unless_lost: Option<u64>,
 }
 
-/// The lost saves of a character as of when this was taken.
+/// How many jobs a character had queued when this was taken: what is asked about is the jobs queued
+/// since, not an older save of theirs that happens to be given up meanwhile.
 #[derive(Clone)]
 pub struct Mark {
     pending: Arc<Pending>,
     cid: u32,
-    at: u64,
+    from: u64,
 }
 
 impl Mark {
-    /// Whether a job of the character has been given up, refused or dropped since.
+    /// Whether a job of the character queued since has been given up, refused or dropped.
     pub fn lost(&self) -> bool {
-        self.pending.lost(self.cid) > self.at
+        self.pending.lost_in(self.cid, self.from, u64::MAX)
+    }
+
+    /// Whether the first job queued since has finished and was given up as refused or failing, not as
+    /// out of date.
+    pub fn next_refused(&self) -> bool {
+        self.pending
+            .lost_in(self.cid, self.from, self.from.saturating_add(1))
+            && !self.pending.dropped_late(self.cid)
     }
 }
 
@@ -79,8 +89,10 @@ struct Pending {
     /// character id -> flushes asked for (tests check that a write waited for the queue)
     flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
-    /// character id -> (jobs lost, of them told to a flush)
-    lost: Mutex<HashMap<u32, (u64, u64)>>,
+    /// character id -> (which of its jobs were lost, counted from 1; how many of them a flush told)
+    lost: Mutex<HashMap<u32, (Vec<u64>, usize)>>,
+    /// characters whose session here is out of date: a save of theirs was dropped as late
+    behind_the_db: Mutex<HashSet<u32>>,
     /// the queue length last warned about
     warned: Mutex<u64>,
     /// set when the process goes down (`close`): no flush waits past it
@@ -126,22 +138,48 @@ impl Pending {
         self.outage.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The job of `cid` that runs now (one at a time per character) is lost.
     fn lose(&self, cid: u32) {
+        let seq = self.running(cid);
         let mut l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
-        l.entry(cid).or_default().0 += 1;
+        l.entry(cid).or_default().0.push(seq);
+    }
+
+    /// The number of the job of `cid` that runs now.
+    fn running(&self, cid: u32) -> u64 {
+        let c = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        c.get(&cid).map_or(0, |c| c.1) + 1
+    }
+
+    /// A save of `cid` is dropped as late: what this session holds in memory is older than the tables.
+    fn drop_session(&self, cid: u32) {
+        let mut b = self.behind_the_db.lock().unwrap_or_else(|e| e.into_inner());
+        b.insert(cid);
+    }
+
+    fn dropped_late(&self, cid: u32) -> bool {
+        let b = self.behind_the_db.lock().unwrap_or_else(|e| e.into_inner());
+        b.contains(&cid)
+    }
+
+    /// Whether a job of `cid` numbered above `from` and up to `to` was lost.
+    fn lost_in(&self, cid: u32, from: u64, to: u64) -> bool {
+        let l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
+        l.get(&cid)
+            .is_some_and(|l| l.0.iter().any(|&s| s > from && s <= to))
     }
 
     fn lost(&self, cid: u32) -> u64 {
         let l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
-        l.get(&cid).map_or(0, |l| l.0)
+        l.get(&cid).map_or(0, |l| l.0.len() as u64)
     }
 
     /// `Err` once for what was lost of `cid` since the last flush that was asked.
     fn report(&self, cid: u32) -> Result<(), NotWritten> {
         let mut l = self.lost.lock().unwrap_or_else(|e| e.into_inner());
         match l.get_mut(&cid) {
-            Some(l) if l.0 > l.1 => {
-                l.1 = l.0;
+            Some(l) if l.0.len() > l.1 => {
+                l.1 = l.0.len();
                 Err(NotWritten)
             }
             _ => Ok(()),
@@ -254,7 +292,7 @@ pub struct DbWriter {
     shards: Arc<Mutex<Vec<Shard>>>,
     pending: Arc<Pending>,
     /// characters whose saves are dropped (`lock_character`)
-    locked: Arc<Mutex<std::collections::HashSet<u32>>>,
+    locked: Arc<Mutex<HashSet<u32>>>,
     /// time of each job this handle submits (metrics; None = off)
     latency: Option<Arc<eq_metrics::Histogram>>,
     /// where the jobs run; `None`: on the runtime of the first `submit`
@@ -377,14 +415,14 @@ impl DbWriter {
         Mark {
             pending: self.pending.clone(),
             cid: character_id,
-            at: self.pending.lost(character_id),
+            from: self.submitted(character_id),
         }
     }
 
     /// A save that may be one half of a move to somebody else. `moving`: the other has it written, so
     /// this is not dropped for being late. `behind`: as `moving`, and it runs after what the receiver
-    /// (`behind`'s character) has queued by now, and not at all when a save of theirs was lost since
-    /// the mark. One method for all three, so that a caller's future holds the job once.
+    /// (`behind`'s character) has queued by now, and not at all when one of what they queued between the
+    /// mark and now was lost. One method for all three, so that a caller's future holds the job once.
     pub async fn submit_item<F, Fut>(
         &self,
         character_id: u32,
@@ -401,7 +439,7 @@ impl DbWriter {
             After {
                 first: first.cid,
                 target: self.submitted(first.cid),
-                unless_lost: Some(first.at),
+                unless_lost: Some(first.from),
             }
         });
         self.queue(character_id, job, guard, after).await
@@ -468,7 +506,9 @@ impl DbWriter {
                         let mut skip = false;
                         if let Some(a) = after {
                             let _ = pending.wait(&[(a.first, a.target)], false, true).await;
-                            skip = a.unless_lost.is_some_and(|at| pending.lost(a.first) > at);
+                            skip = a
+                                .unless_lost
+                                .is_some_and(|from| pending.lost_in(a.first, from, a.target));
                         }
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
@@ -726,6 +766,18 @@ impl DbWriter {
             .unwrap_or(0)
     }
 
+    /// Whether a save of this session of `character_id` was dropped as late: nothing that moves items
+    /// or coin between characters is to be made from what it holds.
+    pub fn dropped_late(&self, character_id: u32) -> bool {
+        self.pending.dropped_late(character_id)
+    }
+
+    /// `character_id` is read from the tables again: what the new session saves is current.
+    pub fn new_session(&self, character_id: u32) {
+        let b = self.pending.behind_the_db.lock();
+        b.unwrap_or_else(|e| e.into_inner()).remove(&character_id);
+    }
+
     /// The jobs submitted so far for `character_id` (tests check that a save was made).
     pub fn submitted(&self, character_id: u32) -> u64 {
         self.pending
@@ -785,7 +837,18 @@ async fn run_with_retry_inner(
     queued_at: Option<i64>,
     pending: &Pending,
 ) -> bool {
-    let (mut attempt, mut wait, mut waited) = (0, BACKOFF_MS, false);
+    if queued_at.is_some() && pending.dropped_late(cid) {
+        crate::log!(
+            Error,
+            "queued save for character [{cid}] is dropped: an earlier save of this session was dropped as late"
+        );
+        return false;
+    }
+    let (mut attempt, mut wait) = (0, BACKOFF_MS);
+    let mut waited = Waited {
+        pending,
+        away: false,
+    };
     loop {
         let since =
             queued_at.filter(|&q| cid < FIRST_OTHER_KEY && eq_db_repos::now() > q + LATE_SECS);
@@ -821,7 +884,7 @@ async fn run_with_retry_inner(
                     fails = &mut run => break fails,
                     _ = tokio::time::sleep(SLOW_RUN) => {
                         if db.unreachable().await {
-                            waited = true;
+                            waited.away = true;
                             pending.away();
                         }
                     }
@@ -829,6 +892,7 @@ async fn run_with_retry_inner(
             }
         };
         if moved {
+            pending.drop_session(cid);
             pending.back();
             crate::log!(
                 Error,
@@ -837,25 +901,24 @@ async fn run_with_retry_inner(
             return false;
         }
         if fails.all == 0 {
-            // only a job that saw the database away says it is back: the others may not have asked it
-            if waited {
-                pending.back();
+            if fails.dropped > 0 {
+                pending.drop_session(cid);
             }
             return fails.dropped == 0;
         }
         // an outage does not use up the tries: the save waits
         let away = fails.away > 0 || db.unreachable().await;
         if away {
-            if !waited {
+            if !waited.away {
                 crate::log!(
                     Error,
                     "queued save for character [{cid}] waits for the database"
                 );
             }
-            waited = true;
+            waited.away = true;
             pending.away();
         } else {
-            if waited {
+            if waited.away {
                 pending.back();
             }
             if fails.refused == fails.all {
@@ -884,6 +947,21 @@ async fn run_with_retry_inner(
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
         // an outage is asked about often: what waited is written as soon as the database is back
         wait = (wait * 2).min(if away { 1000 } else { BACKOFF_MAX_MS });
+    }
+}
+
+/// A job that saw the database away says it is back when it ends, however it ends (a panic too): the
+/// others may not have asked it.
+struct Waited<'a> {
+    pending: &'a Pending,
+    away: bool,
+}
+
+impl Drop for Waited<'_> {
+    fn drop(&mut self) {
+        if self.away {
+            self.pending.back();
+        }
     }
 }
 
@@ -1737,5 +1815,73 @@ mod tests {
             .filter(|&n| p.grew(n))
             .collect();
         assert_eq!(told, [5, 10, 5]);
+    }
+
+    fn counted(
+        ran: &Arc<std::sync::atomic::AtomicU32>,
+    ) -> impl Fn(Db) -> std::future::Ready<()> + use<> {
+        let ran = ran.clone();
+        move |_| {
+            ran.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::future::ready(())
+        }
+    }
+
+    /// Bank slot -> cursor is dropped as late: the cursor -> bag move queued behind it was made from it,
+    /// and written alone it would double the item.
+    #[tokio::test]
+    async fn what_is_queued_behind_a_late_save_is_dropped_with_it() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let w = DbWriter::new(Db::none());
+        let ran = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        w.submit(7, |_| async { crate::db::note_dropped() }).await;
+        w.submit(7, counted(&ran)).await;
+        let _ = w.hold_at(7, "test").await;
+        assert_eq!(ran.load(SeqCst), 0);
+        // the same session still holds the old state
+        w.submit(7, counted(&ran)).await;
+        let _ = w.hold_at(7, "test").await;
+        assert_eq!(ran.load(SeqCst), 0);
+        // read from the tables again, it saves again
+        w.new_session(7);
+        w.submit(7, counted(&ran)).await;
+        let _ = w.hold_at(7, "test").await;
+        assert_eq!(ran.load(SeqCst), 1);
+    }
+
+    /// A mark asks about what is queued after it: an older save that is given up later is not what the
+    /// other half of an exchange waits for.
+    #[tokio::test]
+    async fn a_mark_does_not_count_a_save_queued_before_it() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let w = DbWriter::new(Db::none());
+        let ran = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        w.submit(7, |_| async { crate::db::note_refused() }).await;
+        let mark = w.mark(7);
+        w.submit(7, |_| async {}).await;
+        w.submit_item(8, counted(&ran), false, Some(mark.clone()))
+            .await;
+        let _ = w.hold_at(8, "test").await;
+        assert_eq!(ran.load(SeqCst), 1);
+        assert!(!mark.lost() && !mark.next_refused());
+    }
+
+    /// A job that marked the database away and then panics does not leave it marked: every zone would
+    /// refuse its flushes until another job saw an outage.
+    #[tokio::test]
+    async fn a_job_that_panics_after_an_outage_releases_it() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let w = DbWriter::new(nowhere());
+        let tries = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        w.submit(7, move |_| {
+            let again = tries.fetch_add(1, SeqCst) > 0;
+            async move {
+                assert!(!again, "boom");
+                crate::db::note_fail();
+            }
+        })
+        .await;
+        let _ = w.hold_at(7, "test").await;
+        assert_eq!(w.outage(), None);
     }
 }

@@ -586,11 +586,11 @@ impl Server {
             b.extend(AGGRESSIVE.to_le_bytes());
             self.entity.queue_clients(None, false, op, &b);
         }
-        // the tic timer: ProcessFlee while in flee mode (a fleeing NPC whose hate list emptied still stops; a
-        // paused one starts again)
+        // the tic timer: `if (currently_fleeing) ProcessFlee();` (npc.cpp:631; a fleeing NPC whose hate list
+        // emptied still stops)
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && n.ai.tic.check()
-            && n.ai.flee_mode
+            && n.ai.currently_fleeing
         {
             self.process_flee(id);
         }
@@ -1244,6 +1244,23 @@ mod tests {
         n.ai.currently_fleeing = false;
         s.process_flee(npc);
         assert!(s.entity.npcs[&npc].ai.currently_fleeing);
+    }
+
+    /// `NPC::Process` calls ProcessFlee on the tic only while `currently_fleeing` (npc.cpp:631): a flee that
+    /// stopped for want of a fear point stays stopped until new damage. Before, the next tic ran again.
+    #[tokio::test]
+    async fn the_tic_does_not_restart_a_stopped_flee() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.spawned = true;
+        n.combat.hate.add(client, 10, 0);
+        n.current_hp = 1;
+        n.ai.last_hp = 1;
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = false;
+        n.ai.tic.trigger();
+        s.ai_pass(npc);
+        assert!(!s.entity.npcs[&npc].ai.currently_fleeing);
     }
 
     /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages

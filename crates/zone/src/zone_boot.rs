@@ -790,6 +790,7 @@ impl Server {
             }
             self.zone_shutdown_at_exit().await;
         }
+        self.dz_redo_lockouts().await;
         self.log_unhandled_opcodes();
         // (a shared queue stays open: the host's other zones use it)
         if self.writer.is_shared() {

@@ -1110,6 +1110,7 @@ impl Server {
     pub async fn process(&mut self) {
         let t = self.timed().then(Instant::now);
         self.watch_database_outage().await;
+        self.dz_redo_lockouts().await;
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
         let identified = match self.net.as_mut() {

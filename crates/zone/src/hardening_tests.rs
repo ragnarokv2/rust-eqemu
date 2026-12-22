@@ -310,6 +310,15 @@ async fn an_accept_from_another_zone_does_not_overfill_a_group() {
         !sent.contains(&crate::servertalk::OP_GROUP_JOIN),
         "{sent:?}"
     );
+    // the inviter still hears the answer, as upstream sends it before the add
+    let lead = s.entity.by_name(b"Lead").unwrap();
+    assert!(
+        s.cl(lead)
+            .unwrap()
+            .outbox
+            .iter()
+            .any(|(o, _)| *o == eq_rof2::ops::OP_GroupFollow)
+    );
 }
 
 /// `OP_FriendsWho`: world is asked about at most as many names as a friends list holds.
@@ -323,6 +332,7 @@ async fn a_friends_who_is_as_long_as_a_friends_list() {
         .await;
     let sent = rx.try_recv().expect("the request");
     assert!(sent.len() < 8192, "{}", sent.len());
+    assert_eq!(sent.windows(6).filter(|w| w == b"Lonely").count(), 101);
 }
 
 /// `Corpse::EndLoot`: only who is looting a corpse ends the looting of it; anybody else changes nothing

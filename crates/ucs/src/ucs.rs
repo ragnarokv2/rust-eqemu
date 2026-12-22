@@ -8,6 +8,7 @@
 use crate::db::{CharEntry, Db};
 use crate::rules::Rules;
 use crate::text::*;
+use std::collections::HashSet;
 
 pub const MAX_JOINED_CHANNELS: usize = 10;
 pub const SYSTEM_OWNER: &[u8] = b"*System*";
@@ -1921,7 +1922,8 @@ impl Ucs {
         }
     }
 
-    /// UCSDatabase::SendMail
+    /// UCSDatabase::SendMail. `mailed` holds the characters this message already went to: a
+    /// recipient that resolves to one of them gets nothing more.
     pub async fn send_mail(
         &mut self,
         recipient: &[u8],
@@ -1929,6 +1931,7 @@ impl Ucs {
         subject: &[u8],
         body: &[u8],
         to: &[u8],
+        mailed: &mut HashSet<i32>,
     ) -> bool {
         let p = find_last_of(recipient, b".");
         let name = capitalise(if p == NPOS {
@@ -1943,6 +1946,10 @@ impl Ucs {
         );
         if char_id <= 0 {
             return false;
+        }
+        // by id, not name: the database compares names ignoring case and trailing spaces
+        if !mailed.insert(char_id) {
+            return true;
         }
         let Some(msg_id) = self.db.insert_mail(char_id, from, subject, body, to).await else {
             return false;
@@ -1996,8 +2003,12 @@ impl Ucs {
             .map(Client::mailbox_name)
             .unwrap_or_default();
         let mut ok = true;
+        let mut mailed = HashSet::new();
         for r in &list {
-            if !self.send_mail(r, &from, &subject, &body, &to).await {
+            if !self
+                .send_mail(r, &from, &subject, &body, &to, &mut mailed)
+                .await
+            {
                 eq_log::error!(
                     "[mail] Failed in SendMail([{}], [{}], [{}])",
                     latin1(r),
@@ -2282,7 +2293,8 @@ impl Ucs {
             cstr(&p[256..]),
         );
         let recipient = cat(&[b"SOE.EQ.", &self.short_name, b".", to]);
-        self.send_mail(&recipient, from, subject, msg, b"").await;
+        self.send_mail(&recipient, from, subject, msg, b"", &mut HashSet::new())
+            .await;
     }
 }
 

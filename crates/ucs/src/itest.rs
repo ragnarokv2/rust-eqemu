@@ -398,6 +398,17 @@ async fn body(pool: Pool) {
     .await;
     q(&pool, "DELETE FROM zz_rustucs_mail").await;
 
+    // one message per character, however many ways the line spells the name
+    bob.cmd(r#"mailto "SOE.EQ.devsrv.Alice, alice, ALICE, Alice , -Alice, x.alice, Bob" subj b"#)
+        .await;
+    bob.expect(DELIVERY, |p| p == b"1\0\0test\x001\0").await;
+    let r = q(&pool, "SELECT charid FROM zz_rustucs_mail ORDER BY charid").await;
+    assert_eq!(
+        r.iter().map(|r| col(r, 0)).collect::<Vec<_>>(),
+        ["990101", "990103"]
+    );
+    q(&pool, "DELETE FROM zz_rustucs_mail").await;
+
     // world: mail from a quest, chat by channel number, and a directed (permanent) join + leave
     let mut wm = vec![0u8; 256];
     wm[..9].copy_from_slice(b"GM System");

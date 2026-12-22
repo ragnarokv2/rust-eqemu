@@ -596,12 +596,32 @@ async fn a_dying_npc_keeps_its_variables_and_timers_through_the_death_events() {
             r#"function event_death(e) e.self:SetEntityVariable("k", "v") eq.set_timer("t", 100000) end
 local function seen(e) return e.self:GetEntityVariable("k") .. " " .. tostring(e.self:HasTimer("t")) end
 function event_killed_merit(e) eq.get_zone():SetVariable("merit", seen(e)) end
-function event_death_complete(e) eq.get_zone():SetVariable("complete", seen(e)) end"#,
+function event_death_complete(e)
+  eq.get_zone():SetVariable("complete", seen(e))
+  -- the corpse has the NPC's id and none of its variables
+  local c = e.corpse
+  local empty = tostring(c:EntityVariableExists("k")) .. #c:GetEntityVariables()
+  c:SetEntityVariable("k", "gone")
+  c:ClearEntityVariables()
+  local left = e.self:GetEntityVariable("k") .. #c:GetEntityVariables()
+  c:SetEntityVariable("k", "c")
+  eq.get_zone():SetVariable("corpse", table.concat({empty, left, e.self:GetEntityVariable("k"),
+    c:GetEntityVariable("k"), #e.self:GetEntityVariables(), #c:GetEntityVariables()}, " "))
+end"#,
         ),
         (
             "qeynos2/zone.lua",
             r#"function event_death_zone(e)
   e.self:SetVariable("zone", e.killed:GetEntityVariable("k") .. " " .. tostring(e.killed:HasTimer("t")))
+  e.killed:ClearEntityVariables()
+  e.self:SetVariable("cleared", #e.killed:GetEntityVariables() .. e.corpse:GetEntityVariable("k"))
+end"#,
+        ),
+        (
+            "global/global_player.lua",
+            r#"function event_say(e)
+  local c = eq.get_entity_list():GetCorpseByID(tonumber(e.message))
+  eq.get_zone():SetVariable("after", tostring(c:HasTimer("t")))
 end"#,
         ),
     ]);
@@ -614,6 +634,13 @@ end"#,
         let seen = s.quest_prox.zone_vars.get(k).map(String::as_str);
         assert_eq!(seen, Some("v true"), "{k}");
     }
-    // and they end with the NPC
-    assert_eq!(var(&s, nid, "k"), None);
+    let zone = |s: &Server, k: &str| s.quest_prox.zone_vars.get(k).cloned();
+    assert_eq!(zone(&s, "corpse").as_deref(), Some("false0 v0 v c 1 1"));
+    assert_eq!(zone(&s, "cleared").as_deref(), Some("0c"));
+    // the NPC's variables and timers end with it; the corpse keeps what was set on it
+    assert!(s.entity.corpses.contains_key(&nid));
+    assert_eq!(var(&s, nid, "k").as_deref(), Some("c"));
+    s.quest_event_player(crate::quest::Event::Say, cid, &nid.to_string());
+    s.quest_flush().await;
+    assert_eq!(zone(&s, "after").as_deref(), Some("false"));
 }

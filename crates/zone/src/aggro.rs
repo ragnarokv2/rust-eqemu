@@ -674,14 +674,10 @@ impl Server {
         };
         let (a, b): (Body, Body) = (n.into(), v.into());
         let reach = crate::combat::in_range(a, b, self.rules.r("Combat:HitBoxMod"), true);
-        // `Mob::GetOwner()`: a pet's or swarm pet's owner (mob.cpp:4526-4539), a merc's client
-        let owner_of = |n: &crate::npc::Npc| {
-            Self::owner_of_npc(n).or_else(|| n.merc.as_deref().map(|m| m.owner))
-        };
         // Mob::IsPetAggroExempt (aggro.cpp:575-600): a client's pet or merc by
         // Aggro:AggroPlayerPets, a bot's pet by Aggro:AggroBotPets, either when the client at the
         // top (GetUltimateOwner) is a GM
-        let victim_pet_exempt = owner_of(v).is_some_and(|o| {
+        let victim_pet_exempt = Self::aggro_owner_of(v).is_some_and(|o| {
             let (rule, client) = if self.entity.clients.contains_key(&o) {
                 ("Aggro:AggroPlayerPets", Some(o))
             } else if self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some()) {
@@ -694,7 +690,7 @@ impl Server {
                 .is_some_and(|c| c.get_gm());
             pet_aggro_exempt(self.rules.b(rule), gm, v.ai.special[AGGRO_IMMUNITY] != 0)
         });
-        let npc_owned = owner_of(n).is_some();
+        let npc_owned = Self::aggro_owner_of(n).is_some();
         let w = WillAggro {
             victim_client: false,
             victim_blocked: crate::spell_invis::is_invisible(

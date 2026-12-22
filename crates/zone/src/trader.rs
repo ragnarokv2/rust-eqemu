@@ -2156,7 +2156,15 @@ impl Server {
                 .get_where(&mut c, &filter)
                 .await
         })
-        .is_some_and(|rows| rows.iter().any(|r| r.from_name == p.from_name))
+        .is_some_and(|rows| {
+            // an older parcel of the same stack in the same slot is not this one
+            let of = |r: &CharacterParcels| {
+                let augs = [r.aug_slot_1, r.aug_slot_2, r.aug_slot_3, r.aug_slot_4];
+                (r.sent_date, augs, r.aug_slot_5, r.aug_slot_6)
+            };
+            rows.iter()
+                .any(|r| r.from_name == p.from_name && of(r) == of(p))
+        })
     }
 
     /// Coin back to a buyer, online or not.
@@ -2413,5 +2421,50 @@ mod tests {
             paid: 100,
             seller: "Zzseller".into(),
         }
+    }
+
+    /// The parcel looked for after a lost reply is this one, not an older one of the same stack.
+    #[tokio::test]
+    async fn a_bazaar_parcel_is_known_by_its_date_and_augments() {
+        use eq_db_repos::tables::character_parcels::CharacterParcels;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("character_parcels", "")], |db| async move {
+            let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let old = CharacterParcels {
+                char_id: 9,
+                item_id: 1001,
+                quantity: 5,
+                slot_id: 1,
+                aug_slot_1: 7,
+                from_name: "Seller".into(),
+                sent_date: 1_000_000,
+                ..Default::default()
+            };
+            let mut c = db.conn().await.unwrap();
+            db.repo::<CharacterParcels>()
+                .insert_one(&mut c, old.clone())
+                .await
+                .unwrap();
+            assert!(s.parcel_is_there(&old).await);
+            let mut later = old.clone();
+            later.sent_date += 60;
+            assert!(!s.parcel_is_there(&later).await, "sent later");
+            for i in 0..6 {
+                let mut p = old.clone();
+                *[
+                    &mut p.aug_slot_1,
+                    &mut p.aug_slot_2,
+                    &mut p.aug_slot_3,
+                    &mut p.aug_slot_4,
+                    &mut p.aug_slot_5,
+                    &mut p.aug_slot_6,
+                ][i] += 1;
+                assert!(!s.parcel_is_there(&p).await, "augment {i}");
+            }
+        })
+        .await;
     }
 }

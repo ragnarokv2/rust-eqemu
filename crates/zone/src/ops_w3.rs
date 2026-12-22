@@ -3,6 +3,7 @@
 //! `OP_TaskHistoryRequest`, `OP_TradeSkillRecipeInspect` and `OP_VoiceMacroIn`.
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
+use eq_rof2::structs::emu::CombatDamage_Struct;
 
 use crate::{Server, log, pod};
 
@@ -55,10 +56,12 @@ impl Server {
                 }
             }
             OP_Damage => {
-                if d.len() != 30 {
+                // the decoder has run: this is the emu struct, not the client's 30 bytes
+                let size = size_of::<CombatDamage_Struct>();
+                if d.len() != size {
                     log!(
                         Error,
-                        "Received invalid sized OP_Damage: got [{}], expected [30]",
+                        "Received invalid sized OP_Damage: got [{}], expected [{size}]",
                         d.len()
                     );
                 } else {
@@ -413,16 +416,20 @@ mod tests {
     #[tokio::test]
     async fn falling_damage_is_not_echoed_but_other_damage_is() {
         let (mut s, a, b) = fixture();
-        let mut d = vec![0u8; 30];
-        d[4] = 0xFC;
-        s.handle_ops_w3(a, OP_Damage, &d).await;
+        // from the client's 30 wire bytes (type at 4), through the decoder the zone runs
+        let decoded = |kind: u8| {
+            let mut wire = [0u8; 30];
+            wire[4] = kind;
+            eq_rof2::decode_emu(OP_Damage, &wire).unwrap().1
+        };
+        s.handle_ops_w3(a, OP_Damage, &decoded(0xFC)).await;
         assert!(ops(&s, a).is_empty());
         assert_eq!(ops(&s, b), vec![OP_Damage]);
-        d[4] = 1;
+        let d = decoded(1);
         s.handle_ops_w3(a, OP_Damage, &d).await;
         assert_eq!(ops(&s, a), vec![OP_Damage]);
         // wrong size
-        s.handle_ops_w3(a, OP_Damage, &d[..29]).await;
+        s.handle_ops_w3(a, OP_Damage, &d[1..]).await;
         assert_eq!(ops(&s, b).len(), 2);
     }
 

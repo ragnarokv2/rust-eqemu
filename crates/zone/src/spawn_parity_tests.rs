@@ -501,3 +501,46 @@ async fn an_aura_does_not_tic_its_buffs() {
         assert_eq!(left, Some(if as_aura { 50 } else { 49 }), "aura {as_aura}");
     }
 }
+
+/// `NPC::LevelScale` (npc.cpp:2558) with rows at the ends of their columns: `int32` stats and `int64` hit points wrap,
+/// `uint32 scalerate` reads a negative column as a large rate, a reversed damage pair is swapped first (npc.cpp:201)
+/// and a level 0 type counts from 0.
+#[test]
+fn level_scaling_of_extreme_rows_is_the_c_arithmetic() {
+    let mut t = NpcType {
+        level: 10,
+        maxlevel: 40,
+        scalerate: 100,
+        max_hp: i64::MAX,
+        ..Default::default()
+    };
+    t.combat.strength = i32::MAX;
+    t.combat.ac = i32::MAX;
+    t.combat.atk = i32::MAX;
+    t.combat.resists[0] = i32::MAX;
+    let s = t.level_scaled(20, true, 100);
+    assert_eq!((s.max_hp, s.current_hp), (-2, -2));
+    assert_eq!((s.combat.strength, s.combat.resists[0]), (-2, -2));
+    // the old scaling: a level 10 type scales its stats by a fifth, AC and ATK in full
+    let s = t.level_scaled(20, false, 100);
+    let fifth = i32::MAX.wrapping_add((i32::MAX as f32 / 5.0) as i32);
+    assert_eq!((s.max_hp, s.current_hp), (-2, -2));
+    assert_eq!((s.combat.strength, s.combat.resists[0]), (fifth, fifth));
+    assert_eq!((s.combat.ac, s.combat.atk), (-2, -2));
+
+    t.scalerate = -100;
+    t.max_hp = 1000;
+    t.combat.strength = 100;
+    let s = t.level_scaled(20, true, 100);
+    assert_eq!(s.combat.strength, 100_i32.wrapping_add(i32::MAX));
+
+    // max 10 below min 50: swapped, then 2 a level on the larger one
+    t.scalerate = 0;
+    (t.combat.min_damage, t.combat.max_damage) = (50, 10);
+    let s = t.level_scaled(15, true, 100);
+    assert_eq!((s.combat.min_damage, s.combat.max_damage), (10, 60));
+
+    t.level = 0;
+    let s = t.level_scaled(5, true, 100);
+    assert_eq!((s.max_hp, s.combat.max_damage), (1100, 60));
+}

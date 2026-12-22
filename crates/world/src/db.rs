@@ -277,15 +277,28 @@ impl Db {
         ls: &[u8],
         ls_account_id: u32,
     ) -> Option<(u32, Vec<u8>, i16)> {
+        self.account_from_lsid_checked(ls, ls_account_id)
+            .await
+            .flatten()
+    }
+
+    /// `account_from_lsid`, None when the accounts could not be read (which is not "no account").
+    pub async fn account_from_lsid_checked(
+        &self,
+        ls: &[u8],
+        ls_account_id: u32,
+    ) -> Option<Option<(u32, Vec<u8>, i16)>> {
         let l: Vec<Account> = self
-            .get_where(&format!(
+            .get_where_checked(&format!(
                 "`lsaccount_id` = {} AND `ls_id` = '{}'",
                 ls_account_id,
                 escape(&latin1_decode(ls))
             ))
-            .await;
-        let e = l.first()?;
-        Some((e.id as u32, crate::text::bytes(&e.name), e.status as i16))
+            .await?;
+        Some(
+            l.first()
+                .map(|e| (e.id as u32, crate::text::bytes(&e.name), e.status as i16)),
+        )
     }
 
     /// Database::CheckLogin for the console: (account id, name, status); id 0 when the name or password is wrong.
@@ -307,7 +320,9 @@ impl Db {
         let Some(e) = l.first() else {
             return (0, String::new(), 0);
         };
-        let status = self.account_status(e.id as u32).await;
+        let Some(status) = self.account_status(e.id as u32).await else {
+            return (0, String::new(), 0);
+        };
         (e.id as u32, e.name.clone(), status)
     }
 
@@ -354,14 +369,21 @@ impl Db {
             .unwrap_or_default()
     }
 
-    /// Database::GetAccountStatus: an expired suspension is cleared first.
-    pub async fn account_status(&self, account_id: u32) -> i16 {
-        let Some(mut c) = self.conn().await else {
-            return 0;
-        };
+    /// Database::GetAccountStatus: an expired suspension is cleared first. None when the account
+    /// could not be read: 0 would let a banned or suspended account in.
+    pub async fn account_status(&self, account_id: u32) -> Option<i16> {
+        // (no database at all, or no `account` table: there is nothing to read)
+        if self.pool.is_none() {
+            return Some(0);
+        }
+        let mut c = self.conn().await?;
         let r = self.repo::<Account>();
-        let Ok(mut e) = r.find_one(&mut c, account_id as i32).await else {
-            return 0;
+        let mut e = match r.find_one(&mut c, account_id as i32).await {
+            Ok(e) => e,
+            Err(e) => {
+                eq_log::error!("[db] account [{account_id}] could not be read: {e}");
+                return is_missing_table(&e).then_some(0);
+            }
         };
         if e.suspendeduntil > 0 && e.suspendeduntil < eq_db_repos::now() {
             e.status = 0;
@@ -369,7 +391,7 @@ impl Db {
             e.suspend_reason = String::new();
             let _ = r.update_one(&mut c, &e).await;
         }
-        e.status as i16
+        Some(e.status as i16)
     }
 
     /// Database::CreateAccount (no password): the new id, 0 on failure.
@@ -825,5 +847,52 @@ mod content_tests {
             panic!("another host is refused")
         };
         assert_eq!(db.t("items"), "items");
+    }
+}
+
+#[cfg(test)]
+mod account_read_tests {
+    use mysql_async::prelude::Queryable;
+
+    /// A banned account whose row cannot be read is not reported as status 0.
+    #[tokio::test]
+    async fn an_account_that_cannot_be_read_has_no_status() {
+        let Some(dir) = std::env::var("EQEMU_SERVER_DIR").ok() else {
+            return;
+        };
+        let opts =
+            eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json")).unwrap();
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eq_db_repos::conn::database_unreachable("the account read test");
+        };
+        let p = format!("zz_rustworld_acct{}_", std::process::id());
+        for q in [
+            format!("DROP TABLE IF EXISTS {p}account"),
+            format!("CREATE TABLE {p}account LIKE account"),
+            format!(
+                "INSERT INTO {p}account (id, name, status, ls_id, lsaccount_id) VALUES (7, 'zz', -2, 'eqemu', 70)"
+            ),
+        ] {
+            c.query_drop(q).await.unwrap();
+        }
+        let db = super::Db::with_scratch_prefix(pool.clone(), &p);
+        let before = db.account_status(7).await;
+        c.query_drop(format!("ALTER TABLE {p}account DROP COLUMN suspendeduntil"))
+            .await
+            .unwrap();
+        let after = db.account_status(7).await;
+        c.query_drop(format!(
+            "ALTER TABLE {p}account RENAME COLUMN ls_id TO gone"
+        ))
+        .await
+        .unwrap();
+        let by_lsid = db.account_from_lsid_checked(b"eqemu", 70).await;
+        c.query_drop(format!("DROP TABLE {p}account"))
+            .await
+            .unwrap();
+        assert_eq!(before, Some(-2));
+        assert_eq!(after, None);
+        assert!(by_lsid.is_none());
     }
 }

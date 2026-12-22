@@ -200,15 +200,16 @@ impl World {
             };
             (r.lsaccountid, r.worldid, r.FromID, cstr(&r.login))
         };
-        let id = self
-            .db
-            .account_from_lsid(&login, lsaccountid)
-            .await
-            .map_or(0, |a| a.0);
-        let status = self.db.account_status(id).await;
+        // Guard: an account that cannot be read may be a banned one: it waits, the database is asked
+        // again at the next try
+        let read = match self.db.account_from_lsid_checked(&login, lsaccountid).await {
+            Some(a) => self.db.account_status(a.map_or(0, |a| a.0)).await,
+            None => None,
+        };
+        let status = read.unwrap_or(0);
         let min_bypass = self.rules.i("GM:MinStatusToBypassLockedServer");
         let max = self.cfg.max_clients;
-        let response = if self.cfg.locked && (status as i32) < min_bypass {
+        let response = if read.is_none() || self.cfg.locked && (status as i32) < min_bypass {
             STATUS_WORLD_UNAVAIL
         } else if self.numplayers as i32 >= max
             && max != -1

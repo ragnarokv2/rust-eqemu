@@ -386,12 +386,13 @@ impl Server {
     async fn reload_content_context(&mut self) -> bool {
         let fails = crate::db::query_fails();
         self.load_rules("default", true).await;
-        if crate::db::query_fails() == fails {
+        let rules = crate::db::query_fails() == fails;
+        if rules {
             self.content_changed();
         }
         self.content.set_expansion_context(&self.rules);
         let flags = self.content.reload_content_flags(&self.db).await;
-        self.reload_zone_store().await && flags
+        self.reload_zone_store().await && flags && rules
     }
 
     /// `Zone::LoadZoneCFG` from the zone table the process holds, by short name, else file name

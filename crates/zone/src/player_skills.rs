@@ -1489,6 +1489,7 @@ impl Server {
             let old = id;
             if let Some(new_id) = self.entity.rekey_client(old) {
                 id = new_id;
+                self.container_rekey(old, new_id);
                 // deviation: `Client::Sacrifice` has no `RemoveFromTargets`, so upstream does not touch the targets of
                 // whoever had the sacrificed player targeted (no EVENT_TARGET_CHANGE, no raid assist refresh); here the
                 // common removal path does both

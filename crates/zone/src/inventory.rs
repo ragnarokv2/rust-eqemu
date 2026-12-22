@@ -376,6 +376,17 @@ impl Server {
         }
         let cid = cl.character_id;
         let inv = &cl.items.inv;
+        #[cfg(test)]
+        {
+            let saved = match &what {
+                Save::Inst(i, _) => Some(*i),
+                Save::Slot(s) => inv.get(*s),
+                _ => None,
+            };
+            if saved.is_some_and(|i| i.id() == 2002) {
+                self.writer.journal.lock().unwrap().push("flour saved");
+            }
+        }
         let op = match what {
             Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
             Save::Clear(s) => InvOp::Slot(s, None),
@@ -1717,6 +1728,12 @@ impl Server {
         if let Some(r) = self.swap_world_container(id, src, dst, dstitemid).await {
             return r;
         }
+        // the client's window can outlive the container (closed by the server): the inventory has no
+        // such slot and `put_item` would drop the item
+        let world = invslot::WORLD_BEGIN..=invslot::WORLD_END;
+        if world.contains(&src) || world.contains(&dst) {
+            return false;
+        }
         // Step 4: entity trade
         if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst) {
             if src != invslot::slotCursor {
@@ -1749,8 +1766,7 @@ impl Server {
         }
         let mut all_to_stack = false;
         let Some(src_i) = src_inst else {
-            // fixed: a world container slot with no container open; the C++ swaps and then
-            // dereferences the missing source item
+            // the C++ swaps and then dereferences the missing source item
             return false;
         };
         let (race, class, deity, level) = {

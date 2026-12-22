@@ -277,10 +277,13 @@ async fn a_client_that_is_destroyed_takes_its_items_out_of_the_container() {
     let it = make(&mut s, FLOUR, 1);
     on_cursor(&mut s, id, it);
     assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    // the client is gone after this: the save is what shows the item reached the inventory
+    s.writer.journal.lock().unwrap().clear();
     s.client_destroy(id).await;
     let o = &s.entity.objects[&oid];
     assert!(o.item.as_ref().unwrap().contents.is_empty());
     assert_eq!(o.user, None);
+    assert!(s.writer.journal.lock().unwrap().contains(&"flour saved"));
 }
 
 /// A death that leaves a corpse gives the client a new id; `m_tradeskill_object` stays with the client
@@ -318,7 +321,166 @@ async fn a_death_keeps_the_open_container_with_the_client() {
 async fn zoning_closes_the_open_container_before_the_save() {
     let (mut s, id, oid) = setup();
     s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
     s.do_zone_success(id, &crate::pod::zeroed(), 99, 0, [0.0; 4], 0)
         .await;
+    assert_returned(&s, id, oid);
+}
+
+async fn put_flour_in(s: &mut Server, id: u16) {
+    let it = make(s, FLOUR, 1);
+    on_cursor(s, id, it);
+    assert!(mv(s, id, invslot::slotCursor, 4000).await);
+}
+
+/// The container is free and empty, and the flour is in the inventory.
+fn assert_returned(s: &Server, id: u16, oid: u16) {
+    let o = &s.entity.objects[&oid];
+    assert_eq!(o.user, None);
+    assert!(o.item.as_ref().unwrap().contents.is_empty());
+    let inv = &s.entity.clients[&id].items.inv;
+    assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == FLOUR)));
+}
+
+/// The server closed the container and the client's window is still up: the move is refused.
+/// Before, `put_internal` dropped the item.
+#[tokio::test]
+async fn a_move_into_a_world_slot_with_no_container_open_keeps_the_item() {
+    let (mut s, id, _) = setup();
+    let it = make(&mut s, FLOUR, 5);
+    on_cursor(&mut s, id, it);
+    assert!(!mv(&mut s, id, invslot::slotCursor, 4000).await);
+    let inv = &s.cl(id).unwrap().items.inv;
+    assert_eq!(inv.get(invslot::slotCursor).unwrap().charges, 5);
+    for number_in_stack in [2, 5] {
+        let it = make(&mut s, FLOUR, 5);
+        s.cl(id).unwrap().items.inv.put_item(23, it);
+        let mut m = MoveItem {
+            from_slot: 23,
+            to_slot: 4009,
+            number_in_stack,
+        };
+        assert!(!s.swap_item(id, &mut m).await);
+        assert_eq!(s.cl(id).unwrap().items.inv.get(23).unwrap().charges, 5);
+    }
+}
+
+/// The writes run in the order queued: a crash between them must not lose the item, so the inventory
+/// that receives it is saved before the container forgets it.
+#[tokio::test]
+async fn what_leaves_the_container_is_saved_before_the_container_is() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    for take_out in [false, true] {
+        put_flour_in(&mut s, id).await;
+        s.writer.journal.lock().unwrap().clear();
+        if take_out {
+            assert!(mv(&mut s, id, 4000, 23).await);
+        } else {
+            s.close_object_of(id).await;
+        }
+        let j = s.writer.journal.lock().unwrap().clone();
+        assert_eq!(j, ["flour saved", "container"], "take out: {take_out}");
+        if !take_out {
+            s.cl(id).unwrap().items.inv.pop_item(22);
+            s.handle_click_object(id, &click(id, oid)).await;
+        }
+    }
+}
+
+/// A swap takes an item out and puts one in: the one taken out is saved first too.
+#[tokio::test]
+async fn a_swap_with_the_container_saves_the_inventory_first() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    let bread = make(&mut s, BREAD, 1);
+    s.cl(id).unwrap().items.inv.put_item(23, bread);
+    s.writer.journal.lock().unwrap().clear();
+    assert!(mv(&mut s, id, 23, 4000).await);
+    assert_eq!(
+        *s.writer.journal.lock().unwrap(),
+        ["flour saved", "container"]
+    );
+}
+
+/// `Zone::Shutdown`: `~Client` closes the container, so it is closed here before the save.
+#[tokio::test]
+async fn a_zone_shutdown_closes_the_open_container() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    s.save_and_world_kick_all().await;
+    assert_returned(&s, id, oid);
+}
+
+#[tokio::test]
+async fn a_logout_closes_the_open_container() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    s.handle_connected(id, eq_rof2::ops::OP_Logout, &[]).await;
+    assert_returned(&s, id, oid);
+}
+
+#[tokio::test]
+async fn a_second_login_closes_the_open_container() {
+    let (mut s, id, oid) = setup();
+    s.cl(id).unwrap().lsaccountid = 77;
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    s.kick_and_save_lsid(77, "second login").await;
+    assert_returned(&s, id, oid);
+}
+
+#[tokio::test]
+async fn a_ghost_kick_closes_the_open_container() {
+    let (mut s, id, oid) = setup();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.cl(id).unwrap().name = b"Bob".to_vec();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    let mut auth: crate::structs::emu::ServerZoneIncomingClient_Struct = crate::pod::zeroed();
+    auth.charname[..3].copy_from_slice(&[66, 111, 98]);
+    auth.charid = 9;
+    s.zone.as_mut().unwrap().add_auth(&auth);
+    let new = s.client_new("127.0.0.1:2".parse().unwrap());
+    let mut cze: crate::structs::emu::ClientZoneEntry_Struct = crate::pod::zeroed();
+    cze.char_name[..3].copy_from_slice(&[66i8, 111, 98]);
+    s.connect_zone_entry(new, crate::pod::bytes(&cze)).await;
+    assert_returned(&s, id, oid);
+}
+
+#[tokio::test]
+async fn a_sacrifice_keeps_the_open_container_with_the_client() {
+    let (mut s, id, oid) = setup();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.handle_click_object(id, &click(id, oid)).await;
+    let mut npc = crate::npc::Npc::new(Default::default(), 0, [0.0; 4], None);
+    npc.id = 500;
+    s.entity.npcs.insert(500, npc);
+    let c = s.cl(id).unwrap();
+    c.conn_state = crate::client::ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.pp.exp = 5_000_000;
+    c.tracking.sacrifice_caster = Some(500);
+    let mut yes = vec![0u8; 12];
+    yes[8] = 1;
+    s.handle_sacrifice(id, &yes).await;
+    let new = *s.entity.clients.keys().next().unwrap();
+    assert_ne!(new, id, "the corpse took the old id");
+    assert_eq!(s.entity.objects[&oid].user, Some(new));
+}
+
+/// A logout saved the character: a container opened now would not be closed before world's read.
+#[tokio::test]
+async fn a_click_after_the_logout_save_opens_nothing() {
+    let (mut s, id, oid) = setup();
+    s.cl(id).unwrap().logout_saved = true;
+    s.handle_click_object(id, &click(id, oid)).await;
     assert_eq!(s.entity.objects[&oid].user, None);
 }

@@ -141,6 +141,8 @@ impl Server {
                 a[5] as i32
             ));
         }
+        #[cfg(test)]
+        self.writer.journal.lock().unwrap().push("container");
         let t = self.db.t("object_contents");
         let cid = self.cl(client).map_or(0, |c| c.character_id);
         self.queue_sql(
@@ -261,13 +263,14 @@ impl Server {
             .as_mut()
             .map(|i| std::mem::take(&mut i.contents).into_values().collect())
             .unwrap_or_default();
-        if !left.is_empty() {
-            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
-            // come back after a zone restart)
-            self.save_world_container(oid, id).await;
-        }
+        let returned = !left.is_empty();
         for it in left {
             self.move_item_to_inventory(id, it, true).await;
+        }
+        if returned {
+            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
+            // come back after a zone restart). After the inventory: a crash between must not lose them.
+            self.save_world_container(oid, id).await;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             // ClearObject_Struct {Clear, Unknown001[7]}: 8 bytes (object.cpp:452)
@@ -309,10 +312,10 @@ impl Server {
                 .item
                 .as_mut()?
                 .pop(idx);
-            self.save_world_container(w.entity, id).await;
             if let Some(it) = popped {
                 self.put_item_in_inventory(id, dst, it, false).await;
             }
+            self.save_world_container(w.entity, id).await;
             return Some(true);
         }
         if !world.contains(&dst) {
@@ -333,6 +336,7 @@ impl Server {
             return Some(false);
         };
         let mut stacked = None;
+        let mut took_out = false;
         if let Some(mut wi) = world_inst {
             if wi.id() == src_inst.id() && src_inst.is_stackable() {
                 // same stackable item: fill the stack, what does not fit stays on the source
@@ -353,6 +357,7 @@ impl Server {
                 };
                 let inv_inst = c.items.inv.pop_item(src);
                 c.items.inv.put_item(src, wi);
+                took_out = true;
                 if let Some(x) = inv_inst {
                     self.put_world_item(w.entity, idx, x);
                 }
@@ -376,7 +381,10 @@ impl Server {
             }
             None => {}
         }
-        self.save_world_container(w.entity, id).await;
+        // whichever side receives an item is saved first
+        if !took_out {
+            self.save_world_container(w.entity, id).await;
+        }
         if src == invslot::slotCursor {
             if dstitemid == 0 {
                 self.send_cursor_buffer(id).await;
@@ -384,6 +392,9 @@ impl Server {
             self.inv_save(id, crate::inventory::Save::Cursor).await;
         } else {
             self.inv_save(id, crate::inventory::Save::Slot(src)).await;
+        }
+        if took_out {
+            self.save_world_container(w.entity, id).await;
         }
         log!(
             Inventory,

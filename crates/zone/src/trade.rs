@@ -299,6 +299,7 @@ impl Server {
         self.quest_flush().await;
         let now = self.handin_client(id);
         self.handin_money_noted.remove(&now);
+        self.handin_items_noted.retain(|(c, _)| *c != now);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
             let handed = trade.clone();
@@ -342,6 +343,10 @@ impl Server {
         if self.handin_money_noted.remove(&old) {
             self.handin_money_noted.insert(new);
         }
+        self.handin_items_noted = std::mem::take(&mut self.handin_items_noted)
+            .into_iter()
+            .map(|(c, item)| (if c == old { new } else { c }, item))
+            .collect();
         self.handin_moved.insert(old, new);
     }
 
@@ -566,7 +571,15 @@ impl Server {
     ) {
         let client = self.handin_client(client);
         let coin_alone = items.is_empty();
-        for (slot, charges) in items {
+        // NPC::ReturnHandinItems (npc.cpp): one of them already given back means no item goes back
+        // shortcut: the NPC's line was already said by the script thread
+        let given_back = self.handin_items.get(&client).is_some_and(|kept| {
+            kept.iter().any(|(slot, inst)| {
+                items.iter().any(|(s, _)| s == slot)
+                    && self.handin_items_noted.contains(&(client, inst.id()))
+            })
+        });
+        for (slot, charges) in items.into_iter().filter(|_| !given_back) {
             let Some(kept) = self.handin_items.get_mut(&client) else {
                 break;
             };
@@ -1331,6 +1344,47 @@ end"#,
         assert_eq!({ c.pp.platinum }, 10);
         assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
         assert!(s.handin_items.is_empty() && s.handin_coin_back.is_empty());
+    }
+
+    /// Client::SummonItem notes what it gives (inventory.cpp:658): a task reward of the item handed in is that item
+    /// given back, so ReturnHandinItems gives no item. Before, the player got both.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_task_item_reward_during_a_hand_in_counts_as_the_item_returned() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:UpdateTaskActivity(7, 0, 1) end");
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Classes = 0xffff;
+        d.Races = 0xffff;
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.tasks.tasks.insert(
+            7,
+            TaskInformation {
+                id: 7,
+                type_: TaskType::Quest,
+                title: "T".into(),
+                reward_id_list: "1234".into(),
+                reward_method: crate::tasks::TaskMethodType::SingleId,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Kill,
+                    goal_count: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        s.accept_task(cid, 7, nid, false).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        let slot = crate::inventory_profile::invslot::slotCursor as i16;
+        let c = &s.entity.clients[&cid];
+        // the reward in the first general slot, and no handed item on the cursor
+        assert_eq!(c.items.inv.get(23).map(|i| i.id()), Some(1234));
+        assert!(c.items.inv.get(slot).is_none(), "nothing else");
     }
 
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the

@@ -1182,6 +1182,15 @@ impl Server {
                     .unwrap_or("Unknown")
                     .to_string();
                 let ok = self.guilds.delete_guild(&self.db, gid).await;
+                if !ok {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Guild Unsuccessfully Deleted | Name: {gname} ({gid})"),
+                        );
+                    }
+                    return;
+                }
                 crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
                 let list = self.guilds.make_guild_list();
                 for c in self.entity.clients.values_mut() {
@@ -1195,8 +1204,7 @@ impl Server {
                     c.message(
                         chat::WHITE,
                         &format!(
-                            "Guild {} Deleted | Name: {} ({})",
-                            if ok { "Successfully" } else { "Unsuccessfully" },
+                            "Guild Successfully Deleted | Name: {} ({})",
                             gname,
                             gid
                         ),

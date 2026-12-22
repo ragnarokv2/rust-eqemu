@@ -922,6 +922,21 @@ impl GuildManager {
 
     /// Deletes a guild from the database and local cache.
     pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+        // UpdateDbDeleteGuild: not while the bank holds anything (a failed read is not an empty bank)
+        let bank = db
+            .raw_ok(&format!(
+                "SELECT 1 FROM {} WHERE `guild_id` = {guild_id} LIMIT 1",
+                db.t("guild_bank")
+            ))
+            .await;
+        if !bank.is_some_and(|rows| rows.is_empty()) {
+            return false;
+        }
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
+            db.t("guild_tributes")
+        ))
+        .await;
         db.raw(&format!(
             "DELETE FROM {} WHERE `id` = {guild_id}",
             db.t("guilds")
@@ -2108,6 +2123,40 @@ mod tests {
             let out = &s.entity.clients[&id].outbox;
             assert!(out.iter().any(|(o, d)| *o == OP_GuildMemberDelete && d.len() == 68));
         }
+    }
+
+    /// `BaseGuildManager::UpdateDbDeleteGuild` (guild_base.cpp:545-595): a guild with items in its bank is not
+    /// deleted, and a deleted one takes its `guild_tributes` row. Before, the items were left behind for good.
+    #[tokio::test]
+    async fn a_guild_with_a_full_bank_is_not_deleted() {
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_ranks", "1 = 0"),
+            ("guild_permissions", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("guild_bank", "1 = 0"),
+            ("guild_tributes", "1 = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let mut m = GuildManager::new();
+            db.raw(&format!(
+                "INSERT INTO {} (`id`, `name`, `leader`, `motd`, `motd_setter`, `channel`, `url`, `favor`) VALUES (5, 'Kept', 1, '', '', '', '', 0)",
+                db.t("guilds")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (`guild_id`, `area`, `slot`, `item_id`, `quantity`) VALUES (5, 1, 0, 1001, 1)",
+                db.t("guild_bank")
+            ))
+            .await;
+            assert!(!m.delete_guild(&db, 5).await);
+            let left = |t: &str| format!("SELECT COUNT(*) FROM {}", db.t(t));
+            assert_eq!(db.raw(&left("guilds")).await[0][0].as_deref(), Some(&b"1"[..]));
+            db.raw(&format!("DELETE FROM {}", db.t("guild_bank"))).await;
+            assert!(m.delete_guild(&db, 5).await);
+            assert_eq!(db.raw(&left("guilds")).await[0][0].as_deref(), Some(&b"0"[..]));
+        })
+        .await;
     }
 
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told

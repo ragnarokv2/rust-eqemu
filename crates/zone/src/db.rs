@@ -450,6 +450,32 @@ impl Db {
             .collect()
     }
 
+    /// A write the player has already paid for, tried three times while it cannot have been made: no
+    /// connection, or the server undid it (deadlock, lock wait). So `x = x + n` is safe here.
+    pub async fn exec_paid(&self, sql: &str) {
+        let started = std::time::Instant::now();
+        let mut attempt = 1;
+        loop {
+            let (e, unmade) = match self.conn().await {
+                Err(e) => (e, true),
+                Ok(mut c) => match eq_db_repos::repo::query_affected(&mut c, sql).await {
+                    Ok(_) => return,
+                    Err(e) => {
+                        let unmade =
+                            matches!(e, mysql_async::Error::Server(_)) && kind(&e) == Kind::Again;
+                        (e, unmade)
+                    }
+                },
+            };
+            // a slow failure (a lock wait runs out after 50 s) is not tried again: the zone waits
+            if !unmade || attempt == 3 || started.elapsed().as_secs() >= 1 {
+                return ok(Err(e), sql);
+            }
+            attempt += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
     pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
         self.raw_ok(sql).await.unwrap_or_default()

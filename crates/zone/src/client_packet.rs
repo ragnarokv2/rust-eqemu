@@ -2792,6 +2792,7 @@ impl Server {
             return;
         }
         self.guilds.remove_member(&self.db, gci.char_id).await;
+        self.send_guild_member_remove(gid, gci.char_name.as_bytes());
         if let Some(tid) = self.entity.by_name(&othername) {
             let empty_motd = self
                 .guilds

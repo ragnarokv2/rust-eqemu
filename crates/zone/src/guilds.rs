@@ -1811,8 +1811,13 @@ impl crate::Server {
                     }
                 }
             }
-            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_REMOVE | OP_GUILD_MEMBER_ADD
-                if d.len() >= 4 =>
+            OP_GUILD_MEMBER_REMOVE => {
+                if let Some(s) = pod::read::<ServerOP_GuildMessage_Struct>(d) {
+                    let name = pod::cstr(&s.player_name);
+                    self.guild_member_removed(s.guild_id, &name);
+                }
+            }
+            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_ADD if d.len() >= 4 =>
             {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
@@ -1823,6 +1828,51 @@ impl crate::Server {
             }
             _ => {}
         }
+    }
+
+    /// `EntityList::SendGuildMemberRemove`: the guild here is told (OP_GuildMemberDelete
+    /// {guild_id, name[64]}), and the named client is out of it
+    pub(crate) fn guild_member_removed(&mut self, gid: u32, name: &[u8]) {
+        let mut b = gid.to_le_bytes().to_vec();
+        b.resize(68, 0);
+        let n = name.len().min(63);
+        b[4..4 + n].copy_from_slice(&name[..n]);
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.guild_id == gid)
+            .map(|c| c.id)
+            .collect();
+        for id in ids {
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
+            c.queue(OP_GuildMemberDelete, b.clone());
+            if !c.name.eq_ignore_ascii_case(name) {
+                continue;
+            }
+            c.guild_id = GUILD_NONE;
+            c.guildrank = GUILD_RANK_NONE;
+            c.guild_tribute_opt_in = false;
+            self.send_guild_active_tributes(id, GUILD_NONE);
+            let list = self.guilds.make_guild_list();
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.queue(OP_GuildsList, list);
+            }
+            self.send_appearance(id, APPEARANCE_GUILD_ID, GUILD_NONE, true);
+            self.send_appearance(id, APPEARANCE_GUILD_RANK, u32::from(GUILD_RANK_NONE), true);
+            self.client_update_who(id, 0);
+        }
+    }
+
+    /// `ZoneGuildManager::SendToWorldMemberRemove`
+    pub(crate) fn send_guild_member_remove(&self, gid: u32, name: &[u8]) {
+        let mut s: ServerOP_GuildMessage_Struct = pod::zeroed();
+        s.guild_id = gid;
+        strcpy(&mut s.player_name, name);
+        self.world
+            .send(crate::servertalk::OP_GUILD_MEMBER_REMOVE, pod::bytes(&s));
     }
 
     /// ZoneGuildManager::SendToWorldMemberLevelUpdate for a client in a guild (Client::SetLevel): world
@@ -2028,6 +2078,36 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(GUILD_NONE, 5))
             .await;
         assert_eq!(told(&mut s), [GUILD_NONE]);
+    }
+
+    /// `ZoneGuildManager::RemoveMember` -> `ServerOP_GuildMemberRemove` -> `EntityList::SendGuildMemberRemove`
+    /// (guild.cpp:740): a member removed from another zone is out of the guild there and the guild there is told.
+    /// Before, the removed member kept tag, rank, chat and bank rights until zoning.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_member_removed_from_another_zone_is_out_of_the_guild() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut ids = vec![];
+        for n in ["Gone", "Stays"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = n.into();
+            c.guild_id = 5;
+            c.guildrank = 8;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut m: ServerOP_GuildMessage_Struct = pod::zeroed();
+        m.guild_id = 5;
+        strcpy(&mut m.player_name, b"Gone");
+        s.world_handle_guild_message(crate::servertalk::OP_GUILD_MEMBER_REMOVE, pod::bytes(&m))
+            .await;
+        assert_eq!(s.entity.clients[&ids[0]].guild_id, GUILD_NONE);
+        assert_eq!(s.entity.clients[&ids[1]].guild_id, 5);
+        for id in ids {
+            let out = &s.entity.clients[&id].outbox;
+            assert!(out.iter().any(|(o, d)| *o == OP_GuildMemberDelete && d.len() == 68));
+        }
     }
 
     /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told

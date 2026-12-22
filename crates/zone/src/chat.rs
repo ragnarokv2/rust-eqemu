@@ -1271,6 +1271,7 @@ impl Server {
                 let cname = target.char_name.clone();
                 if gid == 0 || gid == crate::guilds::GUILD_NONE {
                     self.guilds.remove_member(&self.db, cid).await;
+                    self.send_guild_member_remove(target.guild_id, cname.as_bytes());
                     if let Some(tid) = self.entity.by_char_id(cid) {
                         if let Some(tc) = self.cl(tid) {
                             tc.guild_id = crate::guilds::GUILD_NONE;

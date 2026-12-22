@@ -2535,7 +2535,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let have = c.pp.skills[s];
+        let have = c.skill_value(s, &self.rules);
         // `!HasSkill && GetSkill == 0`: nothing for a skill that was never trained
         if have == 0 {
             return;
@@ -2581,7 +2581,7 @@ impl Server {
             } else {
                 self.check_increase_skill(id, s, None, 5);
             }
-            let skillv = self.entity.clients[&id].pp.skills[s] as f32;
+            let skillv = self.entity.clients[&id].skill_value(s, &self.rules) as f32;
             let hidechance = if self.rules.b("Character:SneakAlwaysSucceedOver100") {
                 skillv.max(10.0)
             } else {

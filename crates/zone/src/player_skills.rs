@@ -256,7 +256,7 @@ impl Server {
             return 0.0;
         };
         let base = self.hooks.tracking_base_skill(self, id);
-        let skill = c.pp.skills[SKILL_TRACKING] as i32;
+        let skill = c.skill_value(SKILL_TRACKING, &self.rules) as i32;
         let mut distance = 0.0f32;
         for class in (1..=16u8).filter(|class| c.has_class(*class)) {
             let mult = tracking_multiplier(self, class);
@@ -1573,6 +1573,20 @@ mod tests {
 
     fn has(m: &[Vec<u8>], what: &[u8]) -> bool {
         m.iter().any(|b| b.windows(what.len()).any(|w| w == what))
+    }
+
+    /// `EntityList::MakeTrackPacket` reads `GetSkill`: a worn Tracking modifier widens the range. Before,
+    /// it changed nothing.
+    #[test]
+    fn a_tracking_modifier_widens_the_range() {
+        let (mut s, a) = setup();
+        let c = s.cl(a).unwrap();
+        c.class_ = 4; // ranger
+        c.level = 50;
+        c.pp.skills[SKILL_TRACKING] = 100;
+        let before = s.tracking_distance(a);
+        crate::bonuses::wear_skill_mod(&mut s, a, SKILL_TRACKING, 50);
+        assert_eq!(s.tracking_distance(a), before * 1.5);
     }
 
     /// `NPC::PickPocket`: stolen coin goes through `AddMoneyToPP`, which saves the thief's currency. Before, the

@@ -317,6 +317,8 @@ impl Server {
         c.client_state == ClientState::Connected
             && !c.zoning
             && matches!(c.zone_request, crate::client::ZoneRequest::Idle)
+            // the tick ends a cast that is due before it reads the packets: an item move in a cast kicks
+            && !c.casting.is_casting()
             && c.early_taken < CLICKS_PER_TICK
             && self
                 .net
@@ -1277,6 +1279,22 @@ mod wake_tests {
         );
         let peer = s.net.as_ref().unwrap().peers.get(&addr);
         assert!(peer.is_none_or(|p| p.conn.incoming.len() == 1));
+    }
+
+    /// A click in a cast waits for the tick, which ends a cast that is due before it reads the packets:
+    /// before, an item moved right as the cast bar was full kicked the client.
+    #[tokio::test]
+    async fn a_click_in_a_cast_waits_for_the_tick() {
+        let (mut s, mut c, addr, id) = in_zone().await;
+        let spell = crate::spell_effects::tests::spell(200, 0, 0, 0, false);
+        s.cl(id).unwrap().casting.active =
+            Some(crate::spells::Cast::npc(spell.into(), id, 0, 0, 0));
+        send(&mut s, &mut c, addr, OP_ShopEnd, &[]);
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 1);
+        s.cl(id).unwrap().casting.active = None;
+        arrive(&mut s, addr).await;
+        assert_eq!(left(&s, addr), 0);
     }
 
     /// One zone request at a time: a second OP_ZoneChange before world answered neither saves nor asks

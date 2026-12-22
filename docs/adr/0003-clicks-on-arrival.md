@@ -38,6 +38,8 @@ that gets its answer at once can send the next by then.
   as before. The limit bounds the work a fast sender puts between the ticks, not what it may do.
 - A client that is not yet in the zone, zoning or waiting for world, linkdead or kicked, or one in a zone that is not
   loaded: the tick, as before (ADR 0002 for the entry and the zone request).
+- So does a client that casts: the tick ends a cast that is due before it reads the packets, and an item moved in a cast
+  kicks.
 - A kick or a death by a click is dealt with as after the tick's packets; spawns and deaths of others are cleaned up
   by the next tick.
 - What a click starts (a quest script's cast, a door timer, the attack timers of a swapped weapon) starts when it

@@ -403,6 +403,10 @@ function event_signal(e)
     say('later', x:HasLockout('Boss'), keys(x:GetLockouts()))
     return
   end
+  if e.signal == 4 then
+    held:AddLockoutDuration('New', 100)
+    return
+  end
   if e.signal == 3 then
     held:RemoveAllMembers()
     held:AddLockout('After', 60)
@@ -447,6 +451,10 @@ function event_signal(e)
     e.self:SetEntityVariable(k, table.concat(v, ' '))
   end
   local c = e.self
+  if e.signal == 2 then
+    c:AddExpeditionLockout('Mult', 'script', 100)
+    return
+  end
   c:AddExpeditionLockout('Other', 'A', 600)
   say('add', c:HasExpeditionLockout('Other', 'A'), c:GetExpeditionLockouts('Other')['A'] ~= nil)
   c:AddExpeditionLockoutDuration('Other', 'A', 1000)
@@ -568,6 +576,41 @@ end
                 .unwrap();
             assert_eq!(n, Some(rows), "{table}");
         }
+        // every new lockout is scaled by the multiplier and has a uuid (DzLockout::Create)
+        s.rules.set("Expedition:LockoutDurationMultiplier", "2.0");
+        db.dz_add_member(&dz, a.0).await;
+        s.dz_reload(id).await;
+        s.quest_event_player(crate::quest::Event::Signal, cid, "2");
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "4", 0, &[]);
+        s.quest_flush().await;
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: cid.into(),
+            op: eq_quest_lua::MobOp::AddDzLockout {
+                expedition: "Mult".into(),
+                event: "zone".into(),
+                seconds: 100,
+                uuid: String::new(),
+            },
+        })
+        .await;
+        let rows: Vec<(String, u32, bool)> = c
+            .query(format!(
+                "SELECT event_name, duration, from_expedition_uuid <> '' FROM {}
+                 WHERE event_name IN ('New', 'script', 'zone') ORDER BY event_name",
+                db.t("character_expedition_lockouts")
+            ))
+            .await
+            .unwrap();
+        let want = ["New", "script", "zone"].map(|e| (e.to_string(), 200, true));
+        assert_eq!(rows, want);
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT duration FROM {} WHERE event_name = 'New'",
+                db.t("dynamic_zone_lockouts")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(200), "the expedition's own row");
         let _ = std::fs::remove_dir_all(&dir);
     })
     .await;

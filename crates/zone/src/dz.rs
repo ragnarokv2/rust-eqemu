@@ -124,13 +124,8 @@ pub(crate) async fn dz_write(
             seconds,
             members_only,
         } => {
-            let fresh = DzLockout {
-                expedition: dz.name.clone(),
-                event: event.clone(),
-                expire_time: unix_now() as i64 + i64::from((*seconds).max(0)),
-                duration: (*seconds).max(0) as u32,
-                uuid: dz.uuid.clone(),
-            };
+            let secs = (*seconds).max(0) as u32;
+            let fresh = DzLockout::create(&dz.name, event, secs, &dz.uuid, mult, unix_now() as i64);
             db.dz_add_character_lockout_duration(&ids, &fresh, (*seconds as f32 * mult) as i32)
                 .await;
             if !members_only {

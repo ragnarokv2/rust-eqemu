@@ -761,17 +761,21 @@ impl ThreadHost {
                     },
             } => {
                 let id = u16::try_from(*id).ok()?;
-                let cid = self.ask(move |s| s.entity.clients.get(&id).map(|c| c.character_id))?;
-                let Some(cid) = cid else {
+                let client = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    s.entity.clients.get(&id).map(|c| (c.character_id, mult))
+                })?;
+                let Some((cid, mult)) = client else {
                     return Some(None);
                 };
-                let l = crate::dz_db::DzLockout {
-                    expedition: expedition.clone(),
-                    event: event.clone(),
-                    expire_time: crate::instances::unix_now() as i64 + i64::from(*seconds),
-                    duration: *seconds,
-                    uuid: uuid.clone(),
-                };
+                let l = crate::dz_db::DzLockout::create(
+                    expedition,
+                    event,
+                    *seconds,
+                    uuid,
+                    mult,
+                    crate::unix_now(),
+                );
                 self.instances.write(async move |db| {
                     db.dz_add_character_lockout(&[cid], &l).await;
                     Some(Action::DzLockoutRows(vec![cid]))

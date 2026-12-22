@@ -17,8 +17,10 @@ use eq_rof2::structs::emu::{
     BazaarDeliveryCost_Struct, BazaarInspect_Struct, BazaarSearchCriteria_Struct,
     BazaarWelcome_Struct,
 };
+use std::future::Future;
 
 use crate::Server;
+use crate::db::Db;
 use crate::db::ok;
 use crate::inventory::{chat_color, packet_type};
 use crate::inventory_profile::invslot;
@@ -187,12 +189,12 @@ fn race_value_bit(race: u32) -> u32 {
 
 impl Server {
     /// Bazaar::GetSearchResults
-    async fn bazaar_search_results(
+    fn bazaar_search_results(
         &self,
         s: &BazaarSearchCriteria_Struct,
         zone_id: u32,
         instance_id: u32,
-    ) -> Vec<BazaarResult> {
+    ) -> impl Future<Output = Vec<BazaarResult>> + Send + 'static {
         let (scope, trader_id, entity_id) = (s.search_scope, s.trader_id, s.trader_entity_id);
         let (item_stat, slot, kind, race, class) =
             (s.item_stat, s.slot, s.r#type, s.race, s._class);
@@ -281,76 +283,18 @@ impl Server {
         }
 
         let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            let traders = db
-                .repo::<Trader>()
-                .get_bazaar_trader_details(&mut c, &trader_criteria, &db.t("character_data"))
-                .await?;
-            if traders.is_empty() {
-                log!(Trading, "Bazaar - No traders found in bazaar search.");
-                return Ok((traders, Default::default()));
-            }
-            let ids: Vec<String> = traders
-                .iter()
-                .map(|t| t.trader.item_id.to_string())
-                .collect();
-            let items = db
-                .repo::<Items>()
-                .get_items_for_bazaar_search(
-                    &mut c,
-                    &ids,
-                    &item_name,
-                    &field_criteria,
-                    &where_criteria,
-                    max_results,
-                )
-                .await?;
-            Ok::<_, mysql_async::Error>((traders, items))
+        async move {
+            bazaar_read(
+                db,
+                trader_criteria,
+                item_name,
+                field_criteria,
+                where_criteria,
+                max_results,
+                (alt, convert, (zone_id, instance_id)),
+            )
+            .await
         }
-        .await;
-        let (traders, items) = ok(r, "Bazaar::GetSearchResults");
-        let mut all = Vec::with_capacity(traders.len());
-        for t in &traders {
-            let Some(it) = items.get(&t.trader.item_id) else {
-                continue;
-            };
-            let cut = |s: &str| -> Vec<u8> {
-                let b = eq_db_repos::latin1_encode(s);
-                b[..b.len().min(63)].to_vec()
-            };
-            all.push(BazaarResult {
-                count: 1,
-                trader_id: result_trader_id(
-                    alt,
-                    convert,
-                    (zone_id, instance_id),
-                    (t.trader.char_id, t.trader.char_zone_instance_id as u32),
-                ),
-                // r.item_id is never set upstream
-                serial_number: t.trader.item_sn,
-                cost: t.trader.item_cost,
-                slot_id: t.trader.slot_id as u32,
-                charges: t.trader.item_charges as u32,
-                stackable: it.stackable,
-                icon_id: it.icon,
-                trader_zone_id: t.trader.char_zone_id,
-                trader_zone_instance_id: t.trader.char_zone_instance_id,
-                trader_entity_id: t.trader.char_entity_id,
-                serial_number_rof: format!("{:016}", t.trader.item_sn).into_bytes(),
-                item_name: cut(&it.name),
-                trader_name: cut(&t.trader_name),
-                item_stat: it.stats,
-                ..Default::default()
-            });
-        }
-        all.truncate(max_results as usize);
-        log!(
-            Trading,
-            "Returning [{}] items from search results",
-            all.len()
-        );
-        all
     }
 
     /// Client::DoBazaarSearch
@@ -359,23 +303,111 @@ impl Server {
             .zone
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
-        let results = self
-            .bazaar_search_results(criteria, zone_id, instance_id)
-            .await;
-        if results.is_empty() {
-            self.send_bazaar_done(id, id as u32);
-            return;
-        }
-        let mut b = BAZAAR_SEARCH.to_le_bytes().to_vec();
-        b.extend(bazaar_results_write(&results));
-        if let Some(c) = self.cl(id) {
-            c.bazaar.transaction_date = crate::trader::unix_now();
-            c.queue(OP_BazaarSearch, b);
-        }
-        self.send_bazaar_done(id, id as u32);
-        self.send_bazaar_delivery_costs(id);
+        // thousands of listings take 100 ms to read: off the loop
+        let read = self.bazaar_search_results(criteria, zone_id, instance_id);
+        // when the rows were asked for: a listing changed after this is out of date for the buyer
+        let searched = crate::trader::unix_now();
+        self.off_loop(id, read, move |s, results| {
+            if results.is_empty() {
+                s.send_bazaar_done(id, id as u32);
+                return;
+            }
+            let mut b = BAZAAR_SEARCH.to_le_bytes().to_vec();
+            b.extend(bazaar_results_write(&results));
+            if let Some(c) = s.cl(id) {
+                c.bazaar.transaction_date = searched;
+                c.queue(OP_BazaarSearch, b);
+            }
+            s.send_bazaar_done(id, id as u32);
+            s.send_bazaar_delivery_costs(id);
+        })
+        .await;
     }
+}
 
+/// The queries of Bazaar::GetSearchResults and the results built from their rows.
+async fn bazaar_read(
+    db: Db,
+    trader_criteria: String,
+    item_name: String,
+    field_criteria: String,
+    where_criteria: String,
+    max_results: u32,
+    (alt, convert, (zone_id, instance_id)): (bool, bool, (u32, u32)),
+) -> Vec<BazaarResult> {
+    let r = async {
+        let mut c = db.conn().await?;
+        let traders = db
+            .repo::<Trader>()
+            .get_bazaar_trader_details(&mut c, &trader_criteria, &db.t("character_data"))
+            .await?;
+        if traders.is_empty() {
+            log!(Trading, "Bazaar - No traders found in bazaar search.");
+            return Ok((traders, Default::default()));
+        }
+        let ids: Vec<String> = traders
+            .iter()
+            .map(|t| t.trader.item_id.to_string())
+            .collect();
+        let items = db
+            .repo::<Items>()
+            .get_items_for_bazaar_search(
+                &mut c,
+                &ids,
+                &item_name,
+                &field_criteria,
+                &where_criteria,
+                max_results,
+            )
+            .await?;
+        Ok::<_, mysql_async::Error>((traders, items))
+    }
+    .await;
+    let (traders, items) = ok(r, "Bazaar::GetSearchResults");
+    let mut all = Vec::with_capacity(traders.len());
+    for t in &traders {
+        let Some(it) = items.get(&t.trader.item_id) else {
+            continue;
+        };
+        let cut = |s: &str| -> Vec<u8> {
+            let b = eq_db_repos::latin1_encode(s);
+            b[..b.len().min(63)].to_vec()
+        };
+        all.push(BazaarResult {
+            count: 1,
+            trader_id: result_trader_id(
+                alt,
+                convert,
+                (zone_id, instance_id),
+                (t.trader.char_id, t.trader.char_zone_instance_id as u32),
+            ),
+            // r.item_id is never set upstream
+            serial_number: t.trader.item_sn,
+            cost: t.trader.item_cost,
+            slot_id: t.trader.slot_id as u32,
+            charges: t.trader.item_charges as u32,
+            stackable: it.stackable,
+            icon_id: it.icon,
+            trader_zone_id: t.trader.char_zone_id,
+            trader_zone_instance_id: t.trader.char_zone_instance_id,
+            trader_entity_id: t.trader.char_entity_id,
+            serial_number_rof: format!("{:016}", t.trader.item_sn).into_bytes(),
+            item_name: cut(&it.name),
+            trader_name: cut(&t.trader_name),
+            item_stat: it.stats,
+            ..Default::default()
+        });
+    }
+    all.truncate(max_results as usize);
+    log!(
+        Trading,
+        "Returning [{}] items from search results",
+        all.len()
+    );
+    all
+}
+
+impl Server {
     /// Client::SendBazaarDone: BazaarReturnDone_Struct
     fn send_bazaar_done(&mut self, id: u16, trader_id: u32) {
         let mut b = Vec::with_capacity(20);
@@ -609,5 +641,51 @@ impl Server {
         let inst =
             crate::item_instance::ItemInstance::create_base(item, 0, &mut self.items.serials);
         self.send_item_packet(id, invslot::slotCharm, &inst, packet_type::VIEW_LINK);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use mysql_async::prelude::Queryable;
+
+    /// The search runs off the loop: with the trader table locked the handler returns at once, and the answer reaches
+    /// only the character that asked.
+    #[tokio::test]
+    async fn a_slow_bazaar_search_does_not_hold_the_zone() {
+        crate::itest::with_scratch(&[("trader", ""), ("character_data", "")], |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            c.character_id = 5;
+            c.client_state = ClientState::Connected;
+            let id = s.entity.add_client(c);
+            let search: BazaarSearchCriteria_Struct = eq_rof2::pod::zeroed();
+            let sent = |s: &mut Server| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                std::mem::take(&mut c.outbox).len()
+            };
+            let mut lock = db.conn().await.unwrap();
+            for gone in [false, true] {
+                lock.query_drop(format!("LOCK TABLES {} WRITE", db.t("trader")))
+                    .await
+                    .unwrap();
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(2),
+                    s.do_bazaar_search(id, &search),
+                )
+                .await
+                .expect("the loop does not wait for the query");
+                assert_eq!(sent(&mut s), 0);
+                if gone {
+                    s.entity.clients.get_mut(&id).unwrap().character_id = 6;
+                }
+                lock.query_drop("UNLOCK TABLES").await.unwrap();
+                s.finish_one().await;
+                assert_eq!(sent(&mut s), usize::from(!gone));
+            }
+        })
+        .await;
     }
 }

@@ -385,11 +385,13 @@ impl Server {
             let have = self.entity.clients[&id].pp.skills[skill] as u16;
             if have == 0 {
                 // a new skill: SkillCaps::GetSkillTrainLevel finds the cap row (and says level 1)
-                let t_level = u16::from(self.combat_data.caps.contains_key(&(
-                    class,
-                    max_level,
-                    skill as u8,
-                )));
+                // with more than one class in the mask, for any of them, as `client_cap` above
+                let single = mask == 0 || mask == 1u32 << class;
+                let classes = if single { 1u32 << class } else { mask };
+                let t_level = u16::from((1u8..=16).any(|c| {
+                    let key = (c, max_level, skill as u8);
+                    classes & (1u32 << c) != 0 && self.combat_data.caps.contains_key(&key)
+                }));
                 if t_level == 0 {
                     log!(
                         Debug,
@@ -535,6 +537,22 @@ mod tests {
         b[4..6].copy_from_slice(&skillbank.to_le_bytes());
         b[8..10].copy_from_slice(&skill_id.to_le_bytes());
         b
+    }
+
+    /// A new skill is started when any class of the client's mask has it: the training skill of a second class was
+    /// looked up with the profile class only, and refused.
+    #[tokio::test]
+    async fn a_new_skill_of_another_class_of_the_mask_is_started() {
+        for (mask, started) in [((1u32 << 8) | (1 << 2), 1), (1 << 8, 0)] {
+            let (mut s, id, npc) = fixture();
+            s.rules.set("Character:AllowCrossClassTrainers", "true");
+            let c = s.cl(id).unwrap();
+            (c.class_, c.class_mask) = (8, mask);
+            c.pp.skills[24] = 0;
+            s.handle_gm_train_skill(id, &packet(npc, 0, 24)).await;
+            let now = s.cl(id).unwrap().pp.skills[24];
+            assert_eq!(now, started, "mask {mask:#x}");
+        }
     }
 
     fn out(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {

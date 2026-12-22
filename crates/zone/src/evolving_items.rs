@@ -7,9 +7,9 @@
 //! Not ported: the `PARCEL_SEND` player event of the augments sent by parcel,
 //! the GM `#evolve` commands. The `EVOLVE_ITEM` player event is `pe_evolve`; `CheckItemDiscoverability` runs.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::Arc;
 
 use eq_db_repos::tables::character_evolving_items::CharacterEvolvingItems;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
@@ -38,36 +38,44 @@ const EVOLVE_ITEM_EVOLVED: u32 = 6145;
 const CHAT_YELLOW: u32 = 15;
 const CHAT_RED: u32 = 13;
 
-static DELAY_UPON_EQUIPPING: AtomicU32 = AtomicU32::new(30000);
-
-/// RuleI(EvolvingItems, DelayUponEquipping): item instances have no access to the rules.
-pub fn delay_upon_equipping() -> u32 {
-    DELAY_UPON_EQUIPPING.load(Ordering::Relaxed)
-}
-
-pub fn set_delay_upon_equipping(ms: u32) {
-    DELAY_UPON_EQUIPPING.store(ms, Ordering::Relaxed);
-}
-
 /// `EvolvingItemsManager::m_evolving_items_cache`, keyed by item id.
 pub type Cache = BTreeMap<u32, ItemsEvolvingDetails>;
 
-fn global() -> &'static RwLock<Cache> {
-    static C: OnceLock<RwLock<Cache>> = OnceLock::new();
-    C.get_or_init(|| RwLock::new(Cache::new()))
+// Per thread, as `timer`: a zone is one thread, and what a C++ zone process has of its own (the rule of its
+// rule set, the rows read when it started) is not the other zones' of `rust-server`. Item instances have no
+// access to the `Server`, so the zone puts its own here (`install`, `Server::sync_evolving_delay`).
+thread_local! {
+    static DELAY_UPON_EQUIPPING: Cell<u32> = const { Cell::new(30000) };
+    static CACHE: RefCell<Arc<Cache>> = Default::default();
 }
 
-/// The cache is a process wide singleton, like the C++ `EvolvingItemsManager::Instance()`.
+/// RuleI(EvolvingItems, DelayUponEquipping) of this zone.
+pub fn delay_upon_equipping() -> u32 {
+    DELAY_UPON_EQUIPPING.get()
+}
+
+pub fn set_delay_upon_equipping(ms: u32) {
+    DELAY_UPON_EQUIPPING.set(ms);
+}
+
+/// This zone's `EvolvingItemsManager::Instance()` cache.
 pub fn with_cache<R>(f: impl FnOnce(&Cache) -> R) -> R {
-    f(&global().read().unwrap_or_else(|e| e.into_inner()))
+    CACHE.with_borrow(|c| f(c))
 }
 
-/// `LoadEvolvingItems`: the rows are added to the cache (existing keys stay).
+/// The zone of this thread has these rows (`Server::evolving_items`).
+pub fn install(cache: Arc<Cache>) {
+    CACHE.set(cache);
+}
+
+/// Rows added to this thread's cache (existing keys stay).
 pub fn load_cache(rows: Vec<ItemsEvolvingDetails>) {
-    let mut c = global().write().unwrap_or_else(|e| e.into_inner());
-    for r in rows {
-        c.entry(r.item_id).or_insert(r);
-    }
+    CACHE.with_borrow_mut(|c| {
+        let c = Arc::make_mut(c);
+        for r in rows {
+            c.entry(r.item_id).or_insert(r);
+        }
+    });
 }
 
 /// The `required_amount` of an item id (0 when it is not in the cache).
@@ -744,6 +752,30 @@ mod tests {
             sub_type: sub.into(),
             required_amount: req,
         }
+    }
+
+    /// `rust-server`'s zones are threads of one process: each has its own rows and its own delay rule, and a
+    /// zone that boots another zone on its thread takes that zone's rule.
+    #[test]
+    fn each_zone_has_its_own_rows_and_delay() {
+        // a `Server` started on one thread and served on another (the bot harness) takes its rows along
+        let rows: Arc<Cache> = Arc::new([(100, det(100, 7, 1, 2, "0", 10))].into());
+        let (mut s, _rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        install(rows);
+        assert!(s.rules.set("EvolvingItems:DelayUponEquipping", "5000"));
+        s.sync_evolving_delay();
+        std::thread::spawn(|| {
+            assert_eq!((required_amount(100), delay_upon_equipping()), (0, 30000));
+            load_cache(vec![det(100, 7, 1, 2, "0", 99)]);
+            set_delay_upon_equipping(1);
+        })
+        .join()
+        .unwrap();
+        assert_eq!((required_amount(100), delay_upon_equipping()), (10, 5000));
+        // the same thread boots a zone whose rule set says something else
+        assert!(s.rules.set("EvolvingItems:DelayUponEquipping", "700"));
+        s.sync_evolving_delay();
+        assert_eq!(delay_upon_equipping(), 700);
     }
 
     fn cache() -> Cache {

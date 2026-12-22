@@ -26,6 +26,7 @@ pub(crate) struct StartupContent {
     store: ZoneStore,
     spells: crate::zonedb::Spells,
     combat_data: std::sync::Arc<crate::combat_data::CombatData>,
+    evolving: std::sync::Arc<crate::evolving_items::Cache>,
 }
 
 /// The tables `startup_read` reads into a `StartupContent`.
@@ -72,6 +73,8 @@ impl Server {
                 self.store = c.store.clone();
                 self.spells = c.spells.clone();
                 self.combat_data = c.combat_data.clone();
+                self.evolving_items = c.evolving.clone();
+                crate::evolving_items::install(self.evolving_items.clone());
                 log!(
                     Info,
                     "Sharing the content another zone read: [{}] zones, [{}] spell records",
@@ -103,6 +106,7 @@ impl Server {
                     store: self.store.clone(),
                     spells: self.spells.clone(),
                     combat_data: self.combat_data.clone(),
+                    evolving: self.evolving_items.clone(),
                 });
                 true
             }
@@ -157,11 +161,17 @@ impl Server {
         true
     }
 
-    /// EvolvingItemsManager::LoadEvolvingItems, and the delay rule item instances read.
-    async fn load_evolving_items(&mut self) {
+    /// RuleI(EvolvingItems, DelayUponEquipping) for the item instances of this zone, which have no access to
+    /// the rules. The C++ reads the rule where it uses it, so every loop pass takes the zone's rules as they
+    /// are now (another zone's rule set, `#rules`).
+    pub(crate) fn sync_evolving_delay(&self) {
         crate::evolving_items::set_delay_upon_equipping(
             self.rules.i("EvolvingItems:DelayUponEquipping").max(0) as u32,
         );
+    }
+
+    /// EvolvingItemsManager::LoadEvolvingItems
+    async fn load_evolving_items(&mut self) {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
@@ -170,7 +180,11 @@ impl Server {
                 .await
         }
         .await;
-        crate::evolving_items::load_cache(ok(r, "LoadEvolvingItems"));
+        let cache = std::sync::Arc::make_mut(&mut self.evolving_items);
+        for row in ok(r, "LoadEvolvingItems") {
+            cache.entry(row.item_id).or_insert(row);
+        }
+        crate::evolving_items::install(self.evolving_items.clone());
     }
 
     /// RuleManager::LoadRules: the "default" set first unless loading it, then the named set.

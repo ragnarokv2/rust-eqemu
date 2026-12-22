@@ -22,7 +22,7 @@ use eq_rof2::structs::emu::{
 };
 
 use crate::dz_db::{
-    DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, RequestMessage, status, str_id,
+    DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, Party, RequestMessage, status, str_id,
 };
 use crate::instances::unix_now;
 use crate::pod::{self, Pod, strcpy, to_vec};
@@ -676,6 +676,41 @@ impl Server {
 
     // ---- creating an expedition ----
 
+    /// The raid (leader first, then by raid group) or group (leader first) of `name`, or just `name`
+    /// (`ExpeditionRequest::CanRaidRequest`, `ExpeditionRequest::CanGroupRequest`)
+    pub(crate) fn dz_party(&self, name: &str) -> Party {
+        if let Some(raid) = self.raids.by_member(name) {
+            let mut members: Vec<_> = raid.members.iter().collect();
+            members.sort_by_key(|m| (!m.is_raid_leader, m.group));
+            return Party {
+                is_raid: true,
+                leader: raid.leader.clone(),
+                names: members.iter().map(|m| m.name.clone()).collect(),
+            };
+        }
+        let Some(group) = self.groups.get_group_by_client_name(name) else {
+            return Party::solo(name);
+        };
+        let leader = if group.leader_name.is_empty() {
+            name.to_string()
+        } else {
+            group.leader_name.clone()
+        };
+        let mut names = vec![leader.clone()];
+        names.extend(
+            group
+                .members
+                .iter()
+                .map(|m| m.name.clone())
+                .filter(|n| !n.eq_ignore_ascii_case(&leader)),
+        );
+        Party {
+            is_raid: false,
+            leader,
+            names,
+        }
+    }
+
     /// Create an expedition for the requester (DynamicZone::TryCreate): the request is validated, the
     /// instance, the row, the members and the inherited lockouts are written, the zones are told.
     /// Returns the new dynamic zone's id (0 = refused, the leader was told why).
@@ -691,7 +726,11 @@ impl Server {
                         .i("Expedition:MinStatusToBypassPlayerCountRequirements"),
                 );
         let now = unix_now() as i64;
-        let req = self.db.dz_request(&dz, char_id, &name, bypass, now).await;
+        let party = self.dz_party(&name);
+        let req = self
+            .db
+            .dz_request(&dz, char_id, &name, bypass, now, party)
+            .await;
         let leader_client = self.dz_client_by_char(req.leader_id);
         self.dz_tell_leader(leader_client, &req.messages);
         if !req.allowed {
@@ -2965,6 +3004,21 @@ mod tests {
         s.process_dz_removal_timers();
         assert!(!s.entity.clients[&client].dz_removal_timer.enabled());
     }
+    /// The party of a request is the group the zone holds, whatever the tables say by now.
+    #[tokio::test]
+    async fn an_expedition_request_takes_the_group_from_memory_leader_first() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(s.dz_party("Aa").names, ["Aa"]);
+        let mut g = crate::groups::Group::new(3, "Bb".into());
+        g.add_member("Aa".into(), 1, false);
+        g.add_member("Bb".into(), 2, false);
+        s.groups.groups.insert(3, g);
+        let p = s.dz_party("Aa");
+        assert!(!p.is_raid);
+        assert_eq!(p.leader, "Bb");
+        assert_eq!(p.names, ["Bb", "Aa"]);
+    }
+
     /// The expedition of the character, the way the map window's expedition button finds it.
     fn expedition_of_client() -> (Server, u16) {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();

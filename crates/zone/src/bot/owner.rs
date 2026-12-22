@@ -226,6 +226,37 @@ impl Server {
 mod tests {
     use crate::bot::spells::casting::tests::world;
 
+    /// Death (with a corpse) and Sacrifice give the client a new id: its bots go with it, as they do upstream where
+    /// they hold the client by pointer. Before, they kept the old id, which the corpse and then a stranger had: the
+    /// bot stayed in the zone when its owner left, and its gear could be had a second time.
+    #[tokio::test]
+    async fn a_bot_keeps_its_owner_when_the_owner_dies() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.entity.npcs.get_mut(&bot).unwrap().follow_id = owner;
+        let new = s.entity.rekey_client(owner).unwrap();
+        assert_eq!(s.bot_get_owner(bot), Some(new));
+        assert_eq!(s.entity.npcs[&bot].follow_id, new);
+        assert_eq!(s.spawned_bots_of(new), vec![bot]);
+    }
+
+    /// `Bot::Process` returns false for a bot without an owner (bot.cpp:1660) and the zone removes it; the owner's
+    /// spawned bots are those that have one (bot.cpp:7580). Before, it stayed for good.
+    #[tokio::test]
+    async fn a_bot_without_an_owner_leaves_the_zone() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = None;
+        assert!(s.spawned_bots_of(owner).is_empty());
+        s.bot_process(bot).await;
+        assert!(s.entity.npcs[&bot].p_depop);
+    }
+
     /// bot.cpp:3991, 7167, 7503-7545, 3490-3515: the bots of the zone by id, owner and name; the owner of a bot; the
     /// count of an owner's spawned bots (by class); the follow mob and the leash owner.
     #[tokio::test]

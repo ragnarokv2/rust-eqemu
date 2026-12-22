@@ -50,15 +50,15 @@ configs for MariaDB, libsodium, libuv, Detour and header-only Boost, and cereal'
 
 ## On GitHub
 
-The Acceptance workflow's job "comparison, C++ and Rust (linux-arm64)" runs on every push: it fetches
-EQEmu/Server at the commit pinned in the job (`CPP_SHA`, the one the port is compared with), builds it with
-`build-linux.sh` (ccache in `actions/cache`, keyed on the commit and the build files, so a warm cache only links),
+The Acceptance workflow's job "comparison, C++ and Rust (linux-arm64)" runs on every push, after the job `C++ servers`
+has put upstream at the pinned commit (`CPP_SHA`, the one the port is compared with), built with `build-linux.sh`, into
+`actions/cache` (`.github/actions/cpp-servers`: keyed on the commit and the build files; ccache when it has to build). It
 builds the Rust release servers, and runs `compare_rounds.sh` with 5 bots for 90 s, 3 rounds, servers on CPUs 2-3.
 The median table goes to the job summary and a notice, what the bots and the log scan found to a second notice, and
 every run's files to the artifact `compare-linux-arm64`. It fails only when the harness breaks (a build fails, a
 stack does not start, no bot finishes a loop); the numbers are never a limit. Runtime: see the job's last runs;
-a cold C++ build adds its compile time once (the timeout is 90 minutes). The database is a service container, so
-it is not pinned to CPUs. Not compared: anything that needs quest scripts (the load loop runs the script-free
+a cold C++ build adds its compile time to
+the `C++ servers` job (limit 150 minutes; this job's is 90). The database is a service container, so it is not pinned to CPUs. Not compared: anything that needs quest scripts (the load loop runs the script-free
 `StepKind::COMPARABLE` steps). See also `docs/superpowers/specs/2026-12-05-differential-probes-design.md`.
 
 ## What runs

@@ -718,4 +718,55 @@ mod tests {
         }
         saves.shutdown_background();
     }
+
+    /// Two zones' jobs are in flight on the save thread at once (two shards), their backoffs overlapping:
+    /// each zone hears its own job's lines only, before and after the wait.
+    #[tokio::test]
+    async fn two_zones_jobs_in_flight_keep_their_lines_apart() {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        let saves = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let w = DbWriter::shared(Db::none(), saves.handle().clone());
+        let both = Arc::new(tokio::sync::Barrier::new(2));
+        let mut zones = vec![];
+        for (cid, other) in [(9_100_001u32, 9_100_002u32), (9_100_002, 9_100_001)] {
+            let (s, _rx) = crate::itest::server(0, Db::none(), vec![]);
+            s.follow_log();
+            zones.push((cid, other, s.subscribe_log()));
+            let (both, failed) = (both.clone(), Arc::new(AtomicBool::new(false)));
+            w.submit(cid, move |_| {
+                let (both, failed) = (both.clone(), failed.clone());
+                async move {
+                    if !failed.swap(true, Relaxed) {
+                        // neither goes on before both jobs run
+                        both.wait().await;
+                        crate::db::note_fail();
+                    } else {
+                        crate::log!(Error, "second try of [{cid}]");
+                    }
+                }
+            })
+            .await;
+        }
+        w.flush_all().await;
+        for (cid, other, mut lines) in zones {
+            let heard: Vec<String> = std::iter::from_fn(|| lines.try_recv().ok())
+                .map(|(_, frame)| frame)
+                .collect();
+            for want in [
+                format!("queued save for character [{cid}] failed"),
+                format!("second try of [{cid}]"),
+            ] {
+                assert!(heard.iter().any(|l| l.contains(&want)), "{want}: {heard:?}");
+            }
+            assert!(
+                !heard.iter().any(|l| l.contains(&format!("[{other}]"))),
+                "{cid} heard the other zone: {heard:?}"
+            );
+        }
+        saves.shutdown_background();
+    }
 }

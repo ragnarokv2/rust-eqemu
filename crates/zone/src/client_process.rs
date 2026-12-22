@@ -1430,7 +1430,7 @@ mod flush_tests {
         );
         // a drop afterwards queues no second save and does not wait
         s.client_destroy(id).await;
-        s.writer.flush(77).await;
+        s.writer.flush(77).await.unwrap();
     }
 }
 

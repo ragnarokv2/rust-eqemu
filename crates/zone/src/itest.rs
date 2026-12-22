@@ -405,6 +405,8 @@ pub struct Faults {
     pub lose_commit_reply: AtomicBool,
     /// nothing is passed on any more, and every connection stays open (a host that went silent)
     pub silent: AtomicBool,
+    /// the server is down: connections close at their next use, new ones at once
+    pub down: AtomicBool,
 }
 
 /// `db`'s scratch tables reached through a proxy that can fail as a network does.
@@ -425,6 +427,9 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                 let Ok(mut db) = TcpStream::connect((server.0.as_str(), server.1)).await else {
                     return;
                 };
+                if f.down.load(Ordering::SeqCst) {
+                    return;
+                }
                 let (mut cr, mut cw) = client.split();
                 let (mut sr, mut sw) = db.split();
                 let (mut up, mut down) = ([0u8; 4096], [0u8; 4096]);
@@ -435,6 +440,9 @@ pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
                         n = sr.read(&mut down) => (&down, n, false),
                     };
                     let Ok(n @ 1..) = n else { return };
+                    if f.down.load(Ordering::SeqCst) {
+                        return;
+                    }
                     if f.silent.load(Ordering::SeqCst) {
                         std::future::pending::<()>().await;
                     }

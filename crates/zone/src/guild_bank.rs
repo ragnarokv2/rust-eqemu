@@ -706,7 +706,11 @@ impl Server {
         };
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // what the character's queued saves hold must be in the tables before the cursor row is deleted
-        self.writer.flush_at(cid, "guild_bank").await;
+        if self.writer.flush_at(cid, "guild_bank").await.is_err() {
+            self.refused_for_outage(id);
+            nack(self);
+            return resend(self, &inst);
+        }
         // the cursor as it is once the front item has gone: persisted whole, in the bank's transaction
         let rest = {
             let mut q = self
@@ -881,7 +885,10 @@ impl Server {
         };
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // queued saves of the character land first; then the bank change and the cursor row commit together
-        self.writer.flush_at(cid, "guild_bank").await;
+        if self.writer.flush_at(cid, "guild_bank").await.is_err() {
+            self.refused_for_outage(id);
+            return;
+        }
         let steps = vec![
             Step::Sql(bank_step, 1),
             // empty hands were checked: the cursor will hold this item alone

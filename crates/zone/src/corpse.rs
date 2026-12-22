@@ -20,6 +20,7 @@ use crate::item_instance::ItemInstance;
 use crate::log;
 use crate::loot::{Coin, LootItem};
 use crate::npc::Npc;
+use crate::player_corpse::delete_corpse_item_row;
 use crate::rules::Rules;
 use crate::timer::Timer;
 
@@ -837,12 +838,21 @@ impl Server {
         // looter just received is queued, so it is written before the corpse row goes
         if let Some(db_id) = player_db_id.filter(|_| !reward) {
             let cid = self.cl(id).map_or(0, |c| c.character_id);
-            self.writer.flush(cid).await;
-            self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
-                .await;
-            for b in &bag_items {
-                self.delete_item_off_corpse(db_id, b.equip_slot, b.item_id)
-                    .await;
+            let now = self.writer.flush(cid).await.is_ok();
+            let gone = std::iter::once((li.equip_slot, li.item_id))
+                .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)));
+            for (equip_slot, item_id) in gone {
+                if now {
+                    self.delete_item_off_corpse(db_id, equip_slot, item_id)
+                        .await;
+                } else {
+                    // behind the looter's queued saves, in the order a crash can bear
+                    self.writer
+                        .submit_always(cid, move |db| async move {
+                            delete_corpse_item_row(&db, db_id, equip_slot, item_id).await
+                        })
+                        .await;
+                }
             }
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {

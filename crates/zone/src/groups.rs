@@ -1289,7 +1289,9 @@ impl Server {
             Some(None) => return,
             None => {
                 // the rows read here include the group writes still queued (a join just before the zone-in)
-                self.writer.flush_at(GROUP_KEY, "group_load").await;
+                if self.writer.flush_at(GROUP_KEY, "group_load").await.is_err() {
+                    return;
+                }
                 let gid = db_get_client_group_id(&self.db, &name).await;
                 if gid == 0 {
                     return;
@@ -2608,7 +2610,7 @@ mod save_tests {
             let (mut s, _rx) = server(0, dead, vec![]);
             s.writer.set_sync(false);
             queue(&mut s, case).await;
-            let done = tokio::time::timeout(Duration::from_millis(300), s.writer.flush_all()).await;
+            let done = tokio::time::timeout(Duration::from_millis(300), s.writer.hold_all()).await;
             assert!(done.is_err(), "case {case} was taken as written");
         }
     }

@@ -1488,10 +1488,10 @@ end"#,
                 banker.class_ = 40;
                 s.add_npc(banker);
                 s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 15);
                 s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 3);
                 let pp = &s.entity.clients[&cid].pp;
                 assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));

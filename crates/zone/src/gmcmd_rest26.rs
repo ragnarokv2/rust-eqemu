@@ -3440,7 +3440,9 @@ impl Server {
         let plural = |n: i64| if n == 1 { "" } else { "s" };
         match sub.as_str() {
             "capture" => {
-                self.writer.flush(cid).await;
+                if !self.gm_saves_written(id).await {
+                    return;
+                }
                 let db = self.db.clone();
                 let ok = match db.conn().await {
                     Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
@@ -3670,7 +3672,9 @@ impl Server {
         ts: u32,
         interval: i32,
     ) {
-        self.writer.flush(cid).await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let db = self.db.clone();
         let saved = match db.conn().await {
             Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),

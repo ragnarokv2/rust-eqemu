@@ -621,7 +621,10 @@ impl Server {
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    w.flush_at(cid, "zone request (background)").await;
+                    // held through an outage: the next zone must not read old rows
+                    if w.hold_at(cid, "zone request (background)").await.is_err() {
+                        return;
+                    }
                     let _ = ev.send((
                         "zone_request",
                         crate::servertalk::LinkEvent::Message(id, req),

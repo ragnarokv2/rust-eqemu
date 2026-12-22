@@ -473,7 +473,10 @@ impl Server {
                     } else {
                         let (w, ev) = (self.writer.clone(), self.events.clone());
                         tokio::spawn(async move {
-                            w.flush_at(cid, "logout (background)").await;
+                            // the character is read again once this is answered
+                            if w.hold_at(cid, "logout (background)").await.is_err() {
+                                return;
+                            }
                             let _ = ev.send((
                                 "logout",
                                 crate::servertalk::LinkEvent::Message(

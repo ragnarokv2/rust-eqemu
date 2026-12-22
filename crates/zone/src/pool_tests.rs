@@ -3,6 +3,7 @@
 //! it holds one then waits for ever: each test here runs such a path on a pool of one. (The parcel send
 //! and the zone-in are run that way by `itest_parcels`.)
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use eq_db_repos::tables::character_parcels::CharacterParcels;
@@ -127,41 +128,31 @@ async fn a_parcel_claim_holds_no_pooled_connection() {
     .await;
 }
 
-/// The COMMIT is lost with its connection and the delete cannot be made at once: the save queue makes
-/// it, so the paid parcel is not there to take again.
+/// The database goes away with the COMMIT: the save queue makes the delete when it is back, so the paid
+/// parcel is not there to take again.
 #[tokio::test]
 async fn a_paid_parcel_whose_commit_fails_is_deleted_by_the_save_queue() {
     use mysql_async::prelude::Queryable;
     with_scratch(&[("character_parcels", "")], |db| async move {
         let p = a_parcel(&db).await;
-        let (mut s, _rx) = server(0, pool_of_one(&db), vec![]);
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, _rx) = server(0, through, vec![]);
         s.writer.set_sync(false);
         let id = client(&mut s, 7);
         let claim = in_time(s.claim_parcel(id, 1, [0, 0, 0, 1001]))
             .await
             .unwrap();
+        faults.down.store(true, Ordering::SeqCst);
+        in_time(s.delete_claimed_parcel(claim, 7, &p, true)).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        faults.down.store(false, Ordering::SeqCst);
+        in_time(s.writer.hold_at(7, "test")).await.unwrap();
         let mut admin = db.conn().await.unwrap();
-        admin
-            .query_drop(format!("KILL CONNECTION {}", claim.id()))
-            .await
-            .unwrap();
-        let table = db.t("character_parcels");
-        admin
-            .query_drop(format!(
-                "CREATE TRIGGER {table}_kept BEFORE DELETE ON {table} FOR EACH ROW SIGNAL SQLSTATE '45000'"
-            ))
-            .await
-            .unwrap();
-        in_time(s.delete_claimed_parcel(claim, 7, &p)).await;
-        // the queued delete is tried against the trigger, and again
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        admin
-            .query_drop(format!("DROP TRIGGER {table}_kept"))
-            .await
-            .unwrap();
-        in_time(s.writer.flush(7)).await;
         let left: Option<u32> = admin
-            .query_first(format!("SELECT COUNT(*) FROM {table}"))
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {}",
+                db.t("character_parcels")
+            ))
             .await
             .unwrap();
         assert_eq!(left, Some(0));
@@ -209,6 +200,40 @@ async fn a_late_save_leaves_the_shared_bank_of_an_account_that_moved_on() {
         assert_eq!(c.query_first::<u32, _>(&left).await.unwrap(), Some(0));
     })
     .await;
+}
+
+fn nowhere() -> Db {
+    Db::connect(&crate::config::DbCfg {
+        host: "127.0.0.1".into(),
+        port: 1,
+        user: "nobody".into(),
+        name: "none".into(),
+        ..Default::default()
+    })
+}
+
+/// A save of character `cid` that waits for the database.
+async fn a_held_save(s: &mut crate::Server, cid: u32) {
+    s.writer.set_sync(false);
+    s.writer
+        .submit(cid, |_| async { crate::db::note_fail() })
+        .await;
+    in_time(async {
+        while s.writer.outage().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+}
+
+/// A parcel is not claimed while the character's saves wait for the database, and nobody waits for it.
+#[tokio::test]
+async fn a_parcel_claim_during_an_outage_is_refused_at_once() {
+    let (mut s, _rx) = server(1, nowhere(), vec![]);
+    let id = client(&mut s, 7);
+    a_held_save(&mut s, 7).await;
+    let claim = in_time(s.claim_parcel(id, 1, [0, 0, 0, 1001])).await;
+    assert!(claim.is_none());
 }
 
 /// The bot tables are not in the PEQ dump: the test makes its own under the scratch prefix.

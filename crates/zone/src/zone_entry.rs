@@ -167,9 +167,7 @@ pub async fn read_connect(
     }
     .await;
     // the rows include the group writes still queued (a join just before the zone-in)
-    writer
-        .flush_at(crate::groups::GROUP_KEY, "group_load")
-        .await;
+    let _ = writer.hold_at(crate::groups::GROUP_KEY, "group_load").await;
     let gid = crate::groups::db_get_client_group_id(db, name).await;
     let group = if gid == 0 {
         None
@@ -457,6 +455,9 @@ pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 
         .map_or(0, |n| n as u8)
 }
 
+/// A zone-in this soon after a database outage waits for every held save, not only the character's.
+const AFTER_OUTAGE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.
 pub(crate) async fn read_inventory(
     db: &Db,
@@ -553,7 +554,7 @@ impl Server {
         if self.writer.is_sync() || self.db.pool.is_none() {
             // tests: the writer runs inline, so does this
             if flush_first || self.writer.is_shared() {
-                self.writer.flush_at(job.cid, "zone_entry").await;
+                let _ = self.writer.hold_at(job.cid, "zone_entry").await;
             }
             let reads = read_zone_entry(job).await;
             Box::pin(self.finish_zone_entry(id, reads)).await;
@@ -595,11 +596,20 @@ impl Server {
                     crate::host::HANDOFF_PATIENCE
                 );
             }
-            let _slot = gate.acquire_owned().await;
-            // the saves of this character's last session are in the tables before they are read
+            // the saves of this character's last session are in the tables before they are read: the
+            // login is held through an outage (and after one, for every character's held saves: a
+            // shared bank and a trade partner's rows are read too)
             if flush_first {
-                writer.flush_at(cid, "zone_entry").await;
+                let written = if writer.outage_within(AFTER_OUTAGE) {
+                    writer.hold_all().await
+                } else {
+                    writer.hold_at(cid, "zone_entry").await
+                };
+                if written.is_err() {
+                    return;
+                }
             }
+            let _slot = gate.acquire_owned().await;
             // the task's own count of failed queries says whether a read came back empty because its
             // query failed
             let (mut reads, failed) = crate::db::ENTRY_FAILS

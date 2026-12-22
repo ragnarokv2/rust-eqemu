@@ -1927,7 +1927,9 @@ impl Server {
                 })
                 .await;
         }
-        self.writer.flush_at(cid, "verify_shared").await;
+        if self.writer.flush_at(cid, "verify_shared").await.is_err() {
+            return false;
+        }
         let mut c = match self.db.conn().await {
             Ok(c) => c,
             Err(e) => {
@@ -2018,7 +2020,9 @@ impl Server {
         }
         let cid = cl.character_id;
         // the snapshot copies the table rows: the queued inventory writes go first
-        self.writer.flush(cid).await;
+        if self.writer.flush(cid).await.is_err() {
+            return;
+        }
         let db = self.db.clone();
         let ok = match db.conn().await {
             Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),

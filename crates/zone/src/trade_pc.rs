@@ -772,8 +772,9 @@ impl Server {
         }
         // the two characters' saves run on separate queues: the receiver's copy reaches the database
         // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
-        if placed && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id) {
-            self.writer.flush_at(cid, "trade give").await;
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map(|c| c.character_id);
+        if placed && let (Some(to), Some(from)) = (cid(self, with), cid(self, giver)) {
+            self.writer.order(to, from).await;
         }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;

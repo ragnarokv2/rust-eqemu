@@ -1926,47 +1926,50 @@ impl Server {
         };
         let _ = (slot, type_);
 
-        // Save DB: record in completed_tasks and delete from character_tasks/activities. Written at once, so
-        // the rewards queued above go first (upstream saves them before SaveClientState): a crash can not
-        // leave the task done and its rewards unsaved
-        self.writer.flush_at(cid, "task complete").await;
-        let db = self.db.clone();
-        let comp_table = db.t("completed_tasks");
-        let ct_table = db.t("character_tasks");
-        let ca_table = db.t("character_activities");
-        let _ = async {
-            let mut conn = db.conn().await?;
+        // Save DB: record in completed_tasks and delete from character_tasks/activities. A job of the save
+        // queue behind the rewards queued above (upstream saves them before SaveClientState): a crash can
+        // not leave the task done and its rewards unsaved
+        self.writer
+            .submit(cid, move |db| async move {
+                let comp_table = db.t("completed_tasks");
+                let ct_table = db.t("character_tasks");
+                let ca_table = db.t("character_activities");
+                let r: crate::db::R<()> = async {
+                    let mut conn = db.conn().await?;
             if erased > 0 {
-                let _ = query_affected(
+                query_affected(
                     &mut conn,
                     &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
                 )
-                .await;
+                .await?;
             }
             if record {
-                let _ = query_affected(
+                query_affected(
                     &mut conn,
                     &format!(
                         "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
                     ),
                 )
-                .await;
+                .await?;
             }
-            let _ = query_affected(
+            query_affected(
                 &mut conn,
                 &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {task_id}"),
             )
-            .await;
-            let _ = query_affected(
+            .await?;
+            query_affected(
                 &mut conn,
                 &format!(
                     "DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {task_id}"
                 ),
             )
+            .await?;
+                    Ok(())
+                }
+                .await;
+                crate::db::ok(r, "CompleteTask");
+            })
             .await;
-            Ok::<(), mysql_async::Error>(())
-        }
-        .await;
     }
 
     /// TaskManager::HandleUpdateTasksOnKill: every party member in the zone (Client::GetPartyMembers) gets

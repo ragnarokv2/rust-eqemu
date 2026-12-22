@@ -21,6 +21,7 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::Resurrect_Struct;
 
 use crate::Server;
+use crate::db::Db;
 use crate::death::Corpse;
 use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 use crate::log;
@@ -112,6 +113,8 @@ pub struct PlayerCorpseData {
     /// a resurrection was completed: `CompleteResurrection` ends with `Save()` (corpse.cpp:2036), which the next
     /// corpse pass does (the world message that completes it is not async)
     pub save_now: bool,
+    /// a save that found the database away is tried again
+    pub(crate) retry: Timer,
 }
 
 impl PlayerCorpseData {
@@ -147,6 +150,7 @@ impl PlayerCorpseData {
             owner_online: false,
             changed: false,
             save_now: false,
+            retry: Timer::disabled(),
         }
     }
 
@@ -716,9 +720,13 @@ impl Server {
         // the owner's earlier queued saves land first; a new corpse's death save (the inventory and coin the
         // death took) goes in one transaction with the corpse rows, so a crash leaves the items and coin on
         // exactly one of them
-        self.writer.flush(owner_character).await;
+        let written = self.writer.flush(owner_character).await;
         let db = self.db.clone();
-        let mut conn = match db.conn().await {
+        let conn = match written {
+            Ok(()) => db.conn().await.map_err(|e| e.to_string()),
+            Err(_) => Err("the owner's queued saves are not written".to_string()),
+        };
+        let mut conn = match conn {
             Ok(c) => c,
             Err(e) => {
                 log!(Error, "MySQL connection failed (corpse save): {e}");
@@ -731,6 +739,7 @@ impl Server {
                     .and_then(|c| c.player.as_mut())
                 {
                     p.death_save = death_save;
+                    p.retry.start(2000);
                 }
                 return;
             }
@@ -998,20 +1007,7 @@ impl Server {
         if db_id == 0 {
             return;
         }
-        let db = self.db.clone();
-        if let Ok(mut conn) = db.conn().await {
-            crate::db::ok(
-                db.repo::<CharacterCorpseItems>()
-                    .delete_where(
-                        &mut conn,
-                        &format!(
-                            "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
-                        ),
-                    )
-                    .await,
-                "DeleteItemOffCharacterCorpse",
-            );
-        }
+        delete_corpse_item_row(&self.db, db_id, equip_slot, item_id).await;
     }
 
     /// Corpse::LoadCharacterCorpse: the corpse entity a `character_corpses` row describes
@@ -1286,6 +1282,10 @@ impl Server {
                     save = true;
                 }
                 if std::mem::take(&mut p.save_now) {
+                    save = true;
+                }
+                if p.retry.check() {
+                    p.retry.disable();
                     save = true;
                 }
                 to_graveyard = p.graveyard_timer.check();
@@ -2195,6 +2195,23 @@ pub(crate) fn rezz_player_packet(
     b.extend(opcode.to_le_bytes());
     b.extend(eq_rof2::pod::bytes(r));
     b
+}
+
+/// The stored item of a player corpse; a failure is counted (a job of the save queue runs again).
+pub(crate) async fn delete_corpse_item_row(db: &Db, db_id: u32, equip_slot: i16, item_id: u32) {
+    let r = async {
+        let mut conn = db.conn().await?;
+        db.repo::<CharacterCorpseItems>()
+            .delete_where(
+                &mut conn,
+                &format!(
+                    "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
+                ),
+            )
+            .await
+    }
+    .await;
+    crate::db::ok(r, "DeleteItemOffCharacterCorpse");
 }
 
 #[cfg(test)]

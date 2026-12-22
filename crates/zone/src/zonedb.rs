@@ -1145,7 +1145,7 @@ mod shared_platinum_tests {
                     .await;
             })
             .await;
-            w.flush(9).await;
+            w.hold_at(9, "test").await.unwrap();
             assert!(
                 !faults
                     .lose_commit_reply

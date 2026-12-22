@@ -28,9 +28,19 @@ pub struct Db {
     content: Option<std::sync::Arc<str>>,
 }
 
+/// The failed queries of one run of a write-behind job, by what the failure says (writer.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fails {
+    pub all: u32,
+    /// the server answered and will not do it: running it again gives the same
+    pub refused: u32,
+    /// the server takes no writes now (full disk, read only, shutting down)
+    pub away: u32,
+}
+
 tokio::task_local! {
     /// Failed queries seen by the running write-behind job (writer.rs retries a job that fails).
-    pub static WRITE_FAILS: std::cell::Cell<u32>;
+    pub static WRITE_FAILS: std::cell::Cell<Fails>;
 }
 
 tokio::task_local! {
@@ -70,7 +80,31 @@ pub fn note_err(e: &mysql_async::Error) {
     if is_missing_table(e) {
         QUERY_FAILS.with(|c| c.set(c.get() + 1));
     } else {
-        note_fail();
+        note(kind(e));
+    }
+}
+
+/// What a failed query says about the database.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// an answer that will not change: a bad value, a missing column, a constraint, a trigger
+    Refused,
+    /// no writes are taken now
+    Away,
+    /// it may work at the next try (a deadlock, a dropped connection: `Db::unreachable` says more)
+    Again,
+}
+
+pub fn kind(e: &mysql_async::Error) -> Kind {
+    let mysql_async::Error::Server(s) = e else {
+        return Kind::Again;
+    };
+    match s.code {
+        // disk or table full, out of memory or connections, shutting down, read only
+        1021 | 1037 | 1038 | 1040 | 1041 | 1053 | 1114 | 1203 | 1290 | 1836 | 1927 => Kind::Away,
+        // record changed, commit error, lock wait, lock table full, deadlock, query interrupted or timed out
+        1020 | 1180 | 1205 | 1206 | 1213 | 1317 | 1969 => Kind::Again,
+        _ => Kind::Refused,
     }
 }
 
@@ -82,7 +116,17 @@ thread_local! {
 /// A query failed: counted for the write-behind job that ran it (writer.rs retries a job that fails) and
 /// for this thread.
 pub fn note_fail() {
-    let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+    note(Kind::Again);
+}
+
+fn note(kind: Kind) {
+    let _ = WRITE_FAILS.try_with(|c| {
+        let mut f = c.get();
+        f.all += 1;
+        f.refused += u32::from(kind == Kind::Refused);
+        f.away += u32::from(kind == Kind::Away);
+        c.set(f);
+    });
     let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
     QUERY_FAILS.with(|c| c.set(c.get() + 1));
 }

@@ -279,7 +279,9 @@ impl Server {
         let Some(cid) = self.entity.clients.get(&t).map(|c| c.character_id) else {
             return;
         };
-        self.writer.flush_all().await;
+        if !self.gm_saves_written(id).await {
+            return;
+        }
         let rows = self
             .db
             .raw(&format!(

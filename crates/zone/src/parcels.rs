@@ -1183,10 +1183,9 @@ impl Server {
             self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
             // DeleteParcel, once the coin or item is saved (upstream's AddMoneyToPP / AutoPutLootInInventory
             // write before it): a crash in between can not lose the parcel
-            if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-                self.writer.flush_at(cid, "parcel retrieve").await;
-            }
-            self.delete_claimed_parcel(claim, cid, &p).await;
+            // not written: the delete goes behind the saves in the queue
+            let written = self.writer.flush_at(cid, "parcel retrieve").await.is_ok();
+            self.delete_claimed_parcel(claim, cid, &p, written).await;
             self.forget_parcel(id, [merchant_id, player_id, slot_id, item_id]);
         }
         self.send_parcel_retrieve_ack(id);
@@ -1213,8 +1212,11 @@ impl Server {
     /// commit still has the parcel, as upstream.
     pub(crate) async fn claim_parcel(&mut self, id: u16, pid: u32, ids: [u32; 4]) -> Option<Conn> {
         // a delete of this row may still be queued (`delete_claimed_parcel`)
-        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-            self.writer.flush_at(cid, "parcel claim").await;
+        if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id)
+            && self.writer.flush_at(cid, "parcel claim").await.is_err()
+        {
+            self.send_parcel_retrieve_ack(id);
+            return None;
         }
         let db = self.db.clone();
         let r = async {
@@ -1246,24 +1248,34 @@ impl Server {
         None
     }
 
-    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. A
-    /// COMMIT that fails leaves the delete to the save queue, which waits for the database.
+    /// The second half: the delete of [`Self::claim_parcel`] is committed, the client being paid. When
+    /// what was paid is not written yet (`written`), or the COMMIT fails, the delete is left to the save
+    /// queue, which makes it after those saves and waits for the database.
     pub(crate) async fn delete_claimed_parcel(
         &mut self,
         mut claim: Conn,
         cid: u32,
         p: &CharacterParcels,
+        written: bool,
     ) {
-        let Err(e) = claim.query_drop("COMMIT").await else {
-            let _ = claim.disconnect().await;
-            return;
+        let e = if written {
+            match claim.query_drop("COMMIT").await {
+                Ok(()) => {
+                    let _ = claim.disconnect().await;
+                    return;
+                }
+                Err(e) => e.to_string(),
+            }
+        } else {
+            "the saves are not written yet".to_string()
         };
         let pid = p.id;
         let what = format!(
             "delete of the paid parcel id {pid} (item {} x {} from {}, character {cid})",
             p.item_id, p.quantity, p.from_name
         );
-        log!(Error, "Commit failed, {what} is queued: {e}");
+        log!(Error, "No commit, {what} is queued: {e}");
+        // closing it rolls the claim back
         drop(claim);
         // however late: the parcel is paid, wherever the character is by then
         self.writer

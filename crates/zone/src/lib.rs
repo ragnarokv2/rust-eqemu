@@ -1025,6 +1025,18 @@ impl Server {
         true
     }
 
+    /// Says (and refuses) what cannot be done while the database is away.
+    pub(crate) fn refused_for_outage(&mut self, id: u16) -> bool {
+        let away = self.writer.outage().is_some();
+        if away && let Some(c) = self.cl(id) {
+            c.message(
+                inventory::chat_color::RED,
+                "The database is unavailable: try again later.",
+            );
+        }
+        away
+    }
+
     pub async fn process(&mut self) {
         let t = self.timed().then(Instant::now);
         self.open_net().await;
@@ -1522,6 +1534,15 @@ pub async fn serve(
     );
     tokio::spawn(async move {
         stop.await;
+        if writer.outage().is_some() {
+            log!(
+                Error,
+                "Shutting down while the database is unavailable: {} save(s) are waiting {}; up to {:?} more for it",
+                writer.queued(),
+                writer.unwritten().unwrap_or_default(),
+                writer::SHUTDOWN_FLUSH
+            );
+        }
         writer.close(writer::SHUTDOWN_FLUSH);
         if !hosted {
             eq_servertalk::shutdown_signal().await;
@@ -1624,7 +1645,7 @@ pub async fn serve(
         s.zone_shutdown(true).await;
     }
     s.log_unhandled_opcodes();
-    s.writer.flush_all().await;
+    let _ = s.writer.hold_all().await;
     // a hosted zone's queue is its host's, which may still write it and says what it could not
     if s.hosted.is_none()
         && let Some(lost) = s.writer.unwritten()

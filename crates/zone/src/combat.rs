@@ -2928,7 +2928,8 @@ impl Server {
         // a client's weapon: (its damage before bane and elemental, level, class, the weapon)
         let mut client_weapon = None;
         let (mut a, d, from, to, mut base, min, mut hate, s, magical) =
-            if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
+            // the defender's snapshot only for a player's swing: the other two branches build their own
+            if let Some((c, (d, to))) = client(source).and_then(|c| Some((c, defender(target)?))) {
                 if c.combat_hp() < 0 {
                     return None;
                 }

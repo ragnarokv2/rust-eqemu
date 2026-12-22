@@ -670,7 +670,9 @@ impl Server {
             && n.current_hp > 0
         {
             n.ai.combat_event = true;
-            n.combat_record.start_named(crate::unix_now(), clean);
+            if !n.combat_record.running() {
+                n.combat_record.start_named(crate::unix_now(), clean);
+            }
             let sent = std::mem::replace(&mut n.ai.quest_sent, true);
             if !sent && let Some(a) = attacker {
                 // the attacker is the event's `other`, an NPC as well (mob_ai.cpp:1781); only a client draws EVENT_AGGRO

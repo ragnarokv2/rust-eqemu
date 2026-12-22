@@ -2752,6 +2752,11 @@ impl Server {
     fn dying_info(&self, n: &Npc, corpse: bool) -> EntInfo {
         let mut info = self.npc_info(n);
         info.id_zeroed = corpse;
+        if corpse {
+            // `e.corpse` shares the id: it answers to the corpse's name
+            let name = crate::death::corpse_name(n, b'`');
+            info.corpse_name = String::from_utf8_lossy(&name).into_owned();
+        }
         info.hate_list.clear();
         info.hate_entries.clear();
         info.engaged = false;
@@ -3338,13 +3343,15 @@ impl Server {
         npc: u16,
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
+        spell: Option<u16>,
     ) -> i32 {
         if self.quests.is_none() {
             return 0;
         }
         let k = killer.unwrap_or(0);
-        // "killer damage spell skill": no corpse yet; spell 0 (melee)
-        let data = format!("{k} {} 0 {}", hit.damage_done, hit.skill);
+        // "killer damage spell skill": no corpse yet; a swing's spell is SPELL_UNKNOWN
+        let spell = spell.unwrap_or(0xFFFF);
+        let data = format!("{k} {} {spell} {}", hit.damage_done, hit.skill);
         let init = self.killer_ref(killer);
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
     }
@@ -3404,6 +3411,7 @@ impl Server {
         killer: Option<u16>,
         hit: &eq_formulas::combat::DamageHitInfo,
         corpse: Option<u16>,
+        spell: Option<u16>,
     ) {
         if self.quests.is_none() {
             return;
@@ -3412,8 +3420,9 @@ impl Server {
         // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
         let r = &n.combat_record;
         let data = format!(
-            "{k} {} 0 {} {} {} {} {} {}",
+            "{k} {} {} {} {} {} {} {} {}",
             hit.damage_done,
+            spell.unwrap_or(0xFFFF),
             hit.skill,
             n.id,
             r.start_time(),
@@ -3437,7 +3446,8 @@ impl Server {
             init,
             &data,
             0,
-            &extra,
+            // the NPC's own script gets the corpse alone (`args = { corpse }`): no `e.killed`
+            &extra[..1],
         );
         // EVENT_DEATH_ZONE for the zone controller NPC
         self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);

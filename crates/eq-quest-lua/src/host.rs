@@ -99,6 +99,8 @@ pub struct MobInfo {
     /// a dying NPC in its death events: the C++ has set its id to 0 (attack.cpp `SetID(0)`), and `IsMobSpawnedByNpcTypeID` /
     /// `CountSpawnedNPCs` skip an NPC whose id is 0
     pub id_zeroed: bool,
+    /// in a dying NPC's death events, the name of its corpse (which has the NPC's entity id)
+    pub corpse_name: String,
     /// NPC::IsResumedFromZoneSuspend (a zone state restore's protection time)
     pub resumed_from_suspend: bool,
     /// entity id of the target (0 = none)

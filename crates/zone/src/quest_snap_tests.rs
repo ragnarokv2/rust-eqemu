@@ -248,7 +248,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(
@@ -286,7 +286,7 @@ end"#,
         },
     );
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid), None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own false other true count 1"), "{text}");
@@ -309,7 +309,7 @@ end"#,
     );
     let dying = s.entity.npcs.remove(&nid).unwrap();
     let hit = eq_formulas::combat::DamageHitInfo::default();
-    s.quest_npc_death_complete(&dying, Some(cid), &hit, None);
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, None, None);
     s.quest_flush().await;
     let text = said(&mut s, cid);
     assert!(text.contains("own true count 2 engaged false"), "{text}");
@@ -355,7 +355,7 @@ end"#;
             );
         }
         s.quest_npc_killed_merit(&dying, cid, corpse);
-        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor);
+        s.quest_npc_death_complete(&dying, Some(cid), &hit, cor, None);
         s.quest_flush().await;
         let text = said(&mut s, cid);
         for tag in ["MERIT", "COMPLETE", "ZONE"] {
@@ -957,5 +957,52 @@ function event_combat(e) e.self:Say("combat " .. e.other:GetName()) end"#,
     assert!(
         said.contains("combat a_bench_rat") && !said.contains("aggro"),
         "{said}"
+    );
+}
+
+/// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
+/// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
+/// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`
+/// were 0 and `e.killed` was the NPC.
+#[tokio::test(flavor = "current_thread")]
+async fn a_death_event_names_the_spell_the_corpse_and_the_combat() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e)
+  e.other:Message(15, "spell " .. e.spell:ID() .. " corpse " .. e.corpse:GetName() .. " / " .. e.corpse:GetCleanName()
+    .. " self " .. e.self:GetName() .. " fought " .. tostring(e.combat_start_time > 0) .. " took " .. e.damage_received
+    .. " killed " .. tostring(e.killed))
+end"#,
+        1,
+        1,
+    );
+    s.spells
+        .insert_for_test(crate::spell_effects::tests::spell(93, 0, -200, 0, true));
+    // the script engine holds its own copy of which spells exist
+    let mut valid = vec![false; 94];
+    valid[93] = true;
+    s.quests
+        .as_ref()
+        .unwrap()
+        .set_content(Default::default(), valid);
+    s.entity
+        .npcs
+        .get_mut(&nid)
+        .unwrap()
+        .combat
+        .add_hate(cid, 100, 50, false);
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 200,
+        ..Default::default()
+    };
+    s.apply_damage(cid, nid, &hit, Some((93, false)), false)
+        .await;
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    // 100 hit points lost to the blow, 400 more by `SetHP(-500)` of a mob that died (attack.cpp:4276-4283)
+    assert!(
+        text.contains(
+            "spell 93 corpse Bench_Tester`s_corpse1000 / Bench Tester`s corpse self Bench_Tester fought true took 600 killed nil"
+        ),
+        "{text}"
     );
 }

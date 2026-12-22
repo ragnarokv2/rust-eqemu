@@ -108,11 +108,12 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
    returns, `spawn2: <mob > h=0 lvl=0` against `<mob Qspawn> h=90 lvl=5`). Reason: see *The execution model*.
 4. **`event_exp_gain` / `event_level_up` / `event_level_down` and the level packets**, which C++ fires inside `AddEXP` /
    `SetLevel`, come after the script in Rust (`qevents` `level`, `qorder` `chat order`).
-5. **The kill** (`qevents` `kill`): `EVENT_DEATH_COMPLETE` of Rust has `corpse` = the NPC's own name (C++: the corpse,
-   `Qvictim`s corpse`), `combat_start_time` 0 and `damage_received` 0 (C++: the time and 505), and a `killed` key that C++
-   does not set; Rust raises `EVENT_AGGRO` and `EVENT_ATTACK` in the fight where C++ raises `EVENT_HATE_LIST` (joined / left),
-   `EVENT_TARGET_CHANGE` of the victim, and `EVENT_DAMAGE_GIVEN` / `EVENT_DAMAGE_TAKEN` for the victim's own blows (the NPC
-   hits back in C++; the harness's level 1 NPC with `mindmg = maxdmg = 0` does 4 there). The NPC AI is another worker's.
+5. **The kill** (`qevents` `kill`): fixed. `EVENT_DEATH` / `EVENT_DEATH_COMPLETE` name the killing spell (it was always 0),
+   `e.corpse` answers to the corpse's name, the NPC's own script gets no `e.killed`, and a blow that kills before the next AI
+   pass is in the combat record (`combat_start_time`, `damage_received` were 0)
+   (`quest_snap_tests::a_death_event_names_the_spell_the_corpse_and_the_combat`). `EVENT_HATE_LIST` and an NPC's
+   `EVENT_TARGET_CHANGE` are raised (the hate list ones at the next quest pass, `quest_prox.rs`). The differential has not
+   been run again for this window.
 6. **`EVENT_CAST_BEGIN`**: C++ raises it for an NPC's cast at the player (with `target`), Rust does not (`qevents` `spell`);
    Rust's `EVENT_CAST` lacks the `target` key.
 7. **Simultaneous timers** fire in another order (`qdata` `timers`, `qevents` `timers`: `t_once` and `t_resume` due in the

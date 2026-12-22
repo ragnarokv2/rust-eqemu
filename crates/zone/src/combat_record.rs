@@ -72,6 +72,11 @@ impl CombatRecord {
         }
     }
 
+    /// started and not stopped yet
+    pub fn running(&self) -> bool {
+        self.start > 0 && self.end == 0
+    }
+
     pub fn start_time(&self) -> i64 {
         self.start
     }

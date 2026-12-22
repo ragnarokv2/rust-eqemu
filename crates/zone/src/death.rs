@@ -591,6 +591,13 @@ impl Server {
             if dealt > 0 && new_hp <= 0 && n.combat.dying {
                 return;
             }
+            // AddToHateList ran `AI_Event_Engaged`, which starts the combat record, before this damage: a blow that
+            // kills before the next AI pass is in it too
+            if !n.combat.hate.is_empty() && !n.combat_record.running() && n.current_hp > 0 {
+                let name =
+                    String::from_utf8_lossy(&crate::chat::clean_mob_name(&n.name)).into_owned();
+                n.combat_record.start_named(crate::unix_now(), name);
+            }
             n.set_hp_recorded(new_hp);
             // `SetHP`, `HasDied` and `Death` are inside `if (damage > 0)` (attack.cpp:4086, 4265-4290), the damage before the runes: a
             // miss on an NPC an EVENT_DEATH kept at 0 does not kill it (or run the event) again
@@ -842,7 +849,7 @@ impl Server {
         let level = self.entity.npcs[&target].level;
         // NPC::Death starts with EVENT_DEATH (attack.cpp:2492-2504): a script returning non-zero keeps the NPC alive (a negative hit point
         // count is raised to 0, `if (GetHP() < 0) SetHP(0)`), and the rest of the death (the kill spells too) does not run
-        if self.quest_npc_death(target, Some(source), hit) != 0 {
+        if self.quest_npc_death(target, Some(source), hit, spell) != 0 {
             if let Some(n) = self
                 .entity
                 .npcs
@@ -1147,7 +1154,7 @@ impl Server {
             }
             // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
             self.adventure_npc_killed(n.npc_type.npc_id);
-            self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+            self.quest_npc_death_complete(&n, Some(source), hit, Some(target), spell);
             self.quest_flush().await;
             return;
         }
@@ -1164,7 +1171,7 @@ impl Server {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner, false);
         }
-        self.quest_npc_death_complete(&n, Some(source), hit, None);
+        self.quest_npc_death_complete(&n, Some(source), hit, None, spell);
         self.quest_flush().await;
     }
 

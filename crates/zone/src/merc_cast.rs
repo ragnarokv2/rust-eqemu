@@ -27,7 +27,7 @@ use crate::merc_ai::{
     ae_nuke_initial_chance, ae_nuke_min_targets, chance_to_cast, check_stance, spell_type as st,
 };
 use crate::spell_targets::st as target;
-use crate::timer::current_time;
+use crate::timer::current_time64;
 
 const SE_CURRENT_HP: i32 = 0;
 const SE_STUN: i32 = 21;
@@ -145,7 +145,7 @@ impl Server {
 
     /// `Merc::CheckSpellRecastTimers`: the merc's entry for the spell is ready and so is the timer the spell shares.
     pub(crate) fn merc_recast_ok(&self, id: u16, spell_id: u16) -> bool {
-        let now = current_time();
+        let now = current_time64();
         let Some(ms) = self.merc_spell_by_id(id, spell_id) else {
             return false;
         };
@@ -156,25 +156,25 @@ impl Server {
             .spells
             .get(spell_id)
             .map_or(0, |s| s.extra.ints.endur_timer_index as u16);
-        // `time_cancast < GetCurrentTime()` and the timer's int32 compared as unsigned
-        ms.time_cancast < now && (m.ai.timer_time(timer) as u32) < now
+        // `time_cancast < GetCurrentTime()` and the timer's time (an int32 compared as unsigned in the C++)
+        ms.time_cancast < now && m.ai.timer_time(timer) < now
     }
 
     /// `Merc::CheckDisciplineRecastTimers`
     fn merc_discipline_recast_ok(&self, id: u16, spell_id: u16, timer_id: u16) -> bool {
-        let now = current_time();
+        let now = current_time64();
         let Some(ms) = self.merc_spell_by_id(id, spell_id) else {
             return false;
         };
         let Some(m) = self.entity.npcs.get(&id).and_then(|n| n.merc.as_deref()) else {
             return false;
         };
-        ms.time_cancast < now && !(timer_id > 0 && m.ai.timer_time(timer_id) as u32 >= now)
+        ms.time_cancast < now && !(timer_id > 0 && m.ai.timer_time(timer_id) >= now)
     }
 
     /// `Merc::SetSpellTimeCanCast`
     fn merc_set_spell_time_can_cast(&mut self, id: u16, spell_id: u16, delay: u32) {
-        let now = current_time();
+        let now = current_time64();
         if let Some(m) = self
             .entity
             .npcs
@@ -182,7 +182,7 @@ impl Server {
             .and_then(|n| n.merc.as_deref_mut())
         {
             for s in m.spells.iter_mut().filter(|s| s.spell_id == spell_id) {
-                s.time_cancast = now.wrapping_add(delay);
+                s.time_cancast = now.wrapping_add(u64::from(delay));
             }
         }
     }
@@ -740,7 +740,7 @@ impl Server {
         spell_id: u16,
         tar: u16,
         mana_cost: i32,
-    ) -> Option<u32> {
+    ) -> Option<u64> {
         let spell = self.spells.get(spell_id)?.clone();
         let merc_spell = self.merc_spell_by_id(id, spell_id);
         let (has_mana, max_mana, pos) = {
@@ -792,8 +792,8 @@ impl Server {
                     .get(&id)
                     .and_then(|n| n.mob.casting.active.as_ref().map(|c| c.timer.duration()));
                 finish = Some(
-                    current_time()
-                        .wrapping_add(ms.unwrap_or(f.cast_time))
+                    current_time64()
+                        .wrapping_add(u64::from(ms.unwrap_or(f.cast_time)))
                         .wrapping_add(100),
                 );
                 if let Some(n) = self.entity.npcs.get_mut(&id)
@@ -825,7 +825,7 @@ impl Server {
                         timer,
                         spell_id,
                         spell.formula.recast_time,
-                        current_time(),
+                        current_time64(),
                     );
                 }
             }
@@ -838,7 +838,7 @@ impl Server {
         let Some(spell) = self.spells.get(spell_id).cloned() else {
             return false;
         };
-        let now = current_time();
+        let now = current_time64();
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
@@ -1183,7 +1183,7 @@ impl Server {
                 }
             }
             st::CURE => {
-                let now = current_time();
+                let now = current_time64();
                 let mut tar = None;
                 for &m in &group {
                     if self.merc_needs_cured(m)
@@ -1471,4 +1471,36 @@ enum AeKind {
     Rain,
     PointBlank,
     Targeted,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A recast time set before the u32 clock wraps still ends after it (merc spells and disciplines).
+    #[test]
+    fn a_recast_time_ends_after_the_clock_wrap() {
+        let (mut s, _, id) = crate::spell_effects::tests::zone_fixture();
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(900, 254, 0, 0, false));
+        s.entity.npcs.get_mut(&id).unwrap().merc = Some(Box::new(crate::merc::MercState {
+            spells: vec![MercSpell {
+                spell_id: 900,
+                kind: 1,
+                stance: 0,
+                slot: 0,
+                proc_chance: 0,
+                time_cancast: 0,
+            }],
+            ..Default::default()
+        }));
+        let start = u64::from(u32::MAX) - 1_000;
+        crate::timer::set_for_test64(start);
+        s.merc_set_spell_time_can_cast(id, 900, 3_000);
+        assert!(!s.merc_recast_ok(id, 900));
+        assert!(!s.merc_discipline_recast_ok(id, 900, 0));
+        crate::timer::set_for_test64(start + 3_001);
+        assert!(s.merc_recast_ok(id, 900));
+        assert!(s.merc_discipline_recast_ok(id, 900, 0));
+    }
 }

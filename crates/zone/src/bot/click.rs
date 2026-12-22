@@ -88,7 +88,7 @@ impl Server {
             return;
         };
         let item = inst.item.clone();
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let remaining = self
             .entity
             .npcs
@@ -304,7 +304,7 @@ impl Server {
             .and_then(|n| n.bot.as_deref())
             .is_some_and(|b| b.process.using_item_click);
         if using && let Some(item) = item {
-            let now = crate::timer::current_time();
+            let now = crate::timer::current_time64();
             if let Some(b) = self
                 .entity
                 .npcs

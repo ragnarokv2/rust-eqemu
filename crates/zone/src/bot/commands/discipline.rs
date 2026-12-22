@@ -17,7 +17,7 @@ impl Server {
         let Some(spell) = self.spells.get(spell_id).cloned() else {
             return false;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let tid = spell.extra.ints.endur_timer_index as u32;
         let remaining = {
             let Some(b) = self

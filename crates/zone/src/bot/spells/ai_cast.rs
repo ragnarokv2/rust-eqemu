@@ -68,7 +68,7 @@ impl Server {
             _ if t::uses_target_settings(spell_type) => (tar, spell_type),
             _ => (bot, spell_type),
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         if let Some(b) = self
             .entity
             .npcs
@@ -644,8 +644,8 @@ mod tests {
         s.bot_set_spell_recast_timer(bot, t::MEZ, npc, false);
         let ai = &s.entity.npcs[&bot].bot.as_deref().unwrap().spell_ai;
         let delay = 3000 + s.rules.i("Bots:MezSuccessDelay") as u32;
-        assert!(!ai.spell_type_recast_check(t::MEZ, 5_000 + delay - 1));
-        assert!(ai.spell_type_recast_check(t::MEZ, 5_000 + delay));
+        assert!(!ai.spell_type_recast_check(t::MEZ, u64::from(5_000 + delay - 1)));
+        assert!(ai.spell_type_recast_check(t::MEZ, u64::from(5_000 + delay)));
     }
 
     /// botspellsai.cpp:495 and bot.cpp:10663: a wounded bot heals itself with the regular heal of its list; the type's
@@ -733,8 +733,8 @@ mod tests {
         let ai = &s.entity.npcs[&bot].bot.as_deref().unwrap().spell_ai;
         let delay = u32::from(ai.type_setting(t::REGULAR_HEAL).unwrap().delay);
         let now = crate::timer::current_time();
-        assert!(!ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay - 1));
-        assert!(ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay));
+        assert!(!ai.spell_type_recast_check(t::REGULAR_HEAL, u64::from(now + delay - 1)));
+        assert!(ai.spell_type_recast_check(t::REGULAR_HEAL, u64::from(now + delay)));
     }
 
     /// botspellsai.cpp:296-330: the types without a picker of their own (buff, snare, DoT, ...) cast the first spell of

@@ -198,7 +198,7 @@ impl Server {
     }
 
     fn bot_ai_cast_check(&mut self, bot: u16, kind: Check) -> bool {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let (blocked, target, due) = {
             let Some(n) = self.entity.npcs.get(&bot) else {
                 return false;
@@ -244,7 +244,7 @@ impl Server {
         let mut result = false;
         for current in self.bot_spell_types_prioritized(bot, category) {
             let ty = current.spell_type;
-            let now = crate::timer::current_time();
+            let now = crate::timer::current_time64();
             let set_timer = |s: &mut Self, ms: u32| {
                 if let Some(b) = s
                     .entity
@@ -340,7 +340,7 @@ impl Server {
             && !b.spell_ai.autocast_enabled
         {
             b.spell_ai
-                .start_autocast(wait, crate::timer::current_time());
+                .start_autocast(wait, crate::timer::current_time64());
         }
         result
     }

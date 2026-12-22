@@ -72,7 +72,7 @@ pub struct MercAi {
     /// `evade_timer`: a rogue's, started by the constructor (`Start()`: due at once)
     pub evade: Timer,
     /// `timers`: recast timers by `timer_id` (type, spell id, the time the timer allows a cast)
-    pub timers: HashMap<u16, (u8, u16, u32)>,
+    pub timers: HashMap<u16, (u8, u16, u64)>,
 }
 
 impl Default for MercAi {
@@ -112,26 +112,28 @@ impl MercAi {
     }
 
     /// `Merc::SetSpellRecastTimer` / `Merc::SetDisciplineRecastTimer`: a timer id of 0 sets nothing.
-    pub fn set_timer(&mut self, kind: u8, timer_id: u16, spell_id: u16, delay: u32, now: u32) {
+    pub fn set_timer(&mut self, kind: u8, timer_id: u16, spell_id: u16, delay: u32, now: u64) {
         if timer_id > 0 {
-            self.timers
-                .insert(timer_id, (kind, spell_id, now.wrapping_add(delay)));
+            self.timers.insert(
+                timer_id,
+                (kind, spell_id, now.wrapping_add(u64::from(delay))),
+            );
         }
     }
 
     /// `Merc::GetSpellRecastTimer` / `Merc::GetDisciplineRecastTimer`: when the timer allows a cast, 0 for none.
-    pub fn timer_time(&self, timer_id: u16) -> i32 {
+    pub fn timer_time(&self, timer_id: u16) -> u64 {
         if timer_id == 0 {
             return 0;
         }
-        self.timers.get(&timer_id).map_or(0, |t| t.2 as i32)
+        self.timers.get(&timer_id).map_or(0, |t| t.2)
     }
 
     /// `Merc::GetDisciplineRemainingTime` (zone/merc.cpp:3653): the milliseconds left on the discipline's timer.
-    pub fn discipline_remaining(&self, timer_id: u16, now: u32) -> u32 {
-        let at = self.timer_time(timer_id) as u32;
+    pub fn discipline_remaining(&self, timer_id: u16, now: u64) -> u32 {
+        let at = self.timer_time(timer_id);
         if timer_id > 0 && at > now {
-            at - now
+            (at - now) as u32
         } else {
             0
         }

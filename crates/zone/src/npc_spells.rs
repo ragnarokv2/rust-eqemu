@@ -78,7 +78,7 @@ pub struct AiSpell {
     pub min_hp: i32,
     pub max_hp: i32,
     /// Timer::GetCurrentTime() after which it may be cast again
-    pub time_cancast: u32,
+    pub time_cancast: u64,
 }
 
 /// AISpellVar
@@ -111,13 +111,13 @@ pub struct NpcAi {
 /// `Mob::m_dont_*_me_before`: the target's own gates (shared by every caster)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AiGates {
-    pub heal: u32,
-    pub buff: u32,
-    pub dot: u32,
-    pub root: u32,
-    pub snare: u32,
+    pub heal: u64,
+    pub buff: u64,
+    pub dot: u64,
+    pub root: u64,
+    pub snare: u64,
     /// `m_dont_cure_me_before` (a merc's cure)
-    pub cure: u32,
+    pub cure: u64,
 }
 
 // The lists a test gives `load_npc_spell_list` in place of the database's (by `npc_spells` id; per thread, the tests' own).
@@ -854,7 +854,7 @@ impl Server {
         let dist2 = (my_pos[0] - tpos[0]).powi(2)
             + (my_pos[1] - tpos[1]).powi(2)
             + (my_pos[2] - tpos[2]).powi(2);
-        let now = timer::current_time();
+        let now = timer::current_time64();
         let count = self.entity.npcs[&id]
             .spell_ai
             .as_ref()
@@ -899,7 +899,7 @@ impl Server {
                 continue;
             }
             let delay = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 4)) as u32 * 500;
-            if s.time_cancast.wrapping_add(delay) > now {
+            if s.time_cancast.wrapping_add(u64::from(delay)) > now {
                 continue;
             }
             let g = |s: &Self, who: u16| s.ai_gates.get(&who).copied().unwrap_or_default();
@@ -1027,7 +1027,7 @@ impl Server {
             let cast_ms = self.npc_begin_cast(id, i, t, mana_cost);
             // the gates the C++ passes as oDontDoAgainBefore (`Mob::DoCastSpell`: the time the cast ends and 100 ms): the next
             // buff on the target may come as soon as the autocast timer, which starts when the cast ends, allows it
-            let until = now.wrapping_add(cast_ms + 100);
+            let until = now.wrapping_add(u64::from(cast_ms + 100));
             let gates = self.ai_gates.entry(t).or_default();
             match s.kind {
                 HEAL => gates.heal = until,
@@ -1587,7 +1587,7 @@ impl Server {
 
     /// NPC::AI_Event_SpellCastFinished: the recast delay of the spell and the autocast timer.
     pub(crate) fn npc_cast_finished(&mut self, id: u16, ok: bool) {
-        let now = timer::current_time();
+        let now = timer::current_time64();
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -1640,10 +1640,10 @@ impl Server {
             if let Some(s) = ai.spells.get_mut(cast.ai_index) {
                 if s.recast_delay >= 0 {
                     if s.recast_delay < 10000 {
-                        s.time_cancast = now.wrapping_add(s.recast_delay as u32 * 1000);
+                        s.time_cancast = now.wrapping_add(u64::from(s.recast_delay as u32 * 1000));
                     }
                 } else {
-                    s.time_cancast = now.wrapping_add(cast.spell.formula.recast_time);
+                    s.time_cancast = now.wrapping_add(u64::from(cast.spell.formula.recast_time));
                 }
             }
             // at least the timer's set_at_trigger: AI_Start makes it 1000 ms (the list is still empty then)
@@ -2123,7 +2123,7 @@ mod tests {
         s.process_npc_spells().await;
         assert!(s.entity.npcs[&nid].casting.is_casting(), "the cast began");
         let cast_time = s.spells.get(900).unwrap().formula.cast_time;
-        assert_eq!(s.ai_gates[&client].dot, now + cast_time + 100);
+        assert_eq!(s.ai_gates[&client].dot, u64::from(now + cast_time + 100));
     }
 
     /// `Mob::AI_Init`: a new mob may not be buffed for 400 ms. An idle NPC whose list was just built looks at once, finds no buff
@@ -3375,6 +3375,27 @@ mod tests {
         assert!(!heal!());
     }
 
+    /// The u32 clock wraps after 49.7 days: a gate or recast time kept from before must still pass after it.
+    #[tokio::test]
+    async fn a_healer_npc_heals_on_both_sides_of_the_clock_wrap() {
+        let (mut s, healer, ally) = healer_fixture().await;
+        let mut now = u64::from(u32::MAX) - 7_000;
+        // before the wrap, across it, after it
+        for n in 0..4 {
+            now += 3_000;
+            crate::timer::set_for_test64(now);
+            s.entity.npcs.get_mut(&ally).unwrap().current_hp = 100;
+            s.entity.npcs.get_mut(&healer).unwrap().mob.mana = 100;
+            assert!(
+                s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL),
+                "heal {n}"
+            );
+            s.npc_finish_cast(healer).await;
+            assert!(s.entity.npcs[&ally].current_hp >= 400, "heal {n}");
+        }
+        assert!(now > u64::from(u32::MAX));
+    }
+
     #[tokio::test]
     async fn the_ally_heal_gates_range_faction_ability_gate_and_a_players_pet() {
         let (mut s, healer, ally) = healer_fixture().await;
@@ -3394,7 +3415,7 @@ mod tests {
         assert!(!cast(&mut s));
         s.entity.npcs.get_mut(&healer).unwrap().ai.special[spec::NO_BUFF_HEAL_FRIENDS] = 0;
         // a gate on the target (another healer just healed it)
-        s.ai_gates.entry(ally).or_default().heal = u32::MAX;
+        s.ai_gates.entry(ally).or_default().heal = u64::MAX;
         assert!(!cast(&mut s));
         s.ai_gates.clear();
         // a player's pet is not healed
@@ -3456,7 +3477,7 @@ mod tests {
         s.ai_gates.clear();
         // the ally near, itself past buffing (a gate): the caster gets no buff after it
         s.entity.npcs.get_mut(&ally).unwrap().position = [10.0, 0.0, 0.0, 0.0];
-        s.ai_gates.entry(ally).or_default().buff = u32::MAX;
+        s.ai_gates.entry(ally).or_default().buff = u64::MAX;
         assert!(!cast(&mut s));
     }
 

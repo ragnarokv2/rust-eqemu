@@ -232,7 +232,7 @@ fn movement_manager_matches_the_cpp() {
                         pathing: &mut pf,
                         rules: &rules,
                         frame_time: 0.0,
-                        now,
+                        now: u64::from(now),
                         out: &mut out,
                     };
                     movement::navigate_to(&mut c, &mut n, x, y, z, mode(m));
@@ -255,7 +255,7 @@ fn movement_manager_matches_the_cpp() {
                         pathing: &mut pf,
                         rules: &rules,
                         frame_time: ms as f64 / 1000.0,
-                        now,
+                        now: u64::from(now),
                         out: &mut out,
                     };
                     movement::process(&mut c, &mut n);

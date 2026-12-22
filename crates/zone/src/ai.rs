@@ -19,7 +19,7 @@ use crate::movement::{self, Ctx, Mode, Update};
 use crate::npc::{EA_STANDING, Npc};
 use crate::random::ZoneRandom;
 use crate::rules::Rules;
-use crate::timer::{Timer, current_time};
+use crate::timer::{Timer, current_time64};
 
 /// `AItarget_check_duration`
 pub const TARGET_CHECK_MS: u32 = 500;
@@ -810,7 +810,7 @@ impl Server {
         };
         n.ai.engaged = false;
         n.ai_walking_timer.start(walking);
-        n.time_until_can_move = current_time().wrapping_add(delay);
+        n.time_until_can_move = current_time64().wrapping_add(u64::from(delay));
         movement::stop_navigation(n);
         // Mob::ClearRampage: the rampage list starts over at the next fight
         n.combat.rampage.clear();
@@ -1838,7 +1838,7 @@ mod tests {
             pathing: &mut pf,
             rules: &rules,
             frame_time: 0.05,
-            now,
+            now: u64::from(now),
             out: &mut out,
         };
         let mut rng = crate::random::Scripted::new(&[150.0, 10.0, 40.0, 90.0]);

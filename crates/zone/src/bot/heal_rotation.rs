@@ -52,7 +52,7 @@ pub fn is_member_class(class: u8) -> bool {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HealingStats {
-    pub last_heal_time_ms: u32,
+    pub last_heal_time_ms: u64,
     pub heal_count: u32,
 }
 
@@ -62,7 +62,7 @@ pub struct MobView {
     pub class: u8,
     pub dead: bool,
     /// `DontHealMeBefore()`
-    pub dont_heal_before: u32,
+    pub dont_heal_before: u64,
     /// `GetHPRatio()`
     pub hp: f32,
     /// `HasGroup() && GetGroup()->AmIMainTank(GetCleanName())`
@@ -73,12 +73,12 @@ pub struct MobView {
 /// `class HealRotation`
 #[derive(Clone, Debug)]
 pub struct HealRotation {
-    pub creation_time_ms: u32,
-    pub last_heal_time_ms: u32,
+    pub creation_time_ms: u64,
+    pub last_heal_time_ms: u64,
     pub interval_ms: u32,
-    pub next_cast_time_ms: u32,
-    pub next_poke_time_ms: u32,
-    pub healing_stats_begin_ms: u32,
+    pub next_cast_time_ms: u64,
+    pub next_poke_time_ms: u64,
+    pub healing_stats_begin_ms: u64,
     pub fast_heals: bool,
     pub adaptive_targeting: bool,
     pub casting_override: bool,
@@ -150,7 +150,7 @@ impl HealRotation {
     /// `HealRotation::HealRotation(creator, interval_ms, fast_heals, adaptive_targeting, casting_override)`
     pub fn new(
         creator: u16,
-        now: u32,
+        now: u64,
         interval_ms: u32,
         fast_heals: bool,
         adaptive_targeting: bool,
@@ -213,7 +213,7 @@ impl HealRotation {
         self.consumed
     }
 
-    pub fn casting_ready(&self, now: u32) -> bool {
+    pub fn casting_ready(&self, now: u64) -> bool {
         now >= self.next_cast_time_ms
     }
 
@@ -290,16 +290,18 @@ impl HealRotation {
     }
 
     /// `AdvanceRotation(use_interval)`
-    pub fn advance_rotation(&mut self, use_interval: bool, now: u32) -> bool {
+    pub fn advance_rotation(&mut self, use_interval: bool, now: u64) -> bool {
         self.cycle_pool.pop_front();
         self.next_cast_time_ms = now;
         if use_interval {
             self.next_poke_time_ms = self.next_cast_time_ms;
-            self.next_cast_time_ms = self.next_cast_time_ms.wrapping_add(self.interval_ms);
+            self.next_cast_time_ms = self
+                .next_cast_time_ms
+                .wrapping_add(u64::from(self.interval_ms));
         } else {
             self.next_cast_time_ms = self
                 .next_cast_time_ms
-                .wrapping_add(ADVANCE_ROTATION_MINIMUM_INTERVAL);
+                .wrapping_add(u64::from(ADVANCE_ROTATION_MINIMUM_INTERVAL));
         }
         if self.cycle_pool.is_empty() {
             self.cycle_refresh();
@@ -318,7 +320,7 @@ impl HealRotation {
     }
 
     /// `UpdateTargetHealingStats`
-    pub fn update_target_healing_stats(&mut self, id: u16, now: u32) {
+    pub fn update_target_healing_stats(&mut self, id: u16, now: u64) {
         if !self.is_target_in_pool(id) {
             return;
         }
@@ -329,7 +331,7 @@ impl HealRotation {
     }
 
     /// `StartNewTargetHealingStatsCycle`
-    pub fn start_new_target_healing_stats_cycle(&mut self, now: u32) {
+    pub fn start_new_target_healing_stats_cycle(&mut self, now: u64) {
         self.stats2 = std::mem::take(&mut self.stats1);
         self.healing_stats_begin_ms = now;
     }
@@ -342,7 +344,7 @@ impl HealRotation {
         self.heal_count(id) + self.stats2.get(&id).map_or(0, |s| s.heal_count)
     }
 
-    pub fn heal_frequency(&self, id: u16, now: u32) -> f32 {
+    pub fn heal_frequency(&self, id: u16, now: u64) -> f32 {
         let mut time_base = 0.0f32;
         let mut heal_count = 0u32;
         if let Some(s) = self.stats1.get(&id) {
@@ -360,15 +362,15 @@ impl HealRotation {
         }
     }
 
-    pub fn extended_heal_frequency(&self, id: u16, now: u32) -> f32 {
+    pub fn extended_heal_frequency(&self, id: u16, now: u64) -> f32 {
         let mut heal_count = 0u32;
         // the C++ keeps the time base in a float but adds unsigned values to it
         let mut time_base = 0.0f32;
         if let Some(s) = self.stats1.get(&id) {
             heal_count += s.heal_count;
-            time_base = now
-                .wrapping_sub(s.last_heal_time_ms)
-                .wrapping_add(HEALING_STATS_RESET_INTERVAL) as f32;
+            time_base =
+                now.wrapping_sub(s.last_heal_time_ms)
+                    .wrapping_add(u64::from(HEALING_STATS_RESET_INTERVAL)) as f32;
         }
         if let Some(s) = self.stats2.get(&id) {
             heal_count += s.heal_count;
@@ -499,7 +501,7 @@ impl HealRotation {
     pub fn remove_target_with(
         &mut self,
         id: u16,
-        now: u32,
+        now: u64,
         view: &dyn Fn(u16) -> Option<MobView>,
         class_of: &dyn Fn(u16) -> Option<u8>,
         frenzy_end: f32,
@@ -511,8 +513,8 @@ impl HealRotation {
     /// [`Self::poke_casting_target`] with `Combat:BerserkerFrenzyEnd` given.
     pub fn poke_casting_target_with(
         &mut self,
-        now: u32,
-        dont_heal_of_front: Option<u32>,
+        now: u64,
+        dont_heal_of_front: Option<u64>,
         view: &dyn Fn(u16) -> Option<MobView>,
         frenzy_end: f32,
     ) -> bool {
@@ -524,7 +526,7 @@ impl HealRotation {
     pub fn remove_target(
         &mut self,
         id: u16,
-        now: u32,
+        now: u64,
         view: &dyn Fn(u16) -> Option<MobView>,
         class_of: &dyn Fn(u16) -> Option<u8>,
     ) -> (bool, bool) {
@@ -593,8 +595,8 @@ impl HealRotation {
     /// `DontHealMeBefore()`; `view` gives the mobs for the sort.
     pub fn poke_casting_target(
         &mut self,
-        now: u32,
-        dont_heal_of_front: Option<u32>,
+        now: u64,
+        dont_heal_of_front: Option<u64>,
         view: &dyn Fn(u16) -> Option<MobView>,
     ) -> bool {
         if self.hot_target.is_some() && self.hot_active {
@@ -610,10 +612,10 @@ impl HealRotation {
                 return self.active_heal_target;
             }
         }
-        self.next_poke_time_ms = now.wrapping_add(POKE_PROPAGATION_DELAY);
+        self.next_poke_time_ms = now.wrapping_add(u64::from(POKE_PROPAGATION_DELAY));
         if self
             .healing_stats_begin_ms
-            .wrapping_add(HEALING_STATS_RESET_INTERVAL)
+            .wrapping_add(u64::from(HEALING_STATS_RESET_INTERVAL))
             <= now
         {
             self.start_new_target_healing_stats_cycle(now);
@@ -626,7 +628,7 @@ impl HealRotation {
     /// `healable_target(use_class_at, critical_only)`: whether the front target needs a heal.
     fn healable_target(
         &self,
-        now: u32,
+        now: u64,
         view: &dyn Fn(u16) -> Option<MobView>,
         use_class_at: bool,
         critical_only: bool,
@@ -665,14 +667,14 @@ impl HealRotation {
 
     /// `bias_targets`: puts the target to heal first. `view` reads a target mob; one it cannot read (gone, not a
     /// valid target mob type) is taken out of the pool.
-    pub fn bias_targets(&mut self, now: u32, view: &dyn Fn(u16) -> Option<MobView>) {
+    pub fn bias_targets(&mut self, now: u64, view: &dyn Fn(u16) -> Option<MobView>) {
         self.bias_targets_with(now, view, self.frenzy_end);
     }
 
     /// [`Self::bias_targets`] with `Combat:BerserkerFrenzyEnd` given.
     pub fn bias_targets_with(
         &mut self,
-        now: u32,
+        now: u64,
         view: &dyn Fn(u16) -> Option<MobView>,
         frenzy_end: f32,
     ) {
@@ -964,7 +966,7 @@ impl Server {
         }
         let id = self.heal_rotations.next_id;
         self.heal_rotations.next_id += 1;
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         self.heal_rotations.by_id.insert(
             id,
             HealRotation::new(
@@ -1083,7 +1085,7 @@ impl Server {
         let Some(id) = self.heal_rotations.target_of.get(&mob).copied() else {
             return true;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let classes: HashMap<u16, u8> = self
             .entity
             .npcs
@@ -1180,7 +1182,7 @@ impl Server {
 
     /// `Bot::IsHealRotationReady`
     pub fn bot_is_heal_rotation_ready(&self, bot: u16) -> bool {
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         self.hr_of_bot(bot).is_some_and(|r| r.casting_ready(now))
     }
 
@@ -1197,7 +1199,7 @@ impl Server {
         let Some(id) = self.heal_rotations.member_of(bot) else {
             return false;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let frenzy_end = self.rules.i("Combat:BerserkerFrenzyEnd") as f32;
         let (pool, front) = match self.heal_rotations.get(id) {
             Some(r) => (r.target_pool.clone(), r.casting_target()),
@@ -1223,7 +1225,7 @@ impl Server {
         let Some(id) = self.heal_rotations.member_of(bot) else {
             return false;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         self.hr_rotation(id)
             .is_some_and(|r| r.advance_rotation(use_interval, now))
     }
@@ -1233,7 +1235,7 @@ impl Server {
         let Some(id) = self.heal_rotations.member_of(bot) else {
             return false;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let (ok, casting) = match self.heal_rotations.by_id.get_mut(&id) {
             Some(r) => (
                 (r.is_active() || r.is_hot_active())
@@ -1401,7 +1403,7 @@ impl Server {
         if self.bot_ai_heal_rotation(bot, target, fast) {
             self.bot_set_my_casting_for_heal_rotation(bot, true);
             if let (Some(id), Some(t)) = (self.heal_rotations.member_of(bot), target) {
-                let now = crate::timer::current_time();
+                let now = crate::timer::current_time64();
                 if let Some(r) = self.hr_rotation(id) {
                     r.update_target_healing_stats(t, now);
                 }
@@ -1418,7 +1420,7 @@ impl Server {
         let Some(id) = self.heal_rotations.member_of(bot) else {
             return HrCasting::Other;
         };
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let (override_ok, casting_for) = match self.heal_rotations.by_id.get_mut(&id) {
             Some(r) => (
                 r.casting_override
@@ -1736,5 +1738,23 @@ mod tests {
         r.bias_targets(1000, &views(&list));
         // 2 is wounded too (60 under cloth safe 95); cloth sorts before plate (LT_ARMTYPE)
         assert_eq!(r.target_pool.first(), Some(&2), "{:?}", r.target_pool);
+    }
+
+    /// The next cast time set just before the u32 clock wraps is reached after it (`now` is `current_time64`).
+    #[tokio::test]
+    async fn a_rotation_casts_again_after_the_clock_wrap() {
+        let (mut s, bot, _) = cleric().await;
+        let start = u64::from(u32::MAX) - 1_000;
+        crate::timer::set_for_test64(start);
+        assert!(s.bot_create_heal_rotation(bot, 5000, false, false, false));
+        let rid = s.heal_rotations.member_of(bot).unwrap();
+        assert!(s.mob_join_heal_rotation_target_pool(bot, rid));
+        let r = s.hr_rotation(rid).unwrap();
+        assert!(r.start());
+        r.advance_rotation(true, crate::timer::current_time64());
+        crate::timer::set_for_test64(start + 1);
+        assert!(!r.casting_ready(crate::timer::current_time64()));
+        crate::timer::set_for_test64(start + 5001);
+        assert!(r.casting_ready(crate::timer::current_time64()));
     }
 }

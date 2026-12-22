@@ -2,7 +2,7 @@
 //! (bot.cpp:5900, 6064) and the interrupt, on the NPC cast path (`npc_spells.rs`).
 
 use crate::Server;
-use crate::timer::current_time;
+use crate::timer::current_time64;
 
 /// `CastingSlot::Gem2`: the slot the spell AI casts from (`AI_Bot_Event_SpellCastFinished` runs for it).
 pub const AI_SLOT: u32 = 1;
@@ -82,7 +82,7 @@ impl Server {
         i: usize,
         tar: u16,
         mana_cost: i32,
-    ) -> Option<u32> {
+    ) -> Option<u64> {
         let (entry, class, engaged, has_mana) = {
             let n = self.entity.npcs.get(&bot)?;
             let e = n
@@ -149,12 +149,12 @@ impl Server {
         }
         // DoCastSpell's oSpellWillFinish
         started.then(|| {
-            current_time()
-                + if spell.formula.recast_time > 20000 {
+            current_time64()
+                + u64::from(if spell.formula.recast_time > 20000 {
                     10000
                 } else {
                     spell.formula.recast_time
-                }
+                })
         })
     }
 
@@ -381,7 +381,7 @@ impl Server {
             target_name
         };
         self.bot_raid_group_say(bot, &format!("Casting {} on {who}.", spell.name));
-        let now = crate::timer::current_time();
+        let now = crate::timer::current_time64();
         let timer_id = spell.extra.ints.endur_timer_index as u32;
         if !is_disc {
             let mut duration = 0i32;

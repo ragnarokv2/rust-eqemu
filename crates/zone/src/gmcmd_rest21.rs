@@ -69,7 +69,7 @@ impl Server {
         // MobMovementManager::ClearStats
         if sub == "clear" {
             self.movement_stats = crate::movement::MovementStats {
-                last_reset_s: f64::from(crate::timer::current_time()) / 1000.0,
+                last_reset_s: crate::timer::current_time64() as f64 / 1000.0,
                 ..Default::default()
             };
             return;
@@ -77,7 +77,7 @@ impl Server {
         // MobMovementManager::DumpStats
         if sub == "stats" {
             let st = self.movement_stats;
-            let total_time = f64::from(crate::timer::current_time()) / 1000.0 - st.last_reset_s;
+            let total_time = crate::timer::current_time64() as f64 / 1000.0 - st.last_reset_s;
             let per = |v: u64| format!("{v} ({:.2} / sec)", v as f64 / total_time);
             for l in [
                 "Dumping Movement Stats:".to_string(),
@@ -120,7 +120,7 @@ impl Server {
                 pathing: sp.pathing.as_mut(),
                 rules: &self.rules,
                 frame_time: sp.frame_time,
-                now: crate::timer::current_time(),
+                now: crate::timer::current_time64(),
                 out: &mut updates,
             };
             let Some(n) = self.entity.npcs.get_mut(&nid) else {

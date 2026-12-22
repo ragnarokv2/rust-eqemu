@@ -549,7 +549,9 @@ impl Server {
     /// ZoneDatabase::UpdateRespawnTime: delete for 0, else REPLACE the row.
     pub async fn update_respawn_time(&self, spawn2_id: u32, time_left: u32) {
         let inst = self.zone.as_ref().map_or(0, |z| z.instance_id);
-        let now = unix_now() as u32;
+        // taken when queued: a row that waited out an outage must not start the respawn over
+        let start = unix_now();
+        let now = start as u32;
         // queued: the row is only read at the next zone boot
         self.writer
             .submit(0x2000_0000 | spawn2_id, move |db| async move {
@@ -570,7 +572,7 @@ impl Server {
                         }
                         let row = RespawnTimes {
                             id: spawn2_id as i32,
-                            start: unix_now(),
+                            start,
                             duration: time_left as i32,
                             expire_at: now.wrapping_add(time_left),
                             instance_id: inst as i16,

@@ -473,7 +473,9 @@ impl Server {
                 continue;
             };
             self.queue_task_state(id).await;
-            self.writer.flush(cid).await;
+            if self.writer.flush(cid).await.is_err() {
+                continue;
+            }
             self.cancel_all_tasks(id);
         }
         let _ = self.load_tasks().await;

@@ -1,6 +1,8 @@
 //! Integration tests: the zone process against a fake world (TCP), and later a fake RoF2 client
 //! (UDP). Expected bytes come from the C++ (zone/worldserver.cpp, zone/zone.cpp, common/servertalk.h).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
@@ -383,6 +385,86 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
         // EQEMU_SERVER_DIR names the server: a database that does not answer is a failure, not a skip
         Err(e) => eq_db_repos::conn::database_unreachable(&format!("database test ({e})")),
     }
+}
+
+/// `db`'s scratch tables through a pool of one connection, the smallest the config allows.
+pub fn pool_of_one(db: &Db) -> Db {
+    let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");
+    let mut c = Config::load(std::path::Path::new(&dir))
+        .expect("eqemu_config.json")
+        .db;
+    (c.pool_min, c.pool_max) = (1, 1);
+    Db::with_prefix(Db::connect(&c).pool.expect("a pool"), &db.bare(""))
+        .with_opts(Db::connect_opts(&c))
+}
+
+/// What the proxy of [`db_through_proxy`] does to the network.
+#[derive(Default)]
+pub struct Faults {
+    /// the next COMMIT reaches the server, and its connection closes before the reply is passed back
+    pub lose_commit_reply: AtomicBool,
+    /// nothing is passed on any more, and every connection stays open (a host that went silent)
+    pub silent: AtomicBool,
+    /// the server is down: connections close at their next use, new ones at once
+    pub down: AtomicBool,
+}
+
+/// `db`'s scratch tables reached through a proxy that can fail as a network does.
+pub async fn db_through_proxy(db: &Db) -> (Db, Arc<Faults>) {
+    let dir = std::env::var("EQEMU_SERVER_DIR").expect("a database test");
+    let mut cfg = Config::load(std::path::Path::new(&dir))
+        .expect("eqemu_config.json")
+        .db;
+    let server = (cfg.host.clone(), cfg.port);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    (cfg.host, cfg.port) = ("127.0.0.1".into(), listener.local_addr().unwrap().port());
+    let faults = Arc::new(Faults::default());
+    let f = faults.clone();
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            let (server, f) = (server.clone(), f.clone());
+            tokio::spawn(async move {
+                let Ok(mut db) = TcpStream::connect((server.0.as_str(), server.1)).await else {
+                    return;
+                };
+                if f.down.load(Ordering::SeqCst) {
+                    return;
+                }
+                let (mut cr, mut cw) = client.split();
+                let (mut sr, mut sw) = db.split();
+                let (mut up, mut down) = ([0u8; 4096], [0u8; 4096]);
+                let mut lose = false;
+                loop {
+                    let (buf, n, to_server) = tokio::select! {
+                        n = cr.read(&mut up) => (&up, n, true),
+                        n = sr.read(&mut down) => (&down, n, false),
+                    };
+                    let Ok(n @ 1..) = n else { return };
+                    if f.down.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if f.silent.load(Ordering::SeqCst) {
+                        std::future::pending::<()>().await;
+                    }
+                    let sent = if to_server {
+                        lose |= buf[..n].windows(6).any(|w| w == b"COMMIT")
+                            && f.lose_commit_reply.swap(false, Ordering::SeqCst);
+                        sw.write_all(&buf[..n]).await
+                    } else if lose {
+                        return;
+                    } else {
+                        cw.write_all(&buf[..n]).await
+                    };
+                    if sent.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    let through = Db::with_prefix(Db::connect(&cfg).pool.expect("a pool"), &db.bare(""))
+        .with_opts(Db::connect_opts(&cfg));
+    (through, faults)
 }
 
 /// Scratch copies `<PREFIX><table>` (CREATE TABLE ... LIKE), each filled from the real table

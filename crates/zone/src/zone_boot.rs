@@ -758,15 +758,44 @@ impl Server {
         self.quests_stop();
     }
 
+    /// `zone_shutdown` of a process that is ending: its own queries (not the queued saves) are given up
+    /// when the database does not answer them.
+    pub(crate) async fn zone_shutdown_at_exit(&mut self) {
+        let limit = EXIT_QUERY_LIMIT;
+        if tokio::time::timeout(limit, self.zone_shutdown(true))
+            .await
+            .is_err()
+        {
+            log!(
+                Error,
+                "The zone did not shut down within {limit:?}: given up; what it had not queued is lost"
+            );
+        }
+    }
+
     /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
     pub async fn shutdown_process(&mut self) {
         if let Some(z) = self.zone.as_mut() {
             // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true)
             z.spawns.save_state = false;
-            self.zone_shutdown(true).await;
+            // the limit of the whole shutdown runs from here, the zone's saves included
+            if !self.writer.is_shared() {
+                self.writer.close(crate::writer::SHUTDOWN_FLUSH);
+            }
+            self.zone_shutdown_at_exit().await;
         }
         self.log_unhandled_opcodes();
-        self.writer.flush_all().await;
+        // (a shared queue stays open: the host's other zones use it)
+        if self.writer.is_shared() {
+            // the host writes it: an outage does not keep this zone's loop
+            let _ = self.writer.flush_all().await;
+        } else {
+            self.writer.close(crate::writer::SHUTDOWN_FLUSH);
+            let _ = self.writer.hold_all().await;
+            if let Some(lost) = self.writer.unwritten() {
+                log!(Error, "Saves not written at shutdown: {lost}");
+            }
+        }
         log!(Info, "Shutting down...");
         self.running = false;
     }
@@ -776,6 +805,10 @@ impl Server {
         self.zone.as_ref().map_or([0.0; 4], |z| z.safe_points)
     }
 }
+
+/// Under `writer::SHUTDOWN_FLUSH`, the limit of the queued saves it runs beside.
+const EXIT_QUERY_LIMIT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 3 } else { 30 });
 
 /// zone_point_list->Insert(zp) pushes at the head of the LinkedList, so the C++ list (and every
 /// iteration over it: SendZonepoints, closest-point searches) runs in reverse load order.

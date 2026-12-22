@@ -191,12 +191,14 @@ impl Server {
                     // the purse and the shared platinum change in one transaction
                     let pp = self.cl(id).map(|c| std::sync::Arc::new(*c.pp));
                     if let Some(pp) = pp {
+                        // one id for every run of this move
+                        let move_id = rand::random();
                         self.writer
                             .submit(cid, move |db| {
                                 let mut pp = Box::new(*pp);
                                 async move {
                                     db.save_character_currency_and_shared_platinum(
-                                        cid, &mut pp, account, change,
+                                        cid, &mut pp, account, change, move_id,
                                     )
                                     .await
                                 }
@@ -1914,7 +1916,11 @@ end"#,
     #[tokio::test]
     async fn shared_bank_platinum_is_written_to_the_account() {
         crate::itest::with_scratch(
-            &[("account", ""), ("character_currency", "")],
+            &[
+                ("account", ""),
+                ("character_currency", ""),
+                ("data_buckets", ""),
+            ],
             |db| async move {
                 db.raw(&format!(
                     "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
@@ -1935,10 +1941,10 @@ end"#,
                 banker.class_ = 40;
                 s.add_npc(banker);
                 s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 15);
                 s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
-                s.writer.flush(77).await;
+                s.writer.flush(77).await.unwrap();
                 assert_eq!(db.shared_platinum(5).await, 3);
                 let pp = &s.entity.clients[&cid].pp;
                 assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));

@@ -1415,7 +1415,7 @@ mod tests {
                 s.sync_shared_task_with_persisted(id, 99, &[row(&["0", "2", "500"])])
                     .await;
                 assert_eq!(sent(&mut s, id, OP_CashReward), 1);
-                s.writer.flush(21).await;
+                s.writer.flush(21).await.unwrap();
                 let mut c = db.conn().await.unwrap();
                 for (t, filter) in [
                     ("character_tasks", "charid = 21 AND was_rewarded = 1"),

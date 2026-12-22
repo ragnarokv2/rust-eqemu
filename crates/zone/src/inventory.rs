@@ -60,6 +60,11 @@ pub struct Items {
     /// what each transaction held when it was submitted
     #[cfg(test)]
     pub(crate) batches: Vec<Vec<String>>,
+    /// the saves made now move something to somebody else who has it written: they are not dropped for
+    /// being late
+    pub(crate) moving: bool,
+    /// as `moving`, and not made when a save of the receiver was lost since the mark
+    pub(crate) behind: Option<crate::writer::Mark>,
 }
 
 /// One queued inventory write.
@@ -81,6 +86,8 @@ impl Default for Items {
             tx_open: false,
             #[cfg(test)]
             batches: vec![],
+            moving: false,
+            behind: None,
         }
     }
 }
@@ -403,12 +410,11 @@ impl Server {
         if self.items.tx_open {
             self.items.tx_ops.push(op);
         } else {
-            self.writer
-                .submit(cid, {
-                    let ops = std::sync::Arc::new(vec![op]);
-                    move |db| write_inventory(db, cid, ops.clone(), false)
-                })
-                .await;
+            let ops = std::sync::Arc::new(vec![op]);
+            let job = move |db| write_inventory(db, cid, ops.clone(), false);
+            let (moving, behind) = (self.items.moving, self.items.behind.clone());
+            // boxed: a save deep in a quest or a death adds nothing to the frames above it
+            Box::pin(self.writer.submit_item(cid, job, moving, behind)).await;
         }
         true
     }
@@ -516,6 +522,10 @@ impl Server {
                             async move {
                                 let r: crate::db::R<()> = async {
                                     let mut c = db.conn().await?;
+                                    let slots = bad.iter().copied();
+                                    if db.shared_bank_moved_on(&mut c, cid, slots).await? {
+                                        return Ok(());
+                                    }
                                     if !queue.is_empty() {
                                         db.repo::<eq_db_repos::tables::inventory::Inventory>()
                                             .replace_many(&mut c, &queue)
@@ -2013,7 +2023,9 @@ impl Server {
                 })
                 .await;
         }
-        self.writer.flush_at(cid, "verify_shared").await;
+        if self.writer.flush_at(cid, "verify_shared").await.is_err() {
+            return false;
+        }
         let mut c = match self.db.conn().await {
             Ok(c) => c,
             Err(e) => {
@@ -2115,7 +2127,9 @@ impl Server {
         }
         let cid = cl.character_id;
         // the snapshot copies the table rows: the queued inventory writes go first
-        self.writer.flush(cid).await;
+        if self.writer.flush(cid).await.is_err() {
+            return;
+        }
         let db = self.db.clone();
         let ok = match db.conn().await {
             Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
@@ -2186,8 +2200,19 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
             return;
         }
     };
+    let slots = ops.iter().filter_map(|op| match op {
+        InvOp::Slot(s, _) => Some(*s),
+        InvOp::Cursor(_) | InvOp::Sql(_) => None,
+    });
+    match db.shared_bank_moved_on(&mut c, cid, slots).await {
+        Ok(false) => {}
+        Ok(true) => return,
+        Err(e) => return crate::db::ok::<()>(Err(e), "a late save's last login"),
+    }
     let tx = tx || ops.iter().any(op_is_several_statements);
     if tx {
+        // as in the currency save: no exit hands the pool an open transaction
+        c.reset_connection(true);
         let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
         crate::db::ok(r.map(|_| ()), "TransactionBegin");
     }
@@ -2208,6 +2233,9 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
         // or move must not be committed in between
         let sql = if failed { "ROLLBACK" } else { "COMMIT" };
         let r = eq_db_repos::repo::query_affected(&mut c, sql).await;
+        if r.is_ok() {
+            c.reset_connection(false);
+        }
         crate::db::ok(r.map(|_| ()), "TransactionCommit");
     }
 }
@@ -2382,6 +2410,68 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(rows, vec![(23, 1), (inner as i32, 5)]);
+        })
+        .await;
+    }
+
+    /// A move between a slot of the character and the shared bank whose save waited, the account having
+    /// entered a zone since: neither half is written, so the item is not lost or doubled.
+    #[tokio::test]
+    async fn a_late_move_over_the_shared_bank_is_written_whole_or_not_at_all() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("sharedbank", ""),
+            ("character_data", ""),
+            ("character_item_recast", ""),
+            ("character_evolving_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let now = eq_db_repos::now();
+            let (inv, bank) = (db.t("inventory"), db.t("sharedbank"));
+            let mut c = db.conn().await.unwrap();
+            // 8, of the same account as 7, entered a zone 10 s ago
+            c.query_drop(format!(
+                "INSERT INTO {} (id, account_id, name, last_login) VALUES (7, 1, 'a', {}), (8, 1, 'b', {})",
+                db.t("character_data"),
+                now - 120,
+                now - 10
+            ))
+            .await
+            .unwrap();
+            let item = ItemInstance::new(
+                test_item(1001, |_| {}),
+                1,
+                &mut crate::item_instance::Serials::default(),
+            );
+            let rows = async |c: &mut mysql_async::Conn| {
+                let n: Option<(u32, u32)> = c
+                    .query_first(format!(
+                        "SELECT (SELECT COUNT(*) FROM {inv}), (SELECT COUNT(*) FROM {bank})"
+                    ))
+                    .await
+                    .unwrap();
+                n.unwrap()
+            };
+            let late = async |ops: Vec<InvOp>| {
+                let job = write_inventory(db.clone(), 7, Arc::new(ops), true);
+                crate::db::LATE_SINCE.scope(now - 60, job).await
+            };
+            // in the personal slot, to be moved to the shared bank
+            write_inventory(db.clone(), 7, Arc::new(vec![InvOp::Slot(23, Some(item.clone()))]), true)
+                .await;
+            late(vec![InvOp::Slot(23, None), InvOp::Slot(2500, Some(item.clone()))]).await;
+            assert_eq!(rows(&mut c).await, (1, 0), "out to the bank");
+            // and the other way: in the bank, to be moved to the personal slot
+            write_inventory(
+                db.clone(),
+                7,
+                Arc::new(vec![InvOp::Slot(23, None), InvOp::Slot(2500, Some(item.clone()))]),
+                true,
+            )
+            .await;
+            late(vec![InvOp::Slot(2500, None), InvOp::Slot(23, Some(item.clone()))]).await;
+            assert_eq!(rows(&mut c).await, (0, 1), "back from the bank");
         })
         .await;
     }

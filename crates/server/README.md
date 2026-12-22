@@ -21,7 +21,7 @@ programs: world's TCP and UDP port, one UDP port per booted zone out of `server.
 port, the QueryServ port and the loginserver's ports. No launcher is needed.
 
 Ctrl-C, SIGTERM or SIGHUP shuts down in order: every zone saves and kicks its clients, the save queue is
-written out, world stops, then QueryServ, the chat server and the loginserver. Zones get 60 seconds for it.
+written out, world stops, then QueryServ, the chat server and the loginserver. Zones get 45 seconds for it.
 
 ## Settings
 

@@ -20,6 +20,7 @@ use crate::item_instance::ItemInstance;
 use crate::log;
 use crate::loot::{Coin, LootItem};
 use crate::npc::Npc;
+use crate::player_corpse::delete_corpse_item_row;
 use crate::rules::Rules;
 use crate::timer::Timer;
 
@@ -332,7 +333,7 @@ impl Server {
     }
 
     /// Corpse::MakeLootRequestPackets (NPC corpse)
-    async fn make_loot_request_packets(&mut self, id: u16, corpse: u16, app: &[u8]) {
+    pub(crate) async fn make_loot_request_packets(&mut self, id: u16, corpse: u16, app: &[u8]) {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
@@ -359,6 +360,18 @@ impl Server {
                 c.message(
                     crate::inventory::chat_color::RED,
                     "Error: Corpse locked by GM.",
+                );
+            }
+            return;
+        }
+        // a new corpse that still waits for the database is written as it was at the death: nothing
+        // leaves it until then
+        if cp.player.as_ref().is_some_and(|p| p.queued.is_some()) {
+            loot_req_error(self, id, response::SOMEONE_ELSE);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "This corpse is not saved yet: try again later.",
                 );
             }
             return;
@@ -843,12 +856,21 @@ impl Server {
         // looter just received is queued, so it is written before the corpse row goes
         if let Some(db_id) = player_db_id.filter(|_| !reward) {
             let cid = self.cl(id).map_or(0, |c| c.character_id);
-            self.writer.flush(cid).await;
-            self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
-                .await;
-            for b in &bag_items {
-                self.delete_item_off_corpse(db_id, b.equip_slot, b.item_id)
-                    .await;
+            let now = self.writer.flush(cid).await.is_ok();
+            let gone = std::iter::once((li.equip_slot, li.item_id))
+                .chain(bag_items.iter().map(|b| (b.equip_slot, b.item_id)));
+            for (equip_slot, item_id) in gone {
+                if now {
+                    self.delete_item_off_corpse(db_id, equip_slot, item_id)
+                        .await;
+                } else {
+                    // behind the looter's queued saves, in the order a crash can bear
+                    self.writer
+                        .submit_always(cid, move |db| async move {
+                            delete_corpse_item_row(&db, db_id, equip_slot, item_id).await
+                        })
+                        .await;
+                }
             }
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {

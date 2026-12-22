@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use eq_db_repos::repo::query_raw;
 use eq_db_repos::tables::variables::Variables;
 use eq_db_repos::{Entity, Repo};
+use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Pool};
 
 use crate::config::DbCfg;
@@ -27,9 +28,26 @@ pub struct Db {
     content: Option<std::sync::Arc<str>>,
 }
 
+/// The failed queries of one run of a write-behind job, by what the failure says (writer.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fails {
+    pub all: u32,
+    /// the server answered and will not do it: running it again gives the same
+    pub refused: u32,
+    /// the server takes no writes now (full disk, read only, shutting down)
+    pub away: u32,
+    /// writes the job left out on purpose: not a failure, but not written either
+    pub dropped: u32,
+}
+
 tokio::task_local! {
     /// Failed queries seen by the running write-behind job (writer.rs retries a job that fails).
-    pub static WRITE_FAILS: std::cell::Cell<u32>;
+    pub static WRITE_FAILS: std::cell::Cell<Fails>;
+}
+
+tokio::task_local! {
+    /// Set around a write-behind job that runs late: when it was queued, in unix seconds (writer.rs).
+    pub static LATE_SINCE: i64;
 }
 
 tokio::task_local! {
@@ -38,6 +56,9 @@ tokio::task_local! {
     /// table that does not exist is not counted (`note_err`).
     pub static ENTRY_FAILS: std::cell::Cell<u32>;
 }
+
+/// How long [`Db::unreachable`] waits for an answer.
+const PING_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// MySQL's ER_NO_SUCH_TABLE.
 const NO_SUCH_TABLE: u16 = 1146;
@@ -61,7 +82,31 @@ pub fn note_err(e: &mysql_async::Error) {
     if is_missing_table(e) {
         QUERY_FAILS.with(|c| c.set(c.get() + 1));
     } else {
-        note_fail();
+        note(kind(e));
+    }
+}
+
+/// What a failed query says about the database.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// an answer that will not change: a bad value, a missing column, a constraint, a trigger
+    Refused,
+    /// no writes are taken now
+    Away,
+    /// it may work at the next try (a deadlock, a dropped connection: `Db::unreachable` says more)
+    Again,
+}
+
+pub fn kind(e: &mysql_async::Error) -> Kind {
+    let mysql_async::Error::Server(s) = e else {
+        return Kind::Again;
+    };
+    match s.code {
+        // disk or table full, out of memory or connections, shutting down, read only
+        1021 | 1037 | 1038 | 1040 | 1041 | 1053 | 1114 | 1203 | 1290 | 1836 | 1927 => Kind::Away,
+        // record changed, commit error, lock wait, lock table full, deadlock, query interrupted or timed out
+        1020 | 1180 | 1205 | 1206 | 1213 | 1317 | 1969 => Kind::Again,
+        _ => Kind::Refused,
     }
 }
 
@@ -73,7 +118,31 @@ thread_local! {
 /// A query failed: counted for the write-behind job that ran it (writer.rs retries a job that fails) and
 /// for this thread.
 pub fn note_fail() {
-    let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+    note(Kind::Again);
+}
+
+/// A failure that running the job again cannot mend.
+pub(crate) fn note_refused() {
+    note(Kind::Refused);
+}
+
+/// The running job leaves its writes unmade (see `Fails::dropped`).
+pub(crate) fn note_dropped() {
+    let _ = WRITE_FAILS.try_with(|c| {
+        let mut f = c.get();
+        f.dropped += 1;
+        c.set(f);
+    });
+}
+
+fn note(kind: Kind) {
+    let _ = WRITE_FAILS.try_with(|c| {
+        let mut f = c.get();
+        f.all += 1;
+        f.refused += u32::from(kind == Kind::Refused);
+        f.away += u32::from(kind == Kind::Away);
+        c.set(f);
+    });
     let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
     QUERY_FAILS.with(|c| c.set(c.get() + 1));
 }
@@ -281,6 +350,26 @@ impl Db {
         Repo::with_table(self.t(T::TABLE))
     }
 
+    /// The server does not answer now (it is down, silent, or takes no more connections). Asked on a
+    /// connection made for it: an idle one to a host that went silent still looks open. False without
+    /// a pool.
+    pub async fn unreachable(&self) -> bool {
+        if self.pool.is_none() {
+            return false;
+        }
+        let ping = async { self.own_conn().await?.ping().await };
+        !matches!(tokio::time::timeout(PING_LIMIT, ping).await, Ok(Ok(())))
+    }
+
+    /// A connection outside the pool, for one that is held while other work needs the pool. A test
+    /// database without connect options gives one of its pool.
+    pub async fn own_conn(&self) -> R<Conn> {
+        match &self.opts {
+            Some(o) => Conn::new(o.clone()).await,
+            None => self.conn().await,
+        }
+    }
+
     pub async fn conn(&self) -> R<Conn> {
         match &self.pool {
             Some(p) => {
@@ -400,6 +489,27 @@ pub fn cell_u32(row: &[Option<Vec<u8>>], i: usize) -> u32 {
     row.get(i)
         .and_then(|c| c.as_deref())
         .map_or(0, eq_db_repos::cparse::strtoul)
+}
+
+#[cfg(test)]
+mod unreachable_tests {
+    /// The pool holds an open connection to a server that went silent: it is unreachable all the same.
+    #[tokio::test]
+    async fn a_server_that_went_silent_is_unreachable() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let (through, faults) = crate::itest::db_through_proxy(&db).await;
+            assert!(through.raw_ok("SELECT 1").await.is_some());
+            assert!(!through.unreachable().await);
+            faults
+                .silent
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            let gone =
+                tokio::time::timeout(std::time::Duration::from_secs(10), through.unreachable())
+                    .await;
+            assert_eq!(gone, Ok(true));
+        })
+        .await;
+    }
 }
 
 #[cfg(test)]

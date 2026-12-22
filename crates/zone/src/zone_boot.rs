@@ -755,6 +755,8 @@ impl Server {
         // Zone::Init reads them again (zone.cpp:1206)
         self.alt_currency_list = None;
         self.vet_rewards = None;
+        self.adv_data = None;
+        self.did_adventure_actions = false;
         self.dzs.clear();
         self.groups.groups.clear();
         self.raids.raids.clear();

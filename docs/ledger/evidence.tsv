@@ -1485,7 +1485,6 @@ functions	zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded		never call
 functions	zone/zone.cpp Zone::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/zone.cpp Zone::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
-functions	zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
 functions	zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	spawns.initgrids_timer.enabled()
 functions	zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	pub fn is_zone_loaded(&self) -> bool {
 functions	zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
@@ -2614,7 +2613,6 @@ functions	zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/s
 functions	zone/entity.cpp EntityList::LimitRemoveNPC	present	crates/zone/src/entity.rs	self.npcs.limits.remove(&id);
 functions	zone/entity.cpp EntityList::ListNPCCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
 functions	zone/entity.cpp EntityList::ListPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
-functions	zone/entity.cpp EntityList::ReloadMerchants	present	crates/zone/src/gmcmd_rest32.rs	self.load_merchants().await;
 functions	zone/entity.cpp EntityList::ReloadAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
 functions	zone/entity.cpp EntityList::SaveAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
 functions	zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {

@@ -1537,7 +1537,15 @@ impl QuestHost for ThreadHost {
             .flatten()
     }
     fn expedition_call(&self, call: eq_quest_lua::ExpCall) -> eq_quest_lua::ExpReply {
-        let (reply, actions) = self.instances.expedition(call);
+        let party = match &call {
+            eq_quest_lua::ExpCall::Create { character_name, .. }
+            | eq_quest_lua::ExpCall::CreateFromTemplate { character_name, .. } => {
+                let name = character_name.clone();
+                self.ask(move |s| s.dz_party(&name))
+            }
+            _ => None,
+        };
+        let (reply, actions) = self.instances.expedition(call, party);
         for a in actions {
             self.act(a);
         }

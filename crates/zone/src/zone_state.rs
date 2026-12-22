@@ -142,6 +142,38 @@ impl Server {
         format!("zone_id = {zid} AND instance_id = {inst} AND {tail}")
     }
 
+    /// The saved state could not be read: this boot runs without it and neither saves over it nor
+    /// clears it, and the next one reads it again. (In a repop, which has cleared it, there is
+    /// nothing to keep.)
+    fn keep_zone_state(&mut self) {
+        let (short, inst) = self.here();
+        log!(
+            Error,
+            "Zone state of zone [{short}] instance [{inst}] could not be read: its rows are kept and \
+             the zone runs without them"
+        );
+        if let Some(z) = self.zone.as_mut()
+            && !z.spawns.save_state
+        {
+            z.spawns.state_kept = true;
+        }
+    }
+
+    /// The zone variables at boot, tried three times.
+    pub(crate) async fn boot_zone_variables(&mut self) {
+        for attempt in 1..=3 {
+            let unread = crate::db::unread(self.load_zone_variables_state()).await.1;
+            // (no database at all, as in the host tests: there is nothing to read)
+            if !unread || self.db.is_none() {
+                return;
+            }
+            if attempt < 3 {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        }
+        self.keep_zone_state();
+    }
+
     /// Zone::ClearZoneState
     pub async fn clear_zone_state(&mut self, zone_id: u32, instance_id: u32) {
         let db = self.db.clone();
@@ -293,9 +325,12 @@ impl Server {
                     crate::db::note_err(&e);
                     log!(
                         Error,
-                        "Zone state of zone [{zone_id}] instance [{instance_id}] not saved, the \
-                         previous one stays: {e}"
+                        "Zone state of zone [{zone_id}] instance [{instance_id}] could not be saved, \
+                         the previous one is removed: {e}"
                     );
+                    // what stayed has been restored and looted since: kept, every later boot would
+                    // hand the same loot out again
+                    self.clear_zone_state(zone_id, instance_id).await;
                 }
                 Err(_) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
             }
@@ -645,34 +680,44 @@ impl Server {
     }
 
     /// Zone::LoadZoneState: true when a saved state was restored (the normal populate is skipped).
-    /// None when a read of it failed: nothing is spawned and the saved rows are left as they are.
+    /// A state that cannot be read is not restored in part: it is kept (`keep_zone_state`) and the
+    /// zone populates as without one.
     pub async fn load_zone_state(
         &mut self,
         spawn_times: &BTreeMap<u32, u32>,
         disabled: &[Spawn2Disabled],
-    ) -> Option<bool> {
+    ) -> bool {
         let (zid, inst) = self
             .zone
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let short = self.here().0;
+        // kept after a failed read: restored later in the run it would be neither cleared nor saved
+        // over, and the same loot would be there at every repop and boot
+        if self.zone.as_ref().is_some_and(|z| z.spawns.state_kept) {
+            return false;
+        }
         // Fixed vs C++: it restores what it could read, and the next save then drops the rest
         // (an NPC whose items did not load loses its saved loot for good)
-        let ((rows, spawn2s, zone_spawns), unread) =
-            crate::db::unread(self.read_zone_state()).await;
-        if unread && !self.db.is_none() {
-            log!(
-                Error,
-                "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"
-            );
-            return None;
-        }
+        let mut attempt = 1;
+        let (rows, spawn2s, zone_spawns) = loop {
+            let (read, unread) = crate::db::unread(self.read_zone_state()).await;
+            if !unread || self.db.is_none() {
+                break read;
+            }
+            if attempt == 3 {
+                self.keep_zone_state();
+                return false;
+            }
+            attempt += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        };
         if rows.is_empty() {
             log!(
                 Info,
                 "No zone state spawns found for zone [{short}] instance [{inst}]"
             );
-            return Some(false);
+            return false;
         }
         log!(
             Info,
@@ -682,7 +727,7 @@ impl Server {
         if !is_zone_state_valid(&rows) {
             log!(ZoneState, "Invalid zone state data for zone [{short}]");
             self.clear_zone_state(zid, inst).await;
-            return Some(false);
+            return false;
         }
         // the grids are loaded first, and the spawns made below load theirs at once
         if let Some(z) = self.zone.as_mut() {
@@ -714,7 +759,7 @@ impl Server {
             let pos = base.map_or([s.x, s.y, s.z, s.heading], |b| [b.x, b.y, b.z, b.heading]);
             let spawn_enabled = enabled_of(s.spawn2_id as i32);
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut sp = Spawn2::new(
                 s.spawn2_id,
@@ -772,7 +817,7 @@ impl Server {
             let mut b = b.clone();
             hooks.spawn2_row(&self.rules, zone_version, &mut b, &mut en);
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut sp = Spawn2::new(
                 b.id as u32,
@@ -804,7 +849,7 @@ impl Server {
             }
             let disable_last = self.rules.b("NPC:DisableLastNames");
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut table = std::mem::take(&mut z.spawns.npctable);
             let tmp = self
@@ -838,7 +883,7 @@ impl Server {
             }
             self.load_npc_state(nid, s).await;
         }
-        Some(!rows.is_empty())
+        !rows.is_empty()
     }
 }
 

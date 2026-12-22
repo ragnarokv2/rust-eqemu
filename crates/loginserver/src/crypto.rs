@@ -172,6 +172,14 @@ where
     P: AsRef<[u8]> + ?Sized,
 {
     let pass = pass.as_ref();
+    // Fixed vs C++: new and changed account passwords are SCrypt whatever `security.mode` says, but
+    // were checked in that mode: under the default (13, Argon2) an account logged in once and never
+    // again. A SCrypt string says what it is.
+    let mode = if pwhash.starts_with("$7$") {
+        MODE_SCRYPT
+    } else {
+        mode
+    };
     match mode {
         MODE_ARGON2 => {
             use argon2::password_hash::{PasswordHash, PasswordVerifier};

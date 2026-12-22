@@ -523,6 +523,26 @@ mod tests {
         .await;
     }
 
+    /// With no `security.mode` the server runs in mode 13 (Argon2), and new accounts are still
+    /// stored as SCrypt: the second login must work.
+    #[tokio::test]
+    async fn an_auto_created_account_logs_in_again_under_the_default_mode() {
+        with_scratch(|db| async move {
+            let o = Opts { mode: 13, ..opts() };
+            for pass in [&b"pw1"[..], b"pw1"] {
+                assert!(matches!(
+                    password_login(&db, &o, "newbie", pass, "local", "10.1.2.3").await,
+                    LoginOutcome::Success(_)
+                ));
+            }
+            assert_eq!(
+                password_login(&db, &o, "newbie", b"bad", "local", "10.1.2.3").await,
+                LoginOutcome::Failed
+            );
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn login_paths_against_scratch_tables() {
         with_scratch(|db| async move {

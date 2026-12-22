@@ -2512,7 +2512,9 @@ mod tests {
         crate::itest::with_scratch(&[("character_spells", "")], |db| async move {
             let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
             s.db = db.clone();
-            let cid = s.entity.clients[&id].character_id;
+            // (not the fixture's 0: the table numbers an inserted 0)
+            s.cl(id).unwrap().character_id = 9;
+            let cid = 9;
             let t = db.t("character_spells");
             let mut c = db.conn().await.unwrap();
             for q in [

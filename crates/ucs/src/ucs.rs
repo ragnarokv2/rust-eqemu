@@ -803,13 +803,16 @@ impl Ucs {
             None => (false, 0, B::new()),
         };
         let Some(c) = self.chm(ch) else { return false };
+        // Fixed vs C++: one that was not in the channel is not announced as leaving. The rest below
+        // still runs: an empty channel its owner just made temporary is removed
+        let was_member = c.members.contains(&id);
         c.members.retain(|m| *m != id);
         let (members, cname) = (c.members.clone(), c.name.clone());
         let mut left = 0;
         for m in members {
             if let Some(mc) = self.cm(m) {
                 left += 1;
-                if mc.announce && (!hide || mc.status > status) {
+                if was_member && mc.announce && (!hide || mc.status > status) {
                     mc.send(OP_CHANNEL_ANNOUNCE_LEAVE, pkt_announce(&cname, &name));
                 }
             }
@@ -2704,6 +2707,22 @@ mod tests {
             u.process_command(id, b"#locked hi", false).await;
             assert_eq!(drain(&mut u, a).len(), 1, "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn leaving_a_channel_without_being_in_it_announces_nothing() {
+        let mut u = ucs();
+        let a = login(&mut u, "Alice", 0);
+        let b = login(&mut u, "Bob", 0);
+        u.process_command(a, b"join club", false).await;
+        u.process_command(a, b"announce on", false).await;
+        drain(&mut u, a);
+        u.process_command(b, b"leave club", true).await;
+        assert!(drain(&mut u, a).is_empty());
+        // the owner's directed leave still removes an empty channel it is not in
+        u.create_channel(b"Idle", b"Bob", b"", true, 0, false).await;
+        u.process_command(b, b"leave idle", true).await;
+        assert!(u.find_channel(b"idle").is_none());
     }
 
     #[tokio::test]

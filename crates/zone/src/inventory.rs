@@ -1680,6 +1680,16 @@ impl Server {
         // auto attack timers: `handle_move_item` sets them after the swap (`refresh_client_attack_timers`)
         let src = mi.from_slot as i16;
         let dst = mi.to_slot as i16;
+        // _PutItem destroys what has no place: a bag slot without its bag, or the bag of the item that moves.
+        // A move out of a world container is refused, with its resync, by step 3 below
+        let from_world = (invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&src);
+        if !from_world
+            && !self.cl(id).is_some_and(|c| {
+                c.items.inv.has_room_at(dst) && InventoryProfile::calc_slot_id(dst) != src
+            })
+        {
+            return false;
+        }
         if is_bank_slot(src as i32 as u32)
             || is_bank_slot(dst as i32 as u32)
             || is_bank_slot(src_check)

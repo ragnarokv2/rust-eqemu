@@ -582,6 +582,44 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         b.send(ops::OP_TraderShop, epod::bytes(&buy));
         b.pump(300).await;
         let request = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        // ---- the sale is made only of what was paid for, and only when the buyer can get it ----
+        let answered = |a: &[u8]| u32_at(a, 272);
+        let held = vec![(10, 100, 1)];
+        // the item is not the one the buyer paid for (an augment more or less)
+        let mut other = request.clone();
+        other[284..288].copy_from_slice(&9999u32.to_le_bytes());
+        world.send(OP_BAZAAR_PURCHASE, &other).await;
+        let answer = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(answered(&answer), 2, "another item than the one paid for");
+        assert_eq!(arrows_row().await, held, "nothing left the trader");
+        // the buyer's mailbox filled up meanwhile
+        let exec = |sql: String| {
+            let db = db.clone();
+            async move {
+                let mut c = db.conn().await.unwrap();
+                c.query_drop(sql).await.unwrap();
+            }
+        };
+        let full: Vec<String> = (1..=50).map(|s| format!("({}, {s}, 1)", cids[1])).collect();
+        exec(format!(
+            "INSERT INTO {} (char_id, slot_id, item_id) VALUES {}",
+            db.t("character_parcels"),
+            full.join(",")
+        ))
+        .await;
+        world.send(OP_BAZAAR_PURCHASE, &request).await;
+        let answer = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(answered(&answer), 2, "no room for the parcel");
+        assert_eq!(arrows_row().await, held, "nothing left the trader");
+        exec(format!("DELETE FROM {}", db.t("character_parcels"))).await;
+        // the trader raises the price while the purchase is on its way: what was paid is what is owed
+        let mut up: TraderPriceUpdate_Struct = epod::zeroed();
+        up.action = 3;
+        up.serial_number = serial_str(arrow_sn);
+        up.new_price = 200;
+        a.send(ops::OP_Trader, epod::bytes(&up));
+        settle(&mut a, &[ops::OP_Trader]).await;
+        a.got.clear();
         // a second buyer of the same row, before the first is settled, is refused
         b.send(ops::OP_TraderShop, epod::bytes(&buy));
         settle(&mut b, &[ops::OP_TraderShop]).await;
@@ -610,6 +648,11 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         // and its answer goes back to the buyer's zone
         let answer = world.expect_any(OP_BAZAAR_PURCHASE).await;
         assert_eq!(u32_at(&answer, 272), 1, "done");
+        assert_eq!(
+            mailbox().await,
+            vec![(cids[1], ARROW_ID, 2, names[0].clone())],
+            "the parcel is written where the item leaves, not later"
+        );
         world.send(OP_BAZAAR_PURCHASE, &answer).await;
         settle(&mut b, &[ops::OP_TraderShop]).await;
         let reply = take(&mut b, ops::OP_TraderShop);
@@ -631,7 +674,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         );
         assert_eq!(
             arrows_row().await,
-            vec![(8, 100, 0)],
+            vec![(8, 200, 0)],
             "the trader table keeps 8"
         );
         // 100 platinum less 200 copper and the 20% fee (40 copper): 99p 7g 6s

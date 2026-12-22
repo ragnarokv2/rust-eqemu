@@ -68,6 +68,26 @@ where
     with_scratch_at(Scratch("zz_"), &tables, body).await
 }
 
+/// ServerOP_ShutdownAll keeps the zone's state as `Shutdown()` does in the C++, and the rule switches it off.
+#[tokio::test]
+async fn a_shutdown_all_keeps_the_zone_state_unless_the_rule_says_no() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        for rule in [false, true] {
+            let mut s = boot(&db).await;
+            if !rule {
+                s.rules.set("Zone:StateSavingOnShutdown", "false");
+            }
+            s.world_handle_message(crate::servertalk::OP_SHUTDOWN_ALL, &[0]);
+            s.run_deferred().await;
+            assert_eq!(!state_rows(&db).await.is_empty(), rule, "rule {rule}");
+        }
+    })
+    .await;
+}
+
 /// An idle zone (booted, no client) still respawns: `Zone::Process` runs the spawn points whatever the NPCs do, and
 /// the NPC that comes back sleeps like the rest.
 #[tokio::test]

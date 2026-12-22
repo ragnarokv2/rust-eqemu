@@ -187,6 +187,31 @@ pub fn welch(a: Moments, b: Moments) -> (f64, f64) {
     (z, normal_p(z))
 }
 
+/// The exact permutation test on two means: of all ways to split the pooled values into groups of these sizes, the
+/// share whose means are at least as far apart. For a number each pair of fighters gives once, where the swings
+/// inside a pair move together and counting them as trials of their own finds differences that are not there.
+/// shortcut: one bit per value, so at most 24 of them; sample the splits if a scenario ever has more.
+pub fn permutation(a: &[f64], b: &[f64]) -> f64 {
+    let all: Vec<f64> = a.iter().chain(b).copied().collect();
+    assert!(all.len() <= 24, "permutation: {} values", all.len());
+    let total: f64 = all.iter().sum();
+    let apart = |sum: f64| (sum / a.len() as f64 - (total - sum) / b.len() as f64).abs();
+    let seen = apart(a.iter().sum()) - 1e-9;
+    let (mut far, mut splits) = (0u32, 0u32);
+    for mask in 0u32..1 << all.len() {
+        if mask.count_ones() as usize != a.len() {
+            continue;
+        }
+        let sum = (0..all.len())
+            .filter(|i| mask >> i & 1 == 1)
+            .map(|i| all[i])
+            .sum();
+        splits += 1;
+        far += u32::from(apart(sum) >= seen);
+    }
+    far as f64 / splits as f64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +262,19 @@ mod tests {
         let (_, df, p) = chi2_hist(&[100, 100, 1, 0], &[100, 100, 0, 1]);
         assert!(df >= 1 && p > 0.5);
         assert_eq!(chi2_hist(&[0, 0], &[5, 5]).2, 1.0);
+    }
+
+    #[test]
+    fn pairs_are_split_every_way() {
+        let a: Vec<f64> = (0..9).map(|i| i as f64).collect();
+        let b: Vec<f64> = (0..9).map(|i| i as f64 + 10.0).collect();
+        assert_eq!(permutation(&a, &a), 1.0);
+        // wholly apart: only this split and its mirror are as far, 2 of C(18, 9) = 48620
+        assert!((permutation(&a, &b) - 2.0 / 48620.0).abs() < 1e-12);
+        // one pair of nine far off is not a difference
+        let mut c = a.clone();
+        c[0] = 100.0;
+        assert!(permutation(&a, &c) > ALPHA);
     }
 
     #[test]

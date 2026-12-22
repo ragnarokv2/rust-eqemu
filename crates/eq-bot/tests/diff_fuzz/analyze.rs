@@ -257,6 +257,13 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             _ => {}
         }
     }
+    // another's death is a kill; our own is not
+    if entries
+        .iter()
+        .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) != u32::from(me))
+    {
+        w.tokens.insert("kill".into());
+    }
     // our own death (OP_Death naming us) puts us at the bind point by a zone-in of its own: what follows is the dice's, not a
     // byte compare's. (OP_PreLogoutReply cannot be the sign: RoF2 has no number for it. A profile without a death is no death
     // either: `det_diffs` reports it)
@@ -324,7 +331,7 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
     let mut d = BTreeSet::new();
     for (tok, name) in [
         ("op:OP_LevelUpdate", "levelled up"),
-        ("op:OP_Death", "a kill"),
+        ("kill", "a kill"),
         ("msg:173", "fizzled"),
         ("msg:180", "fizzled"),
         // TARGET_RESISTED (spells.cpp:4492, 5188): no buff on the NPC, and no recourse on the caster
@@ -1964,7 +1971,7 @@ mod tests {
             set(&["character_currency", "character_data", "character_spells"])
         );
         assert_eq!(
-            tables(&["op:OP_Death"], false),
+            tables(&["kill"], false),
             set(&["character_currency", "character_spells"])
         );
         assert_eq!(tables(&["died"], false), set(&["character_spells"]));
@@ -2210,6 +2217,14 @@ mod tests {
             sigs(side(&["respawn"], &[]), side(&["respawn", "stranded"], &[])),
             ["cut stranded"]
         );
+    }
+
+    #[test]
+    fn our_own_death_is_not_a_kill() {
+        let death = |who: u32| entry("OP_Death", &with(32, &[(0, who)]));
+        let dice = |who| window_dice(&record(&Action::Cut(11), 7, vec![death(who)]));
+        assert!(!dice(7).contains("a kill"), "{:?}", dice(7));
+        assert!(dice(9).contains("a kill"));
     }
 
     #[test]

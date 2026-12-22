@@ -1700,24 +1700,26 @@ impl Server {
 
     async fn client_connect_raid_inner(&mut self, id: u16) {
         let name = self.name_of(id);
-        if self.raid_id_of(&name).is_none() {
-            // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
-            let rid = if let Some(c) = self.fresh_connect(id) {
-                c.raid_id
-            } else if let Ok(mut conn) = self.db.conn().await {
-                self.db
-                    .repo::<RaidMembers>()
-                    .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
-                    .await
-                    .ok()
-                    .and_then(|r| r.first().map(|m| m.raidid as u32))
-            } else {
-                None
-            };
-            let Some(rid) = rid else { return };
-            if !self.raid_reload(rid).await {
-                return;
-            }
+        // the rows are the raid: the copy this zone has misses what other zones changed without a message
+        let cached = self.raid_id_of(&name);
+        // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
+        let rid = if let Some(c) = self.fresh_connect(id) {
+            c.raid_id
+        } else if let Ok(mut conn) = self.db.conn().await {
+            self.db
+                .repo::<RaidMembers>()
+                .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
+                .await
+                .ok()
+                .and_then(|r| r.first().map(|m| m.raidid as u32))
+        } else {
+            None
+        };
+        if let Some(rid) = rid
+            && !self.raid_reload(rid).await
+            && cached != Some(rid)
+        {
+            return;
         }
         let Some(rid) = self.raid_id_of(&name) else {
             return;
@@ -2470,6 +2472,34 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(row, Some((3, 1, 42)));
+        })
+        .await;
+    }
+
+    /// Zone-in reads the raid from its rows (client_packet.cpp:574-595, `LearnMembers`, `GetRaidDetails`). Before,
+    /// a zone that had a copy kept it: roles assigned elsewhere were missing and member levels old.
+    #[tokio::test]
+    async fn a_raider_zoning_in_reads_the_raid_again() {
+        let tables = [("raid_members", "1 = 0"), ("raid_details", "1 = 0"), ("raid_leaders", "1 = 0")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.name = b"Raider0".to_vec();
+            let id = s.entity.add_client(c);
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO {} (raidid, charid, bot_id, groupid, _class, level, name, isgroupleader, israidleader, islooter, is_marker, is_assister, note) \
+                 VALUES (7, 1, 0, 0, 1, 50, 'Raider0', 0, 1, 0, 0, 0, ''), (7, 2, 0, 0, 1, 50, 'Raider1', 0, 0, 0, 0, 1, '')",
+                db.t("raid_members")
+            ))
+            .await
+            .unwrap();
+            // the copy from before Raider1 was made main assist
+            s.raid_reload(7).await;
+            s.raids.raids.get_mut(&7).unwrap().member_mut("Raider1").unwrap().main_assister = 0;
+            s.client_connect_raid(id).await;
+            assert_eq!(s.raids.raids[&7].member("Raider1").unwrap().main_assister, 1);
         })
         .await;
     }

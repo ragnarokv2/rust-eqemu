@@ -614,4 +614,22 @@ mod tests {
         s.handle_move_multiple_items(id, &[5, 0, 0, 0, 1]).await;
         s.handle_move_multiple_items(id, &0u32.to_le_bytes()).await;
     }
+
+    /// The tribute slots are filled by the server: a client moves nothing into or out of them.
+    #[tokio::test]
+    async fn a_client_moves_nothing_into_the_tribute_slots() {
+        let (mut s, v) = world(1);
+        let id = v[0];
+        s.cl(id).unwrap().character_id = 1;
+        give(&mut s, id, 23, 8001);
+        for to in [invslot::TRIBUTE_BEGIN, invslot::GUILD_TRIBUTE_BEGIN] {
+            let d: Vec<u8> = [23u32, to as u32, 0]
+                .iter()
+                .flat_map(|x| x.to_le_bytes())
+                .collect();
+            s.handle_move_item(id, &d).await;
+            assert_eq!(at(&mut s, id, 23), Some(8001), "{to}");
+            assert_eq!(at(&mut s, id, to), None);
+        }
+    }
 }

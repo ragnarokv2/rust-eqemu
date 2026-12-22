@@ -1485,6 +1485,19 @@ impl Server {
     pub async fn swap_item(&mut self, id: u16, mi: &mut MoveItem) -> bool {
         let (src_check, dst_check, stack_check) = (mi.from_slot, mi.to_slot, mi.number_in_stack);
         let Some(cl) = self.cl(id) else { return false };
+        // the server fills the tribute slots and nothing is moved into or out of them: what lies there
+        // counts in the bonuses with no class, race or slot check (upstream takes the move)
+        let tribute = |s: u32| {
+            [
+                (invslot::TRIBUTE_BEGIN, invslot::TRIBUTE_END),
+                (invslot::GUILD_TRIBUTE_BEGIN, invslot::GUILD_TRIBUTE_END),
+            ]
+            .iter()
+            .any(|&(a, b)| (a as u32..=b as u32).contains(&s))
+        };
+        if tribute(src_check) || tribute(dst_check) {
+            return false;
+        }
         for check in [src_check, dst_check] {
             if !is_valid_slot(&cl.items.inv, check) {
                 if src_check < 2_147_483_647 {

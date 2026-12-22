@@ -712,7 +712,8 @@ impl Server {
                 c.items
                     .inv
                     .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
-            self.put_item_in_inventory(id, free, inst, false).await;
+            // ResetTrade / FinishTrade(this) show each item where it went (`SendItemPacket`, trading.cpp:309)
+            self.put_item_in_inventory(id, free, inst, true).await;
             self.inv_save(id, Save::Clear(slot)).await;
         }
     }
@@ -1410,6 +1411,34 @@ end"#,
             .collect();
         assert_eq!(purse.len(), 1);
         assert_eq!(purse[0][..4], 10i32.to_le_bytes());
+    }
+
+    /// `Client::ResetTrade` / `FinishTrade(this)` (trading.cpp:309) send each returned item. Before, it went back
+    /// server side only, and the player did not see it until the next zone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cancelled_trade_sends_the_returned_item_to_the_client() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        c.items
+            .inv
+            .put_item(crate::inventory_profile::invslot::TRADE_BEGIN, item(1001));
+        c.outbox.clear();
+        s.handle_cancel_trade(cid, &[0; 8]).await;
+        let c = &s.entity.clients[&cid];
+        assert!(
+            c.items
+                .inv
+                .get(crate::inventory_profile::invslot::TRADE_BEGIN)
+                .is_none()
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_ItemPacket)
+        );
     }
 
     fn move_coin(from: i32, to: i32, amount: i32) -> Vec<u8> {

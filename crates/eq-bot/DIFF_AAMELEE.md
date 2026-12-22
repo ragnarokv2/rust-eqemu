@@ -16,7 +16,13 @@ and not the other's); damage and health packets are compared by count only; the 
 (`OP_RespondAA`) as a set. Run: `EQBOT_AA_ONCE=1 cargo test -p eq-bot --test diff_cpp cpp_and_rust_agree_on_the_activated_aas_of_a_warrior -- --nocapture`
 (`AARESULT` lines, one per AA; `AADETAIL` lines show the packets that differ).
 
-Results of the last runs, PASS = the two stacks sent the same packets in both windows.
+**Not covered here:** what being hit does (hit counters of incoming hits, runes, damage shields, procs on the defender,
+pushback). The Dummy does not swing (special ability 39; it can still riposte, as in C++): once an AA's hate has it fight,
+its swings fall at each stack's own times. `m_hit_counter` (`tests/diff_melee`) covers the counter of incoming hit
+successes.
+
+Results of the first runs, PASS = the two stacks sent the same packets in both windows. Differences the tables show were
+fixed later; see "What still differs".
 
 Regen tics: the 2 s mana tic and the 6 s tic (HP, buffs) fall at a phase of their own on each stack, and a tic inside a window
 shows as an OP_ManaChange of keepcasting 1 carrying the casting spell, a buff tic byte (offset 19 of OP_BuffCreate) or an
@@ -515,15 +521,11 @@ HP update. So each activation of a class that regenerates mana starts just after
    the same fix, main's copy is kept).
 10. The spell bar enable comes before the gem refresh and not at all for a bard's song (`CastedSpellFinished`).
 
-## What still differs (not fixed)
+## What still differs
 
-- Mounts (Valiant Steed, Abyssal Steed, Unholy Warhorse): in C++ the mount buff fades and the horse is deleted inside the
-  first seconds (`OP_ColoredText`, `OP_DeleteSpawn`); the Rust zone keeps the mount. Not traced to its cause.
-- An extra `OP_ManaChange` of keepcasting 1 with the AA's spell in Rust (Staunch Recovery, Fading Memories) or one fewer
-  (Lesson of the Devoted of a berserker): where the regen of mana and endurance is reported relative to the cast. Not traced.
-- Halt the Dead (paladin): C++ lands it only on the second activation; Rust on the first. Shackles of Tunare: resist roll.
-- Armor of Experience, Summon Clockwork Banker, Beastlord `OP_BuffCreate` tics: a buff tic or a fade falling on either
-  side of the window (timing).
-- `OP_SkillUpdate`, `OP_HPUpdate` counts: skill-up rolls and regen tics.
+Nothing known. The last two CI runs of main before the fixes of 2026-12 (50705638027, 50896026115) differed only in what
+is fixed or set up away above: the Dummy's swings, the hit point regen tic, a hit counter counted on a miss (Armor of
+Experience) and the buff pass's `OP_Buff` refresh.
+
 - Not activated: AAs whose spell leaves the zone (Gate, Teleport, Succor, Translocate, Origin, ...), AAs of other classes,
   passive AAs (the passive worker's scenarios), the casters' non-melee AAs of a Beastlord (the caster worker's).

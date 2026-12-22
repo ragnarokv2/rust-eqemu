@@ -1815,6 +1815,11 @@ fn agree_melee(kind: &'static str) {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_melee_hit_counter() {
+    agree_melee("m_hit_counter");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_melee_1h_slash() {
     agree_melee("m_1h_slash");
 }
@@ -2297,6 +2302,7 @@ async fn start_rust(
         tables.extend(diff_zoning::TABLES.iter().map(|t| t.to_string()));
     }
     if kind == "aacast"
+        || kind == "m_hit_counter"
         || diff_death::owns(kind)
         || diff_zoning::owns(kind)
         || diff_quest::owns(kind)
@@ -2440,7 +2446,14 @@ async fn start_rust(
             "spells_new"
                 if matches!(
                     kind,
-                    "basic" | "spells" | "aacast" | "aamelee" | "spfx" | "spst" | "world"
+                    "basic"
+                        | "spells"
+                        | "aacast"
+                        | "aamelee"
+                        | "spfx"
+                        | "spst"
+                        | "world"
+                        | "m_hit_counter"
                 ) || kind.starts_with("combat")
                     || diff_death::owns(kind)
                     || diff_zoning::owns(kind)
@@ -3417,6 +3430,8 @@ fn watched(kind: &str) -> &'static [&'static str] {
         // (a monk dual wields from level 1, with fists: the same). Mob::DoAnim lets one animation of a mob through every
         // 100 ms, so which of the two hands' animations is seen is how far apart in time the hands swing
         "m_dual_wield" | "m_hand_to_hand" => &["OP_Damage"],
+        // each stack is checked on its own (`diff_melee::check_counter`): swing timing and rolls are its own
+        "m_hit_counter" => &[],
         k if diff_melee::is(k) => diff_melee::WATCHED,
         k if diff_cast::is(k) => diff_cast::WATCHED,
         "merchant" => &[
@@ -3785,7 +3800,7 @@ fn scenario_asserts(
     assert!(
         matches!(
             kind,
-            "m_no_combat" | "m_taunt" | "m_disarm" | "m_intimidation"
+            "m_no_combat" | "m_taunt" | "m_disarm" | "m_intimidation" | "m_hit_counter"
         ) || watched(kind).iter().any(|o| seen(o)),
         "{kind}: the C++ bot saw none of {:?}",
         watched(kind)
@@ -3818,7 +3833,7 @@ async fn scenario_steps(
     db: &(mysql_async::Pool, String),
 ) {
     match kind {
-        k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k).await.err())),
+        k if diff_melee::is(k) => steps.push(("melee", diff_melee::step(bot, k, &cap).await.err())),
         k if diff_cast::is(k) => steps.push(("cast", diff_cast::step(bot, k).await.err())),
         "aamelee" => steps.push((
             "aamelee",

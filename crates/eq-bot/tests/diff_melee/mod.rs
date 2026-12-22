@@ -5,7 +5,9 @@
 //!
 //! Both stacks draw from the same seeded generator (`RNG_SEED` in diff_cpp.rs), so the hit roll, the damage dice and the
 //! critical hits are compared byte for byte (no mask). What is still taken out of the setup:
-//! - The NPC cannot hit back (special ability 39, disable melee).
+//! - The NPC cannot hit back (special ability 39, disable melee), but for `m_hit_counter`, where it is the point: there
+//!   each stack is held to the counter's own rule (`check_counter`) and no packet is compared across them, since which
+//!   swing lands and when a swing falls are the stack's own.
 //! - The character is level 12 (before a class gets double attack or dual wield; the scenarios that need more say so) with every skill at 600 (above any cap: no skill-up roll) except double attack, dual
 //!   wield and triple attack, which a scenario sets itself where it wants the extra swing (each is a roll that skill
 //!   values high enough make certain), and no other gear than the scenario's items.
@@ -18,7 +20,8 @@
 
 use std::time::Duration;
 
-use eq_bot::diff::Mask;
+use eq_bot::diff::{self, Mask};
+use eq_bot::net::Capture;
 use eq_bot::{Bot, CharSpec};
 use mysql_async::prelude::Queryable;
 
@@ -62,7 +65,13 @@ const KINDS: &[&str] = &[
     "m_disarm",
     "m_intimidation",
     "m_rounds",
+    "m_hit_counter",
 ];
+
+/// The buff of `m_hit_counter`: Full Weakening, counted in successful incoming hits (`numhitstype` 6), and the hits the
+/// character's row starts with
+const COUNTED_SPELL: u32 = 6396;
+const COUNTED_HITS: u32 = 4;
 
 /// The opcodes whose count and bytes (after `masks`) must agree.
 pub const WATCHED: &[&str] = &[
@@ -139,6 +148,8 @@ enum Act {
     Ability { skill: u32, atk: u32, pos: Pos },
     /// OP_Taunt, OP_Disarm or OP_InstillDoubt (intimidation), twice
     Skill(&'static str),
+    /// auto attack, so the NPC fights back, until the character's hit counter buff is used up
+    Counted,
 }
 
 /// A row cloned from a stock item (`template` picks it) with `set` applied, worn in `slot`.
@@ -239,6 +250,13 @@ fn def(kind: &str) -> Def {
         // the NPC, all from the seeded generator
         "m_rounds" => Def {
             act: Act::Swings(40),
+            ..one(WARRIOR, 0, D1)
+        },
+        // the NPC (level 40, so that it lands against the character's defences) hits a character that carries a hit counter
+        // buff until it is gone
+        "m_hit_counter" => Def {
+            act: Act::Counted,
+            expect: Any,
             ..one(WARRIOR, 0, D1)
         },
         "m_2h_slash" => one(WARRIOR, 1, D2),
@@ -443,6 +461,14 @@ pub fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
     v.push(format!(
         "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
     ));
+    if matches!(d.act, Act::Counted) {
+        v.push(format!(
+            "REPLACE INTO {p}character_buffs (character_id, slot_id, spell_id, caster_level, caster_name, ticsremaining, \
+             counters, numhits, melee_rune, magic_rune, persistent) \
+             SELECT id, 0, {COUNTED_SPELL}, {}, '{name}', 1000, 0, {COUNTED_HITS}, 0, 0, 0 FROM {p}character_data WHERE name = '{name}'",
+            d.level
+        ));
+    }
     for i in &d.items {
         v.push(format!(
             "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
@@ -499,6 +525,14 @@ pub async fn prepare(c: &mut mysql_async::Conn, kind: &str, short: &str, spec: &
         }],
     )
     .await;
+    if matches!(d.act, Act::Counted) {
+        let q = format!(
+            "UPDATE npc_types SET special_abilities = '', level = 40, mindmg = 1, maxdmg = 2 WHERE id = {FIRST_ID}"
+        );
+        c.query_drop(&q)
+            .await
+            .unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
 }
 
 /// An NPC of a scenario: its name, special abilities beyond the 39 (no melee) every one has, and
@@ -574,7 +608,7 @@ pub async fn npcs(
 const HEADING: f32 = 128.0;
 
 /// Run the scenario; the error names what was seen when it is not what upstream does.
-pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
+pub async fn step(bot: &mut Bot, kind: &str, cap: &Capture) -> Result<(), String> {
     let d = def(kind);
     let me = bot.with_model(|m| m.me.id);
     bot.wait_until(
@@ -600,6 +634,22 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
         })
     };
     match d.act {
+        Act::Counted => {
+            let start = cap.lock().unwrap().len();
+            super::walk_to_npc(bot, NPC_NAME, 2.0).await?;
+            bot.auto_attack(true);
+            let mut got = Err("no packets".to_string());
+            for _ in 0..180 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let t = diff::trace(&cap.lock().unwrap()[start..]);
+                got = check_counter(&t, me, id);
+                if got.is_ok() {
+                    break;
+                }
+            }
+            bot.auto_attack(false);
+            got?;
+        }
         Act::Swings(k) => {
             super::walk_to_npc(bot, NPC_NAME, 2.0).await?;
             bot.auto_attack(true);
@@ -705,6 +755,64 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
         )),
         _ => Ok(()),
     }
+}
+
+/// `Mob::CommonDamage` counts an incoming hit success inside `if (damage > 0)` (attack.cpp:4086, :4173): each damaging
+/// swing of the NPC, and no miss or avoided one, takes one hit off the buff (`SendBuffNumHitPacket`, a one entry
+/// OP_BuffCreate, sent before the swing's OP_Damage) until the buff fades. So from the first counter on the trace reads
+/// 3, hit, 2, hit, 1, hit, fade, hit, whatever the dice and the swing timers did. A swing that did no damage has to be
+/// among them, or the run says nothing about it.
+fn check_counter(t: &[diff::Entry], me: u16, npc: u16) -> Result<(), String> {
+    let u16_at = |b: &[u8], i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    let u32_at = |b: &[u8], i: usize| {
+        b.get(i..i + 4)
+            .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
+    let (mut seen, mut no_damage) = (vec![], false);
+    for e in t.iter().filter(|e| e.link == "zone" && !e.sent) {
+        let b = &e.body;
+        match e.op.as_str() {
+            // BuffIcon_Struct: entity, tic timer, all_buffs u8, count u16, then slot, spell, tics, hits, caster
+            "OP_BuffCreate"
+                if u32_at(b, 0) == Some(u32::from(me))
+                    && b.get(8) == Some(&0)
+                    && u32_at(b, 15) == Some(COUNTED_SPELL) =>
+            {
+                seen.push(u32_at(b, 23).map_or_else(String::new, |n| n.to_string()));
+            }
+            // SpellBuffPacket_Struct: the spell at 12, the fade flag at 96
+            "OP_Buff" if u32_at(b, 12) == Some(COUNTED_SPELL) && u32_at(b, 96) == Some(1) => {
+                seen.push("fade".into());
+            }
+            // CombatDamage_Struct: target, source, type u8, spell u32, damage
+            "OP_Damage" if u16_at(b, 0) == Some(me) && u16_at(b, 2) == Some(npc) => {
+                let damaging = u32_at(b, 9).is_some_and(|d| d as i32 > 0);
+                if damaging && !seen.is_empty() {
+                    seen.push("hit".into());
+                } else if !damaging && !seen.iter().any(|x| x == "fade") {
+                    no_damage = true;
+                }
+            }
+            _ => {}
+        }
+        if seen.last().is_some_and(|x| x == "hit") && seen.iter().any(|x| x == "fade") {
+            break;
+        }
+    }
+    let mut want = vec![];
+    for n in (1..COUNTED_HITS).rev() {
+        want.extend([n.to_string(), "hit".into()]);
+    }
+    want.extend(["fade".into(), "hit".into()]);
+    if seen != want {
+        return Err(format!("the hit counter went {seen:?}, upstream {want:?}"));
+    }
+    if !no_damage {
+        return Err(
+            "every swing did damage: the run does not show that a miss costs nothing".into(),
+        );
+    }
+    Ok(())
 }
 
 /// `d` units from (x, y) on the side the NPC (heading `HEADING`) faces (`side` 1) or away from it (-1):

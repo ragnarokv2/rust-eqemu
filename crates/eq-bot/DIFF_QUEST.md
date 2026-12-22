@@ -102,6 +102,11 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
 | an NPC's AI cast raised no `EVENT_CAST_BEGIN` | `npc_spells.rs` `npc_begin_cast` |
 | `GetMR` .. `GetDR` of a client 0, of an NPC without its buffs | `quest_mob_get.rs` |
 | `GetLevelCon(my, other)` took `my` as the other level; `IsTrackable` / `GetWalkspeed` of a client false / 0 | `quest_mob_get.rs`, `run_speed.rs` |
+| a charm, its end, a memory blur and the leash or evade left the end of the fight to the next AI pass (never for a pet) | `ai.rs` `npc_wipe_hate_list` |
+| `EVENT_DAMAGE_GIVEN` / `TAKEN` always `is_avoidable`, no `buff_slot`; a direct spell raised `EVENT_COMBAT` after them | `quest_mob_query.rs`, `death.rs` |
+
+The old entry for the kill also named `EVENT_TARGET_CHANGE` of the victim and `EVENT_DAMAGE_GIVEN` / `TAKEN` for its own
+blows: the two stacks' `qevents` `kill` window holds the same lines now (ORDER, item 8), so neither differs there.
 
 ### Open (a real divergence, left, with the reason)
 
@@ -131,10 +136,15 @@ C++ melee does not kill `Qvictim` within 25 s, `Qprobe` kills it by script (`q:k
 8. **Order of `event_hate_list`** (`qevents` `kill`, ORDER): C++ raises "joined" inside `AddToHateList`, before
    `event_combat`; here the list's changes are read at the next quest pass or at the death, so it comes after.
 9. **A script's `Mob:Damage`** (`qorder` `npc calls`): C++ raises `event_hate_list` (joined and left) and
-   `event_target_change` for the damaged NPC and passes the call's `avoidable = false` to the damage events; here the
-   hate list events are absent and `is_avoidable` is true. Not traced.
+   `event_target_change` for the damaged NPC; here the script's damage puts nobody on the hate list first, so neither is
+   raised. (`is_avoidable` was wrong too: fixed.)
 10. The **equip step** of `qevents` (`move_item_slot(23, 1)`, an earring to the left ear) is SAME on both stacks: both
    answer `Inventory Desyncronization detected` (the bot's move is refused on both; no `EVENT_EQUIP_ITEM_CLIENT`), so the
    equip events are not compared yet; the seeded item or the move needs fixing (harness).
 11. Not written: task events (`EVENT_TASK_*`), `event_click_door` / `event_loot` / `event_item_click` with a clickable item,
     proximity and `aggro_say`, waypoints, encounters, group events, `EVENT_DISCOVER_ITEM`, fishing/foraging, merchant events.
+12. **A pet gets no `EVENT_COMBAT`** at the end of a fight (nor at its start): the AI pass that keeps an NPC's combat event
+    does not run pets. C++ raises 0 at a charm break of a fighting pet; here the next fight's 1 comes without it.
+13. **An entity variable event sees the new stat**: `ModifyNPCStat` and `ScaleNPC` change the stat and then raise the
+    event; C++ raises it from `SetEntityVariable`, before the change. One NPC's events also stop after 64 until the queued
+    actions have run (a handler that changes stats on its own events recurses without end upstream).

@@ -103,9 +103,9 @@ packet counts and bodies (after the masks) for the zone-in extras, `OP_SendFinda
 (`OP_WearChange`, the spawns), hunger and thirst (`character_data`), and `OP_SimpleMessage` / `OP_DeleteSpawn` /
 `OP_ExpUpdate` of the fight. `OP_TargetBuffs` and `OP_SetGroupTarget` do not show in this scenario on either side (both
 are ported and have unit tests). What is left:
-- `OP_BeginCast` / `OP_Action`: an idle NPC buffs itself on both stacks, but not the same NPC (C++: a cleric by the start
-  point casts Guard; Rust: a caster 115 units away casts Grim Aura, out of `Range:SpellMessages`, so no `OP_Action`
-  reaches the bot). The idle AI draws are not in step (see *Next*).
+- `OP_BeginCast` / `OP_Action`: idle NPC casts do not line up. One run on 2026-12-22, with `main`'s idle cast fixes, had
+  2 and 1 from C++ against 10 and 6 from Rust. Which NPC draws first and how late its first check comes differ
+  (`DIFF_RNG.md`, *NPC order*); whether that explains the whole count was not traced.
 - `OP_ChangeSize`: the entity id only.
 - `OP_EnduranceUpdate` / `OP_ManaChange` / `OP_ManaUpdate` counts: how many regen tics fit in the run.
 - The zone controller's spawn: z -9999.875 (C++) against -10000, an invisible NPC nobody can see. Left.

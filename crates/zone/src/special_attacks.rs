@@ -3800,10 +3800,19 @@ impl Server {
     /// The special attacks an NPC makes after its main hand round (once per round): flurry, then
     /// rampage, then area rampage.
     pub(crate) async fn npc_special_round(&mut self, id: u16, target: u16) {
-        let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        // three abilities of the type, as `npc_mob` reads them: no formula snapshot for them
+        let ability = |a| crate::combat_data::ability(&n.npc_type.special_abilities, a);
+        let (flurry, rampage, area) = (
+            ability(spec::FLURRY),
+            ability(spec::RAMPAGE),
+            ability(spec::AREA_RAMPAGE),
+        );
         let mut specialed = false;
-        if m.special[spec::FLURRY] != 0 {
-            let p = m.special_param[spec::FLURRY];
+        if flurry.0 != 0 {
+            let p = flurry.1;
             let chance = if p[0] > 0 {
                 p[0]
             } else {
@@ -3835,16 +3844,16 @@ impl Server {
                 Box::pin(self.npc_rampage(id, [0; 9])).await;
             }
         }
-        if m.special[spec::RAMPAGE] != 0 && !specialed {
-            let p = m.special_param[spec::RAMPAGE];
+        if rampage.0 != 0 && !specialed {
+            let p = rampage.1;
             let chance = if p[0] > 0 { p[0] } else { 20 };
             if self.roll(chance) {
                 Box::pin(self.npc_rampage(id, p)).await;
                 specialed = true;
             }
         }
-        if m.special[spec::AREA_RAMPAGE] != 0 && !specialed {
-            let mut p = m.special_param[spec::AREA_RAMPAGE];
+        if area.0 != 0 && !specialed {
+            let mut p = area.1;
             // SPA 465 on a client's pet: its damage modifier counts when it is the larger
             if self.pet_bonus_owner(id).is_some() {
                 p[2] = p[2].max(self.pc_pet_ae_rampage(id).1);

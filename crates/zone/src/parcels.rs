@@ -996,14 +996,26 @@ impl Server {
             };
             let mark = self.writer.submitted(cid);
             inst.evolving.current_amount = u64::from(p.evolve_amount);
+            // one item holds less than 32767 charges (stored, that number means unlimited): a larger row stays
+            if inst.is_stackable() && quantity >= i16::MAX as u32 {
+                log!(
+                    Error,
+                    "Parcel {} of character {cid} holds {quantity} charges: too many for one item, kept",
+                    p.id
+                );
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::YELLOW,
+                        "That parcel is too large to hand out. Please see an administrator.",
+                    );
+                }
+                self.send_parcel_retrieve_ack(id);
+                return;
+            }
             if inst.is_stackable() {
                 // the whole row, as SetCharges(item_quantity) does: a barter sale returned by parcel can
                 // be more than one stack, and the row is deleted below. 32767 is stored for "unlimited".
-                inst.charges = if quantity > 0 {
-                    quantity.min(i16::MAX as u32 - 1) as i16
-                } else {
-                    1
-                };
+                inst.charges = if quantity > 0 { quantity as i16 } else { 1 };
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             if item_id == PARCEL_MONEY_ITEM_ID {
@@ -1622,5 +1634,50 @@ mod tests {
             "the parcel is still held"
         );
         assert_eq!(c.client_state, ClientState::Kicked);
+    }
+
+    /// More charges than one item can hold are not cut down and the row deleted: the parcel stays.
+    #[tokio::test]
+    async fn a_parcel_too_large_for_one_stack_is_kept() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9002;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.parcel.count = 1;
+        c.parcel.parcels.insert(
+            1,
+            CharacterParcels {
+                id: 1,
+                char_id: 9,
+                item_id: 9002,
+                quantity: 40_000,
+                slot_id: 1,
+                ..Default::default()
+            },
+        );
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let d: Vec<u8> = [u32::from(npc), u32::from(id), 1, 9002]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_shop_retrieve_parcel(id, &d).await;
+        let c = s.cl(id).unwrap();
+        assert!(c.parcel.parcels.contains_key(&1));
+        assert_eq!(c.items.inv.top_items().count(), 0);
     }
 }

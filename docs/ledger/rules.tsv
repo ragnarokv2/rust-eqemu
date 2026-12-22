@@ -86,7 +86,7 @@ Character:UseRaceClassExpBonuses	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldRaceExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldClassExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:RespawnFromHover	present	crates/zone/src/death.rs	-	bool
-Character:RespawnFromHoverTimer	present	crates/zone/src/death.rs	-	int
+Character:RespawnFromHoverTimer	present	crates/zone/src/respawn.rs	-	int
 Character:UseNewStatsWindow	present	crates/zone/src/stats_window.rs	-	bool
 Character:ItemCastsUseFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Character:MinStatusForNoDropExemptions	present	crates/world/src/client.rs	-	int

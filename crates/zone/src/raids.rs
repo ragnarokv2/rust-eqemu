@@ -1727,7 +1727,12 @@ impl Server {
             }
         }
         self.send_raid_state_to(rid, id);
-        self.send_raid_add_all(rid, &name);
+        // SendRaidAdd(GetName(), this): to the player alone, the others have the entry
+        if let Some(m) = self.raids.raids[&rid].member(&name) {
+            let add = add_packet(m);
+            self.raid_queue_to(id, OP_RaidUpdate, add);
+            self.raid_send_member_delegates_to(rid, &name, id);
+        }
         self.send_raid_motd_to(rid, id);
         let gid = self.raids.raids[&rid].group_of(&name);
         self.raid_group_update(rid, gid, false);
@@ -2410,6 +2415,22 @@ mod tests {
         assert_eq!(shown, 1);
         })
         .await;
+    }
+
+    /// Zone-in sends the add of the player to that player only (`SendRaidAdd(GetName(), this)`,
+    /// client_packet.cpp:602). Before, everyone in the zone was sent an add for a member they already listed.
+    #[tokio::test]
+    async fn a_raider_zoning_in_is_not_added_again_to_the_others() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        drain(&mut s, ids[1]);
+        s.client_connect_raid(ids[0]).await;
+        let adds = drain(&mut s, ids[1])
+            .iter()
+            .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_ADD.to_le_bytes())
+            .count();
+        assert_eq!(adds, 0);
     }
 
     /// Raid::AddMember -> Database::SetRaidGroupLeaderInfo: forming a raid makes the raid's and

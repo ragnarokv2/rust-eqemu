@@ -1661,3 +1661,91 @@ async fn a_late_death_save_takes_the_coin_only_when_it_is_written() {
     })
     .await;
 }
+
+/// The death's transaction stops at its first failed statement: after a deadlock the server has
+/// rolled back, and what followed would be committed a statement at a time. A deadlock is tried
+/// again whole; another failure leaves no corpse.
+#[tokio::test]
+async fn a_failed_death_write_stops_the_transaction_there() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+        ("character_currency", ""),
+        ("inventory", ""),
+    ];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let (corpses, inv) = (db.t("character_corpses"), db.t("inventory"));
+        let money = db.t("character_currency");
+        sql(
+            &db,
+            format!("INSERT INTO {money} (id, platinum) VALUES (9, 7)"),
+        )
+        .await;
+        sql(
+            &db,
+            format!("INSERT INTO {inv} (character_id, slot_id, item_id) VALUES (9, 23, 1001)"),
+        )
+        .await;
+        {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.pp.platinum = 7;
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 1001;
+            cl.items.inv.put_item(
+                23,
+                crate::item_instance::ItemInstance::new(
+                    std::sync::Arc::new(d),
+                    1,
+                    &mut crate::item_instance::Serials::default(),
+                ),
+            );
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        let count = format!("SELECT COUNT(*) FROM {corpses}");
+        let held = format!("SELECT COUNT(*) FROM {inv} WHERE character_id = 9");
+        let trigger = format!("{}zz_death", db.t(""));
+        let fail = |when: &str| {
+            format!(
+                "CREATE OR REPLACE TRIGGER {trigger} BEFORE DELETE ON {inv} FOR EACH ROW {when}"
+            )
+        };
+
+        // the death's first write fails for good: nothing after it runs
+        sql(&db, fail("SIGNAL SQLSTATE '45000'")).await;
+        s.save_player_corpse(id).await;
+        assert_eq!(number(&db, count.clone()).await, 0, "no corpse");
+        assert_eq!(number(&db, held.clone()).await, 1);
+        assert_eq!(
+            number(&db, format!("SELECT platinum FROM {money}")).await,
+            7
+        );
+
+        // a deadlock the first time (a sequence does not roll back): the whole is tried again
+        let seq = format!("{}zz_seq", db.t(""));
+        sql(&db, format!("CREATE OR REPLACE SEQUENCE {seq}")).await;
+        sql(
+            &db,
+            fail(&format!(
+                "IF NEXTVAL({seq}) = 1 THEN SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF"
+            )),
+        )
+        .await;
+        s.save_player_corpse(id).await;
+        sql(&db, format!("DROP SEQUENCE {seq}")).await;
+        assert_eq!(number(&db, count).await, 1);
+        assert_eq!(number(&db, held).await, 0);
+        assert_eq!(
+            number(&db, format!("SELECT platinum FROM {money}")).await,
+            0
+        );
+    })
+    .await;
+}

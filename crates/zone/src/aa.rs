@@ -1721,11 +1721,14 @@ impl Server {
             return;
         }
         let before = (c.aa.clone(), c.pp.aapoints, c.pp.aapoints_spent);
+        let queued = c.outbox.len();
         if c.finish_aa_purchase(&env, rank_id, false, true) {
             // the rows first: points spent on a rank that is not stored are gone at the next login
             if !self.save_aa(id).await && !self.db.is_none() {
                 if let Some(c) = self.cl(id) {
                     (c.aa, c.pp.aapoints, c.pp.aapoints_spent) = before;
+                    // nothing has gone out yet: the client is not told it has the rank
+                    c.outbox.truncate(queued);
                     c.message(chat_color::RED, "The purchase could not be saved.");
                 }
                 self.send_aa_table(id);

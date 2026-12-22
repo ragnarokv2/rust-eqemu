@@ -1647,6 +1647,9 @@ async fn a_purchase_that_cannot_be_stored_keeps_the_points() {
             let c = &s.entity.clients[&id];
             assert_eq!({ c.pp.aapoints }, 3, "the points stay");
             assert!(!c.aa.ranks.contains_key(&50), "no rank");
+            let told =
+                |(op, _): &(eq_rof2::EmuOp, Vec<u8>)| *op == eq_rof2::ops::OP_FormattedMessage;
+            assert!(!c.outbox.iter().any(told), "not told it was gained");
         },
     )
     .await;

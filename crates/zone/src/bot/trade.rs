@@ -117,6 +117,17 @@ impl Server {
         }
     }
 
+    /// `CalcBotStats(client->GetBotOption(Client::booStatsUpdate))`
+    fn bot_recalc_for(&mut self, bot: u16, client: u16) {
+        let cid = self
+            .entity
+            .clients
+            .get(&client)
+            .map_or(0, |c| c.character_id);
+        let text = self.bot_commands.owner_opts.get(&(cid, 1)) == Some(&true);
+        self.bot_calc_bot_stats(bot, text);
+    }
+
     /// An item between the owner's inventory and the bot's slot, written as one transaction
     /// (`db::move_item`) behind the owner's queued saves; `owner` is the owner's side of it. False: nothing
     /// was written and the caller moves nothing.
@@ -566,6 +577,7 @@ impl Server {
         }
 
         // perform the actual trades: the returns first
+        let mut taken_off = false;
         for r in client_return {
             if r.from_bot_slot == invslot::slotCursor {
                 // a failed trade return: no movement
@@ -604,9 +616,13 @@ impl Server {
                             r.from_bot_slot
                         ),
                     );
+                    if taken_off {
+                        self.bot_recalc_for(bot, client);
+                    }
                     self.trade_cancel_for(client, true).await;
                     return;
                 }
+                taken_off |= popped.is_some();
                 if let Some(b) = self
                     .entity
                     .npcs
@@ -683,20 +699,9 @@ impl Server {
             )
             .await;
         }
-        if accepted > 0 {
-            let text = self
-                .bot_commands
-                .owner_opts
-                .get(&(
-                    self.entity
-                        .clients
-                        .get(&client)
-                        .map_or(0, |c| c.character_id),
-                    1,
-                ))
-                .copied()
-                .unwrap_or(false);
-            self.bot_calc_bot_stats(bot, text);
+        // `if (accepted_count)` upstream, where a return always comes with one; here a save can have failed
+        if accepted > 0 || taken_off {
+            self.bot_recalc_for(bot, client);
         }
         if !event_trade.is_empty() {
             // the items of the trade slots (the cursor for ^inventorygive), null where empty, go to the script and

@@ -703,6 +703,49 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A trade that fails part way has taken items off the bot: its stats are worked out again (`CalcBotStats`,
+    /// bot.cpp:4894-4897, where a return always comes with an accepted item). Before, they were not.
+    #[tokio::test]
+    async fn a_partly_failed_trade_recalculates_the_bot() {
+        // (the write that fails, what is given, the bot's items that stay)
+        for (fail, given, stay) in [
+            ((invslot::slotPrimary, true), 5005, vec![5002]),
+            ((invslot::slotPrimary, false), 5003, vec![5001]),
+        ] {
+            let (mut s, bot, owner) = gear().await;
+            let mut src = DbItems::default();
+            for (id, slot, ty) in [
+                (5001, invslot::slotPrimary, 0),
+                (5002, invslot::slotSecondary, 8),
+                (5003, invslot::slotPrimary, 1),
+                (5005, invslot::slotPrimary, 0),
+            ] {
+                src.insert(item(id, 1 << slot, ty));
+            }
+            s.items.source = Box::new(src);
+            s.load_items(vec![5001, 5002, 5003, 5005]).await;
+            give(&mut s, bot, owner, 5001, -1).await;
+            give(&mut s, bot, owner, 5002, -1).await;
+            // the owner's option to be told of each recalculation
+            let c = s.cl(owner).unwrap();
+            c.outbox.clear();
+            let cid = c.character_id;
+            s.bot_commands.owner_opts.insert((cid, 1), true);
+            super::super::trade::FAIL_MOVE.set(Some(fail));
+            give(&mut s, bot, owner, given, -1).await;
+            super::super::trade::FAIL_MOVE.set(None);
+            let worn: Vec<u32> = s.bot_state_worn(bot).iter().map(|w| w.item.ID).collect();
+            assert_eq!(worn, stay);
+            assert!(
+                s.entity.clients[&owner]
+                    .outbox
+                    .iter()
+                    .any(|(_, d)| String::from_utf8_lossy(d).contains("Updating ")),
+                "{fail:?}: recalculated"
+            );
+        }
+    }
+
     /// bot.cpp:4266: a trade still `Trading` is cancelled, a stranger's trade is too, and an engaged owner may
     /// not trade.
     #[tokio::test]

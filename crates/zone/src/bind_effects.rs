@@ -334,9 +334,6 @@ impl Server {
                 } else {
                     self.move_pc(target, cur_zone, instance, [x, y, z, heading]);
                 }
-                if effect == SE_SUCCOR && self.rules.b("Spells:EvacClearAggroInSameZone") {
-                    self.clear_aggro(target);
-                }
             } else {
                 let zone = self.store.zone_id(&entry.teleport_zone);
                 self.move_pc(target, zone, 0, [x, y, z, heading]);
@@ -344,6 +341,10 @@ impl Server {
         } else if same {
             // GMMove (an NPC; a client-owned pet is moved too)
             self.gm_move_npc(target, [x, y, z, heading]);
+        }
+        // spell_effects.cpp:581: whoever was moved, a bot or an NPC too
+        if same && effect == SE_SUCCOR && self.rules.b("Spells:EvacClearAggroInSameZone") {
+            self.clear_aggro(target);
         }
     }
 }

@@ -1751,7 +1751,7 @@ impl Server {
                 189 | 198 => self.endurance_effect(target, amount),
                 57 => self.levitate_effect(target, entry.limit_value[i]),
                 89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
-                63 => self.wipe_hate_effect(caster, target, entry, amount),
+                63 => self.wipe_hate_lands(caster, target, entry, amount),
                 68 => self.reclaim_pet_effect(caster, target),
                 // SE_IllusionOther: Project Illusion
                 202 => {

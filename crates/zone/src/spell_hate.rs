@@ -384,6 +384,25 @@ impl Server {
         }
     }
 
+    /// SE_WipeHateList as the spell lands (spell_effects.cpp:1539): Spells:EvacClearAggroInSameZone wipes a client's
+    /// aggro whatever the blur then rolls. A tic of the buff (DoBuffTic, :4030) does not read the rule.
+    pub(crate) fn wipe_hate_lands(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+        value: i64,
+    ) {
+        let mezzed = self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed);
+        if !(mezzed && spell.formula.effect_id.contains(&31))
+            && self.rules.b("Spells:EvacClearAggroInSameZone")
+            && self.entity.clients.contains_key(&target)
+        {
+            self.clear_aggro(target);
+        }
+        self.wipe_hate_effect(caster, target, spell, value);
+    }
+
     /// SE_WipeHateList (63): the caster's memory blur chance (the base value plus the bonus) to make the
     /// target forget everyone; a mezzed target does not forget through a mez spell's blur.
     pub(crate) fn wipe_hate_effect(
@@ -396,12 +415,6 @@ impl Server {
         let mezzed = self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed);
         if mezzed && spell.formula.effect_id.contains(&31) {
             return;
-        }
-        // spell_effects.cpp:1539: the rule wipes a client's aggro whatever the blur then rolls
-        if self.rules.b("Spells:EvacClearAggroInSameZone")
-            && self.entity.clients.contains_key(&target)
-        {
-            self.clear_aggro(target);
         }
         if self.entity.mob_ref(caster).is_none() {
             return;

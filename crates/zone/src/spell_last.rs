@@ -334,7 +334,11 @@ mod tests {
             // memory blur on the client
             add_hate(&mut s);
             let blur = spell(302, 63, 0, 0, true);
+            // a tic of the blur does not read the rule (DoBuffTic, spell_effects.cpp:4030)
             s.wipe_hate_effect(npc, client, &blur, 0);
+            assert!(hates(&s), "memory blur tic, rule {on}");
+            let caster = s.spell_mob(npc).unwrap();
+            s.land_spell(npc, client, &caster, &blur).await;
             assert_eq!(hates(&s), !on, "memory blur, rule {on}");
 
             // evacuate in the same zone: a feign memory goes with the hate
@@ -345,6 +349,19 @@ mod tests {
             s.teleport_effect(client, client, &evac, 0, 88).await;
             let remembers = s.entity.npcs[&npc].combat.feign_memory.contains(&client);
             assert_eq!(remembers, !on, "evacuate, rule {on}");
+
+            // the same of an NPC that is evacuated
+            let other = s.add_npc(crate::npc::Npc::new(
+                s.entity.npcs[&npc].npc_type.clone(),
+                0,
+                [1.0; 4],
+                None,
+            ));
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(other, 100, 0);
+            s.teleport_effect(other, other, &evac, 0, 88).await;
+            let hates_npc = s.entity.npcs[&npc].combat.hate.contains(other);
+            assert_eq!(hates_npc, !on, "evacuate an NPC, rule {on}");
 
             // Call of the Hero: the client's DoT on the NPC no longer names it
             let dot = spell(304, 0, -10, 6, true);

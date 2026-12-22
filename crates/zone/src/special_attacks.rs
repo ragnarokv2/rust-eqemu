@@ -3581,7 +3581,11 @@ impl Server {
         };
         let live = self.rules.b("Combat:UseLiveCombatRounds");
         let dual = m.get_skill(skill::DUAL_WIELD) > 0
-            && (m.special[8] != 0 || (live && m.special[7] != 0));
+            && self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| crate::combat::npc_dual_wields(n, &m, live));
         if dual
             && self.rules.f().check_dual_wield(
                 &m,
@@ -8610,6 +8614,29 @@ mod tests {
                 "type {item_type} '{special}'"
             );
         }
+    }
+
+    /// `ProcessAttackRounds` in a rampage reaches `Mob::DoOffHandAttackRounds` (attack.cpp:6946), where a weapon in the secondary
+    /// slot opens the off hand like the DualWield ability. Before, a rampage used the off hand only with the ability.
+    #[tokio::test]
+    async fn an_npcs_rampage_swings_its_off_hand_weapon() {
+        let mut swings = [0; 2];
+        for (i, armed) in [false, true].into_iter().enumerate() {
+            let mut s = server_with_zone(&[]);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+            if armed {
+                s.entity.npcs.get_mut(&n).unwrap().equipment[14] =
+                    Some(test_item(1, |d| d.Damage = 1));
+            }
+            s.npc_attack_rounds(n, c, extra_options(&[0; 9], false, Special::Rampage), true)
+                .await;
+            swings[i] = damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == n)
+                .count();
+        }
+        assert_eq!(swings[1], swings[0] + 1, "{swings:?}");
     }
 
     #[tokio::test]

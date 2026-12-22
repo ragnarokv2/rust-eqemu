@@ -41,7 +41,7 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 | tasks (`cpp_and_rust_agree_on_tasks`) | a Lua giver offers a quest and a task (`eq.task_selector`), accept (not offered, offered, twice), speak-with activity, abandon, `AssignTask`, a shared task offer, invite, leader, quit | **agrees** after the fixes below; see the limits |
 | aggro (`cpp_and_rust_agree_on_who_aggros`) | 10 NPCs around a standing bot: KOS in range, out of range, gray, green and red cons, no faction, `always_aggro`, an ally, a radius edge from both sides | **agrees**: the same NPCs hit the bot (in range and not gray), no other |
 | social aggro (`cpp_and_rust_agree_on_social_aggro`) | the bot hits an ally NPC; which of 7 neighbours come: same faction near, far, other faction, no faction, level 60, gray, "no assist" ability | **agrees** (same four come, same four stay) |
-| flee (`cpp_and_rust_agree_on_fleeing`) | `#damage` an NPC to 40 % and 20 %: default, `FleePercent`, `AlwaysFlee`, `FleeingImmunity` | agrees, **but no NPC fled on either stack** (below) |
+| flee (`cpp_and_rust_agree_on_fleeing`) | `#damage` an NPC to 40 %, then 30 % or (the two that do not flee there) 20 %: default, `FleePercent`, `AlwaysFlee`, `FleeingImmunity` | agrees above the flee threshold; **fleeing itself is not measured** (below) |
 | leash and tether (`cpp_and_rust_agree_on_leash_and_tether`) | KOS NPCs pull, the bot walks 360 units away: plain, `Leash 100`, `Tether 100` | **agrees**: the plain one follows, the leashed and tethered stay home |
 
 ### Rust bugs found and fixed (each with a unit test in `crates/zone`)
@@ -84,10 +84,12 @@ unexplained difference prints the packet order of both sides (`word:length:last 
   member packet. Not a bug, listed for completeness: guild chat goes through the UCS in the C++ (not started by the
   harness; the speaker gets a string id) and is delivered by the zone in Rust. A port of this means moving the Rust
   guild code from "refresh all" to the C++ per-event packets (`guild_mgr`, `Client::SendGuild*`); not done in this pass.
-- **Fleeing is not measured.** With every NPC alone (own race, no faction; `Combat:FleeIfNotAlone`) and hit points of
-  40 % and 20 %, no NPC fled on either stack (the notes show equal positions and hit points); the flee check needs more
-  (a flee threshold roll, or a target that is not gray). The scenario proves `#damage`, the hit point reports and that
-  the two stacks agree in this case, not that fleeing agrees.
+- **Fleeing is not measured.** The scenario keeps every NPC that can flee at or above `Combat:FleeHPRatio` (25 %): the
+  harness loads no zone maps, and the C++ zone crashes when an NPC starts to flee without one (`Mob::CalculateNewFearpoint`,
+  fearpath.cpp:370, `zonemap->FindCeiling` on a null map); the Rust NPC runs off. The `FleePercent` and
+  `FleeingImmunity` NPCs go to 20 % and stay: `GetFleeRatio` takes the ability's level (1), not its parameter
+  (fearpath.cpp:29). The scenario proves `#damage`, the hit point reports, those two and that the stacks agree above the
+  threshold, not that fleeing agrees.
 - **Tasks: not reached.** The shared task offer (`eq.task_selector({shared task})`) answers with a message on both stacks
   and creates no task, so the shared invite, leader and quit steps ran against "no shared task" (equal on both now,
   after fix 5). The reward path (explore box, cash and experience) and the completed-task list are not played.

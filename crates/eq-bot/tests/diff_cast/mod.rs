@@ -279,7 +279,8 @@ pub async fn step(bot: &mut Bot, kind: &str) -> Result<(), String> {
 /// Used by `diff_pets` (the pet scenarios there still mask what the pet's name and special attacks roll).
 /// What the pet's chat lines (`GENERIC_STRINGID_SAY` 554 "%1 says '%T2'", `PET_ATTACKING` 5501 "%1 tells you, 'Attacking
 /// %2 Master.'") say of its name: a pet's name is a random draw (`pets.petnaming` 3, `NPC::GetRandPetName`), so the
-/// first argument becomes "pet" on both stacks before they are compared.
+/// first argument becomes "pet" on both stacks before they are compared, when it is one word of letters as such a name is
+/// (another speaker of these strings keeps its own).
 pub fn normalize(e: &mut eq_bot::diff::Entry) {
     if e.sent || e.op != "OP_FormattedMessage" || e.body.len() < 13 {
         return;
@@ -288,7 +289,10 @@ pub fn normalize(e: &mut eq_bot::diff::Entry) {
     if ![554, 5501].contains(&id) {
         return;
     }
-    if let Some(nul) = e.body[12..].iter().position(|b| *b == 0) {
+    let name_end = e.body[12..].iter().position(|b| *b == 0);
+    if let Some(nul) =
+        name_end.filter(|&n| n > 0 && e.body[12..12 + n].iter().all(u8::is_ascii_alphabetic))
+    {
         let mut body = e.body[..12].to_vec();
         body.extend(b"pet");
         body.extend(&e.body[12 + nul..]);

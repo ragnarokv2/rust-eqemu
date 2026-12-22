@@ -977,7 +977,8 @@ async fn episode(
                 .map(|s| s.info.id as u16)
         });
         // (both of our ids: a death and its zone-in inside the window give a new one, and the OP_Death names the old)
-        let mut ids = vec![(0u8, me_before as u16), (0, me), (1, npc)];
+        let mut ids = analyze::own_ids(me_before as u16, me);
+        ids.push((1, npc));
         ids.extend(pet.map(|p| (2, p)));
         // the merchant that stands by the NPC (its id is in the shop's packets)
         let shop = bot.with_model(|m| {

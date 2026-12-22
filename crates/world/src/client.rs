@@ -1068,8 +1068,10 @@ impl World {
         }
         let (charid, mut zone_id, mut instance_id) = (e.id, e.zone_id, e.zone_instance);
         // back in the game, whatever a zone last said (camped to character select): an expedition it joins
-        // next can give it the lead (upstream adds a member as Online)
-        self.dz_away.remove(&charid);
+        // next can give it the lead (upstream adds a member as Online). A link-dead mark stays until the zone-in
+        if self.dz_away.get(&charid) == Some(&crate::dz_process::OFFLINE) {
+            self.dz_away.remove(&charid);
+        }
         let zoning = self.client(id).is_some_and(|c| c.is_player_zoning);
         if !zoning {
             let roster = self

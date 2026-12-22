@@ -70,6 +70,9 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+/// `DynamicZoneMemberStatus::Offline`
+pub(crate) const OFFLINE: u8 = 2;
+
 impl World {
     /// `DynamicZoneManager::PurgeExpiredDynamicZones` (the boot pass): no members, no instance or an expired one.
     pub async fn dz_purge_expired(&mut self) {
@@ -196,7 +199,6 @@ impl World {
         character_id: u32,
         status: u8,
     ) {
-        const OFFLINE: u8 = 2;
         const LINKDEAD: u8 = 4;
         if status == OFFLINE {
             self.dz_online.remove(&character_id);
@@ -261,7 +263,6 @@ impl World {
     /// takes the entry's character away, and upstream's cached status stays online because a zoning client is not
     /// reported offline. One a zone reported offline is out, entry or not.
     fn dz_in_game(&self, char_id: u32) -> bool {
-        const OFFLINE: u8 = 2;
         self.dz_away.get(&char_id) != Some(&OFFLINE)
             && (self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id))
     }

@@ -538,8 +538,8 @@ mod tests {
         })
     }
 
-    fn failing(_: Db) -> impl Future<Output = ()> {
-        async { crate::db::note_fail() }
+    async fn failing(_: Db) {
+        crate::db::note_fail()
     }
 
     /// A process going down: a flush that waits for the database ends with the limit, and what is not

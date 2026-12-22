@@ -152,3 +152,115 @@ fn a_bot_is_equipped_through_the_trade_window_and_gives_the_item_back() {
         expect_caps(&st, (1, 0)).await;
     });
 }
+
+/// A write of the trade that fails moves nothing: the bot's row refuses the cap (`^inventorygive` and the trade
+/// window both leave it with the owner), then the owner's inventory row refuses it (`^inventoryremove` leaves it
+/// on the bot: the delete of the bot's row is rolled back). The cap is then still there after the owner zones.
+#[test]
+fn a_failed_save_neither_loses_nor_doubles_a_bots_item() {
+    run_with(tweaks(), |st| async move {
+        let mut owner = st.new_character("failowner", "Failowner").await;
+        give(&st, "Failowner", 33, CAP, 1).await;
+        st.enter(&mut owner, "Failowner").await;
+        let texts = |owner: &eq_bot::Bot, needle: &str| {
+            owner.with_model(|m| m.texts.iter().filter(|t| t.contains(needle)).count())
+        };
+        let hear = |needle: &'static str, n: usize| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().filter(|t| t.contains(needle)).count() >= n,
+                        Duration::from_secs(10),
+                    )
+                    .await
+                    .unwrap_or_else(|_| panic!("never heard {needle:?} {n} times"));
+            }
+        };
+        owner.say("^create Botone 1 1 male");
+        hear("Bot Created", 1).await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let refuse = |table: &str| {
+            format!("ALTER TABLE {p}{table} ADD CONSTRAINT {p}{table}_no CHECK (item_id <> {CAP})")
+        };
+        let allow = |table: &str| format!("ALTER TABLE {p}{table} DROP CONSTRAINT {p}{table}_no");
+
+        c.query_drop(refuse("bot_inventories")).await.unwrap();
+        owner.say("^inventorygive byname Botone");
+        hear("Failed to save item by slot to slot 2.", 1).await;
+        expect_caps(&st, (1, 0)).await;
+        assert_eq!(
+            owner.with_model(|m| m.inv.get(&33).copied()),
+            Some(CAP),
+            "still on the cursor"
+        );
+        assert_eq!(texts(&owner, "I have accepted"), 0);
+
+        // the same through the trade window: the cap comes back into the inventory
+        let bot = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Botone"))
+                .map(|s| s.info.id)
+                .unwrap()
+        });
+        let acks = owner.op_count(ops::OP_TradeRequestAck);
+        owner.trade_request(bot);
+        assert!(
+            owner
+                .wait_op(ops::OP_TradeRequestAck, acks, Duration::from_secs(5))
+                .await,
+            "the bot acks the trade request"
+        );
+        owner.move_item_slot(33, 3000, 0);
+        owner.trade_accept(bot);
+        hear("Failed to save item by slot to slot 2.", 2).await;
+        expect_caps(&st, (1, 0)).await;
+        c.query_drop(allow("bot_inventories")).await.unwrap();
+
+        // back to the cursor, and given: now it saves
+        let back = owner
+            .item_slot(CAP)
+            .expect("the cap came back from the window");
+        owner.move_item_slot(back as u32, 33, 0);
+        owner.say("^inventorygive byname Botone");
+        hear("I have accepted", 1).await;
+        expect_caps(&st, (0, 1)).await;
+
+        c.query_drop(refuse("inventory")).await.unwrap();
+        owner.say("^inventoryremove 2 byname Botone");
+        hear("Failed to delete item by slot from slot 2.", 1).await;
+        expect_caps(&st, (0, 1)).await;
+        assert_eq!(texts(&owner, "I have unequipped"), 0);
+        c.query_drop(allow("inventory")).await.unwrap();
+
+        // the owner zones (a grouped bot comes along, `bot_zoned.rs`; this one is spawned again) and the cap is
+        // still the bot's, once
+        owner.zone_to(st.zid as u16, 0);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        owner
+            .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
+            .await
+            .expect("the owner zoned");
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot is spawned again");
+        owner.say("^inventoryremove 2 byname Botone");
+        hear("I have unequipped", 1).await;
+        expect_caps(&st, (1, 0)).await;
+    });
+}

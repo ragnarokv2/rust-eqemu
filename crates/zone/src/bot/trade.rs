@@ -3,14 +3,14 @@
 //! slot it fits (in the order of the slots, or the slot asked for), what was there comes back to the owner, and
 //! the bot's stats are worked out again.
 //!
-//! Done: the bot
+//! Each item moves with its row in one transaction (`bot_move_item`). Done: the bot
 //! quest events are raised (`EVENT_TRADE` takes the items no slot takes when a bot script has it, `EVENT_EQUIP_ITEM_BOT`,
 //! `EVENT_UNEQUIP_ITEM_BOT`). Not done: the partial stack rule that upstream marks as not implemented, and
 //! `m_inv.PopItem` keeping the instance (the instance a bot returns is the one it holds).
 
 use super::db;
 use crate::Server;
-use crate::inventory::item_link_inst;
+use crate::inventory::{InvOp, item_link_inst};
 use crate::inventory_profile::{InventoryProfile, invaug, invbag, invslot};
 use crate::item_instance::ItemInstance;
 
@@ -109,6 +109,28 @@ impl Server {
                 .await;
             }
         }
+    }
+
+    /// An item between the owner's inventory and the bot's slot, written as one transaction
+    /// (`db::move_item`) behind the owner's queued saves; `owner` is the owner's side of it. False: nothing
+    /// was written and the caller moves nothing.
+    pub(crate) async fn bot_move_item(
+        &mut self,
+        client: u16,
+        bot_id: u32,
+        bot_slot: i16,
+        bot_item: Option<&ItemInstance>,
+        owner: impl FnOnce(&InventoryProfile) -> InvOp,
+    ) -> bool {
+        if self.db.is_none() {
+            return true; // a unit test's database: nothing to write
+        }
+        let Some(c) = self.entity.clients.get(&client).filter(|c| c.items.loaded) else {
+            return false;
+        };
+        let (cid, op) = (c.character_id, owner(&c.items.inv));
+        self.writer.flush_at(cid, "bot_move_item").await;
+        db::move_item(&self.db, bot_id, bot_slot as u32, bot_item, cid, &op).await
     }
 
     fn client_msg(&mut self, client: u16, color: u32, text: &str) {
@@ -540,7 +562,20 @@ impl Server {
             } else {
                 // a successful trade return: the bot's item (m_inv.PopItem)
                 let popped = self.bot_worn_instance(bot, r.from_bot_slot);
-                if !db::delete_item_by_slot(&self.db, bot_id, r.from_bot_slot as u32).await {
+                if let Some(back) = &popped
+                    && !self
+                        .bot_move_item(client, bot_id, r.from_bot_slot, None, |inv| {
+                            if r.to_client_slot == invslot::slotCursor {
+                                let mut cursor = inv.cursor.clone();
+                                cursor.push_back(back.clone());
+                                InvOp::Cursor(cursor)
+                            } else {
+                                InvOp::Slot(r.to_client_slot, Some(back.clone()))
+                            }
+                        })
+                        .await
+                {
+                    // the bot keeps it, so nothing more goes into the bot's slots
                     self.bot_owner_message(
                         bot,
                         &format!(
@@ -548,6 +583,8 @@ impl Server {
                             r.from_bot_slot
                         ),
                     );
+                    self.trade_cancel_for(client, true).await;
+                    return;
                 }
                 if let Some(b) = self
                     .entity
@@ -578,14 +615,26 @@ impl Server {
         }
 
         // the trades now go in as empty slot inserts
-        let accepted = client_trade.len();
+        let mut accepted = 0;
         for t in client_trade {
-            if !db::save_item_by_slot(&self.db, bot_id, t.to_bot_slot as u32, Some(&t.inst)).await {
+            let saved = self
+                .bot_move_item(client, bot_id, t.to_bot_slot, Some(&t.inst), |inv| {
+                    if t.from_client_slot == invslot::slotCursor {
+                        InvOp::Cursor(inv.cursor.iter().skip(1).cloned().collect())
+                    } else {
+                        InvOp::Slot(t.from_client_slot, None)
+                    }
+                })
+                .await;
+            if !saved {
+                // the item stays with the owner (the C++ takes it, and it is then nowhere)
                 self.bot_owner_message(
                     bot,
                     &format!("Failed to save item by slot to slot {}.", t.to_bot_slot),
                 );
+                continue;
             }
+            accepted += 1;
             self.bot_owner_message(
                 bot,
                 &format!("I have accepted {}.", item_link_inst(&t.inst)),

@@ -223,8 +223,23 @@ pub async fn save_item_by_slot(
         return true;
     };
     delete_item_by_slot(db, bot_id, slot_id).await;
+    let e = item_row(bot_id, slot_id, inst);
+    let Ok(mut c) = db.conn().await else {
+        return false;
+    };
+    db.repo::<BotInventories>()
+        .insert_one(&mut c, e)
+        .await
+        .is_ok_and(|e| e.inventories_index != 0)
+}
+
+fn item_row(
+    bot_id: u32,
+    slot_id: u32,
+    inst: &crate::item_instance::ItemInstance,
+) -> BotInventories {
     let aug = inst.augment_ids();
-    let e = BotInventories {
+    BotInventories {
         bot_id,
         slot_id,
         item_id: inst.id(),
@@ -246,14 +261,60 @@ pub async fn save_item_by_slot(
         augment_5: aug[4],
         augment_6: aug[5],
         ..Default::default()
-    };
+    }
+}
+
+/// An item moves between a bot's slot and its owner's inventory: the bot's row (`Some` replaces it, `None`
+/// deletes it) and the save of the owner's slot or cursor are one transaction. A crash or a failed write
+/// leaves both tables as they were, so the item is never in both or in neither. (The C++ writes them one by
+/// one, and takes the item from the client also when the bot's row did not save.)
+pub(crate) async fn move_item(
+    db: &Db,
+    bot_id: u32,
+    slot_id: u32,
+    inst: Option<&crate::item_instance::ItemInstance>,
+    char_id: u32,
+    owner: &crate::inventory::InvOp,
+) -> bool {
+    if bot_id == 0 || slot_id > EQUIPMENT_END {
+        return false;
+    }
     let Ok(mut c) = db.conn().await else {
         return false;
     };
-    db.repo::<BotInventories>()
-        .insert_one(&mut c, e)
+    if eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION")
         .await
-        .is_ok_and(|e| e.inventories_index != 0)
+        .is_err()
+    {
+        return false;
+    }
+    let repo = db.repo::<BotInventories>();
+    let mut ok = repo
+        .delete_where(
+            &mut c,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+        )
+        .await
+        .is_ok();
+    if let Some(inst) = inst {
+        ok = ok
+            && repo
+                .insert_one(&mut c, item_row(bot_id, slot_id, inst))
+                .await
+                .is_ok_and(|e| e.inventories_index != 0);
+    }
+    ok = ok
+        && match owner {
+            crate::inventory::InvOp::Slot(s, i) => db
+                .save_inventory(&mut c, char_id, i.as_ref(), *s)
+                .await
+                .is_ok(),
+            crate::inventory::InvOp::Cursor(cur) => {
+                db.save_cursor(&mut c, char_id, cur).await.is_ok()
+            }
+        };
+    let end = if ok { "COMMIT" } else { "ROLLBACK" };
+    eq_db_repos::repo::query_affected(&mut c, end).await.is_ok() && ok
 }
 
 /// `BotDatabase::SaveEquipmentColor` (bot_database.cpp:1196): the colour of one equipment slot of a bot, or of

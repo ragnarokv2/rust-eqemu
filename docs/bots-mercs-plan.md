@@ -97,7 +97,8 @@ functions `present`, none `missing` or `unknown`, and 114 `excluded` with a reas
 
 | What | Here | C++ |
 |---|---|---|
-| give, return and `^inventoryremove` | one transaction: a failed write or a crash moves nothing | writes one table after the other: a failed save loses the item, a failed delete doubles it |
+| give, return and `^inventoryremove` | one transaction per item: a failed write or a crash leaves that item where it was; what the same trade moved before it stays moved | writes one table after the other: a failed save loses the item, a failed delete doubles it |
+| a stack that comes back to the owner | goes to an empty slot | put over the owner's part stack of the same item, which is destroyed |
 | a bot's slot rewritten (item click charges) | delete and insert in one transaction | a failed insert loses the item |
 | coin left in a bot's trade window | comes back | dropped |
 | merc spell casting | starts like an NPC's cast (`shortcut:` in `merc_cast.rs`) | `Mob::CastSpell` |
@@ -118,3 +119,4 @@ copies the gear; a partial stack rule is unimplemented on both.
 | a differential run against C++ with bots or mercs on | numbers (stats, damage, spell choice) are checked against the C++ source, not against a running C++ server |
 | a restart of the zone process in a scenario | covered only as far as a new login: state is read from the same rows |
 | a process killed in the middle of a write | the guarantee is the database transaction; only a failing statement is tested |
+| a COMMIT whose reply is lost and whose read-back fails too | the move counts as not made: if it was applied, the item is on both sides until the zone reads them again |

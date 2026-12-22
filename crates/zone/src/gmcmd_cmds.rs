@@ -96,6 +96,19 @@ impl Server {
         }
     }
 
+    /// A GM command's write: false, and the GM is told, when it failed (the command does not go on to
+    /// say it worked).
+    pub(crate) async fn gm_write(&mut self, id: u16, sql: &str) -> bool {
+        if self.db.wrote(sql).await {
+            return true;
+        }
+        self.gm_msg(
+            id,
+            "That failed: the database could not be written. See the server log.",
+        );
+        false
+    }
+
     pub(crate) fn gm_position(&self, t: Tgt) -> [f32; 4] {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or([0.0; 4], |c| c.position),
@@ -1318,14 +1331,19 @@ impl Server {
         };
         c.gminvul = flag;
         let account = c.account_id;
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!(
+                    "UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
+                    self.db.t("account"),
+                    u8::from(flag)
+                ),
+            )
+            .await
+        {
+            return;
+        }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
             id,
@@ -1354,14 +1372,19 @@ impl Server {
         c.gm_hide_me = flag;
         c.tellsoff = flag && self.rules.b("Command:HideMeCommandDisablesTells");
         let (account, admin) = (c.account_id, c.admin);
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
-                self.db.t("account"),
-                u8::from(flag)
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!(
+                    "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
+                    self.db.t("account"),
+                    u8::from(flag)
+                ),
+            )
+            .await
+        {
+            return;
+        }
         // players below this status lose sight of the client (or get it back)
         if flag {
             // Client::SetHideMe: `entity_list.RemoveFromTargets(this)`

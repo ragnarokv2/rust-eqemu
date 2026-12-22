@@ -121,13 +121,13 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.zone_time.timezone = tz;
         }
-        self.db
-            .raw(&format!(
+        if !self.gm_write(id, &format!(
                 // ZoneDatabase::SetZoneTimezone
                 "UPDATE {} SET timezone = {tz} WHERE zoneidnumber = {zone_id} AND version = {version}",
                 self.db.t("zone")
-            ))
-            .await;
+            )).await {
+            return;
+        }
         let now = crate::unix_now();
         if let Some(t) = self
             .zone

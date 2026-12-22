@@ -48,12 +48,12 @@ impl Server {
         let on = to_bool(&sep.a(2));
         let account = self.entity.clients.get(&id).map_or(0, |c| c.account_id);
         let v = u8::from(on);
-        self.db
-            .raw(&format!(
+        if !self.gm_write(id, &format!(
                 "UPDATE `{}` SET `flymode` = {v}, `gmspeed` = {v}, `invulnerable` = {v}, `hideme` = {v} WHERE `id` = {account}",
                 self.db.t("account")
-            ))
-            .await;
+            )).await {
+            return;
+        }
         if let Some(c) = self.cl(id) {
             c.gminvul = on;
         }

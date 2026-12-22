@@ -139,12 +139,12 @@ impl Server {
             } else {
                 -1.0
             };
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "INSERT INTO {t} (gridid, zoneid, `number`, x, y, z, heading, pause) VALUES ({grid}, {zone}, {waypoint}, {}, {}, {}, {heading}, {pause})",
                     p[0], p[1], p[2]
-                ))
-                .await;
+                )).await {
+                return;
+            }
             self.gm_msg(
                 id,
                 &format!(
@@ -153,11 +153,11 @@ impl Server {
                 ),
             );
         } else if kind.eq_ignore_ascii_case("delete") {
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "DELETE FROM {t} WHERE `gridid` = {grid} AND `zoneid` = {zone} AND `number` = {waypoint}"
-                ))
-                .await;
+                )).await {
+                return;
+            }
             self.gm_msg(
                 id,
                 &format!("Waypoint {waypoint} deleted from grid {grid}."),
@@ -206,16 +206,20 @@ impl Server {
                 ))
                 .await
                 + 1;
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "INSERT INTO {grid_t} (id, zoneid, type, type2) VALUES ({grid}, {zone}, 0, 0)"
-                ))
-                .await;
-            self.db
-                .raw(&format!(
-                    "UPDATE {spawn_t} SET `pathgrid` = {grid} WHERE `id` = {spawn2}"
-                ))
-                .await;
+                )).await {
+                return;
+            }
+            if !self
+                .gm_write(
+                    id,
+                    &format!("UPDATE {spawn_t} SET `pathgrid` = {grid} WHERE `id` = {spawn2}"),
+                )
+                .await
+            {
+                return;
+            }
         }
         let next = self
             .scalar(format!(
@@ -223,12 +227,12 @@ impl Server {
             ))
             .await
             + 1;
-        self.db
-            .raw(&format!(
+        if !self.gm_write(id, &format!(
                 "INSERT INTO {entries} (gridid, zoneid, `number`, x, y, z, heading, pause) VALUES ({grid}, {zone}, {next}, {}, {}, {}, {heading}, {pause})",
                 p[0], p[1], p[2]
-            ))
-            .await;
+            )).await {
+            return;
+        }
         // the NPC takes the grid (the zone's copy of the grids is read again first)
         self.load_grids().await;
         let grid_id = if created {
@@ -298,11 +302,11 @@ impl Server {
                     );
                     return;
                 }
-                self.db
-                    .raw(&format!(
+                if !self.gm_write(id, &format!(
                         "INSERT INTO {grid_t} (id, zoneid, type, type2) VALUES ({grid}, {zone}, {wander}, {pause})"
-                    ))
-                    .await;
+                    )).await {
+                    return;
+                }
                 self.gm_msg(
                     id,
                     &format!(
@@ -312,16 +316,26 @@ impl Server {
             }
             "delete" => {
                 let grid = u32::try_from(to_int(&sep.a(2)).max(0)).unwrap_or(0);
-                self.db
-                    .raw(&format!(
-                        "DELETE FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}"
-                    ))
-                    .await;
-                self.db
-                    .raw(&format!(
-                        "DELETE FROM {entries} WHERE `gridid` = {grid} AND `zoneid` = {zone}"
-                    ))
-                    .await;
+                if !self
+                    .gm_write(
+                        id,
+                        &format!("DELETE FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}"),
+                    )
+                    .await
+                {
+                    return;
+                }
+                if !self
+                    .gm_write(
+                        id,
+                        &format!(
+                            "DELETE FROM {entries} WHERE `gridid` = {grid} AND `zoneid` = {zone}"
+                        ),
+                    )
+                    .await
+                {
+                    return;
+                }
                 self.gm_msg(id, &format!("Grid {grid} deleted from zone ID {zone}."));
             }
             "max" => {

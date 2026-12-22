@@ -129,13 +129,19 @@ impl Server {
         } else {
             String::new()
         };
-        self.db
-            .raw(&format!(
-                "UPDATE {} SET auto_login_charname = '{}' WHERE id = {account}",
-                self.db.t("account"),
-                escape(&name)
-            ))
-            .await;
+        if !self
+            .gm_write(
+                id,
+                &format!(
+                    "UPDATE {} SET auto_login_charname = '{}' WHERE id = {account}",
+                    self.db.t("account"),
+                    escape(&name)
+                ),
+            )
+            .await
+        {
+            return;
+        }
         self.gm_msg(
             id,
             &format!("Auto login character has been set to '{name}' for {d}."),

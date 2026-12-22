@@ -95,17 +95,23 @@ impl Server {
                     } else {
                         String::new()
                     };
-                    self.db
-                        .raw(&format!(
-                            "UPDATE {t} SET `value` = '{v}'{set_expires} WHERE id = {row}"
-                        ))
-                        .await;
+                    if !self
+                        .gm_write(
+                            id,
+                            &format!(
+                                "UPDATE {t} SET `value` = '{v}'{set_expires} WHERE id = {row}"
+                            ),
+                        )
+                        .await
+                    {
+                        return;
+                    }
                 } else {
-                    self.db
-                        .raw(&format!(
+                    if !self.gm_write(id, &format!(
                             "INSERT INTO {t} (`key`, `value`, expires, account_id, character_id, npc_id, bot_id, zone_id, instance_id) VALUES ('{k}', '{v}', {at}, 0, {cid}, {nid}, {bid}, 0, 0)"
-                        ))
-                        .await;
+                        )).await {
+                        return;
+                    }
                 }
                 let shown = if expires == 0 {
                     "Never".to_string()

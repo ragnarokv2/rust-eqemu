@@ -310,7 +310,9 @@ impl Server {
                 "UPDATE `{}` SET `is_buried` = 1 WHERE `charid` = {cid}",
                 self.db.t("character_corpses")
             );
-            self.db.raw(&sql).await;
+            if !self.db.wrote(&sql).await {
+                return;
+            }
         }
     }
 
@@ -326,7 +328,9 @@ impl Server {
                 "UPDATE `{}` SET `is_buried` = 1 WHERE `id` = {db_id}",
                 self.db.t("character_corpses")
             );
-            self.db.raw(&sql).await;
+            if !self.db.wrote(&sql).await {
+                return;
+            }
             if let Some(p) = self
                 .entity
                 .corpses
@@ -392,11 +396,11 @@ impl Server {
             return;
         }
         if remove {
-            self.db
-                .raw(&format!(
+            if !self.gm_write(id, &format!(
                     "UPDATE {sg} SET dist = 0, min_x = 0, max_x = 0, min_y = 0, max_y = 0, delay = 0 WHERE id = {group}"
-                ))
-                .await;
+                )).await {
+                return;
+            }
             let name = self.mob_clean_name(n);
             self.gm_msg(
                 id,

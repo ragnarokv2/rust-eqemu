@@ -1421,7 +1421,9 @@ impl Server {
             self.db.t("account"),
             u8::from(on)
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
         let d = self.target_desc(id, Tgt::Client(t), false);
         self.gm_msg(
             id,
@@ -1472,7 +1474,9 @@ impl Server {
             "UPDATE `{}` SET `flymode` = {mode} WHERE `id` = {account}",
             self.db.t("account")
         );
-        self.db.raw(&sql).await;
+        if !self.gm_write(id, &sql).await {
+            return;
+        }
         let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,
@@ -1808,7 +1812,9 @@ impl Server {
                     "UPDATE `{}` SET `anon` = {flag} WHERE `id` = {cid}",
                     self.db.t("character_data")
                 );
-                self.db.raw(&sql).await;
+                if !self.gm_write(id, &sql).await {
+                    return;
+                }
             }
             if !exists {
                 self.gm_msg(

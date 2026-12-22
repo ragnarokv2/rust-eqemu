@@ -2083,7 +2083,12 @@ impl Server {
                     .await
             })
         };
-        if row.map_or(0, |x| x.id) == 0 {
+        let mut written = row.is_some_and(|x| x.id != 0);
+        // an insert whose reply was lost may be committed: then the parcel is the buyer's
+        if !written && slot >= 0 {
+            written = self.parcel_is_there(&parcel).await;
+        }
+        if !written {
             // the trader is paid and has lost the item: the buyer gets the coin back
             log!(
                 Error,
@@ -2137,6 +2142,21 @@ impl Server {
             )
             .await;
         }
+    }
+
+    async fn parcel_is_there(&self, p: &CharacterParcels) -> bool {
+        let filter = format!(
+            "char_id = {} AND slot_id = {} AND item_id = {} AND quantity = {}",
+            p.char_id, p.slot_id, p.item_id, p.quantity
+        );
+        crate::db::retry!("BazaarPurchase parcel lookup", async {
+            let mut c = self.db.conn().await?;
+            self.db
+                .repo::<CharacterParcels>()
+                .get_where(&mut c, &filter)
+                .await
+        })
+        .is_some_and(|rows| rows.iter().any(|r| r.from_name == p.from_name))
     }
 
     /// Coin back to a buyer, online or not.
@@ -2301,22 +2321,7 @@ mod tests {
             ] {
                 c.query_drop(q).await.unwrap();
             }
-            s.bazaar_pending.insert(
-                7,
-                super::PendingParcelBuy {
-                    buyer_cid: 9,
-                    buyer_name: "Zzbuyer".into(),
-                    tbs: eq_rof2::pod::zeroed(),
-                    item_id: 1001,
-                    item_name: "a thing".into(),
-                    augs: [0; 6],
-                    charges: 1,
-                    quantity: 1,
-                    price: 100,
-                    paid: 100,
-                    seller: "Zzseller".into(),
-                },
-            );
+            s.bazaar_pending.insert(7, pending());
             s.bazaar_purchase_answer(eq_rof2::pod::zeroed(), 7, true)
                 .await;
             let n: Option<i64> = c
@@ -2330,5 +2335,58 @@ mod tests {
             assert_eq!((n, copper), (Some(1), Some(105)));
         })
         .await;
+    }
+
+    /// A parcel that was written though the zone never learned so (its reply lost) is not paid for
+    /// twice: the buyer keeps the parcel and gets no coin back.
+    #[tokio::test]
+    async fn a_parcel_that_was_written_is_not_refunded() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("character_parcels", ""), ("character_currency", "")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let (parcels, money) = (db.t("character_parcels"), db.t("character_currency"));
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {money} (id, copper) VALUES (9, 5)"),
+                // the row is written and no id comes back: what the zone sees of a lost reply
+                format!("ALTER TABLE {parcels} MODIFY id INT UNSIGNED NOT NULL DEFAULT 0"),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.bazaar_pending.insert(7, pending());
+            s.bazaar_purchase_answer(eq_rof2::pod::zeroed(), 7, true)
+                .await;
+            let n: Option<i64> = c
+                .query_first(format!("SELECT COUNT(*) FROM {parcels}"))
+                .await
+                .unwrap();
+            let copper: Option<i64> = c
+                .query_first(format!("SELECT copper FROM {money} WHERE id = 9"))
+                .await
+                .unwrap();
+            assert_eq!((n, copper), (Some(1), Some(5)));
+        })
+        .await;
+    }
+
+    fn pending() -> super::PendingParcelBuy {
+        super::PendingParcelBuy {
+            buyer_cid: 9,
+            buyer_name: "Zzbuyer".into(),
+            tbs: eq_rof2::pod::zeroed(),
+            item_id: 1001,
+            item_name: "a thing".into(),
+            augs: [0; 6],
+            charges: 1,
+            quantity: 1,
+            price: 100,
+            paid: 100,
+            seller: "Zzseller".into(),
+        }
     }
 }

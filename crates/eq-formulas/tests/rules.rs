@@ -148,38 +148,50 @@ fn spell_resist_rules() {
     assert_eq!(pet_lands("false"), 200);
 }
 
-/// zone/mob.cpp:5453-5486 `GetHaste`: the Bots and Mercs caps on worn and spell haste, the over-haste cap, and
-/// the rules that drop the level limits.
+/// zone/mob.cpp:5419-5510 `GetHaste`: the Bots caps on worn and spell haste, the over-haste cap, and the rule that
+/// drops the level limits. A merc is an NPC as well (merc.h does not override `IsNPC`, bot.h:326 does), so the NPC
+/// caps come first and of the Mercs rules only the level limit of the worn haste is ever read.
 #[test]
 fn bot_and_merc_haste_caps() {
-    for (kind, bot) in [("Bots", true), ("Mercs", false)] {
-        let mut m = Mob {
-            is_npc: false,
-            is_bot: bot,
-            is_merc: !bot,
-            level: 60,
-            ..Mob::default()
-        };
-        m.spellbonuses.haste = 90;
-        m.spellbonuses.hastetype3 = 50;
-        m.itembonuses.haste = 40;
-        let haste = |set: &[(&str, &str)], m: &Mob| Vanilla.haste(m, &rules(set), None);
-        let (cap, v3, ignore) = (
-            format!("{kind}:{kind}HasteCap"),
-            format!("{kind}:{kind}Hastev3Cap"),
-            format!("{kind}:{kind}IgnoreLevelBasedHasteCaps"),
-        );
-        // 130 capped at 100, then 25 of the over haste
-        assert_eq!(haste(&[], &m), 225, "{kind}");
-        assert_eq!(haste(&[(&cap, "60")], &m), 185, "{kind}");
-        assert_eq!(haste(&[(&v3, "5")], &m), 205, "{kind}");
-        // no limit on the over haste
-        assert_eq!(haste(&[(&ignore, "true")], &m), 250, "{kind}");
-        // a level 20 one has 10 of its worn haste, unless the level limits are off
-        m.level = 20;
-        assert_eq!(haste(&[], &m), 210, "{kind}");
-        assert_eq!(haste(&[(&ignore, "true")], &m), 250, "{kind}");
+    let haste = |set: &[(&str, &str)], m: &Mob| Vanilla.haste(m, &rules(set), None);
+    let mut bot = Mob {
+        is_npc: false,
+        is_bot: true,
+        level: 60,
+        ..Mob::default()
+    };
+    bot.spellbonuses.haste = 90;
+    bot.spellbonuses.hastetype3 = 50;
+    bot.itembonuses.haste = 40;
+    let mut merc = Mob {
+        is_npc: true,
+        is_bot: false,
+        is_merc: true,
+        ..bot.clone()
+    };
+    let ignore = [("Bots:BotsIgnoreLevelBasedHasteCaps", "true")];
+    // 130 capped at 100, then 25 of the over haste
+    assert_eq!(haste(&[], &bot), 225);
+    assert_eq!(haste(&[("Bots:BotsHasteCap", "60")], &bot), 185);
+    assert_eq!(haste(&[("Bots:BotsHastev3Cap", "5")], &bot), 205);
+    // no limit on the over haste
+    assert_eq!(haste(&ignore, &bot), 250);
+    // a level 20 one has 10 of its worn haste, unless the level limits are off
+    bot.level = 20;
+    assert_eq!(haste(&[], &bot), 210);
+    assert_eq!(haste(&ignore, &bot), 250);
+
+    // 130 is under the NPC cap of 150
+    assert_eq!(haste(&[], &merc), 255);
+    for rule in ["Mercs:MercsHasteCap", "Mercs:MercsHastev3Cap"] {
+        assert_eq!(haste(&[(rule, "5")], &merc), 255, "{rule}");
     }
+    assert_eq!(haste(&[("NPC:NPCHasteCap", "60")], &merc), 185);
+    assert_eq!(haste(&[("NPC:NPCHastev3Cap", "5")], &merc), 235);
+    merc.level = 20;
+    let ignore = [("Mercs:MercsIgnoreLevelBasedHasteCaps", "true")];
+    assert_eq!(haste(&[], &merc), 210);
+    assert_eq!(haste(&ignore, &merc), 240);
 }
 
 /// zone/exp.cpp:41-55 `ScaleAAXPBasedOnCurrentAATotal` (the AA:ModernAAScaling* rules) and :257

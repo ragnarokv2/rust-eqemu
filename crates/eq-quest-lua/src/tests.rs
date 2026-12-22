@@ -229,6 +229,9 @@ impl QuestHost for Fake {
     fn log_quest_error(&self, msg: &str) {
         self.log.borrow_mut().push(msg.to_string());
     }
+    fn log_debug(&self, level: i32, msg: &str) {
+        self.rec(format!("debug {level} {msg}"));
+    }
     fn expedition_call(&self, c: crate::ExpCall) -> crate::ExpReply {
         use crate::ExpCall::*;
         self.exp_log.borrow_mut().push(format!("{c:?}"));
@@ -7028,7 +7031,7 @@ end"#,
 fn log_calls_instance_ids_and_spawned_npc_counts() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
-  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c")
+  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c") eq.debug("d") eq.debug("e", 2)
   local mine, other = eq.get_instance_ids("qeynos2"), eq.get_instance_ids_by_char_id("qeynos2", 5)
   e.self:Say(#mine .. "," .. #other .. "," .. eq.count_spawned_npcs({100, 101}) .. "," .. eq.count_spawned_npcs({}) .. "," ..
     eq.count_spawned_npcs(5))
@@ -7046,6 +7049,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let d = host.data_log.borrow().join("|");
     assert!(d.contains("instance_ids") && d.contains("qeynos2"), "{d}");
+    assert!(host.calls().join("|").contains("debug 1 d|debug 2 e"));
     assert!(
         host.calls().join("|").contains("say 7 0,0,1,0,0"),
         "{:?}",

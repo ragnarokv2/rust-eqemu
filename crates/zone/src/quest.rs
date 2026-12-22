@@ -1042,8 +1042,15 @@ impl QuestHost for ThreadHost {
         match category {
             "combat" => log!(Combat, "{}", msg.trim()),
             "spells" => log!(Spells, "{}", msg.trim()),
-            "quest_debug" => log!(QuestDebug, "{msg}"),
+            "error" => log!(Error, "{}", msg.trim()),
             _ => log!(Quests, "{}", msg.trim()),
+        }
+    }
+    fn log_debug(&self, level: i32, msg: &str) {
+        match level {
+            1 => eq_log::log!(General, QuestDebug, "{msg}"),
+            2 => eq_log::log!(Detail, QuestDebug, "{msg}"),
+            _ => {}
         }
     }
     fn timing_on(&self) -> bool {
@@ -1906,9 +1913,12 @@ impl Quests {
         });
         let start = Instant::now();
         let zone = zone.to_string();
+        let log_scope = eq_log::instance().thread_scope();
         let spawned = std::thread::Builder::new()
             .name("quests".into())
             .spawn(move || {
+                // in `rust-server` a script's error is this zone's: its name, its file and its GMs only
+                eq_log::instance().join_thread_scope(log_scope);
                 let host = Rc::new(ThreadHost {
                     zone,
                     version,
@@ -3678,6 +3688,35 @@ end"#,
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// In `rust-server` the zone thread has a log scope of its own, and its quest thread logs as the same zone: a script's
+    /// error goes to that zone's GMs, not through the process's (world's) handler to the GMs of every zone.
+    #[test]
+    fn a_hosted_zones_script_error_goes_to_that_zones_gms() {
+        let heard = std::thread::spawn(|| {
+            let ls = eq_log::instance();
+            ls.enter_thread_scope(eq_log::Platform::Zone);
+            let heard = Arc::new(Mutex::new(Vec::<String>::new()));
+            let h = heard.clone();
+            ls.set_gmsay_handler(Arc::new(move |_, _, m| h.lock().unwrap().push(m.into())));
+            let (q, dir) = quests(&[(
+                "testzone/Orc_Pawn.lua",
+                "function event_say(e) error('only here') end",
+            )]);
+            npc_event(
+                &q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            );
+            drop(q);
+            let _ = std::fs::remove_dir_all(dir);
+            heard.lock().unwrap().clone()
+        })
+        .join()
+        .unwrap();
+        assert!(heard.iter().any(|m| m.contains("only here")), "{heard:?}");
+    }
+
     #[test]
     fn lua_errors_do_not_stop_later_events() {
         let (q, dir) = quests(&[
@@ -3704,14 +3743,14 @@ end"#,
         // is the process's: a fuzz test that sets its own meanwhile costs a try
         let shown = (0..5).any(|_| {
             let sink = Arc::new(Mutex::new(Vec::<String>::new()));
-            eq_log::instance().capture_console(Some(sink.clone()));
+            let before = eq_log::instance().capture_console(Some(sink.clone()));
             npc_event(
                 &q,
                 Event::Say,
                 vec![npc(10, "Orc_Pawn", 42), client(20)],
                 "x",
             );
-            eq_log::instance().capture_console(None);
+            eq_log::instance().capture_console(before);
             let lines = sink.lock().unwrap();
             lines
                 .iter()

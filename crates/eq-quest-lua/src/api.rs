@@ -6286,7 +6286,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         .unwrap_or_default()));
     def!("debug", |_l, inn, a: (String, Option<i32>)| {
         // lua_debug (lua_general.cpp:1602-1611): the QuestDebug category, not an error
-        inn.host.log_line("quest_debug", &a.0);
+        inn.host.log_debug(a.1.unwrap_or(1), &a.0);
         Ok(())
     });
     def!("seconds", |_l, _inn, a: Value| {

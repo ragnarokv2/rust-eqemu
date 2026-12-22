@@ -592,10 +592,11 @@ fn handin_map(
                 out.insert(key, handin_value(&v)?);
             }
             Some(_) => {}
-            None => host.log_quest_error(&format!(
-                "{what} key type [{}] not supported",
-                k.type_name()
-            )),
+            // LogError (lua_general.cpp:5684, lua_npc.cpp:903), not a quest error
+            None => host.log_line(
+                "error",
+                &format!("{what} key type [{}] not supported", k.type_name()),
+            ),
         }
     }
     Ok(out)

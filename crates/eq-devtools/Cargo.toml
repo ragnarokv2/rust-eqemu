@@ -17,3 +17,4 @@ serde_json = "1"
 regex = "1"
 rand = "0.9"
 eq-db-repos = { path = "../eq-db-repos" }
+eq-map = { path = "../eq-map" }

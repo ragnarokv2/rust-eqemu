@@ -818,7 +818,7 @@ impl Server {
                 // Mob::CanUseAlternateAdvancementRank: a bot's expansions and its own race
                 Some(b) => Subject {
                     base_race: b.base_race,
-                    ..Subject::of_npc(n, b.expansion_bitmask as u32)
+                    ..Subject::of_npc(n, self.bot_expansions(b) as u32)
                 },
                 None => Subject::of_npc(n, self.rules.i("World:ExpansionSettings") as u32),
             }),
@@ -1363,7 +1363,7 @@ impl Server {
     }
 
     /// Client::SetAppearance(eaStanding)
-    fn stand_up(&mut self, id: u16) {
+    pub(crate) fn stand_up(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
             c.combat.sitting = false;
         }

@@ -253,8 +253,9 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
-    // no delay between parcels: the test sends two in a row
-    zone.rules.set("Parcel:ParcelDeliveryDelay", "1");
+    // no delay between parcels: the test sends two in a row. 0 is no delay, as `Timer(0)` with `Enable()` in the C++
+    // (before, 0 left the 30 s default and the second send was refused)
+    zone.rules.set("Parcel:ParcelDeliveryDelay", "0");
     let _task = tokio::spawn(serve(zone, rx, ".".into(), 0));
 
     let mut world = FakeWorld::accept(&listener).await;

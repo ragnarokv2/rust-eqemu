@@ -123,6 +123,37 @@ impl Server {
         }
     }
 
+    /// `NPC::ResumeWandering`: a grid paused by a quest (negative) goes on at once, with the waypoint a
+    /// MoveTo put aside; a plain pause timer is triggered. On its waypoint already, it goes on to the next.
+    fn resume_wandering(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.wp.grid < 0 {
+            n.ai_walking_timer.disable();
+            n.wp.grid = n.wp.grid.saturating_neg();
+            if n.wp.cur_wp == crate::movement::WP_QUEST_CONTROL_GRID {
+                n.wp.cur_wp = n.wp.save_wp;
+                crate::movement::update_waypoint(n, n.wp.cur_wp);
+            }
+        } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
+            n.ai_walking_timer.trigger();
+        } else {
+            return;
+        }
+        if n.wp.current[..2] == n.position[..2]
+            && let Some(z) = self.zone.as_mut()
+        {
+            let sp = &mut z.spawns;
+            crate::movement::calculate_new_waypoint(n, sp.map.as_ref(), sp.random.as_mut());
+            n.wp.departed = Some(n.wp.cur_wp);
+            if n.appearance != crate::npc::EA_STANDING {
+                n.appearance = crate::npc::EA_STANDING;
+                self.npc_appearance_packet(id, crate::npc::EA_STANDING, false);
+            }
+        }
+    }
+
     pub(crate) fn quest_mob_op(&mut self, id: u16, op: MobOp) {
         match op {
             MobOp::SetSpecialAbility { ability, level } => {
@@ -295,16 +326,7 @@ impl Server {
                 }
             }
             MobOp::ResumeWandering => {
-                // NPC::ResumeWandering: a grid paused by a quest (negative) goes on at once; a plain
-                // pause timer is triggered
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    if n.wp.grid < 0 {
-                        n.ai_walking_timer.disable();
-                        n.wp.grid = n.wp.grid.saturating_neg();
-                    } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
-                        n.ai_walking_timer.trigger();
-                    }
-                }
+                self.resume_wandering(id);
             }
             MobOp::NavigateTo { x, y, z, run } => {
                 let Some(zone) = self.zone.as_mut() else {
@@ -1093,12 +1115,21 @@ impl Server {
         self.send_illusion(id, &a);
         for slot in 0..9u8 {
             let at = [f64::from(slot), 0.0];
-            let material = self
-                .quest_mob_get(other, "GetEquipmentMaterial", at)
-                .unwrap_or(0.0);
-            let color = self
-                .quest_mob_get(other, "GetEquipmentColor", at)
-                .unwrap_or(0.0);
+            // the armour slots of anyone but a client: the textures and GetArmorTint, not what is worn (mob.cpp:8298)
+            let armor = slot <= 6 && !self.entity.clients.contains_key(&other);
+            let (material, color) = if armor {
+                let m = if slot == 0 {
+                    a.helmet_texture
+                } else {
+                    a.texture
+                };
+                let tint = self.quest_mob_get(other, "GetArmorTint", at);
+                (f64::from(m), tint.unwrap_or(0.0))
+            } else {
+                let m = self.quest_mob_get(other, "GetEquipmentMaterial", at);
+                let c = self.quest_mob_get(other, "GetEquipmentColor", at);
+                (m.unwrap_or(0.0), c.unwrap_or(0.0))
+            };
             self.quest_mob_set(id, "WearChange", [f64::from(slot), material, color, 0.0]);
         }
         let skills = if let Some(o) = self.entity.npcs.get(&other) {
@@ -2533,6 +2564,56 @@ mod tests {
         assert!(name.starts_with(b"Orc"), "{name:?}");
     }
 
+    /// `Mob::CloneAppearance` of an NPC (mob.cpp:8298): its armour slots are its texture and its own tint (not the worn
+    /// item's colour), its weapons `GetEquipmentColor`, which falls back to the item's. Before, a script's
+    /// `GetEquipmentColor` of an untinted NPC was 0.
+    #[test]
+    fn clone_appearance_takes_the_tint_for_armour_and_the_item_colour_for_weapons() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, id) = server_with_npc();
+        let t = NpcType {
+            texture: 3,
+            ..Default::default()
+        };
+        let mut other = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        let item = crate::item_instance::test_item(5, |d| d.Color = 0xFF12_3456);
+        (other.equipment[17], other.equipment[13]) = (Some(item.clone()), Some(item));
+        let other = s.add_npc(other);
+        assert_eq!(
+            s.quest_mob_get(other, "GetEquipmentColor", [1.0, 0.0]),
+            Some(f64::from(0xFF12_3456u32))
+        );
+        assert_eq!(
+            s.quest_mob_get(other, "GetArmorTint", [1.0, 0.0]),
+            Some(0.0)
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            id,
+            MobOp::CloneAppearance {
+                other: u32::from(other),
+                clone_name: false,
+            },
+        );
+        let worn: Vec<(u8, u32, u32)> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| {
+                let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(b).unwrap();
+                (w.wear_slot_id, w.material, { w.color.Color })
+            })
+            .collect();
+        assert!(worn.contains(&(1, 3, 0)), "{worn:?}");
+        assert!(
+            worn.iter().any(|w| (w.0, w.2) == (7, 0xFF12_3456)),
+            "{worn:?}"
+        );
+    }
+
     /// CloneAppearance on an NPC: the other NPC's primary and secondary skills, or a client's secondary weapon type
     /// as a skill for both (no weapon: two hand blunt).
     #[test]
@@ -2818,6 +2899,41 @@ mod tests {
         s.quest_mob_op(nid, MobOp::SetGrid(i32::MIN));
         s.quest_mob_op(nid, MobOp::ResumeWandering);
         assert_eq!(s.entity.npcs[&nid].wp.grid, i32::MAX);
+    }
+
+    /// `NPC::ResumeWandering` (waypoints.cpp:135): after a MoveTo the saved waypoint comes back, and an NPC
+    /// standing on its waypoint goes on to the next one with a depart event. Before, neither happened.
+    #[test]
+    fn resume_wandering_restores_the_waypoint_and_departs() {
+        use crate::movement::{GRID_CIRCULAR, WP_QUEST_CONTROL_GRID, Wp};
+        let (mut s, nid) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.wp.list = (0..3)
+            .map(|i| Wp {
+                index: i,
+                x: i as f32 * 50.0,
+                ..Wp::default()
+            })
+            .collect();
+        n.wp.max_wp = 3;
+        n.wp.wandertype = GRID_CIRCULAR;
+        n.wp.grid = -7;
+        n.wp.cur_wp = WP_QUEST_CONTROL_GRID;
+        n.wp.save_wp = 1;
+        n.position = [0.0; 4];
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.grid, n.wp.cur_wp, n.wp.departed), (7, 1, None));
+        // paused on the waypoint itself: on to the next at once
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.position = [50.0, 0.0, 0.0, 0.0];
+        n.ai_walking_timer.start(10_000);
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.cur_wp, n.wp.departed), (2, Some(2)));
     }
 
     #[test]

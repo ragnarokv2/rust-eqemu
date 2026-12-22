@@ -4326,12 +4326,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         };
         if copper | silver | gold | platinum != 0 {
             crate::handin::note_money(lua, e.r.id, copper, silver, gold, platinum);
-            e.host.act(HostAction::GiveCash {
+            // update_client false: the reward window carries the coin, no OP_MoneyUpdate
+            e.host.act(HostAction::AddMoneyToPP {
                 client: e.r.id,
                 copper,
                 silver,
                 gold,
                 platinum,
+                update_client: false,
             });
         }
         for &item in items.iter().filter(|&&i| i > 0) {
@@ -5027,8 +5029,6 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 }
                 let npc_type = n(0) as u32;
                 let grid = n(1) as i32;
-                // shortcut: a type that has no npc_types row is only found out when the NPC is made (after the event; the id is freed then),
-                // where the C++ answers nil at once; a synchronous check needs the database, upgrade if a script spawns unknown types
                 let slot = inn.host.spawn_slot(npc_type, unique);
                 if let Some(crate::host::SpawnSlot::Existing(id)) = slot {
                     return mk(lua, &inn.host, EntRef::npc(id));

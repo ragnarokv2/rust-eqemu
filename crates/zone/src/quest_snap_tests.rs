@@ -577,6 +577,54 @@ async fn improved_taunt_locks_the_npc_on_the_caster() {
     assert_eq!(s.entity.npcs[&npc].combat.target, Some(strong));
 }
 
+/// With no client in the zone an NPC still takes its target from the NPCs: one it hates, or the pet whose
+/// ImprovedTaunt is on it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_npc_fights_npcs_in_a_zone_without_clients() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let (mut s, _, _) = populated_with("function event_say(e) end", 2, 0);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let (npc, pet) = (1000, 1001);
+    for n in s.entity.npcs.values_mut() {
+        n.spawned = true;
+        n.perma_rooted = false;
+        n.level = 10;
+    }
+    s.npc_add_to_hate_list(npc, pet, 10, false);
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(pet), "hated");
+
+    // the taunt alone, nothing hated by anybody
+    s.entity.npcs.get_mut(&npc).unwrap().combat = Default::default();
+    s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+        999,
+        b"Owner".to_vec(),
+        crate::pets::pet_type::NORMAL,
+        1,
+        0,
+    ));
+    let mut sp = crate::spell_effects::tests::spell(960, 444, 20, 100, true);
+    sp.limit_value[0] = 50;
+    s.spells.insert_for_test(sp);
+    let row = CharacterBuffs {
+        spell_id: 960,
+        caster_level: 30,
+        ticsremaining: 50,
+        ..Default::default()
+    };
+    let b = s.buffs_mut(npc).unwrap();
+    b.slots.resize_with(4, || None);
+    b.slots[1] = Some(Buff { row, caster: pet });
+    s.recalculate_buffs(npc);
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(pet), "taunted");
+    assert!(s.entity.npcs[&npc].buffs.slots[1].is_some());
+}
+
 /// `Mob::AI_Process`: a rooted NPC fights the closest entity of its hate list whatever the hate, unless it has
 /// `SpecialAbility::IgnoreRootAggroRules` (42); a blind one does too.
 #[tokio::test(flavor = "current_thread")]
@@ -806,6 +854,112 @@ async fn tick_bench_fighting_zone() {
         }
         // the test clock: the attack timers come due as they would over 3000 x 33 ms
         crate::timer::set_for_test(crate::timer::current_time() + 33);
+        s.process().await;
+    }
+    let engaged = s.entity.npcs.values().filter(|n| n.is_engaged()).count();
+    println!(
+        "{NPCS} NPCs ({engaged} fighting), {CLIENTS} clients: {:.1} us/tick",
+        t.elapsed().as_secs_f64() * 1e6 / f64::from(ticks)
+    );
+    assert!(engaged >= clients.len() * PER / 2, "{engaged}");
+}
+
+/// [`tick_bench_fighting_zone`] with the clients swinging back and walking to and fro, so the NPCs
+/// chase them and positions go out. `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing, run by hand"]
+async fn tick_bench_busy_zone() {
+    use crate::structs::emu::PlayerPositionUpdateClient_Struct;
+    const PER: usize = 4;
+    let (mut s, _, _) = populated("function event_say(e) end");
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    // zone.npc_max_aggro_dist: past it an NPC forgets its target
+    s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 600;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    // skill_caps as a live server has it: a row per class, level and skill
+    for class in 1..=16u8 {
+        for level in 1..=100u8 {
+            for skill in 0..=eq_formulas::mob::HIGHEST_SKILL as u8 {
+                let cap = u16::from(level) * 5;
+                std::sync::Arc::make_mut(&mut s.combat_data)
+                    .caps
+                    .insert((class, level, skill), cap);
+            }
+        }
+    }
+    // an empty zone puts its NPCs to sleep and then shuts down
+    s.numclients = clients.len() as _;
+    // a stream per client, or the first pass takes each client for linkdead: the packets are
+    // encoded and queued as for a live client
+    let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut net = crate::net::Net::new(
+        sock,
+        eq_stream::Opts::default(),
+        eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf")),
+    );
+    let mut request = [0u8; 14];
+    request[1] = eq_stream::OP_SESSION_REQUEST;
+    request[10..14].copy_from_slice(&512u32.to_be_bytes());
+    for (i, c) in s.entity.clients.values_mut().enumerate() {
+        c.addr = format!("127.0.0.1:{}", 20000 + i).parse().unwrap();
+        net.on_udp(c.addr, &request);
+        net.peers.get_mut(&c.addr).unwrap().ident = crate::net::Ident::Identified;
+        c.position = [i as f32 * 40.0, 5.0, 0.0, 0.0];
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.max_hp = 2_000_000_000;
+        c.mob.current_hp = 2_000_000_000;
+    }
+    s.net = Some(net);
+    let npcs: Vec<u16> = s.entity.npcs.keys().copied().collect();
+    for (i, id) in npcs.into_iter().take(clients.len() * PER).enumerate() {
+        let target = clients[i / PER];
+        let pos = s.entity.clients[&target].position;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.position = [pos[0] + 2.0, pos[1], pos[2], 0.0];
+        s.npc_add_to_hate_list(id, target, 1000, false);
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        // a mobile NPC that outlasts the run
+        n.perma_rooted = false;
+        n.max_hp = 2_000_000_000;
+        n.current_hp = 2_000_000_000;
+        let c = s.entity.clients.get_mut(&target).unwrap();
+        c.combat.target = Some(id);
+        c.combat.auto_attack = true;
+    }
+    for n in s.entity.npcs.values_mut() {
+        n.spawned = true;
+    }
+    // NPCs move by the tick, not by how long the last pass took
+    s.zone.as_mut().unwrap().spawns.fixed_frame_time = Some(0.033);
+    let ticks = 3000;
+    let t = Instant::now();
+    for tick in 0..ticks {
+        // nobody acknowledges what is sent: a fresh stream now and then, or the unacknowledged
+        // packets pile up and the timing is of the allocator
+        if tick % 8 == 0 {
+            let net = s.net.as_mut().unwrap();
+            let opts = net.opts;
+            for p in net.peers.values_mut() {
+                p.conn =
+                    eq_stream::Connection::new_server(&request, 0, Instant::now(), opts).unwrap();
+            }
+        }
+        // the test clock: the attack timers come due as they would over 3000 x 33 ms
+        crate::timer::set_for_test(crate::timer::current_time() + 33);
+        // each client sends its position five times a second: out for 3 s, back for 3 s
+        if tick % 6 == 0 {
+            let step = if tick % 180 < 90 { 4.0 } else { -4.0 };
+            for &id in &clients {
+                let mut u: PlayerPositionUpdateClient_Struct = crate::pod::zeroed();
+                let p = s.entity.clients[&id].position;
+                (u.spawn_id, u.x_pos, u.y_pos, u.z_pos) = (id, p[0], p[1] + step, p[2]);
+                s.handle_client_update(id, &crate::pod::to_vec(&u));
+            }
+        }
         s.process().await;
     }
     let engaged = s.entity.npcs.values().filter(|n| n.is_engaged()).count();

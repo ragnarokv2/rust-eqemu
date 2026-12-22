@@ -553,9 +553,32 @@ impl Server {
                         m.ai.lost_confidence = true;
                     }
                     if self.rules.b("Combat:EnableFearPathing") {
+                        // a blind merc runs at its target (fearpath.cpp:262)
+                        let target = self
+                            .entity
+                            .npcs
+                            .get(&id)
+                            .and_then(|n| n.combat.target)
+                            .and_then(|t| {
+                                self.entity
+                                    .npcs
+                                    .get(&t)
+                                    .map(|x| (x.position, x.moving))
+                                    .or_else(|| {
+                                        self.entity
+                                            .clients
+                                            .get(&t)
+                                            .map(|c| (c.position, c.animation != 0))
+                                    })
+                            });
+                        let area = crate::ai::FearArea {
+                            target_moving: target.is_some_and(|t| t.1),
+                            ..self.fear_area()
+                        };
+                        let at = target.map(|(p, _)| [p[0], p[1], p[2]]);
                         let fled = self
                             .merc_move(id, |ctx, n, rng| {
-                                crate::ai::calculate_new_fearpoint(ctx, n, rng);
+                                crate::ai::calculate_new_fearpoint(ctx, n, rng, area, at);
                                 n.ai.currently_fleeing
                             })
                             .unwrap_or(false);

@@ -40,76 +40,53 @@ tokio::task_local! {
 }
 
 tokio::task_local! {
-    /// The failures of the reads `reads` runs: (passing, lasting).
-    static READ_FAILS: std::cell::Cell<(u32, u32)>;
+    /// The failed queries of the reads `reads` runs: (any, a missing table too; a passing one).
+    static READ_FAILS: std::cell::Cell<(bool, bool)>;
 }
 
-/// How a set of reads went.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reads {
-    Whole,
-    /// a query failed for a reason that passes: try again
-    Passing,
-    /// a table is missing or cannot be read: the next try fails the same way
-    Unreadable,
-}
-
-/// A failure that passes: the connection, a deadlock or lock wait, a server that is busy or going
-/// down. What else the server says about a query (no such table or column, a crashed or denied
-/// table) is there at the next try too.
+/// A failure a second try can pass: the connection, a deadlock, a server that is busy or going
+/// down. What else the server says about a statement (no such table or column, a value too long)
+/// is there at the next try too, and a lock wait timeout has been waited for already.
 pub fn is_passing(e: &mysql_async::Error) -> bool {
     match e {
         mysql_async::Error::Server(s) => matches!(
             s.code,
-            1021 | 1037
-                | 1038
-                | 1040
-                | 1041
-                | 1053
-                | 1203
-                | 1205
-                | 1213
-                | 1226
-                | 1317
-                | 1927
-                | 1969
-                | 3024
+            1021 | 1037 | 1038 | 1040 | 1041 | 1053 | 1203 | 1213 | 1226 | 1317 | 1927
         ),
         _ => true,
     }
 }
 
-fn note_read(passing: bool) {
-    let _ = READ_FAILS.try_with(|c| {
-        let (p, l) = c.get();
-        c.set(if passing { (p + 1, l) } else { (p, l + 1) });
-    });
+/// The server refused the statement for a passing reason: nothing of it happened.
+pub fn is_rejected(e: &mysql_async::Error) -> bool {
+    matches!(e, mysql_async::Error::Server(_)) && is_passing(e)
 }
 
-/// Runs `read` and says how its queries went (a missing table counts as lasting).
-pub async fn reads<T>(read: impl std::future::Future<Output = T>) -> (T, Reads) {
+fn note_read(passing: bool) {
+    let _ = READ_FAILS.try_with(|c| c.set((true, c.get().1 || passing)));
+}
+
+/// Runs `read`: `None` when every query of it answered, else whether another try can help. A
+/// query on a missing table is a failed one here.
+pub async fn reads<T>(read: impl std::future::Future<Output = T>) -> (T, Option<bool>) {
     READ_FAILS
-        .scope(std::cell::Cell::new((0, 0)), async {
+        .scope(std::cell::Cell::new((false, false)), async {
             let v = read.await;
-            let how = match READ_FAILS.with(|c| c.get()) {
-                (0, 0) => Reads::Whole,
-                (0, _) => Reads::Unreadable,
-                _ => Reads::Passing,
-            };
-            (v, how)
+            let (failed, passing) = READ_FAILS.with(|c| c.get());
+            (v, failed.then_some(passing))
         })
         .await
 }
 
-/// `read_whole!(op)`: `reads` of `op` (made anew for each try), up to three tries while it fails
-/// for a passing reason.
+/// `read_whole!(op)`: what `op` read (made anew for each try) and whether it is the whole of it,
+/// after up to three tries while it fails for a passing reason.
 macro_rules! read_whole {
     ($op:expr) => {{
         let mut attempt = 1;
         loop {
-            let r = $crate::db::reads($op).await;
-            if r.1 != $crate::db::Reads::Passing || attempt == 3 {
-                break r;
+            let (v, failed) = $crate::db::reads($op).await;
+            if failed != Some(true) || attempt == 3 {
+                break (v, failed.is_none());
             }
             attempt += 1;
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -192,29 +169,48 @@ pub async fn unread<T>(read: impl std::future::Future<Output = T>) -> (T, bool) 
         .await
 }
 
-/// `retry!(what, op)` runs `op` (an `R<T>` future, made anew for each try) up to three times: a
-/// deadlock or a dropped connection passes. `Some` its value; `None` when the last try failed,
-/// which is counted (`note_err`) and logged. (A macro: an async closure here is not `Send`.)
+/// `retry!(what, op)` runs `op` (an `R<T>` future, made anew for each try) up to three times while
+/// it fails for a passing reason: a deadlock or a dropped connection. `Some` its value; `None`
+/// when the last try failed, which is counted (`note_err`) and logged. Only for a write that is
+/// safe to repeat: after a lost reply it may have been applied. No further try after a second has
+/// passed (the zone loop waits). (A macro: an async closure here is not `Send`.)
 macro_rules! retry {
-    ($what:expr, $op:expr) => {{
+    ($what:expr, $op:expr) => {
+        $crate::db::retry_if!($what, $crate::db::is_passing, $op)
+    };
+}
+pub(crate) use retry;
+
+/// `retry!` for a write that must not happen twice (`x = x + n`, a new row): tried again only
+/// when the server refused the statement, which certainly changed nothing.
+macro_rules! retry_rejected {
+    ($what:expr, $op:expr) => {
+        $crate::db::retry_if!($what, $crate::db::is_rejected, $op)
+    };
+}
+pub(crate) use retry_rejected;
+
+macro_rules! retry_if {
+    ($what:expr, $again:expr, $op:expr) => {{
+        let started = std::time::Instant::now();
         let mut attempt = 1;
         loop {
             match $op.await {
                 Ok(v) => break Some(v),
-                Err(e) if attempt == 3 => {
+                Err(e) if attempt < 3 && $again(&e) && started.elapsed().as_secs() < 1 => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                Err(e) => {
                     $crate::db::note_err(&e);
                     $crate::log!(Error, "MySQL query failed ({}): {e}", $what);
                     break None;
-                }
-                Err(_) => {
-                    attempt += 1;
-                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 }
             }
         }
     }};
 }
-pub(crate) use retry;
+pub(crate) use retry_if;
 
 impl Db {
     /// The pool of a process: how many connections it keeps (`min`), the most it opens (`max`) and how long it
@@ -239,9 +235,10 @@ impl Db {
             .with_constraints(mysql_async::PoolConstraints::new(min, max).unwrap_or_default())
             // No COM_RESET_CONNECTION on every check-in: it cost a reset and a SET NAMES round trip per
             // use and emptied the prepared statement cache, so every query was prepared again (in the
-            // soak 38% of the statements were SET NAMES). The library still rolls back an open
-            // transaction on check-in, and nothing here sets session state (SET TRANSACTION without
-            // SESSION covers only the next transaction).
+            // soak 38% of the statements were SET NAMES). The library rolls back on check-in only
+            // a transaction its `start_transaction` began: a plain `START TRANSACTION` must be ended
+            // (or the connection dropped) by whoever sent it. Nothing here sets session state (SET
+            // TRANSACTION without SESSION covers only the next transaction).
             .with_reset_connection(false)
             .with_inactive_connection_ttl(std::time::Duration::from_secs(idle))
             .with_ttl_check_interval(std::time::Duration::from_secs((idle / 4).clamp(5, 30)))

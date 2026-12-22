@@ -9,7 +9,6 @@ use eq_db_repos::tables::bot_pets::BotPets;
 
 use crate::db::{Db, R};
 use crate::spell_data::Spells;
-use eq_db_repos::repo::query_affected;
 
 /// `PET_BUFF_COUNT` (common/eq_packet_structs.h:34)
 pub const PET_BUFF_COUNT: usize = 30;
@@ -45,7 +44,11 @@ async fn pet_index(db: &Db, bot_id: u32) -> Option<u32> {
 
 /// `BotDatabase::DeletePetItems`, `BotDatabase::DeletePetBuffs`, `BotDatabase::DeletePetStats` in that order
 /// on a transaction's connection: false when the bot's pet row did not go.
-async fn delete_pet_rows(db: &Db, c: &mut mysql_async::Conn, bot_id: u32) -> R<bool> {
+async fn delete_pet_rows(
+    db: &Db,
+    c: &mut impl mysql_async::prelude::Queryable,
+    bot_id: u32,
+) -> R<bool> {
     let l = db
         .repo::<BotPets>()
         .get_where(c, &format!("`bot_id` = {bot_id} LIMIT 1"))
@@ -69,15 +72,14 @@ pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
     let what = format!("BotDatabase::DeletePet: bot [{bot_id}]");
     crate::db::retry!(what, async {
         let mut c = db.conn().await?;
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w = delete_pet_rows(db, &mut c, bot_id).await;
-        let end = if matches!(w, Ok(true)) {
-            "COMMIT"
+        let mut tx = c.start_transaction(Default::default()).await?;
+        let gone = delete_pet_rows(db, &mut tx, bot_id).await?;
+        if gone {
+            tx.commit().await?;
         } else {
-            "ROLLBACK"
-        };
-        query_affected(&mut c, end).await?;
-        w
+            tx.rollback().await?;
+        }
+        Ok::<bool, mysql_async::Error>(gone)
     }) == Some(true)
 }
 
@@ -116,51 +118,45 @@ pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) 
     let what = format!("BotDatabase::SavePet: bot [{bot_id}], the stored pet stays");
     crate::db::retry!(what, async {
         let mut c = db.conn().await?;
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w: R<bool> = async {
-            if !delete_pet_rows(db, &mut c, bot_id).await? {
-                return Ok(false);
-            }
-            let idx = db
-                .repo::<BotPets>()
-                .insert_one(&mut c, row.clone())
-                .await?
-                .pets_index;
-            if idx == 0 {
-                return Ok(false);
-            }
-            let mut buffs = buffs.clone();
-            for b in &mut buffs {
-                b.pets_index = idx;
-            }
-            if !buffs.is_empty() {
-                db.repo::<BotPetBuffs>().insert_many(&mut c, &buffs).await?;
-            }
-            let items: Vec<BotPetInventories> = pet
-                .items
-                .iter()
-                .filter(|&&i| i != 0)
-                .map(|&item_id| BotPetInventories {
-                    pets_index: idx,
-                    item_id,
-                    ..Default::default()
-                })
-                .collect();
-            if !items.is_empty() {
-                db.repo::<BotPetInventories>()
-                    .insert_many(&mut c, &items)
-                    .await?;
-            }
-            Ok(true)
+        // (left without a commit, the transaction is rolled back)
+        let mut tx = c.start_transaction(Default::default()).await?;
+        if !delete_pet_rows(db, &mut tx, bot_id).await? {
+            return Ok::<bool, mysql_async::Error>(false);
         }
-        .await;
-        let end = if matches!(w, Ok(true)) {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        query_affected(&mut c, end).await?;
-        w
+        let idx = db
+            .repo::<BotPets>()
+            .insert_one(&mut tx, row.clone())
+            .await?
+            .pets_index;
+        if idx == 0 {
+            return Ok::<bool, mysql_async::Error>(false);
+        }
+        let mut buffs = buffs.clone();
+        for b in &mut buffs {
+            b.pets_index = idx;
+        }
+        if !buffs.is_empty() {
+            db.repo::<BotPetBuffs>()
+                .insert_many(&mut tx, &buffs)
+                .await?;
+        }
+        let items: Vec<BotPetInventories> = pet
+            .items
+            .iter()
+            .filter(|&&i| i != 0)
+            .map(|&item_id| BotPetInventories {
+                pets_index: idx,
+                item_id,
+                ..Default::default()
+            })
+            .collect();
+        if !items.is_empty() {
+            db.repo::<BotPetInventories>()
+                .insert_many(&mut tx, &items)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
     }) == Some(true)
 }
 

@@ -1996,7 +1996,7 @@ impl Server {
         self.remove_item_by_serial_number(trader, sn, quantity)
             .await;
         let db = self.db.clone();
-        crate::db::retry!("TraderRepository::SettlePurchase", async {
+        crate::db::retry_rejected!("TraderRepository::SettlePurchase", async {
             let mut c = db.conn().await?;
             let sql = if all {
                 format!("DELETE FROM `{}` WHERE id = {row_id}", db.t("trader"))
@@ -2076,7 +2076,7 @@ impl Server {
         let row = if slot < 0 {
             None
         } else {
-            crate::db::retry!("BazaarPurchase parcel", async {
+            crate::db::retry_rejected!("BazaarPurchase parcel", async {
                 let mut c = db.conn().await?;
                 db.repo::<CharacterParcels>()
                     .insert_one(&mut c, parcel.clone())
@@ -2156,8 +2156,12 @@ impl Server {
             self.db.t("character_currency")
         );
         let db = self.db.clone();
+        // a queued save of the coin the buyer left this zone with would write over the addition
+        // shortcut: a buyer in another zone has the coin in that zone's memory, and its next save
+        // writes over this too; upgrade: a message through world that pays them there
+        self.writer.flush_at(cid, "bazaar refund").await;
         let what = format!("bazaar refund: character [{cid}] is owed [{cp}] copper");
-        crate::db::retry!(what, async {
+        crate::db::retry_rejected!(what, async {
             let mut c = db.conn().await?;
             eq_db_repos::repo::query_affected(&mut c, &sql).await
         });

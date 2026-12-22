@@ -98,25 +98,19 @@ async fn replace_merc_buffs(
 ) -> bool {
     let what = format!("SaveMercenaryBuffs: merc [{merc_id}], the stored buffs stay");
     crate::db::retry!(what, async {
-        use eq_db_repos::repo::query_affected;
         let mut c = db.conn().await?;
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w: crate::db::R<()> = async {
-            let sql = format!(
-                "DELETE FROM `{}` WHERE `MercID` = {merc_id}",
-                db.t("merc_buffs")
-            );
-            query_affected(&mut c, &sql).await?;
-            if !rows.is_empty() {
-                db.repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
-                    .insert_many(&mut c, rows)
-                    .await?;
-            }
-            Ok(())
+        let mut tx = c.start_transaction(Default::default()).await?;
+        let sql = format!(
+            "DELETE FROM `{}` WHERE `MercID` = {merc_id}",
+            db.t("merc_buffs")
+        );
+        eq_db_repos::repo::query_affected(&mut tx, &sql).await?;
+        if !rows.is_empty() {
+            db.repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                .insert_many(&mut tx, rows)
+                .await?;
         }
-        .await;
-        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-        w
+        tx.commit().await
     })
     .is_some()
 }

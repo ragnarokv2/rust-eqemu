@@ -253,21 +253,17 @@ pub async fn save_item_by_slot(
     // Guard: the old row goes and the new one comes in one transaction: a failed insert keeps the old
     let what = format!("BotDatabase::SaveItemBySlot: bot [{bot_id}] slot [{slot_id}]");
     crate::db::retry!(what, async {
-        use eq_db_repos::repo::query_affected;
         let repo = db.repo::<BotInventories>();
         let mut c = db.conn().await?;
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w: crate::db::R<bool> = async {
-            repo.delete_where(
-                &mut c,
-                &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
-            )
-            .await?;
-            Ok(repo.insert_one(&mut c, e.clone()).await?.inventories_index != 0)
-        }
-        .await;
-        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-        w
+        let mut tx = c.start_transaction(Default::default()).await?;
+        repo.delete_where(
+            &mut tx,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+        )
+        .await?;
+        let new = repo.insert_one(&mut tx, e.clone()).await?.inventories_index;
+        tx.commit().await?;
+        Ok::<bool, mysql_async::Error>(new != 0)
     }) == Some(true)
 }
 

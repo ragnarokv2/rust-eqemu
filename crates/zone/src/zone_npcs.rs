@@ -246,15 +246,10 @@ impl Server {
         let mut tm = crate::zone_entry::StepTimer::new("NPC boot");
         // Zone variables are loaded first so scripts (encounter_load) see them
         if self.rules.b("Zone:StateSavingOnShutdown") {
-            let how = crate::db::read_whole!(self.load_zone_variables_state()).1;
+            let whole = crate::db::read_whole!(self.load_zone_variables_state()).1;
             // (no database at all, as in the host tests: there is nothing to read)
-            if how == crate::db::Reads::Passing && !self.db.is_none() {
-                log!(Error, "The saved zone variables could not be read");
-                return false;
-            }
-            if how == crate::db::Reads::Unreadable {
-                let (short, inst) = self.here();
-                self.keep_zone_state(&short, inst);
+            if !whole && !self.db.is_none() {
+                self.keep_zone_state();
             }
         }
         self.quests_start();
@@ -284,9 +279,7 @@ impl Server {
             return false;
         }
         tm.step("grids, global loot and spawn groups");
-        if !self.populate_zone_spawn_list().await {
-            return false;
-        }
+        self.populate_zone_spawn_list().await;
         tm.step("NPC types, loot and spawns");
         log!(Info, "{}", tm.line());
         if let Some(z) = self.zone.as_mut() {
@@ -583,8 +576,8 @@ impl Server {
             .await;
     }
 
-    /// ZoneDatabase::PopulateZoneSpawnList. False when the saved zone state could not be read.
-    pub async fn populate_zone_spawn_list(&mut self) -> bool {
+    /// ZoneDatabase::PopulateZoneSpawnList
+    pub async fn populate_zone_spawn_list(&mut self) {
         let hooks = self.npc_hooks.clone();
         hooks.before_populate(self).await;
         let (short, inst) = self.here();
@@ -649,19 +642,14 @@ impl Server {
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
         // NPC::SpawnZoneController
         self.spawn_zone_controller();
-        if self.rules.b("Zone:StateSavingOnShutdown") {
-            match self.load_zone_state(&spawn_times, &disabled).await {
-                Some(true) => {
-                    log!(
-                        Info,
-                        "Loaded zone state for zone [{short}] instance_id [{inst}]"
-                    );
-                    return true;
-                }
-                Some(false) => {}
-                // the saved rows are still there: a populate here would be saved over them
-                None => return false,
-            }
+        if self.rules.b("Zone:StateSavingOnShutdown")
+            && self.load_zone_state(&spawn_times, &disabled).await
+        {
+            log!(
+                Info,
+                "Loaded zone state for zone [{short}] instance_id [{inst}]"
+            );
+            return;
         }
         let hooks = self.npc_hooks.clone();
         for mut s in spawns {
@@ -673,9 +661,7 @@ impl Server {
                 }
             }
             hooks.spawn2_row(&self.rules, zone_version, &mut s, &mut enabled);
-            let Some(z) = self.zone.as_mut() else {
-                return true;
-            };
+            let Some(z) = self.zone.as_mut() else { return };
             let sp = Spawn2::new(
                 s.id as u32,
                 s.spawngroupID as u32,
@@ -697,7 +683,6 @@ impl Server {
         // the C++ logs the respawn timer count here ("spawn2 entries")
         log!(Info, "Loaded [{}] spawn2 entries", times.len());
         hooks.after_populate(self).await;
-        true
     }
 
     /// Spawn2::Process for the point at `idx`. False = remove the point (no spawn group).

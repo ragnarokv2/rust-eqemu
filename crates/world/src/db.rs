@@ -203,25 +203,32 @@ impl Db {
         let Some(mut c) = self.conn().await else {
             return false;
         };
-        if let Err(e) = c.query_drop("START TRANSACTION").await {
-            eq_log::error!("[db] no transaction: {e}");
-            return false;
-        }
-        let mut ok = true;
+        let mut tx = match c.start_transaction(Default::default()).await {
+            Ok(tx) => tx,
+            Err(e) => {
+                eq_log::error!("[db] no transaction: {e}");
+                return false;
+            }
+        };
         for s in sql {
-            match c.query_drop(s).await {
+            match tx.query_drop(s).await {
                 Ok(()) => {}
                 // ER_NO_SUCH_TABLE
                 Err(mysql_async::Error::Server(e)) if e.code == 1146 => {}
                 Err(e) => {
+                    // the dropped transaction is rolled back
                     eq_log::error!("[db] query failed [{s}]: {e}");
-                    ok = false;
-                    break;
+                    return false;
                 }
             }
         }
-        let end = if ok { "COMMIT" } else { "ROLLBACK" };
-        c.query_drop(end).await.is_ok() && ok
+        match tx.commit().await {
+            Ok(()) => true,
+            Err(e) => {
+                eq_log::error!("[db] commit failed: {e}");
+                false
+            }
+        }
     }
 
     pub async fn insert(&self, sql: &str) -> (u64, u64) {

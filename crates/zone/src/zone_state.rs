@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 
-use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_db_repos::tables::lootdrop::Lootdrop;
 use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
@@ -142,36 +141,35 @@ impl Server {
         format!("zone_id = {zid} AND instance_id = {inst} AND {tail}")
     }
 
-    /// The saved state cannot be read and will not be at the next try: this boot runs without
-    /// it and neither saves over it nor clears it.
-    pub(crate) fn keep_zone_state(&mut self, short: &str, instance_id: u32) {
+    /// The saved state could not be read: this boot runs without it and neither saves over it nor
+    /// clears it, and the next one reads it again. (In a repop, which has cleared it, there is
+    /// nothing to keep.)
+    pub(crate) fn keep_zone_state(&mut self) {
+        let (short, inst) = self.here();
         log!(
             Error,
-            "Zone state of zone [{short}] instance [{instance_id}]: a table of it is missing or cannot \
-             be read. The saved rows are kept and the zone starts without them"
+            "Zone state of zone [{short}] instance [{inst}] could not be read: its rows are kept and \
+             the zone runs without them"
         );
-        if let Some(z) = self.zone.as_mut() {
+        if let Some(z) = self.zone.as_mut()
+            && !z.spawns.save_state
+        {
             z.spawns.state_kept = true;
-            z.spawns.save_state = false;
         }
     }
 
     /// Zone::ClearZoneState
     pub async fn clear_zone_state(&mut self, zone_id: u32, instance_id: u32) {
         let db = self.db.clone();
-        crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<ZoneStateSpawns>()
-                    .delete_where(
-                        &mut c,
-                        &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
-                    )
-                    .await
-            }
-            .await,
-            "ClearZoneState",
-        );
+        crate::db::retry!("ClearZoneState", async {
+            let mut c = db.conn().await?;
+            db.repo::<ZoneStateSpawns>()
+                .delete_where(
+                    &mut c,
+                    &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
+                )
+                .await
+        });
     }
 
     /// SaveNPCState: the NPC half of one state row.
@@ -297,12 +295,19 @@ impl Server {
         let n = spawns.len();
         // Guard: the old rows are replaced in one transaction: deleted first, a failed insert loses
         // the saved corpses and loot
-        let saved = crate::db::retry!(
-            "SaveZoneState: not saved, the previous state stays",
-            async { self.replace_zone_state(zone_id, instance_id, &spawns).await }
-        );
+        let saved = crate::db::retry!("SaveZoneState", async {
+            self.replace_zone_state(zone_id, instance_id, &spawns).await
+        });
         if saved.is_some() {
             log!(Info, "Saved [{n}] zone state spawns");
+        } else {
+            // what stayed has been restored and looted since: kept, every later boot would hand the
+            // same loot out again. The delete alone is the C++ order without its insert.
+            log!(
+                Error,
+                "Zone state of zone [{zone_id}] instance [{instance_id}] could not be saved: it is removed"
+            );
+            self.clear_zone_state(zone_id, instance_id).await;
         }
     }
 
@@ -314,18 +319,13 @@ impl Server {
     ) -> crate::db::R<()> {
         let mut c = self.db.conn().await?;
         let repo = self.db.repo::<ZoneStateSpawns>();
-        query_affected(&mut c, "START TRANSACTION").await?;
-        let w: crate::db::R<()> = async {
-            let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
-            repo.delete_where(&mut c, &filter).await?;
-            if !spawns.is_empty() {
-                repo.insert_many(&mut c, spawns).await?;
-            }
-            Ok(())
+        let mut tx = c.start_transaction(Default::default()).await?;
+        let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
+        repo.delete_where(&mut tx, &filter).await?;
+        if !spawns.is_empty() {
+            repo.insert_many(&mut tx, spawns).await?;
         }
-        .await;
-        query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
-        w
+        tx.commit().await
     }
 
     /// Zone::LoadZoneVariablesState
@@ -649,14 +649,13 @@ impl Server {
     }
 
     /// Zone::LoadZoneState: true when a saved state was restored (the normal populate is skipped).
-    /// None when a read of it failed for a passing reason: nothing is spawned and the saved rows are
-    /// left as they are. With a table that cannot be read they are left too and the zone starts
-    /// without them (`state_kept`).
+    /// A state that cannot be read is not restored in part: it is kept (`keep_zone_state`) and the
+    /// zone populates as without one.
     pub async fn load_zone_state(
         &mut self,
         spawn_times: &BTreeMap<u32, u32>,
         disabled: &[Spawn2Disabled],
-    ) -> Option<bool> {
+    ) -> bool {
         let (zid, inst) = self
             .zone
             .as_ref()
@@ -664,30 +663,18 @@ impl Server {
         let short = self.here().0;
         // Guard: restored from what could be read, the next save drops the rest (an NPC whose items
         // did not load loses its saved loot for good)
-        let ((rows, spawn2s, zone_spawns), how) = crate::db::read_whole!(self.read_zone_state());
-        match how {
-            // (no database at all, as in the host tests: there is nothing to read)
-            _ if self.db.is_none() => {}
-            crate::db::Reads::Whole => {}
-            crate::db::Reads::Passing => {
-                log!(
-                    Error,
-                    "Zone state of zone [{short}] instance [{inst}] could not be read; it is left as it is"
-                );
-                return None;
-            }
-            // one bad or old table must not keep the zone down
-            crate::db::Reads::Unreadable => {
-                self.keep_zone_state(&short, inst);
-                return Some(false);
-            }
+        let ((rows, spawn2s, zone_spawns), whole) = crate::db::read_whole!(self.read_zone_state());
+        // (no database at all, as in the host tests: there is nothing to read)
+        if !whole && !self.db.is_none() {
+            self.keep_zone_state();
+            return false;
         }
         if rows.is_empty() {
             log!(
                 Info,
                 "No zone state spawns found for zone [{short}] instance [{inst}]"
             );
-            return Some(false);
+            return false;
         }
         log!(
             Info,
@@ -697,7 +684,7 @@ impl Server {
         if !is_zone_state_valid(&rows) {
             log!(ZoneState, "Invalid zone state data for zone [{short}]");
             self.clear_zone_state(zid, inst).await;
-            return Some(false);
+            return false;
         }
         // the grids are loaded first, and the spawns made below load theirs at once
         if let Some(z) = self.zone.as_mut() {
@@ -729,7 +716,7 @@ impl Server {
             let pos = base.map_or([s.x, s.y, s.z, s.heading], |b| [b.x, b.y, b.z, b.heading]);
             let spawn_enabled = enabled_of(s.spawn2_id as i32);
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut sp = Spawn2::new(
                 s.spawn2_id,
@@ -782,7 +769,7 @@ impl Server {
             let left = spawn_times.get(&(b.id as u32)).copied().unwrap_or(0);
             let en = enabled_of(b.id);
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut sp = Spawn2::new(
                 b.id as u32,
@@ -814,7 +801,7 @@ impl Server {
             }
             let disable_last = self.rules.b("NPC:DisableLastNames");
             let Some(z) = self.zone.as_mut() else {
-                return Some(false);
+                return false;
             };
             let mut table = std::mem::take(&mut z.spawns.npctable);
             let tmp = self
@@ -848,7 +835,7 @@ impl Server {
             }
             self.load_npc_state(nid, s).await;
         }
-        Some(!rows.is_empty())
+        !rows.is_empty()
     }
 }
 

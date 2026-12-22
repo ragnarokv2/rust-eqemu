@@ -241,9 +241,9 @@ async fn sql(db: &Db, q: String) {
     db.conn().await.unwrap().query_drop(q).await.unwrap();
 }
 
-/// A state that cannot be read is kept: a passing failure refuses the boot, a table that cannot
-/// be read boots the zone without it and nothing writes over it. And a save that fails keeps the
-/// previous rows.
+/// A state that cannot be read is never restored in part and never keeps the zone down: the zone
+/// populates without it and nothing writes over its rows. A save that fails for good removes the
+/// old rows: restored and looted once, they must not be handed out again.
 #[tokio::test]
 async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
     if db_pool().await.is_none() {
@@ -281,31 +281,35 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         let saved = loot(&state_rows(&db).await);
         assert!(!saved.is_empty());
 
-        let start = async || {
+        // a boot with `broken` in place, then a repop and a shutdown: the zone is populated and the
+        // rows are as they were
+        let through = async |broken: &str| {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
             assert!(s.startup().await);
             s.rules.set("Zone:StateSavingOnShutdown", "true");
             s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
-            let up = s.zone_bootup(ZONE.0, 0, false).await;
-            (s, up)
+            assert!(s.zone_bootup(ZONE.0, 0, false).await, "kept down by {broken}");
+            assert!(spawned(&s, spawn2_id).is_some(), "not populated: {broken}");
+            s.zone_repop(false).await;
+            assert!(!s.zone.as_ref().unwrap().spawns.spawn2_list.is_empty());
+            s.zone_shutdown(false).await;
         };
 
-        // a passing failure (every read of the items times out on a lock): no zone, three tries
+        // a passing failure: the server refuses every read of the items
         let t = format!("{PREFIX_Z}items");
-        let f = format!("{PREFIX_Z}lock_wait");
+        let f = format!("{PREFIX_Z}busy");
         for q in [
             format!("DROP FUNCTION IF EXISTS {f}"),
             format!(
-                "CREATE FUNCTION {f}() RETURNS INT BEGIN SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO = 1205; RETURN 1; END"
+                "CREATE FUNCTION {f}() RETURNS INT BEGIN SIGNAL SQLSTATE 'HY000' SET MYSQL_ERRNO = 1213; RETURN 1; END"
             ),
             format!("RENAME TABLE {t} TO {t}_t"),
             format!("CREATE VIEW {t} AS SELECT * FROM {t}_t WHERE {f}() = 1"),
         ] {
             sql(&db, q).await;
         }
-        let (mut s, up) = start().await;
-        s.zone_shutdown(true).await;
+        through("a busy server").await;
         for q in [
             format!("DROP VIEW {t}"),
             format!("RENAME TABLE {t}_t TO {t}"),
@@ -313,19 +317,13 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         ] {
             sql(&db, q).await;
         }
-        assert!(!up, "booted through a passing failure");
         assert_eq!(loot(&state_rows(&db).await), saved, "the rows stay");
 
-        // a table that cannot be read: the zone comes up without the state and leaves the rows,
-        // through a repop and a shutdown
+        // a column that is not there
         for (table, column) in [("items", "Name"), ("zone_state_spawns", "entity_variables")] {
             let t = format!("{PREFIX_Z}{table}");
             sql(&db, format!("ALTER TABLE {t} RENAME COLUMN `{column}` TO gone")).await;
-            let (mut s, up) = start().await;
-            assert!(up, "kept down by {table}");
-            assert!(spawned(&s, spawn2_id).is_some(), "populated");
-            s.zone_repop(false).await;
-            s.zone_shutdown(false).await;
+            through(table).await;
             sql(&db, format!("ALTER TABLE {t} RENAME COLUMN gone TO `{column}`")).await;
             assert_eq!(loot(&state_rows(&db).await), saved, "the rows stay");
         }
@@ -334,7 +332,7 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         let n = spawned(&s, spawn2_id).expect("restored");
         assert_eq!(n.loot_items[0].item_id, item_id);
 
-        // the insert of a save fails: the previous state is still there
+        // the insert of a save fails every time: the rows of the state restored above go
         let t = format!("{PREFIX_Z}zone_state_spawns");
         sql(
             &db,
@@ -343,7 +341,7 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         .await;
         s.quest_prox.zone_vars.insert("boom".into(), "1".into());
         s.zone_shutdown(false).await;
-        assert_eq!(loot(&state_rows(&db).await), saved);
+        assert!(state_rows(&db).await.is_empty());
     })
     .await;
 }

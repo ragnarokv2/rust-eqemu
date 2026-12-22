@@ -137,28 +137,33 @@ impl Server {
         true
     }
 
-    /// `ZoneDatabase::UpdateAltCurrencyValue`. Written at once, so the character's queued saves go first: an item
-    /// sold or reclaimed for currency is gone from the database before the currency is (upstream deletes the
-    /// item synchronously, then adds the value), so a crash can not leave both.
+    /// `ZoneDatabase::UpdateAltCurrencyValue`. A job of the save queue, behind the character's queued saves and
+    /// retried like them: an item sold or reclaimed for currency is gone from the database before the currency
+    /// is (upstream deletes the item synchronously, then adds the value), so a crash can not leave both, and an
+    /// outage does not keep one without the other.
     async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
-        self.writer.flush_at(cid, "alt currency").await;
-        let Ok(mut conn) = self.db.conn().await else {
-            return;
+        let row = CharacterAltCurrency {
+            char_id: cid,
+            currency_id,
+            amount: value,
         };
-        // `ReplaceOne`: one statement, so a balance is never left deleted and not written
-        let repo = self.db.repo::<CharacterAltCurrency>();
-        crate::db::ok(
-            repo.replace_many(
-                &mut conn,
-                &[CharacterAltCurrency {
-                    char_id: cid,
-                    currency_id,
-                    amount: value,
-                }],
-            )
-            .await,
-            "UpdateAltCurrencyValue",
-        );
+        self.writer
+            .submit(cid, move |db| {
+                let row = row.clone();
+                async move {
+                    // `ReplaceOne`: one statement, so a balance is never left deleted and not written
+                    let r = async {
+                        let mut conn = db.conn().await?;
+                        db.repo::<CharacterAltCurrency>()
+                            .replace_many(&mut conn, std::slice::from_ref(&row))
+                            .await
+                    }
+                    .await;
+                    // a failure counts, so the queue runs the job again
+                    crate::db::ok(r.map(|_| ()), "UpdateAltCurrencyValue");
+                }
+            })
+            .await;
     }
 
     /// `Client::SendAlternateCurrencyValue`: AltCurrencyUpdate_Struct (88 bytes)
@@ -1604,5 +1609,14 @@ mod tests {
                 assert!(s.alt_currency_list.is_none(), "an error is not cached");
             }
         }
+    }
+
+    /// The balance is a job of the save queue, behind the item's: the queue retries both through an outage.
+    #[tokio::test]
+    async fn a_balance_is_saved_through_the_write_queue() {
+        let (mut s, id, _npc) = trading();
+        let before = s.writer.submitted(9);
+        s.add_alt_currency(id, CURRENCY, 5).await;
+        assert_eq!(s.writer.submitted(9), before + 1);
     }
 }

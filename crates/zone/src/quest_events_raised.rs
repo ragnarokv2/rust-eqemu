@@ -585,3 +585,35 @@ async fn an_action_for_a_client_that_left_is_dropped() {
     assert!(s.quest_pending.is_empty(), "{} left", s.quest_pending.len());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// NPC::Death keeps the NPC object, its entity variables and timers, until after the death events
+/// (attack.cpp:2492-3040); the entity is removed on the next process.
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_keeps_its_variables_and_timers_through_the_death_events() {
+    let (mut s, cid, nid, _dir) = world(&[
+        (
+            "global/global_npc.lua",
+            r#"function event_death(e) e.self:SetEntityVariable("k", "v") eq.set_timer("t", 100000) end
+local function seen(e) return e.self:GetEntityVariable("k") .. " " .. tostring(e.self:HasTimer("t")) end
+function event_killed_merit(e) eq.get_zone():SetVariable("merit", seen(e)) end
+function event_death_complete(e) eq.get_zone():SetVariable("complete", seen(e)) end"#,
+        ),
+        (
+            "qeynos2/zone.lua",
+            r#"function event_death_zone(e)
+  e.self:SetVariable("zone", e.killed:GetEntityVariable("k") .. " " .. tostring(e.killed:HasTimer("t")))
+end"#,
+        ),
+    ]);
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    n.combat.add_hate(cid, 100, 50, false);
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.npc_death(nid, cid, &hit, None, None).await;
+    s.quest_flush().await;
+    for k in ["merit", "complete", "zone"] {
+        let seen = s.quest_prox.zone_vars.get(k).map(String::as_str);
+        assert_eq!(seen, Some("v true"), "{k}");
+    }
+    // and they end with the NPC
+    assert_eq!(var(&s, nid, "k"), None);
+}

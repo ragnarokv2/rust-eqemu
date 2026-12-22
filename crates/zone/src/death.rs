@@ -1276,6 +1276,7 @@ impl Server {
         }
         self.release_entity_id(target, 1);
         if is_bot {
+            self.quest_mob_removed(target);
             self.quest_flush().await;
             return;
         }

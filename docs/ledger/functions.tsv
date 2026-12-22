@@ -174,7 +174,7 @@ zone/attack.cpp Mob::compute_tohit	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::offense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp NPC::Attack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
-zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
+zone/attack.cpp NPC::Death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
@@ -1161,7 +1161,7 @@ zone/client.cpp Client::ResetItemCooldown	present	crates/zone/src/quest_cooldown
 zone/client.cpp Client::RewardFaction	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::Sacrifice	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::SacrificeConfirm	present	crates/zone/src/player_skills.rs	-	
-zone/client.cpp Client::Save	present	crates/zone/src/client_process.rs	-	
+zone/client.cpp Client::Save	present	crates/zone/src/bot/client_settings.rs	-	
 zone/client.cpp Client::SaveAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::SaveDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
@@ -1757,7 +1757,7 @@ zone/client_process.cpp Client::OPMemorizeSpell	present	crates/zone/src/spell_bo
 zone/client_process.cpp Client::OPMoveCoin	present	crates/zone/src/trade.rs	-	
 zone/client_process.cpp Client::OPRezzAnswer	present	crates/zone/src/player_corpse.rs	-	
 zone/client_process.cpp Client::OPTGB	present	crates/zone/src/live_opcodes.rs	-	
-zone/client_process.cpp Client::OnDisconnect	present	crates/zone/src/client_process.rs	-	
+zone/client_process.cpp Client::OnDisconnect	present	crates/zone/src/client_packet.rs	-	
 zone/client_process.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
 zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
@@ -7166,7 +7166,7 @@ zone/merc.cpp Merc::MercGroupSay	present	crates/zone/src/merc_cast.rs	-	evidence
 zone/merc.cpp Merc::MercJoinClientGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::MercMeditate	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Process	present	crates/zone/src/merc_ai.rs	-	
-zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/entity.rs	-	
 zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
@@ -7332,7 +7332,7 @@ zone/mob.cpp Mob::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	-
 zone/mob.cpp Mob::IsBoat	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-	
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/player_corpse.rs	-	
 zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/bot/ai.rs	-	
 zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionable.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -7432,7 +7432,7 @@ zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spell_mods.rs	-
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/bot/commands/orders.rs	-	
+zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/npc.rs	-	
@@ -11615,7 +11615,7 @@ zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded	a destructor	-	evidence.tsv
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	evidence.tsv
-zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/lib.rs	-	
+zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/client.rs	-	
 zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evidence.tsv

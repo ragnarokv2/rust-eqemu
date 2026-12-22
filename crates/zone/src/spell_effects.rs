@@ -437,18 +437,6 @@ impl Server {
         }
     }
 
-    /// `target->GetOwner() == this || GetOwner() == target`: the one is the other's pet.
-    fn owner_and_pet(&self, a: u16, b: u16) -> bool {
-        let owner_of = |id: u16| {
-            self.entity
-                .npcs
-                .get(&id)
-                .and_then(|n| n.pet.as_ref())
-                .map(|p| p.owner)
-        };
-        owner_of(b) == Some(a) || owner_of(a) == Some(b)
-    }
-
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries: its result, false for a spell that did not land
     /// (an immunity, a refusal, a resist, a buff that did not stack), true for one that did and for a blocked buff.
     pub(crate) async fn land_spell_with(
@@ -508,27 +496,26 @@ impl Server {
             return true;
         }
         // SpellOnTarget (spells.cpp:3915-3924, before the cast action and the pcnpc check): a detrimental spell on a target the
-        // caster may not attack (`IsAttackAllowed`: the PVP flags or a duel, the NPC damage immunities, "can't damage own pet",
-        // aggro.cpp:769) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes ("GMs can cast on
-        // anything"). A beneficial spell between players that may not help each other says the same, below.
+        // caster may not attack (`IsAttackAllowed`: no combat zone, the PVP flags or a duel, the damage immunities, a mount,
+        // "can't damage own pet", bots) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster passes
+        // ("GMs can cast on anything"). A beneficial spell between players that may not help each other says the same, below.
         let bind_sight = entry.formula.effect_id.contains(&73);
         let gm_caster = self
             .entity
             .clients
             .get(&caster)
             .is_some_and(|c| c.pp.gm != 0);
-        if caster != target && !gm_caster && !bind_sight && !self.is_resurrection_effects(entry.id)
+        if entry.formula.detrimental
+            && caster != target
+            && !gm_caster
+            && !bind_sight
+            && !self.is_resurrection_effects(entry.id)
+            && !self.attack_allowed_rules(caster, target)
         {
-            let blocked = entry.formula.detrimental
-                && (self.pvp_spell_allowed(caster, target, true) == Some(false)
-                    || self.harm_immune(caster, target)
-                    || self.owner_and_pet(caster, target));
-            if blocked {
-                if let Some(c) = self.entity.clients.get_mut(&caster) {
-                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
-                }
-                return false;
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
             }
+            return false;
         }
         // SpellOnTarget: pcnpc_only_flag
         if self.pcnpc_refusal(target, entry).is_some() {

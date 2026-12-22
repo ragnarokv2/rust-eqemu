@@ -294,10 +294,14 @@ impl Handins {
                     break;
                 }
             }
-            // a requirement that cannot be met leaves the bucket as it was
+            // A requirement that cannot be met leaves the bucket as it was. Upstream restores the counts only when the
+            // items fail: right items with the wrong coin came back short of what the requirement asked for.
+            // (`items_to_remove` stays as upstream: a guildmaster trains a tome whatever the coin.)
             if !items_met {
-                *handin_items = before;
                 items_to_remove.clear();
+            }
+            if !items_met || !money_met {
+                *handin_items = before;
             }
         } else if h_items_empty && r.items.is_empty() {
             // no items required, money only
@@ -842,14 +846,28 @@ mod tests {
         assert!(h.check(1, &BTreeMap::new(), &map(&[("gold", 3)]), &[], false));
     }
 
+    /// Right items with the wrong coin: nothing is used up, so all of it goes back (upstream keeps what was asked for)
     #[test]
-    fn items_met_but_money_not_leaves_the_counts_used_upstream_bug() {
-        // upstream decrements the counts while checking items and only restores them when the
-        // items fail; a hand-in that fails on the coin keeps the decremented counts (kept C++ bug)
+    fn items_met_but_money_not_leaves_the_items() {
         let mut h = Handins::default();
-        started(&mut h, &[item(300, 5, true, 0)], &[("platinum", 1)]);
-        assert!(!h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[], false));
-        assert_eq!(h.npcs[&1].hand_in.items[0].count, 2);
+        started(
+            &mut h,
+            &[item(100, 5, true, 0), item(200, 1, false, 1)],
+            &[("gold", 3)],
+        );
+        let none = BTreeMap::new();
+        let counts = |h: &Handins| {
+            let items = &h.npcs[&1].hand_in.items;
+            items.iter().map(|i| i.count).collect::<Vec<_>>()
+        };
+        for _ in 0..2 {
+            assert!(!h.check(1, &none, &map(&[("100", 2), ("200", 1)]), &[], false));
+            assert_eq!(counts(&h), [5, 1]);
+        }
+        // the same with its coin is met and takes what it asks for
+        let right = map(&[("100", 2), ("200", 1), ("gold", 3)]);
+        assert!(h.check(1, &none, &right, &[], false));
+        assert_eq!(counts(&h), [3]);
     }
 
     #[test]

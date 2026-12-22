@@ -844,6 +844,59 @@ impl Server {
         );
     }
 
+    /// `NPC::Death`: `BuffFadeAll` (attack.cpp:2561) ends a charm before anything asks whether the NPC is charmed or owned.
+    /// Some: the former owner, and the killer, who is the top damager from before the charm's hate wipe.
+    /// shortcut: the other buffs are not faded here, upgrade when one of them matters after its death
+    pub(crate) fn end_charm_of_dying_npc(
+        &mut self,
+        id: u16,
+        source: u16,
+        hit: &DamageHitInfo,
+    ) -> Option<(u16, Option<u16>)> {
+        let n = self.entity.npcs.get(&id)?;
+        let owner = n
+            .pet
+            .as_ref()
+            .filter(|p| p.pet_type == crate::pets::pet_type::CHARMED)?
+            .owner;
+        let leader = self.hate_damage_top(&n.combat.hate);
+        let slots: Vec<usize> = n
+            .mob
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| {
+                b.as_ref()
+                    .and_then(|b| self.spells.get(b.row.spell_id))
+                    .is_some_and(|s| Self::is_charm_spell(s))
+            })
+            .map(|(slot, _)| slot)
+            .collect();
+        if slots.is_empty() {
+            return None;
+        }
+        // `RemoveFromTargets` (attack.cpp:2551) comes before the fade: the dying NPC is off every list, so the charm's
+        // `ReplaceWithTarget` puts its charmer on none of them
+        let others: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for other in others.into_iter().filter(|&o| o != id) {
+            self.npc_remove_from_hate_list(other, id);
+        }
+        for slot in slots {
+            self.fade_spell_buff(id, slot);
+        }
+        // the blow that killed is on the list after the wipe (AddEntToHateList: not a dead client), so its faction hits
+        // reach the striker
+        let dead = |c: &crate::client::Client| c.combat.dead;
+        if source != 0
+            && !self.entity.clients.get(&source).is_some_and(dead)
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.combat.hate.add(source, hit.damage_done, 0);
+        }
+        Some((owner, leader))
+    }
+
     pub(crate) async fn npc_death(
         &mut self,
         target: u16,
@@ -927,6 +980,7 @@ impl Server {
             Box::pin(self.merc_death(target)).await;
             return;
         }
+        let charm = self.end_charm_of_dying_npc(target, source, hit);
         let speaker = self.emote_mob(target);
         let Some(mut n) = self.take_npc(target) else {
             return;
@@ -937,9 +991,13 @@ impl Server {
             .pet
             .as_ref()
             .map(|p| p.owner)
+            .or(charm.map(|(owner, _)| owner))
             .filter(|o| self.entity.clients.contains_key(o));
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
-        let leader = self.hate_damage_top(&n.combat.hate);
+        let leader = match charm {
+            Some((_, leader)) => leader,
+            None => self.hate_damage_top(&n.combat.hate),
+        };
         // NPC::Death's corpse (attack.cpp:2780): not for an NPC with an owner (a pet, a bot), a merc or a swarm pet, a
         // merchant only with `Merchant:AllowCorpse`, and only when the mob with the top damage (`killer`) is a client,
         // has an owner whose ultimate owner is a client, or is a swarm pet of a client; or an LDoN chest anybody
@@ -1069,8 +1127,6 @@ impl Server {
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
-        // shortcut: a charmed NPC's `BuffFadeAll` (attack.cpp:2561) is not run before the faction, experience and corpse,
-        // upgrade when a charmed NPC's buffs matter after its death
         // NPC::Death of a bot: no experience (`!GetOwner()->IsOfClientBot()`, attack.cpp:2752), no task or adventure
         // credit (a bot has no npc type), no corpse (`!HasOwner()`, attack.cpp:2790) and no EVENT_DEATH_COMPLETE
         // of an NPC script (Bot::Death raised the bot's own)
@@ -1089,6 +1145,10 @@ impl Server {
                 }
             }
             Box::pin(self.handle_task_kill(winner, &n)).await;
+        }
+        // a pet of a client that goes, a charmed one with its corpse too
+        if let Some(o) = pet_owner {
+            self.pet_button(o, crate::pets::button::SIT, 0);
         }
         if makes_corpse {
             let mut spawn = n.create_spawn_packet(&self.rules);
@@ -1170,9 +1230,6 @@ impl Server {
             return;
         }
         self.release_entity_id(target, 1);
-        if let Some(o) = pet_owner {
-            self.pet_button(o, crate::pets::button::SIT, 0);
-        }
         if is_bot {
             self.quest_flush().await;
             return;

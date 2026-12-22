@@ -379,6 +379,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
+        n.combat.timers.timed_for = None;
         // default_ac, default_attack_delay ... as the constructor took them
         let spawn = n.spawn_type.clone();
         let own = &spawn.combat;

@@ -3,6 +3,7 @@
 [Introduction](introduction.md)
 
 - [Quick start](quick-start.md)
+- [Modding without rebuilding](modding.md)
 - [Architecture](architecture.md)
 - [Extending and forking](extending.md)
 - [Testing](testing.md)

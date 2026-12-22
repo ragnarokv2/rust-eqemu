@@ -122,7 +122,8 @@ impl Rules {
                     .collect(),
             ),
             active_ruleset: 0,
-            active_name: String::new(),
+            // RuleManager's constructor: m_activeName("default")
+            active_name: "default".into(),
             defaults,
         }
     }

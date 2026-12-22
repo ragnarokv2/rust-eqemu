@@ -225,6 +225,17 @@ impl Server {
             .unwrap_or(pod::zeroed())
     }
 
+    /// The zone part of `ai::FearArea`.
+    pub(crate) fn fear_area(&self) -> crate::ai::FearArea {
+        self.zone
+            .as_ref()
+            .map_or_else(Default::default, |z| crate::ai::FearArea {
+                zone_id: z.zone_id,
+                open_outdoor: !z.can_castoutdoor && !z.is_city,
+                target_moving: false,
+            })
+    }
+
     pub(crate) fn here(&self) -> (String, u32) {
         self.zone.as_ref().map_or((String::new(), 0), |z| {
             (z.short_name.clone(), z.instance_id)
@@ -246,7 +257,9 @@ impl Server {
             self.load_zone_variables_state().await;
         }
         self.quests_start();
-        self.load_level_exp_mods().await;
+        if self.rules.b("Zone:LevelBasedEXPMods") {
+            self.load_level_exp_mods().await;
+        }
         tm.step("quests");
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
@@ -285,27 +298,26 @@ impl Server {
     }
 
     /// Zone::LoadLevelEXPMods (only read with `Zone:LevelBasedEXPMods`, as at upstream's boot)
-    pub(crate) async fn load_level_exp_mods(&mut self) {
-        if !self.rules.b("Zone:LevelBasedEXPMods") {
-            return;
-        }
+    /// False: the read failed, and what the zone had stays.
+    pub(crate) async fn load_level_exp_mods(&mut self) -> bool {
         let db = self.db.clone();
-        let rows: Vec<eq_db_repos::tables::level_exp_mods::LevelExpMods> = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
-                    .all(&mut c)
-                    .await
-            }
-            .await,
-            "LoadLevelEXPMods",
-        );
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
+                .all(&mut c)
+                .await
+        }
+        .await;
+        let Some(rows) = ok(r.map(Some), "LoadLevelEXPMods") else {
+            return false;
+        };
         if let Some(z) = self.zone.as_mut() {
             z.level_exp_mod = rows
                 .iter()
                 .map(|e| (e.level as u8, (e.exp_mod, e.aa_exp_mod)))
                 .collect();
         }
+        true
     }
 
     /// Zone::LoadGrids
@@ -1415,6 +1427,7 @@ impl Server {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.item_key = key;
                 n.item_bonuses = bonuses;
+                n.combat.timers.timed_for = None;
                 if n.bot.is_some() {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);
@@ -1525,6 +1538,25 @@ impl Server {
         for (bot, target) in shots {
             Box::pin(self.bot_ranged_volley(bot, target)).await;
         }
+        let area = self.fear_area();
+        // the blind run at a moving target: which targets move
+        let mut npcs = self.entity.npcs.values();
+        let blind = npcs.any(|n| n.mob.buffs.stats.more.is_blind);
+        let moving: std::collections::HashSet<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.animation != 0)
+            .map(|(&id, _)| id)
+            .chain(
+                self.entity
+                    .npcs
+                    .iter()
+                    .filter(|(_, n)| n.moving)
+                    .map(|(&id, _)| id),
+            )
+            .filter(|_| blind)
+            .collect();
         {
             let Some(z) = self.zone.as_mut() else { return };
             let (idle_when_empty, secs_idle) = (z.idle_when_empty, z.seconds_before_idle);
@@ -1604,7 +1636,11 @@ impl Server {
                     if n.moving && n.ai_scan_door_timer.check() {
                         n.wp.scan_doors = true;
                     }
-                    if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target) {
+                    let area = crate::ai::FearArea {
+                        target_moving: n.combat.target.is_some_and(|t| moving.contains(&t)),
+                        ..area
+                    };
+                    if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target, area) {
                         continue;
                     }
                 }
@@ -1857,6 +1893,28 @@ impl Server {
             }
         }
         self.deliver_updates(updates);
+        // EntityList::ProcessMove runs on every movement step, not only when clients are told
+        if !self.quest_prox.areas.is_empty() {
+            let walking: Vec<(u16, [f32; 3])> = self
+                .entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.moving)
+                .map(|(&id, n)| (id, [n.position[0], n.position[1], n.position[2]]))
+                .collect();
+            for (id, at) in walking {
+                self.quest_npc_area_move(id, at);
+            }
+        }
+        let evading: Vec<u16> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter_map(|(&id, n)| std::mem::take(&mut n.mv.evade).then_some(id))
+            .collect();
+        for id in evading {
+            self.npc_evade_combat(id);
+        }
     }
 
     /// main.cpp's frame_time for this loop pass.

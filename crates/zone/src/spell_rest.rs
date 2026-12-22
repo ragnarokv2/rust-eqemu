@@ -1047,6 +1047,21 @@ mod tests {
         assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
     }
 
+    /// spell_effects.cpp:741-746: a spell with no max level stuns up to Spells:BaseImmunityLevel.
+    #[tokio::test]
+    async fn the_base_immunity_level_rule_bounds_a_stun() {
+        // the NPC fixture is level 10
+        for (level, stunned) in [("9", false), ("10", true)] {
+            let (mut s, client, npc) = zone_fixture();
+            s.rules.set("Spells:BaseImmunityLevel", level);
+            let mob = s.spell_mob(client).unwrap();
+            let stun = spell(303, 21, 3000, 0, true);
+            s.land_spell(client, npc, &mob, &stun).await;
+            let got = s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active();
+            assert_eq!(got, stunned, "level {level}");
+        }
+    }
+
     /// SE_Stun: a player's stun above its max level tells the caster IMMUNE_STUN; an NPC's ignores the max level
     /// (Spells:NPCIgnoreBaseImmunity); a player whose StunResist wins the roll shakes it off (SHAKE_OFF_STUN).
     #[tokio::test]
@@ -1164,6 +1179,35 @@ mod tests {
         nuke.reflectable = false;
         s.land_spell(caster, npc, &mob, &nuke).await;
         assert!(s.entity.npcs.get(&npc).is_none_or(|n| n.current_hp < 100));
+    }
+
+    /// spells.cpp:4360-4385: Spells:ReflectType picks the spells a reflect can send back: 0 none, 1 single target
+    /// player spells, 2 player spells, 3 single target spells, 4 all.
+    #[tokio::test]
+    async fn the_reflect_type_rule_picks_the_reflectable_spells() {
+        // (single target, a player spell) x the rule
+        let cases = [
+            ((true, true), [false, true, true, true, true]),
+            ((false, true), [false, false, true, false, true]),
+            ((true, false), [false, false, false, true, true]),
+            ((false, false), [false, false, false, false, true]),
+        ];
+        for ((single, player), expected) in cases {
+            for (rule, reflected) in expected.into_iter().enumerate() {
+                let (mut s, caster, npc) = zone_fixture();
+                s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.reflect = [100, 0, 50];
+                s.rules.set("Spells:ReflectType", &rule.to_string());
+                let mut nuke = spell(303, 0, -100, 0, true);
+                nuke.formula.target_type = if single { 5 } else { 8 };
+                nuke.formula.classes = [if player { 1 } else { 255 }; 16];
+                nuke.reflectable = true;
+                let got = s.try_reflect(caster, npc, &nuke).is_some();
+                assert_eq!(
+                    got, reflected,
+                    "rule {rule}, single {single}, player {player}"
+                );
+            }
+        }
     }
 
     /// `CastOnNumHitFade`: the spent buff's SE_CastonNumHitFade spell is queued on the buffed mob.

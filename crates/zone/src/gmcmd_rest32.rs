@@ -221,12 +221,10 @@ impl Server {
                     // NPC::ReloadSpells
                     self.npc_add_spell_effects(&mut n).await;
                     self.npc_load_spell_list(&mut n).await;
-                    let t = &n.npc_type;
-                    let failed = self.zone.as_ref().is_some_and(|z| {
-                        z.spawns
-                            .spell_lists
-                            .unread(t.npc_spells_id, t.npc_spells_effects_id)
-                    });
+                    let failed = self
+                        .zone
+                        .as_ref()
+                        .is_some_and(|z| z.spawns.spell_lists.failed);
                     if failed {
                         (n.spell_ai, n.spell_effects, n.innate_procs) = before;
                     }

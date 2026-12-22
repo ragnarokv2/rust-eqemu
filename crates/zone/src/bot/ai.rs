@@ -15,6 +15,8 @@ use crate::random::ZoneRandom;
 /// clients and the groups, which the loop does not hold).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
+    /// the zone part of the fear point choice (`ai::FearArea`)
+    pub area: crate::ai::FearArea,
     /// the bot is a member of a group (`!bot_group && !raid` makes `IsAIProcessValid` false)
     pub in_group: bool,
     /// the bot is in a raid but in none of its groups (`raid && r_group == RAID_GROUPLESS`): it only follows, as if held
@@ -942,7 +944,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
                 let here = [n.position[0], n.position[1], n.position[2]];
                 if crate::ai::dist_no_z(here, n.ai.fear_target) <= 5.0 {
                     movement::stop_navigation(n);
-                    crate::ai::calculate_new_fearpoint(ctx, n, rng);
+                    crate::ai::calculate_new_fearpoint(ctx, n, rng, plan.area, None);
                 }
                 let t = n.ai.fear_target;
                 run_to(ctx, n, t[0], t[1], t[2]);
@@ -1592,6 +1594,7 @@ impl crate::Server {
                 })
             });
             let mut plan = Plan {
+                area: self.fear_area(),
                 in_group,
                 raid_groupless,
                 follow_pos,
@@ -1648,6 +1651,7 @@ mod tests {
 
     fn plan(in_group: bool, follow: [f32; 4]) -> Plan {
         Plan {
+            area: Default::default(),
             in_group,
             raid_groupless: false,
             follow_pos: follow,
@@ -2191,34 +2195,36 @@ mod tests {
         assert_eq!(plans[&bot].owner_pos[..2], [200.0, 10.0]);
     }
 
-    /// The callers of `movement::teleport` besides `^botsummon` (`Mob::GMMove` for a knockback or a script's move,
-    /// `Mob::TryMoveAlong`): a following bot, and a pet, have the follow goal set to the teleport's end, so the next
+    /// `Mob::GMMove` (tether, leash, summon, knockback, gravity; mob.cpp:3621) places the mob and leaves
+    /// its movement commands and navigation goal as they are. Before, it also replaced them with a teleport.
+    #[tokio::test]
+    async fn a_gm_move_leaves_the_movement_commands() {
+        let (mut s, bot, _, owner) = crate::bot::spells::casting::tests::world().await;
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.follow_id = owner;
+        n.mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
+        n.mv.commands.clear();
+        n.mv.commands.push_back(crate::movement::Cmd::Stop);
+        s.gm_move_mob(bot, [30.0, 40.0, 0.0, 0.0]);
+        let n = &s.entity.npcs[&bot];
+        assert_eq!(n.position[..2], [30.0, 40.0]);
+        assert_eq!(n.mv.nav, [1.0, 2.0, 3.0, 0.0, 1.0]);
+        assert_eq!(n.mv.commands, [crate::movement::Cmd::Stop]);
+    }
+
+    /// `Mob::TryMoveAlong` ends in `Teleport` (waypoints.cpp:1033): a following bot's goal goes along, so the next
     /// pass's `NavigateTo` leaves the queued teleport.
     #[tokio::test]
-    async fn a_moved_follower_keeps_its_teleport() {
-        let (mut s, bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
-        s.entity.npcs.get_mut(&bot).unwrap().follow_id = owner;
-        // a pet: the fixture's NPC owned by the owner
-        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
-            owner,
-            b"Owner".to_vec(),
-            0,
-            1,
-            0,
-        ));
-        for (id, to) in [(bot, [30.0, 40.0, 0.0, 0.0]), (npc, [50.0, 60.0, 0.0, 0.0])] {
-            s.entity.npcs.get_mut(&id).unwrap().mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
-            s.gm_move_mob(id, to);
-            let n = &s.entity.npcs[&id];
-            assert_eq!([n.mv.nav[0] as f32, n.mv.nav[1] as f32], [to[0], to[1]]);
-            assert!(!n.mv.commands.is_empty());
-        }
-        // TryMoveAlong of a script (no map here: straight on)
-        s.entity.npcs.get_mut(&bot).unwrap().mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
+    async fn a_followers_try_move_along_keeps_its_teleport() {
+        let (mut s, bot, _, owner) = crate::bot::spells::casting::tests::world().await;
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.follow_id = owner;
+        n.mv.nav = [1.0, 2.0, 3.0, 0.0, 1.0];
         s.quest_try_move_along(bot, 10.0, 0.0);
         let n = &s.entity.npcs[&bot];
         assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
         assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
+        assert!(!n.mv.commands.is_empty());
     }
 
     /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run

@@ -37,6 +37,7 @@ impl Server {
         let c = self.entity.clients.get(&id)?;
         let mut n = Npc::new(Arc::new(NpcType::default()), 0, c.position, None);
         n.id = id;
+        n.client_stand_in = true;
         n.ai.currently_fleeing = true;
         n.ai.fear_target = [c.position[0], c.position[1], c.position[2]];
         Some(Box::new(n))
@@ -122,6 +123,7 @@ impl Server {
         }
         let proximity = self.rules.b("Character:ProcessFearedProximity");
         let fearing = ids.clone();
+        let area = self.fear_area();
         let mut updates = vec![];
         {
             let Some(z) = self.zone.as_mut() else { return };
@@ -151,7 +153,7 @@ impl Server {
                     && !c.combat.dead
                     && n.ai_think_timer.check()
                 {
-                    crate::ai::engaged_step(&mut ctx, &mut n, sp.random.as_mut(), None);
+                    crate::ai::engaged_step(&mut ctx, &mut n, sp.random.as_mut(), None, area);
                 }
                 movement::process(&mut ctx, &mut n);
                 c.moving = n.moving;
@@ -167,6 +169,26 @@ impl Server {
                     self.quest_proximity_update(id, [p[0], p[1], p[2]]);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A charmed client's stand-in runs at a client's speed: the buffs take their percent (mob.cpp:855).
+    #[test]
+    fn a_stand_in_has_a_clients_run_speed_under_buffs() {
+        let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&id).unwrap().runspeed = 0.7;
+        let mut n = s.fear_stand_in(id).unwrap();
+        for (buff, want) in [(-55, 13), (-75, 7), (55, 43)] {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.buffs.speed = buff;
+            c.charmed_by = Some(1);
+            Server::sync_stand_in(c, &mut n);
+            assert_eq!(n.runspeed_int(), want, "{buff}");
         }
     }
 }

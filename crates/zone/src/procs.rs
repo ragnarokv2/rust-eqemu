@@ -418,8 +418,9 @@ impl Server {
     }
 
     /// `Mob::GetProcChances`: the chance (0..1) of one proc try for the hand.
-    fn proc_chances(&self, id: u16, bonus: f32, hand: i32) -> f32 {
-        let dex = self.spell_mob(id).map_or(0, |m| m.dex) as f32;
+    /// `dex` is the attacker's `GetDEX()`, from the `spell_mob` the caller already built.
+    fn proc_chances(&self, id: u16, dex: i32, bonus: f32, hand: i32) -> f32 {
+        let dex = dex as f32;
         let mut bonus = bonus;
         let mut chance;
         if self.rules.b("Combat:AdjustProcPerMinute") {
@@ -810,16 +811,17 @@ impl Server {
             .or_else(|| self.entity.npcs.get(&id).map(|n| i32::from(n.level)))
             .unwrap_or(0);
         // TryWeaponProc: ProcChanceSPA of the AAs, buffs and worn effects, plus the combat effects of the items
-        let spa = self.spell_mob(id).map_or(0, |m| {
-            m.aabonuses.proc_chance_spa
+        let (dex, spa) = self.spell_mob(id).map_or((0, 0), |m| {
+            let spa = m.aabonuses.proc_chance_spa
                 + m.spellbonuses.proc_chance_spa
-                + m.itembonuses.proc_chance_spa
-        }) as f32;
-        let bonus = spa
+                + m.itembonuses.proc_chance_spa;
+            (m.dex, spa)
+        });
+        let bonus = spa as f32
             + self.entity.clients.get(&id).map_or(0.0, |c| {
                 crate::bonuses::ItemBonuses::calc(c, &self.rules).proc_chance as f32 / 10.0
             });
-        let mut chance = self.proc_chances(id, bonus, hand);
+        let mut chance = self.proc_chances(id, dex, bonus, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;
         }
@@ -945,12 +947,13 @@ impl Server {
         weapon: Option<&Arc<ItemData>>,
     ) {
         // TrySpellProc: SpellProcChance (SE 250) of the buffs, worn effects and AAs
-        let bonus = self.spell_mob(id).map_or(0, |m| {
-            m.spellbonuses.spell_proc_chance
+        let (dex, bonus) = self.spell_mob(id).map_or((0, 0), |m| {
+            let bonus = m.spellbonuses.spell_proc_chance
                 + m.itembonuses.spell_proc_chance
-                + m.aabonuses.spell_proc_chance
-        }) as f32;
-        let mut chance = self.proc_chances(id, bonus, hand);
+                + m.aabonuses.spell_proc_chance;
+            (m.dex, bonus)
+        });
+        let mut chance = self.proc_chances(id, dex, bonus as f32, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;
         }
@@ -1303,6 +1306,26 @@ mod tests {
                 if hits { 960 } else { 1000 },
                 "{kind} ability {ability} nocast {nocast} amnesiac {amnesiac} silenced {silenced} discipline {discipline}"
             );
+        }
+    }
+
+    /// The proc chance takes the proccer's DEX (`Mob::GetProcChances`, rule `Combat:ProcDexDivideBy`).
+    #[tokio::test]
+    async fn the_proc_chance_takes_the_proccers_dex() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Combat:AdjustProcPerMinute", "false");
+        s.rules.set("Combat:BaseProcChance", "0.035");
+        s.rules.set("Combat:ProcDexDivideBy", "11000");
+        for dex in [0, 200] {
+            Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type)
+                .combat
+                .dexterity = dex;
+            let w = weapon(0, 0, 0);
+            let (_, chance, _) = s
+                .try_weapon_proc_own(npc, client, SLOT_PRIMARY, None, &w.item)
+                .await;
+            let want = 0.035 + dex as f32 / 11000.0;
+            assert!((chance - want).abs() < 1e-6, "DEX {dex}: {chance}");
         }
     }
 

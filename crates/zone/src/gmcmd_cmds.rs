@@ -1326,11 +1326,9 @@ impl Server {
             _ => id,
         };
         let flag = to_bool(&sep.a(2));
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some(account) = self.entity.clients.get(&t).map(|c| c.account_id) else {
             return;
         };
-        c.gminvul = flag;
-        let account = c.account_id;
         if !self
             .gm_write(
                 id,
@@ -1343,6 +1341,9 @@ impl Server {
             .await
         {
             return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.gminvul = flag;
         }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
@@ -1366,12 +1367,10 @@ impl Server {
             _ => id,
         };
         let flag = to_bool(&sep.a(2));
-        let Some(c) = self.entity.clients.get_mut(&t) else {
+        let Some((account, admin)) = self.entity.clients.get(&t).map(|c| (c.account_id, c.admin))
+        else {
             return;
         };
-        c.gm_hide_me = flag;
-        c.tellsoff = flag && self.rules.b("Command:HideMeCommandDisablesTells");
-        let (account, admin) = (c.account_id, c.admin);
         if !self
             .gm_write(
                 id,
@@ -1384,6 +1383,11 @@ impl Server {
             .await
         {
             return;
+        }
+        let tells_off = flag && self.rules.b("Command:HideMeCommandDisablesTells");
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.gm_hide_me = flag;
+            c.tellsoff = tells_off;
         }
         // players below this status lose sight of the client (or get it back)
         if flag {
@@ -2581,6 +2585,37 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(left, Some(1));
+        })
+        .await;
+    }
+
+    /// A GM flag that cannot be stored is not set either: the answer says it failed.
+    #[tokio::test]
+    async fn a_refused_gm_flag_changes_nothing() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("account", "FALSE")], |db| async move {
+            let (mut s, id, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.cl(id).unwrap().account_id = 9;
+            let t = db.t("account");
+            let mut c = db.conn().await.unwrap();
+            for q in [
+                format!("INSERT INTO {t} (id, name, charname) VALUES (9, 'zz', 'zz')"),
+                format!(
+                    "ALTER TABLE {t} ADD CONSTRAINT zz_flag CHECK (invulnerable = 0 AND hideme = 0)"
+                ),
+            ] {
+                c.query_drop(q).await.unwrap();
+            }
+            s.set_invul_cmd(id, &super::Sep::new(b"#set invulnerable on"))
+                .await;
+            s.set_hide_me_cmd(id, &super::Sep::new(b"#set hide_me on"))
+                .await;
+            let c = &s.entity.clients[&id];
+            assert_eq!((c.gminvul, c.gm_hide_me), (false, false));
         })
         .await;
     }

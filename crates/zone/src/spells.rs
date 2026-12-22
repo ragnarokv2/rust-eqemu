@@ -2686,12 +2686,13 @@ impl Server {
         let Some(Some(next)) = targets_of(requested) else {
             return Some(requested);
         };
-        // IsOfClientBot, or a pet of a client
-        let player_side = self.entity.clients.contains_key(&requested)
+        // IsOfClientBot, or one's pet or mercenary (`HasOwner`: a swarm pet has no owner id there)
+        let player_side = self.is_of_client_bot(requested)
             || self.entity.npcs.get(&requested).is_some_and(|n| {
-                n.pet
-                    .as_ref()
-                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                n.merc.is_some()
+                    || n.pet.as_ref().is_some_and(|p| {
+                        p.pet_type != crate::pets::pet_type::SWARM && self.is_of_client_bot(p.owner)
+                    })
             });
         let beneficial = spell.is_beneficial();
         if (beneficial && !player_side) || (!beneficial && player_side) {
@@ -5374,6 +5375,48 @@ mod cast_check_tests {
         // a detrimental spell at the NPC suits it already
         let nuke = spell(503, 254, -10, 0, true);
         assert_eq!(s.implied_target(caster, npc, &nuke), Some(npc));
+    }
+
+    /// Implied targeting counts a bot, a bot's pet and a mercenary as the players' side (`IsOfClientBot`, spells.cpp:180): a
+    /// nuke aimed at one passes to its target. Before, only a client and a client's pet did.
+    #[test]
+    fn implied_targeting_passes_through_bots_and_mercenaries() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let (mut s, caster, npc) = zone_fixture();
+        let add = |s: &mut crate::Server| {
+            s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    max_hp: 100,
+                    current_hp: 100,
+                    level: 10,
+                    ..Default::default()
+                }),
+                0,
+                [1.0; 4],
+                None,
+            ))
+        };
+        let nuke = spell(503, 254, -10, 0, true);
+        let row = eq_db_repos::tables::bot_data::BotData {
+            name: "Ownbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let pet = add(&mut s);
+        s.entity.npcs.get_mut(&pet).unwrap().pet =
+            Some(crate::pets::PetState::new(bot, Vec::new(), 0, 0, 0));
+        let merc = add(&mut s);
+        s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::default());
+        for (who, name) in [(bot, "bot"), (pet, "bot's pet"), (merc, "mercenary")] {
+            s.entity.npcs.get_mut(&who).unwrap().combat.target = Some(npc);
+            assert_eq!(s.implied_target(caster, who, &nuke), Some(npc), "{name}");
+        }
     }
 
     /// `Mob::CheckSpellLevelRestriction`: a beneficial buff of a high level spell needs a recipient of the

@@ -297,21 +297,25 @@ impl Server {
         // trading.cpp:620: coin given before the event (a deliver step's reward and what its events gave) is not a
         // return of this hand-in's, so it is paid out before the note is cleared
         self.quest_flush().await;
-        self.handin_money_noted.remove(&id);
+        let now = self.handin_client(id);
+        self.handin_money_noted.remove(&now);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
             let handed = trade.clone();
-            self.quest_event_trade(npc, id, trade);
+            self.quest_event_trade(npc, now, trade);
             // a dead script thread answers nothing: without this the hand-in would be dropped
             if self.quests.as_ref().is_some_and(|q| q.dead()) {
-                self.trade_return_all(npc, id, &handed);
+                let now = self.handin_client(id);
+                self.trade_return_all(npc, now, &handed);
             }
         } else if self.rules.b("Items:AlwaysReturnHandins") {
             // no quest engine: nothing has EVENT_TRADE, so the whole hand-in goes back
-            self.trade_return_all(npc, id, &trade);
+            self.trade_return_all(npc, now, &trade);
         }
         self.quest_flush().await;
         // what the hand-in kept is gone; what is not left was given back
+        let id = self.handin_client(id);
+        self.handin_moved.clear();
         let kept: Vec<u8> = self
             .handin_items
             .remove(&id)
@@ -324,6 +328,29 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// A client with a hand-in in progress has a new entity id: what is kept for it moves there.
+    pub(crate) fn handin_rekey(&mut self, old: u16, new: u16) {
+        let Some(items) = self.handin_items.remove(&old) else {
+            return;
+        };
+        self.handin_items.insert(new, items);
+        if let Some(c) = self.handin_coin_back.remove(&old) {
+            self.handin_coin_back.insert(new, c);
+        }
+        if self.handin_money_noted.remove(&old) {
+            self.handin_money_noted.insert(new);
+        }
+        self.handin_moved.insert(old, new);
+    }
+
+    /// The entity id a hand-in's client has now.
+    fn handin_client(&self, mut id: u16) -> u16 {
+        while let Some(&new) = self.handin_moved.get(&id) {
+            id = new;
+        }
+        id
     }
 
     /// FinishTrade to a client's or a charmed pet without EVENT_TRADE: the pet equips what
@@ -537,6 +564,7 @@ impl Server {
         items: Vec<(u8, Option<i32>)>,
         coin: crate::loot::Coin,
     ) {
+        let client = self.handin_client(client);
         let coin_alone = items.is_empty();
         for (slot, charges) in items {
             let Some(kept) = self.handin_items.get_mut(&client) else {
@@ -1286,6 +1314,23 @@ end"#,
         let c = &s.entity.clients[&cid];
         assert_eq!({ c.pp.platinum }, 10);
         assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+    }
+
+    /// A player killed by the script during their own hand-in has a new entity id; NPC::ReturnHandinItems holds the
+    /// client (npc.cpp:4611). Before, the items and coin vanished.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_player_killed_during_a_hand_in_still_gets_it_back() {
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:Damage(e.self, 100000, 0, 4) end");
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.cl(cid).unwrap().current_hp = 1;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        hand_platinum(&mut s, cid, nid, 3).await;
+        assert!(!s.entity.clients.contains_key(&cid), "died and was rekeyed");
+        let c = s.entity.clients.values().next().unwrap();
+        assert_eq!({ c.pp.platinum }, 10);
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+        assert!(s.handin_items.is_empty() && s.handin_coin_back.is_empty());
     }
 
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the

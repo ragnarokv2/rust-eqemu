@@ -1265,7 +1265,6 @@ impl Server {
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         heap(|| self.tribute_zone_in(id)).await;
         heap(|| self.alt_currency_zone_in(id)).await;
-        heap(|| self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
@@ -1735,6 +1734,8 @@ impl Server {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
+        // after the client list update: world routes its answer by the zone it has for the character
+        self.adventure_zone_in(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         let flags = match self.zone_in_connect.get_mut(&id) {
             Some(c) => std::mem::take(&mut c.zone_flags),

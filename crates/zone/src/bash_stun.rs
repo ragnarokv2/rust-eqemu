@@ -36,7 +36,7 @@ impl Server {
             can_stun = i32::from(a.level) >= self.rules.i(rule);
         }
         // a class or race the frontal stun does not work on, hit from the front
-        let race = self.entity.mob_ref(target).map_or(0, |m| m.race);
+        let race = self.base_race_of(target); // GetBaseRace(): an illusion gives no immunity
         let class_bit = || {
             is_player_class(d.class)
                 && self.rules.i("Combat:FrontalStunImmunityClasses")
@@ -219,6 +219,61 @@ fn is_player_class(c: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::spell_effects::tests::zone_fixture;
+
+    /// attack.cpp:4325-4380: who a warrior's kick can stun, and the races and classes a bash from the
+    /// front cannot stun, by the Combat: rules.
+    #[tokio::test]
+    async fn kick_and_bash_stuns_follow_their_rules() {
+        const BASH: usize = 10;
+        const KICK: usize = 30;
+        const OGRE: u16 = 10;
+        let cases: [(bool, usize, &str, &str, bool); 9] = [
+            // the client is a level 50 warrior
+            (true, KICK, "PCKickStunLevel", "56", false),
+            (true, KICK, "PCKickStunLevel", "50", true),
+            // the NPC is a level 10 warrior
+            (false, KICK, "NPCKickStunLevel", "1", true),
+            (false, KICK, "NPCKickStunLevel", "20", false),
+            // the NPC is an ogre, bashed from the front
+            (true, BASH, "NPCsUseFrontalStunImmunityRaces", "true", false),
+            (true, BASH, "NPCsUseFrontalStunImmunityRaces", "false", true),
+            (true, BASH, "FrontalStunImmunityRaces", "0", true),
+            // an ogre illusion on a human: the base race counts
+            (true, BASH, "illusion", "", true),
+            (
+                true,
+                BASH,
+                "NPCsUseFrontalStunImmunityClasses",
+                "true",
+                false,
+            ),
+        ];
+        for (by_client, skill, rule, value, stuns) in cases {
+            let (mut s, c, npc) = zone_fixture();
+            s.rules.set(&format!("Combat:{rule}"), value);
+            // every class is immune, when NPCs use the class rule
+            if rule == "NPCsUseFrontalStunImmunityClasses" {
+                s.rules.set("Combat:FrontalStunImmunityClasses", "65535");
+                s.rules
+                    .set("Combat:NPCsUseFrontalStunImmunityRaces", "false");
+            }
+            let client = s.entity.clients.get_mut(&c).unwrap();
+            (client.level, client.class_) = (50, 1);
+            (client.position, client.mob.moving) = ([0.0, 10.0, 0.0, 256.0], false);
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            (n.level, n.class_) = (10, 1);
+            n.position = [0.0; 4];
+            if skill == BASH {
+                n.race = OGRE;
+                let mut t = (*n.npc_type).clone();
+                t.race = if rule == "illusion" { 1 } else { OGRE };
+                n.npc_type = std::sync::Arc::new(t);
+            }
+            let (from, to) = if by_client { (c, npc) } else { (npc, c) };
+            let got = s.bash_can_stun(from, to, skill).is_some();
+            assert_eq!(got, stuns, "{rule}={value}");
+        }
+    }
 
     /// A stun announces PlayerState::Stunned to the clients and its end takes it back (`Mob::Stun`, `Mob::UnStun`); found by the
     /// `spfx` scenario (Color Shift, Whirl till you hurl stunning the Dummy).

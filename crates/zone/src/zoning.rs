@@ -872,7 +872,73 @@ mod tests {
         assert_eq!(ZoneMode::EvacToSafeCoords as i32, 9);
     }
     use crate::rules::Rules;
+    use crate::structs::emu::{ClientZoneEntry_Struct, ServerZoneIncomingClient_Struct};
     use crate::zone_store::ZoneStore;
+
+    /// A new connection for character 7, "Ghosty"; `drop` is a client whose disconnect comes while the rows are
+    /// being read. The new client and the `ingame` its zone-in read.
+    async fn zone_in(
+        s: &mut Server,
+        rx: &mut tokio::sync::mpsc::UnboundedReceiver<(&'static str, crate::servertalk::LinkEvent)>,
+        drop: Option<u16>,
+    ) -> (u16, Option<bool>) {
+        let mut auth: ServerZoneIncomingClient_Struct = pod::zeroed();
+        (auth.accid, auth.charid) = (1, 7);
+        pod::strn0cpy(&mut auth.charname, b"Ghosty");
+        let mut entry: ClientZoneEntry_Struct = pod::zeroed();
+        pod::strn0cpy(&mut entry.char_name, b"Ghosty");
+        s.zone.as_mut().unwrap().add_auth(&auth);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.connect_zone_entry(id, pod::bytes(&entry)).await;
+        // (one thread: the read task has not run yet)
+        if let Some(d) = drop {
+            s.write_offline(d).await;
+        }
+        while rx.recv().await.unwrap().0 != "zone_entry" {}
+        let mut reads = s.zone_entry_mailbox.lock().unwrap();
+        let ingame = reads.drain().next().unwrap().1.entry_rows[0].ingame;
+        (id, ingame)
+    }
+
+    /// `character_data.ingame` with the queued writer: a relogin over a client still in keeps world's 1 for
+    /// the next read (EVENT_CONNECT), after a move inside the zone the 0 is in before it (no EVENT_CONNECT),
+    /// and a session writes its 0 once
+    #[tokio::test]
+    async fn the_next_zone_in_reads_this_logins_ingame() {
+        let tables = [("character_data", ""), ("guild_members", "")];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let t = db.t("character_data");
+            db.raw(&format!(
+                "INSERT INTO {t} (id, account_id, name, ingame) VALUES (7, 1, 'Ghosty', 1)"
+            ))
+            .await;
+            let (mut s, mut rx) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.writer.set_sync(false);
+            s.zone = Some(Zone::new(&s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0));
+            let old = s.client_new("127.0.0.1:2".parse().unwrap());
+            let c = s.cl(old).unwrap();
+            (c.name, c.character_id, c.account_id) = (b"Ghosty".to_vec(), 7, 1);
+
+            let (b, ingame) = zone_in(&mut s, &mut rx, Some(old)).await;
+            assert_eq!(ingame, Some(true), "relogin over the old client");
+            s.entity.clients.remove(&old);
+
+            s.do_zone_success(b, &pod::zeroed(), 2, 0, [0.0; 4], 0)
+                .await;
+            let (c, ingame) = zone_in(&mut s, &mut rx, Some(b)).await;
+            assert_eq!(ingame, Some(false), "a move inside the zone");
+
+            // world's 1 for the next login, then this session's disconnect
+            s.write_offline(c).await;
+            s.writer.flush(7).await.unwrap();
+            db.set_ingame(7, 1).await;
+            s.write_offline(c).await;
+            s.writer.flush(7).await.unwrap();
+            assert_eq!(db.zone_entry_row(7).await[0].ingame, Some(true), "once");
+        })
+        .await;
+    }
 
     #[test]
     fn closest_zone_points_like_zone_cpp() {

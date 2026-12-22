@@ -1077,6 +1077,24 @@ fn error_list_is_capped_at_30() {
     assert!(errs[0].contains("x10") && errs[29].contains("x39"));
 }
 
+/// quest_interface.h:377: the list keeps `World:MaximumQuestErrors` errors. Before, always 30.
+#[test]
+fn error_list_is_capped_by_the_rule() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_say(e) error('x') end",
+    );
+    let (q, h) = engine(&d);
+    h.rules
+        .borrow_mut()
+        .insert("World:MaximumQuestErrors".into(), "3".into());
+    for _ in 0..5 {
+        q.event_npc(Event::Say, NPC, Some(EntRef::client(1)), "", 0, &[]);
+    }
+    assert_eq!(q.errors().len(), 3);
+}
+
 #[test]
 fn player_scripts_and_client_bindings() {
     let d = Dir::new();

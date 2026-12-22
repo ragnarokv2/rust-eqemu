@@ -265,6 +265,14 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
         .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) == u32::from(me))
     {
         w.tokens.insert("respawn".into());
+        // and a death the server sends no zone-in after never brings the player home (the bot's own dead flag cannot tell: the
+        // bind zone is not booted here)
+        if !entries
+            .iter()
+            .any(|e| !e.sent && e.op == "OP_ZonePlayerToBind")
+        {
+            w.tokens.insert("stranded".into());
+        }
     }
     w.entries = entries;
     w
@@ -874,12 +882,25 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     if !p.ok() {
         return out;
     }
+    // an OP_Death and no OP_ZonePlayerToBind (the runner waited for one), whatever the other stack did
+    fn stranded(r: &EpRes) -> Option<&WinRec> {
+        r.wins.iter().find(|w| w.tokens.contains("stranded"))
+    }
+    let (sa, sb) = (stranded(&p.cpp), stranded(&p.rust));
+    if let Some(w) = sa.or(sb) {
+        let show = |s: Option<&WinRec>| s.map_or("home", |_| "no zone-in").to_string();
+        out.push(Det {
+            sig: format!("{} stranded", w.kind),
+            cpp: show(sa),
+            rust: show(sb),
+        });
+    }
     // a stack whose character died and came back (its buffs gone, another id, the zone-in of its own) is not the other stack's:
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
         let dead = |w: &WinRec| w.tokens.contains("respawn");
-        if !other_life && asked_to_die(a) && dead(a) != dead(b) {
+        if !other_life && asked_to_die(a) && !(dead(a) && dead(b)) {
             let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
             out.push(Det {
                 sig: format!("{} death", a.kind),
@@ -1611,6 +1632,9 @@ mod tests {
         let mut died = mk(true);
         let mut entries = died.wins[0].entries.clone();
         entries.insert(0, entry("OP_Death", &with(32, &[(0, 1)])));
+        died.wins = vec![record(&a, 1, entries.clone())];
+        assert!(died.wins[0].tokens.contains("stranded"));
+        entries.push(entry("OP_ZonePlayerToBind", &[0; 16]));
         died.wins = vec![record(&a, 1, entries)];
         let p = pair(died);
         assert!(p.rust.wins[0].tokens.contains("respawn"));
@@ -2179,6 +2203,13 @@ mod tests {
         );
         // one did not die
         assert_eq!(sigs(side(&["respawn"], &[]), side(&[], &[])), ["cut death"]);
+        // neither did: the cut never happened
+        assert_eq!(sigs(side(&[], &[]), side(&[], &[])), ["cut death"]);
+        // an OP_Death that never brought the player home
+        assert_eq!(
+            sigs(side(&["respawn"], &[]), side(&["respawn", "stranded"], &[])),
+            ["cut stranded"]
+        );
     }
 
     #[test]

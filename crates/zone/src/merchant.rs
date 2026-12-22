@@ -1684,12 +1684,14 @@ impl Server {
             price,
         } = sale;
         // taken off the list before the save below, which would else pay it a second time
-        // by the key, not the ids: a session that came back read the price from the leaving save
-        let here = self.entity.clients.get_mut(&id).is_some_and(|c| {
+        // by the key, not the ids: a death gives the seller a new entity id, and a session that came
+        // back read the price from the leaving save
+        let holder = self.entity.clients.values_mut().find_map(|c| {
             let n = c.pending_sales.len();
             c.pending_sales.retain(|p| p.key != key);
-            c.pending_sales.len() < n
+            (c.pending_sales.len() < n).then_some(c.id)
         });
+        let (here, id) = (holder.is_some(), holder.unwrap_or(id));
         if !written {
             log!(
                 Error,
@@ -1778,18 +1780,18 @@ impl Server {
         del_qty: i16,
         inst: ItemInstance,
     ) {
-        let left = self
-            .entity
-            .clients
-            .get(&id)
-            .and_then(|c| c.items.inv.get(slot))
-            .cloned();
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let left = c.items.inv.get(slot).cloned();
+        // its bag may be gone by now, and an item put into such a slot is destroyed
+        let homeless = !c.items.inv.has_room_at(slot);
         let mut back = inst.clone();
         if del_qty > 0 {
             back.charges = del_qty;
         }
         match left {
-            None => {
+            None if !homeless => {
                 self.put_item_in_inventory(id, slot, back, true).await;
             }
             // the rest of the stack is still there
@@ -1803,8 +1805,12 @@ impl Server {
                 left.charges += del_qty;
                 self.put_item_in_inventory(id, slot, left, true).await;
             }
-            Some(_) => {
+            _ => {
                 self.push_item_on_cursor(id, back, true).await;
+                // the refused sale kept the slot's row: it would be a second copy
+                if homeless {
+                    self.inv_save(id, crate::inventory::Save::Clear(slot)).await;
+                }
             }
         }
         // a dummy answer keeps the client's item (as a cancelled presell)
@@ -2938,13 +2944,29 @@ mod tests {
             .collect()
     }
 
+    /// A refused item whose bag is gone by the answer goes to the cursor.
+    #[tokio::test]
+    async fn a_refused_sale_from_a_bag_that_is_gone_goes_to_the_cursor() {
+        use crate::inventory_profile::{InventoryProfile, invslot};
+        let (mut s, id, npc) = shop_fixture(vec![]);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let ware = ItemInstance::new(std::sync::Arc::new(d), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.loaded = true;
+        let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        s.give_back_sale(id, npc, slot, 0, ware).await;
+        let inv = &s.entity.clients[&id].items.inv;
+        assert!(inv.get(slot).is_none());
+        assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(1001));
+    }
+
     /// A sale the database refuses: no coin, the item (all of the stack) stays, and the player is told
-    /// so; no coin either when the seller left before the answer.
+    /// so, also one who died meanwhile; no coin either when the seller left before the answer.
     #[tokio::test]
     async fn a_refused_sale_pays_nothing_and_says_so() {
-        for (charges, leaves) in [(1, false), (1, true), (5, false)] {
+        for (charges, then) in [(1, ""), (1, "leaves"), (5, ""), (1, "dies")] {
             crate::itest::with_scratch(SELLER_TABLES, move |db| async move {
-                let (mut s, id, _, slot, sell) = a_seller(&db, charges).await;
+                let (mut s, mut id, _, slot, sell) = a_seller(&db, charges).await;
                 let before = s.entity.clients[&id].get_carried_money();
                 // the item's row (or, for a stack that stays, the coin's) cannot be written
                 let (table, when, column) = if charges > 1 {
@@ -2959,9 +2981,13 @@ mod tests {
                 ))
                 .await;
                 s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
-                if leaves {
+                if then == "leaves" {
                     s.client_save(id, 2).await;
                     s.entity.clients.remove(&id);
+                }
+                // a death moves the client to a new entity id
+                if then == "dies" {
+                    id = s.entity.rekey_client(id).unwrap();
                 }
                 s.finish_one().await;
                 s.run_deferred().await;
@@ -2969,7 +2995,7 @@ mod tests {
                 assert_eq!(coin_row(&db).await, 10_000, "the refused sale paid");
                 let temp = format!("SELECT itemid FROM {}", db.t("merchantlist_temp"));
                 assert!(db.raw(&temp).await.is_empty(), "the merchant has it too");
-                if leaves {
+                if then == "leaves" {
                     return;
                 }
                 let c = &s.entity.clients[&id];
@@ -2982,13 +3008,13 @@ mod tests {
     }
 
     /// A sale whose write waits (a locked row): the zone does not, nobody is paid before the answer,
-    /// and then the coin is there once, also for a seller who left before it.
+    /// and then the coin is there once, also for a seller who left or died before it.
     #[tokio::test]
     async fn a_slow_sale_holds_nobody_up_and_pays_once() {
-        for leaves in [false, true] {
+        for then in ["", "leaves", "dies"] {
             crate::itest::with_scratch(SELLER_TABLES, move |db| async move {
                 use mysql_async::prelude::Queryable;
-                let (mut s, id, npc, _, sell) = a_seller(&db, 1).await;
+                let (mut s, mut id, npc, _, sell) = a_seller(&db, 1).await;
                 let price_mod = s.get_client_price_mod(id, npc, true);
                 let price = calc_sell_price(1000, 1, price_mod, &s.rules);
                 assert!(price > 0);
@@ -3005,18 +3031,21 @@ mod tests {
                     .expect("the zone waited for the sale's write");
                 assert_eq!(s.entity.clients[&id].get_carried_money(), before);
                 assert!(sale_answers(&s, id).is_empty());
-                if leaves {
+                if then == "leaves" {
                     tokio::time::timeout(soon, s.client_save(id, 2))
                         .await
                         .expect("the leaving save waited");
                     s.entity.clients.remove(&id);
                 }
+                if then == "dies" {
+                    id = s.entity.rekey_client(id).unwrap();
+                }
                 lock.query_drop("COMMIT").await.unwrap();
                 s.finish_one().await;
                 s.run_deferred().await;
                 let _ = s.writer.hold_all().await;
-                assert_eq!(coin_row(&db).await, 10_000 + i64::from(price), "{leaves}");
-                if !leaves {
+                assert_eq!(coin_row(&db).await, 10_000 + i64::from(price), "{then}");
+                if then != "leaves" {
                     let now = s.entity.clients[&id].get_carried_money();
                     assert_eq!(now, before + u64::from(price));
                     assert_eq!(sale_answers(&s, id), [(sell.itemslot, price)]);

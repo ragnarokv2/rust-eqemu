@@ -675,7 +675,8 @@ impl Server {
                 Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
                 Deferred::Parcel(_, _) => self.world_parcel_prune().await,
                 Deferred::Adventure(op, d) => self.world_adventure(op, &d).await,
-                Deferred::Sale(sale, written) => self.finish_sale(*sale, written).await,
+                // boxed: this frame is under a whole zone boot
+                Deferred::Sale(sale, written) => Box::pin(self.finish_sale(*sale, written)).await,
             }
         }
     }

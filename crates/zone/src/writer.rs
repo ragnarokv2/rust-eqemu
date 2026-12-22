@@ -75,14 +75,6 @@ impl Mark {
     pub fn lost(&self) -> bool {
         self.pending.lost_in(self.cid, self.from, u64::MAX)
     }
-
-    /// Whether the first job queued since has finished and was given up as refused or failing, not as
-    /// out of date.
-    pub fn next_refused(&self) -> bool {
-        self.pending
-            .lost_in(self.cid, self.from, self.from.saturating_add(1))
-            && !self.pending.dropped_late(self.cid)
-    }
 }
 
 const SHARDS: usize = 16;
@@ -2089,7 +2081,7 @@ mod tests {
             .await;
         let _ = w.hold_at(8, "test").await;
         assert_eq!(ran.load(SeqCst), 1);
-        assert!(!mark.lost() && !mark.next_refused());
+        assert!(!mark.lost());
     }
 
     /// A job that marked the database away and then panics does not leave it marked: every zone would

@@ -178,7 +178,8 @@ jobs:
   cpp:
     name: C++ servers (linux-arm64)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    # a build with a cold ccache did not always fit in 90
+    timeout-minutes: 150
     env:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache

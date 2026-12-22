@@ -35,6 +35,7 @@ runs:
         key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-*.patch') }}
         restore-keys: ccache-${{ env.CPP_SHA }}-
     - name: Build the C++ servers
+      id: build
       if: steps.cppbin.outputs.cache-hit != 'true'
       shell: bash
       run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
@@ -43,6 +44,13 @@ runs:
       with:
         path: .acceptance/ccache
         key: ${{ steps.ccache.outputs.cache-primary-key }}
+    # a build that failed or timed out keeps its objects too. Under a key of its own: saved under the primary key,
+    # the part would count as a hit and the whole would never be saved. The next run restores it by its prefix.
+    - uses: actions/cache/save@v4
+      if: always() && (steps.build.outcome == 'failure' || steps.build.outcome == 'cancelled')
+      with:
+        path: .acceptance/ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
     - uses: actions/cache/save@v4
       if: steps.cppbin.outputs.cache-hit != 'true'
       with:

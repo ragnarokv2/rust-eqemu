@@ -592,6 +592,8 @@ pub enum Deferred {
     /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
     Parcel(u16, Vec<u8>),
     Adventure(u16, Vec<u8>),
+    /// a sale to a merchant whose transaction is over, and whether it is written
+    Sale(Box<crate::merchant::Sale>, bool),
 }
 
 impl Server {
@@ -673,6 +675,7 @@ impl Server {
                 Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
                 Deferred::Parcel(_, _) => self.world_parcel_prune().await,
                 Deferred::Adventure(op, d) => self.world_adventure(op, &d).await,
+                Deferred::Sale(sale, written) => self.finish_sale(*sale, written).await,
             }
         }
     }

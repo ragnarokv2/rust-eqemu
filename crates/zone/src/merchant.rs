@@ -19,6 +19,9 @@ use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
 use crate::pod;
 use crate::rules::Rules;
+use crate::structs::emu::PlayerProfile_Struct;
+use crate::worldserver::Deferred;
+use crate::writer::Mark;
 use crate::{Server, log};
 
 // string_ids.h
@@ -568,34 +571,62 @@ impl Client {
     }
 
     /// Client::AddMoneyToPP (zone/client.cpp:2864).
-    pub fn add_money_to_pp(&mut self, mut copper: u64, update_client: bool) {
-        let plat = copper / 1000;
-        self.pp.platinum = self
-            .pp
-            .platinum
-            .saturating_add(i32::try_from(plat).unwrap_or(i32::MAX));
-        copper -= plat * 1000;
-
-        let gold = copper / 100;
-        self.pp.gold = self
-            .pp
-            .gold
-            .saturating_add(i32::try_from(gold).unwrap_or(i32::MAX));
-        copper -= gold * 100;
-
-        let silver = copper / 10;
-        self.pp.silver = self
-            .pp
-            .silver
-            .saturating_add(i32::try_from(silver).unwrap_or(i32::MAX));
-        copper -= silver * 10;
-
-        self.pp.copper = self.pp.copper.saturating_add(copper as i32);
-
+    pub fn add_money_to_pp(&mut self, copper: u64, update_client: bool) {
+        add_copper(&mut self.pp, copper);
         if update_client {
             self.send_money_update();
         }
     }
+}
+
+/// `Client::AddMoneyToPP` on a profile: `copper` in the largest coins.
+pub(crate) fn add_copper(pp: &mut PlayerProfile_Struct, mut copper: u64) {
+    let plat = copper / 1000;
+    pp.platinum = pp
+        .platinum
+        .saturating_add(i32::try_from(plat).unwrap_or(i32::MAX));
+    copper -= plat * 1000;
+
+    let gold = copper / 100;
+    pp.gold = pp
+        .gold
+        .saturating_add(i32::try_from(gold).unwrap_or(i32::MAX));
+    copper -= gold * 100;
+
+    let silver = copper / 10;
+    pp.silver = pp
+        .silver
+        .saturating_add(i32::try_from(silver).unwrap_or(i32::MAX));
+    copper -= silver * 10;
+
+    pp.copper = pp.copper.saturating_add(copper as i32);
+}
+
+/// A sale whose transaction is queued: what the leaving character's save needs to know of it.
+#[derive(Clone)]
+pub struct PendingSale {
+    key: u64,
+    pub(crate) mark: Mark,
+    pub(crate) price: u32,
+}
+
+/// What is left of a sale once its transaction is over (`finish_sale`).
+pub struct Sale {
+    id: u16,
+    key: u64,
+    char_id: u32,
+    npc_id: u16,
+    npc_type_id: u32,
+    merchant_id: u32,
+    keeps_sold_items: bool,
+    /// the item as it was before the sale
+    inst: ItemInstance,
+    slot: i16,
+    /// charges taken off a stack that stays; 0: the whole item went
+    del_qty: i16,
+    quantity: u32,
+    actual_qty: u32,
+    price: u32,
 }
 
 // -------------------------------------------------------------------------
@@ -1518,6 +1549,11 @@ impl Server {
             return;
         }
 
+        // after the logout save nothing would save a later sale
+        if self.entity.clients.get(&id).is_none_or(|c| c.logout_saved) {
+            return;
+        }
+
         let inst = match self.entity.clients.get(&id) {
             Some(cl) => cl.items.inv.get(mp.itemslot as i16).cloned(),
             None => return,
@@ -1555,12 +1591,8 @@ impl Server {
         let price_mod = self.get_client_price_mod(id, npc_id, true);
         let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
 
-        let char_id = match self.entity.clients.get_mut(&id) {
-            Some(cl) => {
-                cl.add_money_to_pp(price as u64, false);
-                cl.character_id
-            }
-            None => return,
+        let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
         };
 
         let mut actual_qty = mp.quantity;
@@ -1573,12 +1605,112 @@ impl Server {
             actual_qty = 1;
         }
 
+        let del_qty = if !inst.is_stackable() {
+            0
+        } else {
+            actual_qty as i16
+        };
+        // client_update stays false as in C++ (a client delete packet makes the client
+        // print "Tried to sell possessions that were NULL")
+        // the item and the coin: one transaction. The price is in its row only: the purse gets it, and
+        // the client is answered, when the write is over (a refused sale must not have paid)
+        self.hold_pay(char_id);
+        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
+            .await;
+        self.hold_coin_plus(id, price as u64);
+        let mark = self.writer.mark(char_id);
+        self.commit_pay(char_id).await;
+
+        let sale = Sale {
+            id,
+            key: rand::random(),
+            char_id,
+            npc_id,
+            npc_type_id,
+            merchant_id,
+            keeps_sold_items,
+            inst,
+            slot: mp.itemslot as i16,
+            del_qty,
+            quantity: mp.quantity,
+            actual_qty,
+            price,
+        };
+        if let Some(c) = self.cl(id) {
+            c.pending_sales.push(PendingSale {
+                key: sale.key,
+                mark: mark.clone(),
+                price,
+            });
+        }
+        // nothing queued (a locked character, nothing loaded to write): nothing is sold
+        if !mark.queued() {
+            self.finish_sale(sale, false).await;
+            return;
+        }
+        if self.writer.is_sync() || self.db.pool.is_none() {
+            let written = mark.next_written().await != Some(false);
+            self.finish_sale(sale, written).await;
+            return;
+        }
+        let loop_tx = self.answers.sender();
+        tokio::spawn(async move {
+            // None: the process is going down, and nobody is left to answer
+            if let Some(written) = mark.next_written().await {
+                let sale = Box::new(sale);
+                let _ = loop_tx.send(Box::new(move |s: &mut Server| {
+                    s.defer(Deferred::Sale(sale, written))
+                }));
+            }
+        });
+    }
+
+    /// The rest of `handle_shop_player_sell` once its transaction is over. The session that sold may
+    /// be gone: its leaving save then adds the price (`client_save`).
+    pub(crate) async fn finish_sale(&mut self, sale: Sale, written: bool) {
+        let Sale {
+            id,
+            key,
+            char_id,
+            npc_id,
+            npc_type_id,
+            merchant_id,
+            keeps_sold_items,
+            inst,
+            slot,
+            del_qty,
+            quantity,
+            mut actual_qty,
+            price,
+        } = sale;
+        // taken off the list before the save below, which would else pay it a second time
+        // by the key, not the ids: a session that came back read the price from the leaving save
+        let here = self.entity.clients.get_mut(&id).is_some_and(|c| {
+            let n = c.pending_sales.len();
+            c.pending_sales.retain(|p| p.key != key);
+            c.pending_sales.len() < n
+        });
+        if !written {
+            log!(
+                Error,
+                "The sale of item [{}] by character [{char_id}] was not stored",
+                { inst.item.ID }
+            );
+            if here {
+                self.give_back_sale(id, npc_id, slot, del_qty, inst).await;
+            }
+            return;
+        }
+        if here && let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.add_money_to_pp(price as u64, false);
+        }
+
         let charges = actual_qty;
         if keeps_sold_items {
             let freeslot = self
                 .save_temp_item(merchant_id, npc_type_id, inst.item.ID, charges, true)
                 .await;
-            if freeslot > 0 {
+            if here && freeslot > 0 {
                 let mut inst2 = inst.clone();
                 let buy_price_mod = self.get_client_price_mod(id, npc_id, false);
                 let item_price = calc_buy_price(
@@ -1599,32 +1731,17 @@ impl Server {
                 self.send_item_packet(id, (freeslot - 1) as i16, &inst2, packet_type::MERCHANT);
             }
         }
+        // shortcut: no quest or player event for a seller who left before the answer; keep what the
+        // events need in the `Sale` if a script must see those
+        if !here {
+            return;
+        }
 
         self.quest_merchant_trade(
             id,
             crate::quest::Event::MerchantSell,
-            [
-                npc_type_id,
-                merchant_id,
-                { inst.item.ID },
-                mp.quantity,
-                price,
-            ],
+            [npc_type_id, merchant_id, { inst.item.ID }, quantity, price],
         );
-        let del_qty = if !inst.is_stackable() {
-            0
-        } else {
-            actual_qty as i16
-        };
-        // client_update stays false as in C++ (a client delete packet makes the client
-        // print "Tried to sell possessions that were NULL")
-        // the item and the coin: one transaction
-        self.hold_pay(char_id);
-        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
-            .await;
-        self.hold_coin(id);
-        self.commit_pay(char_id).await;
-
         if inst.is_charged() {
             actual_qty = 1;
         }
@@ -1634,12 +1751,12 @@ impl Server {
             crate::player_events::kind::MERCHANT_SELL,
             npc_id,
             &inst.item,
-            mp.quantity as i16,
+            quantity as i16,
             price,
         );
         let mco = Merchant_Purchase_Struct {
             npcid: npc_id as u32,
-            itemslot: mp.itemslot,
+            itemslot: slot as u32,
             quantity: actual_qty,
             price,
         };
@@ -1649,6 +1766,62 @@ impl Server {
         }
         // `Save(1)`: a later job of the same queue, so it writes after the trade's
         self.client_save(id, 1).await;
+    }
+
+    /// A refused sale: the item goes back where it was (a slot filled since: the cursor) and the
+    /// client is told that nothing was sold.
+    async fn give_back_sale(
+        &mut self,
+        id: u16,
+        npc_id: u16,
+        slot: i16,
+        del_qty: i16,
+        inst: ItemInstance,
+    ) {
+        let left = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+            .cloned();
+        let mut back = inst.clone();
+        if del_qty > 0 {
+            back.charges = del_qty;
+        }
+        match left {
+            None => {
+                self.put_item_in_inventory(id, slot, back, true).await;
+            }
+            // the rest of the stack is still there
+            Some(mut left)
+                if del_qty > 0
+                    && slot != invslot::slotCursor
+                    && { left.item.ID } == { inst.item.ID }
+                    && i32::from(left.charges) + i32::from(del_qty)
+                        <= left.item.StackSize as i32 =>
+            {
+                left.charges += del_qty;
+                self.put_item_in_inventory(id, slot, left, true).await;
+            }
+            Some(_) => {
+                self.push_item_on_cursor(id, back, true).await;
+            }
+        }
+        // a dummy answer keeps the client's item (as a cancelled presell)
+        let mco = Merchant_Purchase_Struct {
+            npcid: npc_id as u32,
+            itemslot: u32::MAX,
+            quantity: 0,
+            price: 0,
+        };
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
+            cl.message(
+                chat_color::RED,
+                "The sale could not be saved: nothing was sold.",
+            );
+            cl.send_money_update();
+        }
     }
 
     /// Zone::SaveTempItem (zone/zone.cpp:390).
@@ -2682,5 +2855,174 @@ mod tests {
             }
         })
         .await;
+    }
+
+    /// Character 991003 with 10 platinum and `charges` of a ware to sell (more than one: a stack), rows
+    /// and all, the writes queued as in a running zone: (server, client, merchant, slot, the sale of one).
+    async fn a_seller(
+        db: &crate::db::Db,
+        charges: i16,
+    ) -> (Server, u16, u16, i16, Merchant_Purchase_Struct) {
+        let (mut s, id, npc) = shop_fixture(vec![]);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).keeps_sold_items = true;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (d.ID, d.NoDrop, d.Price, d.SellRate) = (1001, 1, 1000, 1.0);
+        (d.Stackable, d.StackSize) = (u8::from(charges > 1), 20);
+        let ware = ItemInstance::new(std::sync::Arc::new(d), charges, &mut s.items.serials);
+        let slot = crate::inventory_profile::invslot::GENERAL_BEGIN;
+        let c = s.cl(id).unwrap();
+        (c.character_id, c.account_id) = (991003, 2);
+        (c.client_data_loaded, c.data_loaded, c.currency_loaded) = (true, true, true);
+        c.items.loaded = true;
+        c.items.inv.put_item(slot, ware);
+        for (table, row) in [
+            (
+                "character_data",
+                "(id, account_id, name) VALUES (991003, 2, 'zzseller')".to_string(),
+            ),
+            (
+                "character_currency",
+                "(id, platinum) VALUES (991003, 10)".to_string(),
+            ),
+            (
+                "inventory",
+                format!(
+                    "(character_id, slot_id, item_id, charges, custom_data, guid) \
+                     VALUES (991003, {slot}, 1001, {charges}, '', 0)"
+                ),
+            ),
+        ] {
+            db.raw(&format!("INSERT INTO {} {row}", db.t(table))).await;
+        }
+        s.db = db.clone();
+        s.writer = crate::writer::DbWriter::new(db.clone());
+        let sell = Merchant_Purchase_Struct {
+            npcid: u32::from(npc),
+            itemslot: slot as u32,
+            quantity: 1,
+            price: 0,
+        };
+        (s, id, npc, slot, sell)
+    }
+
+    const SELLER_TABLES: &[(&str, &str)] = &[
+        ("inventory", ""),
+        ("character_currency", ""),
+        ("character_data", ""),
+        ("character_tribute", ""),
+        ("merchantlist_temp", ""),
+    ];
+
+    /// The coin of the seller's row, in copper.
+    async fn coin_row(db: &crate::db::Db) -> i64 {
+        let sql = format!(
+            "SELECT platinum * 1000 + gold * 100 + silver * 10 + copper FROM {} WHERE id = 991003",
+            db.t("character_currency")
+        );
+        let rows = db.raw(&sql).await;
+        std::str::from_utf8(rows[0][0].as_ref().unwrap())
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    /// The `OP_ShopPlayerSell` answers: (item slot, price).
+    fn sale_answers(s: &Server, id: u16) -> Vec<(u32, u32)> {
+        let word = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_ShopPlayerSell)
+            .map(|(_, b)| (word(b, 4), word(b, 12)))
+            .collect()
+    }
+
+    /// A sale the database refuses: no coin, the item (all of the stack) stays, and the player is told
+    /// so; no coin either when the seller left before the answer.
+    #[tokio::test]
+    async fn a_refused_sale_pays_nothing_and_says_so() {
+        for (charges, leaves) in [(1, false), (1, true), (5, false)] {
+            crate::itest::with_scratch(SELLER_TABLES, move |db| async move {
+                let (mut s, id, _, slot, sell) = a_seller(&db, charges).await;
+                let before = s.entity.clients[&id].get_carried_money();
+                // the item's row (or, for a stack that stays, the coin's) cannot be written
+                let (table, when, column) = if charges > 1 {
+                    ("character_currency", "BEFORE INSERT", "NEW.id")
+                } else {
+                    ("inventory", "BEFORE DELETE", "OLD.character_id")
+                };
+                let table = db.t(table);
+                db.raw(&format!(
+                    "CREATE TRIGGER {table}_kept {when} ON {table} FOR EACH ROW \
+                     BEGIN IF {column} = 991003 THEN SIGNAL SQLSTATE '45000'; END IF; END"
+                ))
+                .await;
+                s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+                if leaves {
+                    s.client_save(id, 2).await;
+                    s.entity.clients.remove(&id);
+                }
+                s.finish_one().await;
+                s.run_deferred().await;
+                let _ = s.writer.hold_all().await;
+                assert_eq!(coin_row(&db).await, 10_000, "the refused sale paid");
+                let temp = format!("SELECT itemid FROM {}", db.t("merchantlist_temp"));
+                assert!(db.raw(&temp).await.is_empty(), "the merchant has it too");
+                if leaves {
+                    return;
+                }
+                let c = &s.entity.clients[&id];
+                assert_eq!(c.get_carried_money(), before);
+                assert_eq!(c.items.inv.get(slot).map(|i| i.charges), Some(charges));
+                assert_eq!(sale_answers(&s, id), [(u32::MAX, 0)]);
+            })
+            .await;
+        }
+    }
+
+    /// A sale whose write waits (a locked row): the zone does not, nobody is paid before the answer,
+    /// and then the coin is there once, also for a seller who left before it.
+    #[tokio::test]
+    async fn a_slow_sale_holds_nobody_up_and_pays_once() {
+        for leaves in [false, true] {
+            crate::itest::with_scratch(SELLER_TABLES, move |db| async move {
+                use mysql_async::prelude::Queryable;
+                let (mut s, id, npc, _, sell) = a_seller(&db, 1).await;
+                let price_mod = s.get_client_price_mod(id, npc, true);
+                let price = calc_sell_price(1000, 1, price_mod, &s.rules);
+                assert!(price > 0);
+                let before = s.entity.clients[&id].get_carried_money();
+                let mut lock = db.conn().await.unwrap();
+                lock.query_drop("BEGIN").await.unwrap();
+                let cur = db.t("character_currency");
+                lock.query_drop(format!("SELECT id FROM {cur} WHERE id = 991003 FOR UPDATE"))
+                    .await
+                    .unwrap();
+                let soon = std::time::Duration::from_secs(5);
+                tokio::time::timeout(soon, s.handle_shop_player_sell(id, pod::bytes(&sell)))
+                    .await
+                    .expect("the zone waited for the sale's write");
+                assert_eq!(s.entity.clients[&id].get_carried_money(), before);
+                assert!(sale_answers(&s, id).is_empty());
+                if leaves {
+                    tokio::time::timeout(soon, s.client_save(id, 2))
+                        .await
+                        .expect("the leaving save waited");
+                    s.entity.clients.remove(&id);
+                }
+                lock.query_drop("COMMIT").await.unwrap();
+                s.finish_one().await;
+                s.run_deferred().await;
+                let _ = s.writer.hold_all().await;
+                assert_eq!(coin_row(&db).await, 10_000 + i64::from(price), "{leaves}");
+                if !leaves {
+                    let now = s.entity.clients[&id].get_carried_money();
+                    assert_eq!(now, before + u64::from(price));
+                    assert_eq!(sale_answers(&s, id), [(sell.itemslot, price)]);
+                }
+            })
+            .await;
+        }
     }
 }

@@ -75,6 +75,26 @@ impl Mark {
     pub fn lost(&self) -> bool {
         self.pending.lost_in(self.cid, self.from, u64::MAX)
     }
+
+    /// A job was queued since the mark (none is for a locked character).
+    pub fn queued(&self) -> bool {
+        self.pending.submitted(self.cid) > self.from
+    }
+
+    /// Waits, through an outage too, for the first job queued since the mark: `Some(true)` it is written,
+    /// `Some(false)` it was given up or none was queued (a locked character), `None` the process is going
+    /// down and it is not known. Never on a zone loop.
+    pub async fn next_written(&self) -> Option<bool> {
+        if !self.queued() {
+            return Some(false);
+        }
+        let next = self.from + 1;
+        self.pending
+            .wait(&[(self.cid, next)], false, false)
+            .await
+            .ok()?;
+        Some(!self.pending.lost_in(self.cid, self.from, next))
+    }
 }
 
 const SHARDS: usize = 16;
@@ -205,6 +225,11 @@ pub const MAX_QUEUED: u64 = if cfg!(test) { 20 } else { 10_000 };
 impl Pending {
     fn outage(&self) -> std::sync::MutexGuard<'_, Outage> {
         self.outage.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn submitted(&self, cid: u32) -> u64 {
+        let c = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        c.get(&cid).map_or(self.floor.load(Relaxed), |c| c.0)
     }
 
     /// The job of `cid` that runs now (one at a time per character) is lost.
@@ -997,12 +1022,7 @@ impl DbWriter {
 
     /// The jobs submitted so far for `character_id` (tests check that a save was made).
     pub fn submitted(&self, character_id: u32) -> u64 {
-        self.pending
-            .counts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&character_id)
-            .map_or(self.pending.floor.load(Relaxed), |c| c.0)
+        self.pending.submitted(character_id)
     }
 
     /// Jobs not finished yet, over all characters (the soak report shows it).

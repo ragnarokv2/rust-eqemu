@@ -1403,6 +1403,11 @@ impl Server {
     /// SaveCharacterCurrency as part of the held transaction. None for a purse that was never read, or
     /// beside items that are not written (the inventory never loaded).
     pub(crate) fn hold_coin(&mut self, id: u16) {
+        self.hold_coin_plus(id, 0);
+    }
+
+    /// `hold_coin` with `copper` on the row that the purse in memory does not have yet.
+    pub(crate) fn hold_coin_plus(&mut self, id: u16, copper: u64) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
@@ -1410,6 +1415,7 @@ impl Server {
             return;
         }
         let (cid, mut pp) = (c.character_id, Box::new(c.pp.clone()));
+        crate::merchant::add_copper(&mut pp, copper);
         let row = crate::db::Db::currency_row(cid, &mut pp);
         self.items.tx_ops.push(InvOp::Coin(Box::new(row)));
     }

@@ -47,6 +47,13 @@ impl Default for Answers {
     }
 }
 
+impl Answers {
+    /// For a task that hands the loop what it waited for.
+    pub(crate) fn sender(&self) -> UnboundedSender<Finish> {
+        self.tx.clone()
+    }
+}
+
 impl Server {
     /// Runs `read` on a task, then `finish` on the loop with what it gave, if the client `id` is then still the same
     /// character. Only for reads: nothing that moves items or coin goes through here. In tests with inline saves (and

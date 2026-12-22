@@ -3092,7 +3092,7 @@ zone/fearpath.cpp Mob::CheckFlee	present	crates/zone/src/ai.rs	-
 zone/fearpath.cpp Mob::FleeInfo	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/fearpath.cpp Mob::GetFleeRatio	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::ProcessFlee	present	crates/zone/src/ai.rs	-	
-zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	-	evidence.tsv
+zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	-	
 zone/forage.cpp Client::CanFish	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::ForageItem	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::GoFish	present	crates/zone/src/fishing.rs	-	
@@ -7435,7 +7435,7 @@ zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-
 zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
-zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-	
+zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::_GetWalkSpeed	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::~Mob	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/mob_ai.cpp Client::AI_Init	excluded	only sets a fighting delay the client fear run never reads	-	evidence.tsv

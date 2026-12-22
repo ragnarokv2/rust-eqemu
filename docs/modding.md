@@ -3,8 +3,8 @@
 This page is for a server owner who does not program the server itself. Everything here is done with text
 files, the database and commands typed in the game. Nothing needs a new build unless the last section says so.
 
-The commands below are typed in the game chat by a game master. As shipped, `#reload` needs account status 200
-and `#repop` needs 100 (your `command_settings` table can change this).
+The commands below are typed in the game chat by a game master. As shipped, `#reload` needs account status 200,
+`#repop` 100 and `#rules` 250 (your `command_settings` table can change this).
 
 ## The four things you can change
 
@@ -156,8 +156,8 @@ every zone (`#reload loot global`). Without it only the zone you stand in change
 |---|---|---|
 | `items` | `#reload items` | players' items update in place; items already on corpses, merchants, NPC loot or in open trades keep the old data until loaded again |
 | `spells_new` | `#reload spells` | the game client has its own spell file for names and icons |
-| `npc_types` | `#reload npctypes` | used from the next spawn; standing NPCs keep the old data. `#repop` does it at once |
-| spawns (`spawn2`, `spawngroup`, `spawnentry`, `grid`) | `#repop` | `#repop force` also ignores respawn timers |
+| `npc_types` | `#reload npctypes` | used from the next spawn; standing NPCs keep the old data. `#repop` does it at once, in your zone (`#reload world_repop global` for every zone) |
+| spawns (`spawn2`, `spawngroup`, `spawnentry`, `grid`) | `#repop` | `#repop force` also ignores respawn timers. `#repop` has no `global`: use `#reload world_repop global` for every zone |
 | loot tables | `#reload loot` | |
 | `merchantlist` | `#reload merchants` | for the merchants standing in the zone; a list you emptied completely stays until the zone restarts |
 | `npc_emotes` | `#reload npc_emotes` | |
@@ -165,17 +165,18 @@ every zone (`#reload loot global`). Without it only the zone you stand in change
 | doors, objects, ground spawns, traps, zone points | `#reload static_zone_data` | |
 | the `zone` table | `#reload zone_data` | the world server (character select, who list) keeps its copy until restarted |
 | `level_exp_mods` | `#reload level_exp_mods` | used when the `Zone:LevelBasedEXPMods` rule is on |
-| `alternate_currency` | `#reload alternate_currencies` | |
+| `alternate_currency` | `#reload alternate_currencies` | players see the new list after they zone |
 | factions, base data, skill caps | `#reload factions` | |
 | AA tables | `#reload aa_data` | |
 | tasks | `#reload tasks` | |
 | content flags | `#reload content_flags` | |
 | `variables` | `#reload variables` | |
-| `command_settings` | `#reload commands` | |
+| `command_settings`, `bot_command_settings` | `#reload commands` | |
 | log settings | `#reload logs` | |
 | map files | `#reload maps` | |
 
-`#reload` alone lists every name. `titles` and `dz_templates` answer `Nothing to reload for this type in this
+`#reload` alone lists the names it shares with the C++ server; `items`, `spells`, `npctypes` and `status` work
+too but are not in that list. `titles` and `dz_templates` answer `Nothing to reload for this type in this
 port` because the server reads those tables each time it needs them.
 
 Two cases need more:
@@ -185,8 +186,12 @@ Two cases need more:
 - A table that is not listed here, or a change that does not show: restart the server; it reads everything
   again.
 
-`#reload status` says whether a background load (spells, items) is still running. For spells, items and
-`npc_types`, a load that fails or comes back empty keeps the data that was running.
+`#reload status` says whether a background load (spells, items) is still running.
+
+If the server cannot read the database during a reload, it keeps what it had for: rules, spells, items,
+`npc_types`, merchant lists, NPC emotes, level experience mods, alternate currencies, the `zone` table, content
+flags and command settings. Other tables may be left empty in that zone: reload them again once the database
+answers.
 
 ## What needs a new build
 

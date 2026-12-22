@@ -1320,12 +1320,16 @@ mod tests {
         let other = mob(&mut s, 4.0);
         let hate = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
         hate.add(other, 1, 0);
-        for (target_type, want) in [(st::AREA_CLIENT_ONLY, caster), (st::AREA_NPC_ONLY, other)] {
+        let unhated = mob(&mut s, 6.0);
+        for (target_type, want) in [
+            (st::AREA_CLIENT_ONLY, vec![caster]),
+            (st::AREA_NPC_ONLY, vec![other, unhated]),
+        ] {
             let blast = nova(4125, target_type, true);
             let list = s.spell_target_list(npc, npc, &blast);
             let wave = s.beacon_wave_targets(npc, &blast, [0.0; 4], false, None);
-            assert_eq!(list, vec![want], "type {target_type}");
-            assert_eq!(wave, vec![want], "type {target_type}, a beacon's wave");
+            assert_eq!(list, want, "type {target_type}");
+            assert_eq!(wave, want, "type {target_type}, a beacon's wave");
         }
     }
 

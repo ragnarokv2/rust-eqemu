@@ -1852,13 +1852,8 @@ impl Server {
             }
         }
         Box::pin(self.reward_task_faction_and_points(client_id, task)).await;
-        // the experience is in memory only until the character is saved, and a zoning client's last save ran already (a
-        // kicked one may be in another session: never written here)
-        if task.experience_reward != 0
-            && self
-                .cl(client_id)
-                .is_some_and(|c| c.client_state != crate::client::ClientState::Kicked)
-        {
+        // the experience is in memory only until the character is saved
+        if task.experience_reward != 0 {
             Box::pin(self.client_save_character_data(client_id)).await;
         }
         // marked after the rewards, so a crash between the two pays again rather than never

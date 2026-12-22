@@ -178,7 +178,8 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
-            if self.clients.len() >= MAX_SESSIONS {
+            // loopback is let past the cap: the web API's health check ends the process if refused
+            if self.clients.len() >= MAX_SESSIONS && !addr.ip().to_canonical().is_loopback() {
                 let n = SESSIONS_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if n.is_power_of_two() {
                     log!(
@@ -738,7 +739,7 @@ impl Server {
 /// Fixed vs C++ (any number of sessions): the sessions open at once. Each costs work at every tick
 /// of the stream manager, and a session needs no login to be opened, so a flood of session requests
 /// could slow the process for everyone. A request over the limit is not answered; the count of
-/// those is logged at 1, 2, 4, 8, ... of them.
+/// those is logged at 1, 2, 4, 8, ... of them. Sessions from this machine are not limited.
 const MAX_SESSIONS: usize = 8192;
 static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1075,6 +1076,22 @@ mod tests {
             },
         );
         key
+    }
+
+    #[tokio::test]
+    async fn loopback_sessions_open_past_the_cap() {
+        let (ev, _rx) = mpsc::unbounded_channel();
+        let mut s = test_server(ev).await;
+        let req = proto::session_request(1, 512);
+        for n in 0..MAX_SESSIONS {
+            s.on_udp(0, SocketAddr::from(([10, 0, 0, 1], n as u16 + 1)), &req);
+        }
+        assert_eq!(s.clients.len(), MAX_SESSIONS);
+        s.on_udp(0, "10.0.0.2:1".parse().unwrap(), &req);
+        assert_eq!(s.clients.len(), MAX_SESSIONS);
+        // the health check of the web API
+        s.on_udp(0, "127.0.0.1:1".parse().unwrap(), &req);
+        assert_eq!(s.clients.len(), MAX_SESSIONS + 1);
     }
 
     /// PlayEverquestRequest for server id 2, sequence 5.

@@ -978,12 +978,11 @@ end"#,
         .as_ref()
         .unwrap()
         .set_content(Default::default(), valid);
-    s.entity
-        .npcs
-        .get_mut(&nid)
-        .unwrap()
-        .combat
-        .add_hate(cid, 100, 50, false);
+    let n = s.entity.npcs.get_mut(&nid).unwrap();
+    // (the fixture inserts both by hand: a real NPC is spawned, and a caster has hit points)
+    n.spawned = true;
+    n.combat.add_hate(cid, 100, 50, false);
+    s.entity.clients.get_mut(&cid).unwrap().set_combat_hp(100);
     let hit = eq_formulas::combat::DamageHitInfo {
         damage_done: 200,
         ..Default::default()

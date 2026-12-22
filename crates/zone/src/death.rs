@@ -565,6 +565,18 @@ impl Server {
         if hit.damage_done > 0 && spell.is_none() && self.entity.clients.contains_key(&target) {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
         }
+        // AddToHateList ran `AI_Event_Engaged` before this damage: a blow that kills before the next AI pass is in the
+        // fight's record. Only for the NPCs that pass runs, which is what ends the fight again
+        if self.entity.npcs.get(&target).is_some_and(|n| {
+            n.spawned
+                && !n.p_depop
+                && n.pet.is_none()
+                && n.bot.is_none()
+                && n.merc.is_none()
+                && !n.combat.hate.is_empty()
+        }) {
+            self.npc_combat_event(target, Some(source));
+        }
         let death_spell = spell.map(|(spell, _)| spell);
         let mut targeter_health = None;
         let mut npc_hit = false;
@@ -590,13 +602,6 @@ impl Server {
             // it with `spell_on_target`
             if dealt > 0 && new_hp <= 0 && n.combat.dying {
                 return;
-            }
-            // AddToHateList ran `AI_Event_Engaged`, which starts the combat record, before this damage: a blow that
-            // kills before the next AI pass is in it too
-            if !n.combat.hate.is_empty() && !n.combat_record.running() && n.current_hp > 0 {
-                let name =
-                    String::from_utf8_lossy(&crate::chat::clean_mob_name(&n.name)).into_owned();
-                n.combat_record.start_named(crate::unix_now(), name);
             }
             n.set_hp_recorded(new_hp);
             // `SetHP`, `HasDied` and `Death` are inside `if (damage > 0)` (attack.cpp:4086, 4265-4290), the damage before the runes: a

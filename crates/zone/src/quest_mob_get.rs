@@ -590,8 +590,11 @@ impl Server {
             "IsFindable" => b(npc?.findable),
             // `Mob::trackable` starts true: only an npc_types row turns it off
             "IsTrackable" => b(t.map_or(c.map(|_| true), |t| Some(t.trackable))?),
-            // PetType::Charmed / Familiar
-            "IsCharmed" => b(npc?.pet.as_ref()?.pet_type == 3),
+            // PetType::Charmed / Familiar (Mob::Charmed is the same test; a client an NPC charmed has it too)
+            "IsCharmed" | "Charmed" => b(c.is_some_and(|c| c.charmed_by.is_some())
+                || npc
+                    .and_then(|n| n.pet.as_ref())
+                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)),
             "IsFamiliar" => b(npc?.pet.as_ref()?.pet_type == 0),
             "IsPetOwnerClient" => b(fm()?.pet_owner_client),
             "IsWarriorClass" => b(matches!(class?, 1 | 3 | 4 | 5 | 7 | 8 | 9 | 15 | 16)),
@@ -2796,6 +2799,26 @@ mod tests {
         assert_eq!(get(&s, npc, "IsTargetLockPet"), Some(1.0));
         assert_eq!(get(&s, npc, "IsAnimation"), Some(0.0));
         assert_eq!(get(&s, npc, "IsTemporaryPet"), Some(0.0));
+        // Mob::Charmed is IsCharmed: a charmed NPC, and a client an NPC charmed
+        for key in ["Charmed", "IsCharmed"] {
+            s.entity
+                .npcs
+                .get_mut(&npc)
+                .unwrap()
+                .pet
+                .as_mut()
+                .unwrap()
+                .pet_type = 3;
+            s.entity.clients.get_mut(&id).unwrap().charmed_by = Some(npc);
+            assert_eq!(get(&s, npc, key), Some(1.0), "{key}");
+            assert_eq!(get(&s, id, key), Some(1.0), "{key}");
+            s.entity.npcs.get_mut(&npc).unwrap().pet = None;
+            s.entity.clients.get_mut(&id).unwrap().charmed_by = None;
+            assert_ne!(get(&s, npc, key), Some(1.0), "{key}");
+            assert_ne!(get(&s, id, key), Some(1.0), "{key}");
+            let pet = crate::pets::PetState::new(id, b"o".to_vec(), 5, 0, 0);
+            s.entity.npcs.get_mut(&npc).unwrap().pet = Some(pet);
+        }
     }
 
     #[test]

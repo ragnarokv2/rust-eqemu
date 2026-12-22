@@ -2095,7 +2095,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(true)
         },
     );
-    // Charmed(): charm pets are not ported, nothing is charmed
     m.add_method("SetHeading", |_, e, h: f32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {
@@ -2569,7 +2568,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::SendSound { client: e.r.id });
         Ok(())
     });
-    m.add_method("Charmed", |_, _, ()| Ok(false));
     m.add_method("ProcessSpecialAbilities", |_, e, s: String| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {

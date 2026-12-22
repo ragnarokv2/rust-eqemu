@@ -440,19 +440,7 @@ fn masks() -> Vec<diff::Mask> {
 }
 
 /// Observations whose difference is understood: (kind, label prefix, why). Anything else fails the test.
-const KNOWN: &[(&str, &str, &str)] = &[
-    (
-        "sgear",
-        "",
-        "open (DIFF_STATS.md): the totals of a full set of worn gear at zone-in (HP, endurance, stats and resists higher in C++) and the \
-         item packets of the charm slot; every property alone and the totals after the equipment changed agree",
-    ),
-    (
-        "sregen",
-        "dwarf warrior 65 regen gear",
-        "open (DIFF_STATS.md): the endurance maximum with a full set of regeneration gear (6891 in C++, 6321 in Rust)",
-    ),
-];
+const KNOWN: &[(&str, &str, &str)] = &[];
 
 /// Ops of the zone's answer that depend on timing and not on the character.
 const NOISE: &[&str] = &[

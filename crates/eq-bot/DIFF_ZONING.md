@@ -70,7 +70,7 @@ In `diff_zoning/mod.rs` (with the harness's own list of `diff_cpp.rs`), each wit
   (`OP_Damage`, `OP_PlayerStateAdd/Remove`, `OP_RestState`, `OP_SkillUpdate`): movement, regeneration, rolls and timing.
 - `OP_ChangeSize`: `EntityList::SendZoneAppearance` sends a size appearance for each mob whose size is not its base size, and an NPC row with size 0 gets
   the race's default height after the base size was taken (npc.cpp:149): every such NPC costs the zone-in one packet. The spawn packet carries the size
-  anyway. Not ported (open).
+  anyway. Ported (`send_zone_appearance`, `appearance_ops.rs`); the op is still in the scenarios' `NOISE`.
 - The doors of `OP_SpawnDoor` are compared one by one, as a set (the order is the standard library's).
 - `OP_ZoneEntry` of the zone controller (hidden NPC: z -9999.875 upstream, -10000 here); the hit points of the player's own `OP_ZoneEntry` when it
   comes back from the hover (see Open, "Hover respawn in the same zone").
@@ -121,6 +121,5 @@ Each fix cites the C++ in a comment and has a test in `crates/zone`.
   `character_data.cur_hp` carry -100 (253 % in the spawn packet) where the Rust zone restores the maximum. This is the cause of the "cur_hp of a
   respawned character (-100 upstream, not traced)" of `DIFF.md` and `DIFF_DEATH.md`. The Rust behaviour was left (a living character at a negative
   hit point count is not something to port without watching a real client); the spawn packet's hit point byte is masked.
-- **`OP_ChangeSize` at zone-in** (see Masks): not ported.
 - **Same-zone respawn / Evacuate with a real client** (see "Not played").
 - The race of `zinst` (see Masks) is two servers' speed; both stacks complete the same steps.

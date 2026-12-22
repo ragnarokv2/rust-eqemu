@@ -401,7 +401,7 @@ pub async fn play(ctx: &Ctx) -> Vec<Obs> {
             .cloned()
             .unwrap_or_else(|| pick(&all, w.class, 0));
         let gear = match w.gear {
-            Some(g) => gear(ctx, g, w.level, combo.class).await,
+            Some(g) => gear(ctx, g, w.level, combo.class, &[]).await,
             None => vec![],
         };
         plans.push(Plan {

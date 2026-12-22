@@ -302,7 +302,7 @@ const NOISE: &[&str] = &[
     "OP_TargetHoTT",
     // `EntityList::SendZoneAppearance` sends a size appearance for every mob whose size is not its base size (an NPC row
     // with size 0 gets the race's default height after the base size was taken, npc.cpp:149); the spawn packet carries
-    // the size anyway. Not ported (DIFF_ZONING.md)
+    // the size anyway. Ported since (`send_zone_appearance`), not compared here yet
     "OP_ChangeSize",
     // the swings of a fight, and the state of it: rolls and timing
     "OP_Damage",

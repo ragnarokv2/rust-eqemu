@@ -170,6 +170,13 @@ impl Server {
             }
             return done("Commands");
         }
+        // ServerReload::ContentFlags needs no booted zone either
+        if kind == 6 {
+            if !Box::pin(self.reload_content_context()).await {
+                return kept("Content Flags");
+            }
+            return done("Content Flags");
+        }
         if self.zone.is_none() {
             return vec![];
         }
@@ -203,12 +210,6 @@ impl Server {
                 }
                 self.send_alternate_advancement_stats_all().await;
                 done("AA Data")
-            }
-            6 => {
-                if !self.content.reload_content_flags(&self.db).await {
-                    return kept("Content Flags");
-                }
-                done("Content Flags")
             }
             3 | 10 | 25 => {
                 // base data, skill caps and the faction tables are one `CombatData` (ServerReload::Factions:
@@ -334,14 +335,12 @@ impl Server {
             }
             34 => {
                 // ZoneStore::LoadZones + Zone::LoadZoneCFG
-                let fresh = crate::zone_store::ZoneStore::load(&self.db).await;
-                if fresh.zones.is_empty() {
+                if !self.reload_zone_store().await {
                     return vec![
                         "Zone data not reloaded: the load came back empty (kept the running one)"
                             .into(),
                     ];
                 }
-                self.store.zones = fresh.zones;
                 self.apply_zone_cfg();
                 done("Zone data")
             }
@@ -369,6 +368,30 @@ impl Server {
             }
             _ => vec!["Nothing to reload for this type in this port".into()],
         }
+    }
+
+    /// `ZoneStore::LoadZones`. False: nothing came back, and the running table stays.
+    async fn reload_zone_store(&mut self) -> bool {
+        let fresh = crate::zone_store::ZoneStore::load(&self.db).await;
+        if fresh.zones.is_empty() {
+            return false;
+        }
+        self.store.zones = fresh.zones;
+        true
+    }
+
+    /// `WorldContentService::SetExpansionContext()->ReloadContentFlags()`: the `default` rule set (which
+    /// becomes the active one, as in the C++), the expansion, the flags, the static instances and the zone
+    /// table. False: part of it could not be read.
+    async fn reload_content_context(&mut self) -> bool {
+        let fails = crate::db::query_fails();
+        self.load_rules("default", true).await;
+        if crate::db::query_fails() == fails {
+            self.content_changed();
+        }
+        self.content.set_expansion_context(&self.rules);
+        let flags = self.content.reload_content_flags(&self.db).await;
+        self.reload_zone_store().await && flags
     }
 
     /// `Zone::LoadZoneCFG` from the zone table the process holds, by short name, else file name
@@ -430,8 +453,7 @@ impl Server {
         self.load_alt_currencies().await;
         self.load_npc_emotes().await;
         self.apply_zone_cfg();
-        self.content.set_expansion_context(&self.rules);
-        self.content.reload_content_flags(&self.db).await;
+        Box::pin(self.reload_content_context()).await;
         true
     }
 
@@ -786,5 +808,44 @@ mod tests {
         assert_eq!(s.entity.doors.len(), 1);
         s.veteran_rewards().await;
         assert!(s.vet_rewards.is_none(), "a failed read is not cached");
+    }
+
+    /// `SetExpansionContext()->ReloadContentFlags()`: the default rules, the expansion, the flags and the
+    /// zone table, in a sleeping zone too.
+    #[tokio::test]
+    async fn a_content_flags_reload_is_the_whole_content_context() {
+        let tables = [
+            ("content_flags", "1=0"),
+            ("instance_list", "1=0"),
+            ("zone", "zoneidnumber = 2 AND version = 0"),
+            ("rule_sets", "1=0"),
+            ("rule_values", "1=0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            for q in [
+                format!(
+                    "INSERT INTO {} (ruleset_id, name) VALUES (1, 'default')",
+                    db.t("rule_sets")
+                ),
+                format!(
+                    "INSERT INTO {} (ruleset_id, rule_name, rule_value, notes) VALUES \
+                     (1, 'Expansion:CurrentExpansion', '3', '')",
+                    db.t("rule_values")
+                ),
+                format!(
+                    "INSERT INTO {} (flag_name, enabled) VALUES ('x', 1)",
+                    db.t("content_flags")
+                ),
+            ] {
+                db.raw(&q).await;
+            }
+            assert!(s.zone.is_none());
+            s.server_reload(6, None).await;
+            assert_eq!(s.content.current_expansion, 3);
+            assert_eq!(s.content.content_flags.len(), 1);
+            assert_eq!(s.store.zones.len(), 1);
+        })
+        .await;
     }
 }

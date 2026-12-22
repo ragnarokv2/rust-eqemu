@@ -2297,6 +2297,29 @@ mod tests {
         }
     }
 
+    /// client_process.cpp:1088-1097: Divine Resurrection fades the buffs first and restores after, so
+    /// a carried buff that lowers the maximum does not leave the player short of the full hit points.
+    #[tokio::test]
+    async fn divine_resurrection_restores_the_hit_points_of_the_faded_player() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        // SE_TotalHP (69), -500 while it lasts
+        let curse = crate::spell_effects::tests::spell(250, 69, -500, 100, false);
+        let rez = crate::spell_effects::tests::spell(2738, 0, 0, 0, true);
+        for sp in [&curse, &rez] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.buffs.slots.resize_with(25, || None);
+        cl.calc_max_values(&s.combat_data, &s.rules);
+        let full = cl.max_hp;
+        let mob = s.spell_mob(c).unwrap();
+        s.land_spell(c, c, &mob, &curse).await;
+        assert!(s.entity.clients[&c].max_hp < full, "the curse lowers it");
+        s.rez_restore_vitals(c, 2738).await;
+        let cl = &s.entity.clients[&c];
+        assert_eq!((cl.max_hp, cl.hp()), (full, full));
+    }
+
     #[tokio::test]
     async fn a_death_keeps_its_inventory_and_coin_writes_for_the_corpse() {
         let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();

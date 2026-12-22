@@ -496,8 +496,14 @@ impl Server {
         }
         .await;
         let Ok(mut row) = found else { return };
-        // only the owner's (upstream does not look at whose row it is)
-        if row.id == 0 || row.character_id != cid {
+        // only for who holds the item (upstream takes any row): the row can still name the character that
+        // traded it away or dropped it
+        let held = self.entity.clients.get(&id).is_some_and(|c| {
+            c.items.inv.top_items().any(|(_, i)| {
+                i.evolving.id == unique || i.contents.values().any(|x| x.evolving.id == unique)
+            })
+        });
+        if row.id == 0 || !held {
             return;
         }
         row.activated = u8::from(activated);

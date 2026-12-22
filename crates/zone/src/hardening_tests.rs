@@ -353,7 +353,7 @@ async fn only_the_looter_ends_the_looting() {
     assert_eq!((c.being_looted_by, c.depop), (None, true));
 }
 
-/// `DoEvolveItemToggle`: a character switches its own evolving items only.
+/// `DoEvolveItemToggle`: a character switches only an evolving item it holds.
 #[tokio::test]
 async fn an_evolving_item_is_switched_by_its_owner() {
     with_scratch(&[("character_evolving_items", "")], |db| async move {
@@ -365,6 +365,14 @@ async fn an_evolving_item_is_switched_by_its_owner() {
         let (mut s, _) = server(0, db.clone(), vec![]);
         let owner = connected(&mut s, b"Owner", 1);
         let other = connected(&mut s, b"Other", 2);
+        // the item itself: only who holds it may switch it (the row may still name the one who traded it away)
+        let holds = |s: &mut Server, who: u16| {
+            let item = crate::item_instance::test_item(1001, |_| {});
+            let mut inst = crate::item_instance::ItemInstance::new(item, 1, &mut s.items.serials);
+            inst.evolving.id = 9;
+            s.cl(who).unwrap().items.inv.put_item(23, inst);
+        };
+        holds(&mut s, owner);
         let mut p = vec![0u8; 24];
         p[8..16].copy_from_slice(&9u64.to_le_bytes());
         p[20..24].copy_from_slice(&1u32.to_le_bytes());
@@ -374,6 +382,14 @@ async fn an_evolving_item_is_switched_by_its_owner() {
         assert_eq!(activated().await, ["0"]);
         s.handle_evolve_item(owner, &p).await;
         assert_eq!(activated().await, ["1"]);
+        // traded to the other player, the row not yet rewritten
+        let inst = s.cl(owner).unwrap().items.inv.pop_item(23).unwrap();
+        s.cl(other).unwrap().items.inv.put_item(23, inst);
+        p[20..24].fill(0);
+        s.handle_evolve_item(owner, &p).await;
+        assert_eq!(activated().await, ["1"], "gone from its inventory");
+        s.handle_evolve_item(other, &p).await;
+        assert_eq!(activated().await, ["0"], "the new holder");
     })
     .await;
 }

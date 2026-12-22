@@ -743,6 +743,7 @@ impl Server {
         self.dzs.clear();
         self.groups.groups.clear();
         self.raids.raids.clear();
+        self.raid_invites.clear();
         self.tradeskills.objects.clear();
         self.quest_prox = Default::default();
         self.attack_ctx = Default::default();

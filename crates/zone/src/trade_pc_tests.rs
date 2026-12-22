@@ -1032,3 +1032,29 @@ async fn a_receiver_save_that_is_lost_leaves_the_item_with_the_giver() {
         "the merge too"
     );
 }
+
+/// The cursor's rows: a bag's contents never share a slot with a queued item, and a queued bag's contents are
+/// written too (they load as items of the queue, as the front bag's do).
+#[tokio::test]
+async fn a_saved_cursor_keeps_the_contents_of_every_bag() {
+    let tables: &[(&str, &str)] = &[("inventory", "")];
+    crate::itest::with_scratch(tables, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let (mut front, mut queued) = (inst(BAG, 0), inst(BAG, 0));
+        front.contents.insert(1, inst(GEM, 3));
+        queued.contents.insert(0, inst(GEM, 4));
+        let cursor = std::collections::VecDeque::from([front, inst(SWORD, 0), queued]);
+        let mut c = db.conn().await.unwrap();
+        db.save_cursor(&mut c, 990003, &cursor).await.unwrap();
+        let held: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {} WHERE character_id = 990003 ORDER BY item_id, charges",
+                db.t("inventory")
+            ))
+            .await
+            .unwrap();
+        let ids: Vec<u32> = held.iter().map(|r| r.0).collect();
+        assert_eq!(ids, [SWORD, GEM, GEM, BAG, BAG], "{held:?}");
+    })
+    .await;
+}

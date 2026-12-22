@@ -465,8 +465,8 @@ impl Server {
         }
     }
 
-    /// A bag with something in it goes to a general slot of the receiver: queued on the cursor behind
-    /// another item its contents have no inventory rows and are gone at the next load (SaveCursor, as upstream).
+    /// A bag with something in it goes to a general slot of the receiver: on the cursor, a load would take it
+    /// apart (its contents come back as items of the queue, `cursor_rows`).
     fn trade_bags_have_no_room(&self, giver: u16, with: u16) -> bool {
         let (Some(g), Some(w)) = (
             self.entity.clients.get(&giver),

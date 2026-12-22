@@ -1293,6 +1293,7 @@ impl Server {
         // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
         // on separate queues), so a crash duplicates at worst and never loses
         // (`SendTraderItem` before `FindAndNukeTraderItem`, as trading.cpp:1486-1506 does)
+        let mark = self.writer.submitted(buyer_cid);
         self.send_trader_item(id, buy.id(), give, &t).await;
         self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
@@ -1300,7 +1301,23 @@ impl Server {
         let trader_out = self.take_held_saves(true);
         let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let (buyer_cid, trader_cid) = (cid(self, id), cid(self, trader));
-        self.writer.flush_at(buyer_cid, "bazaar buy").await;
+        if !self.writer.flush_saved(buyer_cid, mark, "bazaar buy").await {
+            // not saved: the trader's item stays in the database, the coin goes back, and both are dropped to
+            // read back what is there
+            if let Some(c) = self.cl(trader) {
+                c.take_money_from_pp(total, false);
+                c.kick("the sale was not saved");
+            }
+            if let Some(c) = self.cl(id) {
+                c.add_money_to_pp(total, false);
+                c.kick("the sale was not saved");
+            }
+            if let Some(c) = self.entity.clients.get(&id) {
+                let (cid, pp) = (c.character_id, c.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
+            return;
+        }
         self.submit_held_saves(trader_cid, trader_out).await;
         self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {

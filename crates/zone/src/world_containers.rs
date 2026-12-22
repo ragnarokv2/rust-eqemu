@@ -262,12 +262,18 @@ impl Server {
             .map(|i| std::mem::take(&mut i.contents).into_values().collect())
             .unwrap_or_default();
         if !left.is_empty() {
-            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
-            // come back after a zone restart)
-            self.save_world_container(oid, id).await;
-        }
-        for it in left {
-            self.move_item_to_inventory(id, it, true).await;
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            let mark = self.writer.submitted(cid);
+            for it in left {
+                self.move_item_to_inventory(id, it, true).await;
+            }
+            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items come back
+            // after a zone restart), once the inventory has what was in it
+            if self.writer.flush_saved(cid, mark, "container close").await {
+                self.save_world_container(oid, id).await;
+            } else if let Some(c) = self.cl(id) {
+                c.kick("the container's items were not saved");
+            }
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             // ClearObject_Struct {Clear, Unknown001[7]}: 8 bytes (object.cpp:452)
@@ -309,10 +315,19 @@ impl Server {
                 .item
                 .as_mut()?
                 .pop(idx);
-            self.save_world_container(w.entity, id).await;
+            // the inventory has it before the container's row goes
             if let Some(it) = popped {
+                let cid = self.cl(id).map_or(0, |c| c.character_id);
+                let mark = self.writer.submitted(cid);
                 self.put_item_in_inventory(id, dst, it, false).await;
+                if !self.writer.flush_saved(cid, mark, "container take").await {
+                    if let Some(c) = self.cl(id) {
+                        c.kick("the item was not saved");
+                    }
+                    return Some(true);
+                }
             }
+            self.save_world_container(w.entity, id).await;
             return Some(true);
         }
         if !world.contains(&dst) {
@@ -332,6 +347,8 @@ impl Server {
             }
             return Some(false);
         };
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let mark = self.writer.submitted(cid);
         let mut stacked = None;
         if let Some(mut wi) = world_inst {
             if wi.id() == src_inst.id() && src_inst.is_stackable() {
@@ -377,6 +394,13 @@ impl Server {
             None => {}
         }
         self.save_world_container(w.entity, id).await;
+        // the container's rows are in before the inventory lets go
+        if !self.writer.flush_saved(cid, mark, "container put").await {
+            if let Some(c) = self.cl(id) {
+                c.kick("the container was not saved");
+            }
+            return Some(true);
+        }
         if src == invslot::slotCursor {
             if dstitemid == 0 {
                 self.send_cursor_buffer(id).await;

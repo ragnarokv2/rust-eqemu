@@ -414,3 +414,17 @@ async fn a_second_login_takes_the_items_out_of_the_old_container() {
     s.connect_zone_entry(again, &d).await;
     assert_eq!(breads(&s, id), 1);
 }
+
+/// The items are not deleted from the container's rows when the save that takes them is given up: the client is
+/// dropped and reads back what the database has.
+#[tokio::test]
+async fn a_lost_save_on_close_keeps_the_container_rows() {
+    let (mut s, id, _oid) = bread_in_the_forge().await;
+    s.writer.set_sync(false);
+    let cid = s.cl(id).unwrap().character_id;
+    let jobs = s.writer.submitted(cid);
+    s.close_object_of(id).await;
+    assert_eq!(s.cl(id).unwrap().client_state, ClientState::Kicked);
+    // the inventory save only: no delete of the container's rows is queued
+    assert_eq!(s.writer.submitted(cid) - jobs, 1);
+}

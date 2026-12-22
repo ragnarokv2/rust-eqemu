@@ -994,6 +994,7 @@ impl Server {
                 self.send_parcel_retrieve_ack(id);
                 return;
             };
+            let mark = self.writer.submitted(cid);
             inst.evolving.current_amount = u64::from(p.evolve_amount);
             if inst.is_stackable() {
                 // the whole row, as SetCharges(item_quantity) does: a barter sale returned by parcel can
@@ -1168,8 +1169,16 @@ impl Server {
             self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
             // DeleteParcel, once the coin or item is saved (upstream's AddMoneyToPP / AutoPutLootInInventory
             // write before it): a crash in between can not lose the parcel
-            if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
-                self.writer.flush_at(cid, "parcel retrieve").await;
+            if !self.writer.flush_saved(cid, mark, "parcel retrieve").await {
+                // not saved: the parcel stays, and the client is dropped to read back what the database has
+                // (a logout writes the purse, so the coin of a money parcel comes out of it first)
+                if let Some(c) = self.cl(id) {
+                    if item_id == PARCEL_MONEY_ITEM_ID {
+                        c.take_money_from_pp(u64::from(p.quantity), false);
+                    }
+                    c.kick("the parcel was not saved");
+                }
+                return;
             }
             let db = self.db.clone();
             let pid = p.id;
@@ -1565,5 +1574,53 @@ mod tests {
             .map(|(_, i)| i64::from(i.charges))
             .sum();
         assert_eq!(held, 100);
+    }
+
+    /// A retrieved item whose save is given up: the parcel stays, and the client is dropped, so that it reads
+    /// back what the database has.
+    #[tokio::test]
+    async fn a_lost_retrieve_save_keeps_the_parcel() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9003;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.parcel.count = 1;
+        c.parcel.parcels.insert(
+            1,
+            CharacterParcels {
+                id: 1,
+                char_id: 9,
+                item_id: 9003,
+                quantity: 1,
+                slot_id: 1,
+                ..Default::default()
+            },
+        );
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let d: Vec<u8> = [u32::from(npc), u32::from(id), 1, 9003]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.writer.set_sync(false);
+        s.handle_shop_retrieve_parcel(id, &d).await;
+        let c = s.cl(id).unwrap();
+        assert!(
+            c.parcel.parcels.contains_key(&1),
+            "the parcel is still held"
+        );
+        assert_eq!(c.client_state, ClientState::Kicked);
     }
 }

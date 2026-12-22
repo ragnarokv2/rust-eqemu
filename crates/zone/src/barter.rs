@@ -1896,6 +1896,12 @@ impl Server {
                 Refused::NoRoomBuyer
             });
         }
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
+        let marks = (
+            self.writer.submitted(buyer_cid),
+            self.writer.submitted(seller_cid),
+        );
         // the items in; should one not fit after all, every slot written is put back as it was
         let mut ok_ = self.barter_give(buyer, item_id, quantity).await;
         for t in &line.trade_items {
@@ -1916,10 +1922,17 @@ impl Server {
             return Err(Refused::NoRoomBuyer);
         }
         // what each side received is saved; then what left each side
-        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
-        let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
-        self.writer.flush_at(buyer_cid, "barter").await;
-        self.writer.flush_at(seller_cid, "barter").await;
+        let buyer_saved = self.writer.flush_saved(buyer_cid, marks.0, "barter").await;
+        let seller_saved = self.writer.flush_saved(seller_cid, marks.1, "barter").await;
+        if !(buyer_saved && seller_saved) {
+            // what left stays in the database and no coin moves: both are dropped to read it back
+            for who in [buyer, seller] {
+                if let Some(c) = self.cl(who) {
+                    c.kick("the barter was not saved");
+                }
+            }
+            return Err(Refused::DataOutOfDate);
+        }
         self.submit_held_saves(seller_cid, seller_out).await;
         self.submit_held_saves(buyer_cid, buyer_out).await;
         // and last the coin: `AddMoneyToPP(total_cost, false)` and `buyer->TakeMoneyFromPP(total_cost, false)` (trading.cpp:1995),

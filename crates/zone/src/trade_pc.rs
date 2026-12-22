@@ -656,10 +656,13 @@ impl Server {
                 } else {
                     (total, 0)
                 };
+                let before = part.clone();
                 part.charges = new_part as i16;
                 if let Some(g) = self.cl(giver).and_then(|c| c.items.inv.get_mut(slot)) {
                     g.charges = left as i16;
                 }
+                let receiver = self.entity.clients.get(&with).map_or(0, |c| c.character_id);
+                let mark = self.writer.submitted(receiver);
                 if !self
                     .put_item_in_inventory(with, part_slot, part, true)
                     .await
@@ -669,11 +672,21 @@ impl Server {
                     }
                     break;
                 }
-                // as in trade_give: the receiver's stack is in the database before the giver's gets smaller
-                if giver != with
-                    && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id)
-                {
-                    self.writer.flush_at(cid, "trade stack").await;
+                // as in trade_give: the receiver's stack is in the database before the giver's gets smaller, or
+                // the giver keeps the whole stack
+                if !self.writer.flush_saved(receiver, mark, "trade stack").await {
+                    self.put_item_in_inventory(with, part_slot, before, true)
+                        .await;
+                    if let Some(mut back) = self.cl(giver).and_then(|c| c.items.inv.pop_item(slot))
+                    {
+                        back.charges = old as i16;
+                        self.push_item_on_cursor(giver, back, true).await;
+                        if giver != with {
+                            self.inv_save(giver, crate::inventory::Save::Clear(slot))
+                                .await;
+                        }
+                    }
+                    break;
                 }
                 if left == 0 {
                     self.delete_item_in_inventory(giver, slot, 0, false, true)
@@ -775,10 +788,27 @@ impl Server {
         } else {
             INVALID_INDEX
         };
-        let placed = free != INVALID_INDEX
+        let receiver = self.entity.clients.get(&with).map_or(0, |c| c.character_id);
+        let mark = self.writer.submitted(receiver);
+        let mut placed = free != INVALID_INDEX
             && self
                 .put_item_in_inventory(with, free, inst.clone(), true)
                 .await;
+        // the two characters' saves run on separate queues: the receiver's copy is in the database before the
+        // giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
+        if placed && !self.writer.flush_saved(receiver, mark, "trade give").await {
+            if giver == with {
+                // the giver's own item: the trade slot's row stays, and comes back at the next login
+                if let Some(c) = self.cl(giver) {
+                    c.items.inv.pop_item(slot);
+                }
+                return;
+            }
+            // it was not saved: out of the receiver again, and back to the giver below
+            self.delete_item_in_inventory(with, free, 0, true, true)
+                .await;
+            placed = false;
+        }
         if placed {
             self.evolve_transfer_ownership(&inst, with).await;
             log!(
@@ -811,11 +841,6 @@ impl Server {
             }
             log!(Trading, "Item [{}] returned to the giver", inst.item.name());
             self.push_item_on_cursor(giver, inst, true).await;
-        }
-        // the two characters' saves run on separate queues: the receiver's copy reaches the database
-        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
-        if placed && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id) {
-            self.writer.flush_at(cid, "trade give").await;
         }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;

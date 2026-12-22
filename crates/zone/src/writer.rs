@@ -36,6 +36,8 @@ const SHARDS: usize = 16;
 struct Pending {
     /// character id -> (jobs submitted, jobs finished)
     counts: Mutex<HashMap<u32, (u64, u64)>>,
+    /// character id -> which of its jobs (counted from 1) was last given up (`flush_saved`)
+    lost: Mutex<HashMap<u32, u64>>,
     /// character id -> flushes asked for (tests check that a write waited for the queue)
     flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
@@ -161,9 +163,10 @@ impl DbWriter {
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
                         let t0 = latency.is_some().then(std::time::Instant::now);
-                        if let Err(e) =
-                            tokio::spawn(async move { run_with_retry(&db2, cid, &job).await }).await
-                        {
+                        let done =
+                            tokio::spawn(async move { run_with_retry(&db2, cid, &job).await })
+                                .await;
+                        if let Err(e) = &done {
                             crate::log!(Error, "write-behind job of character {cid} failed: {e}");
                         }
                         if let (Some(t0), Some(h)) = (t0, &latency) {
@@ -173,6 +176,14 @@ impl DbWriter {
                             let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(e) = c.get_mut(&cid) {
                                 e.1 += 1;
+                                // marked before a waiting flush can see the job finished
+                                if !matches!(done, Ok(true)) {
+                                    pending
+                                        .lost
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .insert(cid, e.1);
+                                }
                             }
                         }
                         pending.done.notify_waiters();
@@ -213,6 +224,20 @@ impl DbWriter {
             .get(&character_id)
             .map(|c| (character_id, c.0));
         self.wait_for(target.into_iter().collect(), site).await;
+    }
+
+    /// `flush_at` for a write that something else waits on (the receiver's save before the giver's side goes
+    /// on): false when a job submitted after `since` (`submitted`, taken before that write) was given up, so
+    /// the database does not have it. Always true in `sync` mode.
+    #[must_use]
+    pub async fn flush_saved(&self, character_id: u32, since: u64, site: &'static str) -> bool {
+        self.flush_at(character_id, site).await;
+        self.pending
+            .lost
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .is_none_or(|&n| n <= since)
     }
 
     /// Wait for everything submitted so far (shutdown, reads of other characters' rows).
@@ -305,16 +330,17 @@ const BACKOFF_MS: u64 = 200;
 /// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
 /// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged
 /// at error level with the character id; its data is then lost.
-async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry(db: &Db, cid: u32, job: &Job) -> bool {
     let t0 = std::time::Instant::now();
-    run_with_retry_inner(db, cid, job).await;
+    let saved = run_with_retry_inner(db, cid, job).await;
     let ms = t0.elapsed().as_millis();
     if ms >= 300 {
         crate::log!(Warning, "queued save for character [{cid}] took {ms} ms");
     }
+    saved
 }
 
-async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
+async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) -> bool {
     for attempt in 1..=TRIES {
         let fails = crate::db::WRITE_FAILS
             .scope(std::cell::Cell::new(0), async {
@@ -323,14 +349,14 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
             })
             .await;
         if fails == 0 {
-            return;
+            return true;
         }
         if attempt == TRIES {
             crate::log!(
                 Error,
                 "queued save for character [{cid}] failed {TRIES} times and is lost ({fails} failed queries in the last try)"
             );
-            return;
+            return false;
         }
         let wait = BACKOFF_MS << (attempt - 1);
         crate::log!(
@@ -339,6 +365,7 @@ async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
         );
         tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
     }
+    false
 }
 
 /// SaveCharacterCurrency, queued (the profile is copied).
@@ -646,6 +673,19 @@ mod tests {
         b.submit(2, |_| async {}).await;
         a.flush_all().await;
         assert_eq!((ha.count(), hb.count()), (1, 2));
+    }
+
+    /// A save that is given up is told to the one that waits for it, and only for saves since its mark.
+    #[tokio::test]
+    async fn flush_saved_says_whether_the_writes_since_the_mark_landed() {
+        let w = DbWriter::new(crate::itest::dead_db());
+        let mark = w.submitted(5);
+        w.submit(5, |_| async { crate::db::note_fail() }).await;
+        assert!(!w.flush_saved(5, mark, "test").await);
+        // what was lost before the mark is not this write's failure
+        let mark = w.submitted(5);
+        w.submit(5, |_| async {}).await;
+        assert!(w.flush_saved(5, mark, "test").await);
     }
 
     #[tokio::test]

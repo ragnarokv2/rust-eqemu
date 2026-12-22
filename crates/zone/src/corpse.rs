@@ -820,6 +820,8 @@ impl Server {
             };
             inst.recast_timestamp = ts.get(&key).copied().unwrap_or(0);
         }
+        let looter = self.cl(id).map_or(0, |c| c.character_id);
+        let mark = self.writer.submitted(looter);
         // first add it to the looter
         if auto_loot > 0 {
             if !self
@@ -836,8 +838,13 @@ impl Server {
         // remove it from the corpse (the database first for a player corpse); the item the
         // looter just received is queued, so it is written before the corpse row goes
         if let Some(db_id) = player_db_id.filter(|_| !reward) {
-            let cid = self.cl(id).map_or(0, |c| c.character_id);
-            self.writer.flush(cid).await;
+            if !self.writer.flush_saved(looter, mark, "loot").await {
+                // not saved: the corpse keeps it, and the looter is dropped to read back the database
+                if let Some(c) = self.cl(id) {
+                    c.kick("the loot was not saved");
+                }
+                return;
+            }
             self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
                 .await;
             for b in &bag_items {

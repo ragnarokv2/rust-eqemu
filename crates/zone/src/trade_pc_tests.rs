@@ -994,3 +994,41 @@ async fn a_filled_bag_gets_the_free_slot_before_an_empty_one() {
         .map(|i| i.contents.len());
     assert_eq!(got, Some(1), "the filled bag is in the general slot");
 }
+
+/// The writer gives a save up (here: no database): the giver's side does not go on, and the giver keeps the item.
+#[tokio::test(flavor = "current_thread")]
+async fn a_receiver_save_that_is_lost_leaves_the_item_with_the_giver() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, b, 23, inst(GEM, 10));
+    put(&mut s, a, 24, inst(GEM, 5));
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    // the queued writer: every job fails and is given up (about 3 s each, the retries)
+    s.writer.set_sync(false);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    let held = |s: &Server, id: u16, item: u32| {
+        let inv = &s.entity.clients[&id].items.inv;
+        let top = inv.top_items().filter(|(k, _)| *k != invslot::slotCursor);
+        top.map(|(_, i)| i)
+            .chain(&inv.cursor)
+            .filter(|i| i.id() == item)
+            .map(|i| {
+                if i.is_stackable() {
+                    i64::from(i.charges)
+                } else {
+                    1
+                }
+            })
+            .sum::<i64>()
+    };
+    assert_eq!((held(&s, a, SWORD), held(&s, b, SWORD)), (1, 0));
+    assert_eq!(
+        (held(&s, a, GEM), held(&s, b, GEM)),
+        (5, 10),
+        "the merge too"
+    );
+}

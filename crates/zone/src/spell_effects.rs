@@ -2433,9 +2433,15 @@ impl Server {
         if duration == 0 {
             return;
         }
-        self.stun_interrupts_cast(id, &mob);
-        if let Some(m) = self.mob_mut(id) {
-            m.combat.stun.start(duration);
+        // Mob::Stun returns early on a longer stun; Client::Stun and NPC::Stun still do their part
+        let longer = self
+            .mob_ref(id)
+            .is_some_and(|m| m.combat.stun.remaining() > duration as u32);
+        if !longer {
+            self.stun_interrupts_cast(id, &mob);
+            if let Some(m) = self.mob_mut(id) {
+                m.combat.stun.start(duration);
+            }
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             let mut packet: Stun_Struct = pod::zeroed();

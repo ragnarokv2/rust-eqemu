@@ -2450,7 +2450,7 @@ impl Server {
         self.set_pet_state(pet, &p);
         self.recalculate_buffs(pet);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
-            n.current_hp = p.hp.clamp(0, n.max_hp);
+            n.current_hp = p.hp.clamp(0, n.max_hp.max(0));
             // SetMana(m_petinfo.Mana / m_suspendedminion.Mana)
             n.mana = p.mana.clamp(0, n.max_mana.max(0));
             // "Taunt persists when zoning on newer clients" (client_packet.cpp:1736-1741): not for a character still `ingame`
@@ -2545,7 +2545,7 @@ impl Server {
             }
             self.recalculate_buffs(pet);
             if let Some(n) = self.entity.npcs.get_mut(&pet) {
-                n.current_hp = p.hp.clamp(0, n.max_hp);
+                n.current_hp = p.hp.clamp(0, n.max_hp.max(0));
                 // SetMana(m_petinfo.Mana / m_suspendedminion.Mana)
                 n.mana = p.mana.clamp(0, n.max_mana.max(0));
                 if let Some(st) = n.pet.as_mut() {

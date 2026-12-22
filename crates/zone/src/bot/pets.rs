@@ -160,7 +160,7 @@ impl Server {
         // CalcBonuses, SetHP, SetMana
         self.recalculate_buffs(pet);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
-            n.current_hp = saved.hp.clamp(0, n.max_hp);
+            n.current_hp = saved.hp.clamp(0, n.max_hp.max(0));
             n.mana = saved.mana.clamp(0, n.max_mana.max(0));
         }
         true

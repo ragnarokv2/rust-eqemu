@@ -503,7 +503,7 @@ impl Server {
         let rest = b.process.rest_regen;
         if n.mob.current_hp < n.mob.max_hp {
             n.mob.current_hp =
-                (n.mob.current_hp + regen.rows[0].total + rest[0]).clamp(0, n.mob.max_hp);
+                (n.mob.current_hp + regen.rows[0].total + rest[0]).clamp(0, n.mob.max_hp.max(0));
         }
         if n.mob.mana < n.mob.max_mana {
             n.mob.mana = (n.mob.mana + regen.rows[1].total + rest[1]).clamp(0, n.mob.max_mana);

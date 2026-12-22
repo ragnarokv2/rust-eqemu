@@ -25,6 +25,28 @@ use crate::spawn2::Spawn2;
 use crate::timer::Timer;
 use crate::{Server, log, unix_now};
 
+/// A save's clear and insert in one transaction: a save that fails or is cut off leaves the rows there were.
+/// READ COMMITTED takes no gap locks: with them, zones saving at once (a host stop) deadlock each other.
+pub(crate) async fn replace_zone_state(
+    db: &crate::db::Db,
+    zone_id: u32,
+    instance_id: u32,
+    rows: &[ZoneStateSpawns],
+) -> Result<(), mysql_async::Error> {
+    let mut c = db.conn().await?;
+    let mut opts = mysql_async::TxOpts::default();
+    opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+    let mut tx = c.start_transaction(opts).await?;
+    let repo = db.repo::<ZoneStateSpawns>();
+    repo.delete_where(
+        &mut tx,
+        &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
+    )
+    .await?;
+    repo.insert_many(&mut tx, rows).await?;
+    tx.commit().await
+}
+
 /// IsZoneStateValid: a state where every row is all zero or empty is not worth restoring.
 pub fn is_zone_state_valid(spawns: &[ZoneStateSpawns]) -> bool {
     spawns.iter().any(|s| {
@@ -275,24 +297,19 @@ impl Server {
                 ..Default::default()
             });
         }
-        self.clear_zone_state(zone_id, instance_id).await;
-        if !is_zone_state_valid(&spawns) {
-            log!(Info, "No valid zone state data to save");
-            return;
+        let valid = is_zone_state_valid(&spawns);
+        if !valid {
+            spawns.clear();
         }
-        let db = self.db.clone();
-        let n = spawns.len();
         crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<ZoneStateSpawns>()
-                    .insert_many(&mut c, &spawns)
-                    .await
-            }
-            .await,
+            replace_zone_state(&self.db, zone_id, instance_id, &spawns).await,
             "SaveZoneState",
         );
-        log!(Info, "Saved [{n}] zone state spawns");
+        if valid {
+            log!(Info, "Saved [{}] zone state spawns", spawns.len());
+        } else {
+            log!(Info, "No valid zone state data to save");
+        }
     }
 
     /// Zone::LoadZoneVariablesState

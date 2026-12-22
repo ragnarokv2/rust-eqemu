@@ -206,6 +206,8 @@ impl Server {
             return;
         };
         let Some(n) = self.net.as_ref() else { return };
+        // a client in the zone: its packets up to the zone request, what follows is the tick's
+        let until = (c.client_state == ClientState::Connected).then_some(OP_ZoneChange);
         let wanted = match c.client_state {
             ClientState::Connecting => true,
             // only the request itself: the OP_DeleteSpawn that follows it waits for the tick, which reads
@@ -236,7 +238,7 @@ impl Server {
                 return;
             }
         }
-        self.client_packets(id).await;
+        self.client_packets(id, until).await;
         self.send_client_now(id);
     }
 
@@ -950,7 +952,7 @@ mod wake_tests {
         cl.zoning = true;
         cl.zone_request = state;
         send(&mut s, &mut c, addr, OP_DeleteSpawn, &[0; 4]);
-        s.client_packets(id).await;
+        s.client_packets(id, None).await;
         !s.net.as_ref().unwrap().has_input(&addr)
     }
 
@@ -985,5 +987,25 @@ mod wake_tests {
         assert!(s.entity.clients.is_empty());
         s.zoning_datagram(other, &mut rx).await;
         assert_eq!(s.entity.clients.len(), 1);
+    }
+
+    /// Served ahead of the tick for its zone request, a client in the zone has its packets taken up to
+    /// that one: what follows it waits for the tick.
+    #[tokio::test]
+    async fn the_early_path_stops_at_the_zone_request() {
+        let (mut s, mut c, addr) = streamed().await;
+        let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let id = s.client_new(addr);
+        let cl = s.cl(id).unwrap();
+        cl.client_state = ClientState::Connected;
+        cl.conn_state = ConnState::ClientConnectFinished;
+        s.net.as_mut().unwrap().peers.get_mut(&addr).unwrap().ident = crate::net::Ident::Identified;
+        let zc: ZoneChange_Struct = pod::zeroed();
+        let wire = eq_rof2::encode(&Default::default(), OP_ZoneChange, pod::bytes(&zc)).unwrap();
+        send(&mut s, &mut c, addr, OP_ZoneChange, &wire[0].data);
+        send(&mut s, &mut c, addr, OP_Jump, &[]);
+        s.zoning_datagram(addr, &mut rx).await;
+        let n = s.net.as_ref().unwrap();
+        assert!(n.next_is(&addr, OP_Jump), "left for the tick");
     }
 }

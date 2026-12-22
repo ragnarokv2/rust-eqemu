@@ -900,7 +900,7 @@ impl Server {
             .cl(id)
             .is_some_and(|c| c.client_state != ClientState::Kicked)
         {
-            self.client_packets(id).await;
+            self.client_packets(id, None).await;
         }
         self.phase("cp: packets", t_cp);
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
@@ -1080,7 +1080,7 @@ impl Server {
 
     /// EntityList::MobProcess for the clients.
     /// The packet loop of Client::Process: what the client's stream holds, in order.
-    pub(crate) async fn client_packets(&mut self, id: u16) {
+    pub(crate) async fn client_packets(&mut self, id: u16, until: Option<eq_rof2::EmuOp>) {
         let Some(addr) = self.cl(id).map(|c| c.addr) else {
             return;
         };
@@ -1125,6 +1125,9 @@ impl Server {
                 break;
             }
             self.pump_client(id);
+            if Some(op) == until {
+                break;
+            }
         }
     }
 

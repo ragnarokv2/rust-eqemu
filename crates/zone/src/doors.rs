@@ -1420,7 +1420,8 @@ impl Server {
             return;
         };
         // a dead or zoning client uses nothing
-        if c.combat.dead || c.zoning {
+        // (nor one whose logout save is made: nothing would close the container before world's read)
+        if c.combat.dead || c.zoning || c.logout_saved {
             return;
         }
         let (dx, dy, dz) = (

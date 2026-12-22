@@ -55,7 +55,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let skill = i32::from(c.pp.skills[SKILL_MEND] as u16);
+        let skill = i32::from(c.skill_value(SKILL_MEND, &self.rules) as u16);
         if skill == 0 {
             return;
         }
@@ -617,5 +617,15 @@ mod tests {
         crate::timer::set_for_test(10_000 + 10_001);
         s.bind_wound_tick(client).await;
         assert!(bind_types(&s, client).contains(&5), "bindmob gone");
+    }
+
+    /// `GetSkill`: a worn skill modifier counts.
+    #[test]
+    fn a_mend_modifier_counts() {
+        let (mut s, client, _npc) = world();
+        s.entity.clients.get_mut(&client).unwrap().pp.skills[SKILL_MEND] = 2;
+        crate::bonuses::wear_skill_mod(&mut s, client, SKILL_MEND, 10_000);
+        s.handle_mend(client);
+        assert!(told(&s, client, MEND_SUCCESS), "202 is over the sure value");
     }
 }

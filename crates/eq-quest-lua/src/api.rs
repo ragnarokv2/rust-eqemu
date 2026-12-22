@@ -4326,12 +4326,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         };
         if copper | silver | gold | platinum != 0 {
             crate::handin::note_money(lua, e.r.id, copper, silver, gold, platinum);
-            e.host.act(HostAction::GiveCash {
+            // update_client false: the reward window carries the coin, no OP_MoneyUpdate
+            e.host.act(HostAction::AddMoneyToPP {
                 client: e.r.id,
                 copper,
                 silver,
                 gold,
                 platinum,
+                update_client: false,
             });
         }
         for &item in items.iter().filter(|&&i| i > 0) {

@@ -1600,11 +1600,10 @@ impl Server {
             let tradeskill = num(cell(row, 4)) as u16;
             let must_learn = num(cell(row, 5)) as u16;
             let learned_entry = learned.get(&recipe_id);
-            let skill_now = self
-                .entity
-                .clients
-                .get(&id)
-                .map_or(0, |c| c.skill_value(tradeskill as usize, &self.rules));
+            let skill_now = self.entity.clients.get(&id).map_or(0, |c| {
+                let raw = c.pp.skills[tradeskill as usize];
+                c.vitals.item.modded_skill(tradeskill as usize, raw)
+            });
             // recipes that exceed the skill difference are skipped unless made before
             if limit
                 && (trivial as i32).wrapping_sub(skill_now as i32) > max_diff

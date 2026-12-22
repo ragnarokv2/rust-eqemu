@@ -4886,6 +4886,68 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
     }
 
+    /// `Mob::AI_Process` calls `NPC::DoClassAttacks` on every tick in reach, after both hands (mob_ai.cpp:1315), so a knight's Harm
+    /// Touch does not wait for the main hand. Before, it was cast only in a tick whose primary timer was up.
+    #[tokio::test]
+    async fn an_npc_knights_touch_does_not_wait_for_its_swing() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.zone.as_mut().unwrap().can_combat = true;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.class_ = 5;
+        n.combat.target = Some(client);
+        n.combat.timers.timed_for = Some(client);
+        crate::timer::set_for_test(11_100);
+        n.combat.timers.primary.start(60_000);
+        s.npc_melee_tick(npc).await;
+        // the touch's 250, plus what the off hand may hit for
+        assert!(s.entity.clients[&client].combat_hp() <= 1000 - 250);
+    }
+
+    /// The knight's casts are `CastSpell`s (special_attacks.cpp:1882, 1889): a silenced or feared knight is refused
+    /// (spells.cpp:536-570) and tries again in a second. Before, the spell landed anyway.
+    #[tokio::test]
+    async fn a_silenced_or_feared_knight_keeps_its_touch_and_tries_again() {
+        for feared in [false, true] {
+            // Harm Touch on the client, then Lay on Hands on the Paladin itself
+            for (class, spell_id, value, detrimental) in [(5, 929, -250, true), (3, 87, 500, false)]
+            {
+                let (mut s, client, npc) = world(1);
+                s.spells
+                    .insert_for_test(spell(spell_id, value, 5, detrimental));
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                n.class_ = class;
+                n.current_hp = 1000;
+                (n.buffs.feared, n.buffs.silenced) = (feared, !feared);
+                let hp = |s: &Server| match class {
+                    5 => s.entity.clients[&client].combat_hp(),
+                    _ => s.entity.npcs[&npc].current_hp,
+                };
+                let before = hp(&s);
+                crate::timer::set_for_test(11_100);
+                s.npc_knight_attack(npc, client).await;
+                assert_eq!(hp(&s), before, "class {class} feared {feared}");
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                (n.buffs.feared, n.buffs.silenced) = (false, false);
+                crate::timer::set_for_test(12_200);
+                s.npc_knight_attack(npc, client).await;
+                assert_ne!(hp(&s), before, "class {class} feared {feared}");
+            }
+        }
+    }
+
+    /// `Class::ShadowKnightGM` (24) and `PaladinGM` (22) share their class's case in `NPC::DoClassAttacks`
+    /// (special_attacks.cpp:1881, 1887). Before, a guildmaster never touched.
+    #[tokio::test]
+    async fn a_guildmaster_knight_touches_too() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 24;
+        crate::timer::set_for_test(11_100);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 1000 - 250);
+    }
+
     /// Handle_OP_CastSpell (client_packet.cpp:4388): gem 9 needs a rank of Mnemonic Retention (AA 1071); without it the
     /// cast is refused with a red line, with it the line is not sent.
     #[tokio::test]

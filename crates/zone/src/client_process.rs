@@ -863,6 +863,17 @@ impl Server {
                 log!(Info, "Client disconnected (cs=k): {}", self.name_of(id));
                 return false;
             }
+            // an OP_Logout or GM camp whose saves were written since: upstream disconnects inside the packet's own
+            // Process, whose end (client_process.cpp:622-671) takes a camped, zoning or GM client out without the
+            // instant camp check below
+            ClientState::Disconnected
+                if c.logout_saved && (c.instalog || c.zoning || c.get_gm()) =>
+            {
+                let zoning = c.zoning;
+                self.group_hears_it_go(id, zoning).await;
+                Box::pin(self.on_disconnect(id, false)).await;
+                return false;
+            }
             ClientState::Disconnected => {
                 Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=d): {}", self.name_of(id));

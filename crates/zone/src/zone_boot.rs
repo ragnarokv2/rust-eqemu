@@ -436,6 +436,8 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.zone_time.timezone = tz;
         }
+        // before any NPC spawns, as in Zone::Init: a chest rolls its trap as it spawns
+        self.load_ldon_traps().await;
         let points = self.load_static_zone_points(&short, version as u32).await;
         // Zone::LoadAlternateAdvancement (one copy for the zones of a process that share their content)
         let aa = match self.hosted.as_ref().and_then(|h| h.content.clone()) {
@@ -471,7 +473,6 @@ impl Server {
             self.load_mercenary_spells().await;
         }
         tm.step("merchants and mercenaries");
-        self.load_ldon_traps().await;
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
         self.entity.doors.clear();

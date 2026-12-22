@@ -1176,6 +1176,43 @@ end"#,
         assert!(s.handin_money_noted.contains(&cid));
     }
 
+    /// EVENT_TASK_COMPLETE runs at once upstream, so coin its script gives during a hand-in keeps the handed coin; a
+    /// script's own return before the step still pays both. Before, the handed coin came back as well.
+    #[tokio::test(flavor = "current_thread")]
+    async fn coin_from_an_event_raised_in_a_hand_in_keeps_the_handed_coin() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        let step = "e.other:UpdateTaskActivity(7, 0, 1)";
+        for (body, platinum) in [
+            (step.to_string(), 9),
+            (format!("e.self:ReturnHandinItems(e.other) {step}"), 12),
+        ] {
+            let (mut s, cid, nid, dir) = setup_in(&format!("function event_trade(e) {body} end"));
+            std::fs::write(
+                dir.join("testzone").join("player_v0.lua"),
+                "function event_task_complete(e) e.self:AddPlatinum(2) end",
+            )
+            .unwrap();
+            s.tasks.tasks.insert(
+                7,
+                TaskInformation {
+                    id: 7,
+                    type_: TaskType::Quest,
+                    title: "T".into(),
+                    activity_count: 1,
+                    activities: vec![ActivityInformation {
+                        activity_type: TaskActivityType::Kill,
+                        goal_count: 1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            s.accept_task(cid, 7, nid, false).await;
+            hand_platinum(&mut s, cid, nid, 3).await;
+            assert_eq!({ s.entity.clients[&cid].pp.platinum }, platinum, "{body}");
+        }
+    }
+
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the
     /// accepted trade runs the new script and the items are returned as usual.
     #[tokio::test(flavor = "current_thread")]

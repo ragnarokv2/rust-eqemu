@@ -3829,11 +3829,6 @@ impl Server {
                 p[2] = dmg_mod;
                 Box::pin(self.npc_rampage(id, p)).await;
             }
-            // SPA 465 on the pet: the same chance roll, and the C++ calls `Rampage` for it (kept)
-            let (chance, _) = self.pc_pet_ae_rampage(id);
-            if chance != 0 && self.roll(chance) {
-                Box::pin(self.npc_rampage(id, [0; 9])).await;
-            }
         }
         if m.special[spec::RAMPAGE] != 0 && !specialed {
             let p = m.special_param[spec::RAMPAGE];
@@ -3841,6 +3836,13 @@ impl Server {
             if self.roll(chance) {
                 Box::pin(self.npc_rampage(id, p)).await;
                 specialed = true;
+            }
+        }
+        // SPA 465 on the pet (after Rampage, mob_ai.cpp:1262): the same chance roll, and the C++ calls `Rampage` for it (kept)
+        if self.pet_bonus_owner(id).is_some() {
+            let (chance, _) = self.pc_pet_ae_rampage(id);
+            if chance != 0 && self.roll(chance) {
+                Box::pin(self.npc_rampage(id, [0; 9])).await;
             }
         }
         if m.special[spec::AREA_RAMPAGE] != 0 && !specialed {

@@ -500,8 +500,8 @@ mod tests {
         .await
     }
 
-    /// LSPX in a mode that does not read the stored hash upstream: the external loginserver decides, whatever case the
-    /// loginserver's name is typed in, and a cached old password is refused.
+    /// LSPX in a mode that does not read the stored hash upstream: the external loginserver decides, and a cached old
+    /// password is refused. A name typed as "EQEMU" finds the row but asks nobody, as upstream: refused.
     #[tokio::test]
     async fn lspx_asks_the_external_server_when_the_mode_is_not_the_hashs() {
         with_scratch(|db| async move {
@@ -527,6 +527,11 @@ mod tests {
                         "mode {mode}, {typed}"
                     );
                 }
+                assert_eq!(
+                    password_login(&db, &lspx(yes), "alice", b"pw", "EQEMU", ip).await,
+                    LoginOutcome::Failed,
+                    "mode {mode}"
+                );
                 assert!(matches!(
                     password_login(&db, &lspx(yes), "alice", b"pw", "eqemu", ip).await,
                     LoginOutcome::Success(_)

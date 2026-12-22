@@ -1881,6 +1881,7 @@ impl Quests {
             .chain(lua_module_dirs.iter())
             .cloned()
             .collect();
+        let log_events = crate::api_service::zone_log_events();
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
         let thread_slot = instance_slot.clone();
@@ -1923,6 +1924,8 @@ impl Quests {
                     back: RefCell::new(None),
                     metrics,
                 });
+                // the zone's websocket subscribers get this thread's lines too
+                crate::api_service::join_zone_log_events(log_events);
                 engine_thread(
                     rx,
                     host,
@@ -3909,6 +3912,37 @@ function event_trade(e) error('boom') end",
         s.quest_flush().await;
         assert_eq!(*h.0.lock().unwrap(), vec!["mark 9 [\"a\"]".to_string()]);
         assert!(crate::hooks::Vanilla.lua_extension().is_none());
+    }
+
+    /// `rust-server`: a zone thread's script thread sends its lines to that zone's websocket subscribers.
+    #[test]
+    fn a_script_error_reaches_its_zones_websocket_subscribers() {
+        use eq_log::Category::Quests;
+        let ls = eq_log::instance();
+        let before = ls.settings_of(Quests);
+        let mut shown = before;
+        (shown.log_to_console, shown.is_category_enabled) = (1, 1);
+        ls.set_settings_of(Quests, shown);
+        let (s, _rx) = crate::itest::server(0, crate::db::Db::none(), vec![]);
+        s.follow_log();
+        let mut lines = crate::api_service::zone_log_events().unwrap().subscribe();
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            "function event_say(e) error('only here') end",
+        )]);
+        npc_event(
+            &q,
+            Event::Say,
+            vec![npc(10, "Orc_Pawn", 42), client(20)],
+            "x",
+        );
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+        eq_log::instance().set_settings_of(Quests, before);
+        let heard: Vec<String> = std::iter::from_fn(|| lines.try_recv().ok())
+            .map(|(_, frame)| frame)
+            .collect();
+        assert!(heard.iter().any(|l| l.contains("only here")), "{heard:?}");
     }
 }
 

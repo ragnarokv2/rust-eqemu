@@ -1483,6 +1483,7 @@ pub async fn serve(
 ) -> i32 {
     // `startup` may have run on another thread
     evolving_items::install(s.evolving_items.clone());
+    s.follow_log();
     s.qs_check_for_connect_state();
     s.connect_world();
     if zone_name.is_empty() || zone_name == "." {

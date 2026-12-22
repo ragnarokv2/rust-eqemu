@@ -257,3 +257,27 @@ async fn the_mentor_share_is_a_percentage() {
         assert_eq!(ctx.mentor.map(|m| m.1), Some(share));
     }
 }
+
+/// A position that is no number in the world (NaN, infinite, absurdly far) is not taken: the character
+/// row would not save with it.
+#[test]
+fn a_position_that_is_no_place_is_not_taken() {
+    use crate::structs::emu::PlayerPositionUpdateClient_Struct;
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let id = connected(&mut s, b"Walker", 1);
+    s.cl(id).unwrap().position = [1.0, 2.0, 3.0, 0.0];
+    let update = |x: f32, y: f32, z: f32, dx: f32| {
+        let mut p: PlayerPositionUpdateClient_Struct = crate::pod::zeroed();
+        (p.x_pos, p.y_pos, p.z_pos, p.delta_x) = (x, y, z, dx);
+        crate::pod::bytes(&p).to_vec()
+    };
+    for bad in [f32::NAN, f32::INFINITY, -f32::INFINITY, 3.0e38] {
+        s.handle_client_update(id, &update(bad, 5.0, 3.0, 0.0));
+        s.handle_client_update(id, &update(4.0, bad, 3.0, 0.0));
+        s.handle_client_update(id, &update(4.0, 5.0, bad, 0.0));
+        s.handle_client_update(id, &update(4.0, 5.0, 3.0, bad));
+        assert_eq!(s.cl(id).unwrap().position[..3], [1.0, 2.0, 3.0], "{bad}");
+    }
+    s.handle_client_update(id, &update(4.0, 5.0, 3.0, 0.0));
+    assert_eq!(s.cl(id).unwrap().position[..3], [4.0, 5.0, 3.0]);
+}

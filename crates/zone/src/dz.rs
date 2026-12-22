@@ -740,7 +740,14 @@ impl Server {
     }
 
     /// `DynamicZone::SendLeaderMessage`: the leader here (`local`), else by name through world
-    fn dz_leader_message(&mut self, dz: &Dz, local: Option<u16>, color: u32, id: u32, args: &[&str]) {
+    fn dz_leader_message(
+        &mut self,
+        dz: &Dz,
+        local: Option<u16>,
+        color: u32,
+        id: u32,
+        args: &[&str],
+    ) {
         match local.and_then(|l| self.entity.clients.get_mut(&l)) {
             Some(c) => text(c, color, id, args),
             None => {
@@ -1715,7 +1722,8 @@ impl Server {
         // DzInviteResponse (dynamic_zone.cpp:560): the leader is told DZ_ADDED
         let added = self.dz_add_member(dz.id, add).await;
         // the new member first (dynamic_zone_manager.cpp:349): a leader who leaves hands on to it
-        if added && !swap.is_empty()
+        if added
+            && !swap.is_empty()
             && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
         {
             self.dz_remove_member(dz.id, old).await;
@@ -2985,7 +2993,12 @@ mod tests {
         let (mut s, id) = expedition_of_client();
         let (zone, _) = s.dz_zone_ident();
         s.zone.as_mut().unwrap().instance_id = 9;
-        let full = Dz { kind: DZ_TYPE_EXPEDITION, zone_id: zone, instance_id: 9, ..dz() };
+        let full = Dz {
+            kind: DZ_TYPE_EXPEDITION,
+            zone_id: zone,
+            instance_id: 9,
+            ..dz()
+        };
         let mut lone = full.clone();
         lone.members.retain(|m| m.id == 1);
         s.dzs.insert(5, full.clone());

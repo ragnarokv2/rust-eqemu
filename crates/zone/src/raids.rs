@@ -2393,40 +2393,44 @@ mod tests {
     #[tokio::test]
     async fn a_new_raid_motd_is_shown_once() {
         // a live database: the echo is delivered only where the raid can be read again
-        let tables = [("raid_members", "1 = 0"), ("raid_details", "1 = 0"), ("raid_leaders", "1 = 0")];
+        let tables = [
+            ("raid_members", "1 = 0"),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", "1 = 0"),
+        ];
         crate::itest::with_scratch(&tables, |db| async move {
-        let (mut s, _) = crate::itest::server(0, db, vec![]);
-        let mut ids = vec![];
-        for i in 0..2 {
-            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-            c.client_state = ClientState::Connected;
-            c.conn_state = ConnState::ClientConnectFinished;
-            c.name = format!("Raider{i}").into_bytes();
-            c.character_id = 100 + i as u32;
-            c.level = 20;
-            ids.push(s.entity.add_client(c));
-        }
-        let (link, mut rx) = crate::servertalk::test_link();
-        s.world = link;
-        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
-            .await;
-        while rx.try_recv().is_ok() {}
-        drain(&mut s, ids[1]);
-        let mut d = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
-        d.extend_from_slice(b"pull at nine\0");
-        s.handle_raid_command(ids[0], &d).await;
-        while let Ok(f) = rx.try_recv() {
-            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
-            if op == OP_RAID_MOTD {
-                let b = b.to_vec();
-                s.world_handle_raid_message(op, &b).await;
+            let (mut s, _) = crate::itest::server(0, db, vec![]);
+            let mut ids = vec![];
+            for i in 0..2 {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.name = format!("Raider{i}").into_bytes();
+                c.character_id = 100 + i as u32;
+                c.level = 20;
+                ids.push(s.entity.add_client(c));
             }
-        }
-        let shown = drain(&mut s, ids[1])
-            .iter()
-            .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_SET_MOTD.to_le_bytes())
-            .count();
-        assert_eq!(shown, 1);
+            let (link, mut rx) = crate::servertalk::test_link();
+            s.world = link;
+            s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+                .await;
+            while rx.try_recv().is_ok() {}
+            drain(&mut s, ids[1]);
+            let mut d = cmd(CMD_SET_MOTD, "Raider0", "Raider0", 0);
+            d.extend_from_slice(b"pull at nine\0");
+            s.handle_raid_command(ids[0], &d).await;
+            while let Ok(f) = rx.try_recv() {
+                let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+                if op == OP_RAID_MOTD {
+                    let b = b.to_vec();
+                    s.world_handle_raid_message(op, &b).await;
+                }
+            }
+            let shown = drain(&mut s, ids[1])
+                .iter()
+                .filter(|(op, p)| *op == OP_RaidUpdate && p[..4] == RAID_SET_MOTD.to_le_bytes())
+                .count();
+            assert_eq!(shown, 1);
         })
         .await;
     }
@@ -2451,7 +2455,11 @@ mod tests {
     /// zone's copy, erasing NPCs marked in another zone.
     #[tokio::test]
     async fn locking_a_raid_keeps_the_marks_set_elsewhere() {
-        let tables = [("raid_members", ""), ("raid_details", "1 = 0"), ("raid_leaders", "")];
+        let tables = [
+            ("raid_members", ""),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", ""),
+        ];
         crate::itest::with_scratch(&tables, |db| async move {
             use mysql_async::prelude::Queryable;
             let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
@@ -2480,7 +2488,11 @@ mod tests {
     /// a zone that had a copy kept it: roles assigned elsewhere were missing and member levels old.
     #[tokio::test]
     async fn a_raider_zoning_in_reads_the_raid_again() {
-        let tables = [("raid_members", "1 = 0"), ("raid_details", "1 = 0"), ("raid_leaders", "1 = 0")];
+        let tables = [
+            ("raid_members", "1 = 0"),
+            ("raid_details", "1 = 0"),
+            ("raid_leaders", "1 = 0"),
+        ];
         crate::itest::with_scratch(&tables, |db| async move {
             use mysql_async::prelude::Queryable;
             let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);

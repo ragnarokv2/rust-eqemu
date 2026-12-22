@@ -702,8 +702,11 @@ mod who_keepalive_tests {
     /// Before, a long linkdead or a world restart lost it from /who all and friends while it still stood in the zone.
     #[test]
     fn a_linkdead_client_stays_on_worlds_list() {
-        let (mut s, _) =
-            crate::itest::server(0, crate::itest::dead_db(), vec![crate::itest::test_zone_row()]);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
         ));

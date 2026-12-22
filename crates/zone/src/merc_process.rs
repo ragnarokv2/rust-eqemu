@@ -1568,7 +1568,11 @@ mod combat_tests {
     async fn a_mercenary_leaves_the_group_with_its_owner() {
         let (mut s, owner, m, _n) = world(1, vec![]);
         s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
-        s.groups.groups.get_mut(&5).unwrap().add_member("Friend".into(), 3, false);
+        s.groups
+            .groups
+            .get_mut(&5)
+            .unwrap()
+            .add_member("Friend".into(), 3, false);
         s.group_hears_it_go(owner, true).await;
         assert!(!s.groups.groups[&5].has_member("Soldier"));
         let (mut s, owner, m, _n) = world(1, vec![]);

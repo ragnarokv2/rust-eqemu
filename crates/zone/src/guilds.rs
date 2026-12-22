@@ -1835,8 +1835,7 @@ impl crate::Server {
                     self.guild_member_removed(s.guild_id, &name);
                 }
             }
-            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_ADD if d.len() >= 4 =>
-            {
+            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_ADD if d.len() >= 4 => {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
             }
@@ -2124,7 +2123,10 @@ mod tests {
         assert_eq!(s.entity.clients[&ids[1]].guild_id, 5);
         for id in ids {
             let out = &s.entity.clients[&id].outbox;
-            assert!(out.iter().any(|(o, d)| *o == OP_GuildMemberDelete && d.len() == 68));
+            assert!(
+                out.iter()
+                    .any(|(o, d)| *o == OP_GuildMemberDelete && d.len() == 68)
+            );
         }
     }
 

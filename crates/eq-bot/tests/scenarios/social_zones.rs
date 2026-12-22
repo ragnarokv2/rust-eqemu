@@ -34,7 +34,9 @@ fn a_member_removed_from_another_zone_hears_it() {
         let mut gid: Option<u32> = None;
         for _ in 0..60 {
             gid = c
-                .query_first(format!("SELECT id FROM {p}guilds WHERE name = 'Farfriends'"))
+                .query_first(format!(
+                    "SELECT id FROM {p}guilds WHERE name = 'Farfriends'"
+                ))
                 .await
                 .unwrap();
             if gid.is_some() {

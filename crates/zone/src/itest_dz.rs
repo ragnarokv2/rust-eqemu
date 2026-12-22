@@ -218,7 +218,11 @@ async fn a_lone_leader_who_swaps_out_leaves_a_leader() {
             max_players: 1,
             zone_id: 2,
             duration: 3600,
-            leader: DzMember { id: a.0, name: a.1.clone(), status: status::ONLINE },
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
             ..Default::default()
         };
         let id = db.dz_create(&mut dz, &Rules::default()).await;

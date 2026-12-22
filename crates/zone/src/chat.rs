@@ -1202,11 +1202,7 @@ impl Server {
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat::WHITE,
-                        &format!(
-                            "Guild Successfully Deleted | Name: {} ({})",
-                            gname,
-                            gid
-                        ),
+                        &format!("Guild Successfully Deleted | Name: {} ({})", gname, gid),
                     );
                 }
             }
@@ -1500,7 +1496,11 @@ mod setleader_tests {
     /// Before, both held rank 1.
     #[tokio::test]
     async fn a_gm_appointed_leader_replaces_the_old_one() {
-        let tables = [("guilds", "1 = 0"), ("guild_members", "1 = 0"), ("character_data", "1 = 0")];
+        let tables = [
+            ("guilds", "1 = 0"),
+            ("guild_members", "1 = 0"),
+            ("character_data", "1 = 0"),
+        ];
         crate::itest::with_scratch(&tables, |db| async move {
             let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
             db.raw(&format!("INSERT INTO {} (`id`, `name`, `leader`, `motd`, `motd_setter`, `channel`, `url`, `favor`) VALUES (5, 'G', 1, '', '', '', '', 0)", db.t("guilds"))).await;
@@ -1525,8 +1525,11 @@ mod guild_chat_tests {
     /// Before, every member did.
     #[test]
     fn guild_chat_is_heard_by_ranks_that_may_see_it() {
-        let (mut s, _) =
-            crate::itest::server(0, crate::itest::dead_db(), vec![crate::itest::test_zone_row()]);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
         ));
@@ -1552,7 +1555,10 @@ mod guild_chat_tests {
         let mut d = crate::pod::to_vec(&m);
         d.extend_from_slice(b"hail\0");
         s.world_handle_client_message(crate::servertalk::OP_CHANNEL_MESSAGE, &d);
-        let heard: Vec<usize> = ids.iter().map(|i| s.entity.clients[i].outbox.len()).collect();
+        let heard: Vec<usize> = ids
+            .iter()
+            .map(|i| s.entity.clients[i].outbox.len())
+            .collect();
         assert_eq!(heard, [1, 0]);
     }
 }

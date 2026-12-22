@@ -1067,7 +1067,9 @@ mod tests {
         s.world = link;
         s.rules.set("TaskSystem:EnableTaskSystem", "true");
         s.cl(id).unwrap().tasks.active_shared_task.task_id = 7;
-        let row = ["99", "7", "1"].map(|v| Some(v.as_bytes().to_vec())).to_vec();
+        let row = ["99", "7", "1"]
+            .map(|v| Some(v.as_bytes().to_vec()))
+            .to_vec();
         let mut c = nothing_read(&s);
         c.shared_task = Some(SharedTaskRows {
             task: vec![row],
@@ -1117,7 +1119,11 @@ mod tests {
         s.client_connect_group(id).await;
         let g = &s.groups.groups[&7];
         assert_eq!(g.leader_name, "Back");
-        let got: Vec<_> = g.members.iter().map(|m| (m.name.as_str(), m.character_id)).collect();
+        let got: Vec<_> = g
+            .members
+            .iter()
+            .map(|m| (m.name.as_str(), m.character_id))
+            .collect();
         assert_eq!(got, [("Old", 1), ("Back", 2)]);
     }
 

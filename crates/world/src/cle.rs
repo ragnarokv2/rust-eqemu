@@ -409,6 +409,27 @@ impl World {
         }
     }
 
+    /// Fixed vs C++: a player who dropped on the way into a zone left an entry that keeps the
+    /// character's name until it goes stale (210 s), and stands before the new login's entry, so tells
+    /// to the player went to it and were lost with it. `cle` is entering with the character now: the
+    /// others give it up and hand on their queued tells. An entry in a zone is left to that zone.
+    pub(crate) fn cle_take_over_character(&mut self, cle: u32, char_id: u32) {
+        let left: Vec<u32> = self
+            .cles
+            .iter()
+            .filter(|c| c.id != cle && c.char_id == char_id && char_id != 0)
+            .filter(|c| c.online != Status::InZone)
+            .map(|c| c.id)
+            .collect();
+        for id in left {
+            let tells = self.cle_mut(id).map(|c| std::mem::take(&mut c.tell_queue));
+            self.cle_set_online(id, Status::Offline);
+            if let Some(c) = self.cle_mut(cle) {
+                c.tell_queue.extend(tells.unwrap_or_default());
+            }
+        }
+    }
+
     /// ClientList::ClientUpdate (ServerOP_ClientList)
     pub fn cl_client_update(&mut self, zs: u32, scl: &ServerClientList_Struct) {
         // Fixed vs C++ (the id alone): after a world restart a zone reports the ids of the old world,

@@ -3575,7 +3575,13 @@ impl Server {
     }
 
     /// `ProcessAttackRounds(target, opts, rampage)` for an NPC.
-    async fn npc_attack_rounds(&mut self, id: u16, target: u16, ctx: AttackCtx, rampage: bool) {
+    pub(crate) async fn npc_attack_rounds(
+        &mut self,
+        id: u16,
+        target: u16,
+        ctx: AttackCtx,
+        rampage: bool,
+    ) {
         let saved = std::mem::replace(&mut self.attack_ctx, ctx);
         Box::pin(self.npc_main_hand_rounds(id, target, rampage)).await;
         let Some(m) = self.fighter(id) else {
@@ -3604,7 +3610,7 @@ impl Server {
                 if d {
                     Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY))
                         .await;
-                    Box::pin(self.pet_double_attack_flurry(id, target)).await;
+                    Box::pin(self.pet_double_attack_flurry(id)).await;
                 }
             }
         }
@@ -3764,7 +3770,7 @@ impl Server {
                 )
             {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                Box::pin(self.pet_double_attack_flurry(id, target)).await;
+                Box::pin(self.pet_double_attack_flurry(id)).await;
             }
             return;
         }
@@ -3793,7 +3799,11 @@ impl Server {
 
     /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that made a double attack (an off hand one, or the main hand of the live
     /// combat rounds) may flurry, by the chance of its own buffs.
-    pub(crate) async fn pet_double_attack_flurry(&mut self, id: u16, target: u16) {
+    pub(crate) async fn pet_double_attack_flurry(&mut self, id: u16) {
+        // `Mob::Flurry` hits `GetTarget()` (mob_ai.cpp:1985), in an area rampage too
+        let Some(target) = self.entity.npcs.get(&id).and_then(|n| n.combat.target) else {
+            return;
+        };
         if self.pet_bonus_owner(id).is_none() {
             return;
         }

@@ -185,3 +185,26 @@ async fn a_guild_update_takes_only_ranks_and_actions_there_are() {
     })
     .await;
 }
+
+fn words(v: &[u32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// A duel starts when the player who was asked accepts, and only one of the two can end it.
+#[test]
+fn a_duel_is_accepted_by_the_player_asked_and_ended_by_the_two() {
+    let (mut s, _) = server(0, crate::itest::dead_db(), vec![]);
+    let a = connected(&mut s, b"Asker", 1);
+    let b = connected(&mut s, b"Asked", 2);
+    let c = connected(&mut s, b"Other", 3);
+    let (wa, wb) = (u32::from(a), u32::from(b));
+    s.handle_request_duel(a, &words(&[wb, wb]));
+    s.handle_duel_accept(a, &words(&[wb, wa]));
+    assert!(!s.cl(a).unwrap().dueling && !s.cl(b).unwrap().dueling);
+    s.handle_duel_accept(b, &words(&[wa, wb]));
+    assert!(s.cl(a).unwrap().dueling && s.cl(b).unwrap().dueling);
+    s.handle_duel_decline(c, &words(&[wa, wb, 0]));
+    assert!(s.cl(a).unwrap().dueling && s.cl(b).unwrap().dueling);
+    s.handle_duel_decline(b, &words(&[wa, wb, 0]));
+    assert!(!s.cl(a).unwrap().dueling && !s.cl(b).unwrap().dueling);
+}

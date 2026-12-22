@@ -178,10 +178,12 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.duel_target = asked;
                 c.dueling = false;
+                c.duel_asked = false;
             }
             if let Some(c) = self.cl(asked) {
                 c.duel_target = id;
                 c.dueling = false;
+                c.duel_asked = true;
                 // both fields of the packet carry the second id
                 let mut out = vec![0u8; 8];
                 out[0..4].copy_from_slice(&second.to_le_bytes());
@@ -210,7 +212,8 @@ impl Server {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
-        if u32::from(me.duel_target) != initiator || me.dueling {
+        // only the player who was asked accepts (upstream takes the asker's own accept too)
+        if u32::from(me.duel_target) != initiator || me.dueling || !me.duel_asked {
             return;
         }
         if target16 != id {
@@ -232,6 +235,7 @@ impl Server {
             c.queue(OP_DuelAccept, b);
             c.dueling = true;
             c.duel_target = initiator16;
+            c.duel_asked = false;
         }
         // IsCasting() / InterruptSpell(): both stop casting
         self.interrupt_active_spell(id);
@@ -250,6 +254,15 @@ impl Server {
         let (Ok(target16), Ok(entity16)) = (u16::try_from(target), u16::try_from(entity)) else {
             return;
         };
+        // only one of the two ends their duel (upstream takes it from anyone)
+        let other = match id {
+            _ if id == target16 => entity16,
+            _ if id == entity16 => target16,
+            _ => return,
+        };
+        if self.cl(id).is_none_or(|c| c.duel_target != other) {
+            return;
+        }
         // the target is the entity of the second field of the C++ (GetID(target_id), GetID(entity_id))
         if !self.entity.clients.contains_key(&target16)
             || !self.entity.clients.contains_key(&entity16)

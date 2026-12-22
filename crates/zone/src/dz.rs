@@ -556,6 +556,19 @@ impl Server {
     fn dz_member_changes(&mut self, before: &Dz, after: &Dz, old: &[u32], new: &[u32]) {
         let expedition = after.kind == DZ_TYPE_EXPEDITION;
         let dz_name = after.name.clone();
+        if expedition && before.leader.id != after.leader.id {
+            let p = Self::dz_leader_name_packet(after);
+            let always = self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange");
+            for m in &after.members {
+                let cid = self.dz_client_by_char(m.id);
+                if let Some(c) = cid.and_then(|id| self.cl(id)) {
+                    c.queue(OP_DzSetLeaderName, p.clone());
+                    if always && m.id == after.leader.id {
+                        c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
+                    }
+                }
+            }
+        }
         // the instance zone sends a removed member out whoever removed it (dynamic_zone.cpp:743-751)
         for m in before.members.iter().filter(|m| !new.contains(&m.id)) {
             self.dz_kick_if_inside(after, m.id);
@@ -1213,42 +1226,11 @@ impl Server {
         self.db.dz_set_leader(dz_id, char_id).await;
         self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
         self.dz_reload(dz_id).await;
-        // ServerOP_DzMakeLeader tells the new leader unless Expedition:AlwaysNotifyNewLeaderOnChange: then
-        // SendLeaderNameToZoneMembers does (below)
-        let always = self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange");
-        if !always
-            && let (Some(_), Some(id)) = (
-                self.dzs.get(&dz_id).cloned(),
-                self.dz_client_by_char(char_id),
-            )
-            && let Some(c) = self.cl(id)
+        // the members here got the name in `dz_member_changes`
+        if !self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange")
+            && let Some(c) = self.dz_client_by_char(char_id).and_then(|id| self.cl(id))
         {
             c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
-        }
-        let p = self
-            .dzs
-            .get(&dz_id)
-            .map(Self::dz_leader_name_packet)
-            .unwrap_or_default();
-        let ids: Vec<u16> = self
-            .dzs
-            .get(&dz_id)
-            .map(|d| {
-                d.members
-                    .iter()
-                    .filter_map(|m| self.dz_client_by_char(m.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let leader = self.dzs.get(&dz_id).map(|d| d.leader.id);
-        for id in ids {
-            let is_leader = leader.is_some_and(|l| self.dz_client_by_char(l) == Some(id));
-            if let Some(c) = self.cl(id) {
-                c.queue(OP_DzSetLeaderName, p.clone());
-                if is_leader && always {
-                    c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
-                }
-            }
         }
     }
 
@@ -3045,5 +3027,18 @@ mod tests {
         reply[9] = 1;
         s.world_handle_dz_message(0x0468, &reply).await;
         assert_eq!(s.cl(client).unwrap().outbox.len(), 1);
+    }
+
+    /// `DynamicZone::ProcessLeaderChanged` (dynamic_zone.cpp:1332): a leader world picked, or one set from another
+    /// zone, reaches the members' windows. Before, only the zone that set the leader sent the name.
+    #[test]
+    fn a_leader_changed_elsewhere_is_shown_to_the_members() {
+        let (mut s, client) = expedition_of_client();
+        let mut new = s.dzs[&5].clone();
+        new.leader = new.members[1].clone();
+        s.cl(client).unwrap().outbox.clear();
+        s.dz_apply(5, Some(new));
+        let out = &s.cl(client).unwrap().outbox;
+        assert!(out.iter().any(|(op, _)| *op == OP_DzSetLeaderName));
     }
 }

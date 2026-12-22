@@ -148,7 +148,7 @@ OP_GuildOptInOut	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_o
 OP_GuildPeace	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x67e3
 OP_GuildPromote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs	connected; RoF2 0x6a98; upstream's handler tests app->size!=sizeof(GuildPromoteStruct)
 OP_GuildPublicNote	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5053; upstream's handler tests app->size!=sizeof(GuildUpdate_PublicNote)
-OP_GuildRemove	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
+OP_GuildRemove	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/diff_social/guilds.rs tests/scenarios/social_zones.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
 OP_GuildSaveActiveTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5f3f; upstream's handler tests app->size!=sizeof(GuildTributeSaveActive_Struct)
 OP_GuildSelectTribute	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x649f; upstream's handler tests app->size!=sizeof(GuildTributeSelectReq_Struct)
 OP_GuildStatus	present	crates/zone/src/ops_ad.rs	tests/coverage.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7326; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildStatus_Struct)

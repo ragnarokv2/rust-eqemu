@@ -279,9 +279,33 @@ impl Server {
             return;
         };
         for c in self.clients_near(from, range) {
-            if !(ignore_sender && c == sender) && Some(c) != skipped {
+            if !(ignore_sender && c == sender)
+                && Some(c) != skipped
+                && self.close_filter_passes(c, sender, filter)
+            {
                 self.queue_filtered(c, op, packet, filter);
             }
+        }
+    }
+
+    /// The filter modes of `QueueCloseClients` (entity.cpp): unlike `FilteredMessage*`, a group-only filter
+    /// passes only the client itself and a member of its group.
+    fn close_filter_passes(&self, to: u16, sender: u16, filter: usize) -> bool {
+        let Some(c) = self.entity.clients.get(&to) else {
+            return false;
+        };
+        match c.filters.get(filter) {
+            _ if filter == F_NONE => true,
+            Some(&SHOW_GROUP_ONLY) => {
+                to == sender
+                    || self.entity.clients.get(&sender).is_some_and(|s| {
+                        self.groups
+                            .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
+                            .is_some_and(|g| g.has_member(&String::from_utf8_lossy(&s.name)))
+                    })
+            }
+            Some(&SHOW_SELF_ONLY) => to == sender,
+            mode => mode != Some(&HIDE),
         }
     }
 

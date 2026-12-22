@@ -2792,12 +2792,14 @@ impl Server {
         packet.extend(other.to_le_bytes());
         packet.extend_from_slice(&c.name);
         packet.push(0);
-        self.entity.queue_close_clients(
+        self.queue_close_filtered(
             id,
-            true,
-            self.rules.i("Range:SongMessages") as f32,
             OP_InterruptCast,
             &packet,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            None,
+            crate::filtered_msgs::F_PC_SPELLS,
         );
         self.send_spell_bar_enable(id, i32::from(spell_id));
     }
@@ -2867,12 +2869,14 @@ impl Server {
         packet.extend(12478u32.to_le_bytes());
         packet.extend(crate::chat::clean_mob_name(&n.name));
         packet.push(0);
-        self.entity.queue_close_clients(
+        self.queue_close_filtered(
             id,
-            true,
-            self.rules.i("Range:SongMessages") as f32,
             OP_InterruptCast,
             &packet,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            None,
+            crate::filtered_msgs::F_NPC_SPELLS,
         );
     }
 
@@ -5087,8 +5091,23 @@ mod knight_tests {
         bard.formula.classes[7] = 1;
         s.spells.insert_for_test(bard.clone());
         let c = reagent_cast(&s, client, &Arc::new(bard), -1);
+        // those around hear it (12689) by their filter for other PC spells (spells.cpp:1344): shown, hidden, or
+        // only from their group
+        let watchers = [1, 0, 2].map(|filter| {
+            let mut w = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            w.client_state = ClientState::Connected;
+            w.conn_state = ConnState::ClientConnectFinished;
+            w.filters[crate::filtered_msgs::F_PC_SPELLS] = filter;
+            s.entity.add_client(w)
+        });
         s.entity.clients.get_mut(&client).unwrap().outbox.clear();
         assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        let heard = watchers.map(|w| {
+            s.entity.clients[&w].outbox.iter().any(|(o, b)| {
+                *o == eq_rof2::ops::OP_InterruptCast && b.get(4..8) == Some(&12689u32.to_le_bytes())
+            })
+        });
+        assert_eq!(heard, [true, false, false]);
         assert!(s.entity.clients[&client].outbox.iter().any(|(o, b)| {
             *o == eq_rof2::ops::OP_InterruptCast && b.get(4..8) == Some(&12686u32.to_le_bytes())
         }));

@@ -3264,7 +3264,7 @@ mod tests {
             );
             let mut items = crate::item_data::DbItems::default();
             for d in [&bag, &t, &j, &k] {
-                items.insert((**d).clone());
+                items.insert(**d);
             }
             s.items.source = Box::new(items);
             let content = invbag::CURSOR_BAG_BEGIN + 1;

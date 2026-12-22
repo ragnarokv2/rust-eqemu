@@ -283,6 +283,8 @@ enum Req {
     Watch(bool),
     /// Hot reload of content: the rules and the valid spell ids the scripts read
     SetContent(HashMap<String, String>, Vec<bool>),
+    /// `is_zone_loaded`
+    SetLoaded(bool),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -460,6 +462,8 @@ struct ThreadHost {
     /// where the running event's questions to the zone go (None outside an event)
     back: RefCell<Option<Sender<Back>>>,
     metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    /// the zone is still in its boot: `is_zone_loaded` is false
+    booting: Cell<bool>,
 }
 
 impl ThreadHost {
@@ -565,7 +569,7 @@ impl QuestHost for ThreadHost {
         self.version
     }
     fn zone_loaded(&self) -> bool {
-        true
+        !self.booting.get()
     }
     fn reserve_entity_id(&self) -> u32 {
         match self
@@ -1505,6 +1509,7 @@ fn engine_thread(
             Req::ReloadFile(f, reply) => {
                 let _ = reply.send(engine.reload_file(&f));
             }
+            Req::SetLoaded(loaded) => host.booting.set(!loaded),
             Req::SetContent(rules, valid_spells) => {
                 *host.rules.borrow_mut() = rules;
                 *host.valid_spells.borrow_mut() = valid_spells;
@@ -1811,6 +1816,18 @@ impl Quests {
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
     }
 
+    /// `is_zone_loaded`, which `Zone::Bootup` sets after `Zone::Init`: while it is false the zone's own script is not
+    /// found (`GetQIByZoneQuest`), so `zone.lua` does not hear the first spawns (`global_zone.lua` does).
+    pub fn set_loaded(&self, loaded: bool) {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetLoaded(loaded));
+        }
+    }
+
     /// Hot reload of content (rules, spells): the script thread reads its own copies.
     pub fn set_content(&self, rules: HashMap<String, String>, valid_spells: Vec<bool>) {
         if let Ok(t) = self.tx.lock() {
@@ -1922,6 +1939,7 @@ impl Quests {
                     clock: thread_clock,
                     back: RefCell::new(None),
                     metrics,
+                    booting: Cell::new(false),
                 });
                 engine_thread(
                     rx,
@@ -2269,6 +2287,12 @@ impl Server {
         std::sync::Arc::make_mut(&mut self.rules.formula).mods =
             eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
+    }
+
+    pub(crate) fn quests_set_loaded(&self, loaded: bool) {
+        if let Some(q) = self.quests.as_ref() {
+            q.set_loaded(loaded);
+        }
     }
 
     /// Hot reload (`#reload quests`): the engine thread keeps running, so quest timers and pending

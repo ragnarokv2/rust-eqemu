@@ -47,6 +47,10 @@ impl Inner {
     }
 
     fn ensure_zone_script(&self, global: bool) -> bool {
+        // `GetQIByZoneQuest`: nothing is found, and nothing remembered, until the zone is loaded
+        if !global && !self.host.zone_loaded() {
+            return false;
+        }
         let cached = {
             let st = self.st.borrow();
             if global {

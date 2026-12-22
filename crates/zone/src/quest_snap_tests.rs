@@ -1059,3 +1059,34 @@ end"#,
     );
     assert!(text.contains(&want), "want {want}: {text}");
 }
+
+/// Until `is_zone_loaded` the zone's own script is not found and `global_zone.lua` alone hears the spawns
+/// (`GetQIByZoneQuest`, quest_parser_collection.cpp:1552); afterwards both do. Before, `zone.lua` heard the first spawns
+/// of a boot.
+#[tokio::test(flavor = "current_thread")]
+async fn the_zone_script_does_not_hear_the_spawns_of_the_boot() {
+    let zone = r#"
+function event_spawn_zone(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "zone heard " .. e.other:GetName())
+  end
+end"#;
+    let (mut s, cid, nid) = populated_with_zone("", zone, 1, 1);
+    let spawn = |s: &mut Server| {
+        let other = Some(EntRef::npc(u32::from(nid)));
+        let args = eq_quest_lua::ZoneArgs {
+            other,
+            ..Default::default()
+        };
+        s.quest_event_zone(Event::SpawnZone, "", 0, args);
+    };
+    s.quests_set_loaded(false);
+    spawn(&mut s);
+    s.quest_flush().await;
+    assert!(!said(&mut s, cid).contains("zone heard"));
+    s.quests_set_loaded(true);
+    spawn(&mut s);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("zone heard Bench_Tester"), "{text}");
+}

@@ -272,7 +272,10 @@ impl Server {
             return false;
         }
         tm.step("grids, global loot and spawn groups");
+        // Zone::Init's spawns run before `is_zone_loaded` (PopulateZoneSpawnList calls Spawn2::Process)
+        self.quests_set_loaded(false);
         self.populate_zone_spawn_list().await;
+        self.quests_set_loaded(true);
         tm.step("NPC types, loot and spawns");
         log!(Info, "{}", tm.line());
         if let Some(z) = self.zone.as_mut() {

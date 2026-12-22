@@ -223,6 +223,12 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
         let mut zc: eq_rof2::structs::rof2::ZoneChange_Struct = eq_rof2::pod::zeroed();
         pod::strn0cpy(&mut zc.char_name, name.as_bytes());
         zc.zoneID = 1;
+        // the next zone reads more than the character row: a row only the whole save writes
+        let currency = db.t("character_currency");
+        let mut conn = db.conn().await.unwrap();
+        conn.query_drop(format!("DELETE FROM {currency} WHERE id={id}"))
+            .await
+            .unwrap();
         client.send(ops::OP_ZoneChange, eq_rof2::pod::bytes(&zc));
         // the client goes to world on the OP_PreLogoutReply (wire opcode 0): by then the row names
         // the new zone and world was asked, or world would send the client back to this zone
@@ -231,7 +237,11 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
             .await
             .expect("no OP_PreLogoutReply");
         world.expect_any(OP_ZONE_TO_ZONE_REQUEST).await;
-        let mut conn = db.conn().await.unwrap();
+        let saved: Option<u32> = conn
+            .query_first(format!("SELECT COUNT(*) FROM {currency} WHERE id={id}"))
+            .await
+            .unwrap();
+        assert_eq!(saved, Some(1), "world was asked before the whole save");
         let query = format!(
             "SELECT zone_id, x, y, z, heading FROM {} WHERE id={id}",
             db.t("character_data")

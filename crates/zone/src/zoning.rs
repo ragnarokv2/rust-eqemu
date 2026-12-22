@@ -588,7 +588,12 @@ impl Server {
         c.pp.y = dest[1];
         c.pp.z = dest[2];
         c.pp.heading = dest[3];
-        self.client_save_character_data(id).await;
+        // The whole of Client::Save, not just the character row: the next zone reads the pet, its items,
+        // the timers, tasks and coin too, and the save that ~Client queues here may land after that read.
+        self.do_parcel_cancel(id).await;
+        if !self.client_save(id, 0).await {
+            self.client_save_character_data(id).await;
+        }
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         let Some(c) = self.cl(id) else { return };
         c.lock_save_position = true;

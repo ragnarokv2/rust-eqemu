@@ -1663,14 +1663,15 @@ impl Server {
 
     /// What a buff's effects start with (`Mob::SpellEffect` with a buff slot): the rune amounts of SE_Rune and
     /// SE_AbsorbMagicAtt (their value), of the mitigation runes and the threshold guards (the effect's max
-    /// value), the DoT rune, and the number of hits an SE_NegateAttacks buff takes.
+    /// value), the DoT rune, and the number of hits an SE_NegateAttacks buff takes. For such a buff, returns the count it
+    /// had before the rune's replaced it (the spell's with the focuses): the one the client's window is sent with.
     pub(crate) fn init_buff_runes(
         &mut self,
         buff: &mut Buff,
         spell: &SpellData,
         target: &Mob,
         caster: u16,
-    ) {
+    ) -> Option<u32> {
         // `buffs[slot].hit_number = spells[spell].hit_number`, grown by the caster's FcLimitUse / FcIncreaseNumHits
         if spell.numhits > 0 {
             let mut hits = spell.numhits;
@@ -1680,7 +1681,14 @@ impl Server {
             }
             buff.row.numhits = hits.max(0) as u32;
         }
-        let Some(z) = self.zone.as_mut() else { return };
+        let announced = spell
+            .formula
+            .effect_id
+            .contains(&NEGATE_ATTACKS)
+            .then_some(buff.row.numhits);
+        let Some(z) = self.zone.as_mut() else {
+            return announced;
+        };
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
             let max = spell.formula.max_value[i];
@@ -1708,6 +1716,7 @@ impl Server {
                 _ => {}
             }
         }
+        announced
     }
 
     /// The buff of `id` that `spellbonuses.<effect>` names: of the buffs with `effect` the one with the

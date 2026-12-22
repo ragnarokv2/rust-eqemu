@@ -1101,14 +1101,11 @@ impl Server {
                 },
                 caster,
             };
-            self.init_buff_runes(&mut buff, entry, defender, caster);
+            let announced = self.init_buff_runes(&mut buff, entry, defender, caster);
             // `AddBuff` sends the window before the SE_NegateAttacks case writes the rune's hit count (spell_effects.cpp:1951):
             // the icon gets its counter with the first hit it takes
-            let rune_hits = entry
-                .formula
-                .effect_id
-                .contains(&163)
-                .then(|| std::mem::replace(&mut buff.row.numhits, entry.numhits.max(0) as u32));
+            let rune_hits =
+                announced.map(|window| std::mem::replace(&mut buff.row.numhits, window));
             // SpellEffect returns false: a buff that cannot be added (it does not stack)
             let holder = self.buff_holder(caster, target, entry);
             let Some(slot) = self.add_spell_buff(holder, entry, buff) else {
@@ -5133,6 +5130,40 @@ pub(crate) mod tests {
         assert_eq!(window[at + 8..at + 12], 0u32.to_le_bytes(), "{window:?}");
     }
 
+    /// A NegateAttacks spell with a hit number of its own is announced with that number grown by the caster's focuses
+    /// (spell_effects.cpp:138-150), then takes the rune's. Before, the window had the spell's bare number.
+    #[tokio::test]
+    async fn a_negate_attacks_window_counts_the_focused_hits() {
+        let (mut s, caster, _npc) = zone_fixture();
+        // SE_FcIncreaseNumHits (421) on a buff of the caster's
+        let mut focus = spell(965, 421, 4, 100, false);
+        focus.formula.detrimental = false;
+        focus.formula.good_effect = 1;
+        focus.formula.target_type = 6;
+        let mut buff = spell(966, 163, 2, 100, false);
+        buff.formula.detrimental = false;
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6;
+        buff.numhits = 3;
+        s.spells.insert_for_test(focus.clone());
+        s.spells.insert_for_test(buff.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        assert!(s.land_spell(caster, caster, &mob, &focus).await);
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        assert!(s.land_spell(caster, caster, &mob, &buff).await);
+        let c = &s.entity.clients[&caster];
+        let window = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_BuffCreate)
+            .find_map(|(_, w)| {
+                let at = w.windows(4).position(|x| x == 966u32.to_le_bytes())?;
+                Some(w[at + 8..at + 12].to_vec())
+            })
+            .expect("the buff window");
+        assert_eq!(window, 7u32.to_le_bytes());
+    }
+
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
     /// rule; an NPC owner's always.
     #[tokio::test]
@@ -7592,7 +7623,12 @@ end"#,
     /// drifted out of its attacker's reach.
     #[tokio::test]
     async fn a_pushing_spell_leaves_a_rooted_npc_where_it_stands() {
-        for perma in [true, false] {
+        // a root spell's root is neither: that NPC is pushed
+        for (perma, pseudo, rooted) in [
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
+        ] {
             let (mut s, caster, npc) = zone_fixture();
             let mob = s.spell_mob(caster).unwrap();
             let mut push = spell(343, 0, 0, 0, false);
@@ -7600,9 +7636,13 @@ end"#,
             s.spells.insert_for_test(push.clone());
             s.rules.set("Spells:NPCSpellPush", "true");
             let n = s.entity.npcs.get_mut(&npc).unwrap();
-            (n.perma_rooted, n.pseudo_rooted) = (perma, !perma);
+            (n.perma_rooted, n.pseudo_rooted, n.buffs.rooted) = (perma, pseudo, rooted);
             s.land_spell(caster, npc, &mob, &push).await;
-            assert_eq!(s.entity.npcs[&npc].forced_movement, 0, "perma {perma}");
+            assert_eq!(
+                s.entity.npcs[&npc].forced_movement,
+                if rooted { 6 } else { 0 },
+                "{perma} {pseudo} {rooted}"
+            );
         }
     }
 

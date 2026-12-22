@@ -58,10 +58,17 @@ const ITEMS: &[(u32, &str, &str)] = &[
     (2005, "Test Doughball", "size=1"),
     (2006, "Test Salt", "size=1"),
     (22292, "Copper Coin", "size=1"),
+    (
+        2007,
+        "Test Baking Trophy",
+        "skillmodtype=60, skillmodvalue=100, slots=8192, races=65535, classes=65535",
+    ),
 ];
 
 /// (slot, item): three ovens with their contents and the loose components of the auto-combine
 const START: &[(i32, u32)] = &[
+    // wielded: +100% Baking
+    (13, 2007),
     (23, 2001),
     (4010, 2002),
     (4011, 2003),
@@ -256,8 +263,10 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
         // recipe 9001: flour + water in an oven (type 15) = bread, a doughball on failure
         // recipe 9002: two flour in an oven = bread, a doughball on failure
         for (rid, rname) in [(9001, "Test Bread"), (9002, "Test Flatbread")] {
+            // the flatbread needs more than the trained skill: only `GetSkill`, with the trophy, reaches it
+            let needed = if rid == 9002 { 20 } else { 0 };
             c.query_drop(format!(
-                "INSERT INTO {P}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES ({rid}, '{rname}', 60, 0, 30, 1)"
+                "INSERT INTO {P}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES ({rid}, '{rname}', 60, {needed}, 30, 1)"
             ))
             .await
             .unwrap();

@@ -1261,8 +1261,12 @@ impl Server {
             self.ts_reply(id);
             return;
         }
+        let skill_now = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.skill_value(spec.tradeskill as usize, &self.rules));
         let Some(c) = self.cl(id) else { return };
-        let skill_now = skill_of(c, spec.tradeskill as usize);
         if spec.skill_needed > 0 && (skill_now as i64) < i64::from(spec.skill_needed) {
             c.message(LIGHT_BLUE, "You are not skilled enough.");
             self.ts_reply(id);
@@ -1415,8 +1419,12 @@ impl Server {
             queue(self, fail);
             return;
         }
+        let skill_now = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.skill_value(spec.tradeskill as usize, &self.rules));
         let Some(c) = self.cl(id) else { return };
-        let skill_now = skill_of(c, spec.tradeskill as usize);
         if spec.skill_needed > 0 && (skill_now as i64) < i64::from(spec.skill_needed) {
             c.message(RED, "You are not skilled enough.");
             queue(self, fail);
@@ -1617,7 +1625,11 @@ impl Server {
             let tradeskill = num(cell(row, 4)) as u16;
             let must_learn = num(cell(row, 5)) as u16;
             let learned_entry = learned.get(&recipe_id);
-            let skill_now = self.cl(id).map_or(0, |c| skill_of(c, tradeskill as usize));
+            let skill_now = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or(0, |c| c.skill_value(tradeskill as usize, &self.rules));
             // recipes that exceed the skill difference are skipped unless made before
             if limit
                 && (trivial as i32).wrapping_sub(skill_now as i32) > max_diff

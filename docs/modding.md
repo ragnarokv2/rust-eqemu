@@ -61,7 +61,10 @@ file). It ends with a count. `errors` are things that break; `warnings` are file
 
 It reads NPC, item, spell and zone names from the database in `eqemu_config.json`. `quest-check --no-db`
 skips that, and `quest-check some/folder` checks another folder. It cannot tell which kind of object a method
-is called on, so `e.self:GiveCash(...)` on something that has no cash is not found.
+is called on, so `e.self:GiveCash(...)` on something that has no cash is not found. A server built with plugins
+that add quest functions is not known to this program either, which then reports those functions as missing;
+whoever builds that server can make their own checker by passing the plugin's Lua additions to
+`eq_quest_lua::check::check`.
 
 ### Put a change live
 

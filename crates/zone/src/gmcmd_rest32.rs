@@ -238,7 +238,7 @@ impl Server {
                             z.spawns.spell_lists = old;
                         }
                         return vec![
-                            "NPC spells could not be read from the database: the old ones stay, reload again"
+                            "NPC spells could not be read from the database: some or all NPCs keep the old ones, reload again"
                                 .to_string(),
                         ];
                     }

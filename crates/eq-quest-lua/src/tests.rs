@@ -1717,6 +1717,8 @@ function event_cast_on(e) e.self:Say("cast " .. e.spell:ID() .. " " .. e.caster_
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
+/// The reward's coin is added with `update_client` false, as `Client::QuestReward`: the reward window carries it.
+/// Before, an OP_MoneyUpdate went out too.
 #[test]
 fn trade_table_has_items_and_coin() {
     let (q, host, _d) = setup(
@@ -1751,12 +1753,13 @@ end"#,
     assert_eq!(
         host.actions(),
         vec![
-            HostAction::GiveCash {
+            HostAction::AddMoneyToPP {
                 client: 3,
                 copper: 1,
                 silver: 2,
                 gold: 3,
-                platinum: 4
+                platinum: 4,
+                update_client: false
             },
             HostAction::QuestReward {
                 client: 3,

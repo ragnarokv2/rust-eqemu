@@ -36,7 +36,7 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 | scenario (test) | what it does | result |
 |---|---|---|
 | groups (`cpp_and_rust_agree_on_group_membership`) | 3 bots: invite, decline, accept, invite a member, group say, make leader (by a member, by the leader), kick with a target, leave, leader leaves a group of 2 and of 3, leader leaves with itself targeted, leader disbands | **agrees** on every step and in the database rows (after the fixes below) |
-| raids (`cpp_and_rust_agree_on_a_raid`) | a group joins a raid by invite, lock, unlock, loot types, looters, move to a group, groupless, assist and marker delegation, make leader (by a member, by the leader), remove, leave | 21 of 24 steps agree; **3 open** |
+| raids (`cpp_and_rust_agree_on_a_raid`) | a group joins a raid by invite, lock, unlock, loot types, looters, move to a group, groupless, assist and marker delegation, make leader (by a member, by the leader), remove, leave | 23 of 24 steps agree; **1 open** |
 | guilds (`cpp_and_rust_agree_on_guild_membership`) | `#guild create`, invite, decline, accept, guild chat, promote, demote (and by a recruit), leader change, remove, leave, `#guild delete` | the **database rows agree** (guild, members, ranks); the packets are **open** in 12 steps |
 | tasks (`cpp_and_rust_agree_on_tasks`) | a Lua giver offers a quest and a task (`eq.task_selector`), accept (not offered, offered, twice), speak-with activity, abandon, `AssignTask`, a shared task offer, invite, leader, quit | **agrees** after the fixes below; see the limits |
 | aggro (`cpp_and_rust_agree_on_who_aggros`) | 10 NPCs around a standing bot: KOS in range, out of range, gray, green and red cons, no faction, `always_aggro`, an ally, a radius edge from both sides | **agrees**: the same NPCs hit the bot (in range and not gray), no other |
@@ -72,16 +72,9 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 
 ### Open (differences found and not fixed)
 
-- **Raid formation and moves** (`raid_accept_b`, `move_c_to_group_3`, `move_c_groupless`). The count and order of
-  `OP_RaidUpdate` differ: C++ (`Raid::AddMember`, raids.cpp:113, called from the accept handler,
-  client_packet.cpp:12598) sends per joining member `RaidCreate` (8), the group update with `RU 14` (leadership ranks) at
-  every `Raid::GroupUpdate`, `RU 0` adds to all, then `SendBulkRaid` and `RU 30`; the Rust `raid_add_member` sends
-  `RU 8` twice (its `send_raid_state_to` repeats the create), `RU 30` to the founder, and replaces the C++'s explicit
-  `RU 14` sends by `raid_sync_leadership`, which sends only when the ranks changed (so a joiner gets one `RU 14` where
-  the C++ sends three). The move of a member to another raid group is similar (`SendRaidMoveAll`, raids.cpp). Fixing it
-  means giving up the "send when changed" model of `raid_sync_leadership` and sending at the C++'s call sites; that is a
-  rewrite of `raids.rs` and `leadership.rs`, not done here. The group packets of the same steps (`OP_GroupUpdateB`,
-  `OP_GroupDisbandYou`, leadership, `OP_XTargetResponse`) agree.
+- **A member moved out of all raid groups** (`move_c_groupless`) gets one `OP_RaidUpdate` more from Rust: `RU 14`
+  (leadership ranks), sent by `raid_sync_leadership` because the member's group changed. Upstream sends nothing there
+  (`Raid::GroupUpdate` returns for a groupless member, raids.cpp:1446). The formation and the move to a group agree.
 - **Guild notifications.** The database agrees (guild, members, ranks, leader), the packets do not. In the run:
   `#guild create` sends the C++ creator only the "Guild Created" line, Rust adds `OP_GuildMOTD` x2, `OP_GuildMemberList`,
   248 `OP_GuildUpdate`, 4 `OP_GuildsList`, tribute packets and others, and 2 `OP_GuildsList` to the other players. A

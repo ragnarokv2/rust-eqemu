@@ -37,7 +37,7 @@ unexplained difference prints the packet order of both sides (`word:length:last 
 |---|---|---|
 | groups (`cpp_and_rust_agree_on_group_membership`) | 3 bots: invite, decline, accept, invite a member, group say, make leader (by a member, by the leader), kick with a target, leave, leader leaves a group of 2 and of 3, leader leaves with itself targeted, leader disbands | **agrees** on every step and in the database rows (after the fixes below) |
 | raids (`cpp_and_rust_agree_on_a_raid`) | a group joins a raid by invite, lock, unlock, loot types, looters, move to a group, groupless, assist and marker delegation, make leader (by a member, by the leader), remove, leave | **agrees** on every step and in the database rows |
-| guilds (`cpp_and_rust_agree_on_guild_membership`) | `#guild create`, invite, decline, accept, guild chat, promote, demote (and by a recruit), leader change, remove, leave, `#guild delete` | the **database rows agree** (guild, members, ranks); the packets are **open** in 12 steps |
+| guilds (`cpp_and_rust_agree_on_guild_membership`) | `#guild create`, invite, decline, accept, guild chat, promote, demote (and by a recruit), leader change, remove, leave, `#guild delete` | the **database rows agree** (guild, members, ranks); the packets are **open** in 11 steps |
 | tasks (`cpp_and_rust_agree_on_tasks`) | a Lua giver offers a quest and a task (`eq.task_selector`), accept (not offered, offered, twice), speak-with activity, abandon, `AssignTask`, a shared task offer, invite, leader, quit | **agrees** after the fixes below; see the limits |
 | aggro (`cpp_and_rust_agree_on_who_aggros`) | 10 NPCs around a standing bot: KOS in range, out of range, gray, green and red cons, no faction, `always_aggro`, an ally, a radius edge from both sides | **agrees**: the same NPCs hit the bot (in range and not gray), no other |
 | social aggro (`cpp_and_rust_agree_on_social_aggro`) | the bot hits an ally NPC; which of 7 neighbours come: same faction near, far, other faction, no faction, level 60, gray, "no assist" ability | **agrees** (same four come, same four stay) |
@@ -80,7 +80,7 @@ unexplained difference prints the packet order of both sides (`word:length:last 
   `OP_GuildMOTD` 3, `OP_GuildMemberList` 2, `OP_GuildMemberDetails` 3, `OP_GuildUpdate` 498 while each existing member
   gets a refresh too. A rank change (`promote`, `demote`): C++ `OP_SetGuildRank` only, Rust `OP_SetGuildRank` plus
   `OP_GuildMOTD`, `OP_GuildMemberList` and 2 `OP_GuildUpdate`. A removal: C++ `OP_GuildMemberDelete` to the guild,
-  Rust a refresh. `#guild delete`: C++ `OP_GuildDeleteGuild`. So Rust refreshes the whole guild where the C++ sends the
+  Rust a refresh. So Rust refreshes the whole guild where the C++ sends the
   member packet. Not a bug, listed for completeness: guild chat goes through the UCS in the C++ (not started by the
   harness; the speaker gets a string id) and is delivered by the zone in Rust. A port of this means moving the Rust
   guild code from "refresh all" to the C++ per-event packets (`guild_mgr`, `Client::SendGuild*`); not done in this pass.

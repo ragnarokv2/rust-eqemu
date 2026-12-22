@@ -100,6 +100,14 @@ pub enum LootRequestType {
 pub struct CorpseLoot {
     pub npc_type_id: u32,
     pub level: u8,
+    /// Mob's identity of the dead, as at its death: the base values scripts read. An NPC's race is not its model.
+    pub race: u16,
+    pub gender: u8,
+    pub texture: u8,
+    pub helmtexture: u8,
+    pub size: f32,
+    /// race and gender of an illusion on the corpse (`Corpse::Corpse(Client*)` replaying the illusion buffs)
+    pub illusion: Option<(u16, u8)>,
     pub items: Vec<LootItem>,
     pub coin: Coin,
     pub allowed_looters: [u32; MAX_LOOTERS],
@@ -145,6 +153,12 @@ impl CorpseLoot {
         CorpseLoot {
             npc_type_id: 0,
             level,
+            race: 0,
+            gender: 0,
+            texture: 0,
+            helmtexture: 0,
+            size: 0.0,
+            illusion: None,
             items: Vec::new(),
             coin: Coin::default(),
             allowed_looters: [0; MAX_LOOTERS],
@@ -176,6 +190,12 @@ impl CorpseLoot {
         let c = CorpseLoot {
             npc_type_id: n.npc_type.npc_id,
             level: n.level,
+            race: n.race,
+            gender: n.gender,
+            texture: n.texture,
+            helmtexture: n.helmtexture,
+            size: n.size,
+            illusion: None,
             items,
             coin,
             allowed_looters: [0; MAX_LOOTERS],

@@ -2652,8 +2652,10 @@ impl Server {
                     .values_mut()
                     // (`Aura::Process` takes the place of `NPC::Process`: an aura's buffs never tic)
                     .filter(|n| !n.p_depop && !n.asleep && n.aura.is_none())
+                    // the timer is checked before the slots are: it runs from the spawn (NPC::Process, npc.cpp:620),
+                    // so a first buff does not find it expired and tic at once
                     .filter_map(|n| {
-                        (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
+                        (n.buffs.tick.check() && !n.buffs.slots.is_empty()).then_some(n.id)
                     }),
             )
             .collect();
@@ -3368,6 +3370,26 @@ pub(crate) mod tests {
                 .collect();
             assert_eq!(durations, sent, "{tics} tics");
         }
+    }
+
+    /// An NPC's tic timer runs from its spawn (`NPC::Process`, npc.cpp:620): its first buff waits for the next tic.
+    #[tokio::test]
+    async fn an_npcs_first_buff_waits_for_its_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        let buff = spell(996, 2, 5, 100, false);
+        s.spells.insert_for_test(buff.clone());
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &m, &buff).await;
+        let left = |s: &Server| s.entity.npcs[&npc].buffs.slots[0].clone();
+        let tics = left(&s).unwrap().row.ticsremaining;
+        crate::timer::set_for_test(8000);
+        s.process_spell_ticks().await;
+        assert_eq!(left(&s).unwrap().row.ticsremaining, tics);
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        assert_eq!(left(&s).unwrap().row.ticsremaining, tics - 1);
     }
 
     /// `Buffs_Struct::UpdateClient` is the slot's and `Mob::BuffFadeBySlot` leaves it: a flagged buff that fades before

@@ -208,13 +208,30 @@ impl Server {
                     .filter(|(_, n)| n.bot.is_none() && n.merc.is_none())
                     .map(|(id, _)| *id)
                     .collect();
+                let mut kept = 0;
                 for id in ids {
                     if let Some(mut n) = self.entity.npcs.remove(&id) {
+                        let before = (n.spell_ai.take(), std::mem::take(&mut n.spell_effects));
                         // NPC::ReloadSpells
                         self.npc_add_spell_effects(&mut n).await;
                         self.npc_load_spell_list(&mut n).await;
+                        // the read failed: the NPC keeps what it has
+                        let t = &n.npc_type;
+                        if self.zone.as_ref().is_some_and(|z| {
+                            z.spawns
+                                .spell_lists
+                                .unread(t.npc_spells_id, t.npc_spells_effects_id)
+                        }) {
+                            (n.spell_ai, n.spell_effects) = before;
+                            kept += 1;
+                        }
                         self.entity.npcs.insert(id, n);
                     }
+                }
+                if kept > 0 {
+                    return vec![format!(
+                        "NPC spells: the database could not be read, {kept} NPCs keep the spells they had"
+                    )];
                 }
                 done("NPC spells")
             }

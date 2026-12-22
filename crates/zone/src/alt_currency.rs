@@ -666,7 +666,9 @@ impl Server {
             }
             self.delete_item_in_inventory(id, slot, charges as i16, false, true)
                 .await;
-            cost = cost.saturating_mul(charges);
+            // a buy gives MaxCharges units for the list price: each sells back at its share of it
+            let bundle = item.MaxCharges.max(1) as u64;
+            cost = (u64::from(cost) * u64::from(charges) / bundle).min(u64::from(u32::MAX)) as u32;
         }
         self.alt_merchant_event(
             id,
@@ -829,6 +831,23 @@ mod tests {
             .await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 7);
+    }
+
+    /// A stack that is bought as `MaxCharges` units for one price is sold back by the unit at that share of it.
+    #[tokio::test]
+    async fn selling_a_charged_stack_pays_its_share_of_the_price() {
+        let (mut s, id, npc) = world();
+        let mut bundle = item(WARES, true, 50);
+        bundle.MaxCharges = 20;
+        let mut src = DbItems::default();
+        src.insert(item(CURRENCY_ITEM, true, 0));
+        src.insert(bundle);
+        s.items.source = Box::new(src);
+        put(&mut s, id, 23, WARES, 20);
+        s.handle_alt_currency_sell(id, &le(&[u32::from(npc), 23, 20, 0]))
+            .await;
+        // bought for 100, sold back at half
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
     }
 
     /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.

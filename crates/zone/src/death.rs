@@ -860,6 +860,12 @@ impl Server {
         if slots.is_empty() {
             return None;
         }
+        // `RemoveFromTargets` (attack.cpp:2551) comes before the fade: the dying NPC is off every list, so the charm's
+        // `ReplaceWithTarget` puts its charmer on none of them
+        let others: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for other in others.into_iter().filter(|&o| o != id) {
+            self.npc_remove_from_hate_list(other, id);
+        }
         for slot in slots {
             self.fade_spell_buff(id, slot);
         }
@@ -1121,6 +1127,10 @@ impl Server {
             }
             Box::pin(self.handle_task_kill(winner, &n)).await;
         }
+        // a pet of a client that goes, a charmed one with its corpse too
+        if let Some(o) = pet_owner {
+            self.pet_button(o, crate::pets::button::SIT, 0);
+        }
         if makes_corpse {
             let mut spawn = n.create_spawn_packet(&self.rules);
             spawn.spawn.NPC = 2;
@@ -1199,9 +1209,6 @@ impl Server {
             return;
         }
         self.release_entity_id(target, 1);
-        if let Some(o) = pet_owner {
-            self.pet_button(o, crate::pets::button::SIT, 0);
-        }
         if is_bot {
             self.quest_flush().await;
             return;

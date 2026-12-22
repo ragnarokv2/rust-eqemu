@@ -4315,27 +4315,90 @@ pub(crate) mod tests {
     }
 
     /// `NPC::Death`: `BuffFadeAll` (attack.cpp:2561) ends the charm before the faction hits, the owner test and the corpse.
-    /// The killer is the top damager from before the charm's hate wipe. Before, a charmed NPC left no corpse.
+    /// The killer is the top damager from before the charm's hate wipe, the striker is on the list after it, and
+    /// `RemoveFromTargets` (attack.cpp:2551) has taken the dying NPC off every list first. Before, a charmed NPC left no
+    /// corpse, and an NPC that hated it took up its charmer.
     #[tokio::test]
     async fn a_charmed_npc_that_dies_ends_its_charm_and_leaves_a_corpse() {
         let (mut s, caster, npc) = zone_fixture();
+        let cd = Arc::make_mut(&mut s.combat_data);
+        cd.factions.insert(
+            291,
+            eq_formulas::faction::Faction {
+                base: 0,
+                min: -2000,
+                max: 2000,
+                mods: Default::default(),
+            },
+        );
+        cd.npc_faction_entries.insert(
+            5,
+            vec![
+                eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                    npc_faction_id: 5,
+                    faction_id: 291,
+                    value: -10,
+                    npc_value: 0,
+                    temp: 0,
+                },
+            ],
+        );
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let t = Arc::make_mut(&mut n.npc_type);
+        (t.combat.faction, t.combat.kill_exp_mod) = (5, 100);
         let sp = charm_spell(311, 20);
         s.spells.insert_for_test(sp.clone());
         s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
         assert_eq!(s.pet_of(caster), Some(npc));
-        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Striker".to_vec();
+        c.character_id = 2;
+        let striker = s.entity.add_client(c);
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        (c.character_id, c.data_loaded) = (1, true);
+        let exp = c.pp.exp;
+        s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
+        // an NPC that hates the pet while it fights somebody else
+        let mk =
+            |s: &mut Server| s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let (bystander, foe) = (mk(&mut s), mk(&mut s));
+        let b = s.entity.npcs.get_mut(&bystander).unwrap();
+        b.combat.hate.add(npc, 5, 0);
+        b.combat.hate.add(foe, 500, 0);
+        b.combat.target = Some(foe);
         let n = s.entity.npcs.get_mut(&npc).unwrap();
         n.current_hp = 1;
         n.combat.hate.add(caster, 1, 100);
-        // an NPC strikes the last blow: the corpse is made for the client that did the most
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        // somebody else strikes the last blow: the corpse is made for the client that did the most
         let hit = eq_formulas::combat::DamageHitInfo {
             damage_done: 10,
             ..Default::default()
         };
-        s.apply_melee_damage(other, npc, &hit).await;
+        s.apply_melee_damage(striker, npc, &hit).await;
         assert!(!s.entity.npcs.contains_key(&npc));
-        assert!(s.entity.corpses.contains_key(&npc));
         assert_eq!(s.pet_of(caster), None);
+        assert_eq!(s.entity.corpses[&npc].loot.allowed_looters[0], 1, "rights");
+        assert!(s.entity.clients[&caster].pp.exp > exp, "experience");
+        let told = |id: u16| {
+            let out = &s.entity.clients[&id].outbox;
+            out.iter()
+                .any(|(_, b)| b.windows(10).any(|w| w == b"Faction291"))
+        };
+        assert!(told(caster) && told(striker), "faction hits");
+        assert!(!s.entity.npcs[&bystander].combat.hate.contains(caster));
+        // the sit button of the charmer's pet window is up (attack.cpp:4106-4118)
+        let sit_off = [u32::from(crate::pets::button::SIT), 0].map(u32::to_le_bytes);
+        assert!(
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_PetCommandState
+                    && b[..] == sit_off.concat()[..]),
+            "sit button"
+        );
     }
 
     /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the

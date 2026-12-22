@@ -8,6 +8,7 @@ use eq_rof2::ops::*;
 use crate::Server;
 use crate::log;
 use crate::pod;
+use crate::timer::Timer;
 
 /// One line of the respawn window (RespawnOption)
 struct RespawnOption {
@@ -42,6 +43,15 @@ impl Server {
                 pos: c.position,
             },
         ]
+    }
+
+    /// The hover window of a dead player: its timer and OP_RespawnWindow
+    pub(crate) fn start_hover(&mut self, id: u16) {
+        let secs = self.rules.i("Character:RespawnFromHoverTimer").max(0) as u32;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.hover_timer = Some(Timer::new(secs * 1000));
+        }
+        self.send_respawn_binds(id);
     }
 
     /// Client::SendRespawnBinds: OP_RespawnWindow fills the Respawn from Death window
@@ -108,6 +118,8 @@ impl Server {
         if chosen.zone_id == zone_id && chosen.instance_id == instance_id {
             if is_rez {
                 if !self.respawn_resurrect(id).await {
+                    // still hovering: the window again, or nothing is left to take them to the bind point
+                    self.start_hover(id);
                     return;
                 }
             } else {
@@ -164,7 +176,7 @@ impl Server {
             return false;
         }
         let (spell, name) = (c.pending_rezz_spell_id, c.pending_rezz_corpse_name.clone());
-        // (refused, the player keeps hovering: the hover timer brings them to the bind point)
+        // refused (the corpse cannot be marked): the player keeps hovering, respawn_from_hover asks again
         if !self.mark_rezzed(id).await {
             return false;
         }

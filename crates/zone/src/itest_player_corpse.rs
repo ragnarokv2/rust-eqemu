@@ -1398,9 +1398,12 @@ async fn a_rez_that_cannot_be_marked_gives_nothing() {
         // the hover window's "Resurrect"
         offer(&mut s);
         s.cl(c).unwrap().combat.dead = true;
-        assert!(!s.respawn_resurrect(c).await);
+        s.handle_respawn_window(c, &1u32.to_le_bytes()).await;
         kept(&s);
-        assert!(s.entity.clients[&c].combat.dead, "still hovering");
+        let cl = &s.entity.clients[&c];
+        assert!(cl.combat.dead, "still hovering");
+        assert!(cl.hover_timer.is_some(), "the way to the bind point");
+        assert!(ops_of(&s, c).contains(&ops::OP_RespawnWindow));
     })
     .await;
 }

@@ -1595,12 +1595,17 @@ other path are unchanged. No new rules. Design: three classes (scripts, content 
 | Rules (class A) | `#reload rules [global]`: the rule set is read again, then the formulas and the script thread's rule copy follow and the content generation goes up. All of it happens inside one handler, so a tick sees the old or the new rules, never a mix. | nothing (rules read once at boot into other state, e.g. network options, need a restart) |
 | Spells (class A) | `#reload spells [global]`: `spells_new` is read off the zone loop in a background task; the finished set replaces `Server.spells` between two ticks (a load that comes back empty is refused, the old set stays). Buff ticks read the set each tick. The script thread gets the new valid-spell list. | nothing; a changed name or icon is not pushed to clients until they see the buff again |
 | Items (class A) | `#reload items [global]`: the rows of the items this zone has cached are read off the loop; the ones whose data changed (byte compare) replace the cached copy, every carried, worn, banked or cursor item that uses it is re-pointed, bonuses are recalculated, and the changed worn/carried slots are resent (`OP_ItemPacket`). | nothing; items nobody has loaded yet are read fresh anyway |
-| NPC types (class C) | `#reload npctypes [global]`: the zone's `npc_types` rows are read again into the spawn cache; a changed type is used from the next spawn. | standing NPCs keep what they spawned with (depop or `#repop`); doors, objects and spawn2 rows are not reloaded |
+| NPC types (class C) | `#reload npctypes [global]`: the zone's `npc_types` rows are read again into the spawn cache; a changed type is used from the next spawn. | standing NPCs keep what they spawned with (depop or `#repop`) |
 | Status | `#reload status`: content generation, background loads running, watcher on/off | |
 
 Reload types above 35 (spells 100, items 101, npctypes 102) are Rust-only `ServerReload::Request` types for `global`; a C++ zone ignores them. A rules, spells or items reload is not diffed against the database: it is a full replace, so a failed read of rules keeps what loaded.
 
-Limits: not reloaded at all: Rust hooks (native code), faction, loot, merchant and zone_point tables, doors/objects/spawn2. The watcher knows only scripts that are already loaded; a new script file, or one that shadows a lower
+Limits: Rust hooks (native code) are never reloaded. The three classes above are the Rust-only types; factions, loot,
+merchants, zone points, doors, objects, ground spawns, traps, NPC spells, AA, tasks and the rest reload with the
+`ServerReload` types of `gmcmd_rest32.rs`, and `#repop` reads spawns, grids and `npc_types` again. Not reloaded live:
+`npc_emotes`, `level_exp_mods` (zone restart), the `zone` table, `alternate_currency`, `command_settings` (process restart),
+blocked spells while the zone already has some; `#reload merchants` only adds rows. What an owner types for each table:
+[docs/modding.md](docs/modding.md). The watcher knows only scripts that are already loaded; a new script file, or one that shadows a lower
 priority script, needs `#reload quests`. Lua globals of a reloaded script are lost (a new environment). `#reload quests` is the soft reload; the C++ behaviour
 is `#reload quests hard`.
 

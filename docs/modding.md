@@ -1,0 +1,180 @@
+# Changing your server without rebuilding it
+
+This page is for a server owner who does not program the server itself. Everything here is done with text
+files, the database and commands typed in the game. Nothing needs a new build unless the last section says so.
+
+The commands below are typed in the game chat by a game master. As shipped, `#reload` needs account status 200
+and `#repop` needs 100 (your `command_settings` table can change this).
+
+## The four things you can change
+
+| What | Where it lives | Good for |
+|---|---|---|
+| Quest scripts | Lua files in the `quests` folder | What NPCs, players, items, spells and zones do |
+| Lua mods | Lua files in the `mods` folder | A few server-wide formulas (damage, experience, and so on) |
+| Rules | the `rule_values` table | Settings and rates |
+| Content | the other database tables | Items, NPCs, spawns, loot, merchants, spells, tasks |
+
+## Quests (Lua)
+
+Scripts are Lua. Perl quests (`.pl` files) never run on this server.
+
+The folder is `quests` next to the server, or what `server.directories.quests` in `eqemu_config.json` says.
+The file name decides who uses a script:
+
+| File | Used by |
+|---|---|
+| `quests/<zone>/<NPC name>.lua` or `<NPC id>.lua` | that NPC in that zone |
+| `quests/global/<NPC name or id>.lua` | that NPC in every zone that has no file of its own for it |
+| `quests/<zone>/player.lua`, `quests/global/global_player.lua` | players |
+| `quests/global/global_npc.lua` | every NPC, as well as its own script |
+| `quests/<zone>/items/<name>.lua`, `quests/global/items/` | items (the file is named `script_<scriptfileid>`, else the item's charm file, else its id) |
+| `quests/<zone>/spells/<spell id>.lua`, `quests/global/spells/` | spells |
+| `quests/<zone>/encounters/<name>.lua` | scripted events, loaded by another script |
+
+Capital letters matter on Linux. A `` ` `` in an NPC name is written `-` in the file name. When a folder holds
+both `<id>.lua` and `<name>.lua`, the id file wins.
+
+A small script, `quests/qeynos/Guard_Phaeton.lua`:
+
+```lua
+function event_say(e)
+    if e.message:lower():find("hail") then
+        e.self:Say("Welcome to Qeynos, " .. e.other:GetCleanName() .. ".")
+    end
+end
+```
+
+### Check your scripts before you use them
+
+`quest-check` reads the whole quests folder without starting the server. Whoever builds your server makes it
+with `cargo build --release -p rust-zone --bin quest-check`. Run it in the server folder:
+
+```
+quest-check
+```
+
+It reports, one line each as `file:line: message`: files with a typing mistake that stops them from loading,
+`eq.` functions, constants and methods this server does not have, misspelled event names (`event_sya`), and
+files that can never be loaded (wrong folder, a name no NPC, item or spell has, or hidden behind another
+file). It ends with a count. `errors` are things that break; `warnings` are files that do nothing.
+
+It reads NPC, item, spell and zone names from the database in `eqemu_config.json`. `quest-check --no-db`
+skips that, and `quest-check some/folder` checks another folder. It cannot tell which kind of object a method
+is called on, so `e.self:GiveCash(...)` on something that has no cash is not found.
+
+### Put a change live
+
+Type `#reload quest` (or `#rq`). All scripts are read again in your zone; nobody is disconnected and running
+timers keep going.
+
+| Command | What it does |
+|---|---|
+| `#reload quest` | scripts, mods and Lua modules, this zone; timers keep running |
+| `#reload quest global` | the same in every zone |
+| `#reload quest reset` | also forgets the timers |
+| `#reload quest hard` | restarts the script system of this zone, as the old C++ server does |
+
+Scripts load when they are first needed, so a mistake can show up only later. `#questerrors` lists the
+errors so far. A scripted event (encounter) that was running is unloaded by a reload, until a script loads it
+again.
+
+If you set `server.zones.quest_watch` to `true` in `eqemu_config.json` (and restart), a zone reads a script
+again as soon as you save it, and keeps the old version if the new one has a mistake. It only watches files it
+has already loaded: a new file, a change in `lua_modules`, or a mod that gains a new hook needs `#reload quest`.
+
+## Lua mods
+
+A mod changes a formula for the whole server. Make a folder `mods` next to the server (next to
+`eqemu_config.json`), put your Lua file in it, and list it in `mods/load_order.txt`, one file name per line,
+in the order they should run. Do not leave empty lines or comments in that list, and do not use spaces in file names.
+
+The hooks a mod can define are: `MeleeMitigation`, `ApplyDamageTable`, `AvoidDamage`, `CheckHitChance`,
+`TryCriticalHit`, `CommonOutgoingHitSuccess`, `CommonDamage`, `HealDamage`, `IsImmuneToSpell`,
+`CalcSpellEffectValue_formula`, `GetRequiredAAExperience`, `GetEXPForLevel`, `GetExperienceForKill`,
+`SetEXP`, `SetAAEXP`, `UpdatePersonalFaction` and `RegisterBug`.
+
+### Example: double experience
+
+This is [`crates/eq-quest-lua/mod-examples`](https://github.com/ragnarokv2/rust-eqemu/tree/main/crates/eq-quest-lua/mod-examples),
+which the server's tests load and run. Copy both files into `mods`.
+
+`mods/load_order.txt`:
+
+```
+double_exp.lua
+```
+
+`mods/double_exp.lua`:
+
+```lua
+-- Experience from kills, quest rewards and tasks counts twice. Deaths and resurrections stay as they are.
+-- Alternate advancement (AA) experience is a separate hook (SetAAEXP) and is not changed.
+local QUEST, KILL, TASK = 0, 2, 6
+
+function SetEXP(e)
+    local gained = e.set_exp - e.current_exp
+    local from = e.exp_source
+    if gained > 0 and (from == QUEST or from == KILL or from == TASK) then
+        return { ignore_default = true, return_value = e.current_exp + gained * 2 }
+    end
+end
+```
+
+Then `#reload quest global`. For a plain experience rate you do not need a mod: the
+`Character:ExpMultiplier` rule does that.
+
+## Rules
+
+Rules are settings, stored in the `rule_values` table as `ruleset_id`, `rule_name`, `rule_value`. Zones start with the rule
+set named `default`, so change the rows of that set. Edit the table, then type `#reload rules global`.
+`#rules values <part of a name>` shows rules in the game, and `#rules setdb <name> <value>` writes one to the
+set the zone is using (follow it with `#reload rules global`).
+
+Two limits:
+
+- If you delete a row to go back to the built-in value, the old value stays until the server restarts.
+- A few rules are only read when the server starts (network settings, for example). If a change does nothing,
+  restart.
+
+## Database content
+
+Edit the tables with your usual database tool, then tell the server. Add `global` after a command to do it in
+every zone (`#reload loot global`). Without it only the zone you stand in changes.
+
+| You changed | Do this | Note |
+|---|---|---|
+| `items` | `#reload items` | players' items update in place; items already on corpses, merchants, NPC loot or in open trades keep the old data until loaded again |
+| `spells_new` | `#reload spells` | the game client has its own spell file for names and icons |
+| `npc_types` | `#reload npctypes` | used from the next spawn; standing NPCs keep the old data. `#repop` does it at once |
+| spawns (`spawn2`, `spawngroup`, `spawnentry`, `grid`) | `#repop` | `#repop force` also ignores respawn timers |
+| loot tables | `#reload loot` | |
+| `merchantlist`, new items only | `#reload merchants` | it only adds; to remove or replace an item, restart the zone |
+| NPC spell lists | `#reload npc_spells` | |
+| doors, objects, ground spawns, traps, zone points | `#reload static_zone_data` | |
+| factions, base data, skill caps | `#reload factions` | |
+| AA tables | `#reload aa_data` | |
+| tasks | `#reload tasks` | |
+| content flags | `#reload content_flags` | |
+| `variables` | `#reload variables` | |
+| log settings | `#reload logs` | |
+| map files | `#reload maps` | |
+
+`#reload` alone lists every name. Some names answer `Nothing to reload for this type in this port`. For
+these, and anything not in the table above:
+
+| You changed | You need |
+|---|---|
+| `npc_emotes`, `level_exp_mods`, `blocked_spells`, removed `merchantlist` rows | the zone restarted: `#zoneshutdown <zone short name>`, then enter it again |
+| the `zone` table, `alternate_currency`, `command_settings` | the server restarted |
+| anything else, or you are not sure | restart the server; it reads everything again |
+
+`#reload status` says whether a background load (spells, items) is still running. For spells, items and
+`npc_types`, a load that fails or comes back empty keeps the data that was running.
+
+## What needs a new build
+
+- Changing how the server itself works: a Rust [plugin](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/plugins.md)
+  or a [fork](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md).
+- New quest functions, new mod hooks, new GM commands, new rule names, new game packets.
+- A new version of the server.

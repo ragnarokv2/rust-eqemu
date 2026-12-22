@@ -3378,6 +3378,36 @@ mod tests {
         assert!(s.ai_gates[&healer].heal > 0);
     }
 
+    /// npc.cpp:3469: with `NPC:BuffFriends` false the first other mob narrows `spell_types` to heals, the caster's own
+    /// try after it included; with nobody else near the caster still buffs itself.
+    #[tokio::test]
+    async fn with_buff_friends_off_a_neighbour_before_the_caster_leaves_it_heals_only() {
+        let (mut s, _client, _) = fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(5, 77);
+        assert!(!s.rules.b("NPC:BuffFriends"));
+        // the ally is added first: the lower id, so it is looked at before the caster
+        let ally = s.add_npc(Npc::new(Arc::new(caster_type(1, 0)), 0, [10.0; 4], None));
+        let mut healer = Npc::new(Arc::new(caster_type(2, 100)), 0, [0.0; 4], None);
+        s.npc_init_mana(&mut healer);
+        let healer = s.add_npc(healer);
+        assert!(ally < healer);
+        give_spell(&mut s, healer, BUFF, 1, 0);
+        s.spells.insert_for_test(heal_spell(900));
+        s.ai_gates.clear();
+        let cast =
+            |s: &mut Server| s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL | BUFF);
+        s.entity.npcs.get_mut(&ally).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        assert!(cast(&mut s), "alone, it buffs itself");
+        s.entity.npcs.get_mut(&healer).unwrap().casting = Default::default();
+        s.ai_gates.clear();
+        // the ally near, itself past buffing (a gate): the caster gets no buff after it
+        s.entity.npcs.get_mut(&ally).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        s.ai_gates.entry(ally).or_default().buff = u32::MAX;
+        assert!(!cast(&mut s));
+    }
+
     /// a caster pet of the client, fighting `foe` (the fixture's hostile NPC)
     fn pet_fixture() -> (Server, u16, u16, u16) {
         let (mut s, client, foe) = fixture();

@@ -2326,7 +2326,6 @@ impl Server {
         if primary {
             Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
             Box::pin(self.trigger_defensive_procs(id, target, SLOT_PRIMARY)).await;
-            Box::pin(self.npc_knight_attack(id, target)).await;
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }

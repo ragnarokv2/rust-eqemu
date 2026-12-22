@@ -719,4 +719,59 @@ mod tests {
         assert_eq!(b.heroic_max_hp, 450);
         assert_eq!(b.heroic_hp_regen, 2);
     }
+
+    /// `^inventoryremove`: the player's row is written before the bot's goes, and a bot row that
+    /// cannot go takes the item back off the cursor.
+    #[tokio::test]
+    async fn an_item_leaves_the_bot_only_after_the_player_has_it() {
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        crate::itest::with_scratch(&[("inventory", "")], |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let (mut s, bot, owner) = gear().await;
+            give(&mut s, bot, owner, 5001, -1).await;
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.rules.set("Bots:Enabled", "true");
+            s.bot_commands = crate::bot::commands::BotCommands::built_in();
+            s.bot_commands.loaded = true;
+            let c = s.cl(owner).unwrap();
+            c.items.loaded = true;
+            c.combat.target = Some(bot);
+            let inst =
+                ItemInstance::create_base(s.get_item(5001).unwrap(), -1, &mut s.items.serials);
+            assert!(db::save_item_by_slot(&db, 7, 13, Some(&inst)).await);
+            let (worn, inv) = (db.t("bot_inventories"), db.t("inventory"));
+            let held = format!("SELECT item_id FROM {inv} WHERE item_id = 5001");
+            let q = format!(
+                "CREATE TRIGGER {prefix}zz_bot BEFORE DELETE ON {worn} FOR EACH ROW SIGNAL SQLSTATE '45000'"
+            );
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            s.bot_command_dispatch(owner, b"^inventoryremove 13").await;
+            s.writer.flush(42).await;
+            assert!(s.cl(owner).unwrap().items.inv.cursor.is_empty());
+            assert!(db.raw(&held).await.is_empty());
+            assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 5001);
+
+            // the bot's row may go only once the player's is there
+            assert!(db.raw_ok(&format!("DROP TRIGGER {prefix}zz_bot")).await.is_some());
+            let q = format!(
+                "CREATE TRIGGER {prefix}zz_bot BEFORE DELETE ON {worn} FOR EACH ROW IF NOT EXISTS ({held}) THEN SIGNAL SQLSTATE '45000'; END IF"
+            );
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            s.bot_command_dispatch(owner, b"^inventoryremove 13").await;
+            s.writer.flush(42).await;
+            assert_eq!(s.bot_item_by_slot(bot, invslot::slotPrimary), 0);
+            assert_eq!(db.raw(&held).await.len(), 1);
+            assert_eq!(s.cl(owner).unwrap().items.inv.cursor.len(), 1);
+        })
+        .await;
+    }
 }

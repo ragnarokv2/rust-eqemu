@@ -206,13 +206,30 @@ impl Server {
             );
             return;
         }
-        // Guard: the bot's row first: left there, the player would have the item and the bot too
+        // Guard: the player's row is written before the bot's goes, so a stop in between loses
+        // nothing; the client hears of the item once it is the player's alone
         let bot_id = self.bot_id_of_entity(bot);
-        if !crate::bot::db::delete_item_by_slot(&self.db, bot_id, slot as u32).await {
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let pushed = self.push_item_on_cursor(id, inst.clone(), false).await;
+        self.writer.flush(cid).await;
+        if !pushed || !crate::bot::db::delete_item_by_slot(&self.db, bot_id, slot as u32).await {
+            if let Some(c) = self.cl(id) {
+                c.items.inv.cursor.pop_back();
+            }
+            self.inv_save(id, crate::inventory::Save::Cursor).await;
             self.bot_msg(id, chat::WHITE, "The item could not be taken from the bot.");
             return;
         }
-        self.push_item_on_cursor(id, inst.clone(), true).await;
+        if let Some(c) = self.entity.clients.get(&id)
+            && let Some(held) = c.items.inv.cursor.back().cloned()
+        {
+            self.send_item_packet(
+                id,
+                crate::inventory_profile::invslot::slotCursor,
+                &held,
+                crate::inventory::packet_type::LIMBO,
+            );
+        }
         if matches!(
             slot as i16,
             crate::inventory_profile::invslot::slotRange
@@ -228,7 +245,6 @@ impl Server {
         }
         self.bot_remove_item_by_slot(bot, slot as i16).await;
         self.bot_remove_equip_item(bot, slot as i16);
-        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let text = self
             .bot_commands
             .owner_opts

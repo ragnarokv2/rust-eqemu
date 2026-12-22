@@ -170,7 +170,6 @@ impl Server {
             NpcOp::DoClassAttacks(target) => {
                 let target = target as u16;
                 if self.entity.mob_ref(target).is_some() {
-                    Box::pin(self.npc_knight_attack(id, target)).await;
                     Box::pin(self.npc_class_attacks(id, target)).await;
                 }
             }

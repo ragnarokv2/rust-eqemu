@@ -715,6 +715,14 @@ impl Server {
         if !invited || !self.merc_only_or_no_group(id) {
             return;
         }
+        // client_packet.cpp:7390: joining another group ends your own Looking For Players
+        if self.cl(id).is_some_and(|c| c.lfp) {
+            self.stop_lfp(id);
+            if let Some(c) = self.cl(id) {
+                c.lfp = false;
+            }
+            self.set_lfg_flag(invitee_char_id, None, Some(false)).await;
+        }
         // Client::GroupFollow: an inviter in a raid takes the invitee into its raid group (the
         // ungrouped when that group is full); within the same raid it is a move. (The auto
         // XTarget haters are not merged into the raid's.)
@@ -2085,6 +2093,21 @@ mod invite_tests {
             .await;
         assert_eq!(queued(&s, third, OP_GroupUpdate), 1);
         assert_eq!(queued(&s, host, OP_GroupUpdate), 1);
+    }
+
+    /// `Handle_OP_GroupFollow2` (client_packet.cpp:7390): accepting an invite ends your own Looking For Players.
+    /// Before, the listing stayed and searches still found you.
+    #[tokio::test]
+    async fn accepting_an_invite_ends_looking_for_players() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let _host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let c = s.entity.clients.get_mut(&guest).unwrap();
+        c.lfp = true;
+        c.pending_group_invite = Some("Host".into());
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        assert!(!s.entity.clients[&guest].lfp);
     }
 
     /// F-GRP-1: OP_GroupFollow joins only the player whose invite is open.

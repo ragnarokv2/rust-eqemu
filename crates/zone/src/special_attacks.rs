@@ -3902,12 +3902,16 @@ impl Server {
         }
         let mut reuse = 1000;
         if class == class::SHADOW_KNIGHT {
-            if let Some(spell) = self.spells.get(SPELL_NPC_HARM_TOUCH).cloned() {
+            if let Some(spell) = self.spells.get(SPELL_NPC_HARM_TOUCH).cloned()
+                && self.npc_knight_may_cast(id, target, &spell)
+            {
                 Box::pin(self.spell_finished(id, target, &spell)).await;
                 reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
             }
         } else if self.fighter_hp_ratio(id) < 20.0 {
-            if let Some(spell) = self.spells.get(crate::spells::SPELL_LAY_ON_HANDS).cloned() {
+            if let Some(spell) = self.spells.get(crate::spells::SPELL_LAY_ON_HANDS).cloned()
+                && self.npc_knight_may_cast(id, id, &spell)
+            {
                 Box::pin(self.spell_finished(id, id, &spell)).await;
                 reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
             }
@@ -3917,6 +3921,29 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.knightattack = crate::timer::Timer::new(reuse);
         }
+    }
+
+    /// The refusals of `Mob::CastSpell` (spells.cpp:163-204) for a knight's cast: a cast in progress, the caster's state and
+    /// requirement, the target's restriction. A refusal ends in `StopCastSpell`.
+    fn npc_knight_may_cast(
+        &mut self,
+        id: u16,
+        target: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> bool {
+        let casting = self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.mob.casting.is_casting());
+        let refused = casting
+            || self.caster_state_stops(id, spell)
+            || self.caster_requirement_fails(id, spell)
+            || self.target_restriction_fails(id, target, spell);
+        if refused {
+            self.npc_stop_cast_spell(id);
+        }
+        !refused
     }
 
     /// The pet taunt of `NPC::DoClassAttacks`: a taunting pet (not a target lock one) with an owner taunts a

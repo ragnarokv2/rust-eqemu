@@ -606,6 +606,9 @@ impl Server {
         if hard && self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
+        if hard && let Some(m) = self.get_merc(id) {
+            self.merc_zone(m).await;
+        }
         self.remove_all_auras(id).await;
         // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
         self.trade_cancel_for(id, false).await;
@@ -979,13 +982,17 @@ impl Server {
 
     /// The group part of `Client::Process` for a client that zones, logs out or is a GM whose connection ended:
     /// the group hears it; a client that logs out leaves the group, one that zones keeps its place (`MemberZoned`).
-    async fn group_hears_it_go(&mut self, id: u16, zoning: bool) {
+    pub(crate) async fn group_hears_it_go(&mut self, id: u16, zoning: bool) {
         let name = self.name_of(id);
         if self.groups.get_group_by_client_name(&name).is_none() {
             return;
         }
         if zoning {
             self.message_group_type(id, 15, &format!("{name} left the zone."));
+            // the merc comes back with its owner in the next zone
+            if let Some(m) = self.get_merc(id) {
+                self.merc_leave_group(m).await;
+            }
         } else {
             self.message_group_type(id, 15, &format!("{name} logged out."));
             self.client_leave_group(id).await;

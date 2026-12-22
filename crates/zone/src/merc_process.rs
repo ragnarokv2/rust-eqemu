@@ -1561,4 +1561,19 @@ mod combat_tests {
         s.groups.groups.clear();
         assert_eq!(s.exp_credit_of(m), 0);
     }
+
+    /// `Client::Process` (client_process.cpp:640) takes a zoning owner's mercenary out of the group, and
+    /// `Client::OnDisconnect(true)` (693) saves and depops it. Before, it stayed in the group and in the old zone.
+    #[tokio::test]
+    async fn a_mercenary_leaves_the_group_with_its_owner() {
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
+        s.groups.groups.get_mut(&5).unwrap().add_member("Friend".into(), 3, false);
+        s.group_hears_it_go(owner, true).await;
+        assert!(!s.groups.groups[&5].has_member("Soldier"));
+        let (mut s, owner, m, _n) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().merc_id = m;
+        s.on_disconnect(owner, true).await;
+        assert!(s.entity.npcs[&m].p_depop);
+    }
 }

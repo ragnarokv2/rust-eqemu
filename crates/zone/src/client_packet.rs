@@ -489,11 +489,18 @@ impl Server {
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => {
-                let was = self.cl(id).map(|c| (c.position[0], c.position[1]));
+                // client_packet.cpp:4984: a step ends buyer mode (here, as the toggle is async and the handler is not),
+                // upstream while the position is still the old one: a step out of the stall says nothing about stalls
+                let buyer = self.cl(id).filter(|c| c.buyer.active);
+                let was = buyer.map(|c| (c.position[0], c.position[1]));
+                let in_space = was.is_some() && self.is_in_buyer_space(id);
                 self.handle_client_update(id, d);
-                // client_packet.cpp:4984: a step ends buyer mode (here, as the toggle is async and the handler is not)
-                if self.cl(id).map(|c| (c.position[0], c.position[1])) != was {
-                    heap(|| self.buyer_mode_off_if_active(id)).await;
+                if let Some(was) = was
+                    && self
+                        .cl(id)
+                        .is_some_and(|c| (c.position[0], c.position[1]) != was)
+                {
+                    heap(|| self.set_buyer_mode(id, false, in_space)).await;
                 }
                 self.drag_after_update(id).await;
             }

@@ -165,6 +165,8 @@ pub struct World {
     pub dz_proc: HashMap<u32, crate::dz_process::DzProc>,
     /// Characters last known in the game, for dynamic zone member statuses (`dz_in_game`)
     pub dz_online: HashSet<u32>,
+    /// Characters a zone last reported linkdead or offline: they cannot be given a dynamic zone's lead
+    pub dz_away: HashSet<u32>,
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
     /// WorldEventScheduler (scheduler.rs)
@@ -239,6 +241,7 @@ impl World {
             dz_process_timer: Timer::new(dz_rate),
             dz_proc: HashMap::new(),
             dz_online: HashSet::new(),
+            dz_away: HashSet::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
             scheduler: eq_db_repos::scheduler::Scheduler::new(),

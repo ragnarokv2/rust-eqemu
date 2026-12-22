@@ -999,6 +999,23 @@ impl Table {
         );
     }
 
+    /// One rate per pair of fighters on each stack, permutation test: for a rate the swings of a pair share.
+    pub fn pairs(&mut self, cfg: &str, stat: &str, a: &[f64], b: &[f64]) {
+        let fmt = |v: &[f64]| format!("{} pairs, mean {:.2} %", v.len(), 100.0 * moments(v).mean);
+        // below 7 pairs no split is rare enough to be judged (2 of C(12, 6) = 0.002)
+        let judged = a.len() >= 7 && b.len() >= 7;
+        let p = judged.then(|| permutation(a, b));
+        self.push(
+            cfg,
+            stat,
+            fmt(a),
+            fmt(b),
+            "permutation (pairs)",
+            p,
+            "-".into(),
+        );
+    }
+
     /// Chi-square on `bins`-wide histograms of the same range, plus Welch on the means.
     pub fn values(&mut self, cfg: &str, stat: &str, a: &[f64], b: &[f64]) {
         let (ma, mb) = (moments(a), moments(b));
@@ -1620,14 +1637,15 @@ fn hate_and_aggro_of_two_players() {
     let mut t = Table::new(
         "area 4: hate and aggro (two level 60 warriors on one mobile level 60 NPC; A swings 0-30 s, B from 30 s on; the table counts whom the NPC swings at, in phases of 30 s)",
     );
-    // per stack and phase: (NPC swings at A or B, of them at A)
+    // per pair and phase: (NPC swings at A or B, of them at A)
     let share = |runs: &[CharRun]| {
-        let mut out = [(0u64, 0u64); PHASES.len()];
+        let mut pairs = vec![];
         for a in runs.iter().filter(|r| r.label == "hateA") {
             let Some(b) = runs.iter().find(|r| r.label == "hateB" && r.npc == a.npc) else {
                 continue;
             };
             let Some((t0, _)) = a.window else { continue };
+            let mut out = [(0u64, 0u64); PHASES.len()];
             for sw in swings(&a.cap) {
                 if sw.source != a.npc || (sw.target != a.me && sw.target != b.me) {
                     continue;
@@ -1643,8 +1661,9 @@ fn hate_and_aggro_of_two_players() {
                     }
                 }
             }
+            pairs.push(out);
         }
-        out
+        pairs
     };
     if std::env::var("EQBOT_COMBAT_DEBUG").is_ok() {
         // the first pair on each stack: when the NPC changes whom it swings at
@@ -1680,15 +1699,29 @@ fn hate_and_aggro_of_two_players() {
     let (a, b) = (share(&p.cpp), share(&p.rust));
     let names = ["A alone", "B starts", "B passes A", "B", "B", "B"];
     for k in 0..PHASES.len() {
-        t.prop(
-            "pair",
-            &format!(
-                "phase {} ({}-{} s): NPC swings at A",
-                names[k], PHASES[k].0, PHASES[k].1
-            ),
-            (a[k].1, b[k].1),
-            (a[k].0, b[k].0),
+        let stat = format!(
+            "phase {} ({}-{} s): NPC swings at A",
+            names[k], PHASES[k].0, PHASES[k].1
         );
+        // while B is catching up, a pair's share is decided by the moment its NPC turns: one number a pair
+        if k == 1 || k == 2 {
+            let rates = |pairs: &[[(u64, u64); PHASES.len()]]| -> Vec<f64> {
+                pairs
+                    .iter()
+                    .filter(|x| x[k].0 > 0)
+                    .map(|x| x[k].1 as f64 / x[k].0 as f64)
+                    .collect()
+            };
+            t.pairs("pair", &stat, &rates(&a), &rates(&b));
+        } else {
+            let sum = |pairs: &[[(u64, u64); PHASES.len()]]| {
+                pairs
+                    .iter()
+                    .fold((0, 0), |s, x| (s.0 + x[k].0, s.1 + x[k].1))
+            };
+            let (a, b) = (sum(&a), sum(&b));
+            t.prop("pair", &stat, (a.1, b.1), (a.0, b.0));
+        }
     }
     t.finish(p.secs, 2);
 }

@@ -36,7 +36,11 @@ Every row compares one number of the C++ stack with the same number of the Rust 
   to at least 10 samples) with a chi-square test of homogeneity;
 - a **count per second** (casts) with the conditional binomial test of two Poisson rates (casts cluster a little, so a
   failing row is looked at and not believed);
-- a number with no dice in it (experience and faction per kill) must be equal within 2 %.
+- a number with no dice in it (experience and faction per kill) must be equal within 2 %;
+- a **share decided once per fight** (area 4, 30-90 s: whom the NPC swings at turns when it turns, about 3 s of spread
+  between pairs) with an exact permutation test on the mean of one number per pair. Its swings are not independent
+  samples: the two-proportion test on them failed both ways round between runs (B passes A: 5.1 % against 17.5 % in one,
+  10.1 % against 7.0 % in another) while the pairs' swings and switch times matched. Below 7 pairs it is not judged.
 
 Each test is at p < 0.001 (`stats::ALPHA`), because a dozen tests with a dozen rows each would otherwise fail by chance. A
 row with fewer than 200 samples on a stack (100 casts) is shown and not judged. The column "smallest difference seen 4
@@ -54,7 +58,7 @@ machine of the session, both stacks on the same database, C++ first.
 | 1 player melee | hit, miss, block, parry, riposte, dodge, damage (mean and histogram), crits, double, triple | **pass**, every row (the four configs) |
 | 2 NPC melee | the same numbers the other way round, and the special attacks' messages | **pass**, every row (the five configs; run again with one NPC name per slot) |
 | 3 NPC spells | casts per second, which spell, landed per cast, damage of a landed nuke | **pass** |
-| 4 hate and aggro | whom the NPC swings at, in phases of 30 s | **pass**, every phase (the phase where the second player's hate passes the first's: 7.6 % against 6.7 %); flee threshold and leash not measured (below) |
+| 4 hate and aggro | whom the NPC swings at, in phases of 30 s | **pass**, every phase (the phase where the second player's hate passes the first's: 6.8 % against 6.9 %, mean of 9 pairs); flee threshold and leash not measured (below) |
 | 5 per kill | item rates, coin, respawn delay, experience, faction, kills | **pass**: 225,736 experience and -5 faction per kill on both stacks, equal loot, coin and respawn delay |
 
 ### Rust bugs found and fixed (each with a unit test in `crates/zone`)
@@ -113,6 +117,10 @@ first run's -8.95 against -5.52 faction a kill was that, `HateList::DoFactionHit
 it: a character name the name filter refuses
 (three equal letters in a row), a spell id that is 0xFFFF in `OP_Damage` when there is none, and that the bot's own model
 keeps a dead NPC's entry (deaths and respawns are read from `OP_Death` and `OP_ZoneEntry`).
+
+The Rust zone runs as a library of the debug test binary. Unoptimized zlib-rs could not keep up with the melee areas'
+bots, datagrams were lost, and the rounds that arrived in one burst were counted as double and triple attacks
+(monk 20 triple attack, p 5e-5). The root `Cargo.toml` optimizes it in the dev profile.
 
 ### Open, not explained
 
@@ -320,18 +328,19 @@ Wall clock: C++ 255 s, Rust 258 s (stack start, 240 s fights).
 ### Area 4: hate and aggro
 
 Two level 60 warriors on one mobile level 60 NPC; the first swings for 30 s, the second from then on. Six phases of 30 s,
-the share of the NPC's swings that go to the first player.
+the share of the NPC's swings that go to the first player. With 9 pairs the permutation rows see a difference of about
+7 s in when the NPC turns (an estimate from the 3 s spread), not a smaller one.
 
 | config | statistic | C++ | Rust | test | p | smallest difference seen 4 times in 5 | verdict |
 |---|---|---|---|---|---|---|---|
-| pair | phase A alone (0-30 s): NPC swings at A | 1152/1152 = 100.00 % | 1123/1123 = 100.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
-| pair | phase B starts (30-60 s): NPC swings at A | 1088/1159 = 93.87 % | 1078/1187 = 90.82 % | z (2 proportions) | 0.005 | 4.5 points | pass |
-| pair | phase B passes A (60-90 s): NPC swings at A | 129/1152 = 11.20 % | 106/1154 = 9.19 % | z (2 proportions) | 0.110 | 5.2 points | pass |
-| pair | phase B (90-120 s): NPC swings at A | 0/1153 = 0.00 % | 0/1138 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
-| pair | phase B (120-150 s): NPC swings at A | 0/1160 = 0.00 % | 0/1146 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
-| pair | phase B (150-180 s): NPC swings at A | 0/1159 = 0.00 % | 0/1146 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
+| pair | phase A alone (0-30 s): NPC swings at A | 1144/1144 = 100.00 % | 1143/1143 = 100.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
+| pair | phase B starts (30-60 s): NPC swings at A | 9 pairs, mean 93.06 % | 9 pairs, mean 94.33 % | permutation (pairs) | 0.527 | - | pass |
+| pair | phase B passes A (60-90 s): NPC swings at A | 9 pairs, mean 6.78 % | 9 pairs, mean 6.86 % | permutation (pairs) | 0.978 | - | pass |
+| pair | phase B (90-120 s): NPC swings at A | 0/1169 = 0.00 % | 0/1174 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
+| pair | phase B (120-150 s): NPC swings at A | 0/1147 = 0.00 % | 0/1145 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
+| pair | phase B (150-180 s): NPC swings at A | 0/1157 = 0.00 % | 0/1133 = 0.00 % | z (2 proportions) | 1.000 | 1.7 points | pass |
 
-Wall clock: C++ 198 s, Rust 201 s (stack start, 240 s fights).
+Wall clock: C++ 197 s, Rust 204 s (stack start, 240 s fights).
 
 ### Area 5: what a kill gives
 

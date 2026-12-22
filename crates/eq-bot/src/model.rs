@@ -83,6 +83,8 @@ pub struct Model {
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
+    /// every OP_Adventure* reply and update, in order, for the scenarios to read
+    pub adventure: Vec<(EmuOp, Vec<u8>)>,
     /// doors by door id, and objects / ground spawns by drop id
     pub doors: BTreeMap<u8, DoorInfo>,
     pub objects: BTreeMap<u32, ObjectInfo>,
@@ -224,6 +226,19 @@ impl Model {
         if op == ops::OP_TradeRequestAck && d.len() >= 8 {
             let id = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
             self.trade_acks.push((id(0), id(4)));
+        }
+        if matches!(
+            op,
+            ops::OP_AdventureData
+                | ops::OP_AdventureUpdate
+                | ops::OP_AdventureFinish
+                | ops::OP_AdventureInfo
+                | ops::OP_AdventurePointsUpdate
+                | ops::OP_AdventureStatsReply
+                | ops::OP_AdventureMerchantResponse
+                | ops::OP_AdventureLeaderboardReply
+        ) {
+            self.adventure.push((op, d.to_vec()));
         }
         match op {
             ops::OP_PlayerProfile => {

@@ -562,7 +562,7 @@ Client:SetPVP	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetPrimaryWeaponOrnamentation	present	crates/eq-quest-lua	tests/g7c/lua_client_calls.rs	method
 Client:SetRadiantCrystals	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua	tests/g7c/lua_client_calls.rs	method
-Client:SetSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Client:SetSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/ldon_play.rs	method
 Client:SetSkillPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetSpellDuration	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/bot_lua_spells.rs	method, 5 overloads
 Client:SetSpellDurationGroup	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/bot_lua_spells.rs	method, 5 overloads
@@ -578,7 +578,7 @@ Client:Signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/ops_eq/
 Client:Sit	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	method
 Client:Stand	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SummonBaggedItems	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:SummonItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/augments.rs	method, 9 overloads
+Client:SummonItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/augments.rs tests/scenarios/ldon_play.rs	method, 9 overloads
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua	tests/ops_eq/item_counts.rs	method
 Client:TGB	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads

@@ -310,7 +310,13 @@ impl Server {
             // picking up an item from the world container
             let idx = InventoryProfile::calc_bag_idx(src);
             // Fixed vs C++: a destination that cannot hold the item destroyed it (a crafted packet)
-            let holds = self.cl(id).is_some_and(|c| can_receive(&c.items.inv, dst));
+            let filled = self
+                .world_inst(id)
+                .and_then(|i| i.get(idx))
+                .is_some_and(|i| i.is_class_bag() && !i.contents.is_empty());
+            let holds = self
+                .cl(id)
+                .is_some_and(|c| can_receive(&c.items.inv, dst, filled));
             if !holds {
                 if let Some(it) = self.world_inst(id).and_then(|i| i.get(idx)).cloned() {
                     self.send_item_packet(id, src, &it, packet_type::WORLD_CONTAINER);
@@ -368,7 +374,8 @@ impl Server {
                     return Some(false);
                 };
                 let inv_inst = c.items.inv.pop_item(src);
-                c.items.inv.put_item(src, wi);
+                // fixed vs C++: PutItem destroys up to two items queued behind the cursor
+                c.items.inv.put_back(src, wi);
                 took_out = true;
                 if let Some(x) = inv_inst {
                     self.put_world_item(w.entity, idx, x);
@@ -428,8 +435,9 @@ impl Server {
     }
 }
 
-/// Whether an item taken out of the container can go to `slot` without anything being destroyed.
-fn can_receive(inv: &InventoryProfile, slot: i16) -> bool {
+/// Whether an item taken out of the container can go to `slot` without anything being lost
+/// (`filled`: it is a bag with something in it). Tribute slots are never saved.
+fn can_receive(inv: &InventoryProfile, slot: i16, filled: bool) -> bool {
     use invslot::*;
     if slot == slotCursor {
         return true;
@@ -439,14 +447,13 @@ fn can_receive(inv: &InventoryProfile, slot: i16) -> bool {
     }
     let parent = InventoryProfile::calc_slot_id(slot);
     if parent != INVALID_INDEX {
-        return inv.get(parent).is_some_and(|b| {
-            b.is_class_bag() && InventoryProfile::calc_bag_idx(slot) < b.item.BagSlots
-        });
+        return !filled
+            && inv.get(parent).is_some_and(|b| {
+                b.is_class_bag() && InventoryProfile::calc_bag_idx(slot) < b.item.BagSlots
+            });
     }
     [
         POSSESSIONS_BEGIN..=POSSESSIONS_END,
-        TRIBUTE_BEGIN..=TRIBUTE_END,
-        GUILD_TRIBUTE_BEGIN..=GUILD_TRIBUTE_END,
         BANK_BEGIN..=BANK_END,
         SHARED_BANK_BEGIN..=SHARED_BANK_END,
         TRADE_BEGIN..=TRADE_END,

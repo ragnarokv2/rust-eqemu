@@ -1995,6 +1995,17 @@ impl Server {
             let s16 = slot as i16;
             let parent = InventoryProfile::calc_slot_id(s16);
             let resync = if parent == INVALID_INDEX { s16 } else { parent };
+            // a world container slot is numbered inside the possessions range: what is still in
+            // it is shown again, the delete below would empty it on the client
+            if (invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&s16)
+                && let Some(it) = self
+                    .world_inst(id)
+                    .and_then(|i| i.get(InventoryProfile::calc_bag_idx(s16)))
+                    .cloned()
+            {
+                self.send_item_packet(id, s16, &it, packet_type::WORLD_CONTAINER);
+                continue;
+            }
             let Some(cl) = self.cl(id) else { return };
             let valid =
                 is_valid_slot(&cl.items.inv, resync as i32 as u32) && resync != INVALID_INDEX;

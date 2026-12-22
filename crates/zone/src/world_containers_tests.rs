@@ -3,14 +3,16 @@ use crate::Server;
 use crate::client::{Client, ClientState};
 use crate::doors::Object;
 use crate::inventory::MoveItem;
-use crate::inventory_profile::invslot;
+use crate::inventory_profile::{InventoryProfile, invslot};
 use crate::item_instance::ItemInstance;
 use eq_rof2::ops::{
-    OP_ClearObject, OP_ClickObjectAction, OP_ClientReady, OP_ItemPacket, OP_TradeSkillCombine,
+    OP_ClearObject, OP_ClickObjectAction, OP_ClientReady, OP_DeleteItem, OP_ItemPacket,
+    OP_TradeSkillCombine,
 };
 
 const FLOUR: u32 = 2002;
 const BREAD: u32 = 2004;
+const BAG: u32 = 2006;
 
 fn client(s: &mut Server, character: u32) -> u16 {
     let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
@@ -22,12 +24,21 @@ fn client(s: &mut Server, character: u32) -> u16 {
 
 /// A server with one client, a forge (type 15, object table id 7) and two items (flour stacks to 20).
 fn setup() -> (Server, u16, u16) {
+    setup_on(crate::itest::dead_db())
+}
+
+fn setup_on(db: crate::db::Db) -> (Server, u16, u16) {
     crate::timer::set_for_test(10_000);
-    let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let (mut s, _) = crate::itest::server(0, db, vec![]);
     let mut src = crate::item_data::DbItems::default();
-    for (id, stack) in [(FLOUR, 20u8), (BREAD, 0)] {
+    for (id, stack) in [(FLOUR, 20u8), (BREAD, 0), (BAG, 0)] {
         let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
         d.ID = id;
+        if id == BAG {
+            d.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+            d.BagSlots = 8;
+            d.BagSize = 4;
+        }
         d.Stackable = u8::from(stack > 0);
         d.StackSize = stack as _;
         src.insert(d);
@@ -571,9 +582,37 @@ async fn a_move_from_the_container_to_nowhere_keeps_the_item() {
     let it = make(&mut s, BREAD, 1);
     s.cl(id).unwrap().items.inv.put_item(24, it);
     // another world slot, a bag slot with no bag, an occupied slot, no slot, not a slot
-    for to in [4001, 251, 24, -1, 9999] {
+    let shown = s.world_inst(id).unwrap().get(0).unwrap().clone();
+    let kind = crate::inventory::packet_type::WORLD_CONTAINER;
+    s.send_item_packet(id, 4000, &shown, kind);
+    let world_slot = out(&mut s, id, OP_ItemPacket).remove(0);
+    let bag_slot = InventoryProfile::calc_slot_id2(23, 0);
+    for to in [4001, bag_slot, 24, -1, 9999] {
         out(&mut s, id, OP_ItemPacket);
+        out(&mut s, id, OP_DeleteItem);
         packet_move(&mut s, id, 4000, to).await;
+        // the item is shown in its world slot, shown again by the resync (which does not delete that
+        // slot), then the destination is resent: an empty slot is deleted, an occupied one is sent
+        // again; 9999 names nothing to resend
+        let sent = out(&mut s, id, OP_ItemPacket);
+        let (items, deleted) = match to {
+            4001 => (2, vec![4001]),
+            x if x == bag_slot => (2, vec![23]),
+            24 => (3, vec![]),
+            // -1 is the destroy request, not a refused move: nothing is sent
+            -1 => (0, vec![]),
+            _ => (1, vec![]),
+        };
+        assert_eq!(sent.len(), items, "to {to}");
+        // the refusal, then the resync of the source
+        for p in sent.iter().take(2) {
+            assert_eq!(p[..8], world_slot[..8], "to {to}");
+        }
+        let got: Vec<i16> = out(&mut s, id, OP_DeleteItem)
+            .iter()
+            .map(|d| i32::from_le_bytes([d[0], d[1], d[2], d[3]]) as i16)
+            .collect();
+        assert_eq!(got, deleted, "to {to}");
         let w = s.world_inst(id).unwrap();
         assert_eq!(w.get(0).map(|i| i.id()), Some(FLOUR), "to {to}");
         assert_eq!(s.cl(id).unwrap().items.inv.get(24).unwrap().id(), BREAD);
@@ -592,4 +631,147 @@ async fn deleting_the_object_gives_back_what_is_in_it() {
     assert!(!s.tradeskills.objects.contains_key(&id));
     let inv = &s.cl(id).unwrap().items.inv;
     assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == BREAD)));
+}
+
+/// A swap with the container puts the taken item on the front of the cursor without destroying what
+/// is queued behind it (the C++ destroys up to two).
+#[tokio::test]
+async fn a_swap_keeps_the_items_queued_on_the_cursor() {
+    use mysql_async::prelude::Queryable;
+    let tables = [("object_contents", ""), ("inventory", "")];
+    crate::itest::with_scratch(&tables, |db| async move {
+        let (mut s, id, oid) = setup_on(db.clone());
+        s.writer.set_sync(true);
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_in(&mut s, id, BREAD, 1).await;
+        let front = make(&mut s, FLOUR, 1);
+        on_cursor(&mut s, id, front);
+        for charges in [3, 4] {
+            let it = make(&mut s, FLOUR, charges);
+            s.cl(id).unwrap().items.inv.push_cursor(it);
+        }
+        packet_move(&mut s, id, invslot::slotCursor, 4000).await;
+        let mut c = db.conn().await.unwrap();
+        assert_eq!(s.world_inst(id).unwrap().get(0).unwrap().id(), FLOUR);
+        let cursor: Vec<(u32, i16)> = s
+            .cl(id)
+            .unwrap()
+            .items
+            .inv
+            .cursor
+            .iter()
+            .map(|i| (i.id(), i.charges))
+            .collect();
+        let want = [(BREAD, 1), (FLOUR, 3), (FLOUR, 4)];
+        assert_eq!(cursor, want);
+        let t = db.t("inventory");
+        let rows: Vec<(u32, i16)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {t} WHERE character_id = 9 ORDER BY slot_id"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rows, want);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_script_removing_an_open_object_gives_back_what_is_in_it() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    s.quest_object_op(oid, eq_quest_lua::ObjectOp::Depop).await;
+    assert!(!s.entity.objects.contains_key(&oid));
+    assert!(!s.tradeskills.objects.contains_key(&id));
+    let inv = &s.cl(id).unwrap().items.inv;
+    assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == FLOUR)));
+}
+
+/// Crafted moves out of the container to a slot that would lose the item or what is in it.
+#[tokio::test]
+async fn the_container_gives_nothing_to_a_slot_that_would_lose_it() {
+    let (mut s, id) = open_forge().await;
+    let bags = InventoryProfile::calc_slot_id2(23, 0);
+    let empty = make(&mut s, BAG, 1);
+    s.cl(id).unwrap().items.inv.put_item(23, empty);
+    let mut full = make(&mut s, BAG, 1);
+    full.put(0, make(&mut s, FLOUR, 1));
+    let bread = make(&mut s, BREAD, 1);
+    let oid = s.tradeskills.objects[&id].entity;
+    let o = s.entity.objects.get_mut(&oid).unwrap();
+    let w = o.item.as_mut().unwrap();
+    w.put(0, bread);
+    w.put(1, full);
+    for (from, to) in [
+        (4000, invslot::TRIBUTE_BEGIN),
+        (4000, invslot::GUILD_TRIBUTE_BEGIN),
+        (4001, bags),
+    ] {
+        packet_move(&mut s, id, from, to).await;
+        assert!(s.cl(id).unwrap().items.inv.get(to).is_none(), "to {to}");
+        let idx = InventoryProfile::calc_bag_idx(from);
+        assert!(s.world_inst(id).unwrap().get(idx).is_some(), "to {to}");
+    }
+    // still legal: an item into a bag slot, a filled bag into a general slot
+    packet_move(&mut s, id, 4000, bags).await;
+    assert_eq!(s.cl(id).unwrap().items.inv.get(bags).unwrap().id(), BREAD);
+    packet_move(&mut s, id, 4001, 24).await;
+    let got = s.cl(id).unwrap().items.inv.get(24).unwrap();
+    assert_eq!(got.contents.len(), 1);
+}
+
+#[tokio::test]
+async fn object_undo_gives_back_what_is_in_it() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    put_flour_in(&mut s, id).await;
+    s.gm_tools.object.insert(id, oid);
+    s.cmd_object(id, &crate::gmcmd::Sep::new(b"#object undo"))
+        .await;
+    assert!(!s.tradeskills.objects.contains_key(&id));
+    let inv = &s.cl(id).unwrap().items.inv;
+    assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == FLOUR)));
+}
+
+#[tokio::test]
+async fn a_reload_gives_back_what_is_in_an_open_container() {
+    let tables = [("object", ""), ("object_contents", ""), ("inventory", "")];
+    crate::itest::with_scratch(&tables, |db| async move {
+        let (mut s, id, oid) = setup_on(db);
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_flour_in(&mut s, id).await;
+        assert!(s.reload_static_data().await);
+        assert!(!s.tradeskills.objects.contains_key(&id));
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == FLOUR)));
+    })
+    .await;
+}
+
+/// `#object save` of a static object turns it into a door: the object goes.
+#[tokio::test]
+async fn saving_an_open_object_as_a_door_gives_back_what_is_in_it() {
+    let tables = [("object", ""), ("object_contents", ""), ("inventory", "")];
+    crate::itest::with_scratch(&tables, |db| async move {
+        let (mut s, id, oid) = setup_on(db.clone());
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = db.t("object");
+        db.raw_ok(&format!("INSERT INTO {t} SET id = 7, zoneid = 2"))
+            .await
+            .unwrap();
+        s.handle_click_object(id, &click(id, oid)).await;
+        put_flour_in(&mut s, id).await;
+        s.entity.objects.get_mut(&oid).unwrap().kind = 255;
+        s.gm_tools.object.insert(id, oid);
+        s.cmd_object(id, &crate::gmcmd::Sep::new(b"#object save"))
+            .await;
+        assert!(!s.entity.objects.contains_key(&oid));
+        assert!(!s.tradeskills.objects.contains_key(&id));
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert!((22..=33).any(|i| inv.get(i).is_some_and(|x| x.id() == FLOUR)));
+    })
+    .await;
 }

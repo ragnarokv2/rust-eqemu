@@ -158,8 +158,8 @@ What a combine consumes is compared exactly: the rows after the run (the stacks 
 - `handle_augment_item` skips the second item packet of a refused slot whose number does not fit an `i16` (the C++ truncates);
   no test covers the packet of an occupied refused slot (the bank item). `move_item_to_inventory(update_client = true)` is
   tested for a free slot and a grown stack, not for a bag slot or the cursor push.
-- `close_object_of_body` saves the emptied container before the items reach the inventory (an old "fixed vs C++" deviation,
-  REVIEW.md wants the receiver's write first); `move_item_to_inventory` returns early for a client that is gone.
+- `close_object_of_body` moves the items into the inventory first and then saves the emptied container ("fixed vs C++":
+  the C++ leaves the rows); `move_item_to_inventory` returns early for a client that is gone.
 
 ## Method notes
 

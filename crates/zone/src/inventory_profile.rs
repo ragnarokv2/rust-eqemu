@@ -472,6 +472,11 @@ impl InventoryProfile {
         result
     }
 
+    /// Returns an item to the slot it was just taken from, the rest of the cursor queue stays.
+    pub(crate) fn put_back(&mut self, slot: i16, inst: ItemInstance) -> i16 {
+        self.put_internal(slot, Some(inst), false)
+    }
+
     /// PushItem (= _PutItem)
     pub fn push_item(&mut self, slot: i16, inst: ItemInstance) -> i16 {
         self.put_internal(slot, Some(inst), true)

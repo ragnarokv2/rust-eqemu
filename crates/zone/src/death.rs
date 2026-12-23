@@ -1983,20 +1983,13 @@ pub(crate) fn apply_exp_rez(
     let point_cap = rules.i("AA:UnusedAAPointCap");
     let mut capped = false;
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
-        // AA_CAP at the cap, OVER_AA_CAP (the cap twice) above it
-        if c.pp.aapoints == point_cap as u32 {
-            // only for a kill that added something: C++ zeroed the bank, so it said this once
-            if aa > u64::from(c.pp.expAA) {
-                c.message_string(13, 1000);
-            }
-        } else {
-            let cap = point_cap.to_string();
-            c.message_string_args(13, 3374, &[cap.as_bytes(), cap.as_bytes()]);
+        // At or past the cap (past it after a reset or a refund) the gain is refused and nothing is taken: the points
+        // and what is banked toward the next one stay. The C++ (exp.cpp) cuts the points to the cap and zeroes the
+        // bank. AA_CAP, not OVER_AA_CAP, which announces a deletion; only for a kill that added something.
+        if aa > u64::from(c.pp.expAA) {
+            c.message_string(13, 1000);
         }
-        c.pp.aapoints = point_cap as u32;
         c.epp.perAA = 0;
-        // no growth at the cap, but what is banked toward the next point stays (AddEXP, exp.cpp, zeroes it), even
-        // when it is more than a point's worth: it is not turned into points here
         aa = u64::from(c.pp.expAA);
         capped = true;
     }
@@ -2015,7 +2008,7 @@ pub(crate) fn apply_exp_rez(
     if !capped {
         let before = c.pp.aapoints;
         let mut points = aa / required;
-        // only up to the cap (the next kill clamps points past it away); the rest stays banked
+        // only up to the cap; the rest stays banked
         if point_cap >= 0 {
             points = points.min((point_cap as u32).saturating_sub(c.pp.aapoints));
         }
@@ -4228,6 +4221,18 @@ mod tests {
         c.epp.perAA = 100;
         kill(&mut c);
         assert_eq!(total(&c, 1), 90 + 2 * one);
+        // far past the cap, as after a reset handed back 800 spent points: nothing is taken and nothing gained
+        let mut c = fresh(90);
+        c.pp.aapoints = 800;
+        for _ in 0..3 {
+            kill(&mut c);
+            assert_eq!((c.pp.aapoints, c.pp.expAA, c.epp.perAA), (800, 90, 0));
+            c.epp.perAA = 100;
+        }
+        // all 800 spent: the kills after count again
+        c.pp.aapoints = 0;
+        kill(&mut c);
+        assert_eq!(total(&c, 800), 800 * 100 + 90 + one);
     }
 
     #[test]

@@ -1966,16 +1966,20 @@ end"#,
     /// the dead id and the claimed item was lost.
     #[tokio::test(flavor = "current_thread")]
     async fn a_push_after_a_kill_reaches_the_client() {
-        let script = "function event_trade(e)\n\
-                      e.self:CheckHandin(e.other, {}, {[900] = 1}, {e.trade.item1})\n\
-                      e.other:Kill()\ne.other:PushItemOnCursor(e.trade.item1)\n\
-                      e.self:ReturnHandinItems(e.other)\nend";
-        let (mut s, cid, nid) = setup(script);
-        s.rules.set("Character:LeaveNakedCorpses", "true");
-        hand_item(&mut s, cid, nid, class_bag(900)).await;
-        let new = *s.entity.clients.keys().next().unwrap();
-        assert_ne!(new, cid);
-        assert_eq!(count(&s, new, 900), 1);
+        for push in ["PushItemOnCursor(", "PutItemInInventory(23, "] {
+            let script = format!(
+                "function event_trade(e)\n\
+                 e.self:CheckHandin(e.other, {{}}, {{[900] = 1}}, {{e.trade.item1}})\n\
+                 e.other:Kill()\ne.other:{push}e.trade.item1)\n\
+                 e.self:ReturnHandinItems(e.other)\nend"
+            );
+            let (mut s, cid, nid) = setup(&script);
+            s.rules.set("Character:LeaveNakedCorpses", "true");
+            hand_item(&mut s, cid, nid, class_bag(900)).await;
+            let new = *s.entity.clients.keys().next().unwrap();
+            assert_ne!(new, cid);
+            assert_eq!(count(&s, new, 900), 1, "{push}");
+        }
     }
 
     /// A push into a slot that takes nothing, or to a client that just died, leaves the item for the return.

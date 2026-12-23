@@ -1502,7 +1502,7 @@ fn an_npcs_swing_obeys_npc_aggro_immunity_not_client_aggro_immunity() {
     assert!(hate(&mut s, npc_immune).is_none());
 }
 
-/// `Client::AddEXP`: at `AA:UnusedAAPointCap` the player hears AA_CAP (1000), above it OVER_AA_CAP (3374), and a
+/// `Client::AddEXP`: at or above `AA:UnusedAAPointCap` the player hears AA_CAP (1000), and a
 /// level 50 or lower character with an AA percent is told it is set to 0%. Before, the same changes were made
 /// without a word.
 #[test]
@@ -1539,7 +1539,8 @@ fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
         c
     };
     assert!(sent(&run(10, 60, 50), 1000), "at the cap");
-    assert!(sent(&run(12, 60, 50), 3374), "over the cap");
+    let over = run(12, 60, 50);
+    assert!(sent(&over, 1000) && !sent(&over, 3374), "over the cap");
     let low = run(0, 40, 50);
     let per_aa = low.epp.perAA;
     assert_eq!(per_aa, 0);
@@ -1551,8 +1552,8 @@ fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
     );
 }
 
-/// `Client::AddEXP` at or above `AA:UnusedAAPointCap`: the experience banked toward the next point stays, a
-/// guard the C++ lacks. Before, a kill at the cap set it to 0.
+/// `Client::AddEXP` at or above `AA:UnusedAAPointCap`: the experience banked toward the next point stays, as
+/// do points past the cap, a guard the C++ lacks. Before, a kill set the bank to 0 and cut the points to the cap.
 #[test]
 fn experience_at_the_aa_cap_keeps_the_banked_aa_experience() {
     use crate::client::Client;
@@ -1573,7 +1574,7 @@ fn experience_at_the_aa_cap_keeps_the_banked_aa_experience() {
             0,
             Default::default(),
         ));
-        assert_eq!((c.pp.aapoints, c.pp.expAA, c.epp.perAA), (10, 500, 0));
+        assert_eq!((c.pp.aapoints, c.pp.expAA, c.epp.perAA), (points, 500, 0));
     }
 }
 

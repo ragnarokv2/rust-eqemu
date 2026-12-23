@@ -2130,7 +2130,7 @@ impl Server {
                 else {
                     return;
                 };
-                let id = client as u16;
+                let id = self.handin_client(client as u16);
                 // a destination that takes nothing leaves a handed-in item for the hand-in to give back
                 let lands = self
                     .entity

@@ -3540,6 +3540,53 @@ mod create_tests {
         let d = &s.entity.doors[&did];
         assert_eq!((d.entity_id, d.row.opentype, d.row.size), (did, 58, 100));
     }
+
+    /// EntityList::CreateDoor reads the zone's doors again: what the script changes after eq.create_door is on
+    /// the doors read then. Before, the change was made at once and the queued create_door threw it away.
+    #[tokio::test]
+    async fn a_door_change_after_create_door_stays() {
+        crate::itest::with_scratch(&[("doors", "zone = 'qeynos2'")], |db| async move {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            s.load_zone_doors().await;
+            let (door_id, open_type) = s
+                .entity
+                .doors
+                .values()
+                .map(|d| (u32::from(d.door_id), d.row.opentype))
+                .next()
+                .unwrap();
+            let did = match s.entity.reserve_spawn(u32::MAX, false) {
+                Some(eq_quest_lua::SpawnSlot::Reserved(id)) => u32::from(id as u16),
+                other => panic!("{other:?}"),
+            };
+            s.quest_apply(vec![
+                crate::quest::Action::Do(HostAction::CreateDoor {
+                    entity_id: did,
+                    model: "DOOR2".into(),
+                    pos: [1.0, 2.0, 3.0, 4.0],
+                    open_type: 58,
+                    size: 100,
+                }),
+                crate::quest::Action::Do(HostAction::DoorOp {
+                    door_id,
+                    op: eq_quest_lua::DoorOp::SetOpenType(open_type as u32 + 1),
+                }),
+            ]);
+            s.quest_flush().await;
+            let d = s
+                .entity
+                .doors
+                .values()
+                .find(|d| u32::from(d.door_id) == door_id)
+                .unwrap();
+            assert_eq!(d.row.opentype, open_type + 1);
+        })
+        .await;
+    }
 }
 
 #[cfg(test)]

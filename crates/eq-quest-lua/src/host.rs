@@ -2543,7 +2543,6 @@ pub trait QuestHost {
     fn data_call(&self, _call: DataCall) -> Option<String> {
         None
     }
-    /// `Database` of a script: run one statement (None: no database or the statement failed).
     /// `BotDatabase::GetBot{Class,Gender,Level,Name,Race}ByID`: the row of `bot_data`, None for no bot
     fn bot_row(&self, _bot_id: u32) -> Option<BotRow> {
         None
@@ -2552,8 +2551,14 @@ pub trait QuestHost {
     fn bot_ids(&self, _character_id: u32, _class_id: u8) -> Vec<u32> {
         vec![]
     }
-    fn sql_call(&self, _call: SqlCall) -> Option<SqlReply> {
-        None
+    /// `Database` of a script: run one statement. `Err` is the text the script's error carries.
+    fn sql_call(&self, _call: SqlCall) -> Result<SqlReply, String> {
+        Err("Failed to connect to db".into())
+    }
+    /// What `Database` does with the server before `execute`: the connection, and with a `query` the
+    /// statement's preparation.
+    fn sql_check(&self, _conn: SqlConn, _query: Option<String>) -> Result<(), String> {
+        Ok(())
     }
     /// The expedition functions that read or create (see ExpCall).
     fn expedition_call(&self, _call: ExpCall) -> ExpReply {

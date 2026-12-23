@@ -50,13 +50,41 @@ fn cell(v: Value, ty: T) -> SqlVal {
     }
 }
 
-async fn run_on<C: Queryable>(conn: &mut C, call: SqlCall) -> Option<SqlReply> {
+/// `PreparedStmt::GetStmtError`: `(errno) [message] for query [query]`.
+fn stmt_error(stage: &str, e: mysql_async::Error, query: &str) -> String {
+    use mysql_async::Error;
+    match e {
+        Error::Server(e) => format!(
+            "{stage} error: ({}) [{}] for query [{query}]",
+            e.code, e.message
+        ),
+        e => format!("{stage} error: [{e}] for query [{query}]"),
+    }
+}
+
+async fn run_on<C: Queryable>(conn: &mut C, call: SqlCall) -> Result<SqlReply, String> {
+    let given = call.params.len();
     let params = if call.params.is_empty() {
         Params::Empty
     } else {
         Params::Positional(call.params.into_iter().map(param).collect())
     };
-    let mut res = conn.exec_iter(call.query, params).await.ok()?;
+    let q = call.query;
+    let stmt = conn
+        .prep(q.as_str())
+        .await
+        .map_err(|e| stmt_error("Prepare", e, &q))?;
+    // `PreparedStmt::CheckArgs`; the driver's own check would close the connection
+    let (got, want) = (given, usize::from(stmt.num_params()));
+    if got != want {
+        return Err(format!(
+            "Bad arg count (got {got}, expected {want}) for [{q}]"
+        ));
+    }
+    let mut res = conn
+        .exec_iter(stmt, params)
+        .await
+        .map_err(|e| stmt_error("Execute", e, &q))?;
     let cols: Vec<(String, T)> = res
         .columns()
         .map(|c| {
@@ -66,8 +94,11 @@ async fn run_on<C: Queryable>(conn: &mut C, call: SqlCall) -> Option<SqlReply> {
         })
         .unwrap_or_default();
     let (affected, insert_id) = (res.affected_rows(), res.last_insert_id().unwrap_or(0));
-    let rows: Vec<mysql_async::Row> = res.collect().await.ok()?;
-    Some(SqlReply {
+    let rows: Vec<mysql_async::Row> = res
+        .collect()
+        .await
+        .map_err(|e| stmt_error("Fetch", e, &q))?;
+    Ok(SqlReply {
         columns: cols.iter().map(|c| c.0.clone()).collect(),
         rows: rows
             .into_iter()
@@ -84,24 +115,76 @@ async fn run_on<C: Queryable>(conn: &mut C, call: SqlCall) -> Option<SqlReply> {
     })
 }
 
-/// Answers one `Database` statement of a script.
-pub async fn run(db: &Db, call: SqlCall) -> Option<SqlReply> {
-    if let SqlConn::Custom {
+/// The connection a script names itself (`QuestDB::QuestDB(host, ...)`).
+async fn connect(conn: &SqlConn) -> Result<Option<mysql_async::Conn>, String> {
+    let SqlConn::Custom {
         host,
         user,
         pass,
         name,
         port,
-    } = call.conn.clone()
-    {
-        let opts = eq_db_repos::conn::opts(&host, u16::try_from(port).ok()?, &user, &pass, &name);
-        let mut conn = mysql_async::Conn::new(opts).await.ok()?;
-        let r = run_on(&mut conn, call).await;
-        let _ = conn.disconnect().await;
-        return r;
+    } = conn
+    else {
+        return Ok(None);
+    };
+    let failed = || format!("Failed to connect to db [{host}:{port}]");
+    let p = u16::try_from(*port).map_err(|_| failed())?;
+    let opts = eq_db_repos::conn::opts(host, p, user, pass, name);
+    mysql_async::Conn::new(opts)
+        .await
+        .map(Some)
+        .map_err(|e| format!("{}: {e}", failed()))
+}
+
+/// `LogMySQLError` of what a script is about to be given.
+fn logged<R>(r: Result<R, String>) -> Result<R, String> {
+    r.inspect_err(|e| eq_log::log!(General, MySQLError, "{e}"))
+}
+
+/// The server's pool, or why it cannot be had.
+async fn pooled(db: &Db) -> Result<mysql_async::Conn, String> {
+    db.conn()
+        .await
+        .map_err(|e| format!("Failed to connect to db: {e}"))
+}
+
+/// Answers one `Database` statement of a script.
+pub async fn run(db: &Db, call: SqlCall) -> Result<SqlReply, String> {
+    logged(
+        async {
+            if let Some(mut conn) = connect(&call.conn).await? {
+                let r = run_on(&mut conn, call).await;
+                let _ = conn.disconnect().await;
+                return r;
+            }
+            run_on(&mut pooled(db).await?, call).await
+        }
+        .await,
+    )
+}
+
+/// The part of `Database` and `Database:prepare` that talks to the server before `execute`: the
+/// connection, and with a `query` the statement's preparation.
+pub async fn check(db: &Db, conn: SqlConn, query: Option<String>) -> Result<(), String> {
+    async fn prep<C: Queryable>(conn: &mut C, query: Option<String>) -> Result<(), String> {
+        if let Some(q) = query {
+            conn.prep(q.as_str())
+                .await
+                .map_err(|e| stmt_error("Prepare", e, &q))?;
+        }
+        Ok(())
     }
-    let mut conn = db.conn().await.ok()?;
-    run_on(&mut conn, call).await
+    logged(
+        async {
+            if let Some(mut c) = connect(&conn).await? {
+                let r = prep(&mut c, query).await;
+                let _ = c.disconnect().await;
+                return r;
+            }
+            prep(&mut pooled(db).await?, query).await
+        }
+        .await,
+    )
 }
 
 #[cfg(test)]
@@ -126,5 +209,64 @@ mod tests {
         );
         assert!(matches!(param(SqlParam::Num(3.0)), Value::Int(3)));
         assert!(matches!(param(SqlParam::Num(3.5)), Value::Double(_)));
+    }
+
+    /// A refused connection is the error `QuestDB` throws. Before, the script saw an empty reply.
+    #[tokio::test]
+    async fn a_refused_connection_is_an_error() {
+        let conn = SqlConn::Custom {
+            host: "127.0.0.1".into(),
+            user: "u".into(),
+            pass: "p".into(),
+            name: "d".into(),
+            port: 1,
+        };
+        let e = connect(&conn).await.unwrap_err();
+        assert!(
+            e.starts_with("Failed to connect to db [127.0.0.1:1]"),
+            "{e}"
+        );
+    }
+
+    /// Against the database of EQEMU_SERVER_DIR (skips without). Before, each of these was an empty
+    /// reply.
+    #[tokio::test]
+    async fn a_failed_statement_gives_the_servers_message() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            return;
+        };
+        let pool =
+            eq_db_repos::conn::pool_from_eqemu_config(&format!("{dir}/eqemu_config.json")).unwrap();
+        let mut c = pool.get_conn().await.unwrap();
+        c.query_drop("CREATE TEMPORARY TABLE quest_sql_t (id INT PRIMARY KEY)")
+            .await
+            .unwrap();
+        let call = |query: &str, params: Vec<SqlParam>| SqlCall {
+            conn: SqlConn::Default,
+            query: query.into(),
+            params,
+        };
+        let insert = "INSERT INTO quest_sql_t VALUES (?)";
+        run_on(&mut c, call(insert, vec![SqlParam::Num(1.0)]))
+            .await
+            .unwrap();
+        for (q, p, want) in [
+            (insert, vec![SqlParam::Num(1.0)], "Execute error: (1062) ["),
+            (
+                "SELECT * FROM quest_sql_no_such_table",
+                vec![],
+                "Prepare error: (1146) [",
+            ),
+            (insert, vec![], "Bad arg count (got 0, expected 1) for ["),
+            (
+                "SELECT 1",
+                vec![SqlParam::Num(1.0)],
+                "Bad arg count (got 1, expected 0) for [",
+            ),
+        ] {
+            let e = run_on(&mut c, call(q, p)).await.unwrap_err();
+            assert!(e.starts_with(want), "{e}");
+            assert!(e.ends_with(&format!("for query [{q}]")) || e.ends_with(&format!("[{q}]")));
+        }
     }
 }

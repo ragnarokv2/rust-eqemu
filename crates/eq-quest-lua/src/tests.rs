@@ -384,10 +384,20 @@ impl QuestHost for Fake {
         self.rec(format!("faction {client} {args:?}"));
         3
     }
-    fn sql_call(&self, c: crate::SqlCall) -> Option<crate::SqlReply> {
+    fn sql_check(&self, _conn: crate::SqlConn, query: Option<String>) -> Result<(), String> {
+        match query {
+            Some(q) if q.contains("no_table") => Err(format!("Prepare error: {q}")),
+            None => Err("Failed to connect to db [h:1]".into()),
+            _ => Ok(()),
+        }
+    }
+    fn sql_call(&self, c: crate::SqlCall) -> Result<crate::SqlReply, String> {
         use crate::SqlVal::*;
         self.data_log.borrow_mut().push(format!("{c:?}"));
-        Some(crate::SqlReply {
+        if c.query.contains("dup") {
+            return Err("Execute error: (1062) [Duplicate entry]".into());
+        }
+        Ok(crate::SqlReply {
             columns: vec!["id".into(), "name".into()],
             rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
             affected: 3,
@@ -10416,6 +10426,38 @@ end"#,
         log.contains("Num(1.0), Str([120]), Bool(true), Null"),
         "{log}"
     );
+}
+
+/// A failed statement, preparation or connection raises the string luabind makes of the C++
+/// `std::runtime_error`, which `pcall` catches and which else stops the handler. Before, the script
+/// went on with an empty reply.
+#[test]
+fn a_failed_statement_raises_in_the_script() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local db = Database()
+  local ok, err = pcall(function() db:prepare("INSERT dup"):execute() end)
+  e.self:Say("execute " .. tostring(ok) .. " " .. err)
+  ok, err = pcall(function() return db:prepare("SELECT * FROM no_table") end)
+  e.self:Say("prepare " .. tostring(ok) .. " " .. err)
+  ok, err = pcall(function() return Database("h", "u", "p", "n", 1) end)
+  e.self:Say("connect " .. tostring(ok) .. " " .. err)
+  db:prepare("INSERT dup"):execute()
+  e.self:Say("not reached")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let said = host.calls().join("\n");
+    for want in [
+        "execute false std::runtime_error: 'Execute error: (1062) [Duplicate entry]'",
+        "prepare false std::runtime_error: 'Prepare error: SELECT * FROM no_table'",
+        "connect false std::runtime_error: 'Failed to connect to db [h:1]'",
+    ] {
+        assert!(said.contains(want), "{said}");
+    }
+    assert!(!said.contains("not reached"), "{said}");
+    let errors = format!("{:?}", q.errors());
+    assert!(errors.contains("(1062)"), "{errors}");
 }
 
 #[test]

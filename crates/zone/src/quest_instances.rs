@@ -160,9 +160,19 @@ impl InstanceBackend {
     }
 
     /// A script's `Database` statement.
-    pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
+    pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Result<eq_quest_lua::SqlReply, String> {
         self.on_rt(|r, db, _| r.block_on(crate::quest_sql::run(db, c)))
-            .flatten()
+            .unwrap_or_else(|| Err("Failed to connect to db".into()))
+    }
+
+    /// The connection and preparation a script's `Database` does before `execute`.
+    pub fn sql_check(
+        &self,
+        conn: eq_quest_lua::SqlConn,
+        query: Option<String>,
+    ) -> Result<(), String> {
+        self.on_rt(|r, db, _| r.block_on(crate::quest_sql::check(db, conn, query)))
+            .unwrap_or_else(|| Err("Failed to connect to db".into()))
     }
 
     /// `SharedDatabase::GetItem` for an item the zone has not read yet: the C++ maps every item,

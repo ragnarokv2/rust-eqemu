@@ -12750,7 +12750,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	present	crates/zone/s
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasDatabaseMember	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	-	evidence.tsv

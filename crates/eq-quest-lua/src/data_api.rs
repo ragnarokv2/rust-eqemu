@@ -81,7 +81,6 @@ fn delete(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String) -> bool {
         == Some("1")
 }
 
-/// The bucket value a script passes: a string or a number
 /// The stored name of an entity variable (see `CORPSE_VAR`)
 fn var_key(e: &Ent, name: String) -> String {
     match dying_corpse_name(e) {
@@ -98,6 +97,7 @@ fn var_names(e: &Ent) -> Vec<String> {
     names
 }
 
+/// The bucket value a script passes: a string or a number
 fn text(v: Value) -> String {
     match v {
         Value::String(s) => s.to_string_lossy().to_string(),

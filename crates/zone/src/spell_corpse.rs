@@ -228,17 +228,21 @@ impl Server {
         b.extend((instance_id as u16).to_le_bytes());
         b.extend([0u8; 2]);
         self.world.send(OP_DEPOP_ALL_PLAYERS_CORPSES, &b);
+        let lagging = Box::pin(self.save_corpses_before_summon(char_id)).await;
         let db = self.db.clone();
         let Ok(mut conn) = db.conn().await else {
             return 0;
         };
-        let rows = crate::db::ok(
+        let mut rows = crate::db::ok(
             db.repo::<CharacterCorpses>()
                 .get_where(&mut conn, &format!("`charid` = {char_id}"))
                 .await,
             "SummonAllCharacterCorpses",
         );
         drop(conn);
+        rows.retain(|r| {
+            !lagging.rows.contains(&r.id) && !lagging.deaths.contains(&r.time_of_death)
+        });
         // one with no row id yet may be among these rows: brought up again beside itself, it would be there
         // twice. shortcut: it stays down if that row's update then fails, until the row's zone boots again
         if !rows.is_empty() {
@@ -246,15 +250,16 @@ impl Server {
                 .entity
                 .corpses
                 .iter()
-                .filter(|(_, c)| {
-                    c.player.as_ref().is_some_and(|p| {
-                        // a refused death save made no row: this corpse is all that holds it
-                        p.character_id == char_id
-                            && p.db_id == 0
-                            && p.death_save.as_ref().is_none_or(|d| {
-                                d.row.load(std::sync::atomic::Ordering::SeqCst) != 0
-                            })
-                    })
+                .filter(|&(i, c)| {
+                    !lagging.ids.contains(i)
+                        && c.player.as_ref().is_some_and(|p| {
+                            // a refused death save made no row: this corpse is all that holds it
+                            p.character_id == char_id
+                                && p.db_id == 0
+                                && p.death_save.as_ref().is_none_or(|d| {
+                                    d.row.load(std::sync::atomic::Ordering::SeqCst) != 0
+                                })
+                        })
                 })
                 .map(|(&i, _)| i)
                 .collect();

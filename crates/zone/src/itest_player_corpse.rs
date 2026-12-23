@@ -1411,6 +1411,65 @@ async fn a_summon_keeps_the_corpse_no_row_holds() {
     .await;
 }
 
+/// What was looted and is not in the rows yet does not come back with a summon (entity.cpp:2058).
+#[tokio::test]
+async fn a_summon_does_not_bring_back_what_was_looted() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let (corpses, items) = (db.t("character_corpses"), db.t("character_corpse_items"));
+        let mut corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        corpse.loot.coin.platinum = 3;
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+
+        // the coin is taken and the update that says so is refused
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_coin CHECK (platinum <> 0)"),
+        )
+        .await;
+        let corpse = s.entity.corpses.get_mut(&id).unwrap();
+        corpse.loot.coin.platinum = 0;
+        corpse.player.as_mut().unwrap().changed = true;
+        assert_eq!(s.summon_all_corpses(c, [5.0, 0.0, 0.0, 0.0]).await, 0);
+        assert_eq!(s.entity.corpses[&id].loot.coin.platinum, 0);
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} DROP CONSTRAINT zz_coin"),
+        )
+        .await;
+
+        // an item is looted and its row is still there: the looter's save is not written
+        let row = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        let looted = eq_db_repos::tables::character_corpse_items::CharacterCorpseItems {
+            corpse_id: row,
+            equip_slot: 23,
+            item_id: 1001,
+            ..Default::default()
+        };
+        let mut conn = db.conn().await.unwrap();
+        db.repo().replace_many(&mut conn, &[looted]).await.unwrap();
+        drop(conn);
+        let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut();
+        p.unwrap().looted.push((23, 1001));
+        assert_eq!(s.summon_all_corpses(c, [6.0, 0.0, 0.0, 0.0]).await, 0);
+        assert!(s.entity.corpses.contains_key(&id), "it stays up");
+
+        // the looter's save lands, and the delete behind it
+        sql(&db, format!("DELETE FROM {items}")).await;
+        assert_eq!(s.summon_all_corpses(c, [7.0, 0.0, 0.0, 0.0]).await, 1);
+        let corpse = s.entity.corpses.values().next().unwrap();
+        assert_eq!((corpse.loot.coin.platinum, corpse.loot.items.len()), (0, 0));
+    })
+    .await;
+}
+
 /// With Zone:EnableShadowrest an emptied corpse whose rows could not be deleted is deleted by its
 /// decay: its row keeps no coin and is not buried.
 #[tokio::test]

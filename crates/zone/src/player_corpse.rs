@@ -95,6 +95,15 @@ pub(crate) type QueuedCorpse = (
     std::sync::Arc<NewCorpse>,
 );
 
+/// A character's corpses here whose rows lag behind them: entity ids, row ids, and the times of those
+/// whose first save still waits.
+#[derive(Default)]
+pub(crate) struct LaggingCorpses {
+    pub ids: Vec<u16>,
+    pub rows: Vec<u32>,
+    pub deaths: Vec<i64>,
+}
+
 /// platinum, gold, silver, copper, then the cursor's
 fn purse(pp: &crate::structs::emu::PlayerProfile_Struct) -> [i32; 8] {
     [
@@ -1040,6 +1049,46 @@ impl Server {
         }
     }
 
+    /// `EntityList::RemoveAllCorpsesByCharID` saves before a summon reads the rows. Returns the character's
+    /// corpses here whose rows still lag behind them: brought up from those, what was looted would be back.
+    pub(crate) async fn save_corpses_before_summon(&mut self, char_id: u32) -> LaggingCorpses {
+        // queued death saves first; one that is not over by then is told by its time below
+        let _ = self.writer.wait_at(char_id, "corpse summon").await;
+        let local: Vec<(u16, u16)> = self
+            .entity
+            .corpses
+            .iter()
+            .filter_map(|(&id, c)| {
+                let p = c.player.as_ref()?;
+                // deleted: saved again it would be a new row
+                let gone = c.loot.depop && p.db_id == 0;
+                let looter = c.loot.being_looted_by.or(c.loot.last_looter);
+                (p.character_id == char_id && !gone).then_some((id, looter.unwrap_or(0)))
+            })
+            .collect();
+        let mut lagging = LaggingCorpses::default();
+        for (id, looter) in local {
+            let looted_rows = self.corpse_keeps_items(looter, id).await;
+            self.save_player_corpse(id).await;
+            let Some(p) = self.entity.corpses.get(&id).and_then(|c| c.player.as_ref()) else {
+                continue;
+            };
+            if !(looted_rows || p.changed || p.queued.is_some()) {
+                continue;
+            }
+            lagging.ids.push(id);
+            let death_row = p
+                .death_save
+                .as_ref()
+                .map_or(0, |d| d.row.load(std::sync::atomic::Ordering::SeqCst));
+            lagging.rows.push(p.db_id.max(death_row));
+            lagging
+                .deaths
+                .extend(p.queued.as_ref().map(|(_, job)| job.2.time));
+        }
+        lagging
+    }
+
     /// What a corpse whose save keeps being refused holds, for whoever has to restore it
     fn log_unsaved_corpse(&self, id: u16) {
         let Some(c) = self.entity.corpses.get(&id) else {
@@ -1099,14 +1148,14 @@ impl Server {
             .get(&id)
             .and_then(|c| c.player.as_ref())
             .map_or((0, vec![]), |p| (p.db_id, p.looted.clone()));
-        let Some(cid) = self.cl(looter).map(|c| c.character_id) else {
-            return false;
-        };
+        let cid = self.cl(looter).map(|c| c.character_id);
         if db_id == 0 || looted.is_empty() {
             return false;
         }
         // the looter's saves and the deletes behind them; what did not finish is still a row
-        if self.writer.wait_at(cid, "looted corpse").await.is_err() {
+        if let Some(cid) = cid
+            && self.writer.wait_at(cid, "looted corpse").await.is_err()
+        {
             return true;
         }
         let Ok(mut conn) = self.db.conn().await else {

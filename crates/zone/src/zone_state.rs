@@ -25,19 +25,25 @@ use crate::spawn2::Spawn2;
 use crate::timer::Timer;
 use crate::{Server, log, unix_now};
 
-/// A save's clear and insert in one transaction: a save that fails or is cut off leaves the rows there were.
+/// A save's clear and insert in one transaction: a try that fails or is cut off leaves the rows there were
+/// (`save_zone_state` removes them after the third). `before`: the newest row id from before the first try
+/// that got to read it, so every row of the save is newer.
 /// READ COMMITTED takes no gap locks: with them, zones saving at once (a host stop) deadlock each other.
 pub(crate) async fn replace_zone_state(
     db: &crate::db::Db,
     zone_id: u32,
     instance_id: u32,
     rows: &[ZoneStateSpawns],
+    before: &mut Option<i64>,
 ) -> Result<(), mysql_async::Error> {
     let mut c = db.conn().await?;
     let mut opts = mysql_async::TxOpts::default();
     opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
     let mut tx = c.start_transaction(opts).await?;
     let repo = db.repo::<ZoneStateSpawns>();
+    if before.is_none() {
+        *before = Some(repo.get_max_id(&mut tx).await?);
+    }
     repo.delete_where(
         &mut tx,
         &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
@@ -197,6 +203,10 @@ impl Server {
 
     /// Zone::ClearZoneState
     pub async fn clear_zone_state(&mut self, zone_id: u32, instance_id: u32) {
+        self.delete_zone_state(zone_id, instance_id, "").await;
+    }
+
+    async fn delete_zone_state(&mut self, zone_id: u32, instance_id: u32, only: &str) {
         let db = self.db.clone();
         crate::db::ok(
             async {
@@ -204,7 +214,7 @@ impl Server {
                 db.repo::<ZoneStateSpawns>()
                     .delete_where(
                         &mut c,
-                        &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
+                        &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}{only}"),
                     )
                     .await
             }
@@ -334,8 +344,9 @@ impl Server {
             spawns.clear();
         }
         let n = spawns.len();
+        let mut before = None;
         for attempt in 1..=3 {
-            match replace_zone_state(&self.db, zone_id, instance_id, &spawns).await {
+            match replace_zone_state(&self.db, zone_id, instance_id, &spawns, &mut before).await {
                 Ok(()) => {
                     log!(Info, "Saved [{n}] zone state spawns");
                     return;
@@ -348,8 +359,10 @@ impl Server {
                          the previous one is removed: {e}"
                     );
                     // what stayed has been restored and looted since: kept, every later boot would
-                    // hand the same loot out again
-                    self.clear_zone_state(zone_id, instance_id).await;
+                    // hand the same loot out again. Not the rows of this save: a try whose reply was
+                    // lost may have committed them. None: no try got far enough to commit.
+                    let only = before.map_or_else(String::new, |id| format!(" AND `id` <= {id}"));
+                    self.delete_zone_state(zone_id, instance_id, &only).await;
                 }
                 // jitter: two that deadlocked must not meet again
                 Err(_) => {

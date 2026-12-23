@@ -107,7 +107,7 @@ async fn a_save_that_fails_leaves_the_saved_rows() {
         .await
         .unwrap();
         drop(c);
-        let failed = crate::zone_state::replace_zone_state(&db, ZONE.0, 0, &saved).await;
+        let failed = crate::zone_state::replace_zone_state(&db, ZONE.0, 0, &saved, &mut None).await;
         assert!(failed.is_err());
         assert_eq!(state_rows(&db).await.len(), saved.len());
     })
@@ -138,6 +138,7 @@ async fn many_zones_save_at_once_without_a_deadlock() {
                             row.zone_id,
                             row.instance_id,
                             &rows,
+                            &mut None,
                         )
                         .await
                     })
@@ -580,6 +581,49 @@ async fn a_zone_state_that_cannot_be_read_or_saved_is_kept() {
         s.quest_prox.zone_vars.insert("boom".into(), "1".into());
         s.zone_shutdown(false).await;
         assert!(state_rows(&db).await.is_empty());
+    })
+    .await;
+}
+
+/// The first try commits and its reply is lost, the next two are refused: what it wrote is not removed.
+#[tokio::test]
+async fn a_save_whose_commit_reply_was_lost_is_not_removed() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let mut s = boot(&through).await;
+        s.quest_prox.zone_vars.insert("k".into(), "old".into());
+        s.save_zone_state().await;
+        // inserts are refused from any connection but the first one's
+        let (t, ran) = (
+            format!("{PREFIX_Z}zone_state_spawns"),
+            format!("{PREFIX_Z}ran"),
+        );
+        for q in [
+            format!("DROP TABLE IF EXISTS {ran}"),
+            format!("CREATE TABLE {ran} (c BIGINT)"),
+            format!(
+                "CREATE TRIGGER {PREFIX_Z}once BEFORE INSERT ON {t} FOR EACH ROW BEGIN \
+                 IF EXISTS (SELECT 1 FROM {ran} WHERE c <> CONNECTION_ID()) THEN SIGNAL SQLSTATE '45000'; END IF; \
+                 INSERT INTO {ran} VALUES (CONNECTION_ID()); END"
+            ),
+        ] {
+            sql(&db, q).await;
+        }
+        s.quest_prox.zone_vars.insert("k".into(), "new".into());
+        // the command byte: `READ COMMITTED` holds the word too
+        *faults.lose_reply_to.lock().unwrap() = Some("\u{3}COMMIT");
+        s.save_zone_state().await;
+        let rows = state_rows(&db).await;
+        sql(&db, format!("DROP TABLE {ran}")).await;
+        assert!(faults.lose_reply_to.lock().unwrap().is_none(), "lost");
+        assert!(
+            rows.iter().any(|r| r.entity_variables.contains("new")),
+            "{} rows",
+            rows.len()
+        );
     })
     .await;
 }

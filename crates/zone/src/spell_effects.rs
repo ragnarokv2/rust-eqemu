@@ -119,6 +119,7 @@ impl Server {
                 .npcs
                 .get(&id)
                 .is_some_and(|n| n.npc_type.raid_target);
+        let casters = self.buff_casters(id);
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for (slot, buff) in buffs
@@ -152,12 +153,16 @@ impl Server {
                     {
                         continue;
                     }
-                    let amount = crate::buffs::value(
+                    let amount = crate::buffs::bonus_value(
                         self.rules.f(),
+                        &self.rules.formula,
                         &mob,
+                        entry.id,
                         &entry.formula,
                         i,
                         buff,
+                        None,
+                        &casters,
                         &mut rng,
                     );
                     match effect {
@@ -1104,7 +1109,7 @@ impl Server {
                 },
                 caster,
             };
-            let announced = self.init_buff_runes(&mut buff, entry, defender, caster);
+            let announced = self.init_buff_runes(&mut buff, entry, defender, caster, m);
             // `AddBuff` sends the window before the SE_NegateAttacks case writes the rune's hit count (spell_effects.cpp:1951):
             // the icon gets its counter with the first hit it takes
             let rune_hits =
@@ -2906,7 +2911,7 @@ impl Server {
                         i as i32,
                         EffectArgs {
                             caster_level: i32::from(buff.row.caster_level),
-                            instrument_mod: buff.row.instrument_mod as u32,
+                            instrument_mod: buff.instrument_mod(),
                             caster: caster.as_deref(),
                             buff_caster: caster.as_deref(),
                             ticsremaining: buff.row.ticsremaining,

@@ -1678,6 +1678,7 @@ impl Server {
         spell: &SpellData,
         target: &Mob,
         caster: u16,
+        caster_mob: &Mob,
     ) -> Option<u32> {
         // `buffs[slot].hit_number = spells[spell].hit_number`, grown by the caster's FcLimitUse / FcIncreaseNumHits
         if spell.numhits > 0 {
@@ -1701,12 +1702,16 @@ impl Server {
             let max = spell.formula.max_value[i];
             match e {
                 RUNE | ABSORB_MAGIC | NEGATE_ATTACKS => {
-                    let v = crate::buffs::value(
+                    let v = crate::buffs::bonus_value(
                         self.rules.f(),
+                        &self.rules.formula,
                         target,
+                        spell.id,
                         &spell.formula,
                         i,
                         buff,
+                        Some(caster_mob),
+                        &[],
                         &mut rng,
                     )
                     .max(0) as u32;
@@ -1734,6 +1739,7 @@ impl Server {
             return None;
         }
         let mob = self.spell_mob(id)?;
+        let casters = self.buff_casters(id);
         let z = self.zone.as_mut()?;
         let m = self.entity.mob_ref(id)?;
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
@@ -1747,8 +1753,18 @@ impl Server {
                 if e != effect {
                     continue;
                 }
-                let percent =
-                    crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                let percent = crate::buffs::bonus_value(
+                    self.rules.f(),
+                    &self.rules.formula,
+                    &mob,
+                    b.row.spell_id,
+                    &sd.formula,
+                    i,
+                    b,
+                    None,
+                    &casters,
+                    &mut rng,
+                );
                 let found = Mitigation {
                     slot,
                     percent,
@@ -1882,6 +1898,7 @@ impl Server {
             return None;
         }
         let mob = self.spell_mob(id)?;
+        let casters = self.buff_casters(id);
         let z = self.zone.as_mut()?;
         let m = self.entity.mob_ref(id)?;
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
@@ -1894,7 +1911,18 @@ impl Server {
                 if e != effect {
                     continue;
                 }
-                let v = crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                let v = crate::buffs::bonus_value(
+                    self.rules.f(),
+                    &self.rules.formula,
+                    &mob,
+                    b.row.spell_id,
+                    &sd.formula,
+                    i,
+                    b,
+                    None,
+                    &casters,
+                    &mut rng,
+                );
                 if best.is_none_or(|(cur, _)| cur < v) {
                     best = Some((v, i64::from(sd.limit_value[i])));
                 }
@@ -2132,6 +2160,7 @@ impl Server {
         };
         let mut total = 0i64;
         let mut last = None;
+        let casters = self.buff_casters(id);
         if let Some(z) = self.zone.as_mut() {
             let Some(m) = self.entity.mob_ref(id) else {
                 return (0, None);
@@ -2143,8 +2172,18 @@ impl Server {
                 };
                 for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                     if e == effect {
-                        total +=
-                            crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                        total += crate::buffs::bonus_value(
+                            self.rules.f(),
+                            &self.rules.formula,
+                            &mob,
+                            b.row.spell_id,
+                            &sd.formula,
+                            i,
+                            b,
+                            None,
+                            &casters,
+                            &mut rng,
+                        );
                         last = Some(b.row.spell_id);
                     }
                 }
@@ -3671,7 +3710,7 @@ mod tests {
             },
             caster: 0,
         };
-        s.init_buff_runes(&mut buff, &spell, &mob, 0);
+        s.init_buff_runes(&mut buff, &spell, &mob, 0, &mob);
         assert_eq!(buff.row.numhits, 2);
         let b = s.buffs_mut(client).unwrap();
         b.slots.resize_with(4, || None);
@@ -4162,7 +4201,7 @@ mod tests {
             },
             caster: client,
         };
-        s.init_buff_runes(&mut buff, &spell, &mob, client);
+        s.init_buff_runes(&mut buff, &spell, &mob, client, &mob);
         // 4 + 4 * 50% + 2
         assert_eq!(buff.row.numhits, 8);
         let who = FocusWho {

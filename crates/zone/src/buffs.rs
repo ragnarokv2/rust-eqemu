@@ -506,6 +506,74 @@ fn stacker_blocks(mob: &Mob, old: &SpellData, existing: &Buff, new_effect: i32) 
                 || (new_effect == 448 && tail(449))))
 }
 
+impl Buff {
+    /// The row's instrument mod, in tenths; a row that never got one (0) counts as 10, no mod.
+    pub(crate) fn instrument_mod(&self) -> u32 {
+        u32::try_from(self.row.instrument_mod)
+            .ok()
+            .filter(|&m| m != 0)
+            .unwrap_or(10)
+    }
+}
+
+impl Server {
+    /// `entity_list.GetMob(caster_id)` for the buffs of `id` with a mod above 10, the only ones
+    /// `CalcSpellEffectValue` asks about; read before the zone is borrowed for its rolls.
+    pub(crate) fn buff_casters(&self, id: u16) -> Vec<(u16, Box<Mob>)> {
+        let mut out: Vec<(u16, Box<Mob>)> = Vec::new();
+        let Some(m) = self.entity.mob_ref(id) else {
+            return out;
+        };
+        for b in m.buffs.slots.iter().flatten() {
+            if b.caster != 0
+                && b.instrument_mod() > 10
+                && !out.iter().any(|(c, _)| *c == b.caster)
+                && let Some(mob) = self.spell_mob(b.caster)
+            {
+                out.push((b.caster, Box::new(mob)));
+            }
+        }
+        out
+    }
+}
+
+/// `Mob::CalcSpellEffectValue` of a buff's effect, as its bonuses and runes read it: the formula's value with the
+/// buff's instrument mod. `caster` is given when the effect is applied (`SpellEffect`: the runes, base effects
+/// focus), `casters` by the bonus pass (`Server::buff_casters`: a non-bard's base effects mod).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bonus_value(
+    f: &eq_formulas::DynFormulas,
+    r: &eq_formulas::Rules,
+    target: &Mob,
+    spell_id: u16,
+    spell: &eq_formulas::spells::Spell,
+    slot: usize,
+    buff: &Buff,
+    caster: Option<&Mob>,
+    casters: &[(u16, Box<Mob>)],
+    rng: &mut impl EqRandom,
+) -> i64 {
+    f.calc_spell_effect_value(
+        target,
+        r,
+        spell_id,
+        spell,
+        slot as i32,
+        eq_formulas::spells::EffectArgs {
+            caster_level: i32::from(buff.row.caster_level),
+            instrument_mod: buff.instrument_mod(),
+            caster,
+            buff_caster: casters
+                .iter()
+                .find(|(id, _)| *id == buff.caster)
+                .map(|(_, m)| &**m),
+            ticsremaining: buff.row.ticsremaining,
+        },
+        rng,
+    )
+}
+
+/// The formula's value alone, no instrument mod: what the stacking check and `FindType` compare.
 pub(crate) fn value(
     f: &eq_formulas::DynFormulas,
     target: &Mob,

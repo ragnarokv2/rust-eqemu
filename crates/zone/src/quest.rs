@@ -124,6 +124,13 @@ impl Action {
         }
     }
 
+    fn is_chat(&self) -> bool {
+        matches!(
+            self,
+            Action::Say(..) | Action::Shout(..) | Action::Emote(..) | Action::Message(..)
+        )
+    }
+
     /// The client whose tasks a queued action changes.
     fn task_client(&self) -> Option<u32> {
         match self {
@@ -3499,14 +3506,19 @@ impl Server {
     pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
         let promised = self.entity.pending_npcs();
         let pending = |id: u32| promised.iter().any(|&(p, _)| u32::from(p) == id);
+        // the NPC of a death event is gone by the flush: what it says cannot wait
+        let departed = self.quest_prox.departed.as_ref().map(|d| u32::from(d.0));
         for a in actions {
             match a {
-                // said by (or to) an NPC still being made: it waits behind the spawn
+                // said by (or to) an NPC still being made: it waits behind the spawn, and the chat after it waits
+                // too, so the lines keep their order
                 Action::Say(id, _)
                 | Action::Emote(id, _)
                 | Action::Shout(id, _)
                 | Action::Message(id, ..)
-                    if pending(id) =>
+                    if pending(id)
+                        || departed != Some(id)
+                            && self.quest_pending.iter().any(Action::is_chat) =>
                 {
                     self.quest_pending.push(a)
                 }
@@ -3885,10 +3897,7 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
-            } else if matches!(
-                a,
-                Action::Say(..) | Action::Emote(..) | Action::Shout(..) | Action::Message(..)
-            ) {
+            } else if a.is_chat() {
                 self.quest_apply(vec![a]);
             } else if let Action::SpeakWith(client_id, _, npc) = a
                 && self.handle_task_speak_with(client_id as u16, npc).await

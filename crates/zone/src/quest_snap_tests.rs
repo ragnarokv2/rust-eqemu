@@ -1373,6 +1373,29 @@ end"#,
     assert!(text.contains("listed 2 Made 1 2 3 10 10"), "{text}");
 }
 
+/// The C++ says everything inside the call, so what a promised NPC says stays ahead of what others say after it,
+/// in its event and in the next one of the tick. Before, the others' lines went out first.
+#[tokio::test(flavor = "current_thread")]
+async fn chat_after_a_spawned_npc_s_keeps_its_order() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  if e.signal == 1 then
+    eq.spawn2(300, 0, 0, 1, 2, 3, 0):Say("line one")
+    e.self:Say("line two")
+  else
+    eq.get_entity_list():GetMobByNpcTypeID(300):Say("line three")
+    e.self:Say("line four")
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    let at = ["one", "two", "three", "four"].map(|n| text.find(&format!("line {n}")));
+    assert!(at[0].is_some() && at.is_sorted(), "{at:?} {text}");
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

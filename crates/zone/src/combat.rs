@@ -680,7 +680,9 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData, rules: &Rules) -> bo
         && off.is_none_or(ItemInstance::is_weapon)
         && (main.is_some()
             || off.is_some()
-            || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
+            || [class::MONK, class::BEASTLORD, 26, 34]
+                .into_iter()
+                .any(|k| c.has_class(k)))
 }
 
 /// `Mob::GetItemTypeBySkill`: the item type a projectile of `skill` shows (Hand to Hand and the rest: martial)
@@ -3097,7 +3099,8 @@ impl Server {
                         || m.itembonuses.more.magic_weapon
                 }) || (w.is_none()
                     && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
-                        || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
+                        || (c.level >= 30
+                            && (c.has_class(class::MONK) || c.has_class(class::BEASTLORD)))));
                 let bonus = self.weapon_hand_bonus(&m, c.level, w, hand);
                 (
                     m,
@@ -6111,6 +6114,56 @@ mod tests {
                 "level {level} MagicalAttack {ability} magic item {weapon:?}: {damage}"
             );
         }
+    }
+
+    /// Bare hands of a monk or beastlord of level 30 are magic (attack.cpp:1284), asked through `has_class` as
+    /// the other class gates are. Before, the swing read the stored class and did a magic-only target nothing.
+    #[tokio::test]
+    async fn a_client_of_level_30_with_the_monk_class_hurts_a_magic_only_target_bare_handed() {
+        for (mask, level, hurts) in [
+            (0, 30, false),
+            (1 << class::WARRIOR | 1 << class::MONK, 29, false),
+            (1 << class::WARRIOR | 1 << class::MONK, 30, true),
+            (1 << class::WARRIOR | 1 << class::BEASTLORD, 30, true),
+        ] {
+            let (mut s, client, victim) = crate::spell_effects::tests::zone_fixture();
+            s.zone.as_mut().unwrap().can_combat = true;
+            let v = s.entity.npcs.get_mut(&victim).unwrap();
+            let mut vt = (*v.npc_type).clone();
+            vt.special_abilities = "23,1".into();
+            v.npc_type = std::sync::Arc::new(vt);
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            (c.class_, c.class_mask, c.level) = (class::WARRIOR, mask, level);
+            c.pp.skills[skill::HAND_TO_HAND] = 100;
+            let full = s.entity.npcs[&victim].current_hp;
+            // (a swing can miss: many of them)
+            for _ in 0..60 {
+                s.melee_swing(client, victim, SLOT_PRIMARY).await;
+            }
+            // (a dead one leaves the list)
+            let hp = s.entity.npcs.get(&victim).map_or(0, |n| n.current_hp);
+            assert_eq!(
+                hp < full,
+                hurts,
+                "mask {mask:#x} level {level}: {hp}/{full}"
+            );
+        }
+    }
+
+    /// Empty fists dual wield for a client with the monk class (`CanThisClassDualWield`, mob.cpp:4653-4655).
+    /// Before, only the stored class counted.
+    #[test]
+    fn a_client_with_the_monk_class_dual_wields_empty_fists() {
+        let (mut c, rules) = warrior_with(0, 0);
+        c.class_ = class::WARRIOR;
+        c.pp.skills[skill::DUAL_WIELD] = 50;
+        let mut db = CombatData::default();
+        let max = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+        db.caps
+            .insert((class::WARRIOR, max, skill::DUAL_WIELD as u8), 200);
+        assert!(!can_dual_wield(&c, &db, &rules), "a warrior");
+        c.class_mask = 1 << class::WARRIOR | 1 << class::MONK;
+        assert!(can_dual_wield(&c, &db, &rules), "and a monk");
     }
 
     /// `Mob::Attack` for a bot (attack.cpp:1564-1700, bot.cpp:5800 `Bot::SetAttackTimer`): a bot swings with the

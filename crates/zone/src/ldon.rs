@@ -652,7 +652,8 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
         }
-        let event = if points < 0 {
+        // upstream counts a loss only for the themes: a purchase (theme 6) raises the gain event
+        let event = if points < 0 && theme_id <= theme::TAK {
             crate::quest::Event::LdonPointsLoss
         } else {
             crate::quest::Event::LdonPointsGain

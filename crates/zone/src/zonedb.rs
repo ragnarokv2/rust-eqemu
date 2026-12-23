@@ -1031,28 +1031,39 @@ impl Db {
     pub async fn delete_buyer(&self, cid: u32) {
         let r = async {
             let mut c = self.conn().await?;
-            self.repo::<eq_db_repos::tables::buyer::Buyer>()
-                .delete_buyer(
-                    &mut c,
-                    cid,
-                    &self.t("buyer_buy_lines"),
-                    &self.t("buyer_trade_items"),
-                )
-                .await
+            self.delete_buyer_on(&mut c, cid).await
         }
         .await;
         crate::db::ok(r, "DeleteBuyer");
     }
 
-    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.
-    pub async fn update_login_times(&self, cid: u32, at: u32) -> (u32, u32, bool) {
-        let r: R<(u32, u32, bool)> = async {
+    async fn delete_buyer_on(&self, c: &mut mysql_async::Conn, cid: u32) -> R<bool> {
+        self.repo::<eq_db_repos::tables::buyer::Buyer>()
+            .delete_buyer(
+                c,
+                cid,
+                &self.t("buyer_buy_lines"),
+                &self.t("buyer_trade_items"),
+            )
+            .await
+    }
+
+    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued. A
+    /// first login deletes the trader and buyer rows first and writes first_login last, as the C++ does, so
+    /// a failed delete is tried again.
+    pub async fn update_login_times(&self, cid: u32, at: u32) {
+        let r: R<()> = async {
             let mut c = self.conn().await?;
             let repo = self.rp::<CharacterData>();
             let mut e = repo.find_one(&mut c, cid).await?;
-            let first = e.first_login == 0;
-            let last = e.last_login;
-            if first {
+            if e.first_login == 0 {
+                // TraderRepository::DeleteWhere(char_id), BuyerRepository::DeleteBuyer
+                let trader = format!(
+                    "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
+                    self.t("trader")
+                );
+                eq_db_repos::repo::query_raw(&mut c, &trader).await?;
+                self.delete_buyer_on(&mut c, cid).await?;
                 e.first_login = at;
             }
             e.last_login = at;
@@ -1063,7 +1074,7 @@ impl Db {
                     "Failed to update login time for character_id [{cid}]"
                 );
             }
-            Ok((last, e.first_login, first))
+            Ok(())
         }
         .await;
         ok(r, "CompleteConnect login times")
@@ -1340,6 +1351,37 @@ mod login_row_tests {
                 );
                 assert_eq!(cell(&db, "last_login").await, kept.to_string());
             }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_failed_trader_delete_is_tried_again_at_the_next_login() {
+        let tables = [
+            ("character_data", ""),
+            ("trader", ""),
+            ("buyer", ""),
+            ("buyer_buy_lines", ""),
+            ("buyer_trade_items", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            character(&db).await;
+            let t = db.t("trader");
+            db.raw(&format!("INSERT INTO {t} (char_id) VALUES (7)"))
+                .await;
+            let rows = async || db.raw(&format!("SELECT char_id FROM {t}")).await.len();
+            db.raw(&format!("RENAME TABLE {t} TO {t}_away")).await;
+            db.update_login_times(7, 500).await;
+            db.raw(&format!("RENAME TABLE {t}_away TO {t}")).await;
+            assert_eq!(
+                (cell(&db, "first_login").await.as_str(), rows().await),
+                ("0", 1)
+            );
+            db.update_login_times(7, 600).await;
+            assert_eq!(
+                (cell(&db, "first_login").await.as_str(), rows().await),
+                ("600", 0)
+            );
         })
         .await;
     }

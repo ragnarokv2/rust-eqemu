@@ -158,7 +158,7 @@ impl Server {
             scaling_type(n),
             i32::from(n.level),
             z.zone_id,
-            z.instance_version,
+            self.content_version(),
         ))
     }
 

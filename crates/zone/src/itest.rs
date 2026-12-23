@@ -850,10 +850,11 @@ async fn a_zone_does_not_start_without_its_spells() {
     .await;
 }
 
-/// The doors of an instance are read with the version `NpcHooks::content_version` gives, as the zone points and
-/// the spawn data are: a fork's static instance (version 255) has the doors of its template version.
+/// An instance's content is read with the version `NpcHooks::content_version` gives, as the zone points and the
+/// spawn data are: a fork's static instance (version 255) has the doors, ground spawns, objects, traps and merchant
+/// lists of its template version.
 #[tokio::test]
-async fn doors_are_read_with_the_content_version() {
+async fn zone_content_is_read_with_the_content_version() {
     struct Template;
     impl crate::npc_hooks::NpcHooks for Template {
         fn content_version(&self, _: &crate::rules::Rules, version: u16) -> u16 {
@@ -861,25 +862,79 @@ async fn doors_are_read_with_the_content_version() {
         }
     }
     let mut tables = BOOT_TABLES.to_vec();
-    tables.push(("doors", "zone = 'qeynos2' AND version = 0"));
+    tables.extend([
+        ("doors", "zone = 'qeynos2' AND version = 0"),
+        ("items", "id = 1001"),
+        ("ground_spawns", ""),
+        ("object", ""),
+        ("object_contents", ""),
+        ("traps", ""),
+        ("merchantlist", ""),
+    ]);
     with_scratch(&tables, |db| async move {
-        let (mut s, _rx) = server(0, db, vec![]);
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
         assert!(s.startup().await);
         let zid = s.store.zone_id("qeynos2");
+        for (table, cols, values) in [
+            (
+                "ground_spawns",
+                "id, zoneid, item",
+                format!("1, {zid}, 1001"),
+            ),
+            ("object", "id, zoneid, type", format!("1, {zid}, 1")),
+            ("traps", "id, zone", "1, 'qeynos2'".into()),
+            (
+                "npc_types",
+                "id, name, merchant_id",
+                "7, 'Seller', 7".into(),
+            ),
+            ("spawnentry", "spawngroupID, npcID", "7, 7".into()),
+            ("spawn2", "id, spawngroupID, zone", "7, 7, 'qeynos2'".into()),
+            (
+                "merchantlist",
+                "merchantid, slot, item",
+                "7, 1, 1001".into(),
+            ),
+        ] {
+            db.raw(&format!(
+                "INSERT INTO {} ({cols}) VALUES ({values})",
+                db.t(table)
+            ))
+            .await;
+        }
         assert!(s.zone_bootup(zid, 0, false).await);
-        let doors = s.entity.doors.len();
-        assert!(doors > 0, "qeynos2 has doors");
-        let at_255 = |s: &mut Server| {
-            s.entity.doors.clear();
-            s.zone.as_mut().unwrap().instance_version = 255;
+        let loaded = |s: &Server| {
+            (
+                s.entity.doors.len(),
+                s.entity.objects.values().filter(|o| o.ground_spawn).count(),
+                s.entity
+                    .objects
+                    .values()
+                    .filter(|o| !o.ground_spawn)
+                    .count(),
+                s.traps.traps.len(),
+                s.merchants.permanent.len(),
+            )
         };
-        at_255(&mut s);
-        s.load_zone_doors().await;
-        assert_eq!(s.entity.doors.len(), 0, "no doors of version 255");
-        at_255(&mut s);
-        s.npc_hooks = std::sync::Arc::new(Template);
-        s.load_zone_doors().await;
-        assert_eq!(s.entity.doors.len(), doors);
+        let stock = loaded(&s);
+        assert!(stock.0 > 0, "qeynos2 has doors");
+        assert_eq!((stock.1, stock.2, stock.3, stock.4), (1, 1, 1, 1));
+        for (hooked, want) in [(false, (0, 0, 0, 0, 0)), (true, stock)] {
+            s.entity.doors.clear();
+            s.entity.objects.clear();
+            s.traps.traps.clear();
+            s.merchants.permanent.clear();
+            s.zone.as_mut().unwrap().instance_version = 255;
+            if hooked {
+                s.npc_hooks = std::sync::Arc::new(Template);
+            }
+            s.load_zone_doors().await;
+            s.load_ground_spawns().await;
+            s.load_zone_objects().await;
+            s.load_traps().await;
+            s.load_merchants().await;
+            assert_eq!(loaded(&s), want, "hooked {hooked}");
+        }
     })
     .await;
 }

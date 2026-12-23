@@ -143,7 +143,7 @@ impl Server {
         let w = format!(
             "`zone` = '{}' AND `version` = {} {}",
             eq_db_repos::escape(&z.short_name),
-            z.instance_version,
+            self.content_version(),
             self.content.filter_criteria()
         );
         let db = self.db.clone();

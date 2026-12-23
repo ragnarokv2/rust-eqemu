@@ -1028,8 +1028,9 @@ What each C++ function became:
   `m_last_seen_mob_position` set at CompleteConnect.
 
 **Hooks for forks** (`src/npc_hooks.rs`, `Server::npc_hooks: Arc<dyn NpcHooks>`, default `Vanilla`):
-- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version spawn
-  data is read with (spawn2, spawn groups, the bulk npc_types load). Default: unchanged.
+- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version the zone's
+  content is read with (spawn data, zone points, doors, ground spawns, objects, traps, merchant lists,
+  NPC scaling). Default: unchanged.
 - `fn spawn2_row(&self, rules: &Rules, version: u16, row: &mut Spawn2Row, enabled: &mut bool)` -
   each spawn2 row before its point is built. Default: nothing.
 - `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after

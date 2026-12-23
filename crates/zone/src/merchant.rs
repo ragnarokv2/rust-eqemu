@@ -2109,7 +2109,7 @@ impl Server {
     /// Zone::LoadMerchants (zone/zone.cpp:660).
     pub async fn load_merchants(&mut self) {
         let (short_name, version) = match self.zone.as_ref() {
-            Some(z) => (z.short_name.clone(), z.instance_version as i32),
+            Some(z) => (z.short_name.clone(), i32::from(self.content_version())),
             None => return,
         };
         let filter = self.content.filter_criteria();

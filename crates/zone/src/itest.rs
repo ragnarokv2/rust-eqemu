@@ -196,6 +196,12 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     client.zoneid = 2;
     client.lsid = 5;
 
+    // a zone that never ran boots for an incoming client, as in C++
+    from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;
+    assert!(s.zone.is_some());
+    s.zone_destroy();
+    told();
+
     // an accepted zone-to-zone request starts the countdown again: nothing is asked
     s.zone_bootup(2, 0, false).await;
     let mut ztz: ZoneToZone_Struct = pod::zeroed();
@@ -205,6 +211,14 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     from_world(&mut s, OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz)).await;
     assert!(s.zone_process().await);
     assert!(told().is_empty());
+
+    // one accepted while the zone asks: it says it stays, and the echo does not end it
+    assert!(idle(&mut s).await);
+    assert_eq!(told(), [1]);
+    from_world(&mut s, OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz)).await;
+    assert_eq!(told(), [0]);
+    from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
+    assert!(s.zone.is_some());
 
     // world sent someone before it heard that the zone is ending: the zone stays
     assert!(idle(&mut s).await);
@@ -231,8 +245,16 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     s.zone_bootup(2, 0, false).await;
     told();
     assert!(idle(&mut s).await);
-    s.zone.as_mut().unwrap().retiring = Instant::now().checked_sub(Duration::from_secs(3));
+    let asked = |secs| Instant::now().checked_sub(Duration::from_secs(secs));
+    s.zone.as_mut().unwrap().retiring = asked(9);
+    assert!(s.zone_process().await);
+    s.zone.as_mut().unwrap().retiring = asked(10);
     assert!(!s.zone_process().await);
+    s.zone_shutdown(false).await;
+    // an echo after that limit does not end the zone booted since
+    s.zone_bootup(2, 0, false).await;
+    from_world(&mut s, OP_ZONE_ENDING, &[1]).await;
+    assert!(s.zone.is_some());
     s.zone_shutdown(false).await;
 
     // #zoneshutdown and the like end at once, and say so before the zone is gone
@@ -242,6 +264,11 @@ async fn an_idle_zone_asks_world_before_it_shuts_down() {
     s.zone_shutdown(false).await;
     assert!(s.zone.is_none());
     assert_eq!(told(), [1]);
+
+    // world sent this before it heard: the zone it was for is gone, and world may have booted it in
+    // another process by now (C++ boots it here again)
+    from_world(&mut s, OP_ZONE_INC_CLIENT, pod::bytes(&client)).await;
+    assert!(s.zone.is_none());
 }
 
 #[tokio::test]
@@ -339,8 +366,12 @@ async fn boot_lifecycle_against_a_fake_world() {
     w.send(OP_ZONE_SHUTDOWN, pod::bytes(&b)).await;
     assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(0, 0, false));
 
-    // an incoming client boots the zone (dynamic), and the auth is added
+    // after a shutdown an incoming client is ignored (C++ boots the zone here), only a
+    // ZoneBootup brings it back
     w.send(OP_ZONE_INC_CLIENT, pod::bytes(&inc)).await;
+    w.send(OP_ZONE_SHUTDOWN, pod::bytes(&b)).await;
+    assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(0, 0, false));
+    w.send(OP_ZONE_BOOTUP, pod::bytes(&b)).await;
     assert_eq!(w.expect(OP_SET_ZONE).await, set_zone(2, 0, false));
     assert_eq!(w.expect(OP_GET_WORLD_TIME).await, vec![0]);
     w.expect(OP_UCS_SERVER_STATUS_REQUEST).await;

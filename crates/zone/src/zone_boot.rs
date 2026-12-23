@@ -52,7 +52,7 @@ fn startup_tables() -> Vec<&'static str> {
 }
 
 /// How long an idle zone waits for world to confirm that it may shut down
-const RETIRE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+const RETIRE_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl Server {
     /// main.cpp from the rules load to the content flags (the parts this port has). A zone that shares
@@ -293,6 +293,7 @@ impl Server {
 
     /// Zone::Bootup
     pub async fn zone_bootup(&mut self, zone_id: u32, instance_id: u32, is_static: bool) -> bool {
+        self.asleep = false;
         let Some(name) = self.store.zone_name(zone_id).map(str::to_string) else {
             return false;
         };
@@ -640,7 +641,7 @@ impl Server {
 
     /// `OP_ZONE_ENDING`: from here world holds this zone's clients back (`true`), or lets them in
     /// again (`false`). The byte also says whether the process survives the shutdown.
-    fn tell_world_ending(&self, ending: bool) {
+    pub(crate) fn tell_world_ending(&self, ending: bool) {
         let exits = !self.running
             || self.hosted.is_some()
             || self.rules.b("Zone:KillProcessOnDynamicShutdown");
@@ -774,6 +775,7 @@ impl Server {
             }
         }
         self.zone_destroy();
+        self.asleep = true;
         if self.rules.b("Zone:KillProcessOnDynamicShutdown") {
             log!(Info, "Shutting down");
             self.running = false;

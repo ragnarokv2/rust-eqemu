@@ -1019,6 +1019,18 @@ mod wake_tests {
         assert!(!s.net.as_ref().unwrap().has_input(&addr));
     }
 
+    /// A zone that has shut down cannot admit anyone: a client still on its way is disconnected.
+    #[tokio::test]
+    async fn a_client_of_a_zone_that_has_ended_is_let_go() {
+        let (mut s, mut c, addr) = streamed().await;
+        s.zone_shutdown(true).await;
+        send(&mut s, &mut c, addr, OP_ZoneEntry, &entry(b"Late"));
+        s.process().await;
+        assert!(s.entity.clients.is_empty());
+        let peer = s.net.as_ref().unwrap().peers.get(&addr);
+        assert!(peer.is_none_or(|p| p.conn.status != eq_stream::Status::Connected));
+    }
+
     /// A client in the zone is served ahead of the tick only for its zone request. What follows it
     /// (OP_DeleteSpawn, answered by OP_LogoutReply) waits, so that world's answer goes first.
     #[tokio::test]

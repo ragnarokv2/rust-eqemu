@@ -254,6 +254,11 @@ impl Server {
                             z.add_auth(&szic);
                         }
                     }
+                } else if self.asleep {
+                    // Unlike zone/worldserver.cpp:642-646, which boots here: world may have sent this
+                    // before it read `OP_ZONE_ENDING` and can boot the zone elsewhere by now. Only a
+                    // `ZoneBootup` brings this one back.
+                    log!(Info, "Ignoring an incoming client after shutdown");
                 } else {
                     self.defer(Deferred::Bootup {
                         zone_id: szic.zoneid,
@@ -482,6 +487,10 @@ impl Server {
             if ztz.response == 1 {
                 let d = z.autoshutdown_timer.duration();
                 z.autoshutdown_timer.start(d);
+                // it has asked world whether it may shut down: no longer, this client is coming
+                if z.retiring.take().is_some() {
+                    self.tell_world_ending(false);
+                }
             }
             self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
         }

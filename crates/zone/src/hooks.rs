@@ -137,6 +137,12 @@ pub trait ZoneHooks: Send + Sync {
         version
     }
 
+    /// Zone::LoadGroundSpawns, per `ground_spawns` row read for the zone booting or reloading as
+    /// `instance_id`; false = the row is not spawned
+    fn load_ground_spawn(&self, instance_id: u32, row_id: u32) -> bool {
+        true
+    }
+
     /// Z7: Client::OnDisconnect(hard) calls LeaveGroup()
     fn leave_group_on_disconnect(&self) -> bool {
         true

@@ -211,6 +211,13 @@ impl ZoneHooks for Chain {
     }
 
     /// first (false wins)
+    fn load_ground_spawn(&self, instance_id: u32, row_id: u32) -> bool {
+        self.p
+            .iter()
+            .all(|h| h.load_ground_spawn(instance_id, row_id))
+    }
+
+    /// first (false wins)
     fn leave_group_on_disconnect(&self) -> bool {
         self.p.iter().all(|h| h.leave_group_on_disconnect())
     }

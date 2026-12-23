@@ -655,8 +655,13 @@ impl Db {
             e.level = pp.level;
             e.deity = pp.deity;
             e.birthday = pp.birthday;
-            // never back: a save of this row alone holds the value as loaded, older than the entry's stamp
-            e.last_login = e.last_login.max(pp.lastlogin);
+            // never back: a save of this row alone holds the value as loaded, older than the entry's stamp.
+            // A value ahead of the clock is from before it stepped back: kept, it would drop every later save
+            e.last_login = if i64::from(e.last_login) <= eq_db_repos::now() {
+                e.last_login.max(pp.lastlogin)
+            } else {
+                pp.lastlogin
+            };
             e.time_played = pp.timePlayedMin;
             e.pvp_status = pp.pvp;
             e.level2 = pp.level2;
@@ -1294,6 +1299,47 @@ mod shared_platinum_tests {
                 .await
                 .unwrap();
             assert_eq!(sp, Some(140));
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod login_row_tests {
+    async fn cell(db: &crate::db::Db, col: &str) -> String {
+        let t = db.t("character_data");
+        let rows = db
+            .raw(&format!("SELECT `{col}` FROM {t} WHERE id = 7"))
+            .await;
+        eq_db_repos::latin1_decode(rows[0][0].as_deref().unwrap_or_default())
+    }
+
+    async fn character(db: &crate::db::Db) {
+        let t = db.t("character_data");
+        db.raw(&format!(
+            "INSERT INTO {t} (id, account_id, name) VALUES (7, 1, 'a')"
+        ))
+        .await;
+    }
+
+    /// `last_login` is what the late-save guard reads: a full save does not take it back, unless it is ahead of
+    /// the clock (the clock stepped back).
+    #[tokio::test]
+    async fn a_full_save_keeps_the_later_last_login_unless_it_is_in_the_future() {
+        crate::itest::with_scratch(&[("character_data", "")], |db| async move {
+            character(&db).await;
+            let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+            let epp = crate::pod::zeroed();
+            let now = eq_db_repos::now() as u32;
+            pp.lastlogin = now - 100;
+            for (row, kept) in [(now - 10, now - 10), (now + 3600, now - 100)] {
+                db.set_last_login(7, row).await;
+                assert!(
+                    db.save_character_data(7, 1, &pp, &epp, true, "", false)
+                        .await
+                );
+                assert_eq!(cell(&db, "last_login").await, kept.to_string());
+            }
         })
         .await;
     }

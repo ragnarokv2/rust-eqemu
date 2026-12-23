@@ -252,7 +252,7 @@ impl CombatData {
     /// Client::MaxSkill: the highest cap over every class of `class_mask` (`1 << class` bits, see
     /// `ZoneHooks::class_mask`); a stock character is its one class (mask 0 or `1 << class`).
     pub fn client_cap(&self, class: u8, class_mask: u32, level: u8, skill: usize) -> u16 {
-        if class_mask == 0 || class_mask == 1u32 << class {
+        if class_mask == 0 || class_mask == crate::hooks::class_mask_bit(class) {
             return self.cap(class, level, skill);
         }
         (1u8..=16)

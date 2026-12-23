@@ -20,6 +20,13 @@ use eq_rof2::structs::emu::AA_Array;
 
 pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// The bit of a class in a class mask (`1 << class`, `ZoneHooks::class_mask`): none for a class id of 32 and
+/// above, which no mask holds. A shift by it panics in debug and wraps to a player class's bit in release
+/// (34, `MonkGM`, to the Cleric's).
+pub(crate) fn class_mask_bit(class: u8) -> u32 {
+    1u32.checked_shl(class.into()).unwrap_or(0)
+}
+
 #[allow(unused_variables)]
 pub trait ZoneHooks: Send + Sync {
     /// A player to player trade completed (`Client::PlayerTradeEventLog`: what both sides gave).
@@ -51,7 +58,7 @@ pub trait ZoneHooks: Send + Sync {
     /// The classes a character can use abilities of, as `1 << class` bits (a stock character is
     /// its one class). Called after `character_loaded`; the AA rank checks use it.
     fn class_mask(&self, client: u16, class: u8) -> u32 {
-        1u32 << class
+        class_mask_bit(class)
     }
 
     /// Skills a fork adds past the stock ids 0..=`HIGHEST_SKILL` (the profile has `MAX_PP_SKILL` slots), as

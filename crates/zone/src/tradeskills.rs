@@ -802,7 +802,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         let raw_now = skill_of(c, tradeskill) as u16;
         let (class, mask, level, skills) = (c.class_, c.class_mask, c.level, c.pp.skills);
-        let maxskill = if mask == 0 || mask == 1u32 << class {
+        let maxskill = if mask == 0 || mask == crate::hooks::class_mask_bit(class) {
             max_skill(&self.combat_data.caps, class, tradeskill, level)
         } else {
             (1u8..=16)

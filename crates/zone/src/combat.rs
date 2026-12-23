@@ -812,7 +812,7 @@ impl Client {
         if self.class_mask == 0 {
             self.class_ == class
         } else {
-            self.class_mask & (1u32 << class) != 0
+            self.class_mask & crate::hooks::class_mask_bit(class) != 0
         }
     }
 
@@ -4159,6 +4159,19 @@ mod tests {
             client_mob(&c, &db, &rules).has_skill[skill::PARRY],
             "two classes"
         );
+    }
+
+    /// Mob::HasClass with a class mask: a class id of 32 and above (the bare-handed second swing asks for 34,
+    /// `MonkGM`) is in no mask. Before, asking for it panicked in debug and answered yes to any Cleric's mask
+    /// in release.
+    #[test]
+    fn a_class_past_the_mask_is_not_in_it() {
+        let (mut c, _rules) = warrior_with(0, 0);
+        c.class_mask = (1 << class::CLERIC) | (1 << class::WARRIOR);
+        assert!(c.has_class(class::CLERIC));
+        for k in [32, 34, 255] {
+            assert!(!c.has_class(k), "{k}");
+        }
     }
 
     /// `CanThisClassDualWield` asks `HasSkill(DualWield)` (mob.cpp:4636): a Dual Wield value on a class with no cap for it is not a

@@ -489,7 +489,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        let bit = 1u32 << (u32::from(c.class_).max(1) - 1);
+        let bit = crate::item_scroll::class_bit(c.class_.max(1));
         let click_type = item.Click.Type;
         if item.Classes != 65535 && item.Classes & bit == 0 {
             if click_type == EQUIP_CLICK {

@@ -783,6 +783,29 @@ async fn taunt_checks_its_argument_and_the_skill() {
     );
 }
 
+/// bot_taunt.cpp:172: a bot's pet taunts when told to, and says so to scripts (one flag in C++).
+#[tokio::test]
+async fn taunt_reaches_the_pet_of_a_bot() {
+    use crate::pets::{PetState, pet_type};
+    let (mut s, id) = server();
+    let b = spawned(&mut s, id, 1, "Alpha", 1);
+    let mut pet = crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+    pet.pet = Some(PetState::new(b, b"Alpha".to_vec(), pet_type::NORMAL, 5, 0));
+    let taunt = crate::bot::commands::actions::SKILL_TAUNT as u8;
+    let mut data = (*s.combat_data).clone();
+    data.caps.insert((pet.class_, pet.level, taunt), 100);
+    s.combat_data = data.into();
+    let pet = s.add_npc(pet);
+    for (word, on) in [("on", true), ("off", false)] {
+        run(&mut s, id, &format!("^taunt {word} pet spawned")).await;
+        let n = &s.entity.npcs[&pet];
+        assert_eq!(
+            (n.is_taunting(), n.pet.as_ref().unwrap().taunting),
+            (on, on)
+        );
+    }
+}
+
 /// bot_pull.cpp:20: without an attackable NPC target "Your current target is not attackable!" (a client, bot or
 /// no target is none).
 #[tokio::test]

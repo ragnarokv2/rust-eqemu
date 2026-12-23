@@ -548,6 +548,14 @@ impl Npc {
         self.pet.as_ref().map_or(self.taunting, |p| p.taunting)
     }
 
+    /// NPC::SetTaunting without the owner's button
+    pub fn set_taunting(&mut self, on: bool) {
+        self.taunting = on;
+        if let Some(p) = self.pet.as_mut() {
+            p.taunting = on;
+        }
+    }
+
     /// NPC::IsEngaged: something is on the hate list
     pub fn is_engaged(&self) -> bool {
         !self.combat.hate.is_empty()

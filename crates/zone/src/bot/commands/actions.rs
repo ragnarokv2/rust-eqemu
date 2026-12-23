@@ -209,7 +209,7 @@ impl Server {
                     continue;
                 }
                 if let Some(n) = self.entity.npcs.get_mut(&pet_id) {
-                    n.taunting = state;
+                    n.set_taunting(state);
                 }
                 self.bot_raid_group_say(
                     b,

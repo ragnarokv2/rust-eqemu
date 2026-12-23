@@ -1502,7 +1502,7 @@ impl Server {
                         != 0
                 });
                 if can && let Some(n) = self.entity.npcs.get_mut(&pet) {
-                    n.taunting = taunt;
+                    n.set_taunting(taunt);
                 }
             }
             self.bot_save(b).await;

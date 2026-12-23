@@ -143,10 +143,9 @@ impl Server {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     return;
                 };
-                n.taunting = on;
+                n.set_taunting(on);
                 // a pet of a client also moves the client's taunt button
-                if let Some(p) = n.pet.as_mut() {
-                    p.taunting = on;
+                if let Some(p) = n.pet.as_ref() {
                     let owner = p.owner;
                     if self.entity.clients.contains_key(&owner) {
                         self.pet_button(owner, crate::pets::button::TAUNT, u8::from(on));

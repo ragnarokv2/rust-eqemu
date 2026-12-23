@@ -218,7 +218,9 @@ impl Server {
         self.npc_wipe_hate_list(target);
         // caster->SetPet(this), PetOrder::Follow, standing, PetType::Charmed, SetPetSpellID(0)
         if let Some(n) = self.entity.npcs.get_mut(&target) {
-            n.pet = Some(PetState::new(caster, owner_name, pet_type::CHARMED, 0, 0));
+            let mut p = PetState::new(caster, owner_name, pet_type::CHARMED, 0, 0);
+            p.taunting = n.taunting; // the charm leaves NPC::taunting as it was, both ways
+            n.pet = Some(p);
         }
         self.pet_stand_after_charm(target);
         // NPC::ModifyStatsOnCharm(false, charmer): EVENT_CHARM_START
@@ -339,6 +341,7 @@ impl Server {
         self.modify_stats_on_charm(id, true);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.guard_point = n.guard_point_charm;
+            n.taunting = n.is_taunting();
             // SetOwnerID(0), SetPetType(None), SetHeld(false) ...: the whole pet state
             n.pet = None;
         }
@@ -1150,8 +1153,12 @@ mod tests {
             let foe_state = s.entity.npcs.get_mut(&foe).unwrap();
             foe_state.combat.hate.add(pet, 5, 0);
             foe_state.ai.special[49] = immune;
-            s.entity.npcs.get_mut(&pet).unwrap().ai.special[49] = immune;
+            let p = s.entity.npcs.get_mut(&pet).unwrap();
+            p.ai.special[49] = immune;
+            // NPC::taunting outlives the charm as the button left it
+            (p.taunting, p.pet.as_mut().unwrap().taunting) = (!takes, takes);
             s.charm_faded(pet);
+            assert_eq!(s.entity.npcs[&pet].is_taunting(), takes);
             let hates = |s: &Server, id: u16| s.entity.npcs[&id].combat.hate.contains(owner);
             assert_eq!(hates(&s, foe), takes, "foe, immune {immune}");
             assert_eq!(hates(&s, pet), takes, "pet, immune {immune}");

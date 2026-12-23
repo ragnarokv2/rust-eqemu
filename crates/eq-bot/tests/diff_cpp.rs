@@ -2131,7 +2131,10 @@ struct RustStack {
     world_task: tokio::task::JoinHandle<World>,
     ztmp: PathBuf,
     _login: Guard,
-    _zone_threads: Vec<std::thread::JoinHandle<i32>>,
+    /// Dropped with the scenario, which ends the zones: one that runs on in the test process fails the queries of
+    /// its spawn timers on the closed pool and takes CPU from the scenarios after it.
+    _stop: tokio::sync::watch::Sender<()>,
+    _zone_threads: Vec<std::thread::JoinHandle<()>>,
 }
 
 /// Copy the scenario's tables to `zz_rustzone_*` copies in the scratch database and start the Rust login, world
@@ -2606,6 +2609,7 @@ async fn start_rust(
     }
     // zoning needs a second zone process for the destination, on both stacks
     let mut _zone_threads = vec![];
+    let (stop, stopped) = tokio::sync::watch::channel(());
     for n in 0..if two_zones(kind) { 2 } else { 1 } {
         let zcfg = rust_zone::config::Config {
             dir: ztmp.clone(),
@@ -2643,6 +2647,7 @@ async fn start_rust(
         assert!(s.startup().await, "zone startup");
         // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
         // current-thread runtime instead of the shared multi-thread one
+        let mut stopped = stopped.clone();
         _zone_threads.push(
             std::thread::Builder::new()
                 .stack_size(64 << 20)
@@ -2651,7 +2656,12 @@ async fn start_rust(
                         .enable_all()
                         .build()
                         .unwrap()
-                        .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                        .block_on(async {
+                            tokio::select! {
+                                _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
+                                _ = stopped.changed() => {}
+                            }
+                        })
                 })
                 .unwrap(),
         );
@@ -2665,6 +2675,7 @@ async fn start_rust(
         world_task,
         ztmp,
         _login,
+        _stop: stop,
         _zone_threads,
     }
 }

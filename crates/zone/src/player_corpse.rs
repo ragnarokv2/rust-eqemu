@@ -998,13 +998,19 @@ impl Server {
         true
     }
 
-    /// A last try for the corpses whose save was refused: they go with the zone.
+    /// A last try for the corpses whose save was refused: they go with the zone. A depopped one with no
+    /// row stays gone, as in the corpse pass: saved, a buried corpse would be there twice.
     pub(crate) async fn save_unsaved_corpses(&mut self) {
         let unsaved: Vec<u16> = self
             .entity
             .corpses
             .iter()
-            .filter(|(_, c)| c.player.as_ref().is_some_and(|p| p.changed))
+            .filter(|(_, c)| {
+                let depop = c.loot.depop;
+                c.player
+                    .as_ref()
+                    .is_some_and(|p| p.changed && (!depop || p.db_id != 0))
+            })
             .map(|(&id, _)| id)
             .collect();
         for id in unsaved {
@@ -3302,6 +3308,55 @@ mod tests {
             })
             .await;
         }
+    }
+
+    /// The stop's last try leaves a buried corpse alone: saved again it was a second, unburied copy.
+    #[tokio::test]
+    async fn a_buried_corpse_is_not_saved_again_when_the_zone_stops() {
+        use mysql_async::prelude::Queryable;
+        let tables: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("character_currency", ""),
+            ("character_corpses", ""),
+            ("character_corpse_items", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let corpses = db.t("character_corpses");
+            let mut admin = db.conn().await.unwrap();
+            let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.cl(c).unwrap().character_id = 7;
+            let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+            let id = s.add_player_corpse(corpse, None);
+            s.entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap()
+                .changed = true;
+            s.save_player_corpse(id).await;
+            // a later update the database refused
+            s.entity
+                .corpses
+                .get_mut(&id)
+                .unwrap()
+                .player
+                .as_mut()
+                .unwrap()
+                .changed = true;
+            assert!(s.depop_player_corpse_cmd(id, true).await);
+            s.zone_shutdown(true).await;
+            let _ = s.writer.flush_all().await;
+            let buried: Vec<u8> = admin
+                .query(format!("SELECT is_buried FROM {corpses}"))
+                .await
+                .unwrap();
+            assert_eq!(buried, [1]);
+        })
+        .await;
     }
 
     /// A second death in the same second as a stored corpse makes its own corpse (before, it was taken for

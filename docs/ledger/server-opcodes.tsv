@@ -253,7 +253,7 @@ zone ServerOP_DetailsChange	present	crates/zone/src/raids.rs	-	0x0108 zone/world
 zone ServerOP_DisbandGroup	present	crates/zone/src/groups.rs	-	0x003d zone/worldserver.cpp
 zone ServerOP_DropClient	present	crates/zone/src/worldserver.rs	-	0x0041 zone/worldserver.cpp
 zone ServerOP_DzAddPlayer	present	crates/zone/src/dz.rs	-	0x0465 zone/dynamic_zone.cpp zone/worldserver.cpp
-zone ServerOP_DzAddRemoveMember	present	crates/zone/src/worldserver.rs	-	0x0450 zone/dynamic_zone.cpp zone/worldserver.cpp
+zone ServerOP_DzAddRemoveMember	present	crates/zone/src/dz.rs	-	0x0450 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzCharacterLockout	present	crates/zone/src/dz.rs	-	0x0464 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzCreated	present	crates/zone/src/worldserver.rs	-	0x045c zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzDeleted	present	crates/zone/src/dz.rs	-	0x045d zone/dynamic_zone.cpp zone/worldserver.cpp
@@ -267,7 +267,7 @@ zone ServerOP_DzLockout	present	crates/zone/src/worldserver.rs	-	0x0462 zone/dyn
 zone ServerOP_DzLockoutDuration	present	crates/zone/src/worldserver.rs	-	0x0463 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzMakeLeader	present	crates/zone/src/dz.rs	-	0x0468 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzMovePC	present	crates/zone/src/dz.rs	-	0x045f zone/dynamic_zone.cpp zone/worldserver.cpp
-zone ServerOP_DzRemoveAllMembers	present	crates/zone/src/worldserver.rs	-	0x0451 zone/dynamic_zone.cpp zone/worldserver.cpp
+zone ServerOP_DzRemoveAllMembers	present	crates/zone/src/dz.rs	-	0x0451 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzReplayOnJoin	present	crates/zone/src/worldserver.rs	-	0x0461 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzSetCompass	present	crates/zone/src/worldserver.rs	-	0x0454 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzSetSafeReturn	present	crates/zone/src/worldserver.rs	-	0x0455 zone/dynamic_zone.cpp zone/worldserver.cpp

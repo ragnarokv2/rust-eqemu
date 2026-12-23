@@ -2447,7 +2447,7 @@ functions	zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zo
 functions	zone/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
 functions	zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	present	crates/zone/src/dz.rs	pub(crate) fn set_dz_removal_timer(&mut self, id: u16, enable: bool) {
 functions	zone/dynamic_zone.cpp DynamicZone::SetLocked	present	crates/zone/src/dz.rs	pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
-functions	zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	"DzAddCharacterLockout",
+functions	zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout(&self, char_ids: &[u32], l: &DzLockout) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	AddLockoutDuration {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	pub fn has_lockout(&self, event: &str, now: i64) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	pub fn has_member(&self, id: u32) -> bool {

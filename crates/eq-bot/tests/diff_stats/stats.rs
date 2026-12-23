@@ -178,34 +178,37 @@ pub async fn gear(
         ))
         .await
         .unwrap();
+    let who = match set {
+        "overlevel" => {
+            format!("races = 65535 AND classes = 65535 AND reqlevel > {level} AND reqlevel < 255")
+        }
+        "wrongclass" => format!(
+            "races = 65535 AND classes <> 65535 AND classes <> 0 AND (classes & (1 << {})) = 0 AND reqlevel <= {level}",
+            class - 1
+        ),
+        _ => format!("races = 65535 AND classes = 65535 AND reqlevel <= {level}"),
+    };
+    // one scan of `items` for all the slots: a query for each slot was most of the gear scenario's time
+    let ranked: Vec<(u32, i32, i64)> = c
+        .query(format!(
+            "SELECT id, loregroup, slots FROM items WHERE itemclass = 0 AND {who} AND bagslots = 0 \
+             AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id"
+        ))
+        .await
+        .unwrap();
     // not the charm slot (0): left out since the runs where its item packet differed (fixed, DIFF_STATS.md)
     for slot in 1..=22u32 {
-        let who = match set {
-            "overlevel" => format!(
-                "races = 65535 AND classes = 65535 AND reqlevel > {level} AND reqlevel < 255"
-            ),
-            "wrongclass" => format!(
-                "races = 65535 AND classes <> 65535 AND classes <> 0 AND (classes & (1 << {})) = 0 AND reqlevel <= {level}",
-                class - 1
-            ),
-            _ => format!("races = 65535 AND classes = 65535 AND reqlevel <= {level}"),
-        };
-        let q = format!(
-            "SELECT id, loregroup FROM items WHERE itemclass = 0 AND (slots & (1 << {slot})) <> 0 AND {who} AND bagslots = 0 \
-             AND augtype = 0 AND stackable = 0 ORDER BY ({order}) DESC, id LIMIT 60"
-        );
         // the best one that is no lore conflict with what is picked: a group above 0 once, -1 one of each item
         let conflicts = |id: u32, group: i32| {
             group != 0 && (worn.contains(&id) || v.iter().any(|&(_, p)| p == id))
                 || group > 0 && groups.contains(&group)
         };
-        let best = c
-            .query::<(u32, i32), _>(q)
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|&(id, group)| !unique || !conflicts(id, group));
-        if let Some((id, group)) = best {
+        let best = ranked
+            .iter()
+            .filter(|&&(_, _, slots)| slots & (1 << slot) != 0)
+            .take(60)
+            .find(|&&(id, group, _)| !unique || !conflicts(id, group));
+        if let Some(&(id, group, _)) = best {
             groups.push(group);
             v.push((slot, id));
         }

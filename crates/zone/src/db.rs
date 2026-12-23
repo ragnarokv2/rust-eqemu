@@ -26,8 +26,6 @@ pub struct Db {
     /// `content_db`: the schema of a separate content database on the same server (None: the
     /// content tables are in this database, `content_db.SetMySQL(database)`)
     content: Option<std::sync::Arc<str>>,
-    /// lockout writes that failed, for any copy of this `Db` (the script thread's too)
-    pub(crate) redo: std::sync::Arc<std::sync::Mutex<Vec<crate::dz_db::LockoutWrite>>>,
 }
 
 /// The failed queries of one run of a write-behind job, by what the failure says (writer.rs).
@@ -224,7 +222,6 @@ impl Db {
             prefix: String::new(),
             opts: Some(opts.into()),
             content: None,
-            redo: Default::default(),
         }
     }
 
@@ -243,7 +240,6 @@ impl Db {
             prefix: prefix.into(),
             opts: None,
             content: None,
-            redo: Default::default(),
         }
     }
 
@@ -262,7 +258,6 @@ impl Db {
             prefix: "zz_rustzone_".into(),
             opts: None,
             content: None,
-            redo: Default::default(),
         }
     }
 
@@ -277,7 +272,6 @@ impl Db {
             prefix: self.prefix.clone(),
             opts: self.opts.clone(),
             content: self.content.clone(),
-            redo: self.redo.clone(),
         }
     }
 

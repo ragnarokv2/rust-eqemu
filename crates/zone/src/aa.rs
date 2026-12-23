@@ -1262,21 +1262,15 @@ impl Server {
     /// Client::RemoveExpendedAA: the row of an ability that is gone
     async fn remove_expended_aa(&mut self, filter: &str) {
         // a row left behind is the ability back at the next login
-        for _ in 0..3 {
-            let r = async {
-                let mut conn = self.db.conn().await?;
-                self.db
-                    .repo::<CharacterAlternateAbilities>()
-                    .delete_where(&mut conn, filter)
-                    .await
-            }
-            .await;
-            let deleted = r.is_ok();
-            ok(r, "RemoveExpendedAA");
-            if deleted {
-                return;
-            }
-        }
+        let db = &self.db;
+        repeat(3, "RemoveExpendedAA", || async move {
+            let mut conn = db.conn().await?;
+            db.repo::<CharacterAlternateAbilities>()
+                .delete_where(&mut conn, filter)
+                .await?;
+            Ok(())
+        })
+        .await;
     }
 
     /// Mob::ExpendAlternateAdvancementCharge
@@ -2155,6 +2149,27 @@ impl Server {
         ok(r, "DeleteCharacterAAs");
         done
     }
+}
+
+/// An idempotent write, run up to `tries` times until it is answered. A slow failure (a lock wait runs
+/// out after 50 s) is not tried again: the zone waits.
+async fn repeat<F>(tries: u32, what: &str, mut write: impl FnMut() -> F) -> bool
+where
+    F: Future<Output = crate::db::R<()>>,
+{
+    let started = std::time::Instant::now();
+    for _ in 0..tries {
+        let r = write().await;
+        let done = r.is_ok();
+        ok(r, what);
+        if done {
+            return true;
+        }
+        if started.elapsed().as_secs() >= 1 {
+            break;
+        }
+    }
+    false
 }
 
 /// The character_alternate_abilities rows of LoadAlternateAdvancement.

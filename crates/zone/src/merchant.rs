@@ -1612,6 +1612,18 @@ impl Server {
         };
         // client_update stays false as in C++ (a client delete packet makes the client
         // print "Tried to sell possessions that were NULL")
+        // raised while the item is still there, as upstream: also for a sale the database then refuses
+        self.quest_merchant_trade(
+            id,
+            crate::quest::Event::MerchantSell,
+            [
+                npc_type_id,
+                merchant_id,
+                { inst.item.ID },
+                mp.quantity,
+                price,
+            ],
+        );
         // the item and the coin: one transaction. The price is in its row only: the purse gets it, and
         // the client is answered, when the write is over (a refused sale must not have paid)
         self.hold_pay(char_id);
@@ -1733,17 +1745,12 @@ impl Server {
                 self.send_item_packet(id, (freeslot - 1) as i16, &inst2, packet_type::MERCHANT);
             }
         }
-        // shortcut: no quest or player event for a seller who left before the answer; keep what the
-        // events need in the `Sale` if a script must see those
+        // shortcut: no player event for a seller who left before the answer; keep what it needs in the
+        // `Sale` if the log must have it
         if !here {
             return;
         }
 
-        self.quest_merchant_trade(
-            id,
-            crate::quest::Event::MerchantSell,
-            [npc_type_id, merchant_id, { inst.item.ID }, quantity, price],
-        );
         if inst.is_charged() {
             actual_qty = 1;
         }
@@ -2958,6 +2965,26 @@ mod tests {
         let inv = &s.entity.clients[&id].items.inv;
         assert!(inv.get(slot).is_none());
         assert_eq!(inv.get(invslot::slotCursor).map(|i| i.id()), Some(1001));
+    }
+
+    /// EVENT_MERCHANT_SELL runs while the sold item is still in its slot (client_packet.cpp:14526, before
+    /// DeleteItemInInventory).
+    #[tokio::test]
+    async fn the_sell_script_still_finds_the_item() {
+        crate::itest::with_scratch(SELLER_TABLES, |db| async move {
+            let (mut s, id, _, slot, sell) = a_seller(&db, 1).await;
+            let script = format!(
+                "function event_merchant_sell(e) e.self:SetEntityVariable('held', tostring(e.self:GetItemIDAt({slot}))) end\n"
+            );
+            let dir = crate::quest_events_raised::scripts(&mut s, &[("global/player.lua", &script)]);
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            s.finish_one().await;
+            s.run_deferred().await;
+            s.quest_flush().await;
+            assert_eq!(crate::quest_events_raised::var(&s, id, "held").as_deref(), Some("1001"));
+            let _ = std::fs::remove_dir_all(dir);
+        })
+        .await;
     }
 
     /// A sale the database refuses: no coin, the item (all of the stack) stays, and the player is told

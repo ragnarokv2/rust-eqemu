@@ -1288,7 +1288,15 @@ async fn a_corpse_that_cannot_be_written_is_not_moved_away() {
         )
         .await;
         assert_eq!(s.summon_all_corpses(c, [77.0, 0.0, 0.0, 0.0]).await, 0);
-        assert!(s.entity.corpses.is_empty());
+        // and leaves the one that is up where it was
+        assert!(s.entity.corpses.contains_key(&id));
+        assert_eq!(s.entity.corpses.len(), 1);
+
+        // one whose row id has not come back yet goes too: the row brought up is the same corpse
+        let p = s.entity.corpses.get_mut(&id).unwrap().player.as_mut();
+        p.unwrap().db_id = 0;
+        assert_eq!(s.summon_all_corpses(c, [78.0, 0.0, 0.0, 0.0]).await, 1);
+        assert_eq!(s.entity.corpses.len(), 1);
     })
     .await;
 }

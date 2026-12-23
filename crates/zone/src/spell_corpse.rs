@@ -212,7 +212,8 @@ impl Server {
 
     /// `ZoneDatabase::SummonAllCharacterCorpses` with `Client::SummonAllCorpses`' world message and
     /// `EntityList::RemoveAllCorpsesByCharID`: every corpse of the character comes to `pos` in this zone,
-    /// unburied. The number of corpses brought is returned.
+    /// unburied. The number of corpses brought is returned. A corpse here is taken down only after its row
+    /// has moved.
     pub(crate) async fn summon_all_corpses(&mut self, id: u16, pos: [f32; 4]) -> i32 {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return 0;
@@ -227,18 +228,6 @@ impl Server {
         b.extend((instance_id as u16).to_le_bytes());
         b.extend([0u8; 2]);
         self.world.send(OP_DEPOP_ALL_PLAYERS_CORPSES, &b);
-        let mine: Vec<u16> = self
-            .entity
-            .corpses
-            .iter()
-            .filter(|(_, c)| c.player.as_ref().is_some_and(|p| p.character_id == char_id))
-            .map(|(&i, _)| i)
-            .collect();
-        for corpse in mine {
-            let del = u32::from(corpse).to_le_bytes().to_vec();
-            self.remove_entity(corpse, None);
-            self.entity.queue_clients(None, false, OP_DeleteSpawn, &del);
-        }
         let db = self.db.clone();
         let Ok(mut conn) = db.conn().await else {
             return 0;
@@ -250,6 +239,24 @@ impl Server {
             "SummonAllCharacterCorpses",
         );
         drop(conn);
+        // one with no row id yet may be among these rows: brought up again beside itself, it would be there
+        // twice. shortcut: it stays down if that row's update then fails, until the row's zone boots again
+        if !rows.is_empty() {
+            let unnamed: Vec<u16> = self
+                .entity
+                .corpses
+                .iter()
+                .filter(|(_, c)| {
+                    c.player
+                        .as_ref()
+                        .is_some_and(|p| p.character_id == char_id && p.db_id == 0)
+                })
+                .map(|(&i, _)| i)
+                .collect();
+            for corpse in unnamed {
+                self.take_down_corpse(corpse);
+            }
+        }
         let mut count = 0;
         for mut cc in rows {
             (cc.zone_id, cc.instance_id) = (zone_id as i16, instance_id as u16);
@@ -270,6 +277,14 @@ impl Server {
                 continue;
             }
             drop(conn);
+            let old = self
+                .entity
+                .corpses
+                .iter()
+                .find_map(|(&i, c)| (c.player.as_ref()?.db_id == cc.id).then_some(i));
+            if let Some(old) = old {
+                self.take_down_corpse(old);
+            }
             corpse.decay =
                 crate::timer::Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
             let cid = self.add_player_corpse(corpse, None);
@@ -281,6 +296,12 @@ impl Server {
             count += 1;
         }
         count
+    }
+
+    fn take_down_corpse(&mut self, corpse: u16) {
+        let del = u32::from(corpse).to_le_bytes().to_vec();
+        self.remove_entity(corpse, None);
+        self.entity.queue_clients(None, false, OP_DeleteSpawn, &del);
     }
 
     /// `Client::SummonAndRezzAllCorpses` (SE_SummonAndResAllCorpses)

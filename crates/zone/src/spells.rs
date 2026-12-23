@@ -2817,7 +2817,11 @@ impl Server {
             return;
         };
         // a fizzle is no InterruptSpell: only a song that fails ends the song (CastSpell, spells.cpp:232)
-        if self.spells.get(spell_id).is_some_and(|s| crate::bard::is_bard_song(s)) {
+        if self
+            .spells
+            .get(spell_id)
+            .is_some_and(|s| crate::bard::is_bard_song(s))
+        {
             c.casting.song = None;
         }
         c.message_string(289, message); // Chat::SpellFailure

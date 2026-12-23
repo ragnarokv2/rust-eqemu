@@ -952,9 +952,9 @@ mod tests {
     use eq_rof2::ops::{OP_FinishTrade, OP_TradeRequestAck};
 
     use crate::client::{Client, ClientState, ConnState};
-    use crate::item_instance::{ItemInstance, Serials};
-    use crate::item_data::item::ITEM_CLASS_BAG;
     use crate::inventory_profile::invslot;
+    use crate::item_data::item::ITEM_CLASS_BAG;
+    use crate::item_instance::{ItemInstance, Serials};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
     use crate::quest::Quests;
@@ -1635,7 +1635,11 @@ end"#,
             }
             assert_eq!(found.len(), 1, "{check}");
             let (slot, got) = &found[0];
-            assert_eq!(*slot == invslot::slotCursor, full || check.is_empty(), "{check}");
+            assert_eq!(
+                *slot == invslot::slotCursor,
+                full || check.is_empty(),
+                "{check}"
+            );
             // nothing consumed it: the bag itself comes back, still filled
             let content = if check.is_empty() {
                 assert_eq!(got.id(), 1234);

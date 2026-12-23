@@ -755,6 +755,7 @@ impl Server {
                 (invslot::TRADE_BEGIN..=invslot::TRADE_END).collect()
             };
             let mut items = vec![];
+            let npc_type = self.entity.npcs.get(&bot).map_or(0, |n| n.npc_type.npc_id);
             for i in range {
                 let inst = self
                     .entity
@@ -763,7 +764,7 @@ impl Server {
                     .filter(|_| !kept.contains(&i))
                     .and_then(|c| c.items.inv.get(i).cloned());
                 let inst = inst.map(|mut inst| {
-                    self.handin_note(&mut inst);
+                    self.handin_note(&mut inst, npc_type);
                     inst
                 });
                 items.push(inst.as_ref().map(crate::item_scripts::item_info));

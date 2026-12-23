@@ -242,6 +242,16 @@ impl InventoryProfile {
         }
     }
 
+    /// Whether `put_item` into `slot` keeps the item: a slot the client has, or a place in a bag that is there.
+    pub(crate) fn accepts(&self, slot: i16) -> bool {
+        self.slot_enabled(slot)
+            && (slot == invslot::slotCursor
+                || Self::bucket_of(slot).is_some()
+                || self
+                    .get(Self::calc_slot_id(slot))
+                    .is_some_and(|b| b.is_class_bag()))
+    }
+
     fn bucket_of(slot: i16) -> Option<Bucket> {
         use invslot::*;
         if within(slot, EQUIPMENT_BEGIN, EQUIPMENT_END)

@@ -288,11 +288,12 @@ impl Server {
         // hand-in to give back what the NPC does not use
         let mut items = vec![];
         let mut insts = vec![];
+        let npc_type = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
         for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
             let Some(c) = self.cl(id) else { return };
             let n = (slot - invslot::TRADE_BEGIN) as u8;
             if let Some(mut inst) = c.items.inv.pop_item(slot) {
-                self.handin_note(&mut inst);
+                self.handin_note(&mut inst, npc_type);
                 items.push(Some(crate::item_scripts::item_info(&inst)));
                 insts.push((n, inst));
                 self.inv_save(id, Save::Clear(slot)).await;
@@ -378,16 +379,16 @@ impl Server {
 
     /// A handed-in item and what is in it: what `handin_take` lets out again. Each gets a serial number of its
     /// own first, so no two entries are the same one.
-    pub(crate) fn handin_note(&mut self, inst: &mut ItemInstance) {
+    pub(crate) fn handin_note(&mut self, inst: &mut ItemInstance, npc_type: u32) {
         inst.serial_number = self.items.serials.next_serial();
         let n = if inst.is_stackable() {
             i32::from(inst.charges.max(1))
         } else {
             1
         };
-        self.handin_left.insert(inst.serial_number, n);
+        self.handin_left.insert(inst.serial_number, (n, npc_type));
         for content in inst.contents.values_mut() {
-            self.handin_note(content);
+            self.handin_note(content, npc_type);
         }
     }
 
@@ -395,8 +396,37 @@ impl Server {
     /// script's PushItemOnCursor / PutItemInInventory): no more of it than was handed in, None when all of it
     /// has gone back. It gets a new serial number. An item that was not handed in passes unchanged. The C++ has
     /// no such limit, so a script that pushes what it did not claim doubles it there.
-    pub(crate) fn handin_take(&mut self, mut inst: ItemInstance) -> Option<ItemInstance> {
-        if let Some(left) = self.handin_left.get_mut(&inst.serial_number) {
+    pub(crate) fn handin_take(&mut self, inst: ItemInstance) -> Option<ItemInstance> {
+        self.handin_draw(inst, false)
+    }
+
+    /// `handin_take` for what a script pushes: says in the log what the limit dropped or shortened.
+    pub(crate) fn handin_take_pushed(&mut self, inst: ItemInstance) -> Option<ItemInstance> {
+        self.handin_draw(inst, true)
+    }
+
+    /// Whether the item, or something in it, is one that was handed in.
+    pub(crate) fn handin_holds(&self, inst: &ItemInstance) -> bool {
+        self.handin_left.contains_key(&inst.serial_number)
+            || inst.contents.values().any(|c| self.handin_holds(c))
+    }
+
+    fn handin_draw(&mut self, mut inst: ItemInstance, pushed: bool) -> Option<ItemInstance> {
+        if let Some((left, npc_type)) = self.handin_left.get_mut(&inst.serial_number) {
+            let asked = i32::from(inst.charges.max(1));
+            let given = if inst.is_stackable() {
+                asked.min(*left)
+            } else {
+                i32::from(*left > 0)
+            };
+            let wanted = if inst.is_stackable() { asked } else { 1 };
+            if pushed && given < wanted {
+                let item = inst.item.ID;
+                crate::log!(
+                    Quests,
+                    "hand-in limit: NPC {npc_type} item {item} asked {wanted} given {given}"
+                );
+            }
             if *left == 0 {
                 return None;
             }
@@ -412,7 +442,7 @@ impl Server {
         }
         inst.contents = std::mem::take(&mut inst.contents)
             .into_iter()
-            .filter_map(|(i, c)| Some((i, self.handin_take(c)?)))
+            .filter_map(|(i, c)| Some((i, self.handin_draw(c, pushed)?)))
             .collect();
         Some(inst)
     }
@@ -1868,6 +1898,80 @@ end"#,
         hand_item(&mut s, cid, nid, stack).await;
         let charges: i16 = held(&s, cid).iter().map(|i| i.charges).sum();
         assert_eq!(charges, 5);
+    }
+
+    /// The raw inventory calls change memory only (`InventoryProfile::PutItem` / `PushCursor`): the saved return
+    /// still happens. Before, they used up the hand-in and the return gave nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_raw_inventory_push_does_not_use_up_the_handin() {
+        for push in [
+            "e.other:GetInventory():PushCursor(e.trade.item1)",
+            "e.other:GetInventory():PutItem(23, e.trade.item1)",
+        ] {
+            let script =
+                format!("function event_trade(e)\n{push}\ne.self:ReturnHandinItems(e.other)\nend");
+            assert_eq!(hand_bag(&script).await, (2, 2), "{push}");
+        }
+    }
+
+    /// A push into a slot that takes nothing, or to a client that just died, leaves the item for the return.
+    /// Before, the hand-in was used up first and the item was gone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_push_that_cannot_land_leaves_the_item_to_the_return() {
+        let empty_bag_slot = crate::inventory_profile::invbag::GENERAL_BAGS_BEGIN;
+        for push in [
+            format!("e.other:PutItemInInventory({empty_bag_slot}, e.trade.item1)"),
+            "e.other:PutItemInInventory(9999, e.trade.item1)".to_string(),
+            "e.other:Kill()\ne.other:PushItemOnCursor(e.trade.item1)".to_string(),
+        ] {
+            let script =
+                format!("function event_trade(e)\n{push}\ne.self:ReturnHandinItems(e.other)\nend");
+            assert_eq!(hand_bag(&script).await, (1, 1), "{push}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_push_after_the_return_gives_nothing() {
+        let script = "function event_trade(e)\ne.self:ReturnHandinItems(e.other)\n\
+                      e.other:PushItemOnCursor(e.trade.item1)\nend";
+        assert_eq!(hand_bag(script).await, (1, 1));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_augmented_item_in_a_bag_comes_back_with_its_augment() {
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:PushItemOnCursor(e.trade.item1) end");
+        let mut augmented = item(777);
+        augmented.put_augment(0, item(778));
+        let mut bag = class_bag(900);
+        bag.contents.insert(0, augmented);
+        hand_item(&mut s, cid, nid, bag).await;
+        let back = s.entity.clients[&cid].items.inv.cursor.front().unwrap();
+        assert_eq!(back.contents[&0].augment_ids()[0], 778);
+    }
+
+    /// An item kept by the script and pushed from a timer, twice: once.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stored_item_pushed_from_a_timer_comes_back_once() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[900] = 1}, {e.trade.item1})
+  kept = e.trade.item1
+  eq.set_timer("later", 60)
+end
+function event_timer(e)
+  eq.stop_timer(e.timer)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:PushItemOnCursor(kept)
+    c:PushItemOnCursor(kept)
+  end
+end"#,
+        );
+        hand_item(&mut s, cid, nid, class_bag(900)).await;
+        assert_eq!(count(&s, cid, 900), 0);
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        s.quest_process().await;
+        assert_eq!(count(&s, cid, 900), 1);
     }
 
     fn class_bag(id: u32) -> ItemInstance {

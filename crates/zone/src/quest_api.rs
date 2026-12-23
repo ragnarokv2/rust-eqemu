@@ -2130,8 +2130,24 @@ impl Server {
                 else {
                     return;
                 };
-                self.put_item_in_inventory(client as u16, slot, inst, true)
-                    .await;
+                let id = client as u16;
+                // a destination that takes nothing leaves a handed-in item for the hand-in to give back
+                let lands = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .is_some_and(|c| c.items.inv.accepts(slot));
+                if !lands && self.handin_holds(&inst) {
+                    return;
+                }
+                let inst = if lands {
+                    self.handin_take_pushed(inst)
+                } else {
+                    Some(inst)
+                };
+                if let Some(inst) = inst {
+                    self.put_item_in_inventory(id, slot, inst, true).await;
+                }
             }
             HostAction::PushItemOnCursor {
                 client,
@@ -2144,6 +2160,8 @@ impl Server {
                 if let Some(inst) = self
                     .quest_item_instance(item_id, charges, augments, attuned, data)
                     .await
+                    && self.entity.clients.contains_key(&(client as u16))
+                    && let Some(inst) = self.handin_take_pushed(inst)
                 {
                     self.push_item_on_cursor(client as u16, inst, true).await;
                 }
@@ -2846,7 +2864,7 @@ impl Server {
             inst.custom_data = x.custom_data.iter().cloned().collect();
             inst.evolving.current_amount = x.evolve_amount;
             inst.evolving.progression = f64::from_bits(x.evolve_progression);
-            return self.handin_take(inst);
+            return Some(inst);
         }
         self.load_items(std::iter::once(item_id).chain(augments).collect())
             .await;
@@ -3055,6 +3073,38 @@ mod mutator_tests {
         );
         assert_eq!(s.quest_inv_get(client, "SwapItem", [23.0, 24.0]), Some(1.0));
         assert_eq!(id_at(&s, 24), None, "asking does not swap");
+    }
+
+    /// What a script set on an item it made itself (`ItemInst(id)`) stays on the pushed one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pushed_new_item_keeps_what_the_script_set() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7301;
+        let mut items = crate::item_data::DbItems::default();
+        items.insert(d);
+        s.items.source = Box::new(items);
+        s.quest_do(HostAction::PushItemOnCursor {
+            client: u32::from(client),
+            item_id: 7301,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+            data: Some(Box::new(eq_quest_lua::ItemExt {
+                color: 5,
+                price: 7,
+                custom_data: vec![("k".into(), "v".into())],
+                evolve_amount: 9,
+                evolve_progression: 0.5f64.to_bits(),
+                ..Default::default()
+            })),
+        })
+        .await;
+        let got = s.entity.clients[&client].items.inv.cursor.front().unwrap();
+        assert_eq!((got.color, got.price), (5, 7));
+        assert_eq!(got.custom_data.get("k").map(String::as_str), Some("v"));
+        assert_eq!(got.evolving.current_amount, 9);
+        assert_eq!(got.evolving.progression, 0.5);
     }
 
     /// `Object:DeleteItem(index)`: a container object loses the item at that bag index; a plain object is left alone.

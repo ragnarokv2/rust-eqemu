@@ -648,7 +648,7 @@ pub struct Server {
     pub handin_moved: HashMap<u16, u16>,
     /// by serial number, how much of a handed-in item may still go back to a player. Never cleared: a script
     /// can keep a handed-in item and push it long after the trade.
-    pub handin_left: HashMap<i32, i32>,
+    pub handin_left: HashMap<i32, (i32, u32)>,
     /// the item ids already in `discovered_items` (discovery.rs)
     pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts

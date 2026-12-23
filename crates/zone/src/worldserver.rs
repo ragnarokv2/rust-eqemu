@@ -621,6 +621,14 @@ impl Server {
         }
     }
 
+    /// [`Self::run_deferred`] with its future built here, not in the caller's frame: a second unboxed
+    /// call in the zone loop takes 44 KB more of a debug build's stack.
+    pub(crate) fn run_deferred_boxed(
+        &mut self,
+    ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.run_deferred())
+    }
+
     pub async fn run_deferred(&mut self) {
         while !self.deferred.is_empty() {
             let d = self.deferred.remove(0);

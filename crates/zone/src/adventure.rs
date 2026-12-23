@@ -603,6 +603,7 @@ impl Server {
         } else {
             1
         };
+        self.check_item_discoverability(id, { item.ID }).await;
         let mut inst = ItemInstance::new(item.clone(), charges, &mut self.items.serials);
         if !self
             .auto_put_loot_in_inventory(id, &mut inst, true, true)
@@ -2126,6 +2127,7 @@ mod tests {
             s.cl(a).unwrap().items.inv.has_item(WARE, 0, 0xFF)
                 != crate::inventory_profile::INVALID_INDEX
         );
+        assert!(s.discovered_items.contains(&WARE), "bought is discovered");
         // an item the merchant does not stock, a far merchant, a wrong size
         s.handle_adventure_merchant_purchase(a, &buy(npc, SOLD, 1))
             .await;

@@ -231,47 +231,46 @@ async fn spawn_crowd(gm: &eq_bot::Bot, st: &Stack, times: usize) -> Vec<u16> {
 /// the caster and 3 of the 8 NPCs (`EntityList::AESpell`).
 #[test]
 fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
-    run_with(crowd_and_charm_tweaks(), |st| async move {
+    let mut tweaks = crowd_and_charm_tweaks();
+    tweaks.push("UPDATE {p}spells_new SET resisttype = 0 WHERE id = 73".to_string());
+    run_with(tweaks, |st| async move {
         let mut gm = st.new_gm("aoegm", "Aoegm").await;
         st.enter(&mut gm, "Aoegm").await;
-        // every target resists (a level 1 caster against level 60 and 1000 resists): that is the one thing a client sees of each
-        // target of an area spell
+        // no resist roll (the level 1 caster could resist its own spell, or not, by chance): every target takes the
+        // damage. The caster is invulnerable so that the damage does not kill it
         st.conn()
             .await
-            .query_drop(format!(
-                "UPDATE {}npc_types SET level = 60, mr = 1000, cr = 1000, fr = 1000, dr = 1000, pr = 1000",
-                st.prefix
-            ))
+            .query_drop(format!("UPDATE {}npc_types SET hp = 1000", st.prefix))
             .await
             .unwrap();
+        gm.say("#invul on");
         let crowd = spawn_crowd(&gm, &st, 8).await;
         gm.target_id(crowd[0]);
         gm.wait_until(|m| m.target == Some(crowd[0]), Duration::from_secs(5))
             .await
             .expect("target one of them");
-        let seen = gm.with_model(|m| m.messages.len());
         gm.say("#castspell 73");
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        let hurt = gm.with_model(|m| {
+        // the NPCs the GM sees take the spell's damage (their HP only the target's client hears of)
+        let hurt = |m: &eq_bot::model::Model| {
             crowd
                 .iter()
-                .filter(|id| m.spawns.get(id).is_some_and(|s| s.info.hp_pct < 100))
+                .filter(|&&id| {
+                    m.damage_seen
+                        .iter()
+                        .any(|&(t, _, spell, _)| t == id && spell == 73)
+                })
                 .count()
-        });
-        let texts = gm.with_model(|m| m.texts.clone());
-        eprintln!(
-            "[aoe] gm texts: {:?}",
-            &texts[texts.len().saturating_sub(12)..]
-        );
-        // a target that resists is still a target of the spell: count both (TARGET_RESISTED, string 425)
-        let resisted =
-            gm.with_model(|m| m.messages[seen..].iter().filter(|&&id| id == 425).count());
-        // (the caster stands in the area and takes one of the four: `IsAttackAllowed` is true for oneself, aggro.cpp:737;
-        // it sees no resist message of its own)
+        };
+        gm.wait_until(|m| hurt(m) >= 3, Duration::from_secs(10))
+            .await
+            .expect("the area spell hits");
+        // a fourth NPC would be hit by the same cast: give its update time to arrive
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        // (the caster stands in the area and takes one of the four: `IsAttackAllowed` is true for oneself, aggro.cpp:737)
         assert_eq!(
-            hurt + resisted,
+            gm.with_model(hurt),
             3,
-            "the cap of the targeted area spell is 4, one of them the caster: hurt {hurt} resisted {resisted} of 8"
+            "the cap of the targeted area spell is 4, one of them the caster"
         );
     });
 }

@@ -3654,6 +3654,29 @@ mod tests {
         assert!(ai.autocast.enabled());
     }
 
+    /// `Mob::Stun` breaks an interruptible cast when it lands, `Mob::Mesmerize` any cast (spells.cpp:5777, 5833)
+    #[tokio::test]
+    async fn a_stun_breaks_an_interruptible_npc_cast_and_a_mez_any() {
+        for mez in [false, true] {
+            let (mut s, _client, nid) = fixture();
+            give_spell(&mut s, nid, NUKE, 0, -1);
+            let mut entry = (**s.spells.get(900).unwrap()).clone();
+            entry.uninterruptible = mez;
+            s.spells.insert_for_test(entry);
+            s.process_npc_spells().await;
+            assert!(s.entity.npcs[&nid].casting.is_casting());
+            if mez {
+                s.mesmerize_interrupts(nid);
+            } else {
+                // a roll of 0 keeps the cast
+                s.zone.as_mut().unwrap().spawns.random =
+                    Box::new(crate::random::Scripted::new(&[1.0]));
+                s.stun_mob(nid, 60_000);
+            }
+            assert!(!s.entity.npcs[&nid].casting.is_casting(), "mez {mez}");
+        }
+    }
+
     /// `Mob::Stun` breaks only an interruptible spell (spells.cpp:5769-5783), and no later pass looks at the stun again
     #[tokio::test]
     async fn an_uninterruptible_npc_cast_goes_on_through_a_stun() {

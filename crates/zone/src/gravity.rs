@@ -108,7 +108,7 @@ impl Server {
             };
             self.move_pc(id, zone, instance, to);
         } else {
-            self.gm_move_mob(id, to);
+            self.gm_move_npc(id, to);
         }
     }
 
@@ -187,5 +187,8 @@ mod tests {
         crate::timer::set_for_test(1001);
         s.process_gravity();
         assert!(s.entity.npcs[&npc].mob.position[0] < 110.0);
+        // Mob::GMMove saves the guard spot: the NPC does not walk back (mob.cpp:6970, mob.h:734)
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.guard_point[..3], n.mob.position[..3]);
     }
 }

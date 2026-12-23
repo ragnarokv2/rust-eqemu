@@ -130,9 +130,6 @@ impl Server {
             Vec3::new(loc[0], loc[1], loc[2]),
         );
         npc.save_guard_spot(npc.position);
-        if npc.guard_point[3] == 0.0 {
-            npc.guard_point[3] = 0.0001;
-        }
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         self.npc_add_extra_spells(&mut npc).await;

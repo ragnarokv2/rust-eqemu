@@ -1364,9 +1364,6 @@ impl Server {
         }
         // NPC::AI_Start: SaveGuardSpot
         npc.save_guard_spot(npc.position);
-        if npc.guard_point[3] == 0.0 {
-            npc.guard_point[3] = 0.0001;
-        }
         if self.rules.b("Pets:ClientPetsUseOwnerNameInLastName") {
             let mut last = owner_name.clone();
             last.extend_from_slice(b"'s Pet");
@@ -1652,9 +1649,6 @@ impl Server {
                 Effect::SaveGuardSpot => {
                     if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         n.save_guard_spot(n.position);
-                        if n.guard_point[3] == 0.0 {
-                            n.guard_point[3] = 0.0001;
-                        }
                     }
                 }
                 Effect::Report => {

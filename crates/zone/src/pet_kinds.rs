@@ -803,9 +803,6 @@ impl Server {
             );
         }
         npc.save_guard_spot(npc.position);
-        if npc.guard_point[3] == 0.0 {
-            npc.guard_point[3] = 0.0001;
-        }
         npc.swarm = Some(SwarmInfo {
             owner_bonus: Default::default(),
             owner,

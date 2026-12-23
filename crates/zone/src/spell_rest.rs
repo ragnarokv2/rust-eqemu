@@ -616,7 +616,7 @@ impl Server {
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id));
             self.move_pc(caster, zone, instance, place);
         } else {
-            self.gm_move_mob(caster, place);
+            self.gm_move_npc(caster, place);
         }
     }
 

@@ -171,7 +171,7 @@ impl Client {
     }
 
     pub fn is_sitting(&self) -> bool {
-        self.combat.sitting
+        self.combat.sitting()
     }
 
     /// Client::CanMedOnHorse: on a horse that stands still, and not attacking.
@@ -987,7 +987,7 @@ mod tests {
         let data = CombatData::default();
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
         c.max_hp = 1800;
-        c.combat.sitting = true;
+        c.combat.client_action(crate::npc::EA_SITTING);
         c.vitals.ooc_regen = true;
         c.vitals.fast_regen = [0; 3];
         let zero = c.calc_hp_regen(&data, &rules, false);

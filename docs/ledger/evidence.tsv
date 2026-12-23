@@ -1124,7 +1124,7 @@ functions	zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded		trivial: construc
 functions	zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded		trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves
 functions	zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn process_xtarget_auto_haters(
 functions	zone/client.cpp Client::AddDynamicZoneID	excluded		trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
-functions	zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	.dz_add_character_lockout_duration(&targets, &fresh, scaled)
+functions	zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	.dz_add_character_lockout_duration(targets, &fresh, scaled)
 functions	zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	"AddPlatinum" => {
 functions	zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn add_crystal_kind(
 functions	zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	OP_ADVENTURE_FINISH => {
@@ -1209,8 +1209,8 @@ functions	zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src
 functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
 functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
 functions	zone/client.cpp Client::RemoveDynamicZoneID	excluded		trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
-functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
-functions	zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
+functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	db.dz_remove_character_lockouts(*cid, expedition, event)
+functions	zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	db.dz_remove_character_lockouts(*cid, expedition, event)
 functions	zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	db.remove_client_from_instance(old, cid).await;
 functions	zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn remove_crystals(
 functions	zone/client.cpp Client::ReportConnectingState	present	crates/zone/src/client_process.rs	was destroyed before reaching the connected state: {:?}
@@ -2428,7 +2428,6 @@ functions	zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	present	crates
 functions	zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
 functions	zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
 functions	zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
-functions	zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	present	crates/zone/src/dz.rs	if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
@@ -2448,21 +2447,20 @@ functions	zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zo
 functions	zone/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
 functions	zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	present	crates/zone/src/dz.rs	pub(crate) fn set_dz_removal_timer(&mut self, id: u16, enable: bool) {
 functions	zone/dynamic_zone.cpp DynamicZone::SetLocked	present	crates/zone/src/dz.rs	pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
-functions	zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	"DzAddCharacterLockout",
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	pub async fn dz_add_lockout(&mut self, dz_id: u32, event: &str, seconds: u32) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	pub async fn dz_add_lockout_duration(
+functions	zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout(&self, char_ids: &[u32], l: &DzLockout) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	AddLockoutDuration {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	pub fn has_lockout(&self, event: &str, now: i64) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	pub fn has_member(&self, id: u32) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	present	crates/zone/src/dz_db.rs	pub fn has_replay_lockout(&self, now: i64) -> bool {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	present	crates/zone/src/dz.rs	pub async fn dz_remove_lockout(&mut self, dz_id: u32, event: &str) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	present	crates/zone/src/dz.rs	pub async fn dz_set_compass(&mut self, dz_id: u32, loc: DzLoc) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	present	crates/zone/src/dz.rs	RemoveLockout(event) => {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	present	crates/zone/src/dz.rs	db.dz_set_compass(dz.id, &loc).await
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	present	crates/zone/src/dz.rs	pub async fn dz_set_leader(&mut self, dz_id: u32, char_id: u32) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetLocked	present	crates/zone/src/dz.rs	pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetReplayOnJoin	present	crates/zone/src/dz.rs	pub async fn dz_set_replay_on_join(&mut self, dz_id: u32, on: bool) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	present	crates/zone/src/dz.rs	pub async fn dz_set_safe_return(&mut self, dz_id: u32, loc: DzLoc) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	present	crates/zone/src/dz.rs	pub async fn dz_set_zone_in(&mut self, dz_id: u32, loc: DzLoc) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetReplayOnJoin	present	crates/zone/src/dz.rs	SetReplayOnJoin(v) => db.dz_set_replay_on_join(dz.id, *v).await
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	present	crates/zone/src/dz.rs	db.dz_set_safe_return(dz.id, &loc).await
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	present	crates/zone/src/dz.rs	db.dz_set_zone_in(dz.id, &loc, true).await
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetSwitchID	present	crates/zone/src/dz_db.rs	pub async fn dz_set_switch_id(&self, dz_id: u32, switch_id: i32) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	present	crates/zone/src/dz.rs	pub async fn dz_update_lockout_duration(
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	present	crates/zone/src/dz.rs	UpdateLockoutDuration {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	/// Add `seconds` to a lockout (DynamicZone::HandleLockoutDuration, insert_db)
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	pub fn seconds_remaining(&self, now: i64) -> u32 {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SaveToDatabase	present	crates/zone/src/dz_db.rs	pub async fn dz_create(&self, dz: &mut Dz, rules: &Rules) -> u32 {
@@ -2850,7 +2848,6 @@ functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutPacket	pres
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
 functions	common/dynamic_zone_lockout.cpp DzLockout::DzLockout	present	crates/zone/src/dz_db.rs	pub struct DzLockout {
 functions	common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout_duration(
 functions	common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_caster_class(c: u8) -> bool {

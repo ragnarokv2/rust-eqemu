@@ -77,7 +77,11 @@ pub struct Combat {
     /// AA points a `SetEXP` just gave, for the `QueryServ:PlayerLogAARate` query
     pub aa_points_gained: u32,
     pub death_timer: Option<Timer>,
-    pub sitting: bool,
+    /// `Mob::_appearance` (EmuAppearance): how others see the client; a script changes only this
+    pub appearance: u8,
+    /// `Client::playeraction` (same numbers): what the client last reported, for IsSitting / IsStanding /
+    /// IsCrouching and what hangs on them
+    pub playeraction: u8,
     aggro_scan: Option<Timer>,
     same_delay_wield: u8,
     pub(crate) timers: AttackTimers,
@@ -154,6 +158,17 @@ pub struct Combat {
     pub skill_dmg_taken: Vec<i16>,
     /// /shield: who shields this mob and whom it shields (player_skills.rs)
     pub shield: crate::player_skills::ShieldState,
+}
+
+impl Combat {
+    pub fn sitting(&self) -> bool {
+        self.playeraction == crate::npc::EA_SITTING
+    }
+
+    /// The client's own OP_SpawnAppearance: it sets both.
+    pub(crate) fn client_action(&mut self, ea: u8) {
+        (self.appearance, self.playeraction) = (ea, ea);
+    }
 }
 
 #[derive(Default)]
@@ -269,7 +284,8 @@ impl Default for Combat {
             exp_gain: None,
             aa_points_gained: 0,
             death_timer: None,
-            sitting: false,
+            appearance: crate::npc::EA_STANDING,
+            playeraction: crate::npc::EA_STANDING,
             aggro_scan: None,
             same_delay_wield: 0,
             timers: AttackTimers::default(),
@@ -542,7 +558,7 @@ impl<'a> HatePick<'a> {
                 let b = &c.buffs;
                 (
                     Body::from(c),
-                    c.combat.sitting,
+                    c.combat.sitting(),
                     b.stats.more.sanctuary,
                     b.divine_aura || b.mezzed || b.feared,
                     None,
@@ -810,6 +826,30 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     }
 }
 
+/// `Client::GetSkill`: the profile's value with the item skill modifier; 0 past the highest skill
+pub(crate) fn client_skill(c: &Client, i: usize) -> u16 {
+    if i > HIGHEST_SKILL {
+        return 0;
+    }
+    let skills = c.pp.skills;
+    let raw = u32::from(skills[i] as u16);
+    c.vitals.item.modded_skill(i, raw).min(u32::from(u16::MAX)) as u16
+}
+
+/// An NPC's `GetSkill`: its class's cap at its level, except that its double attack and dual wield come from the
+/// level (a bot's are the caps); 0 past the highest skill
+pub(crate) fn npc_skill(n: &Npc, db: &CombatData, i: usize) -> u16 {
+    if i > HIGHEST_SKILL {
+        return 0;
+    }
+    let by_level = u16::from(n.level).min(50) * 5;
+    match i {
+        skill::DOUBLE_ATTACK if n.bot.is_none() => by_level,
+        skill::DUAL_WIELD if n.bot.is_none() && n.level > 3 => by_level,
+        _ => db.cap(n.class_, n.level, i),
+    }
+}
+
 pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let pp = &c.pp;
     let mut m = Mob {
@@ -817,7 +857,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         base_race: pp.race as u16,
         drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
-        sitting: c.combat.sitting,
+        sitting: c.combat.sitting(),
         berserk: c.combat.berserk,
         use_double_melee_round_dmg_bonus: c.combat.double_melee_round,
         gm: pp.gm,
@@ -844,7 +884,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     // Client::CanHaveSkill: the class's cap at `Character:MaxLevel` (the berserker piercing swap is for clients older than RoF2 only)
     let max_level = rules.i("Character:MaxLevel").clamp(0, 255) as u8;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
-        m.skill[i] = v as u16;
+        m.skill[i] = client_skill(c, i);
         // Client::HasSkill (client.cpp:3171-3187): `GetSkill(skill_id) > 0 && CanHaveSkill(skill_id)`. A skill at 0 is not had however
         // high the cap of the class is; a skill set by #setskill or a script on a class with no cap is not had either
         m.has_skill[i] = v != 0 && db.client_cap(c.class_, c.class_mask, max_level, i) > 0;
@@ -852,14 +892,6 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     // `itembonuses` is what the last `Client::CalcBonuses` left (bonuses.cpp:63-64): an item that leaves the inventory
     // without one (RemoveDuplicateLore at zone-in, inventory.cpp:2795) still counts until the next
     let ib = &c.vitals.item;
-    // Client::GetSkill: the item skill modifiers
-    for &s in ib.skillmod.keys() {
-        if s <= HIGHEST_SKILL {
-            m.skill[s] = ib
-                .modded_skill(s, u32::from(m.skill[s]))
-                .min(u32::from(u16::MAX)) as u16;
-        }
-    }
     let f = rules.f();
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
@@ -1091,14 +1123,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         &mut m.special_param,
     );
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
-        *v = db.cap(n.class_, n.level, i);
-    }
-    // an NPC's double attack and dual wield come from its level; a bot's are its class's skill caps
-    if n.bot.is_none() {
-        m.skill[skill::DOUBLE_ATTACK] = u16::from(n.level).min(50) * 5;
-        if n.level > 3 {
-            m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
-        }
+        *v = npc_skill(n, db, i);
     }
     // the last TryDoubleMeleeRoundEffect of a bot (its second round's damage bonus)
     m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;
@@ -1798,7 +1823,16 @@ impl Server {
     /// The animation case of `Handle_OP_SpawnAppearance`: stand (100), loot (105), sit (110), crouch (111),
     /// lie (115, a feign death too).
     fn animation_appearance(&mut self, id: u16, parameter: u32, body: &[u8]) {
-        if self.client_ai_controlled(id) || !matches!(parameter, 100 | 105 | 110 | 111 | 115) {
+        use crate::npc::{EA_CROUCHING, EA_DEAD, EA_LOOTING, EA_SITTING, EA_STANDING};
+        let appearance = match parameter {
+            100 => EA_STANDING,
+            105 => EA_LOOTING,
+            110 => EA_SITTING,
+            111 => EA_CROUCHING,
+            115 => EA_DEAD,
+            _ => return,
+        };
+        if self.client_ai_controlled(id) {
             return;
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1810,7 +1844,7 @@ impl Server {
         if parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
         }
-        c.combat.sitting = parameter == 110;
+        c.combat.client_action(appearance);
         if parameter == 100 {
             c.camp_timer.disable();
             c.bot_camp_timer.disable();
@@ -1857,6 +1891,8 @@ impl Server {
         let Some(target) = c.combat.target.filter(|_| {
             c.in_zone()
                 && !c.combat.feigned
+                // client_process.cpp:337
+                && c.combat.appearance != crate::npc::EA_DEAD
                 && c.combat.auto_attack
                 // a bard sings and swings; anything else being cast stops the attack
                 && c
@@ -3820,7 +3856,7 @@ impl Server {
                     npc_level: n.level,
                     npc_int: n.npc_type.combat.intelligence,
                     always_aggro: n.npc_type.combat.always_aggro,
-                    victim_sitting: c.combat.sitting,
+                    victim_sitting: c.combat.sitting(),
                     con: self.rules.f().level_con(&r.formula, c.level, n.level),
                     victim_faction: 0,
                     npc_faction: self.combat_data.primary_faction(n.npc_type.combat.faction),
@@ -4180,6 +4216,49 @@ mod tests {
         assert_eq!(skill_by_item_type(45), skill::HAND_TO_HAND);
     }
     use crate::random::Scripted;
+
+    /// `Mob::_appearance` of a client: all five states, from its own packet and from a script
+    /// (`SetAppearance`), and others see it when they zone in (FillSpawnStruct StandState).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_keeps_all_five_appearances() {
+        use crate::client::{Client, ClientState};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        let id = s.entity.add_client(c);
+        let seen = |s: &Server| {
+            let c = &s.entity.clients[&id];
+            (s.client_info(c).appearance, {
+                c.fill_spawn_struct(false).spawn.StandState
+            })
+        };
+        for (value, ea) in [(100u32, 0u8), (110, 1), (111, 2), (115, 3), (105, 4)] {
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(14u16.to_le_bytes());
+            b.extend(value.to_le_bytes());
+            s.animation_appearance(id, value, &b);
+            assert_eq!(seen(&s), (ea, value as u8), "packet {value}");
+            s.quest_set_appearance(id, 0, true);
+            s.quest_set_appearance(id, u32::from(ea), true);
+            assert_eq!(seen(&s), (ea, value as u8), "script {ea}");
+        }
+        // SetAppearance of the appearance it has says nothing (mob.cpp:4448)
+        s.cl(id).unwrap().outbox.clear();
+        s.quest_set_appearance(id, 4, false);
+        assert!(s.entity.clients[&id].outbox.is_empty());
+        // ignore_self: the client itself hears only of a change without it
+        s.quest_set_appearance(id, 1, true);
+        assert!(s.entity.clients[&id].outbox.is_empty());
+        s.quest_set_appearance(id, 2, false);
+        assert_eq!(s.entity.clients[&id].outbox.len(), 1);
+    }
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
     /// /roleplay (world's who list hears of it), /autosplit, the helm, the corpse consents, a sneak it ended,
@@ -5234,8 +5313,15 @@ mod tests {
                 .any(|(op, _)| *op == OP_Damage),
             "no swing with melee disabled"
         );
-        s.entity.clients.get_mut(&id).unwrap().combat.melee_disabled = false;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.melee_disabled = false;
+        // client_process.cpp:337: nor while it lies
+        c.combat.appearance = crate::npc::EA_DEAD;
         crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(!c.outbox.iter().any(|(op, _)| *op == OP_Damage), "lying");
+        c.combat.appearance = crate::npc::EA_STANDING;
         s.client_melee_tick(id).await;
         assert!(
             s.entity.clients[&id]
@@ -5594,7 +5680,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.sitting = true;
+        c.combat.client_action(crate::npc::EA_SITTING);
         c.pp.gm = 1;
         c.current_hp = 500;
         let id = s.entity.add_client(c);
@@ -5741,7 +5827,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.sitting = true;
+        c.combat.client_action(crate::npc::EA_SITTING);
         c.pp.gm = 1;
         c.current_hp = 50;
         let id = s.entity.add_client(c);
@@ -5816,7 +5902,7 @@ mod tests {
             c.client_state = ClientState::Connected;
             c.conn_state = ConnState::ClientConnectFinished;
             c.position = [1.1, 6.0, 3.0, heading];
-            c.combat.sitting = false;
+            c.combat.client_action(crate::npc::EA_STANDING);
             c.pp.skills[skill::RIPOSTE] = 250;
             c.pp.gm = 1;
             c.current_hp = 50;

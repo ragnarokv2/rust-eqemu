@@ -957,6 +957,10 @@ pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     }
 }
 
+/// In a death event `e.corpse` has the dying NPC's id: its entity variables are kept apart under
+/// this prefix until the NPC's own are gone
+pub const CORPSE_VAR: &str = "\u{1}corpse:";
+
 /// The name `e.corpse` of a death event answers to (the corpse and the dying NPC have one entity id)
 pub(crate) fn dying_corpse_name(e: &Ent) -> Option<String> {
     (e.r.kind == EntKind::Corpse)
@@ -1333,7 +1337,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetAllMoney", 0u64, |i| i.all_money);
     read!("GetMaxMana", 0i64, |i| i.max_mana);
     read!("GetMaxEndurance", 0i64, |i| i.max_end);
-    read!("IsSitting", false, |i| i.appearance == 1);
+    read!("IsSitting", false, |i| i.posture == 1);
     read!("GetEyeColor1", 0i32, |i| i32::from(i.eyes[0]));
     read!("GetEyeColor2", 0i32, |i| i32::from(i.eyes[1]));
     read!("GetBeard", 0i32, |i| i32::from(i.beard));
@@ -1864,10 +1868,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(0, |i| i64::from(i.guild_rank)))
     });
     m.add_method("IsStanding", |_, e, ()| {
-        Ok(info(e).is_some_and(|i| i.appearance == 0))
+        Ok(info(e).is_some_and(|i| i.posture == 0))
     });
     m.add_method("IsCrouching", |_, e, ()| {
-        Ok(info(e).is_some_and(|i| i.appearance == 2))
+        Ok(info(e).is_some_and(|i| i.posture == 2))
     });
     // Client::GetWeight, Hungry, Thirsty (a GM or a server without the food requirement is never
     // hungry)
@@ -4123,9 +4127,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     m.add_method(
         "SetAppearance",
-        |_, e, (value, _save): (u32, Option<bool>)| {
+        |_, e, (value, ignore_self): (u32, Option<bool>)| {
             if e.r.kind != EntKind::Null {
-                e.host.act(HostAction::SetAppearance { id: e.r.id, value });
+                e.host.act(HostAction::SetAppearance {
+                    id: e.r.id,
+                    value,
+                    ignore_self: ignore_self.unwrap_or(true),
+                });
             }
             Ok(())
         },

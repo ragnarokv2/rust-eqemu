@@ -253,7 +253,7 @@ impl Server {
                 {
                     return None;
                 }
-                self.quest_set_appearance(nid, anim);
+                self.quest_set_appearance(nid, anim, true);
                 Some(format!(
                     "{tag} is now using Spawn Animation {} ({anim}) on Spawn Group ID {}.",
                     NAMES[anim as usize],

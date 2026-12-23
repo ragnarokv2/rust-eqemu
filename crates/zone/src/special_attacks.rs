@@ -2718,12 +2718,13 @@ impl Server {
         // sings), sitting, Divine Aura (not for a GM), stun, fear, mez and a feigning (dead) appearance stop the shot
         let casting = c.casting.is_casting() && !(throwing && c.class_ == class::BARD);
         !(casting
-            || c.combat.sitting
+            || c.combat.sitting()
             || (c.buffs.divine_aura && c.pp.gm == 0)
             || c.combat.stun.active()
             || c.buffs.feared
             || c.buffs.mezzed
             || c.combat.feigned
+            || c.combat.appearance == crate::npc::EA_DEAD
             || c.combat.dead)
     }
 
@@ -5852,7 +5853,9 @@ mod tests {
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
         // sitting at full mana
-        set(&mut s, &|c| (c.combat.sitting, c.mana) = (true, 500));
+        set(&mut s, &|c| {
+            (c.combat.playeraction, c.mana) = (crate::npc::EA_SITTING, 500)
+        });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
         // sitting below full mana
@@ -5860,7 +5863,9 @@ mod tests {
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 6);
         // on a horse: standing still, then walking, then attacking
-        set(&mut s, &|c| (c.combat.sitting, c.horse_id) = (false, 9));
+        set(&mut s, &|c| {
+            (c.combat.playeraction, c.horse_id) = (crate::npc::EA_STANDING, 9)
+        });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
         set(&mut s, &|c| c.delta = [1.0, 0.0, 0.0, 0.0]);
@@ -5873,7 +5878,7 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
         // a class without the skill learns nothing
         set(&mut s, &|c| {
-            (c.combat.auto_attack, c.combat.sitting) = (false, true)
+            (c.combat.auto_attack, c.combat.playeraction) = (false, crate::npc::EA_SITTING)
         });
         s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
         s.meditate_skill_check(c);
@@ -7062,13 +7067,14 @@ mod tests {
     /// (special_attacks.cpp:975-985): no arrow flies and none is used.
     #[tokio::test]
     async fn a_feared_or_divine_aura_archer_does_not_shoot() {
-        // (feared, divine aura, gm, feigned, shoots)
-        for (feared, aura, gm, feigned, shoots) in [
-            (false, false, false, false, true),
-            (true, false, false, false, false),
-            (false, true, false, false, false),
-            (false, true, true, false, true),
-            (false, false, false, true, false),
+        // (feared, divine aura, gm, feigned, lies, shoots); lies: special_attacks.cpp:982, GetAppearance() == eaDead
+        for (feared, aura, gm, feigned, lies, shoots) in [
+            (false, false, false, false, false, true),
+            (true, false, false, false, false, false),
+            (false, true, false, false, false, false),
+            (false, true, true, false, false, true),
+            (false, false, false, true, false, false),
+            (false, false, false, false, true, false),
         ] {
             let mut s = server_with_zone(&[]);
             let c = archer(&mut s);
@@ -7079,12 +7085,15 @@ mod tests {
             cl.buffs.divine_aura = aura;
             cl.pp.gm = u8::from(gm);
             cl.combat.feigned = feigned;
+            if lies {
+                cl.combat.appearance = crate::npc::EA_DEAD;
+            }
             // (the auto fire reaches it with no earlier fear test: client_process.cpp:363)
             s.ranged_volley(c, n).await;
             assert_eq!(
                 !damage_packets(&mut s, c).is_empty(),
                 shoots,
-                "feared {feared} aura {aura} gm {gm} feigned {feigned}"
+                "feared {feared} aura {aura} gm {gm} feigned {feigned} lies {lies}"
             );
         }
     }

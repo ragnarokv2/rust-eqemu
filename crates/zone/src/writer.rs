@@ -1369,6 +1369,70 @@ mod tests {
         .await;
     }
 
+    /// A zone change: CompleteConnect stamps the entry, so what the zone left behind still has waiting is
+    /// dropped, the character's rows and the account's shared bank.
+    #[tokio::test]
+    async fn a_zone_change_drops_the_old_zones_late_saves() {
+        let tables = [
+            ("character_data", ""),
+            ("inventory", ""),
+            ("sharedbank", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use crate::inventory::{InvOp, write_inventory};
+            let now = eq_db_repos::now();
+            let (t, bank) = (db.t("character_data"), db.t("sharedbank"));
+            // both of account 1, in no zone for two minutes
+            db.raw(&format!(
+                "INSERT INTO {t} (id, account_id, name, last_login) VALUES (7, 1, 'a', {0}), (8, 1, 'b', {0})",
+                now - 120
+            ))
+            .await;
+            let seed = format!(
+                "REPLACE INTO {bank} (account_id, slot_id, item_id, ornament_icon, ornament_idfile, \
+                 ornament_hero_model) VALUES (1, 2500, 1001, 0, 0, 0)"
+            );
+            let banked = async || db.raw(&format!("SELECT slot_id FROM {bank}")).await.len();
+            let ran = Arc::new(AtomicU32::new(0));
+            let r = ran.clone();
+            let own: Job = Box::new(move |_| {
+                let r = r.clone();
+                Box::pin(async move {
+                    r.fetch_add(1, Ordering::SeqCst);
+                })
+            });
+            // of 8, the same account: takes the item out of the shared bank
+            let other: Job = Box::new(|db| {
+                let ops = Arc::new(vec![InvOp::Slot(2500, None)]);
+                Box::pin(write_inventory(db, 8, ops, true))
+            });
+            let old_zones_saves = async || {
+                run_with_retry(&db, 7, &own, Some(now - 10), &Pending::default()).await;
+                run_with_retry(&db, 8, &other, Some(now - 10), &Pending::default()).await;
+            };
+            db.raw(&seed).await;
+            assert_eq!(banked().await, 1);
+            old_zones_saves().await;
+            assert_eq!((ran.load(Ordering::SeqCst), banked().await), (1, 0), "no entry since");
+
+            let (mut s, _rx) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+            ));
+            let id = s.client_new("127.0.0.1:1".parse().unwrap());
+            let c = s.cl(id).unwrap();
+            (c.character_id, c.account_id) = (7, 1);
+            assert!(!c.ingame, "a zone change, not a login");
+            s.complete_connect(id).await;
+
+            db.raw(&seed).await;
+            old_zones_saves().await;
+            assert_eq!((ran.load(Ordering::SeqCst), banked().await), (1, 1), "both dropped");
+        })
+        .await;
+    }
+
     /// Behind a job that holds the queue for longer than `LATE_SECS`: a character's state is dropped when
     /// the character has entered a zone since, a delete by id is made all the same.
     #[tokio::test]

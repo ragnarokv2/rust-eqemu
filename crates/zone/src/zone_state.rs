@@ -25,6 +25,28 @@ use crate::spawn2::Spawn2;
 use crate::timer::Timer;
 use crate::{Server, log, unix_now};
 
+/// A save's clear and insert in one transaction: a save that fails or is cut off leaves the rows there were.
+/// READ COMMITTED takes no gap locks: with them, zones saving at once (a host stop) deadlock each other.
+pub(crate) async fn replace_zone_state(
+    db: &crate::db::Db,
+    zone_id: u32,
+    instance_id: u32,
+    rows: &[ZoneStateSpawns],
+) -> Result<(), mysql_async::Error> {
+    let mut c = db.conn().await?;
+    let mut opts = mysql_async::TxOpts::default();
+    opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+    let mut tx = c.start_transaction(opts).await?;
+    let repo = db.repo::<ZoneStateSpawns>();
+    repo.delete_where(
+        &mut tx,
+        &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}"),
+    )
+    .await?;
+    repo.insert_many(&mut tx, rows).await?;
+    tx.commit().await
+}
+
 /// IsZoneStateValid: a state where every row is all zero or empty is not worth restoring.
 pub fn is_zone_state_valid(spawns: &[ZoneStateSpawns]) -> bool {
     spawns.iter().any(|s| {
@@ -312,14 +334,8 @@ impl Server {
             spawns.clear();
         }
         let n = spawns.len();
-        // Fixed vs C++: the old rows are replaced in one transaction (the C++ deletes them first, and
-        // loses the saved corpses and loot when the insert then fails)
         for attempt in 1..=3 {
-            match self
-                .db
-                .replace_zone_state(zone_id, instance_id, &spawns)
-                .await
-            {
+            match replace_zone_state(&self.db, zone_id, instance_id, &spawns).await {
                 Ok(()) => {
                     log!(Info, "Saved [{n}] zone state spawns");
                     return;
@@ -888,27 +904,4 @@ fn buffs_parse(data: &str, n: &Npc) -> Option<Vec<Buff>> {
         .enumerate()
         .map(|(i, b)| buff_from_json(b, i))
         .collect()
-}
-
-impl crate::db::Db {
-    /// The saved state of one zone replaced in one transaction. READ COMMITTED: the default level
-    /// takes a gap lock for a delete that finds nothing, and first saves at once deadlocked.
-    pub(crate) async fn replace_zone_state(
-        &self,
-        zone_id: u32,
-        instance_id: u32,
-        spawns: &[ZoneStateSpawns],
-    ) -> crate::db::R<()> {
-        let mut c = self.conn().await?;
-        let repo = self.repo::<ZoneStateSpawns>();
-        let mut opts = mysql_async::TxOpts::default();
-        opts.with_isolation_level(Some(mysql_async::IsolationLevel::ReadCommitted));
-        let mut tx = c.start_transaction(opts).await?;
-        let filter = format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}");
-        repo.delete_where(&mut tx, &filter).await?;
-        if !spawns.is_empty() {
-            repo.insert_many(&mut tx, spawns).await?;
-        }
-        tx.commit().await
-    }
 }

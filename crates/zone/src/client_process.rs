@@ -664,9 +664,7 @@ impl Server {
         // a raid holds its members by name (nothing for MemberZoned to clear)
         self.trade_cancel_for(id, false).await;
         self.quest_clear_all_proximities(id);
-        self.writer
-            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
-            .await;
+        self.write_offline(id).await;
         let guild_info = self.cl(id).and_then(|c| {
             if c.is_in_a_guild() {
                 Some((c.name.clone(), c.guild_id))

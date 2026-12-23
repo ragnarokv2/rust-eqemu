@@ -208,6 +208,8 @@ pub struct MobInfo {
     /// a cast is under way, the appearance (EmuAppearance) and an NPC's stats by `GetNPCStat` name
     pub casting: bool,
     pub appearance: u8,
+    /// what IsSitting / IsStanding / IsCrouching read: a client's `playeraction`, an NPC's appearance
+    pub posture: u8,
     pub npc_stats: Vec<(&'static str, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,
@@ -745,6 +747,8 @@ pub enum HostAction {
     SetAppearance {
         id: u32,
         value: u32,
+        /// the client itself does not hear of it (the C++ default)
+        ignore_self: bool,
     },
     /// `Mob:SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm[, client]])`;
     /// `client` is 0 for everyone (zone wide or close by)
@@ -984,9 +988,10 @@ pub enum HostAction {
         name: String,
         leader: String,
     },
-    /// A write of the expedition lockouts of a character (`character`; 0: every client in the zone):
+    /// A write of the expedition lockouts of a character (`character`; 0: nobody):
     /// `kind` 0 add `seconds` (a new lockout), 1 add `seconds` to the lockout (a negative number shortens it),
-    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name)
+    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name),
+    /// 4 as 0 for every client in the zone
     DzLockoutOp {
         character: u32,
         kind: u8,
@@ -2466,6 +2471,9 @@ pub struct SqlReply {
 }
 
 pub trait QuestHost {
+    /// A handler may have appeared (registration, reload, a script defining an `event_*` function):
+    /// cached `HasQuestSub` answers of "none" are stale.
+    fn handlers_changed(&self) {}
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     /// The ids of the doors of the zone, in id order (`EntityList:GetDoorsList`).
     fn door_ids(&self) -> Vec<u32> {

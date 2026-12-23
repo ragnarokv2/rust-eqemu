@@ -262,6 +262,8 @@ pub struct Client {
     pub display_mob_info_window: bool,
     pub first_login: u32,
     pub ingame: bool,
+    /// this session queued `character_data.ingame` = 0 (`write_offline`)
+    pub ingame_cleared: bool,
     pub is_afk: bool,
     /// idle with `Character:AutoIdleFilterPackets`: position updates are not queued (afk.rs)
     pub afk_idle: bool,
@@ -567,6 +569,7 @@ impl Client {
             display_mob_info_window: true,
             first_login: 0,
             ingame: false,
+            ingame_cleared: false,
             is_afk: false,
             afk_idle: false,
             summon_immunity: Timer::disabled(),
@@ -855,13 +858,11 @@ impl Client {
         s.hairstyle = self.pp.hairstyle;
         s.face = self.pp.face;
         s.beard = self.pp.beard;
-        // GetAppearanceValue(_appearance): sitting 110, lying (feigning death) 115, else standing
-        s.StandState = if self.combat.sitting {
-            110
-        } else if self.combat.feigned {
-            115
+        // GetAppearanceValue(_appearance); a feign the client has not yet lain down for is lying too
+        s.StandState = if self.combat.feigned && self.combat.appearance == crate::npc::EA_STANDING {
+            crate::npc::appearance_value(crate::npc::EA_DEAD) as u8
         } else {
-            ANIM_STAND
+            crate::npc::appearance_value(self.combat.appearance) as u8
         };
         s.drakkin_heritage = self.pp.drakkin_heritage;
         s.drakkin_tattoo = self.pp.drakkin_tattoo;

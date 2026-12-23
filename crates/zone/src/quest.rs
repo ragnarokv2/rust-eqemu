@@ -19,10 +19,10 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use eq_quest_lua::{CORPSE_VAR, QuestEngine, QuestHost, QuestPaths};
 pub use eq_quest_lua::{
     EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
 };
-use eq_quest_lua::{QuestEngine, QuestHost, QuestPaths};
 
 use crate::npc::Npc;
 use crate::{Server, log};
@@ -70,7 +70,18 @@ pub enum Action {
     SpeakWith(u32, u32, u16),
     /// a write to the zone's entity or zone variables
     Var(VarWrite),
+    /// An expedition change whose rows the script thread wrote: the zone's half, with the dz as it was before and
+    /// the lockout written.
+    DzWritten(Box<DzWrite>),
+    /// Lockout rows the script thread wrote for these characters: their clients here get the timers.
+    DzLockoutRows(Vec<u32>),
 }
+
+type DzWrite = (
+    crate::dz_db::Dz,
+    eq_quest_lua::DzOpKind,
+    Option<crate::dz_db::DzLockout>,
+);
 
 /// A script's write to `quest_prox.npc_vars` / `zone_vars` (None deletes).
 #[derive(Clone, Debug, PartialEq)]
@@ -262,7 +273,7 @@ enum Req {
     /// QuestParserCollection::ZoneHasQuestSub
     ZoneHasSub(Event, Sender<bool>),
     /// QuestParserCollection::PlayerHasQuestSub
-    PlayerHasSub(Event, Sender<bool>),
+    PlayerHasSub(Event, Sender<(bool, Vec<PathBuf>)>),
     BotHasSub(Event, Sender<bool>),
     /// QuestParserCollection::EventZone
     Zone {
@@ -325,11 +336,16 @@ pub struct Quests {
     /// the zone's EQ clock (hour << 8 | minute), refreshed with every snapshot
     pub(crate) clock: Arc<std::sync::atomic::AtomicU32>,
     dead: AtomicBool,
-    /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
-    /// new engine)
-    tick_subs: Mutex<HashMap<(u32, i32), bool>>,
-    /// `ZoneHasQuestSub` by event id (a reload forgets them)
+    /// `HasQuestSub` by NPC type and event, `ZoneHasQuestSub` and `PlayerHasQuestSub` by event id, as
+    /// last answered; forgotten when the engine reports a change (`sync_subs`)
+    npc_subs: Mutex<HashMap<(u32, i32), bool>>,
     zone_subs: Mutex<HashMap<i32, bool>>,
+    player_subs: Mutex<HashMap<i32, bool>>,
+    /// the player scripts that were not there at the last `player_has_sub`
+    player_missing: Mutex<Vec<PathBuf>>,
+    /// the engine's count of handler changes, and the count the three maps above belong to
+    changes: Arc<AtomicU64>,
+    seen_changes: AtomicU64,
     /// the script directories, and per event name whether some script mentions it (see `event_mentioned`)
     script_dirs: Vec<PathBuf>,
     mentions: Mutex<HashMap<String, bool>>,
@@ -489,6 +505,8 @@ struct ThreadHost {
     metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
     /// the zone is still in its boot: `is_zone_loaded` is false
     booting: Cell<bool>,
+    /// bumped by `QuestHost::handlers_changed`
+    changes: Arc<AtomicU64>,
 }
 
 impl ThreadHost {
@@ -670,7 +688,129 @@ impl ThreadHost {
     }
 }
 
+impl ThreadHost {
+    /// Upstream applies an expedition change before the call returns (DynamicZoneBase::AddLockout writes the
+    /// rows and its own object), so a script writes the rows now and reads them back; only the zone's half is
+    /// queued (`Some(Some)`; `Some(None)`: there is none). `None`: queue the action as it is.
+    fn dz_write_now(&self, action: &HostAction) -> Option<Option<Action>> {
+        use eq_quest_lua::{DzOpKind, MobOp};
+        match action {
+            HostAction::DzOp {
+                dz_id,
+                op: DzOpKind::SetLootEvent { id, kind, event },
+            } => {
+                // zone memory, set again when the queued action runs (a dz this script created)
+                let (dz, id, kind, event) = (*dz_id, *id, *kind, event.clone());
+                self.ask(move |s| s.dz_set_loot_event(dz, id, kind, event));
+                None
+            }
+            // only world shortens an instance: nothing to write here
+            HostAction::DzOp {
+                op: DzOpKind::SetDuration(_),
+                ..
+            } => None,
+            HostAction::DzOp { dz_id, op } => {
+                let (id, o) = (*dz_id, op.clone());
+                let (mult, zone_id, mine) = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    (mult, s.dz_op_zone(&o), s.dzs.get(&id).cloned())
+                })?;
+                let op = op.clone();
+                let done = self.instances.write(async move |db| {
+                    // C++ computes from its own lockouts, which may be ahead of the rows. A failed load: all of
+                    // the zone's copy, so that a later change in this event cannot overtake this one.
+                    let dz = match (db.dz_load_any(id).await, mine) {
+                        (Some(dz), Some(mine)) => crate::dz_db::Dz {
+                            lockouts: mine.lockouts,
+                            ..dz
+                        },
+                        (dz, mine) => dz.or(mine)?,
+                    };
+                    let written = crate::dz::dz_write(&db, &dz, mult, zone_id, &op).await;
+                    Some(written.map(|l| Action::DzWritten(Box::new((dz, op, l)))))
+                });
+                let done = done.flatten();
+                if let Some(Some(Action::DzWritten(w))) = &done {
+                    let (op, l) = (w.1.clone(), w.2.clone());
+                    self.ask(move |s| s.dz_keep_change(id, &op, l.as_ref()));
+                }
+                done
+            }
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => {
+                let (character, kind) = (*character, *kind);
+                let (targets, mult) = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    (s.dz_lockout_targets(character, kind), mult)
+                })?;
+                if targets.is_empty() {
+                    return Some(None);
+                }
+                let seconds = *seconds;
+                let (expedition, event, uuid) = (expedition.clone(), event.clone(), uuid.clone());
+                self.instances.write(async move |db| {
+                    crate::quest_dz_lockouts::write(
+                        &db,
+                        &targets,
+                        kind,
+                        &expedition,
+                        &event,
+                        seconds,
+                        &uuid,
+                        mult,
+                    )
+                    .await
+                    .then_some(Action::DzLockoutRows(targets))
+                })
+            }
+            // Client::AddDzLockout(.., update_db): the character row, then the timers
+            HostAction::MobOp {
+                id,
+                op:
+                    MobOp::AddDzLockout {
+                        expedition,
+                        event,
+                        seconds,
+                        uuid,
+                    },
+            } => {
+                let id = u16::try_from(*id).ok()?;
+                let client = self.ask(move |s| {
+                    let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
+                    s.entity.clients.get(&id).map(|c| (c.character_id, mult))
+                })?;
+                let Some((cid, mult)) = client else {
+                    return Some(None);
+                };
+                let l = crate::dz_db::DzLockout::create(
+                    expedition,
+                    event,
+                    *seconds,
+                    uuid,
+                    mult,
+                    crate::unix_now(),
+                );
+                self.instances.write(async move |db| {
+                    db.dz_add_character_lockout(&[cid], &l).await;
+                    Some(Action::DzLockoutRows(vec![cid]))
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
 impl QuestHost for ThreadHost {
+    fn handlers_changed(&self) {
+        self.changes.fetch_add(1, Ordering::Release);
+    }
+
     fn zone_short_name(&self) -> String {
         self.zone.clone()
     }
@@ -1114,7 +1254,11 @@ impl QuestHost for ThreadHost {
         v
     }
     fn act(&self, action: HostAction) {
-        self.push(Action::Do(action));
+        match self.dz_write_now(&action) {
+            Some(Some(a)) => self.push(a),
+            Some(None) => {}
+            None => self.push(Action::Do(action)),
+        }
     }
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
@@ -1561,7 +1705,25 @@ impl QuestHost for ThreadHost {
             }
             _ => None,
         };
-        let (reply, actions) = self.instances.expedition(call, party);
+        let info_of = match &call {
+            eq_quest_lua::ExpCall::Info(id) => Some(*id),
+            _ => None,
+        };
+        let (mut reply, actions) = self.instances.expedition(call, party);
+        // HasLockout and the other lockout getters ask the zone's own list, which may be ahead of the rows
+        // (C++ reads memory only: a failed read is answered from the zone's copy too)
+        if let Some(id) = info_of
+            && let Some(Some(mine)) =
+                self.ask(move |s| s.dzs.get(&id).map(crate::quest_instances::dz_info))
+        {
+            match reply.info.as_mut() {
+                Some(info) => {
+                    info.lockouts = mine.lockouts;
+                    info.lockout_secs = mine.lockout_secs;
+                }
+                None => reply.info = Some(mine),
+            }
+        }
         for a in actions {
             self.act(a);
         }
@@ -1801,7 +1963,8 @@ fn engine_thread(
                 let _ = reply.send(engine.zone_has_sub(event));
             }
             Req::PlayerHasSub(event, reply) => {
-                let _ = reply.send(engine.player_has_sub(event));
+                let has = engine.player_has_sub(event);
+                let _ = reply.send((has, engine.missing_player_scripts()));
             }
             Req::BotHasSub(event, reply) => {
                 let _ = reply.send(engine.bot_has_sub(event));
@@ -2065,6 +2228,8 @@ impl Quests {
         let nt = next_timer.clone();
         let mod_hooks: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
         let mh = mod_hooks.clone();
+        let changes: Arc<AtomicU64> = Arc::default();
+        let thread_changes = changes.clone();
         let bridge = Arc::new(ModBridge {
             tx: Mutex::new(tx.clone()),
             hooks: mod_hooks.clone(),
@@ -2098,6 +2263,7 @@ impl Quests {
                     back: RefCell::new(None),
                     metrics,
                     booting: Cell::new(false),
+                    changes: thread_changes,
                 });
                 // the zone's websocket subscribers get this thread's lines too
                 crate::api_service::join_zone_log_events(log_events);
@@ -2123,8 +2289,12 @@ impl Quests {
             doors,
             clock,
             dead: AtomicBool::new(false),
-            tick_subs: Mutex::new(HashMap::new()),
+            npc_subs: Mutex::new(HashMap::new()),
             zone_subs: Mutex::new(HashMap::new()),
+            player_subs: Mutex::new(HashMap::new()),
+            player_missing: Mutex::default(),
+            changes,
+            seen_changes: AtomicU64::new(0),
             script_dirs: script_dirs.clone(),
             mentions: Mutex::new(HashMap::new()),
             mod_hooks,
@@ -2263,22 +2433,78 @@ impl Quests {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        if let Some(&b) = self
-            .tick_subs
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&(npc_type_id, event.id()))
-        {
+        if let Some(b) = self.cached_npc_sub(npc_type_id, event) {
             return b;
         }
         let b = self
             .ask(|tx| Req::NpcHasSub(npc_type_id, event, snap(), tx))
             .unwrap_or(false);
-        self.tick_subs
+        self.npc_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert((npc_type_id, event.id()), b);
         b
+    }
+
+    /// Forgets the answers about handlers once one may have appeared.
+    fn sync_subs(&self) {
+        let now = self.changes.load(Ordering::Acquire);
+        if self.seen_changes.swap(now, Ordering::Relaxed) != now {
+            self.npc_subs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+            self.zone_subs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+            self.player_subs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+        }
+    }
+
+    /// The remembered `HasQuestSub` answer, if there is a current one.
+    fn cached_npc_sub(&self, npc_type_id: u32, event: Event) -> Option<bool> {
+        self.sync_subs();
+        self.npc_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(npc_type_id, event.id()))
+            .copied()
+    }
+
+    /// The remembered `PlayerHasQuestSub` answer, if there is a current one.
+    fn cached_player_sub(&self, event: Event) -> Option<bool> {
+        self.sync_subs();
+        let b = self
+            .player_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&event.id())
+            .copied();
+        // a "no" does not hold once a player script has been added (stat calls, as upstream's look)
+        let added = b == Some(false)
+            && self
+                .player_missing
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .any(|p| p.exists());
+        b.filter(|_| !added)
+    }
+
+    /// Remembers `player_has_sub(event)`. Asked after the event ran, so the scripts load in an event.
+    fn learn_player_sub(&self, event: Event) {
+        if self.cached_player_sub(event).is_some() {
+            return;
+        }
+        let b = self.player_has_sub(event);
+        self.player_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(event.id(), b);
     }
 
     /// `parse->HasQuestSub(npc_type_id, EVENT_TRADE)`: asked per hand-in (rare), not remembered.
@@ -2296,6 +2522,7 @@ impl Quests {
             return false;
         }
         let key = event.id();
+        self.sync_subs();
         if let Some(&b) = self
             .zone_subs
             .lock()
@@ -2312,13 +2539,19 @@ impl Quests {
         b
     }
 
-    /// `PlayerHasQuestSub` (the player scripts are loaded on first use). Asked each time: an encounter
-    /// can register a player handler at any moment.
+    /// `PlayerHasQuestSub` (the player scripts are loaded on first use), asked each time.
     pub(crate) fn player_has_sub(&self, event: Event) -> bool {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
-        self.ask(|tx| Req::PlayerHasSub(event, tx)).unwrap_or(false)
+        let (has, missing) = self
+            .ask(|tx| Req::PlayerHasSub(event, tx))
+            .unwrap_or_default();
+        *self
+            .player_missing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = missing;
+        has
     }
 
     /// `BotHasQuestSub`
@@ -2580,6 +2813,19 @@ impl Server {
         if matches!(event, Event::Aggro | Event::Attack) && !self.hooks.lua_own_event_names() {
             return 0;
         }
+        // No handler for this NPC type (`HasQuestSub`): not worth the snapshot and the round trip.
+        // Not for bots and mercs (their own scripts) nor the ids `has_quest_sub` and dispatch convert.
+        let npc_type = known
+            .map(|k| k.0)
+            .filter(|n| n.id == npc)
+            .or_else(|| self.entity.npcs.get(&npc))
+            .filter(|n| n.bot.is_none() && n.merc.is_none() && event.lua_event() == event)
+            .map(|n| n.npc_type.npc_id);
+        if let (Some(t), Some(q)) = (npc_type, &self.quests)
+            && q.cached_npc_sub(t, event) == Some(false)
+        {
+            return self.skip_event();
+        }
         let mut snap = self.snap_begin();
         // (`known` can be another NPC than the event's: the zone controller hears of a dying one)
         if known.is_none_or(|(n, _)| n.id != npc) {
@@ -2651,6 +2897,10 @@ impl Server {
         };
         self.quest_apply(r.actions);
         self.quest_prox.departed = before;
+        // asked after the event ran, so the scripts load in an event
+        if let (Some(t), Some(q)) = (npc_type, &self.quests) {
+            q.npc_has_sub_cached(t, event, || self.snap_begin());
+        }
         r.ret
     }
 
@@ -2885,6 +3135,15 @@ impl Server {
         self.quest_event_player_items(event, client, data, extra_data, item, other, vec![])
     }
 
+    /// A skipped event sends no snapshot, but a Lua mod hook still reads the clock and doors of the last one.
+    fn skip_event(&self) -> i32 {
+        let mods = |q: &Quests| q.mod_hooks.lock().is_ok_and(|m| !m.is_empty());
+        if self.quests.as_ref().is_some_and(mods) {
+            self.snap_doors();
+        }
+        0
+    }
+
     /// [`quest_event_player_ex`](Self::quest_event_player_ex) with the further items of an augment event.
     #[allow(clippy::too_many_arguments)]
     pub fn quest_event_player_items(
@@ -2897,8 +3156,13 @@ impl Server {
         other: Option<EntRef>,
         extra_items: Vec<ItemInfo>,
     ) -> i32 {
-        if self.quests.is_none() {
-            return 0;
+        // no player handler for it: not worth the snapshot and the round trip
+        if self
+            .quests
+            .as_ref()
+            .is_none_or(|q| q.cached_player_sub(event) == Some(false))
+        {
+            return self.skip_event();
         };
         let mut snap = self.snap_begin();
         self.snap_add(&mut snap, u32::from(client));
@@ -2918,6 +3182,9 @@ impl Server {
             reply,
         });
         self.quest_apply(r.actions);
+        if let Some(q) = &self.quests {
+            q.learn_player_sub(event);
+        }
         r.ret
     }
 
@@ -3184,7 +3451,9 @@ impl Server {
                 | Action::Summon(..)
                 | Action::Do(_)
                 | Action::AssignTask { .. }
-                | Action::SpeakWith(..) => self.quest_pending.push(a),
+                | Action::SpeakWith(..)
+                | Action::DzWritten(..)
+                | Action::DzLockoutRows(..) => self.quest_pending.push(a),
             }
         }
     }
@@ -3411,6 +3680,11 @@ impl Server {
                     }
                 }
                 Box::pin(self.quest_do(h)).await;
+            } else if let Action::DzWritten(w) = a {
+                let (dz, op, lockout) = *w;
+                self.dz_written(&dz, &op, lockout).await;
+            } else if let Action::DzLockoutRows(characters) = a {
+                self.dz_lockout_written(&characters).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;
             } else if let Action::Summon(id, it) = a {
@@ -3610,6 +3884,7 @@ impl Server {
         spell: Option<u16>,
     ) {
         if self.quests.is_none() {
+            self.quest_mob_removed(n.id);
             return;
         }
         let k = killer.unwrap_or(0);
@@ -3663,8 +3938,19 @@ impl Server {
             },
             Some((n, corpse.is_some())),
         );
-        // timers a script set on the dying NPC end with it (its id goes back to the pool)
+        // the dying NPC's variables and timers end with it; what scripts set on `e.corpse` is the
+        // corpse's, which has the same id
+        let of_corpse: Vec<_> = self
+            .quest_prox
+            .npc_vars
+            .iter()
+            .filter(|((id, _), _)| *id == n.id)
+            .filter_map(|((_, k), v)| Some((k.strip_prefix(CORPSE_VAR)?.to_string(), v.clone())))
+            .collect();
         self.quest_mob_removed(n.id);
+        for (k, v) in of_corpse {
+            self.quest_prox.npc_vars.insert((n.id, k), v);
+        }
     }
 }
 
@@ -3811,6 +4097,115 @@ pub(crate) mod tests {
             ),
             dir,
         )
+    }
+
+    /// Events nobody handles are skipped; a handler that appears later (a definition while running, an
+    /// encounter's registration, a reload) is heard.
+    #[test]
+    fn a_handler_that_appears_is_heard() {
+        let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        let script = r#"
+            function event_say(e)
+                if e.message == "define" then
+                    function event_waypoint_arrive(e) return 5 end
+                    _G.event_waypoint_depart = function(e) return 6 end
+                elseif e.message == "load" then
+                    eq.load_encounter("enc")
+                end
+            end
+        "#;
+        let (q, dir) = quests(&[
+            ("testzone/0.lua", script),
+            (
+                "testzone/player.lua",
+                r#"function event_say(e)
+                    function event_level_up(e) return 4 end
+                end"#,
+            ),
+            (
+                "testzone/encounters/enc.lua",
+                r#"function event_encounter_load(e)
+                    eq.register_npc_event("enc", Event.spawn, 0, function(e) return 8 end)
+                end"#,
+            ),
+        ]);
+        s.quests = Some(q);
+        let ev = |s: &mut crate::Server, e| s.quest_event_npc(e, npc, None, "1", 0, &[]);
+        let skipped =
+            |s: &crate::Server, e| s.quests.as_ref().unwrap().cached_npc_sub(0, e) == Some(false);
+        for e in [Event::WaypointArrive, Event::WaypointDepart, Event::Spawn] {
+            assert_eq!(ev(&mut s, e), 0);
+            assert!(skipped(&s, e), "{e:?} is not asked again");
+        }
+        assert_eq!(s.quest_event_player(Event::LevelUp, c, ""), 0);
+        let q = s.quests.as_ref().unwrap();
+        assert_eq!(q.cached_player_sub(Event::LevelUp), Some(false));
+
+        s.quest_event_npc(
+            Event::Say,
+            npc,
+            Some(EntRef::client(c.into())),
+            "define",
+            0,
+            &[],
+        );
+        assert_eq!(ev(&mut s, Event::WaypointArrive), 5);
+        assert_eq!(ev(&mut s, Event::WaypointDepart), 6);
+        s.quest_event_player(Event::Say, c, "0 define");
+        assert_eq!(s.quest_event_player(Event::LevelUp, c, ""), 4);
+
+        assert_eq!(ev(&mut s, Event::Spawn), 0);
+        assert!(skipped(&s, Event::Spawn));
+        s.quest_event_npc(
+            Event::Say,
+            npc,
+            Some(EntRef::client(c.into())),
+            "load",
+            0,
+            &[],
+        );
+        assert_eq!(ev(&mut s, Event::Spawn), 8);
+
+        assert_eq!(ev(&mut s, Event::Death), 0);
+        assert!(skipped(&s, Event::Death));
+        std::fs::write(
+            dir.join("testzone/0.lua"),
+            "function event_death(e) return 7 end",
+        )
+        .unwrap();
+        assert!(s.quests.as_ref().unwrap().reload(false).is_empty());
+        assert_eq!(ev(&mut s, Event::Death), 7);
+
+        // a skipped event still refreshes what a Lua mod hook reads
+        assert_eq!(ev(&mut s, Event::WaypointArrive), 0);
+        assert!(skipped(&s, Event::WaypointArrive));
+        let q = s.quests.as_ref().unwrap();
+        q.mod_hooks.lock().unwrap().insert("MeleeMitigation".into());
+        q.doors.lock().unwrap().insert(99, Default::default());
+        assert_eq!(ev(&mut s, Event::WaypointArrive), 0);
+        assert!(s.quests.as_ref().unwrap().doors.lock().unwrap().is_empty());
+    }
+
+    /// Upstream looks for a missing player script again at every check, so one added without a
+    /// reload is heard.
+    #[test]
+    fn a_player_script_added_later_is_heard() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let (q, dir) = quests(&[("testzone/0.lua", "")]);
+        s.quests = Some(q);
+        for _ in 0..2 {
+            assert_eq!(s.quest_event_player(Event::LevelUp, c, ""), 0);
+        }
+        let q = s.quests.as_ref().unwrap();
+        assert_eq!(q.cached_player_sub(Event::LevelUp), Some(false));
+        std::fs::write(
+            dir.join("testzone/player.lua"),
+            "function event_level_up(e) return 4 end",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            assert_eq!(s.quest_event_player(Event::LevelUp, c, ""), 4);
+        }
     }
 
     fn npc_event(q: &Quests, event: Event, snap: Vec<(u32, EntInfo)>, data: &str) -> Reply {

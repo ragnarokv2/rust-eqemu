@@ -38,6 +38,11 @@ impl InstanceBackend {
         }
     }
 
+    /// A database write on the script thread; `None`: no backend yet.
+    pub(crate) fn write<T>(&self, f: impl AsyncFnOnce(Db) -> T) -> Option<T> {
+        self.on_rt(|r, db, _| r.block_on(f(db.clone())))
+    }
+
     /// Runs `f` with this thread's runtime and its own pool, made on the first call. `None`: the zone has
     /// not filled the slot yet, or the runtime could not be built.
     fn on_rt<T>(
@@ -286,7 +291,7 @@ async fn run(db: &Db, cfg: &InstanceCfg, c: InstanceCall) -> u32 {
     }
 }
 
-fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
+pub(crate) fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
     let now = crate::instances::unix_now() as i64;
     DzInfo {
         name: d.name.clone(),

@@ -892,8 +892,13 @@ impl Server {
                     return;
                 }
                 let (win, points, theme) = (d[64] != 0, le(d, 65) as i32, le(d, 69));
-                // world has dropped the result once sent (upstream loses it when the player is not here)
-                let Some(id) = who(self, 0) else {
+                // world has dropped the result once sent (upstream loses it when the player is not here). A client that
+                // is still loading does not count: its profile is read later and it is not saved yet
+                let loaded = |id: &u16| {
+                    let c = self.entity.clients.get(id);
+                    c.is_some_and(|c| c.client_data_loaded)
+                };
+                let Some(id) = who(self, 0).filter(loaded) else {
                     let name = String::from_utf8_lossy(&name_of(d, 0)).into_owned();
                     log!(
                         Info,
@@ -1925,6 +1930,7 @@ mod tests {
     #[tokio::test]
     async fn a_finish_pays_the_points() {
         let (mut s, _rx, a, _) = world();
+        s.cl(a).unwrap().client_data_loaded = true;
         let mut d = named("Alpha");
         d.extend([1u8, 25, 0, 0, 0, 2, 0, 0, 0]);
         s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
@@ -1952,9 +1958,13 @@ mod tests {
     #[tokio::test]
     async fn a_finish_is_saved_or_goes_back_to_world() {
         let (mut s, mut rx, a, _) = world();
-        s.cl(a).unwrap().client_data_loaded = true;
         let mut d = named("Alpha");
         d.extend([1u8, 25, 0, 0, 0, 2, 0, 0, 0]);
+        s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 0);
+        let back = [(OP_ADVENTURE_FINISH, d.clone())];
+        assert_eq!(sent(&mut rx), back, "a client still loading");
+        s.cl(a).unwrap().client_data_loaded = true;
         s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
         // Client::Save stamps the login time
         assert_ne!(

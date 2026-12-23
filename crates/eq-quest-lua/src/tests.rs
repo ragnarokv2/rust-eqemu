@@ -13041,3 +13041,42 @@ fn bot_and_merc_events_are_converted_as_the_npc_ones() {
         );
     }
 }
+
+/// A script's definition in an object's own class table answers instead of the bound method, as in
+/// luabind: `Client:HasItem` of the quest library's client_ext.lua looks at augment sockets, bank
+/// bags and the hand-in. Before, the bound methods hid these definitions.
+#[test]
+fn a_scripts_class_method_replaces_the_bound_one() {
+    let ext = include_str!("../../eq-bot/tests/diff_death/quests/lua_modules/client_ext.lua");
+    let (q, host, _d) = setup(&format!(
+        r#"{ext}
+function Mob:GetName() return "mob" end
+function NPC:GetID() return 99 end
+function event_say(e)
+  local c = e.other
+  local trade = {{ item1 = {{ valid = true, GetID = function() return 4000 end }} }}
+  -- the other names we bind that only `client_ext.lua` has upstream: its versions run
+  c:Faction(1, 2)
+  c:GiveCash(1, 0, 0, 0)
+  c:Ding()
+  assert(c:CountHateList() == 0)
+  e.self:Say(table.concat({{ tostring(c:HasItem(1001)), tostring(c:HasItem(2000)), tostring(c:HasItem(3000)),
+    tostring(c:HasItem(4000)), tostring(c:HasItem(4000, trade)), tostring(c:Class()),
+    c:GetName(), tostring(c:GetID()), tostring(e.self:GetID()) }}, " "))
+end"#
+    ));
+    {
+        let mut mobs = host.mobs.borrow_mut();
+        let c = mobs.get_mut(&CLIENT).unwrap();
+        c.class = 12;
+        // an augment (2000) in a worn item, an item (3000) in a bank bag
+        c.slot_items = vec![(13, 1001, [0, 0, 2000, 0, 0, 0]), (4100, 3000, [0; 6])];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls().last().unwrap(),
+        // `Mob:GetName` is not the client's: derived classes hold their own copy of a base's methods
+        "say 7 true true true false true Wizard mob3 3 99 None"
+    );
+}

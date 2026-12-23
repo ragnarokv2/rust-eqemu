@@ -1218,14 +1218,18 @@ pub(crate) fn has_item_equipped(e: &Ent, item: u32) -> mlua::Result<bool> {
     Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
 }
 
+/// `MobInfo::slot_items` is in slot order: `client_ext.lua`'s `HasItem` asks some 3,000 times.
+fn slot_item(i: &crate::MobInfo, slot: i32) -> Option<&(i16, u32, [u32; 6])> {
+    let slot = i16::try_from(slot).ok()?;
+    let at = i.slot_items.binary_search_by_key(&slot, |s| s.0).ok()?;
+    Some(&i.slot_items[at])
+}
+
 /// The item id in the slot, -1 for none.
 pub(crate) fn item_id_at(e: &Ent, slot: i32) -> mlua::Result<i64> {
     client_or_bot(e, "GetItemIDAt")?;
     Ok(info(e).map_or(-1i64, |i| {
-        i.slot_items
-            .iter()
-            .find(|s| i32::from(s.0) == slot)
-            .map_or(-1, |s| i64::from(s.1))
+        slot_item(&i, slot).map_or(-1, |s| i64::from(s.1))
     }))
 }
 
@@ -1233,9 +1237,7 @@ pub(crate) fn item_id_at(e: &Ent, slot: i32) -> mlua::Result<i64> {
 pub(crate) fn augment_id_at(e: &Ent, slot: i32, aug: usize) -> mlua::Result<i64> {
     client_or_bot(e, "GetAugmentIDAt")?;
     Ok(info(e).map_or(-1i64, |i| {
-        i.slot_items
-            .iter()
-            .find(|s| i32::from(s.0) == slot)
+        slot_item(&i, slot)
             .and_then(|s| s.2.get(aug))
             .filter(|a| **a != 0)
             .map_or(-1, |a| i64::from(*a))

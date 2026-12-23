@@ -196,7 +196,7 @@ pub struct MobInfo {
     /// group is 0xFFFFFFFF for a member in none)
     pub raid_id: u32,
     pub raid_members: Vec<(String, u32, u32)>,
-    /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids)
+    /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids), in slot order
     pub slot_items: Vec<(i16, u32, [u32; 6])>,
     /// the item ids worn in the equipment slots (HasItemEquippedByID)
     pub equipped: Vec<u32>,

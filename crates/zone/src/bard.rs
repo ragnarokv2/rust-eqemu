@@ -1013,6 +1013,41 @@ mod tests {
         );
     }
 
+    /// Only a song (or an item click) stops the pulsing song when its cast begins (spells.cpp:232); a gem cast of
+    /// any other spell leaves it. Interrupting that cast ends the song and sends nothing (InterruptSpell without
+    /// a spell id takes the song's, spells.cpp:1264). Before, the song stopped as soon as the cast began.
+    #[tokio::test]
+    async fn a_cast_that_is_no_song_leaves_the_song_until_it_is_interrupted() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        let mut other = heal_song(802, 1);
+        other.extra.ints.is_discipline = 1; // no song, though a bard casts it
+        other.formula.cast_time = 3000;
+        assert!(!is_bard_song(&other));
+        s.spells.insert_for_test(song.clone());
+        s.spells.insert_for_test(other);
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[0] = 802;
+        let packet: Vec<u8> = [0u32, 802, 0, 0, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .chain([0; 16])
+            .collect();
+        s.cast_spell_request(id, &packet).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(c.casting.active.is_some(), "casting");
+        assert!(c.casting.song.is_some(), "still singing");
+        c.outbox.clear();
+        s.interrupt_active_spell(id);
+        let c = &s.entity.clients[&id];
+        assert!(c.casting.active.is_none() && c.casting.song.is_none());
+        assert!(
+            c.outbox
+                .iter()
+                .all(|p| p.0 != eq_rof2::ops::OP_InterruptCast)
+        );
+    }
+
     #[tokio::test]
     async fn a_song_ends_abruptly_when_its_target_is_gone() {
         let (mut s, id) = bard_fixture();

@@ -640,6 +640,20 @@ Two	X	5	"
                 threshold,
             } => i64::from(kind == 7 && (!offensive || threshold == 50)),
             Q::HateDamageTop => i64::from(CLIENT),
+            // the mock's list is in the order of hate
+            Q::HateTop(filter) => {
+                use crate::HateFilter as F;
+                let mobs = self.mobs.borrow();
+                let takes = |t: &MobInfo| match filter {
+                    F::All => true,
+                    F::Bots => t.bot_id != 0,
+                    F::Clients => t.kind == Some(EntKind::Client),
+                    F::Npcs => t.kind == Some(EntKind::Npc) && t.bot_id == 0,
+                };
+                mobs.get(&id)
+                    .and_then(|m| m.hate_list.iter().find(|t| mobs.get(*t).is_some_and(takes)))
+                    .map_or(0, |&t| i64::from(t))
+            }
             // the reads of the live zone state: a doubled spell value, half resisted, immune
             Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
             Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),

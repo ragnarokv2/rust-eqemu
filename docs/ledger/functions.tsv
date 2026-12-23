@@ -3592,15 +3592,15 @@ zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	-	evidence.tsv
-zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/combat.rs	-	
+zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
 zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
-zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
-zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/eq-quest-lua/src/hate_api.rs	-	2 definitions
+zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::HateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv

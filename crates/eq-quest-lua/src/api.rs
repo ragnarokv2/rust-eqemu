@@ -1614,46 +1614,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    m.add_method("GetHateTop", |lua, e, ()| {
-        let t = info(e).and_then(|i| i.hate_list.first().copied());
-        mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
-    });
-    // GetHateClosestClient(): the client on the hate list that is nearest to this mob
-    m.add_method("GetHateClosestClient", |lua, e, ()| {
-        let Some(me) = info(e) else {
-            return mk(lua, &e.host, null());
-        };
-        let best = me
-            .hate_list
-            .iter()
-            .filter_map(|&t| {
-                let i = e.host.mob(t)?;
-                (i.kind == Some(EntKind::Client)).then(|| {
-                    let d: f32 = (0..3).map(|k| (i.pos[k] - me.pos[k]).powi(2)).sum();
-                    (t, d)
-                })
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(t, _)| t);
-        mk(
-            lua,
-            &e.host,
-            best.map_or(null(), |t| EntRef {
-                kind: EntKind::Client,
-                id: t,
-            }),
-        )
-    });
-    m.add_method("GetHateRandom", |lua, e, ()| {
-        let l = info(e).map_or(vec![], |i| i.hate_list.clone());
-        let t = if l.is_empty() {
-            None
-        } else {
-            // the engine has no RNG of its own: the hate list rotates with the host clock
-            Some(l[(e.host.now_ms() as usize) % l.len()])
-        };
-        mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
-    });
     // CalculateDistance(x, y, z) or CalculateDistance(mob): the 3D distance (Mob::CalculateDistance, waypoints.cpp:596)
     m.add_method("CalculateDistance", |_, e, a: Variadic<Value>| {
         let Some(me) = info(e) else { return Ok(0.0) };

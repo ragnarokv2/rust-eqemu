@@ -62,8 +62,8 @@ pub use host::{BagItem, BotRow, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
     DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
-    HostAction, IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp,
-    LosTarget, MobInfo, MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC,
+    HateFilter, HostAction, IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats,
+    ListOp, LosTarget, MobInfo, MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC,
     STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED,
     STATE_STUNNED, SlotItem, SpawnInfo, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };

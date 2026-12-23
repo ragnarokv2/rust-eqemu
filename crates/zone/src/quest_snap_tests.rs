@@ -1266,6 +1266,56 @@ end"#,
     assert!(text.contains("made says"), "{text}");
 }
 
+/// `GetHateTop` and the typed picks are the mob with the most hate, not the first on the list
+/// (`GetMobWithMostHateOnList`); the closest is measured in x and y, skips the mezzed when asked and gives way to the
+/// most hated when it is under divine aura (`GetClosestEntOnHateList`); random picks differ within one event. Before,
+/// the first entry was the top, the closest client was measured in 3D, and every pick of one millisecond was the same.
+#[tokio::test(flavor = "current_thread")]
+async fn hate_picks_go_by_hate_distance_and_chance() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local me = e.self
+  local picked, n = {}, 0
+  for _ = 1, 64 do
+    local name = me:GetHateRandom():GetName()
+    if not picked[name] then picked[name], n = true, n + 1 end
+  end
+  me:Say("top " .. me:GetHateTop():GetName() .. " " .. me:GetHateTopClient():GetName() .. " close "
+    .. me:GetHateClosestClient():GetName() .. " " .. me:GetHateClosestClient(true):GetName() .. " random " .. n)
+end"#,
+        1,
+        2,
+    );
+    let other = *s.entity.clients.keys().find(|&&id| id != cid).unwrap();
+    for (id, pos, hate) in [(cid, [1.0, 0.0, 50.0], 10), (other, [5.0, 0.0, 0.0], 500)] {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.position = [pos[0], pos[1], pos[2], 0.0];
+        s.npc_add_to_hate_list(nid, id, hate, false);
+    }
+    let mut told = vec![];
+    for (divine_aura, mezzed) in [(false, false), (true, false), (false, true)] {
+        let b = &mut s.entity.clients.get_mut(&cid).unwrap().buffs;
+        (b.divine_aura, b.mezzed) = (divine_aura, mezzed);
+        s.quest_event_npc(
+            Event::Say,
+            nid,
+            Some(EntRef::client(cid.into())),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        told.push(said(&mut s, cid));
+    }
+    for (text, close) in told
+        .iter()
+        .zip(["Bench0 Bench0", "Bench1 Bench1", "Bench0 Bench1"])
+    {
+        let want = format!("top Bench1 Bench1 close {close} random 2");
+        assert!(text.contains(&want), "{want}: {text}");
+    }
+}
+
 /// Two signals queued in one tick: the NPC the first one spawns is there for the second (the C++ adds it at once), so
 /// it is not spawned twice, and what the second does to it happens once it is made. Before, the second signal saw no
 /// NPC and spawned another.

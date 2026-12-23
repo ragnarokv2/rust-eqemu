@@ -1,5 +1,6 @@
 //! Client and NPC ordinary melee (zone/attack.cpp, aggro.cpp and the combat ticks).
 
+use eq_quest_lua::HateFilter;
 use std::collections::HashMap;
 
 use eq_formulas::combat::{
@@ -542,6 +543,11 @@ impl<'a> HatePick<'a> {
     /// client type in melee range with the most hate. Without it the plain hate top.
     /// shortcut: `is_entity_frenzy` (the frenzied entry that always takes the top) is not modelled; the hate list has none.
     pub(crate) fn most_hate(&self, n: &Npc) -> Option<u16> {
+        self.most_hate_of(n, HateFilter::All)
+    }
+
+    /// [`Self::most_hate`] over the entries `filter` takes (hate_list.cpp:396-403)
+    fn most_hate_of(&self, n: &Npc, filter: HateFilter) -> Option<u16> {
         let (r, a) = (self.rules, Body::from(n));
         let owner = n.pet.as_ref().map(|p| p.owner);
         let mut top: Option<(u16, i64)> = None;
@@ -549,6 +555,15 @@ impl<'a> HatePick<'a> {
         for (id, _, stored) in n.combat.hate.entries() {
             let held = |t: Option<(u16, i64)>| t.map_or(-1, |t| t.1);
             let client = self.clients.get(&id);
+            let npc = self.alive.get(&id);
+            if !match filter {
+                HateFilter::All => true,
+                HateFilter::Bots => npc.is_some_and(|o| o.is_bot),
+                HateFilter::Clients => client.is_some(),
+                HateFilter::Npcs => npc.is_some_and(|o| !o.is_bot),
+            } {
+                continue;
+            }
             // (the mob's body, sitting, its buffs' sanctuary and passive, wounded, a client type)
             let (body, sitting, sanctuary, passive, wounded, client_type) = if let Some(c) = client
             {
@@ -564,7 +579,7 @@ impl<'a> HatePick<'a> {
                     None,
                     true,
                 )
-            } else if let Some(o) = self.alive.get(&id) {
+            } else if let Some(o) = npc {
                 (
                     o.body,
                     false,
@@ -3552,8 +3567,9 @@ impl Server {
         }
     }
 
-    /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list).
-    fn mob_with_most_hate(&self, nid: u16) -> Option<u16> {
+    /// `HateList::GetMobWithMostHateOnList(this)` for the NPC `nid` (the scan's pick, for the entries of its own list
+    /// that `filter` takes).
+    pub(crate) fn mob_with_most_hate(&self, nid: u16, filter: HateFilter) -> Option<u16> {
         let n = self.entity.npcs.get(&nid)?;
         let alive: HashMap<u16, Hated> = n
             .combat
@@ -3561,7 +3577,8 @@ impl Server {
             .ids()
             .filter_map(|id| Some((id, Hated::of(self.entity.npcs.get(&id)?)?)))
             .collect();
-        HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules).most_hate(n)
+        HatePick::new(&self.entity.clients, &alive, &self.combat_data, &self.rules)
+            .most_hate_of(n, filter)
     }
 
     /// The NPCs that have `id` targeted: `Mob::RemoveFromHateList` takes it off their hate lists and `SetTarget(the mob with the
@@ -3610,7 +3627,7 @@ impl Server {
             }
         }
         if target == Some(who) {
-            let next = self.mob_with_most_hate(nid);
+            let next = self.mob_with_most_hate(nid, HateFilter::All);
             self.npc_set_target(nid, next);
         }
         found
@@ -6306,7 +6323,8 @@ mod tests {
         for (id, h) in entries {
             list.add(id, h, 0);
         }
-        s.mob_with_most_hate(center).map(|id| ids[&id].clone())
+        s.mob_with_most_hate(center, HateFilter::All)
+            .map(|id| ids[&id].clone())
     }
 
     /// Sanctuary, divine aura, mez and fear apply to every mob on the list, an NPC too (hate_list.cpp:405-425).

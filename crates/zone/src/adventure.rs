@@ -1960,6 +1960,43 @@ mod tests {
         assert_eq!(sent(&mut rx), [(OP_ADVENTURE_FINISH, d)]);
     }
 
+    /// C++ sets `is_loss` only for the adventure themes: a purchase (theme 6) is a "gain" event.
+    #[tokio::test]
+    async fn a_purchase_raises_the_points_gain_event() {
+        let (mut s, _rx, a, _) = world();
+        let dir = std::env::temp_dir().join(format!("zz_ldon_ev_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_ldon_points_gain(e) e.self:Message(15, 'gain ' .. e.theme_id) end
+             function event_ldon_points_loss(e) e.self:Message(15, 'loss ' .. e.theme_id) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir],
+            vec![],
+            "qeynos2",
+            0,
+            vec![],
+            Default::default(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 50);
+        assert!(s.update_ldon_points(a, 6, -10));
+        assert!(s.update_ldon_points(a, crate::ldon::theme::MIR, -10));
+        s.quest_flush().await;
+        let said = |s: &mut Server, text: &str| {
+            s.cl(a)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(said(&mut s, "gain 6") && !said(&mut s, "loss 6"));
+        assert!(said(&mut s, "loss 2"));
+    }
+
     fn stock(s: &mut Server, merchant: u32) {
         s.merchants.permanent.insert(
             merchant,

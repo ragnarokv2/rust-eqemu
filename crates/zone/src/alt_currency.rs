@@ -560,9 +560,14 @@ impl Server {
             if have == 0 || count == 0 {
                 return;
             }
-            // the amount comes off first; what is summoned is what came off. One stack holds less than
-            // 32767 charges (stored, that number means unlimited): the rest stays on the balance
-            let give = count.min(have).min(i16::MAX as u32 - 1);
+            // the amount comes off first; what is summoned is what came off. One reclaim is one stack, under
+            // 32767 (saved, that number means unlimited): the rest stays on the balance
+            self.load_items(vec![item_id]).await;
+            let stack = match self.get_item(item_id) {
+                Some(i) if i.Stackable != 0 => i.StackSize.clamp(1, i16::MAX - 1) as u32,
+                _ => 1,
+            };
+            let give = count.min(have).min(stack);
             self.hold_pay(cid);
             self.set_alt_currency(id, currency, have - give).await;
             let to_slot = invslot::slotCursor as u16;
@@ -863,6 +868,71 @@ mod tests {
         let left = s.alt_currency_value(id, CURRENCY).await;
         assert_eq!(items + i64::from(left), 100_000, "{items} + {left}");
         assert!(items < i64::from(i16::MAX), "{items}");
+    }
+
+    /// A reclaim gives one stack of the currency's item (one of a non-stackable) and debits what it gave;
+    /// turning it in credits the same. Before, reclaiming 40,000 made one stack of 32,766.
+    #[tokio::test]
+    async fn a_reclaim_gives_one_stack_and_debits_it() {
+        for (stackable, want) in [(true, 1000), (false, 1)] {
+            let (mut s, id, _npc) = world();
+            let mut src = DbItems::default();
+            src.insert(item(CURRENCY_ITEM, stackable, 0));
+            s.items.source = Box::new(src);
+            s.cl(id).unwrap().alt_currency.insert(CURRENCY, 40_000);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 40_000, 0]))
+                .await;
+            assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), want);
+            let left = s.alt_currency_value(id, CURRENCY).await;
+            assert_eq!(i64::from(left), 40_000 - want);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+                .await;
+            assert_eq!(s.alt_currency_value(id, CURRENCY).await, 40_000);
+        }
+    }
+
+    /// A stack saved as 32767 (an older reclaim made them) loads as -1 and is turned in for 32767. Before,
+    /// it was taken and nothing was credited.
+    #[tokio::test]
+    async fn a_stack_saved_as_32767_is_credited_in_full() {
+        use mysql_async::prelude::Queryable;
+        let tables = [
+            ("items", ""),
+            ("inventory", ""),
+            ("character_item_recast", ""),
+            ("character_evolving_items", ""),
+            ("character_data", ""),
+            ("sharedbank", ""),
+            ("character_alt_currency", "1=0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let (mut s, id, _npc) = world();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            s.db = db.clone();
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) \
+                 VALUES (9, 23, {CURRENCY_ITEM}, 32767, '', 0)",
+                db.t("inventory")
+            ))
+            .await
+            .unwrap();
+            assert!(s.load_inventory(id).await);
+            s.cl(id).unwrap().alt_currency.insert(CURRENCY, 0);
+            s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+                .await;
+            assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 0);
+            let stored: Option<u32> = c
+                .query_first(format!(
+                    "SELECT amount FROM {}",
+                    db.t("character_alt_currency")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(stored, Some(32_767));
+        })
+        .await;
     }
 
     fn put(s: &mut Server, id: u16, slot: i16, item_id: u32, n: i16) {

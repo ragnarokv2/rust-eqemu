@@ -192,8 +192,8 @@ impl Server {
                     {
                         *e = Some(item.clone());
                     }
-                    // LoadItems: 32767 is unlimited (-1), no charges of a stackable item is one
-                    let charges = if r.inst_charges == i16::MAX as u16 {
+                    // LoadItems: 32767 is unlimited (-1) unless it counts a stack, no charges of a stack is one
+                    let charges = if r.inst_charges == i16::MAX as u16 && item.Stackable == 0 {
                         -1
                     } else if r.inst_charges == 0 && item.Stackable != 0 {
                         1

@@ -278,7 +278,9 @@ pub fn build_inventory(
         if row.color > 0 {
             inst.color = row.color;
         }
-        if charges == i16::MAX as u16 {
+        // a saved 32767 means unlimited charges, except on a stack: there it is the count (the C++ reads -1
+        // and the stack is gone when turned in)
+        if charges == i16::MAX as u16 && !inst.is_stackable() {
             inst.charges = -1;
         } else if charges == 0 && inst.is_stackable() {
             inst.charges = 1;

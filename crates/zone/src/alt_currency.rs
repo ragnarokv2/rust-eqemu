@@ -926,6 +926,12 @@ mod tests {
             s.writer.set_sync(true);
             s.db = db.clone();
             let mut c = db.conn().await.unwrap();
+            // a character without an account does not load (GetSharedBank)
+            db.raw(&format!(
+                "REPLACE INTO {} (id, account_id, name) VALUES (9, 1, 'a')",
+                db.t("character_data")
+            ))
+            .await;
             c.query_drop(format!(
                 "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) \
                  VALUES (9, 23, {CURRENCY_ITEM}, 32767, '', 0)",

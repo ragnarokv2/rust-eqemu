@@ -1053,7 +1053,8 @@ impl Server {
                 return;
             };
             inst.evolving.current_amount = u64::from(p.evolve_amount);
-            // one item holds less than 32767 charges (stored, that number means unlimited): a larger row stays.
+            // one stack holds under 32767 charges (saved, that number means unlimited on a non-stack, and the C++
+            // reads a stack's so too): a larger row stays.
             // Money pays the row's count as coin (parcels.cpp:692), whatever its item row says
             if item_id != PARCEL_MONEY_ITEM_ID && inst.is_stackable() && quantity >= i16::MAX as u32
             {

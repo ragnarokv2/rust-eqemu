@@ -561,7 +561,8 @@ impl Server {
                 return;
             }
             // the amount comes off first; what is summoned is what came off. One reclaim is one stack, under
-            // 32767 (saved, that number means unlimited): the rest stays on the balance
+            // 32767 (saved, that number means unlimited on a non-stack, and the C++ reads a stack's so too):
+            // the rest stays on the balance
             self.load_items(vec![item_id]).await;
             let stack = match self.get_item(item_id) {
                 Some(i) if i.Stackable != 0 => i.StackSize.clamp(1, i16::MAX - 1) as u32,

@@ -864,6 +864,8 @@ function event_signal(e)
     held:AddLockout('Gone', 600)
   elseif e.signal == 6 then
     if held:HasLockout('Gone') then held:AddLockout('Seen', 60) end
+  elseif e.signal == 7 then
+    if held:HasLockout('Boss') then held:AddLockout('Read', 60) end
   else
     held:AddLockoutDuration('Trash', 1000)
   end
@@ -935,6 +937,13 @@ end
         s.quest_flush().await;
         assert_eq!(rows("dynamic_zone_lockouts", "Boss").await, [600]);
         assert_eq!(rows("character_expedition_lockouts", "Boss").await, [600]);
+
+        // a failed read: the getters answer from the zone's copy, and what follows is written at once
+        away("dynamic_zones", true).await;
+        signal(&mut s, "7");
+        away("dynamic_zones", false).await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Read").await, [60]);
+        s.quest_flush().await;
 
         // one of the two writes fails: the other one stands, and the failed one is not made late
         away("character_expedition_lockouts", true).await;

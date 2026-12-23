@@ -704,19 +704,21 @@ impl ThreadHost {
             } => None,
             HostAction::DzOp { dz_id, op } => {
                 let (id, o) = (*dz_id, op.clone());
-                let (mult, zone_id, lockouts) = self.ask(move |s| {
+                let (mult, zone_id, mine) = self.ask(move |s| {
                     let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
-                    let lockouts = s.dzs.get(&id).map(|d| d.lockouts.clone());
-                    (mult, s.dz_op_zone(&o), lockouts)
+                    (mult, s.dz_op_zone(&o), s.dzs.get(&id).cloned())
                 })?;
                 let op = op.clone();
-                // a failed load: `None`, so the queued action changes the zone's own copy
                 let done = self.instances.write(async move |db| {
-                    let mut dz = db.dz_load_any(id).await?;
-                    // C++ computes from its own lockouts, which may be ahead of the rows
-                    if let Some(l) = lockouts {
-                        dz.lockouts = l;
-                    }
+                    // C++ computes from its own lockouts, which may be ahead of the rows. A failed load: all of
+                    // the zone's copy, so that a later change in this event cannot overtake this one.
+                    let dz = match (db.dz_load_any(id).await, mine) {
+                        (Some(dz), Some(mine)) => crate::dz_db::Dz {
+                            lockouts: mine.lockouts,
+                            ..dz
+                        },
+                        (dz, mine) => dz.or(mine)?,
+                    };
                     let written = crate::dz::dz_write(&db, &dz, mult, zone_id, &op).await;
                     Some(written.map(|l| Action::DzWritten(Box::new((dz, op, l)))))
                 });
@@ -1698,12 +1700,18 @@ impl QuestHost for ThreadHost {
         };
         let (mut reply, actions) = self.instances.expedition(call, party);
         // HasLockout and the other lockout getters ask the zone's own list, which may be ahead of the rows
-        if let (Some(id), Some(info)) = (info_of, reply.info.as_mut())
+        // (C++ reads memory only: a failed read is answered from the zone's copy too)
+        if let Some(id) = info_of
             && let Some(Some(mine)) =
                 self.ask(move |s| s.dzs.get(&id).map(crate::quest_instances::dz_info))
         {
-            info.lockouts = mine.lockouts;
-            info.lockout_secs = mine.lockout_secs;
+            match reply.info.as_mut() {
+                Some(info) => {
+                    info.lockouts = mine.lockouts;
+                    info.lockout_secs = mine.lockout_secs;
+                }
+                None => reply.info = Some(mine),
+            }
         }
         for a in actions {
             self.act(a);

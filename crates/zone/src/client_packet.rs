@@ -441,7 +441,9 @@ impl Server {
             OP_LeaveAdventure => self.handle_leave_adventure(id),
             OP_AdventureLeaderboardRequest => self.handle_adventure_leaderboard_request(id, d),
             OP_AdventureStatsRequest => heap(|| self.handle_adventure_stats_request(id)).await,
-            OP_AdventureMerchantRequest => self.handle_adventure_merchant_request(id, d).await,
+            OP_AdventureMerchantRequest => {
+                heap(|| self.handle_adventure_merchant_request(id, d)).await
+            }
             OP_AdventureMerchantPurchase => {
                 heap(|| self.handle_adventure_merchant_purchase(id, d)).await
             }

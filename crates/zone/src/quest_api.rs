@@ -304,7 +304,7 @@ impl Server {
     }
 
     /// shortcut: a charmed player's `IsPet()` is false here (the info has no `is_pet` for a client), where C++ gives true through `HasOwner()` (mob.h:1095)
-    fn client_info(&self, c: &crate::client::Client) -> EntInfo {
+    pub(crate) fn client_info(&self, c: &crate::client::Client) -> EntInfo {
         let mut items = vec![];
         for (_, inst) in c.items.inv.top_items() {
             items.push(inst.id());
@@ -459,7 +459,7 @@ impl Server {
             weight: c.vitals.weight,
             hunger: c.pp.hunger_level,
             thirst: c.pp.thirst_level,
-            appearance: u8::from(c.combat.sitting),
+            appearance: c.combat.appearance,
             buffs: c
                 .buffs
                 .slots

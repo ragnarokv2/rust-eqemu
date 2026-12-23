@@ -1804,7 +1804,7 @@ mod tests {
                 let client = s.entity.clients.get_mut(&c).unwrap();
                 client.pp.skills[skill] = value;
                 client.combat.target = Some(npc);
-                client.combat.sitting = true;
+                client.combat.appearance = crate::npc::EA_SITTING;
                 let now = crate::unix_now() as u32;
                 let allowed = match what {
                     "hide" | "sneak" => value > 0,

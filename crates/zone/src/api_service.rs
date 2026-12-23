@@ -979,7 +979,7 @@ impl Server {
                     "is_guild_banker": pp.guildbanker != 0,
                     "is_in_a_guild": c.guild_id != 0 && c.guild_id != u32::MAX,
                     "is_lfp": c.lfp,
-                    "is_sitting": c.combat.sitting,
+                    "is_sitting": c.combat.sitting(),
                     "ldon_losses": pp.ldon_losses_guk + pp.ldon_losses_mir + pp.ldon_losses_mmc + pp.ldon_losses_ruj + pp.ldon_losses_tak,
                     "ldon_wins": pp.ldon_wins_guk + pp.ldon_wins_mir + pp.ldon_wins_mmc + pp.ldon_wins_ruj + pp.ldon_wins_tak,
                     "last_name": text(&c.lastname),

@@ -3593,9 +3593,9 @@ mod exp_bar_tests {
         let other = s.entity.clients.get_mut(&ids[1]).unwrap();
         other.combat.nimbus = [0, 77, 0];
         other.mob.appearance_effects[0] = (12, 4);
-        other.combat.sitting = true;
+        other.combat.appearance = crate::npc::EA_SITTING;
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 110);
-        other.combat.sitting = false;
+        other.combat.appearance = crate::npc::EA_STANDING;
         other.combat.feigned = true;
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
         other.combat.feigned = false;

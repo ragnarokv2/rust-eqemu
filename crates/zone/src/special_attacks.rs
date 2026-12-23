@@ -2718,7 +2718,7 @@ impl Server {
         // sings), sitting, Divine Aura (not for a GM), stun, fear, mez and a feigning (dead) appearance stop the shot
         let casting = c.casting.is_casting() && !(throwing && c.class_ == class::BARD);
         !(casting
-            || c.combat.sitting
+            || c.combat.sitting()
             || (c.buffs.divine_aura && c.pp.gm == 0)
             || c.combat.stun.active()
             || c.buffs.feared
@@ -5852,7 +5852,9 @@ mod tests {
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
         // sitting at full mana
-        set(&mut s, &|c| (c.combat.sitting, c.mana) = (true, 500));
+        set(&mut s, &|c| {
+            (c.combat.appearance, c.mana) = (crate::npc::EA_SITTING, 500)
+        });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
         // sitting below full mana
@@ -5860,7 +5862,9 @@ mod tests {
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 6);
         // on a horse: standing still, then walking, then attacking
-        set(&mut s, &|c| (c.combat.sitting, c.horse_id) = (false, 9));
+        set(&mut s, &|c| {
+            (c.combat.appearance, c.horse_id) = (crate::npc::EA_STANDING, 9)
+        });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
         set(&mut s, &|c| c.delta = [1.0, 0.0, 0.0, 0.0]);
@@ -5873,7 +5877,7 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
         // a class without the skill learns nothing
         set(&mut s, &|c| {
-            (c.combat.auto_attack, c.combat.sitting) = (false, true)
+            (c.combat.auto_attack, c.combat.appearance) = (false, crate::npc::EA_SITTING)
         });
         s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
         s.meditate_skill_check(c);

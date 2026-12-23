@@ -77,7 +77,8 @@ pub struct Combat {
     /// AA points a `SetEXP` just gave, for the `QueryServ:PlayerLogAARate` query
     pub aa_points_gained: u32,
     pub death_timer: Option<Timer>,
-    pub sitting: bool,
+    /// `Mob::_appearance` (EmuAppearance)
+    pub appearance: u8,
     aggro_scan: Option<Timer>,
     same_delay_wield: u8,
     pub(crate) timers: AttackTimers,
@@ -154,6 +155,12 @@ pub struct Combat {
     pub skill_dmg_taken: Vec<i16>,
     /// /shield: who shields this mob and whom it shields (player_skills.rs)
     pub shield: crate::player_skills::ShieldState,
+}
+
+impl Combat {
+    pub fn sitting(&self) -> bool {
+        self.appearance == crate::npc::EA_SITTING
+    }
 }
 
 #[derive(Default)]
@@ -269,7 +276,7 @@ impl Default for Combat {
             exp_gain: None,
             aa_points_gained: 0,
             death_timer: None,
-            sitting: false,
+            appearance: crate::npc::EA_STANDING,
             aggro_scan: None,
             same_delay_wield: 0,
             timers: AttackTimers::default(),
@@ -542,7 +549,7 @@ impl<'a> HatePick<'a> {
                 let b = &c.buffs;
                 (
                     Body::from(c),
-                    c.combat.sitting,
+                    c.combat.sitting(),
                     b.stats.more.sanctuary,
                     b.divine_aura || b.mezzed || b.feared,
                     None,
@@ -841,7 +848,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         base_race: pp.race as u16,
         drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
-        sitting: c.combat.sitting,
+        sitting: c.combat.sitting(),
         berserk: c.combat.berserk,
         use_double_melee_round_dmg_bonus: c.combat.double_melee_round,
         gm: pp.gm,
@@ -1807,7 +1814,16 @@ impl Server {
     /// The animation case of `Handle_OP_SpawnAppearance`: stand (100), loot (105), sit (110), crouch (111),
     /// lie (115, a feign death too).
     fn animation_appearance(&mut self, id: u16, parameter: u32, body: &[u8]) {
-        if self.client_ai_controlled(id) || !matches!(parameter, 100 | 105 | 110 | 111 | 115) {
+        use crate::npc::{EA_CROUCHING, EA_DEAD, EA_LOOTING, EA_SITTING, EA_STANDING};
+        let appearance = match parameter {
+            100 => EA_STANDING,
+            105 => EA_LOOTING,
+            110 => EA_SITTING,
+            111 => EA_CROUCHING,
+            115 => EA_DEAD,
+            _ => return,
+        };
+        if self.client_ai_controlled(id) {
             return;
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1819,7 +1835,7 @@ impl Server {
         if parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
         }
-        c.combat.sitting = parameter == 110;
+        c.combat.appearance = appearance;
         if parameter == 100 {
             c.camp_timer.disable();
             c.bot_camp_timer.disable();
@@ -3829,7 +3845,7 @@ impl Server {
                     npc_level: n.level,
                     npc_int: n.npc_type.combat.intelligence,
                     always_aggro: n.npc_type.combat.always_aggro,
-                    victim_sitting: c.combat.sitting,
+                    victim_sitting: c.combat.sitting(),
                     con: self.rules.f().level_con(&r.formula, c.level, n.level),
                     victim_faction: 0,
                     npc_faction: self.combat_data.primary_faction(n.npc_type.combat.faction),
@@ -4189,6 +4205,44 @@ mod tests {
         assert_eq!(skill_by_item_type(45), skill::HAND_TO_HAND);
     }
     use crate::random::Scripted;
+
+    /// `Mob::_appearance` of a client: all five states, from its own packet and from a script
+    /// (`SetAppearance`), and others see it when they zone in (FillSpawnStruct StandState).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_keeps_all_five_appearances() {
+        use crate::client::{Client, ClientState};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        let id = s.entity.add_client(c);
+        let seen = |s: &Server| {
+            let c = &s.entity.clients[&id];
+            (s.client_info(c).appearance, {
+                c.fill_spawn_struct(false).spawn.StandState
+            })
+        };
+        for (value, ea) in [(100u32, 0u8), (110, 1), (111, 2), (115, 3), (105, 4)] {
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(14u16.to_le_bytes());
+            b.extend(value.to_le_bytes());
+            s.animation_appearance(id, value, &b);
+            assert_eq!(seen(&s), (ea, value as u8), "packet {value}");
+            s.quest_set_appearance(id, 0);
+            s.quest_set_appearance(id, u32::from(ea));
+            assert_eq!(seen(&s), (ea, value as u8), "script {ea}");
+        }
+        // SetAppearance of the appearance it has says nothing (mob.cpp:4448)
+        s.cl(id).unwrap().outbox.clear();
+        s.quest_set_appearance(id, 4);
+        assert!(s.entity.clients[&id].outbox.is_empty());
+    }
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
     /// /roleplay (world's who list hears of it), /autosplit, the helm, the corpse consents, a sneak it ended,
@@ -5603,7 +5657,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.sitting = true;
+        c.combat.appearance = crate::npc::EA_SITTING;
         c.pp.gm = 1;
         c.current_hp = 500;
         let id = s.entity.add_client(c);
@@ -5750,7 +5804,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
-        c.combat.sitting = true;
+        c.combat.appearance = crate::npc::EA_SITTING;
         c.pp.gm = 1;
         c.current_hp = 50;
         let id = s.entity.add_client(c);
@@ -5825,7 +5879,7 @@ mod tests {
             c.client_state = ClientState::Connected;
             c.conn_state = ConnState::ClientConnectFinished;
             c.position = [1.1, 6.0, 3.0, heading];
-            c.combat.sitting = false;
+            c.combat.appearance = crate::npc::EA_STANDING;
             c.pp.skills[skill::RIPOSTE] = 250;
             c.pp.gm = 1;
             c.current_hp = 50;

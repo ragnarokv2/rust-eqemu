@@ -844,6 +844,14 @@ async fn zone_content_is_read_with_the_content_version() {
             if version == 255 { 0 } else { version }
         }
     }
+    /// Refuses row 2 and keeps the instance id it is asked for.
+    struct Refuse(std::sync::Mutex<Vec<(u32, u32)>>);
+    impl crate::hooks::ZoneHooks for Refuse {
+        fn load_ground_spawn(&self, instance_id: u32, row_id: u32) -> bool {
+            self.0.lock().unwrap().push((instance_id, row_id));
+            row_id != 2
+        }
+    }
     let mut tables = BOOT_TABLES.to_vec();
     tables.extend([
         ("doors", "zone = 'qeynos2' AND version = 0"),
@@ -918,6 +926,18 @@ async fn zone_content_is_read_with_the_content_version() {
             s.load_merchants().await;
             assert_eq!(loaded(&s), want, "hooked {hooked}");
         }
+
+        db.raw(&format!(
+            "INSERT INTO {} (id, zoneid, item) VALUES (2, {zid}, 1001)",
+            db.t("ground_spawns")
+        ))
+        .await;
+        let refuse = std::sync::Arc::new(Refuse(Default::default()));
+        s.hooks = refuse.clone();
+        s.entity.objects.clear();
+        s.load_ground_spawns().await;
+        assert_eq!(loaded(&s).1, 1, "row 2 is refused");
+        assert_eq!(*refuse.0.lock().unwrap(), [(0, 1), (0, 2)]);
     })
     .await;
 }

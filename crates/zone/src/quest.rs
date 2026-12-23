@@ -77,7 +77,7 @@ pub enum Action {
     DzLockoutRows(Vec<u32>),
     /// a queued line whose speaker left before the flush: (id, clean name, position) and the line
     #[allow(clippy::type_complexity)]
-    Left(Box<((u16, String, [f32; 3]), Action)>),
+    Left(Box<((u16, String, [f32; 3]), Action, Vec<u16>)>),
 }
 
 type DzWrite = (
@@ -3517,8 +3517,6 @@ impl Server {
     pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
         let promised = self.entity.pending_npcs();
         let pending = |id: u32| promised.iter().any(|&(p, _)| u32::from(p) == id);
-        // the NPC of a death event is gone by the flush: what it says cannot wait
-        let departed = self.quest_prox.departed.as_ref().map(|d| u32::from(d.0));
         for a in actions {
             match a {
                 // said by (or to) an NPC still being made: it waits behind the spawn, and the chat after it waits
@@ -3527,11 +3525,15 @@ impl Server {
                 | Action::Emote(id, _)
                 | Action::Shout(id, _)
                 | Action::Message(id, ..)
-                    if pending(id)
-                        || departed != Some(id)
-                            && self.quest_pending.iter().any(Action::is_chat) =>
+                    if pending(id) || self.quest_pending.iter().any(Action::is_chat) =>
                 {
-                    self.quest_pending.push(a)
+                    // the NPC of a death event is gone by the flush: its line waits under its name
+                    let departed = (self.quest_prox.departed.as_ref())
+                        .filter(|d| u32::from(d.0) == id && !matches!(a, Action::Message(..)));
+                    self.quest_pending.push(match departed {
+                        Some(d) => Action::Left(Box::new((d.clone(), a, Vec::new()))),
+                        None => a,
+                    })
                 }
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
                 Action::Var(w) => match w {
@@ -3646,13 +3648,15 @@ impl Server {
             return;
         };
         let name = self.mob_clean_name(id);
+        // asked now: the targets are cleared before the flush
+        let listeners = self.dialogue_listeners(id, [p[0], p[1], p[2]]);
         for a in &mut self.quest_pending {
             if matches!(a, Action::Say(who, _) | Action::Shout(who, _) | Action::Emote(who, _)
                 if *who == u32::from(id))
             {
                 let line = std::mem::replace(a, Action::Var(VarWrite::ZoneClear));
                 let from = (id, name.clone(), [p[0], p[1], p[2]]);
-                *a = Action::Left(Box::new((from, line)));
+                *a = Action::Left(Box::new((from, line, listeners.clone())));
             }
         }
     }
@@ -3683,8 +3687,17 @@ impl Server {
         else {
             return;
         };
-        let listeners: Vec<u16> = self
-            .entity
+        let mut listeners = std::mem::take(&mut self.quest_prox.departed_listeners);
+        if listeners.is_empty() {
+            listeners = self.dialogue_listeners(talker, [pos[0], pos[1], pos[2]]);
+        }
+        for id in listeners {
+            self.dialogue_window(id, msg);
+        }
+    }
+
+    fn dialogue_listeners(&self, talker: u16, pos: [f32; 3]) -> Vec<u16> {
+        self.entity
             .clients
             .iter()
             .filter(|(_, c)| {
@@ -3695,10 +3708,7 @@ impl Server {
                         <= 200.0 * 200.0
             })
             .map(|(id, _)| *id)
-            .collect();
-        for id in listeners {
-            self.dialogue_window(id, msg);
-        }
+            .collect()
     }
 
     /// EntityList::MessageCloseString(sender, false, dist, type, string_id, clean name, msg).
@@ -3936,9 +3946,11 @@ impl Server {
                 .await;
             } else if let Action::Left(l) = a {
                 // as for the NPC of a death event: said under its name, from where it stood
-                let (from, line) = *l;
+                let (from, line, listeners) = *l;
                 let before = self.quest_prox.departed.replace(from);
+                self.quest_prox.departed_listeners = listeners;
                 self.quest_apply(vec![line]);
+                self.quest_prox.departed_listeners.clear();
                 self.quest_prox.departed = before;
             } else if a.is_chat() {
                 self.quest_apply(vec![a]);

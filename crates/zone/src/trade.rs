@@ -1362,6 +1362,54 @@ end"#,
         );
     }
 
+    /// `Mob::Say` picks who targets the speaker when it says the line. Before, a line kept queued for a speaker that
+    /// left was looked up after the targets were cleared, and nobody got the window.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_queued_line_of_a_speaker_that_left_keeps_its_listeners() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.rules.set("Chat:QuestDialogueUsesDialogueWindow", "true");
+        let c = s.cl(cid).unwrap();
+        c.data_loaded = true;
+        c.combat.target = Some(nid);
+        s.quest_pending
+            .push(crate::quest::Action::Say(u32::from(nid), "farewell".into()));
+        s.remove_entity(nid, None);
+        s.quest_flush().await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        );
+    }
+
+    /// `NPC::Death` says the lines of EVENT_DEATH and EVENT_DEATH_COMPLETE in that order. Before, a line of the dead
+    /// NPC skipped the queue its earlier line waited in.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_lines_of_a_dead_npc_keep_their_order() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let p = s.entity.npcs[&nid].position;
+        let say = |id: u16, t: &str| crate::quest::Action::Say(u32::from(id), t.into());
+        // a line waiting behind a spawn, then the dying NPC's own
+        s.quest_pending.push(say(cid, "alpha"));
+        s.quest_pending.push(say(nid, "bravo"));
+        s.remove_entity(nid, None);
+        s.quest_prox.departed = Some((nid, "Orc".into(), [p[0], p[1], p[2]]));
+        s.quest_apply(vec![say(nid, "charlie")]);
+        s.quest_prox.departed = None;
+        s.quest_flush().await;
+        let heard: Vec<&str> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter_map(|(_, b)| {
+                ["alpha", "bravo", "charlie"]
+                    .into_iter()
+                    .find(|w| b.windows(w.len()).any(|x| x == w.as_bytes()))
+            })
+            .collect();
+        assert_eq!(heard, ["alpha", "bravo", "charlie"]);
+    }
+
     /// QuestManager::givecash (questmgr.cpp:1420). Before, a call for no coin cleared the hand-in's note.
     #[tokio::test(flavor = "current_thread")]
     async fn give_cash_of_nothing_leaves_the_note() {

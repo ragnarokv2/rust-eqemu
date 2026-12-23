@@ -247,6 +247,8 @@ fn packets_match_the_cpp_layouts() {
     stats[4] = 7;
     stats[8] = 50;
     assert_eq!(stats_packet(500, 1000, 7, 50), stats);
+    // a bank of a point or more, kept at AA:UnusedAAPointCap, is a full bar, not one past its end
+    assert_eq!(stats_packet(2500, 1000, 7, 0)[..4], 330u32.to_le_bytes());
 }
 
 #[test]

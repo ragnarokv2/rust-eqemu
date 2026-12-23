@@ -3088,6 +3088,61 @@ mod tests {
             .collect()
     }
 
+    /// A negative npc_faction_id is a special primary faction (`GetPrimaryFaction`): -4 scowls at players and keeps
+    /// the window shut, -5 is indifferent, lists its wares, buys and sells.
+    #[tokio::test]
+    async fn a_special_faction_merchant_refuses_or_trades_by_its_special_faction() {
+        crate::itest::with_scratch(SELLER_TABLES, |db| async move {
+            let (mut s, id, npc, slot, sell) = a_seller(&db, 1).await;
+            s.zone.as_mut().unwrap().can_combat = true;
+            s.merchants.permanent.insert(77, vec![row(1, |_| {})]);
+            let click = MerchantClick_Struct {
+                npc_id: u32::from(npc),
+                ..pod::zeroed()
+            };
+            let set = |s: &mut Server, f: i32| {
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                std::sync::Arc::make_mut(&mut n.npc_type).combat.faction = f;
+            };
+            set(&mut s, -4);
+            s.handle_shop_request(id, pod::bytes(&click)).await;
+            assert_eq!(shop_answer(&mut s, id), Some(MERCHANT_CLOSE));
+            set(&mut s, -5);
+            s.handle_shop_request(id, pod::bytes(&click)).await;
+            let listed = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_ItemPacket)
+                .count();
+            assert_eq!(listed, 1);
+            assert_eq!(shop_answer(&mut s, id), Some(MERCHANT_OPEN));
+
+            let start = s.entity.clients[&id].get_carried_money();
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            s.finish_one().await;
+            s.run_deferred().await;
+            let sold = s.entity.clients[&id].get_carried_money();
+            assert!(sold > start, "{start} {sold}");
+            assert!(s.entity.clients[&id].items.inv.get(slot).is_none());
+
+            let buy = Merchant_Sell_Struct {
+                npcid: u32::from(npc),
+                playerid: u32::from(id),
+                itemslot: 1,
+                unknown12: 0,
+                quantity: 1,
+                price: 0,
+            };
+            s.load_items(vec![1001]).await;
+            s.handle_shop_player_buy(id, pod::bytes(&buy)).await;
+            let c = &s.entity.clients[&id];
+            assert!(c.get_carried_money() < sold);
+            let cursor = crate::inventory_profile::invslot::slotCursor;
+            assert!(c.items.inv.get(slot).or(c.items.inv.get(cursor)).is_some());
+        })
+        .await;
+    }
+
     /// A refused item whose bag is gone by the answer goes to the cursor.
     #[tokio::test]
     async fn a_refused_sale_from_a_bag_that_is_gone_goes_to_the_cursor() {

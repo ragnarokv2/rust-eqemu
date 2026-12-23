@@ -580,10 +580,11 @@ impl Server {
         let disc = !npc && spell.extra.ints.is_discipline != 0 && spell.formula.target_type == 6;
         let (start, end) = if npc {
             (0, NpcSlots::of(&self.rules).buff)
+        } else if spell.short_buff {
+            // Client::GetFirstBuffSlot asks for the song window first: a short-window discipline goes there
+            (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else if disc {
             (DISC_SLOT, DISC_SLOT + 1)
-        } else if spell.short_buff {
-            (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else if mob.is_bot {
             // Bot::GetMaxBuffSlots (bot.h:686) is LONG_BUFFS, not a client's level and AA limited count
             (0, LONG_SLOTS)
@@ -1447,6 +1448,30 @@ mod slot_tests {
         };
         assert_eq!(s.add_spell_buff(c, &disc, row), Some(DISC_SLOT));
         assert_eq!(DISC_SLOT, 62);
+    }
+
+    /// Client::GetFirstBuffSlot(disc, song) looks at `song` first: a discipline with a short_buff_box takes a song
+    /// slot and leaves the discipline slot free. Before, it took the discipline slot.
+    #[tokio::test]
+    async fn a_short_window_discipline_goes_to_the_song_window() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        let mut disc = spell(900, 1, 5, 100, false);
+        disc.formula.good_effect = 1;
+        disc.formula.target_type = 6;
+        disc.extra.ints.is_discipline = 1;
+        disc.short_buff = true;
+        s.spells.insert_for_test(disc.clone());
+        let row = Buff {
+            row: CharacterBuffs {
+                spell_id: 900,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        assert_eq!(s.add_spell_buff(c, &disc, row), Some(LONG_SLOTS));
     }
 
     /// SCREECH_BUFF_BLOCK is sent by the Screech check of CheckStackConflict only (spells.cpp:3170-3175). A Screech -1 spell

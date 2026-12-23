@@ -553,11 +553,11 @@ impl Bot {
     pub fn logout(&self) {
         self.cmd(Cmd::Logout);
     }
-    /// Ask to zone to `zone_id` (the client's OP_ZoneChange); follows world to the new zone on success.
     /// From now on wait `d` between leaving a zone and coming back to world (a slow client).
     pub fn slow_return(&self, d: Duration) {
         self.cmd(Cmd::SlowReturn(d));
     }
+    /// Ask to zone to `zone_id` (the client's OP_ZoneChange); follows world to the new zone on success.
     pub fn zone_to(&self, zone_id: u16, instance: u16) {
         self.cmd(Cmd::ZoneTo(zone_id, instance));
     }

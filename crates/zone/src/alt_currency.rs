@@ -1176,7 +1176,7 @@ mod tests {
         src.insert(ranged);
         s.items.source = Box::new(src);
         s.cl(id).unwrap().alt_currency.insert(CURRENCY, 250);
-        s.cl(id).unwrap().race = 1;
+        s.cl(id).unwrap().pp.race = 1;
         s.cl(id).unwrap().class_ = 1;
         s.cl(id).unwrap().outbox.clear();
         s.handle_alt_currency_purchase(id, &le(&[u32::from(npc), WARES, 1]))

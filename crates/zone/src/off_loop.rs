@@ -98,10 +98,7 @@ impl Server {
                     finish(s, v);
                     // the reply leaves now, not with the next tick's packets (no socket: tests read the outbox)
                     if s.net.is_some() {
-                        s.pump_client(id);
-                        if let Some(n) = s.net.as_mut() {
-                            n.flush();
-                        }
+                        s.send_client_now(id);
                     }
                 }
             }));
@@ -145,6 +142,28 @@ mod tests {
             .await;
             s.finish_one().await;
             assert!(s.entity.clients[&id].outbox.is_empty());
+        })
+        .await;
+    }
+
+    /// A small answer is not held to be combined with what follows it. Before, it left at the next stream tick.
+    #[tokio::test]
+    async fn a_small_search_answer_leaves_at_once() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let (mut s, mut peer, addr) = crate::zoning::wake_tests::streamed_with(db).await;
+            s.writer.set_sync(false);
+            let c = crate::client::Client::new(addr, 0, &s.rules);
+            let id = s.entity.add_client(c);
+            s.off_loop(id, async {}, move |s, ()| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                c.outbox.push((eq_rof2::ops::OP_Emote, vec![0; 8]));
+            })
+            .await;
+            s.finish_one().await;
+            let p = s.net.as_mut().unwrap().peers.get_mut(&addr).unwrap();
+            p.conn.flush_held(std::time::Instant::now());
+            assert!(p.conn.outgoing.is_empty(), "the answer was still held");
+            peer.close(std::time::Instant::now());
         })
         .await;
     }

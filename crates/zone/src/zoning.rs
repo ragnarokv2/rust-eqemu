@@ -343,7 +343,7 @@ impl Server {
         }
     }
 
-    fn send_client_now(&mut self, id: u16) {
+    pub(crate) fn send_client_now(&mut self, id: u16) {
         self.pump_client(id);
         let Some(addr) = self.entity.clients.get(&id).map(|c| c.addr) else {
             return;
@@ -995,14 +995,20 @@ mod tests {
 }
 
 #[cfg(test)]
-mod wake_tests {
+pub(crate) mod wake_tests {
     use super::*;
     use crate::itest::{dead_db, server, test_zone_row};
     use std::time::Instant;
 
     /// A server with its socket and one client stream that is connected to it, both in memory.
     async fn streamed() -> (Server, eq_stream::Connection, SocketAddr) {
-        let (mut s, _rx) = server(0, dead_db(), vec![test_zone_row()]);
+        streamed_with(dead_db()).await
+    }
+
+    pub(crate) async fn streamed_with(
+        db: crate::db::Db,
+    ) -> (Server, eq_stream::Connection, SocketAddr) {
+        let (mut s, _rx) = server(0, db, vec![test_zone_row()]);
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));

@@ -3531,7 +3531,10 @@ impl Server {
                     let departed = (self.quest_prox.departed.as_ref())
                         .filter(|d| u32::from(d.0) == id && !matches!(a, Action::Message(..)));
                     self.quest_pending.push(match departed {
-                        Some(d) => Action::Left(Box::new((d.clone(), a, Vec::new()))),
+                        Some(d) => {
+                            let listeners = self.quest_prox.departed_listeners.clone();
+                            Action::Left(Box::new((d.clone(), a, listeners)))
+                        }
                         None => a,
                     })
                 }

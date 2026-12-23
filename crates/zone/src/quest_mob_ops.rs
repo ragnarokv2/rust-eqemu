@@ -1465,10 +1465,17 @@ impl Server {
         let mut aaxp = set_aaxp;
         if aaxp >= required {
             let last = c.pp.aapoints;
-            let points = aaxp / required;
+            let mut points = aaxp / required;
+            // only up to the point cap, like a kill; the rest stays banked
+            let cap = rules.i("AA:UnusedAAPointCap");
+            if cap >= 0 {
+                points = points.min((cap as u64).saturating_sub(u64::from(last)));
+            }
             aaxp -= required * points;
             c.pp.aapoints = (points as u32).wrapping_add(last);
-            crate::death::aa_points_gained(c, rules, c.pp.aapoints.wrapping_sub(last));
+            if points > 0 {
+                crate::death::aa_points_gained(c, rules, c.pp.aapoints.wrapping_sub(last));
+            }
         }
         if u64::from(c.pp.expAA) != aaxp {
             let change = (aaxp as u32).wrapping_sub(c.pp.expAA);
@@ -2243,6 +2250,16 @@ mod tests {
             .iter()
             .any(|(_, d)| d.windows(25).any(|w| w == b"You have lost experience."));
         assert!(said);
+        // under a point cap the AA experience buys up to the cap and the rest stays banked. Before, all of it
+        // was converted, and the next kill clamped the points past the cap away
+        s.rules.set("AA:UnusedAAPointCap", "3");
+        s.client_set_exp_and_aa(cid, 0, exp5 + 1, required * 5 + 7, false)
+            .await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            ({ c.pp.aapoints }, u64::from(c.pp.expAA)),
+            (3, required * 4 + 7)
+        );
     }
 
     /// Client:GetInstrumentMod: a non-bard without a base effects focus gets no bonus (10).

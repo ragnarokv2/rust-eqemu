@@ -2015,8 +2015,8 @@ pub(crate) fn apply_exp_rez(
     if !capped {
         let before = c.pp.aapoints;
         let mut points = aa / required;
-        // a bank of a point or more (kept at the cap) converts only up to the cap, or the next kill clamps it away
-        if c.pp.expAA >= required && point_cap >= 0 {
+        // only up to the cap (the next kill clamps points past it away); the rest stays banked
+        if point_cap >= 0 {
             points = points.min((point_cap as u32).saturating_sub(c.pp.aapoints));
         }
         let rest = aa - points * required;
@@ -4177,6 +4177,57 @@ mod tests {
         }
         assert_eq!({ c.pp.aapoints }, 1);
         assert!({ c.pp.expAA } >= 150);
+    }
+
+    /// Under a point cap the bank and the points never lose experience: a kill buys up to the cap and the rest
+    /// stays banked, over several kills with a point spent. Before, a kill bought points past the cap and the next
+    /// kill clamped them away.
+    #[test]
+    fn experience_past_the_point_cap_is_never_lost() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("AA:ExpPerPoint", "100");
+        s.rules.set("AA:UnusedAAPointCap", "1");
+        let fresh = |bank| {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            (c.class_, c.race, c.pp.race, c.level, c.pp.level) = (1, 1, 1, 51, 51);
+            (c.epp.perAA, c.pp.expAA) = (100, bank);
+            let m = client_mob(&c, &s.combat_data, &s.rules);
+            c.pp.exp = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
+            c
+        };
+        let mut c = fresh(90);
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 51,
+            ..Default::default()
+        };
+        let kill = |c: &mut Client| {
+            apply_kill_exp(
+                c,
+                &s.combat_data,
+                &s.rules,
+                &ExpZone::default(),
+                &npc,
+                0,
+                Default::default(),
+            );
+        };
+        let total = |c: &Client, spent: u32| (c.pp.aapoints + spent) * 100 + c.pp.expAA;
+        // what one kill is worth, seen with no point to reach
+        let mut probe = fresh(0);
+        kill(&mut probe);
+        let one = total(&probe, 0);
+        assert!(one >= 110, "a kill is worth {one}");
+        kill(&mut c);
+        assert_eq!(total(&c, 0), 90 + one);
+        kill(&mut c);
+        assert_eq!(total(&c, 0), 90 + one, "at the cap");
+        // a point is spent and AA experience turned on again (the cap turns it off)
+        c.pp.aapoints -= 1;
+        c.epp.perAA = 100;
+        kill(&mut c);
+        assert_eq!(total(&c, 1), 90 + 2 * one);
     }
 
     #[test]

@@ -2121,16 +2121,32 @@ impl Server {
                 charges,
                 augments,
                 attuned,
+                data,
             } => {
                 // Client::PutItemInInventory(slot, inst): the instance of the item is put in the slot as it is
                 let Some(inst) = self
-                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .quest_item_instance(item_id, charges, augments, attuned, data)
                     .await
                 else {
                     return;
                 };
                 self.put_item_in_inventory(client as u16, slot, inst, true)
                     .await;
+            }
+            HostAction::PushItemOnCursor {
+                client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+                data,
+            } => {
+                if let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned, data)
+                    .await
+                {
+                    self.push_item_on_cursor(client as u16, inst, true).await;
+                }
             }
             HostAction::DropItem { client, slot } => {
                 self.drop_item(client as u16, slot, true).await;
@@ -2143,9 +2159,10 @@ impl Server {
                 charges,
                 augments,
                 attuned,
+                data,
             } => {
                 if let Some(inst) = self
-                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .quest_item_instance(item_id, charges, augments, attuned, data)
                     .await
                     && let Some(c) = self.cl(client as u16)
                 {
@@ -2158,9 +2175,10 @@ impl Server {
                 charges,
                 augments,
                 attuned,
+                data,
             } => {
                 if let Some(inst) = self
-                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .quest_item_instance(item_id, charges, augments, attuned, data)
                     .await
                     && let Some(c) = self.cl(client as u16)
                 {
@@ -2806,14 +2824,30 @@ impl Server {
 }
 
 impl Server {
-    /// An item instance as a script describes it (item, charges, the six augments, attuned); None for an unknown item.
+    /// The instance a script hands back: the engine's own copy with what the script set on it, else one
+    /// made from the item, charges, augments and attuned flag. None for an unknown item.
     async fn quest_item_instance(
         &mut self,
         item_id: u32,
         charges: i32,
         augments: [u32; 6],
         attuned: bool,
+        data: Option<Box<eq_quest_lua::ItemExt>>,
     ) -> Option<crate::item_instance::ItemInstance> {
+        if let Some(x) = data
+            && let Some(whole) = &x.instance.0
+            && let Some(whole) = whole.downcast_ref::<crate::item_instance::ItemInstance>()
+        {
+            let mut inst = whole.clone();
+            inst.charges = charges as i16;
+            inst.attuned = attuned;
+            inst.color = x.color;
+            inst.price = x.price;
+            inst.custom_data = x.custom_data.into_iter().collect();
+            inst.evolving.current_amount = x.evolve_amount;
+            inst.evolving.progression = f64::from_bits(x.evolve_progression);
+            return Some(inst);
+        }
         self.load_items(std::iter::once(item_id).chain(augments).collect())
             .await;
         let data = self.get_item(item_id)?;
@@ -2952,6 +2986,7 @@ mod mutator_tests {
                 .map(|i| i.id())
         };
         s.quest_do(HostAction::InvPut {
+            data: None,
             client: c,
             slot: 23,
             item_id: 7101,
@@ -2969,6 +3004,7 @@ mod mutator_tests {
         .await;
         assert_eq!((id_at(&s, 23), id_at(&s, 24)), (None, Some(7101)));
         s.quest_do(HostAction::InvPushCursor {
+            data: None,
             client: c,
             item_id: 7101,
             charges: 1,
@@ -3804,6 +3840,7 @@ pub(crate) fn acts_on(a: &HostAction, who: u32) -> bool {
         | H::InvSwap { client, .. }
         | H::DecreaseByID { client, .. }
         | H::PutItemInInventory { client, .. }
+        | H::PushItemOnCursor { client, .. }
         | H::RemoveItem { client, .. }
         | H::DeleteItem { client, .. }
         | H::DropItem { client, .. }

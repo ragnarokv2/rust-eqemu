@@ -21,7 +21,8 @@
 use crate::Inner;
 use crate::bindings::Ent;
 use crate::host::{
-    DataCall, EntKind, EntRef, HostAction, ItemInfo, ItemVal, MobInfo, MobOp, QuestHost, SpawnOp,
+    DataCall, EntKind, EntRef, HostAction, ItemExt, ItemInfo, ItemVal, MobInfo, MobOp, QuestHost,
+    SpawnOp,
 };
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
@@ -557,18 +558,11 @@ impl UserData for Inventory {
         // InventoryProfile calls: the live inventory changes in memory (once the event is over) and nothing is saved or
         // sent, as in the C++. The answers are those of the inventory as the event found it (a PutItem or a SwapItem
         // after an earlier one of the same event does not see it); an instance that is null answers 0.
-        let inst_of = |inst: &AnyUserData| -> Option<(u32, i32, [u32; 6], bool)> {
-            let i = inst.borrow::<ItemInst>().ok()?;
-            let info = i.info.as_ref()?;
-            Some((
-                info.id,
-                info.charges,
-                std::array::from_fn(|n| i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)),
-                info.ext.as_ref().is_some_and(|x| x.attuned),
-            ))
-        };
+        type Parts = (u32, i32, [u32; 6], bool, Option<Box<ItemExt>>);
+        let inst_of =
+            |inst: &AnyUserData| -> Option<Parts> { inst.borrow::<ItemInst>().ok()?.parts() };
         m.add_method("PutItem", move |_, i, (slot, inst): (i32, AnyUserData)| {
-            let Some((item_id, charges, augments, attuned)) =
+            let Some((item_id, charges, augments, attuned, data)) =
                 (i.client != 0).then(|| inst_of(&inst)).flatten()
             else {
                 return Ok(0i32);
@@ -585,11 +579,12 @@ impl UserData for Inventory {
                 charges,
                 augments,
                 attuned,
+                data,
             });
             Ok(answer)
         });
         m.add_method("PushCursor", move |_, i, inst: AnyUserData| {
-            let Some((item_id, charges, augments, attuned)) =
+            let Some((item_id, charges, augments, attuned, data)) =
                 (i.client != 0).then(|| inst_of(&inst)).flatten()
             else {
                 return Ok(0i32);
@@ -600,6 +595,7 @@ impl UserData for Inventory {
                 charges,
                 augments,
                 attuned,
+                data,
             });
             // invslot::slotCursor
             Ok(33)
@@ -782,6 +778,19 @@ pub(crate) struct ItemInst {
 }
 
 impl ItemInst {
+    /// What an action needs to make this instance again: id, charges, augments, attuned and the rest.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn parts(&self) -> Option<(u32, i32, [u32; 6], bool, Option<Box<ItemExt>>)> {
+        let info = self.info.as_ref()?;
+        Some((
+            info.id,
+            info.charges,
+            std::array::from_fn(|n| self.augments.get(n).cloned().flatten().map_or(0, |a| a.id)),
+            info.ext.as_ref().is_some_and(|x| x.attuned),
+            info.ext.clone(),
+        ))
+    }
+
     pub(crate) fn new(info: ItemInfo) -> ItemInst {
         ItemInst {
             info: Some(info),
@@ -2666,18 +2675,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             let Ok(i) = inst.borrow::<ItemInst>() else {
                 return Ok(false);
             };
-            let Some(info) = i.info.as_ref() else {
+            let Some((item_id, charges, augments, attuned, data)) = i.parts() else {
                 return Ok(false);
             };
             e.host.act(HostAction::PutItemInInventory {
                 client: e.r.id,
                 slot: slot as i16,
-                item_id: info.id,
-                charges: info.charges,
-                augments: std::array::from_fn(|n| {
-                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
-                }),
-                attuned: info.ext.as_ref().is_some_and(|x| x.attuned),
+                item_id,
+                charges,
+                augments,
+                attuned,
+                data,
             });
             Ok(true)
         },

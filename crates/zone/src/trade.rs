@@ -1677,6 +1677,90 @@ end"#,
         );
     }
 
+    /// The charges of 1234 the client holds, on the cursor and in the general slots.
+    fn held(s: &Server, cid: u16) -> Vec<ItemInstance> {
+        let inv = &s.entity.clients[&cid].items.inv;
+        inv.cursor
+            .iter()
+            .chain((invslot::GENERAL_BEGIN..=invslot::GENERAL_END).filter_map(|slot| inv.get(slot)))
+            .filter(|i| i.id() == 1234)
+            .cloned()
+            .collect()
+    }
+
+    /// Client::PushItemOnCursor (lua_client.cpp:1586) is not a SummonItem: nothing is noted in
+    /// m_external_handin_items_returned, so what is left of a claimed stack still comes back. Before, the pushed
+    /// one held the other 4 back and they were destroyed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pushed_item_does_not_hold_the_rest_of_a_stack_back() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1})
+  local one = e.trade.item1:Clone()
+  one:SetCharges(1)
+  e.other:PushItemOnCursor(one)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let mut stack = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        stack.charges = 5;
+        hand_item(&mut s, cid, nid, stack).await;
+        let charges: i16 = held(&s, cid).iter().map(|i| i.charges).sum();
+        assert_eq!(charges, 5);
+    }
+
+    /// The pushed instance is the one that was handed in: augment of socket 6 and custom data with it, and the
+    /// other item of the same id comes back too. Before, a new item was made from the id and the other was kept.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pushed_item_is_the_instance_itself() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1, e.trade.item2})
+  e.other:PushItemOnCursor(e.trade.item1)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        let mut first = item(1234);
+        first.contents.insert(5, item(777));
+        first.custom_data.insert("maker".into(), "zz".into());
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let inv = &mut s.cl(cid).unwrap().items.inv;
+        inv.put_item(3000, first.clone());
+        inv.put_item(3001, item(1234));
+        s.handle_trade_accept_click(cid, &[]).await;
+        let got = held(&s, cid);
+        assert_eq!(got.len(), 2);
+        let back = got
+            .iter()
+            .find(|i| i.contents.contains_key(&5))
+            .expect("the augmented one");
+        assert_eq!(back.contents[&5].id(), 777);
+        assert_eq!(back.custom_data, first.custom_data);
+    }
+
+    /// inventory.cpp:658: a SummonItem of a handed-in id does hold the return back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summoned_item_still_holds_the_return_back() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1, e.trade.item2})
+  e.other:SummonItem(1234)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        let mut items = crate::item_data::DbItems::default();
+        items.insert(*item(1234).item);
+        s.items.source = Box::new(items);
+        hand(&mut s, cid, nid, &[(3000, 1234), (3001, 1234)]).await;
+        assert_eq!(held(&s, cid).len(), 1, "only the summoned one");
+    }
+
     fn class_bag(id: u32) -> ItemInstance {
         let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
         d.ID = id;

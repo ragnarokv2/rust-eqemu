@@ -274,7 +274,31 @@ pub struct ItemExt {
     /// the number of items in a bag (the bag itself counts 1) and the unique ids of the evolving augments
     pub total_item_count: u8,
     pub augment_evolve_ids: Vec<u64>,
+    /// the engine's own instance, so that a script which hands it back loses nothing of it
+    pub instance: WholeItem,
 }
+
+/// An opaque copy of the engine's item instance. It takes no part in comparisons.
+#[derive(Clone, Default)]
+pub struct WholeItem(pub Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
+
+impl std::fmt::Debug for WholeItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "WholeItem"
+        } else {
+            "None"
+        })
+    }
+}
+
+impl PartialEq for WholeItem {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for WholeItem {}
 
 /// One field of an item's data (`Lua_Item` getters): numbers, flags and names.
 #[derive(Clone, Debug, PartialEq)]
@@ -439,6 +463,7 @@ pub enum HostAction {
         charges: i32,
         augments: [u32; 6],
         attuned: bool,
+        data: Option<Box<ItemExt>>,
     },
     /// `Inventory:PushCursor(inst)`: `InventoryProfile::PushCursor`, in memory only
     InvPushCursor {
@@ -447,6 +472,7 @@ pub enum HostAction {
         charges: i32,
         augments: [u32; 6],
         attuned: bool,
+        data: Option<Box<ItemExt>>,
     },
     /// `Inventory:PopItem(slot)`: `InventoryProfile::PopItem`, in memory only (the instance is dropped)
     InvPop {
@@ -474,6 +500,16 @@ pub enum HostAction {
         charges: i32,
         augments: [u32; 6],
         attuned: bool,
+        data: Option<Box<ItemExt>>,
+    },
+    /// `Client:PushItemOnCursor(inst)`: that instance goes onto the cursor, is saved and is shown
+    PushItemOnCursor {
+        client: u32,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+        data: Option<Box<ItemExt>>,
     },
     /// `eq.remove_item(item_id, quantity)`: `Client::RemoveItem` of the initiator
     RemoveItem {

@@ -1991,7 +1991,8 @@ pub(crate) fn apply_exp_rez(
         }
         c.pp.aapoints = point_cap as u32;
         c.epp.perAA = 0;
-        aa = 0;
+        // no growth at the cap, but what is banked toward the next point stays (AddEXP, exp.cpp, zeroes it)
+        aa = u64::from(c.pp.expAA);
     }
     if c.level <= 50 && c.epp.perAA > 0 {
         c.message(

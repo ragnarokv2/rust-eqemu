@@ -7615,7 +7615,7 @@ zone/npc.cpp NPC::SetRecordLootStats	excluded	#lootsim counts the loot of a thro
 zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetSwarmTarget	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetTarget	present	crates/zone/src/bot/ai.rs	-	
-zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
+zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd.rs	-	

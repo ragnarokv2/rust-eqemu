@@ -706,8 +706,7 @@ impl Server {
         let Some(cl) = self.entity.clients.get(&id) else {
             return;
         };
-        // GetFactionRace: the race underneath an illusion
-        let (class, race, deity) = (cl.class_, cl.pp.race as u16, cl.deity);
+        let (class, race, deity) = (cl.class_, crate::faction::faction_race(cl) as u16, cl.deity);
         let standing = cl
             .combat
             .factions
@@ -778,7 +777,7 @@ impl Server {
             return;
         };
 
-        let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, npc_faction, is_engaged) = {
+        let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, is_engaged) = {
             let Some(npc) = self
                 .entity
                 .npcs
@@ -797,7 +796,6 @@ impl Server {
                 npc.npc_type.is_parcel_merchant,
                 npc.position,
                 npc.npc_type.npc_id,
-                npc.npc_type.combat.faction,
                 npc.combat.hate.target().is_some(),
             )
         };
@@ -868,45 +866,17 @@ impl Server {
             action = MERCHANT_CLOSE;
         }
 
-        // Faction check
-        let primary_faction = self
-            .combat_data
-            .npc_factions
-            .get(&npc_faction)
-            .copied()
-            .unwrap_or(0);
-        let faction_level = {
-            let Some(cl) = self.entity.clients.get(&id) else {
-                return;
-            };
-            if primary_faction > 0 {
-                let r = &self.rules.formula;
-                let faction = self.combat_data.factions.get(&primary_faction);
-                let mods = self.rules.f().faction_data(
-                    faction,
-                    u32::from(cl.class_),
-                    u32::from(cl.race),
-                    cl.deity,
-                );
-                let standing = cl
-                    .combat
-                    .factions
-                    .get(&primary_faction)
-                    .copied()
-                    .unwrap_or(0);
-                self.rules.f().calculate_faction(r, mods.as_ref(), standing)
-            } else {
-                eq_formulas::faction::value::INDIFFERENTLY
-            }
+        // Faction check: the same GetFactionLevel as /con, but with GetRace() (client_packet.cpp)
+        let npc_u16 = u16::try_from(mc.npc_id).unwrap_or(u16::MAX);
+        let primary_faction = self.primary_faction_of(npc_u16);
+        let Some(race) = self.entity.clients.get(&id).map(|c| u32::from(c.race)) else {
+            return;
         };
+        let faction_level = self.client_faction_toward(id, npc_u16, race);
 
         if faction_level >= 7 {
             // Dubious or worse (7, 8, 9)
-            self.merchant_reject_message(
-                id,
-                u16::try_from(mc.npc_id).unwrap_or(u16::MAX),
-                primary_faction,
-            );
+            self.merchant_reject_message(id, npc_u16, primary_faction);
             action = MERCHANT_CLOSE;
         }
 
@@ -2514,6 +2484,61 @@ mod tests {
             .collect();
         let (_, b) = ans.last()?;
         pod::read::<MerchantClick_Struct>(b).map(|m| m.command)
+    }
+
+    /// `Client::Handle_OP_ShopRequest` asks `GetFactionLevel`: an invisible customer is indifferent to the
+    /// merchant, and worn item faction and a player-race illusion count. Before, only the stored standing did.
+    #[tokio::test]
+    async fn a_merchant_reads_the_standing_the_way_get_faction_level_does() {
+        let (mut s, id, npc) = shop_fixture(vec![]);
+        s.zone.as_mut().unwrap().can_combat = true;
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(9, 5);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type)
+            .combat
+            .faction = 9;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.level = 20;
+        c.combat.factions.insert(5, -2000);
+        let p = MerchantClick_Struct {
+            npc_id: u32::from(npc),
+            ..pod::zeroed()
+        };
+        let click = pod::bytes(&p);
+        s.handle_shop_request(id, click).await;
+        assert_eq!(shop_answer(&mut s, id), Some(MERCHANT_CLOSE), "disliked");
+
+        s.entity.clients.get_mut(&id).unwrap().mob.invisible = 1;
+        s.handle_shop_request(id, click).await;
+        assert_eq!(shop_answer(&mut s, id), Some(MERCHANT_OPEN), "invisible");
+
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.mob.invisible = 0;
+        c.combat.feigned = true;
+        assert_eq!(
+            s.client_faction_toward(id, npc, 1),
+            eq_formulas::faction::value::INDIFFERENTLY,
+            "feigned"
+        );
+
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.feigned = false;
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        (d.ID, d.Slots, d.Races, d.Classes) = (5001, 0xffff_ffff, 0xffff, 0xffff);
+        (d.FactionMod1, d.FactionAmt1) = (5, 3000);
+        let mut serials = crate::item_instance::Serials::default();
+        let inst = crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut serials);
+        c.items.inv.put_item(1, inst);
+        s.handle_shop_request(id, click).await;
+        assert_eq!(shop_answer(&mut s, id), Some(MERCHANT_OPEN), "item faction");
+
+        // MerchantRejectMessage takes GetFactionRace(): the player race of an illusion, not the own race
+        let (mut s, id, npc) = reject_fixture(&[("r6", -500)]);
+        s.entity.clients.get_mut(&id).unwrap().race = 6;
+        s.merchant_reject_message(id, npc, 5);
+        let (sid, _) = said_string_id(&mut s, id).expect("a speech");
+        assert!([1154, 1161, 1162, 1163].contains(&sid), "{sid}");
     }
 
     /// Soak finding "merchant never opened in 14 tries": the zone keeps nothing per customer on a merchant. Two

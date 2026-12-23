@@ -30,9 +30,10 @@ const YELLOW: u32 = 15;
 /// `Class::LDoNTreasure`
 const LDON_TREASURE: u8 = 62;
 
-/// `Mob::GetFactionRace`: a player race keeps its (illusion) race, anything else its base race.
+/// `Mob::GetFactionRace`: a player race, tree or minor illusion keeps its (illusion) race, anything
+/// else its base race.
 pub(crate) fn faction_race(c: &Client) -> u32 {
-    if crate::npc::is_player_race(c.race) {
+    if crate::npc::is_player_race(c.race) || matches!(c.race, 142 | 143) {
         u32::from(c.race)
     } else {
         c.pp.race
@@ -54,6 +55,8 @@ pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: 
         },
         item_faction_bonus: crate::bonuses::item_faction_bonus(c, faction_id),
         gm: c.pp.gm,
+        feigned: c.combat.feigned,
+        invisible_undead: c.mob.invisible_undead != 0,
         deity: c.deity,
         faction_race: faction_race(c),
         ..Mob::default()
@@ -63,6 +66,7 @@ pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: 
 /// `Client::GetFactionLevel(char_id, 0, race, class, deity, faction_id, npc)`. `owner_char` is the
 /// character id of a client owning `npc` (a pet con amiably to its owner, indifferent to the
 /// rest).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn client_faction_con(
     c: &Client,
     npc: &Npc,
@@ -71,12 +75,19 @@ pub(crate) fn client_faction_con(
     rules: &Rules,
     can_combat: bool,
     owner: Option<u32>,
+    race: u32,
 ) -> i32 {
-    let me = client_faction_mob(c, faction_id, false);
+    let me = Mob {
+        // IsInvisible(tnpc)
+        invisible: crate::spell_invis::client_invisible_to(c, npc),
+        faction_race: race,
+        ..client_faction_mob(c, faction_id, false)
+    };
     let target = Mob {
         is_npc: true,
         merchant_type: npc.npc_type.merchanttype,
         check_aggro: npc.combat.hate.contains(c.id),
+        see_invis_undead: npc.mob.see_invis_undead != 0,
         ..Mob::default()
     };
     let owner_mob = owner.map(|char_id| Mob {
@@ -88,7 +99,7 @@ pub(crate) fn client_faction_con(
         &me,
         &rules.formula,
         c.character_id,
-        faction_race(c),
+        race,
         u32::from(c.class_),
         c.deity,
         faction_id,
@@ -124,7 +135,16 @@ pub(crate) fn client_reverse_faction_con(
     if npc_faction == 0 {
         return value::INDIFFERENTLY;
     }
-    client_faction_con(c, npc, npc_faction, data, rules, can_combat, None)
+    client_faction_con(
+        c,
+        npc,
+        npc_faction,
+        data,
+        rules,
+        can_combat,
+        None,
+        faction_race(c),
+    )
 }
 /// `NPC::CheckNPCFactionAlly(other_faction)`: what this NPC (faction list `entries`, primary
 /// faction `own_primary`) thinks of `other_faction`.
@@ -197,6 +217,41 @@ pub(crate) fn association_value(modifier: f32, amount: i32) -> i32 {
 }
 
 impl Server {
+    /// `Client::GetFactionLevel` of client `id` toward NPC `npc`, with the race the C++ caller passes:
+    /// `GetFactionRace()` for /con, `GetRace()` for a merchant.
+    pub(crate) fn client_faction_toward(&self, id: u16, npc: u16, race: u32) -> i32 {
+        let (Some(c), Some(n)) = (self.entity.clients.get(&id), self.entity.npcs.get(&npc)) else {
+            return value::INDIFFERENTLY;
+        };
+        // pFaction < 0 is GetSpecialFactionCon(tnpc); 0 is indifferent
+        let pf = self.primary_faction_of(npc);
+        if pf < 0 {
+            return self
+                .rules
+                .f()
+                .special_faction_con(&self.special_con_mob(id), Some(&self.special_con_mob(npc)));
+        }
+        if pf == 0 {
+            return value::INDIFFERENTLY;
+        }
+        let owner = n
+            .pet
+            .as_ref()
+            .and_then(|p| self.entity.clients.get(&p.owner))
+            .map(|o| o.character_id);
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+        client_faction_con(
+            c,
+            n,
+            pf,
+            &self.combat_data,
+            &self.rules,
+            can_combat,
+            owner,
+            race,
+        )
+    }
+
     /// `Mob::GetPrimaryFaction` of an NPC (clients: 0).
     pub(crate) fn primary_faction_of(&self, id: u16) -> i32 {
         self.entity.npcs.get(&id).map_or(0, |n| {
@@ -318,6 +373,7 @@ impl Server {
                 &self.rules,
                 can_combat,
                 owner,
+                faction_race(c),
             );
         }
         let Some(n) = self.entity.npcs.get(&of) else {
@@ -580,7 +636,6 @@ impl Server {
         {
             return;
         }
-        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
@@ -605,24 +660,8 @@ impl Server {
         out.playerid = u32::from(id);
         out.targetid = req.targetid;
         let mut faction = 1;
-        if let Some(n) = npc {
-            let pf = self.primary_faction_of(target);
-            let owner = n
-                .pet
-                .as_ref()
-                .and_then(|p| self.entity.clients.get(&p.owner))
-                .map(|o| o.character_id);
-            // pFaction < 0 is GetSpecialFactionCon(tnpc); 0 is indifferent
-            faction = if pf < 0 {
-                self.rules.f().special_faction_con(
-                    &self.special_con_mob(id),
-                    Some(&self.special_con_mob(target)),
-                )
-            } else if pf == 0 {
-                value::INDIFFERENTLY
-            } else {
-                client_faction_con(c, n, pf, &self.combat_data, &self.rules, can_combat, owner)
-            };
+        if npc.is_some() {
+            faction = self.client_faction_toward(id, target, faction_race(c));
         }
         out.level = self
             .rules

@@ -86,6 +86,8 @@ impl Server {
             kind::QUESTS | kind::QUESTS_TIMER_RESET => {
                 let reset = kind == kind::QUESTS_TIMER_RESET;
                 let t = std::time::Instant::now();
+                // entity_list.ClearAreas (worldserver.cpp:4643)
+                self.quest_prox.areas.clear();
                 let errs = self.quests_load(reset);
                 self.quest_flush_boxed().await;
                 let mut out = vec![format!(

@@ -8,7 +8,8 @@
 //!
 //! The C++ runs one zone per process; here many zones share the database's connection limit. So a connection
 //! outside a transaction closes after `IDLE_CLOSE` and opens again at the next statement, and the process
-//! holds at most `MAX_CONNS`. shortcut: a closed connection's variables, temporary tables and named locks
+//! holds at most `MAX_CONNS`. The shared one is only kept past its handler while at most half of those are
+//! in use, so zones at rest never fill the cap. shortcut: a closed connection's variables, temporary tables and named locks
 //! are gone; keep such connections open if a script needs them across events.
 //!
 //! Values follow the C++: the small numeric columns (tiny, short, int24, long, float, double) are
@@ -188,6 +189,13 @@ static OPEN: AtomicUsize = AtomicUsize::new(0);
 thread_local! {
     /// The sessions of this script thread, for `sweep`.
     static LIVE: RefCell<Vec<Weak<Session>>> = const { RefCell::new(Vec::new()) };
+    /// Counts the outermost handlers this thread has finished.
+    static HANDLER: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The outermost handler returned: the connections it used may make way for others.
+pub fn handler_done() {
+    HANDLER.with(|h| h.set(h.get() + 1));
 }
 
 /// One of the `MAX_CONNS`, given back when the connection goes.
@@ -202,6 +210,11 @@ impl Drop for Slot {
 /// Closes this thread's connections that are outside a transaction and idle for `idle`. True when a
 /// connection is still open.
 pub fn sweep(idle: Duration) -> bool {
+    close_where(|s| s.used.get().elapsed() >= idle)
+}
+
+/// Closes this thread's connections outside a transaction that `may` go; true when one is still open.
+fn close_where(may: impl Fn(&Session) -> bool) -> bool {
     let live: Vec<_> = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         l.retain(|w| w.strong_count() > 0);
@@ -209,7 +222,7 @@ pub fn sweep(idle: Duration) -> bool {
     });
     let mut open = false;
     for s in live {
-        if !s.in_tx.get() && s.used.get().elapsed() >= idle {
+        if !s.in_tx.get() && may(&s) {
             s.disconnect();
         }
         open |= s.conn.try_borrow().map_or(true, |c| c.is_some());
@@ -225,6 +238,8 @@ pub struct Session {
     conn: RefCell<Option<(mysql_async::Conn, Slot)>>,
     cap: &'static AtomicUsize,
     used: Cell<Instant>,
+    /// `HANDLER` at the last use
+    handler: Cell<u64>,
     /// the server's status: in a transaction, or `autocommit` off
     in_tx: Cell<bool>,
     /// the connection was lost in a transaction the script has not ended yet
@@ -248,6 +263,7 @@ impl Session {
             conn: RefCell::new(None),
             cap,
             used: Cell::new(Instant::now()),
+            handler: Cell::new(0),
             in_tx: Cell::new(false),
             lost: Cell::new(false),
             closed: Cell::new(false),
@@ -272,7 +288,13 @@ impl Session {
         Ok(s)
     }
 
-    /// A place under the cap: this thread's idle connections make way, then a short wait for the others'.
+    fn touch(&self) {
+        self.used.set(Instant::now());
+        self.handler.set(HANDLER.get());
+    }
+
+    /// A place under the cap: what earlier handlers of this thread left idle makes way (never a connection of
+    /// the running one, whose variables and temporary tables would go), then a short wait for the others'.
     fn slot(&self) -> Result<Slot, String> {
         let start = Instant::now();
         let mut swept = false;
@@ -283,7 +305,7 @@ impl Session {
             drop(Slot(self.cap));
             if !swept {
                 swept = true;
-                sweep(Duration::ZERO);
+                close_where(|s| s.handler.get() != HANDLER.get());
             } else if start.elapsed() >= CAP_WAIT {
                 return logged(Err(format!(
                     "Failed to connect to db: {MAX_CONNS} script connections are open"
@@ -302,7 +324,7 @@ impl Session {
                 .unwrap_or_else(|_| logged(Err("Failed to connect to db: timed out".into())))
         })?;
         *self.conn.borrow_mut() = Some((c, slot));
-        self.used.set(Instant::now());
+        self.touch();
         Ok(())
     }
 
@@ -315,9 +337,13 @@ impl Session {
         self.in_tx.set(false);
     }
 
-    /// Rolls back what a script left open on the shared connection (nothing else is done to it).
+    /// The end of the outermost handler, for the shared connection: what was left open is rolled back, and with
+    /// more than half of the cap in use the connection is given up.
     pub fn end_event(&self) {
-        if self.shared && (self.in_tx.get() || self.lost.get()) {
+        if !self.shared {
+            return;
+        }
+        if self.in_tx.get() || self.lost.get() {
             eq_log::log!(
                 General,
                 MySQLError,
@@ -325,11 +351,16 @@ impl Session {
             );
             self.disconnect();
             self.lost.set(false);
+        } else if self.cap.load(Ordering::Relaxed) > MAX_CONNS / 2 {
+            self.disconnect();
         }
     }
 
+    /// `status`: the server's status flags follow `f`. Not after a prepare alone, whose reply the driver
+    /// reads as an OK packet with nonsense for flags.
     fn with<R>(
         &self,
+        status: bool,
         f: impl AsyncFnOnce(&mut mysql_async::Conn) -> Result<R, String>,
     ) -> Result<R, String> {
         if self.closed.get() {
@@ -355,12 +386,14 @@ impl Session {
         self.rt.block_on(async {
             let (c, _) = conn.as_mut().ok_or("Failed to connect to db")?;
             let r = f(c).await;
-            self.used.set(Instant::now());
+            self.touch();
             // an error's packet carries no status; a ping's answer does
             if r.is_err() && c.ping().await.is_err() {
                 *conn = None;
                 self.lost.set(self.in_tx.replace(false));
-            } else if let Some(ok) = c.last_ok_packet() {
+            } else if (status || r.is_err())
+                && let Some(ok) = c.last_ok_packet()
+            {
                 let f = ok.status_flags();
                 self.in_tx.set(
                     f.contains(StatusFlags::SERVER_STATUS_IN_TRANS)
@@ -375,9 +408,23 @@ impl Session {
 const LOST: &str =
     "Failed to connect to db: the connection was lost in a transaction; ROLLBACK first";
 
+/// `rollback` or `commit`, to end a lost transaction with.
+fn ends_tx(query: &str) -> Option<bool> {
+    let q = query.trim().trim_end_matches(';').to_ascii_lowercase();
+    match q.as_str() {
+        "rollback" => Some(true),
+        "commit" => Some(false),
+        _ => None,
+    }
+}
+
 impl SqlSession for Session {
     fn prepare(&self, query: &str) -> Result<(), String> {
-        self.with(async |c| {
+        // `db:prepare("ROLLBACK"):execute()` must get through to `execute`
+        if self.lost.get() && ends_tx(query).is_some() {
+            return Ok(());
+        }
+        self.with(false, async |c| {
             c.prep(query)
                 .await
                 .map(drop)
@@ -388,17 +435,17 @@ impl SqlSession for Session {
     fn execute(&self, query: &str, params: Vec<SqlParam>) -> Result<SqlReply, String> {
         if self.lost.get() {
             // the script ends the lost transaction: nothing of it is there, so only ROLLBACK succeeds
-            let q = query.trim().trim_end_matches(';').to_ascii_lowercase();
-            if q == "rollback" {
-                self.lost.set(false);
-                return Ok(SqlReply::default());
-            }
-            if q == "commit" {
-                self.lost.set(false);
+            match ends_tx(query) {
+                Some(true) => {
+                    self.lost.set(false);
+                    return Ok(SqlReply::default());
+                }
+                Some(false) => self.lost.set(false),
+                None => {}
             }
             return logged(Err(LOST.into()));
         }
-        self.with(async |c| run_on(c, query, params).await)
+        self.with(true, async |c| run_on(c, query, params).await)
     }
 
     fn close(&self) {
@@ -649,9 +696,16 @@ mod tests {
             let s = Session::new(rt.clone(), db.clone(), SqlConn::Default, false, &CAP);
             s.open().map(|()| s)
         };
-        let all: Vec<_> = (0..MAX_CONNS + 8).map(|_| make().unwrap()).collect();
+        // one handler each: a later one may take the place of an earlier one's idle connection
+        let all: Vec<_> = (0..MAX_CONNS + 8)
+            .map(|_| {
+                handler_done();
+                make().unwrap()
+            })
+            .collect();
         assert!(CAP.load(Ordering::Relaxed) <= MAX_CONNS);
         for s in &all {
+            handler_done();
             assert_eq!(one(s, "SELECT 1 + 0.0e0"), SqlVal::Num(1.0));
             assert!(CAP.load(Ordering::Relaxed) <= MAX_CONNS);
         }
@@ -680,7 +734,140 @@ mod tests {
         let e = make().err().unwrap();
         assert!(e.ends_with("script connections are open"), "{e}");
         ran(s, "COMMIT");
+        handler_done();
         assert!(make().is_ok());
+
+        // the running handler's connections stay, idle or not; before, the cap closed them under the script
+        for s in &all[..MAX_CONNS] {
+            ran(s, "ROLLBACK");
+        }
+        sweep(Duration::ZERO);
+        handler_done();
+        let mine: Vec<_> = (0..MAX_CONNS).map(|_| make().unwrap()).collect();
+        let first = id(&mine[0]);
+        assert!(make().is_err());
+        assert_eq!(id(&mine[0]), first);
+        handler_done();
+        assert!(make().is_ok());
+    }
+
+    /// The shared connection stays for the next handler only while at most half the cap is in use. Before,
+    /// each zone at rest held one, and with more zones than the cap the others failed.
+    #[test]
+    fn a_shared_connection_at_rest_makes_way() {
+        let Some((rt, db, _)) = server_db() else {
+            return;
+        };
+        static CAP: AtomicUsize = AtomicUsize::new(0);
+        let make = |shared| {
+            let s = Session::new(rt.clone(), db.clone(), SqlConn::Default, shared, &CAP);
+            s.open().unwrap();
+            s
+        };
+        let shared = make(true);
+        let _others: Vec<_> = (1..MAX_CONNS / 2).map(|_| make(false)).collect();
+        shared.end_event();
+        assert_eq!(CAP.load(Ordering::Relaxed), MAX_CONNS / 2, "kept");
+        let _one_more = make(false);
+        shared.end_event();
+        assert_eq!(CAP.load(Ordering::Relaxed), MAX_CONNS / 2, "given up");
+    }
+
+    /// A prepare alone leaves no transaction: the sweep closes the connection, and after a lost one the next
+    /// statement runs. Before, the prepare's reply was read as status flags, so both took it for a
+    /// transaction.
+    #[test]
+    fn a_prepare_alone_opens_no_transaction() {
+        let Some((rt, db, _)) = server_db() else {
+            return;
+        };
+        static CAP: AtomicUsize = AtomicUsize::new(0);
+        let other = Session::own(rt.clone(), db.clone(), SqlConn::Default).unwrap();
+        // several statement ids, which is what the misread flags were made of
+        for i in 0..4 {
+            let s = Session::new(rt.clone(), db.clone(), SqlConn::Default, false, &CAP);
+            s.open().unwrap();
+            for j in 0..=i {
+                s.prepare(&format!("SELECT {j}")).unwrap();
+            }
+            sweep(Duration::ZERO);
+            assert_eq!(CAP.load(Ordering::Relaxed), 0, "closed after {i}");
+            s.prepare("SELECT 9").unwrap();
+            let SqlVal::Num(n) = id(&s) else { panic!() };
+            s.prepare("SELECT 10").unwrap();
+            ran(&other, &format!("KILL {n}"));
+            std::thread::sleep(PING_AFTER + Duration::from_millis(100));
+            ran(&s, "SELECT 1");
+            s.close();
+        }
+    }
+
+    /// A script ends a lost transaction the way every script runs a statement, `db:prepare(..):execute()`.
+    /// Before, the prepare raised and the script had no way out.
+    #[test]
+    fn a_script_rolls_a_lost_transaction_back() {
+        use std::sync::Mutex;
+        let Some((_, db, cfg)) = server_db() else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("quest_sql_lost_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        let script = r#"
+            local function run(db, q)
+                local st = db:prepare(q)
+                st:execute()
+                return st
+            end
+            report(pcall(function()
+                local db = Database()
+                local other = Database([[HOST]], [[USER]], [[PASS]], [[NAME]], PORT)
+                run(db, "BEGIN")
+                local id = run(db, "SELECT CONNECTION_ID() AS id"):fetch_hash().id
+                run(other, "KILL " .. id)
+                assert(not pcall(run, db, "SELECT 1"), "the connection is gone")
+                local ok, e = pcall(run, db, "SELECT 1")
+                assert(not ok and tostring(e):find("ROLLBACK first"), tostring(e))
+                run(db, "ROLLBACK")
+                run(db, "SELECT 1")
+            end))
+            "#
+        .replace("HOST", &cfg.host)
+        .replace("USER", &cfg.user)
+        .replace("PASS", &cfg.pass)
+        .replace("NAME", &cfg.name)
+        .replace("PORT", &cfg.port.to_string());
+        std::fs::write(dir.join("global").join("script_init.lua"), script).unwrap();
+        let got = Arc::new(Mutex::new(None));
+        let said = got.clone();
+        let ext: eq_quest_lua::LuaExtension =
+            Arc::new(move |lua: &eq_quest_lua::mlua::Lua, _: &_| {
+                let said = said.clone();
+                let f = lua.create_function(move |_, (ok, e): (bool, Option<String>)| {
+                    *said.lock().unwrap() = Some((ok, e.unwrap_or_default()));
+                    Ok(())
+                });
+                lua.globals().set("report", f.unwrap()).unwrap();
+            });
+        let q = crate::quest::Quests::start_with(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            Default::default(),
+            (1, 0, "Test".into()),
+            Some(ext),
+            None,
+            Some(crate::quest_instances::InstanceCfg {
+                db,
+                rules: Default::default(),
+                zones: Default::default(),
+            }),
+        );
+        q.check_scripts(vec![]);
+        let (ok, e) = got.lock().unwrap().clone().expect("script_init ran");
+        assert!(ok, "{e}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A connection lost inside a transaction: the statements raise until the script ends it. Before, the

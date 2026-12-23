@@ -190,6 +190,7 @@ impl InstanceBackend {
         for s in self.shared.borrow().iter().flatten() {
             s.end_event();
         }
+        crate::quest_sql::handler_done();
     }
 
     /// `SharedDatabase::GetItem` for an item the zone has not read yet: the C++ maps every item,

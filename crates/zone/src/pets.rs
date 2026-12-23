@@ -2631,14 +2631,15 @@ impl Server {
         // a database-backed item source only knows the ids it was asked to load
         self.load_items(p.items.iter().map(|&(_, id)| id).collect())
             .await;
-        // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this)`: the pet of a bot or an NPC takes no no-drop item
+        // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this) && GetPetType() <= petOther` (pets.cpp:578): the pet of a bot or
+        // an NPC takes no no-drop item, nor does a charmed one
         let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop")
             && self
                 .entity
                 .npcs
                 .get(&pet)
                 .and_then(|n| n.pet.as_ref())
-                .is_some_and(|p| !p.owner_npc);
+                .is_some_and(|p| !p.owner_npc && p.pet_type <= pet_type::NORMAL);
         let mut buffs: Vec<(u16, Buff)> = vec![];
         let max_slots = self.rules.i("Spells:MaxTotalSlotsPET");
         for &(slot, spell, level, tics, counters, imod) in &p.buffs {
@@ -2707,9 +2708,18 @@ impl Server {
             st.unread_items = unread;
         }
         let entry = pet_loot_entry();
+        let mut looks = vec![];
         for it in worn {
             crate::loot::add_loot_drop(n, &it, &entry);
+            let slot = n.loot_items.last().map_or(-1, |l| l.equip_slot);
+            looks.push(crate::trade::pet_wear_change(pet, &it, slot, true));
         }
+        // `AddLootDrop(.., wear_change = true)` (pets.cpp:582): the pet is already spawned, so show what it wears
+        for w in looks {
+            self.entity
+                .queue_clients(Some(pet), false, eq_rof2::ops::OP_WearChange, &w);
+        }
+        self.npc_update_light(pet);
     }
 
     /// Everything Client::Save and Client::~Client do for the pet: the rows are written by

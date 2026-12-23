@@ -856,7 +856,12 @@ fn refund_coin(pp: &mut crate::structs::emu::PlayerProfile_Struct, coin: [u32; 4
 /// inventory slot `slot` (-1: not worn): the material is the item's model number (`IDFile` after the two letters) when it
 /// has no material or goes in a hand, else its material; no tint, no hero forge model. The packet goes out even when no
 /// texture slot fits (a bag, a ring): then it is the zero struct (slot 0, material 0).
-fn pet_wear_change(npc: u16, item: &crate::item_data::ItemData, slot: i16, owned: bool) -> Vec<u8> {
+pub(crate) fn pet_wear_change(
+    npc: u16,
+    item: &crate::item_data::ItemData,
+    slot: i16,
+    owned: bool,
+) -> Vec<u8> {
     // ItemData::IsType1HWeapon: 1H slashing (0), 1H piercing (2), 1H blunt (3), martial (45)
     let one_hand = matches!(item.ItemType, 0 | 2 | 3 | 45);
     // textures: 0 head, 1 chest, 2 arms, 3 wrist, 4 hands, 5 legs, 6 feet, 7 primary, 8 secondary

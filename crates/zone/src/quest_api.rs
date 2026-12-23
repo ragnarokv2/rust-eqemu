@@ -2834,7 +2834,7 @@ impl Server {
         attuned: bool,
         data: Option<Box<eq_quest_lua::ItemExt>>,
     ) -> Option<crate::item_instance::ItemInstance> {
-        if let Some(x) = data
+        if let Some(x) = &data
             && let Some(whole) = &x.instance.0
             && let Some(whole) = whole.downcast_ref::<crate::item_instance::ItemInstance>()
         {
@@ -2843,16 +2843,16 @@ impl Server {
             inst.attuned = attuned;
             inst.color = x.color;
             inst.price = x.price;
-            inst.custom_data = x.custom_data.into_iter().collect();
+            inst.custom_data = x.custom_data.iter().cloned().collect();
             inst.evolving.current_amount = x.evolve_amount;
             inst.evolving.progression = f64::from_bits(x.evolve_progression);
-            return Some(inst);
+            return self.handin_take(inst);
         }
         self.load_items(std::iter::once(item_id).chain(augments).collect())
             .await;
-        let data = self.get_item(item_id)?;
+        let item = self.get_item(item_id)?;
         let mut inst = crate::item_instance::ItemInstance::create_base(
-            data,
+            item,
             charges as i16,
             &mut self.items.serials,
         );
@@ -2864,6 +2864,22 @@ impl Server {
             }
         }
         inst.attuned = attuned;
+        // what the script set on an item it made itself (ItemInst(id)); unset stays the item's own
+        if let Some(x) = data {
+            if x.color != 0 {
+                inst.color = x.color;
+            }
+            if x.price != 0 {
+                inst.price = x.price;
+            }
+            inst.custom_data.extend(x.custom_data);
+            if x.evolve_amount != 0 {
+                inst.evolving.current_amount = x.evolve_amount;
+            }
+            if x.evolve_progression != 0 {
+                inst.evolving.progression = f64::from_bits(x.evolve_progression);
+            }
+        }
         Some(inst)
     }
 }

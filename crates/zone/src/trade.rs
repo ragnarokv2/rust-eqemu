@@ -291,7 +291,8 @@ impl Server {
         for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
             let Some(c) = self.cl(id) else { return };
             let n = (slot - invslot::TRADE_BEGIN) as u8;
-            if let Some(inst) = c.items.inv.pop_item(slot) {
+            if let Some(mut inst) = c.items.inv.pop_item(slot) {
+                self.handin_note(&mut inst);
                 items.push(Some(crate::item_scripts::item_info(&inst)));
                 insts.push((n, inst));
                 self.inv_save(id, Save::Clear(slot)).await;
@@ -362,6 +363,9 @@ impl Server {
             return;
         }
         for content in inst.contents.into_values() {
+            let Some(content) = self.handin_take(content) else {
+                continue;
+            };
             let Some(c) = self.cl(id) else { return };
             let slot = c.items.inv.find_empty_slot_for_trade_item(
                 &content,
@@ -370,6 +374,47 @@ impl Server {
             );
             self.put_item_in_inventory(id, slot, content, true).await;
         }
+    }
+
+    /// A handed-in item and what is in it: what `handin_take` lets out again. Each gets a serial number of its
+    /// own first, so no two entries are the same one.
+    pub(crate) fn handin_note(&mut self, inst: &mut ItemInstance) {
+        inst.serial_number = self.items.serials.next_serial();
+        let n = if inst.is_stackable() {
+            i32::from(inst.charges.max(1))
+        } else {
+            1
+        };
+        self.handin_left.insert(inst.serial_number, n);
+        for content in inst.contents.values_mut() {
+            self.handin_note(content);
+        }
+    }
+
+    /// A handed-in item on its way back to a player (the hand-in's return, the contents of a used-up bag, or a
+    /// script's PushItemOnCursor / PutItemInInventory): no more of it than was handed in, None when all of it
+    /// has gone back. It gets a new serial number. An item that was not handed in passes unchanged. The C++ has
+    /// no such limit, so a script that pushes what it did not claim doubles it there.
+    pub(crate) fn handin_take(&mut self, mut inst: ItemInstance) -> Option<ItemInstance> {
+        if let Some(left) = self.handin_left.get_mut(&inst.serial_number) {
+            if *left == 0 {
+                return None;
+            }
+            let n = if inst.is_stackable() {
+                let n = i32::from(inst.charges.max(1)).min(*left);
+                inst.charges = inst.charges.min(n as i16);
+                n
+            } else {
+                1
+            };
+            *left -= n;
+            inst.serial_number = self.items.serials.next_serial();
+        }
+        inst.contents = std::mem::take(&mut inst.contents)
+            .into_iter()
+            .filter_map(|(i, c)| Some((i, self.handin_take(c)?)))
+            .collect();
+        Some(inst)
     }
 
     /// A client with a hand-in in progress has a new entity id: what is kept for it moves there.
@@ -634,7 +679,9 @@ impl Server {
             if let Some(ch) = charges {
                 inst.charges = ch as i16;
             }
-            self.push_item_on_cursor(client, inst, true).await;
+            if let Some(inst) = self.handin_take(inst) {
+                self.push_item_on_cursor(client, inst, true).await;
+            }
         }
         if (coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0)
             && !self.handin_money_noted.contains(&client)
@@ -1759,6 +1806,68 @@ end"#,
         s.items.source = Box::new(items);
         hand(&mut s, cid, nid, &[(3000, 1234), (3001, 1234)]).await;
         assert_eq!(held(&s, cid).len(), 1, "only the summoned one");
+    }
+
+    /// Every item of `id` the client holds, bags included, on the cursor and in the general slots.
+    fn count(s: &Server, cid: u16, id: u32) -> usize {
+        fn of(i: &ItemInstance, id: u32) -> usize {
+            usize::from(i.id() == id) + i.contents.values().map(|c| of(c, id)).sum::<usize>()
+        }
+        let inv = &s.entity.clients[&cid].items.inv;
+        inv.cursor
+            .iter()
+            .chain((invslot::GENERAL_BEGIN..=invslot::GENERAL_END).filter_map(|slot| inv.get(slot)))
+            .map(|i| of(i, id))
+            .sum()
+    }
+
+    /// Hands a bag (900) holding one 777 to the NPC with `script`: (bags, 777s) the client has afterwards.
+    async fn hand_bag(script: &str) -> (usize, usize) {
+        let (mut s, cid, nid) = setup(script);
+        let mut bag = class_bag(900);
+        bag.contents.insert(0, item(777));
+        hand_item(&mut s, cid, nid, bag).await;
+        (count(&s, cid, 900), count(&s, cid, 777))
+    }
+
+    /// The contents of a handed-in bag go back once, and a pushed item is not returned as well (the C++ doubles
+    /// it). Before, the pushed bag held the contents that were given back loose too, and a push of an unclaimed
+    /// item was followed by the return of the same one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_handed_in_item_goes_back_once() {
+        let claim = "e.self:CheckHandin(e.other, {}, {[900] = 1}, {e.trade.item1})";
+        let push = "e.other:PushItemOnCursor(e.trade.item1)";
+        for (body, bags) in [
+            (format!("{claim}\n{push}"), 1),
+            (push.to_string(), 1),
+            (format!("{push}\n{push}"), 1),
+            (claim.to_string(), 0),
+        ] {
+            let script =
+                format!("function event_trade(e)\n{body}\ne.self:ReturnHandinItems(e.other)\nend");
+            assert_eq!(hand_bag(&script).await, (bags, 1), "{body}");
+        }
+    }
+
+    /// A whole stack pushed after 1 of it was claimed: the 5 handed in, not 9.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pushed_stack_is_not_returned_on_top() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1})
+  e.other:PushItemOnCursor(e.trade.item1)
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let mut stack = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        stack.charges = 5;
+        hand_item(&mut s, cid, nid, stack).await;
+        let charges: i16 = held(&s, cid).iter().map(|i| i.charges).sum();
+        assert_eq!(charges, 5);
     }
 
     fn class_bag(id: u32) -> ItemInstance {

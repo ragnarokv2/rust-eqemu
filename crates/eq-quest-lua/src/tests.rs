@@ -8494,16 +8494,20 @@ end"#,
     use HostAction as A;
     let op = |op| A::MobOp { id: CLIENT, op };
     let mut actions = host.actions();
+    let push = actions.pop();
     assert!(
         matches!(
-            actions.pop(),
+            push,
             Some(A::PushItemOnCursor {
                 client: CLIENT,
                 item_id: 100,
-                ..
+                charges: 1,
+                augments: [0, 300, 0, 0, 0, 0],
+                attuned: false,
+                data: None,
             })
         ),
-        "{actions:?}"
+        "{push:?}"
     );
     assert_eq!(
         actions,

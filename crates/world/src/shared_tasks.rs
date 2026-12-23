@@ -303,18 +303,16 @@ impl World {
             return;
         };
         let Some(server) = cle.server else { return };
-        // CZMessage_Struct {u8 update_type, i32 identifier, u32 type, char message[512], char client_name[64]}
-        let mut p = vec![0u8; 1 + 3 + 4 + 4 + 512 + 64];
+        // CZMessage_Struct (packed): u8 update_type, i32 identifier, u32 type, message[512], client_name[64]
+        let mut p = vec![0u8; 1 + 4 + 4 + 512 + 64];
         p[0] = 5; // CZUpdateType_ClientName
-        // the struct is not packed: the int is aligned to 4
-        put(&mut p, 4, 0);
-        put(&mut p, 8, chat);
+        put(&mut p, 5, chat);
         let m = msg.as_bytes();
         let n = m.len().min(511);
-        p[12..12 + n].copy_from_slice(&m[..n]);
+        p[9..9 + n].copy_from_slice(&m[..n]);
         let name = &cle.name;
         let n = name.len().min(63);
-        p[12 + 512..12 + 512 + n].copy_from_slice(&name[..n]);
+        p[521..521 + n].copy_from_slice(&name[..n]);
         self.zone_send(server, ops::CZMessage, &p);
     }
 
@@ -2010,6 +2008,56 @@ mod tests {
             .map(|i| i.character_id)
             .collect();
         assert_eq!(left, [8]);
+    }
+
+    /// What world writes about a shared task is what a zone reads: CZMessage_Struct and
+    /// CZClientMessageString_Struct, both packed. Before, the CZMessage was written with padding.
+    #[test]
+    fn a_zone_reads_the_texts_world_sends() {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+            "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+            "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut w = World::new(
+            cfg,
+            crate::rules::Rules::default(),
+            crate::db::Db::offline(),
+            tx,
+        );
+        let mut rx = crate::adventure::tests::add_zone(&mut w, 1, 1, 0);
+        let mut c = crate::cle::Cle::blank(1);
+        (c.char_id, c.name, c.server) = (7, b"Alice".to_vec(), Some(1));
+        w.cles.push(c);
+        let mut sent = || {
+            let f = rx.try_recv().unwrap();
+            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            (op, b.to_vec())
+        };
+
+        w.st_message(7, 13, "Too low.");
+        let (op, b) = sent();
+        assert_eq!(
+            rust_zone::czww::parse(op, &b),
+            Some(rust_zone::czww::Msg {
+                who: rust_zone::czww::Who::Name("Alice".into()),
+                what: rust_zone::czww::What::Message {
+                    typ: 13,
+                    text: "Too low.".into()
+                },
+            })
+        );
+
+        w.st_message_id(7, 13, 8951, &["Bob", "Quest"]);
+        let (op, b) = sent();
+        assert_eq!(op, rust_zone::czww::OP_CZ_CLIENT_MESSAGE_STRING);
+        assert_eq!(
+            rust_zone::czww::client_message_string(&b),
+            Some(("Alice".into(), 13, 8951, vec![&b"Bob"[..], &b"Quest"[..]]))
+        );
     }
 
     #[test]

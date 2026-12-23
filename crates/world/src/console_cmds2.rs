@@ -172,12 +172,12 @@ impl World {
         if spell == 0 {
             return self.cline(id, "Spell ID is invalid.");
         }
-        // CZSpell_Struct: type, subtype (0 cast), identifier at 4, spell id at 8, client name [64] at 12
-        let mut b = vec![0u8; 76];
+        // CZSpell_Struct (packed): type, subtype (0 cast), identifier at 2, spell id at 6, client name [64] at 10
+        let mut b = vec![0u8; 74];
         b[0] = update_type;
-        b[4..8].copy_from_slice(&ident.to_le_bytes());
-        b[8..12].copy_from_slice(&spell.to_le_bytes());
-        put(&mut b, 12, &name, 64);
+        b[2..6].copy_from_slice(&ident.to_le_bytes());
+        b[6..10].copy_from_slice(&spell.to_le_bytes());
+        put(&mut b, 10, &name, 64);
         self.zones_send_all(crate::ops::CZSpell, &b);
         let who = if is_name { name } else { ident.to_string() };
         self.cline(
@@ -299,11 +299,11 @@ impl World {
                 .map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8)
         };
         let (min, max) = (st(1), st(2));
-        // WWSpell_Struct: type (0 cast), spell id at 4, min and max status at 8
-        let mut b = vec![0u8; 12];
-        b[4..8].copy_from_slice(&spell.to_le_bytes());
-        b[8] = min;
-        b[9] = max;
+        // WWSpell_Struct (packed): type (0 cast), spell id at 1, min and max status at 5
+        let mut b = vec![0u8; 7];
+        b[1..5].copy_from_slice(&spell.to_le_bytes());
+        b[5] = min;
+        b[6] = max;
         self.zones_send_all(crate::ops::WWSpell, &b);
         self.cline(id, &format!("Casting spell ID {spell} world wide for players with a status between {min} and {max}."));
     }
@@ -346,13 +346,13 @@ impl World {
                 .map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8)
         };
         let (min, max) = (st(1), st(2));
-        // WWMove_Struct: type, zone [32] at 1, instance u16 at 34, min and max status at 36
-        let mut b = vec![0u8; 38];
+        // WWMove_Struct (packed): type, zone [32] at 1, instance u16 at 33, min and max status at 35
+        let mut b = vec![0u8; 37];
         b[0] = u8::from(instance != 0);
         put(&mut b, 1, &zone, 32);
-        b[34..36].copy_from_slice(&instance.to_le_bytes());
-        b[36] = min;
-        b[37] = max;
+        b[33..35].copy_from_slice(&instance.to_le_bytes());
+        b[35] = min;
+        b[36] = max;
         self.zones_send_all(crate::ops::WWMove, &b);
         let (long, short) = self.zone_long_short(zid);
         let to = if instance == 0 {

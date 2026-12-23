@@ -1,8 +1,8 @@
 //! Shared tasks, the zone side: zone/shared_task_zone_messaging.cpp (`SharedTaskZoneMessaging::HandleWorldMessage`),
 //! the shared task parts of `ClientTaskState` (`AcceptNewTask`, `SharedTaskIncrementDoneCount`, `CancelTask`,
 //! `KickPlayersSharedTask`), `TaskManager::SharedTaskSelector` / `SendSharedTaskSelector`, the shared task opcodes of
-//! client_packet.cpp, and the cross zone messages (`ServerOP_CZMessage`, `ServerOP_CZClientMessageString`) world uses
-//! to talk to a player - upstream 1d9cb5c. World owns the shared task (`crates/world/src/shared_tasks.rs`).
+//! client_packet.cpp - upstream 1d9cb5c. World owns the shared task (`crates/world/src/shared_tasks.rs`); what it
+//! says to a player arrives through `czww.rs`.
 //!
 //! A shared task has its `character_tasks` / `character_activities` rows like any task; at zone-in they are synced
 //! with world's `shared_task_members`, `shared_tasks` and `shared_task_activity_state` (written from them when
@@ -867,55 +867,7 @@ impl Server {
             c.shared_task_id = sid;
         }
     }
-
-    /// `ServerOP_CZMessage` (to a character name) and `ServerOP_CZClientMessageString`
-    pub fn world_cz_message(&mut self, op: u16, d: &[u8]) {
-        if op == OP_CZ_MESSAGE {
-            // CZMessage_Struct {u8 update_type, int identifier, u32 type, char message[512], char client_name[64]}
-            if d.len() < 12 + 512 + 64 || d[0] != 5 {
-                return;
-            }
-            let typ = u32_at(d, 8);
-            let msg = d[12..12 + 512]
-                .iter()
-                .position(|&b| b == 0)
-                .map_or(&d[12..12 + 512], |n| &d[12..12 + n]);
-            let name = name_at(d, 12 + 512);
-            if let Some(c) = self
-                .entity
-                .clients
-                .values_mut()
-                .find(|c| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
-            {
-                c.message(typ, &String::from_utf8_lossy(msg));
-            }
-        } else {
-            // CZClientMessageString_Struct (packed): string_id, u16 chat_type, client_name[64], args_size, args
-            if d.len() < 74 {
-                return;
-            }
-            let string_id = u32_at(d, 0);
-            let chat = u32::from(u16::from_le_bytes([d[4], d[5]]));
-            let name = name_at(&d[2..], 4);
-            let args_size = (u32_at(d, 70) as usize).min(d.len() - 74);
-            let args: Vec<&[u8]> = d[74..74 + args_size]
-                .split(|&b| b == 0)
-                .filter(|a| !a.is_empty())
-                .collect();
-            if let Some(c) = self
-                .entity
-                .clients
-                .values_mut()
-                .find(|c| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
-            {
-                c.message_string_args(chat, string_id, &args);
-            }
-        }
-    }
 }
-
-/// `ServerOP_CZMessage`
-const OP_CZ_MESSAGE: u16 = 0x4503;
 
 /// cereal `BinaryInputArchive` of a `vector<SharedTaskMember>`: (name, is leader)
 fn parse_members(b: &[u8]) -> Option<Vec<(String, bool)>> {
@@ -1844,15 +1796,16 @@ mod tests {
     }
 
     /// World's text messages reach the client by name.
-    #[test]
-    fn cross_zone_messages_reach_the_named_client() {
+    #[tokio::test]
+    async fn cross_zone_messages_reach_the_named_client() {
         let (mut s, id, _rx) = world();
-        let mut p = vec![0u8; 12 + 512 + 64];
+        // CZMessage_Struct, packed
+        let mut p = vec![0u8; 9 + 512 + 64];
         p[0] = 5;
-        put(&mut p, 8, 15);
-        p[12..17].copy_from_slice(b"Hello");
-        p[12 + 512..12 + 512 + 5].copy_from_slice(b"Alice");
-        s.world_cz_message(OP_CZ_MESSAGE, &p);
+        put(&mut p, 5, 15);
+        p[9..14].copy_from_slice(b"Hello");
+        p[521..526].copy_from_slice(b"Alice");
+        s.world_cz_ww(crate::czww::OP_CZ_MESSAGE, &p).await;
         assert!(
             s.cl(id)
                 .unwrap()
@@ -1868,7 +1821,8 @@ mod tests {
         q.extend(b"Quest\0");
         put(&mut q, 70, 6);
         let before = s.cl(id).unwrap().outbox.len();
-        s.world_cz_message(0x4509, &q);
+        s.world_cz_ww(crate::czww::OP_CZ_CLIENT_MESSAGE_STRING, &q)
+            .await;
         assert!(s.cl(id).unwrap().outbox.len() > before);
     }
 }

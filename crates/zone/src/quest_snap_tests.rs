@@ -1494,7 +1494,7 @@ async fn a_server_can_keep_the_perl_event_names() {
         std::fs::write(dir.join("quests/global/global_npc.lua"), script).unwrap();
         s.cfg.dir = dir.clone();
         s.cfg.quest_dir = "quests".into();
-        s.quests_start();
+        s.quests_start(true);
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;

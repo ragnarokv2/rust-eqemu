@@ -46,6 +46,22 @@ pub(crate) fn world(files: &[(&str, &str)]) -> (Server, u16, u16, PathBuf) {
 
 /// Writes the files to a fresh quest directory and starts the quests of `s` on it.
 pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
+    let dir = write_files(files);
+    s.quests = Some(crate::quest::Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "qeynos2",
+        0,
+        s.spells.valid(),
+        std::collections::HashMap::new(),
+        (2, 0, "North Qeynos".into()),
+        None,
+    ));
+    dir
+}
+
+/// Writes the files to a fresh directory.
+fn write_files(files: &[(&str, &str)]) -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -59,16 +75,6 @@ pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
     }
-    s.quests = Some(crate::quest::Quests::start(
-        vec![dir.clone()],
-        vec![],
-        "qeynos2",
-        0,
-        s.spells.valid(),
-        std::collections::HashMap::new(),
-        (2, 0, "North Qeynos".into()),
-        None,
-    ));
     dir
 }
 
@@ -643,4 +649,123 @@ end"#,
     s.quest_event_player(crate::quest::Event::Say, cid, &nid.to_string());
     s.quest_flush().await;
     assert_eq!(zone(&s, "after").as_deref(), Some("false"));
+}
+
+/// Gives the zone of `s` the NPC types 100 and 101.
+fn boss_types(s: &mut Server) {
+    let z = s.zone.as_mut().unwrap();
+    for id in [100, 101] {
+        let t = NpcType {
+            npc_id: id,
+            name: format!("a_boss_{id}"),
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        };
+        z.spawns.npctable.insert(id, Arc::new(t));
+    }
+}
+
+/// A zone nobody is in, booted through `zone_init_npcs` with these files under `quests/`.
+async fn boot(files: &[(&str, &str)]) -> (Server, PathBuf) {
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.skip_npc_load = true;
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    boss_types(&mut s);
+    let dir = write_files(files);
+    s.cfg.dir = dir.clone();
+    s.cfg.quest_dir = "quests".into();
+    assert!(s.zone_init_npcs().await);
+    (s, dir)
+}
+
+fn of_type(s: &Server, npc_type: u32) -> Vec<u16> {
+    let npcs = s.entity.npcs.values();
+    npcs.filter(|n| n.npc_type.npc_id == npc_type)
+        .map(|n| n.id)
+        .collect()
+}
+
+const BOSS_ENCOUNTER: &str = "function event_encounter_load(e)
+  local n = eq.spawn2(101, 0, 0, 1, 2, 3, 4)
+  n:SetEntityVariable('id', tostring(n:GetID()))
+end";
+
+/// What script_init and the encounter it loads spawn is there when the boot is done, as the C++ (`AddNPC` at once,
+/// questmgr.cpp:204): no later event is needed, the returned NPC takes calls and a script error does not stop the
+/// zone. Before, `eq.spawn2` returned nil there and the rest waited for the zone's first event.
+#[tokio::test(flavor = "current_thread")]
+async fn init_scripts_spawn_at_boot() {
+    let (mut s, dir) = boot(&[
+        (
+            "quests/qeynos2/script_init.lua",
+            "local n = eq.spawn2(100, 0, 0, 1, 2, 3, 4)
+             n:SetEntityVariable('id', tostring(n:GetID()))
+             n:SetHP(7)
+             eq.load_encounter('boss')
+             n:SetEntityVariable('both', tostring(eq.get_entity_list():IsMobSpawnedByNpcTypeID(101)))
+             error('boom')",
+        ),
+        ("quests/qeynos2/encounters/boss.lua", BOSS_ENCOUNTER),
+        (
+            "quests/global/global_npc.lua",
+            "function event_spawn(e) e.self:SetEntityVariable('spawned', 'yes') end",
+        ),
+    ])
+    .await;
+    let (first, second) = (of_type(&s, 100), of_type(&s, 101));
+    assert_eq!((first.len(), second.len()), (1, 1));
+    for n in [first[0], second[0]] {
+        assert_eq!(var(&s, n, "id"), Some(n.to_string()));
+        assert_eq!(var(&s, n, "spawned").as_deref(), Some("yes"));
+    }
+    assert_eq!(var(&s, first[0], "both").as_deref(), Some("true"));
+    assert_eq!(s.entity.npcs.get(&first[0]).unwrap().current_hp, 7);
+    // the scripts still run after the error
+    let later = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+    assert_eq!(var(&s, later, "spawned").as_deref(), Some("yes"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `#reload quests` runs script_init again (lua_parser.cpp:1062): `spawn2` makes a second NPC and `unique_spawn` does
+/// not, as in the C++.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reload_spawns_what_the_cpp_spawns() {
+    let (mut s, dir) = boot(&[(
+        "quests/global/script_init.lua",
+        "eq.spawn2(100, 0, 0, 1, 2, 3, 4) eq.unique_spawn(101, 0, 0, 1, 2, 3, 4)",
+    )])
+    .await;
+    assert_eq!((of_type(&s, 100).len(), of_type(&s, 101).len()), (1, 1));
+    assert!(s.quests_reload().is_empty());
+    s.quest_flush().await;
+    assert_eq!((of_type(&s, 100).len(), of_type(&s, 101).len()), (2, 1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same encounter loaded by `eq.load_encounter` in an event.
+#[tokio::test(flavor = "current_thread")]
+async fn an_encounter_loaded_in_an_event_spawns() {
+    let (mut s, cid, nid, dir) = world(&[
+        (
+            "global/global_npc.lua",
+            "function event_say(e) eq.load_encounter('boss') end",
+        ),
+        ("qeynos2/encounters/boss.lua", BOSS_ENCOUNTER),
+    ]);
+    boss_types(&mut s);
+    s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(nid);
+    s.quest_say(cid, b"hail", 3);
+    s.quest_flush().await;
+    let made = of_type(&s, 101);
+    assert_eq!(made.len(), 1);
+    assert_eq!(var(&s, made[0], "id"), Some(made[0].to_string()));
+    let _ = std::fs::remove_dir_all(&dir);
 }

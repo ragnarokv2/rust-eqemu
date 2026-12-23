@@ -201,7 +201,7 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
                 None,
             ))
         };
-        s.quests_start();
+        s.quests_start(true);
         for round in 0..3 {
             s.quest_event_npc(
                 Event::Say,

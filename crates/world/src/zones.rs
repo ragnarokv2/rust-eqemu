@@ -364,7 +364,7 @@ impl World {
         }
         self.zs.remove(i);
         if ending != 0 {
-            self.release_held_clients(id);
+            self.release_held_clients(id, zone_id, inst);
         }
         if self.run {
             self.cle_remove_zs_ref(id);
@@ -502,6 +502,7 @@ impl World {
                 if is_static { " (Static)" } else { "" }
             );
         }
+        let was = (z.zone_id, z.instance_id);
         z.zone_id = zone_id;
         z.instance_id = instance;
         if zone_id != 0 {
@@ -521,7 +522,7 @@ impl World {
                 if z.ending == 1 {
                     z.ending = 0;
                 }
-                self.release_held_clients(id);
+                self.release_held_clients(id, was.0, was.1);
             }
         }
         let Some(z) = self.zone_mut(id) else { return };
@@ -547,11 +548,21 @@ impl World {
         }
     }
 
-    fn release_held_clients(&mut self, zs: u32) {
-        let held = self.clients.iter_mut();
-        for c in held.filter(|c| c.zone_waiting_for_bootup == zs) {
-            c.zone_waiting_for_bootup = 0;
-            self.clients_pending_enter.push(c.id);
+    /// The zone server `zs` has let go of (`zone_id`, `instance`): the clients held for it enter
+    /// again, and so do the logins it was told of and never answered.
+    fn release_held_clients(&mut self, zs: u32, zone_id: u32, instance: u32) {
+        for c in self.clients.iter_mut() {
+            let unanswered = c.seen_character_select
+                && c.enter_world_triggered
+                && c.autobootup_timeout.enabled()
+                && (c.zone_id, c.instance_id) == (zone_id, instance);
+            if unanswered {
+                c.enter_world_triggered = false;
+            }
+            if unanswered || c.zone_waiting_for_bootup == zs {
+                c.zone_waiting_for_bootup = 0;
+                self.clients_pending_enter.push(c.id);
+            }
         }
     }
 
@@ -2156,6 +2167,72 @@ pub(crate) mod barter_route_tests {
         w.zone_handle_message(1, ZONE_ENDING, &[0]).await;
         w.clients_pending().await;
         assert!(ops_sent(&mut zone).contains(&ops::ZoneIncClient));
+    }
+
+    /// An admission sent before world read `ZONE_ENDING` is never answered: the client is admitted
+    /// again, to the zone world boots, when the old one has let go.
+    #[tokio::test]
+    async fn a_zone_that_ended_gives_back_an_admission_it_never_answered() {
+        let mut w = world();
+        let mut free = add_zone(&mut w, 1, 0, 0);
+        let mut zone = add_zone(&mut w, 2, 10, 0);
+        w.attach_client_socket(std::sync::Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+        ));
+        let id = w.add_test_client(1, 10);
+        let c = w.client_mut(id).unwrap();
+        (c.zone_id, c.charid, c.seen_character_select) = (10, 100, true);
+        w.client_enter_world(id, true).await;
+        assert!(ops_sent(&mut zone).contains(&ops::AcceptWorldEntrance));
+        w.zone_handle_message(2, ZONE_ENDING, &[1]).await;
+        w.zone_set_zone(2, 0, 0, false);
+        w.clients_pending().await;
+        assert!(ops_sent(&mut free).contains(&ops::ZoneBootup));
+        assert_eq!(w.client(id).unwrap().zone_waiting_for_bootup, 1);
+    }
+
+    /// A zone that asked and then crashed releases the clients held for it.
+    #[tokio::test]
+    async fn a_zone_that_crashes_while_ending_releases_its_clients() {
+        let mut w = world();
+        let mut free = add_zone(&mut w, 1, 0, 0);
+        let _zone = add_zone(&mut w, 2, 10, 0);
+        w.attach_client_socket(std::sync::Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+        ));
+        w.zone_handle_message(2, ZONE_ENDING, &[2]).await;
+        let id = w.add_test_client(1, 10);
+        let c = w.client_mut(id).unwrap();
+        (c.zone_id, c.charid) = (10, 100);
+        w.client_enter_world(id, true).await;
+        w.zones_remove(2).await;
+        w.clients_pending().await;
+        assert!(ops_sent(&mut free).contains(&ops::ZoneBootup));
+        assert_eq!(w.client(id).unwrap().zone_waiting_for_bootup, 1);
+    }
+
+    /// A zone that never lets go does not keep a client waiting for ever.
+    #[tokio::test]
+    async fn a_held_client_times_out() {
+        let mut w = world();
+        let mut free = add_zone(&mut w, 1, 0, 0);
+        let _zone = add_zone(&mut w, 2, 10, 0);
+        w.attach_client_socket(std::sync::Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(),
+        ));
+        w.zone_handle_message(2, ZONE_ENDING, &[1]).await;
+        let id = w.add_test_client(1, 10);
+        let c = w.client_mut(id).unwrap();
+        (c.zone_id, c.charid) = (10, 100);
+        w.client_enter_world(id, true).await;
+        assert_eq!(w.client(id).unwrap().zone_waiting_for_bootup, 2);
+        w.client_mut(id).unwrap().autobootup_timeout.trigger();
+        w.clients_process().await;
+        let c = w.client(id).unwrap();
+        assert_eq!((c.zone_id, c.zone_waiting_for_bootup), (0, 0));
+        w.zone_set_zone(2, 0, 0, false);
+        w.clients_pending().await;
+        assert!(!ops_sent(&mut free).contains(&ops::ZoneBootup));
     }
 
     /// A refused bazaar parcel purchase carries the buyer's coin: while the buyer is between zones it waits,

@@ -704,6 +704,8 @@ pub struct Server {
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
     #[cfg(any(test, feature = "test-support"))]
     pub skip_npc_load: bool,
+    /// Shut down and not booted since.
+    pub asleep: bool,
     /// set when this zone is a thread of `rust-server` (see `host::Hosted`); `None` in `rust-zone`
     pub hosted: Option<host::Hosted>,
 }
@@ -855,6 +857,7 @@ impl Server {
             tasks: task_manager::TaskManager::new(),
             #[cfg(any(test, feature = "test-support"))]
             skip_npc_load: false,
+            asleep: false,
             hosted: None,
         }
     }
@@ -1120,6 +1123,19 @@ impl Server {
             None => vec![],
         };
         for addr in identified {
+            if self.asleep {
+                // sent here by world as the zone shut down (`OP_ZoneIncClient` was ignored)
+                log!(
+                    Info,
+                    "No zone to take [{}]:[{}], closing",
+                    addr.ip(),
+                    addr.port()
+                );
+                if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&addr)) {
+                    p.conn.close(Instant::now());
+                }
+                continue;
+            }
             log!(Info, "New client from [{}]:[{}]", addr.ip(), addr.port());
             self.client_new(addr);
         }

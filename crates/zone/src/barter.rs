@@ -468,7 +468,11 @@ impl Server {
                 let Some(i) = c.items.inv.get(slot) else {
                     continue;
                 };
-                if i.item.ID != item_id || i.is_augmented() || !i.is_droppable(true, fv) {
+                if i.item.ID != item_id
+                    || i.is_augmented()
+                    || !i.is_droppable(true, fv)
+                    || i.has_unrecorded()
+                {
                     continue;
                 }
                 // a bag with anything in it stays (selling it would lose what it holds)
@@ -3414,6 +3418,17 @@ mod tests {
             (2, 0)
         );
         s.cl(seller).unwrap().items.inv.get_mut(23).unwrap().attuned = false;
+        // nor is ore with custom data, which the buyer's copy would not have. Before, it was sold without it.
+        let ore = s.cl(seller).unwrap().items.inv.get_mut(23).unwrap();
+        ore.custom_data.insert("maker".into(), "me".into());
+        s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+            .await;
+        assert_eq!(
+            (held(&mut s, seller, ORE), held(&mut s, buyer, ORE)),
+            (2, 0)
+        );
+        let ore = s.cl(seller).unwrap().items.inv.get_mut(23).unwrap();
+        ore.custom_data.clear();
         // when everything is right it goes through
         s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 2, IN_BAZAAR, 1))
             .await;

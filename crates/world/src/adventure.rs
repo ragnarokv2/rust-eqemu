@@ -127,7 +127,8 @@ impl Adventure {
 /// `AdventureFinishEvent`
 #[derive(Clone, Debug)]
 pub struct FinishEvent {
-    pub name: Vec<u8>,
+    /// the character: a new one with a deleted one's name gets nothing
+    pub cid: u32,
     pub win: bool,
     pub points: i32,
     pub theme: i32,
@@ -617,7 +618,7 @@ impl World {
                 );
             if !sent {
                 self.adventures.finished.push(FinishEvent {
-                    name: name.clone(),
+                    cid,
                     win,
                     points,
                     theme: if win { i32::from(t.theme) } else { 0 },
@@ -1192,9 +1193,13 @@ impl World {
                 let name = name64(p, 0);
                 // an event leaves the queue only once it was sent; a zone that cannot be reached keeps the rest
                 // (shortcut: no acknowledgement from the zone that the reward was applied)
-                while let Some(at) = self.adventures.finished.iter().position(|f| f.name == name) {
+                let cid = match self.adventures.finished.is_empty() {
+                    true => 0,
+                    false => self.adv_char_id(&name).await,
+                };
+                while let Some(at) = self.adventures.finished.iter().position(|f| f.cid == cid) {
                     let fe = &self.adventures.finished[at];
-                    let pkt = finish_packet(&fe.name, fe.win, fe.points, fe.theme);
+                    let pkt = finish_packet(&name, fe.win, fe.points, fe.theme);
                     if !self.adv_send(&name, ops::AdventureFinish, &pkt) {
                         break;
                     }
@@ -1206,11 +1211,20 @@ impl World {
             ops::AdventureFinish => {
                 if p.len() >= 73 {
                     let int = |at| i32::from_le_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+                    let (name, points, theme) = (name64(p, 0), int(65), int(69));
+                    let cid = self.adv_char_id(&name).await;
+                    if cid == 0 {
+                        eq_log::error!(
+                            "[adventure] Result of {} ({points} points, theme {theme}) dropped: no such character",
+                            String::from_utf8_lossy(&name)
+                        );
+                        return;
+                    }
                     self.adventures.finished.push(FinishEvent {
-                        name: name64(p, 0),
+                        cid,
                         win: p[64] != 0,
-                        points: int(65),
-                        theme: int(69),
+                        points,
+                        theme,
                     });
                 }
             }
@@ -1605,8 +1619,15 @@ pub(crate) mod tests {
         let mut w = world();
         let mut rx = add_zone(&mut w, 1, 10, 0);
         add_player(&mut w, "Leader", 10, 30);
+        // one of a deleted character who had the same name: it is nobody's
         w.adventures.finished.push(FinishEvent {
-            name: b"Leader".to_vec(),
+            cid: 999,
+            win: true,
+            points: 99,
+            theme: 1,
+        });
+        w.adventures.finished.push(FinishEvent {
+            cid: 1001,
             win: true,
             points: 25,
             theme: 1,
@@ -1615,8 +1636,13 @@ pub(crate) mod tests {
         put_name(&mut p, 0, b"Leader", 64);
         w.adventure_message(ops::AdventureDataRequest, &p).await;
         let got = drain(&mut rx);
-        assert!(got.iter().any(|(o, _)| *o == ops::AdventureFinish));
-        assert!(w.adventures.finished.is_empty(), "handed over once");
+        let sent: Vec<u32> = got
+            .iter()
+            .filter(|(o, _)| *o == ops::AdventureFinish)
+            .map(|(_, d)| u32_at(d, 65))
+            .collect();
+        assert_eq!(sent, [25], "only Leader's own");
+        assert_eq!(w.adventures.finished.len(), 1, "handed over once");
         // with nothing active or finished the zone is told to clear
         assert!(got.iter().any(|(o, _)| *o == ops::AdventureDataClear));
     }

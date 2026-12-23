@@ -1479,7 +1479,8 @@ impl Server {
             let slot = ti.slot;
             let type_ = task.type_;
             let ca = &mut ti.activity[activity_id];
-            ca.done_count = (ca.done_count + count).min(act.goal_count);
+            // a script may count down; `donecount` is unsigned and a negative value refuses the whole save
+            ca.done_count = (ca.done_count + count).min(act.goal_count).max(0);
             ca.updated = true;
             ti.updated = true;
             let done = ca.done_count;

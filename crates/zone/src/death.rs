@@ -1984,7 +1984,10 @@ pub(crate) fn apply_exp_rez(
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
         // AA_CAP at the cap, OVER_AA_CAP (the cap twice) above it
         if c.pp.aapoints == point_cap as u32 {
-            c.message_string(13, 1000);
+            // only for a kill that added something: C++ zeroed the bank, so it said this once
+            if aa > u64::from(c.pp.expAA) {
+                c.message_string(13, 1000);
+            }
         } else {
             let cap = point_cap.to_string();
             c.message_string_args(13, 3374, &[cap.as_bytes(), cap.as_bytes()]);
@@ -4092,6 +4095,50 @@ mod tests {
         ));
         let (points, xp, percent) = (c.pp.aapoints, c.pp.expAA, c.epp.perAA);
         assert_eq!((points, xp, percent), (1, 0, 0));
+    }
+
+    /// At `AA:UnusedAAPointCap` with AA experience banked, AA_CAP is said for the kill that added something and not
+    /// again. Before, every later kill repeated it.
+    #[test]
+    fn the_point_cap_is_told_once_while_the_banked_experience_stays() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("AA:ExpPerPoint", "100");
+        s.rules.set("AA:UnusedAAPointCap", "1");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = 51;
+        c.pp.level = 51;
+        c.epp.perAA = 100;
+        c.pp.aapoints = 1;
+        c.pp.expAA = 40;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        c.pp.exp = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 51,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &ExpZone::default(),
+                &npc,
+                0,
+                Default::default(),
+            );
+        }
+        assert_eq!((c.pp.aapoints, c.pp.expAA), (1, 40));
+        let told = c
+            .outbox
+            .iter()
+            .filter(|(_, b)| b.windows(4).any(|w| w == 1000u32.to_le_bytes()))
+            .count();
+        assert_eq!(told, 1);
     }
 
     #[test]

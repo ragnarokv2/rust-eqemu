@@ -702,11 +702,12 @@ impl Server {
             return;
         };
         // augments and bag contents would go with the item (a guard the C++ `Handle_OP_AltCurrencySell` lacks);
-        // with no reply the client keeps it
+        // the client already took it out of its window, so the slot is sent again
         if holds_items {
             if let Some(c) = self.cl(id) {
                 c.message(chat_color::RED, crate::merchant::SELL_HOLDS_ITEMS);
             }
+            self.send_item_packet_at(id, slot, crate::inventory::packet_type::TRADE);
             return;
         }
         let mut cost = self.alt_unit_price(&ml, &item);
@@ -1756,9 +1757,12 @@ mod tests {
         let held = ItemInstance::create_base(held, 1, &mut s.items.serials);
         let wares = s.cl(id).unwrap().items.inv.inv.get_mut(&23).unwrap();
         wares.contents.insert(0, held);
+        s.cl(id).unwrap().outbox.clear();
         sell(&mut s, id, npc).await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(balance(&mut s, id), 150);
+        let resent = s.cl(id).unwrap().outbox.iter().any(|(o, _)| *o == OP_ItemPacket);
+        assert!(resent, "the client took it out of its window");
     }
 
     /// A reload that cannot read keeps the list, so a purchase is still paid for.

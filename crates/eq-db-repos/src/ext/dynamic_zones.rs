@@ -86,11 +86,29 @@ impl Repo<DynamicZones> {
         db: &mut impl Queryable,
         instance_list_table: &str,
     ) -> R<Vec<DynamicZoneInstance>> {
-        let rows = query_raw(
+        self.instances(
             db,
             &self.all_with_instance_not_expired_sql(instance_list_table),
         )
-        .await?;
+        .await
+    }
+
+    /// One dynamic zone, whether or not its instance has expired.
+    pub async fn with_instance_by_id(
+        &self,
+        db: &mut impl Queryable,
+        instance_list_table: &str,
+        dz_id: u32,
+    ) -> R<Vec<DynamicZoneInstance>> {
+        let sql = format!(
+            "{} WHERE dynamic_zones.id = {dz_id}",
+            self.select_dynamic_zone_join_instance_sql(instance_list_table)
+        );
+        self.instances(db, &sql).await
+    }
+
+    async fn instances(&self, db: &mut impl Queryable, sql: &str) -> R<Vec<DynamicZoneInstance>> {
+        let rows = query_raw(db, sql).await?;
         Ok(rows
             .iter()
             .map(|r| {
@@ -810,7 +828,7 @@ impl Repo<CharacterExpeditionLockouts> {
             })
             .collect();
         let sql = format!(
-            "INSERT INTO `{}` (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) VALUES {} ON DUPLICATE KEY UPDATE from_expedition_uuid = VALUES(from_expedition_uuid), expire_time = DATE_ADD(expire_time, INTERVAL {seconds} SECOND), duration = GREATEST(0, CAST(duration AS SIGNED) + {seconds})",
+            "INSERT INTO `{}` (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) VALUES {} ON DUPLICATE KEY UPDATE from_expedition_uuid = VALUES(from_expedition_uuid), expire_time = DATE_ADD(expire_time, INTERVAL {seconds} SECOND), duration = LEAST(4294967295, GREATEST(0, CAST(duration AS SIGNED) + {seconds}))",
             self.table_name(),
             values.join(",")
         );

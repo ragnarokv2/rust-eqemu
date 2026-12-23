@@ -1047,7 +1047,7 @@ impl Server {
                 .entity
                 .clients
                 .get(&target)
-                .is_some_and(|c| c.combat.sitting || c.horse_id != 0)
+                .is_some_and(|c| c.combat.sitting() || c.horse_id != 0)
         {
             return false;
         }
@@ -1456,7 +1456,7 @@ impl Server {
             if effect == crate::horse::SE_SUMMON_HORSE {
                 // spell_effects.cpp:1778: a feigned player does not ride away: SetFeigned(false), Stand()
                 if let Some(c) = self.entity.clients.get(&target) {
-                    let down = c.combat.feigned || c.combat.sitting;
+                    let down = c.combat.feigned || c.combat.appearance != crate::npc::EA_STANDING;
                     self.set_feigned(target, false);
                     if down {
                         self.stand_up(target);
@@ -5491,7 +5491,7 @@ pub(crate) mod tests {
             buff.formula.target_type = 6;
             s.spells.insert_for_test(buff.clone());
             let c = s.entity.clients.get_mut(&caster).unwrap();
-            c.combat.sitting = sitting;
+            c.combat.client_action(u8::from(sitting));
             c.horse_id = horse;
             let mob = s.spell_mob(caster).unwrap();
             let landed = s.land_spell(caster, caster, &mob, &buff).await;

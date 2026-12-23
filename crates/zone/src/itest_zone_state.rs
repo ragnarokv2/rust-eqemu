@@ -68,6 +68,88 @@ where
     with_scratch_at(Scratch("zz_"), &tables, body).await
 }
 
+/// ServerOP_ShutdownAll keeps the zone's state as `Shutdown()` does in the C++, and the rule switches it off.
+#[tokio::test]
+async fn a_shutdown_all_keeps_the_zone_state_unless_the_rule_says_no() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        for rule in [false, true] {
+            let mut s = boot(&db).await;
+            if !rule {
+                s.rules.set("Zone:StateSavingOnShutdown", "false");
+            }
+            s.world_handle_message(crate::servertalk::OP_SHUTDOWN_ALL, &[0]);
+            s.run_deferred().await;
+            assert_eq!(!state_rows(&db).await.is_empty(), rule, "rule {rule}");
+        }
+    })
+    .await;
+}
+
+/// The clear and the insert of a save are one transaction: a save that cannot insert leaves the saved rows.
+#[tokio::test]
+async fn a_save_that_fails_leaves_the_saved_rows() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let mut s = boot(&db).await;
+        s.save_zone_state().await;
+        let saved = state_rows(&db).await.len();
+        assert!(saved > 0);
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "CREATE TRIGGER {PREFIX_Z}no_insert BEFORE INSERT ON {PREFIX_Z}zone_state_spawns \
+             FOR EACH ROW SIGNAL SQLSTATE '45000'"
+        ))
+        .await
+        .unwrap();
+        drop(c);
+        s.save_zone_state().await;
+        assert_eq!(state_rows(&db).await.len(), saved);
+    })
+    .await;
+}
+
+/// Every zone saves at once at a host stop: the transactions of 30 new instances must not deadlock each other.
+#[tokio::test]
+async fn many_zones_save_at_once_without_a_deadlock() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        for round in 0..10 {
+            let saves: Vec<_> = (0..30)
+                .map(|i| {
+                    let db = db.clone();
+                    let row = ZoneStateSpawns {
+                        zone_id: ZONE.0,
+                        instance_id: round * 30 + i + 1,
+                        hp: 1,
+                        ..Default::default()
+                    };
+                    tokio::spawn(async move {
+                        let rows = vec![row.clone(); 100];
+                        crate::zone_state::replace_zone_state(
+                            &db,
+                            row.zone_id,
+                            row.instance_id,
+                            &rows,
+                        )
+                        .await
+                    })
+                })
+                .collect();
+            for t in saves {
+                t.await.unwrap().unwrap();
+            }
+        }
+    })
+    .await;
+}
+
 /// An idle zone (booted, no client) still respawns: `Zone::Process` runs the spawn points whatever the NPCs do, and
 /// the NPC that comes back sleeps like the rest.
 #[tokio::test]

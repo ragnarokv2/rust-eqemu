@@ -23,6 +23,8 @@ impl Server {
             c.combat.auto_attack = false;
             c.charmed_by = Some(owner);
         }
+        // spell_effects.cpp:801, 833: SetAppearance(eaStanding) before AI_Start
+        self.quest_set_appearance(target, u32::from(crate::npc::EA_STANDING), true);
         self.client_ai_start(target);
         if let Some(n) = self
             .entity
@@ -411,6 +413,49 @@ mod tests {
         assert_eq!(s(7, 1), Some(sk::KICK));
         assert_eq!(s(9, 50), Some(sk::BACKSTAB));
         assert_eq!(s(12, 50), None);
+    }
+
+    /// AI_Start stands a charmed client, a script's appearance change freezes it, and the release from charm or fear
+    /// sends what it has then (mob_ai.cpp:540).
+    #[test]
+    fn a_release_sends_the_appearance_the_client_has() {
+        use crate::npc::{EA_CROUCHING, EA_SITTING, EA_STANDING};
+        for charm in [true, false] {
+            let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+            let sent = |s: &mut crate::Server| -> Vec<(u16, u32)> {
+                let c = s.cl(client).unwrap();
+                let v = c
+                    .outbox
+                    .iter()
+                    .filter(|(o, _)| *o == eq_rof2::ops::OP_SpawnAppearance)
+                    .map(|(_, b)| {
+                        let sa: crate::structs::emu::SpawnAppearance_Struct =
+                            crate::pod::read(b).unwrap();
+                        (sa.r#type, sa.parameter)
+                    })
+                    .collect();
+                c.outbox.clear();
+                v
+            };
+            s.cl(client).unwrap().combat.client_action(EA_CROUCHING);
+            if charm {
+                s.client_charm_start(client, npc);
+                assert_eq!(s.cl(client).unwrap().combat.appearance, EA_STANDING);
+            } else {
+                s.client_ai_start(client);
+            }
+            s.quest_set_appearance(client, u32::from(EA_SITTING), true);
+            let got = sent(&mut s);
+            assert!(got.contains(&(14, 102)), "frozen {charm} {got:?}");
+            s.quest_set_appearance(client, u32::from(EA_CROUCHING), true);
+            sent(&mut s);
+            if charm {
+                s.client_charm_faded(client);
+            } else {
+                s.client_ai_stop(client);
+            }
+            assert!(sent(&mut s).contains(&(14, 111)), "charm {charm}");
+        }
     }
 
     /// `AI_Start(CLIENT_LD_TIMEOUT)`: a link dead client hates who hits it and turns on it with its melee;

@@ -441,6 +441,8 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.zone_time.timezone = tz;
         }
+        // before any NPC spawns, as in Zone::Init: a chest rolls its trap as it spawns
+        self.load_ldon_traps().await;
         let points = self.load_static_zone_points(&short, version as u32).await;
         // Zone::LoadAlternateAdvancement (one copy for the zones of a process that share their content)
         let aa = match self.hosted.as_ref().and_then(|h| h.content.clone()) {
@@ -476,7 +478,6 @@ impl Server {
             self.load_mercenary_spells().await;
         }
         tm.step("merchants and mercenaries");
-        self.load_ldon_traps().await;
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
         self.entity.doors.clear();
@@ -808,6 +809,8 @@ impl Server {
         // Zone::Init reads them again (zone.cpp:1206)
         self.alt_currency_list = None;
         self.vet_rewards = None;
+        self.adv_data = None;
+        self.did_adventure_actions = false;
         self.dzs.clear();
         self.groups.groups.clear();
         self.raids.raids.clear();
@@ -837,9 +840,8 @@ impl Server {
     pub async fn shutdown_process(&mut self) {
         // first: the zone's shutdown tells world whether this process stays
         self.running = false;
-        if let Some(z) = self.zone.as_mut() {
-            // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true)
-            z.spawns.save_state = false;
+        // (main.cpp's SetSaveZoneState(false) runs after this has unloaded the zone: the state is saved)
+        if self.zone.is_some() {
             // the limit of the whole shutdown runs from here, the zone's saves included
             if !self.writer.is_shared() {
                 self.writer.close(crate::writer::SHUTDOWN_FLUSH);

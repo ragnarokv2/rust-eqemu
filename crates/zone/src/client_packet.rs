@@ -76,6 +76,20 @@ impl Server {
         }
     }
 
+    /// `database.SetIngame(cid, 0)` (client_process.cpp:729; world writes the 1 at character select), queued once a
+    /// session: a second one, from the disconnect after a logout or zone-out, could land after the next login's 1
+    pub(crate) async fn write_offline(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        // no account: never zoned in, nothing to write (as SaveCharacterData)
+        if c.account_id == 0 || std::mem::replace(&mut c.ingame_cleared, true) {
+            return;
+        }
+        let cid = c.character_id;
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+            .await;
+    }
+
     /// The client goes to character select on OP_LogoutReply and world reads the rows there: the C++ has saved by then
     /// (synchronously), so the reply (`event`: "logout" or "camp") waits for the queued saves, without holding the loop
     /// (the writer reports back through the event)
@@ -86,9 +100,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.logout_saved = true;
         let cid = c.character_id;
-        self.writer
-            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
-            .await;
+        self.write_offline(id).await;
         if self.writer.is_sync() {
             self.reply_after_saves(event, id, cid);
         } else {
@@ -429,7 +441,9 @@ impl Server {
             OP_LeaveAdventure => self.handle_leave_adventure(id),
             OP_AdventureLeaderboardRequest => self.handle_adventure_leaderboard_request(id, d),
             OP_AdventureStatsRequest => heap(|| self.handle_adventure_stats_request(id)).await,
-            OP_AdventureMerchantRequest => self.handle_adventure_merchant_request(id, d),
+            OP_AdventureMerchantRequest => {
+                heap(|| self.handle_adventure_merchant_request(id, d)).await
+            }
             OP_AdventureMerchantPurchase => {
                 heap(|| self.handle_adventure_merchant_purchase(id, d)).await
             }
@@ -799,6 +813,8 @@ impl Server {
             self.client_save(g, 0).await;
             self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {
+                // the ghost's disconnect must not write 0 over world's 1 before this session reads it
+                c.ingame_cleared = true;
                 c.disconnect();
             }
         }
@@ -964,9 +980,6 @@ impl Server {
                 c.ingame = i;
             }
         }
-        self.writer
-            .submit(cid, move |db| async move { db.set_ingame(cid, 1).await })
-            .await;
         // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory: built from the rows read
         tm.step("account and entry rows");
         let loaditems = self.apply_zone_in_inventory(id, inventory, item_rows).await;
@@ -1039,9 +1052,8 @@ impl Server {
         let rules = self.rules.clone();
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
-        // (`character_data.ingame` as it was read: the restored pet's taunt button depends on it)
-        let was_ingame = c.ingame;
-        c.ingame = true;
+        // (`character_data.ingame` as it was read, true at a login only: the restored pet's taunt button)
+        let ingame = c.ingame;
         (c.data_loaded, c.currency_loaded, c.binds_loaded) =
             (loaded, currency_loaded, binds_loaded);
         if !loaded {
@@ -1230,8 +1242,7 @@ impl Server {
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner) and the suspended minion: `restore_pet`
         tm.step("profile, buffs, bonuses");
-        self.restore_pet(id, pet, Some(suspended_pet), was_ingame)
-            .await;
+        self.restore_pet(id, pet, Some(suspended_pet), ingame).await;
         tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
@@ -1256,7 +1267,6 @@ impl Server {
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         heap(|| self.tribute_zone_in(id)).await;
         heap(|| self.alt_currency_zone_in(id)).await;
-        heap(|| self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
@@ -1418,31 +1428,29 @@ impl Server {
         }
     }
 
-    /// `EntityList::SendZoneAppearance` (entity.cpp:4766-4768): the size of every other NPC or client whose size is
-    /// not its base size (an NPC's `npc_types.size`, a client's 0), as OP_SpawnAppearance (RoF2: OP_ChangeSize).
+    /// `EntityList::SendZoneAppearance` (entity.cpp:4763-4768): of every other NPC or client, the animation if it
+    /// does not stand, and the size if it is not its base size (an NPC's `npc_types.size`, a client's 0), as
+    /// OP_SpawnAppearance (RoF2: OP_ChangeSize).
     pub(crate) fn send_zone_appearance(&mut self, id: u16) {
-        let sized: Vec<(u16, f32)> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| n.size != n.npc_type.size)
-            .map(|(&i, n)| (i, n.size))
-            .chain(
-                self.entity
-                    .clients
-                    .iter()
-                    .filter(|(_, c)| c.size != 0.0)
-                    .map(|(&i, c)| (i, c.size)),
-            )
-            .filter(|&(i, _)| i != id)
-            .collect();
+        let npcs = self.entity.npcs.iter().map(|(&i, n)| {
+            let size = (n.size != n.npc_type.size).then_some(n.size);
+            (i, n.appearance, size)
+        });
+        let clients = self.entity.clients.iter().map(|(&i, c)| {
+            let size = (c.size != 0.0).then_some(c.size);
+            (i, c.combat.appearance, size)
+        });
+        let mobs: Vec<(u16, u8, Option<f32>)> = npcs.chain(clients).filter(|m| m.0 != id).collect();
         let Some(c) = self.cl(id) else { return };
-        for (mob, size) in sized {
-            let mut sa: SpawnAppearance_Struct = pod::zeroed();
-            sa.spawn_id = mob;
-            sa.r#type = 29; // AppearanceType::Size
-            sa.parameter = size as u32;
-            c.queue_connected(OP_SpawnAppearance, pod::to_vec(&sa));
+        for (mob, appearance, size) in mobs {
+            let anim = (appearance != crate::npc::EA_STANDING)
+                .then(|| (14, crate::npc::appearance_value(appearance)));
+            // AppearanceType::Animation 14, AppearanceType::Size 29
+            for (typ, parameter) in anim.into_iter().chain(size.map(|s| (29, s as u32))) {
+                let mut sa: SpawnAppearance_Struct = pod::zeroed();
+                (sa.spawn_id, sa.r#type, sa.parameter) = (mob, typ, parameter);
+                c.queue_connected(OP_SpawnAppearance, pod::to_vec(&sa));
+            }
         }
     }
 
@@ -1726,6 +1734,8 @@ impl Server {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
+        // after the client list update: world routes its answer by the zone it has for the character
+        self.adventure_zone_in(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         let flags = match self.zone_in_connect.get_mut(&id) {
             Some(c) => std::mem::take(&mut c.zone_flags),
@@ -1834,9 +1844,10 @@ impl Server {
         self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        self.send_guild_zone_in_packets(id).await;
+        let ingame = self.cl(id).is_some_and(|c| c.ingame);
+        self.send_guild_zone_in_packets(id, ingame).await;
         self.phase("cc: guild", t);
-        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState); the sizes
+        // EntityList::SendZoneAppearance: animations and sizes
         self.send_zone_appearance(id);
         // EntityList::SendNimbusEffects: the particle effects (up to 3) of every other mob that has some
         let nimbus: Vec<(u16, [u32; 3])> = self
@@ -1924,6 +1935,15 @@ impl Server {
         {
             c.queue(OP_Weather, w);
         }
+        // every entry, not only a login: a late save of the zone left behind is dropped by it
+        // (`entered_a_zone_since`)
+        let at = eq_db_repos::now() as u32;
+        self.writer
+            .submit(
+                cid,
+                move |db| async move { db.set_last_login(cid, at).await },
+            )
+            .await;
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         if ingame {
             // EVENT_CONNECT: "last login, seconds since it, first login"
@@ -1938,20 +1958,10 @@ impl Server {
                 self.quest_event_player(crate::quest::Event::Connect, id, &data);
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
-            // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
-            let at = eq_db_repos::now() as u32;
+            // UpdateLoginTimes, and the trader and buyer rows of a first login: queued with the character's saves
             self.writer
                 .submit(cid, move |db| async move {
-                    let (_, _, first) = db.update_login_times(cid, at).await;
-                    if first {
-                        // TraderRepository::DeleteWhere(char_id) on the first login
-                        let _ = db
-                            .raw(&format!(
-                                "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
-                                db.t("trader")
-                            ))
-                            .await;
-                    }
+                    db.update_login_times(cid, at).await
                 })
                 .await;
             self.phase("cc: login times", t);
@@ -2129,7 +2139,8 @@ pub fn race_size(race: u16) -> f32 {
 }
 
 impl Server {
-    pub async fn send_guild_zone_in_packets(&mut self, id: u16) {
+    /// `member_list`: at a zone-in only for a login (client_packet.cpp:885), always for a new or joining member
+    pub async fn send_guild_zone_in_packets(&mut self, id: u16, member_list: bool) {
         let Some((char_id, guild_id, c_name, in_guild)) = self.cl(id).map(|c| {
             (
                 c.character_id,
@@ -2174,7 +2185,9 @@ impl Server {
             // Send OP_GuildMemberList
             let name_str = String::from_utf8_lossy(&c_name).to_string();
             // no flush: a member list a few ms behind the other characters' saves is what the C++ can show too
-            if self.writer.is_sync() || self.db.pool.is_none() {
+            if !member_list {
+                // a zone change: no list
+            } else if self.writer.is_sync() || self.db.pool.is_none() {
                 if let Some(buf) =
                     crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str)
                         .await
@@ -2484,7 +2497,7 @@ impl Server {
                     true,
                 );
                 crate::guilds::GuildManager::send_to_world_send_guild_list(&self.world);
-                self.send_guild_zone_in_packets(id).await;
+                self.send_guild_zone_in_packets(id, true).await;
             }
             Err(e) => {
                 if let Some(c) = self.cl(id) {
@@ -2645,7 +2658,7 @@ impl Server {
                 inv.message(chat::YELLOW, &format!("{name} has joined the guild!"));
             }
         }
-        self.send_guild_zone_in_packets(id).await;
+        self.send_guild_zone_in_packets(id, true).await;
     }
 
     pub async fn handle_guild_promote(&mut self, id: u16, d: &[u8]) {
@@ -3578,9 +3591,9 @@ mod exp_bar_tests {
         let other = s.entity.clients.get_mut(&ids[1]).unwrap();
         other.combat.nimbus = [0, 77, 0];
         other.mob.appearance_effects[0] = (12, 4);
-        other.combat.sitting = true;
+        other.combat.client_action(crate::npc::EA_SITTING);
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 110);
-        other.combat.sitting = false;
+        other.combat.client_action(crate::npc::EA_STANDING);
         other.combat.feigned = true;
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
         other.combat.feigned = false;

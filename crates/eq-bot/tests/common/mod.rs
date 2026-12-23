@@ -17,8 +17,11 @@ use mysql_async::prelude::Queryable;
 use rust_world::config::Config as WorldConfig;
 use rust_world::db::Db as WorldDb;
 use rust_world::rules::Rules;
+use rust_world::world::Ev as WorldEv;
 use rust_world::{World, world};
 use tokio::net::{TcpListener, UdpSocket};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::task::JoinHandle;
 
 const KEY: &str = "eqbottestkey";
 
@@ -583,9 +586,7 @@ pub async fn boot(
         "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
         zone_ports + 8
     );
-    let cfg = WorldConfig::parse(&json).unwrap();
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
+    let (mut w, tx, rx) = new_world(&json, wdb).await;
     // the live feed of player events and the bazaar pages, as `server.api.port` gives a real world
     let events = eq_events::Hub::new(rust_world::player_events::FEED_HELD);
     w.events = Some(events.clone());
@@ -593,11 +594,6 @@ pub async fn boot(
     let (api, _) = eq_events::serve_router(0, eq_events::router(events.clone()).merge(pages))
         .await
         .unwrap();
-    w.zone_rows = w.db.zones().await;
-    w.load_char_create().await;
-    w.guilds_load().await;
-    w.shared_tasks_load().await;
-
     // a start zone with NPC spawns in the real database
     let mut pick = None;
     for combo in w.char_create.combos.iter() {
@@ -812,24 +808,14 @@ pub async fn boot(
     // ---- world
     let udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
     let world_udp: SocketAddr = udp.local_addr().unwrap();
-    w.attach_client_socket(udp);
+    w.attach_client_socket(udp.clone());
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let world_tcp = l.local_addr().unwrap().port();
-    tokio::spawn(world::servertalk_server(
-        l,
-        KEY.as_bytes().to_vec(),
-        tx.clone(),
-    ));
-    tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ls_port, tx.clone()));
+    let links = world_links(l, ls_port, &tx);
     if adventures {
         w.adventure_load().await;
     }
-    // (`world_gone` closes when world is gone: its task ended or was aborted and dropped)
-    let (gone, world_gone) = tokio::sync::watch::channel(());
-    let world_task = tokio::spawn(async move {
-        let _gone = gone;
-        world::run(w, rx).await;
-    });
+    let (world_task, world_gone) = world_spawn(w, rx);
     wait_for(&mut lrx, "world registered", 20).await;
 
     // ---- zone (a free dynamic process that connects to world)
@@ -956,8 +942,65 @@ end
         stop,
         world: world_task,
         world_gone,
+        again: WorldAgain {
+            json,
+            udp,
+            world_tcp,
+            ls_port,
+            adventures,
+        },
+        links,
         zones,
     }
+}
+
+/// A world as `boot` and `Stack::restart_world` make it: from the config, with what it reads before it listens.
+async fn new_world(
+    json: &str,
+    db: WorldDb,
+) -> (World, UnboundedSender<WorldEv>, UnboundedReceiver<WorldEv>) {
+    let cfg = WorldConfig::parse(json).unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut w = World::new(cfg, Rules::default(), db, tx.clone());
+    w.zone_rows = w.db.zones().await;
+    w.load_char_create().await;
+    w.guilds_load().await;
+    w.shared_tasks_load().await;
+    (w, tx, rx)
+}
+
+/// World's zone server listener and its loginserver link.
+fn world_links(l: TcpListener, ls_port: u16, tx: &UnboundedSender<WorldEv>) -> [JoinHandle<()>; 2] {
+    [
+        tokio::spawn(world::servertalk_server(
+            l,
+            KEY.as_bytes().to_vec(),
+            tx.clone(),
+        )),
+        tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ls_port, tx.clone())),
+    ]
+}
+
+/// (the receiver closes when world is gone: its task ended or was aborted and dropped)
+fn world_spawn(
+    w: World,
+    rx: UnboundedReceiver<WorldEv>,
+) -> (JoinHandle<()>, tokio::sync::watch::Receiver<()>) {
+    let (gone, world_gone) = tokio::sync::watch::channel(());
+    let task = tokio::spawn(async move {
+        let _gone = gone;
+        world::run(w, rx).await;
+    });
+    (task, world_gone)
+}
+
+/// What `Stack::restart_world` needs to make the same world again.
+struct WorldAgain {
+    json: String,
+    udp: Arc<UdpSocket>,
+    world_tcp: u16,
+    ls_port: u16,
+    adventures: bool,
 }
 
 /// What a scenario needs from the booted stack.
@@ -983,6 +1026,8 @@ pub struct Stack {
     world: tokio::task::JoinHandle<()>,
     world_gone: tokio::sync::watch::Receiver<()>,
     zones: Vec<std::thread::JoinHandle<()>>,
+    again: WorldAgain,
+    links: [JoinHandle<()>; 2],
 }
 
 /// The servers end with the scenario, before its tables are dropped: a zone or world that is still running
@@ -996,6 +1041,26 @@ impl Drop for Stack {
 }
 
 impl Stack {
+    /// The world process ends and a new one starts on the same ports and tables. The zones and the
+    /// loginserver stay up and connect to it again; what world held in memory only is gone.
+    pub async fn restart_world(&mut self) {
+        for t in self.links.iter().chain([&self.world]) {
+            t.abort();
+        }
+        while self.world_gone.changed().await.is_ok() {}
+        let a = &self.again;
+        let db = WorldDb::with_scratch_prefix(self.pool.clone(), &self.prefix);
+        let (mut w, tx, rx) = new_world(&a.json, db).await;
+        w.attach_client_socket(a.udp.clone());
+        let l = TcpListener::bind(("127.0.0.1", a.world_tcp)).await.unwrap();
+        self.links = world_links(l, a.ls_port, &tx);
+        if a.adventures {
+            w.adventure_load().await;
+        }
+        (self.world, self.world_gone) = world_spawn(w, rx);
+        self.world_tx = tx;
+    }
+
     /// Test hook: one line typed on the world's telnet console as a localhost connection (an admin without a
     /// login, as upstream), the way an operator would, without a socket. The console's answer comes back.
     pub async fn world_console(&self, line: &str) -> String {

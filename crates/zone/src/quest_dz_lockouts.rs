@@ -5,20 +5,56 @@
 //! client that is here; the world message that tells other zones is not needed for that reason.
 
 use crate::Server;
+use crate::db::Db;
 use crate::dz_db::DzLockout;
 
+/// The rows of one change (`kind`: see `HostAction::DzLockoutOp`) for these characters; false: nothing to change.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn write(
+    db: &Db,
+    targets: &[u32],
+    kind: u8,
+    expedition: &str,
+    event: &str,
+    seconds: i32,
+    uuid: &str,
+    mult: f32,
+) -> bool {
+    let now = crate::unix_now();
+    let fresh = DzLockout::create(expedition, event, seconds.max(0) as u32, uuid, mult, now);
+    match kind {
+        0 | 4 => db.dz_add_character_lockout(targets, &fresh).await,
+        1 => {
+            let scaled = (seconds as f32 * mult) as i32;
+            // a reduction of a lockout that is not there would only insert an expired row
+            if seconds > 0
+                || db
+                    .dz_character_lockouts(targets[0])
+                    .await
+                    .iter()
+                    .any(|l| l.expedition == expedition && l.event == event)
+            {
+                db.dz_add_character_lockout_duration(targets, &fresh, scaled)
+                    .await;
+            }
+        }
+        2 | 3 => {
+            let event = if kind == 2 { event } else { "" };
+            for cid in targets {
+                db.dz_remove_character_lockouts(*cid, expedition, event)
+                    .await;
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 impl Server {
-    /// `kind`: see `HostAction::DzLockoutOp`; character 0 is every client in the zone
-    pub(crate) async fn quest_dz_lockout_op(
-        &mut self,
-        character: u32,
-        kind: u8,
-        expedition: &str,
-        event: &str,
-        seconds: i32,
-        uuid: &str,
-    ) {
-        let targets: Vec<u32> = if character == 0 {
+    /// The characters a lockout change is for (`kind` 4: every client in the zone); empty: nobody.
+    /// Character 0, a client that has left, is nobody (`DynamicZone::RemoveCharacterLockouts`).
+    pub(crate) fn dz_lockout_targets(&self, character: u32, kind: u8) -> Vec<u32> {
+        let mut targets: Vec<u32> = if kind == 4 {
             self.entity
                 .clients
                 .values()
@@ -27,43 +63,12 @@ impl Server {
         } else {
             vec![character]
         };
-        if targets.is_empty() || targets.contains(&0) {
-            return;
-        }
-        let now = crate::unix_now();
-        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-        let fresh = DzLockout::create(expedition, event, seconds.max(0) as u32, uuid, mult, now);
-        match kind {
-            0 => self.db.dz_add_character_lockout(&targets, &fresh).await,
-            1 => {
-                let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
-                let scaled = (seconds as f32 * mult) as i32;
-                // a reduction of a lockout that is not there would only insert an expired row
-                if seconds > 0
-                    || self
-                        .db
-                        .dz_character_lockouts(targets[0])
-                        .await
-                        .iter()
-                        .any(|l| l.expedition == expedition && l.event == event)
-                {
-                    self.db
-                        .dz_add_character_lockout_duration(&targets, &fresh, scaled)
-                        .await;
-                }
-            }
-            2 | 3 => {
-                for cid in &targets {
-                    let (e, ev) = if kind == 2 {
-                        (expedition, event)
-                    } else {
-                        (expedition, "")
-                    };
-                    self.db.dz_remove_character_lockouts(*cid, e, ev).await;
-                }
-            }
-            _ => return,
-        }
+        targets.retain(|&c| c != 0);
+        targets
+    }
+
+    /// The zone's half of a lockout change: the timers of the characters that are here.
+    pub(crate) async fn dz_lockout_written(&mut self, targets: &[u32]) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let ids: Vec<u16> = self
@@ -75,6 +80,27 @@ impl Server {
             .collect();
         for id in ids {
             self.dz_send_lockout_timers(id).await;
+        }
+    }
+
+    pub(crate) async fn quest_dz_lockout_op(
+        &mut self,
+        character: u32,
+        kind: u8,
+        expedition: &str,
+        event: &str,
+        seconds: i32,
+        uuid: &str,
+    ) {
+        let targets = self.dz_lockout_targets(character, kind);
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        if !targets.is_empty()
+            && write(
+                &self.db, &targets, kind, expedition, event, seconds, uuid, mult,
+            )
+            .await
+        {
+            self.dz_lockout_written(&targets).await;
         }
     }
 }
@@ -121,7 +147,21 @@ mod tests {
             s.quest_dz_lockout_op(7, 3, "Exp", "", 0, "").await;
             assert_eq!(read(db.clone()).await.unwrap().lines().count(), 1);
             s.quest_dz_lockout_op(7, 3, "", "", 0, "").await;
-            assert_eq!(read(db).await.unwrap(), "");
+            assert_eq!(read(db.clone()).await.unwrap(), "");
+            // character 0 (a client that has left) is nobody, not everybody (DynamicZone::RemoveCharacterLockouts)
+            let mut c = crate::client::Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            c.character_id = 7;
+            s.entity.add_client(c);
+            // kind 4: the add for every client in the zone
+            s.quest_dz_lockout_op(0, 4, "Exp", "Boss", 600, "").await;
+            s.quest_dz_lockout_op(0, 2, "Exp", "Boss", 0, "").await;
+            s.quest_dz_lockout_op(0, 3, "", "", 0, "").await;
+            s.quest_dz_lockout_op(0, 0, "Exp", "Zero", 600, "").await;
+            s.quest_dz_lockout_op(0, 1, "Exp", "Boss", 600, "").await;
+            let text = read(db).await.unwrap();
+            assert_eq!(text.lines().count(), 1, "{text}");
+            let left: i64 = text.split('\t').nth(2).unwrap().parse().unwrap();
+            assert!((590..=600).contains(&left), "{left}");
         })
         .await;
     }

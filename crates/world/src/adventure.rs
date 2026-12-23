@@ -127,7 +127,8 @@ impl Adventure {
 /// `AdventureFinishEvent`
 #[derive(Clone, Debug)]
 pub struct FinishEvent {
-    pub name: Vec<u8>,
+    /// the character: a new one with a deleted one's name gets nothing
+    pub cid: u32,
     pub win: bool,
     pub points: i32,
     pub theme: i32,
@@ -223,28 +224,26 @@ impl World {
     }
 
     pub async fn adventure_load_leaderboard(&mut self) {
-        let rows: Vec<AdventureStats> = self.db.get_where("1 = 1").await;
+        // one query, as upstream: world's loop waits for it
+        let rows = self
+            .db
+            .rows(&format!(
+                "SELECT ch.name, s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins, \
+                 s.guk_losses, s.mir_losses, s.mmc_losses, s.ruj_losses, s.tak_losses \
+                 FROM {} AS s LEFT JOIN {} AS ch ON s.player_id = ch.id",
+                self.db.t("adventure_stats"),
+                self.db.t("character_data")
+            ))
+            .await;
         let mut out = vec![];
-        for s in rows {
-            let names = self
-                .db
-                .rows(&format!(
-                    "SELECT name FROM {} WHERE id = {}",
-                    self.db.t("character_data"),
-                    s.player_id
-                ))
-                .await;
-            let Some(name) = names.first().and_then(|r| r.get::<String, _>(0)) else {
+        for r in rows {
+            // a deleted character's stats have no name and are not ranked
+            let Some(name) = r.get::<Option<String>, _>(0).flatten() else {
                 continue;
             };
-            let tw = [s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins];
-            let tl = [
-                s.guk_losses,
-                s.mir_losses,
-                s.mmc_losses,
-                s.ruj_losses,
-                s.tak_losses,
-            ];
+            let n = |i| r.get::<u32, _>(i).unwrap_or(0);
+            let tw: [u32; 5] = std::array::from_fn(|i| n(1 + i));
+            let tl: [u32; 5] = std::array::from_fn(|i| n(6 + i));
             out.push(LeaderboardInfo {
                 name: name.into_bytes(),
                 wins: tw.iter().sum(),
@@ -461,12 +460,20 @@ impl World {
             5 => LDoNTheme::Tak,
             _ => return,
         };
-        if let Some(mut c) = self.db.conn().await {
-            let _ = self
+        let failed = match self.db.conn().await {
+            Some(mut c) => self
                 .db
                 .repo::<AdventureStats>()
                 .update_adventure_stats_entry(&mut c, character_id, theme, win, false)
-                .await;
+                .await
+                .err()
+                .map(|e| e.to_string()),
+            None => Some("no database connection".into()),
+        };
+        if let Some(e) = failed {
+            eq_log::error!(
+                "[adventure] Stats of character {character_id} not written (win {win}): {e}"
+            );
         }
     }
 
@@ -611,7 +618,7 @@ impl World {
                 );
             if !sent {
                 self.adventures.finished.push(FinishEvent {
-                    name: name.clone(),
+                    cid,
                     win,
                     points,
                     theme: if win { i32::from(t.theme) } else { 0 },
@@ -1186,15 +1193,40 @@ impl World {
                 let name = name64(p, 0);
                 // an event leaves the queue only once it was sent; a zone that cannot be reached keeps the rest
                 // (shortcut: no acknowledgement from the zone that the reward was applied)
-                while let Some(at) = self.adventures.finished.iter().position(|f| f.name == name) {
+                let cid = match self.adventures.finished.is_empty() {
+                    true => 0,
+                    false => self.adv_char_id(&name).await,
+                };
+                while let Some(at) = self.adventures.finished.iter().position(|f| f.cid == cid) {
                     let fe = &self.adventures.finished[at];
-                    let pkt = finish_packet(&fe.name, fe.win, fe.points, fe.theme);
+                    let pkt = finish_packet(&name, fe.win, fe.points, fe.theme);
                     if !self.adv_send(&name, ops::AdventureFinish, &pkt) {
                         break;
                     }
                     self.adventures.finished.remove(at);
                 }
                 self.adv_send_data(&name).await;
+            }
+            // a zone that did not find the player hands the result back: it waits for the next zone-in
+            ops::AdventureFinish => {
+                if p.len() >= 73 {
+                    let int = |at| i32::from_le_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+                    let (name, points, theme) = (name64(p, 0), int(65), int(69));
+                    let cid = self.adv_char_id(&name).await;
+                    if cid == 0 {
+                        eq_log::error!(
+                            "[adventure] Result of {} ({points} points, theme {theme}) dropped: no such character",
+                            String::from_utf8_lossy(&name)
+                        );
+                        return;
+                    }
+                    self.adventures.finished.push(FinishEvent {
+                        cid,
+                        win: p[64] != 0,
+                        points,
+                        theme,
+                    });
+                }
             }
             ops::AdventureClickDoor => self.adv_clicked_door(p).await,
             ops::AdventureLeave => self.adv_leave(p).await,
@@ -1588,8 +1620,15 @@ pub(crate) mod tests {
         let mut w = world();
         let mut rx = add_zone(&mut w, 1, 10, 0);
         add_player(&mut w, "Leader", 10, 30);
+        // one of a deleted character who had the same name: it is nobody's
         w.adventures.finished.push(FinishEvent {
-            name: b"Leader".to_vec(),
+            cid: 999,
+            win: true,
+            points: 99,
+            theme: 1,
+        });
+        w.adventures.finished.push(FinishEvent {
+            cid: 1001,
             win: true,
             points: 25,
             theme: 1,
@@ -1598,10 +1637,33 @@ pub(crate) mod tests {
         put_name(&mut p, 0, b"Leader", 64);
         w.adventure_message(ops::AdventureDataRequest, &p).await;
         let got = drain(&mut rx);
-        assert!(got.iter().any(|(o, _)| *o == ops::AdventureFinish));
-        assert!(w.adventures.finished.is_empty(), "handed over once");
+        let sent: Vec<u32> = got
+            .iter()
+            .filter(|(o, _)| *o == ops::AdventureFinish)
+            .map(|(_, d)| u32_at(d, 65))
+            .collect();
+        assert_eq!(sent, [25], "only Leader's own");
+        assert_eq!(w.adventures.finished.len(), 1, "handed over once");
         // with nothing active or finished the zone is told to clear
         assert!(got.iter().any(|(o, _)| *o == ops::AdventureDataClear));
+    }
+
+    #[tokio::test]
+    async fn a_result_a_zone_hands_back_is_sent_at_the_next_zone_in() {
+        let mut w = world();
+        let mut rx = add_zone(&mut w, 1, 10, 0);
+        add_player(&mut w, "Leader", 10, 30);
+        let back = finish_packet(b"Leader", true, 25, 1);
+        w.adventure_message(ops::AdventureFinish, &back).await;
+        assert!(drain(&mut rx).is_empty(), "not sent straight back");
+        let mut p = vec![0u8; 64];
+        put_name(&mut p, 0, b"Leader", 64);
+        w.adventure_message(ops::AdventureDataRequest, &p).await;
+        let got = drain(&mut rx);
+        assert!(
+            got.iter()
+                .any(|(o, d)| *o == ops::AdventureFinish && *d == back)
+        );
     }
 
     /// A member inside the instance cannot leave; one outside can (and the last status is sent).
@@ -1701,6 +1763,112 @@ pub(crate) mod tests {
         w.adventure_process().await;
         let left: Vec<u16> = w.adventures.list.iter().map(|a| a.instance_id).collect();
         assert_eq!(left, vec![43]);
+    }
+
+    /// The half hour after the time ran out is over too: a loss with no points, and the adventure goes.
+    #[tokio::test]
+    async fn the_second_expiry_is_a_loss() {
+        let mut w = world();
+        let mut rx = add_zone(&mut w, 1, 10, 41);
+        add_player(&mut w, "Leader", 10, 30);
+        w.cles[0].instance = 41;
+        running(
+            &mut w,
+            41,
+            &["Leader"],
+            3,
+            AdvStatus::WaitingForSecondaryEndTime,
+        );
+        w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
+        w.adventures.process_timer = Some(Timer::new(1));
+        std::thread::sleep(Duration::from_millis(5));
+        w.adventure_process().await;
+        let got = drain(&mut rx);
+        let fin = got
+            .iter()
+            .find(|(o, _)| *o == ops::AdventureFinish)
+            .unwrap();
+        assert_eq!((fin.1[64], u32_at(&fin.1, 65)), (0, 0), "lost, no points");
+        assert!(w.adventures.list.is_empty());
+    }
+
+    /// The half hour is over with a corpse left inside: it goes to the template's graveyard and is not buried
+    /// with the instance. Needs a database (EQEMU_SERVER_DIR).
+    #[test]
+    fn an_ended_adventure_sends_the_corpses_to_its_graveyard() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the adventure corpse test");
+            return;
+        };
+        crate::run_big_stack(async move {
+            use mysql_async::prelude::Queryable;
+            let cfg = format!("{dir}/eqemu_config.json");
+            let pool = mysql_async::Pool::new(
+                eq_db_repos::conn::opts_from_eqemu_config(&cfg).expect("database config"),
+            );
+            let Ok(mut c) = pool.get_conn().await else {
+                eq_db_repos::conn::database_unreachable("the adventure corpse test");
+            };
+            let prefix = format!("zz_rustworld_corpse{}_", std::process::id());
+            const TABLES: [&str; 8] = [
+                "adventure_stats",
+                "character_corpses",
+                "data_buckets",
+                "dynamic_zone_members",
+                "dynamic_zones",
+                "instance_list_player",
+                "respawn_times",
+                "spawn_condition_values",
+            ];
+            for t in TABLES {
+                for q in [
+                    format!("DROP TABLE IF EXISTS {prefix}{t}"),
+                    format!("CREATE TABLE {prefix}{t} LIKE {t}"),
+                ] {
+                    c.query_drop(q).await.unwrap();
+                }
+            }
+            c.query_drop(format!(
+                "INSERT INTO {prefix}character_corpses (id, charid, charname, zone_id, instance_id, time_of_death) \
+                 VALUES (1, 1, 'Dead', 239, 41, NOW()), (2, 2, 'Elsewhere', 239, 42, NOW())"
+            ))
+            .await
+            .unwrap();
+
+            let mut w = world();
+            w.db = Db::with_scratch_prefix(pool.clone(), &prefix);
+            running(
+                &mut w,
+                41,
+                &["Dead"],
+                3,
+                AdvStatus::WaitingForSecondaryEndTime,
+            );
+            let t = std::sync::Arc::make_mut(&mut w.adventures.list[0].template);
+            t.graveyard_zone_id = 65;
+            t.graveyard = [10.0, 20.0, 30.0];
+            t.graveyard_radius = 0.0;
+            w.adventures.list[0].ends = Instant::now() - Duration::from_secs(1);
+            w.adventures.process_timer = Some(Timer::new(1));
+            std::thread::sleep(Duration::from_millis(5));
+            w.adventure_process().await;
+
+            type Corpse = (u32, u32, u32, f32, f32, f32, u8, u8);
+            let rows: Vec<Corpse> = c
+                .query(format!(
+                    "SELECT id, zone_id, instance_id, x, y, z, is_buried, was_at_graveyard \
+                     FROM {prefix}character_corpses ORDER BY id"
+                ))
+                .await
+                .unwrap();
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE {prefix}{t}"))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(rows[0], (1, 65, 0, 10.0, 20.0, 30.0, 0, 1));
+            assert_eq!((rows[1].1, rows[1].2, rows[1].7), (239, 42, 0));
+        });
     }
 
     /// The zone data and the assassination count belong to the instance.

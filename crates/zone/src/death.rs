@@ -1270,13 +1270,14 @@ impl Server {
                 self.quest_npc_killed_merit(&n, winner, true);
             }
             // attack.cpp:2924-2935: a kill adventure counts the corpse's NPC, not every death
-            self.adventure_npc_killed(n.npc_type.npc_id);
+            self.adventure_npc_killed(n.npc_type.npc_id).await;
             self.quest_npc_death_complete(&n, Some(source), hit, Some(target), spell);
             self.quest_flush().await;
             return;
         }
         self.release_entity_id(target, 1);
         if is_bot {
+            self.quest_mob_removed(target);
             self.quest_flush().await;
             return;
         }

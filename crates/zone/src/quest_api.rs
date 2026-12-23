@@ -14,7 +14,7 @@ use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
 use crate::{log, pod};
 
 /// `MobInfo::state` of a mob: the bits scripts read with `Mob:IsRooted()` and friends.
-fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged: bool) -> u32 {
+fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged: bool) -> u32 {
     use eq_quest_lua::{
         STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED,
         STATE_SILENCED, STATE_STUNNED,
@@ -22,7 +22,8 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged:
     [
         (b.rooted, STATE_ROOTED),
         (stunned, STATE_STUNNED),
-        (feared, STATE_FEARED),
+        // Mob::IsFeared: `spellbonuses.IsFeared || flee_mode`
+        (b.feared || fleeing, STATE_FEARED),
         (b.mezzed, STATE_MEZZED),
         (b.silenced, STATE_SILENCED),
         (b.amnesiac, STATE_AMNESIAC),
@@ -165,6 +166,7 @@ impl Server {
                 0
             },
             appearance: n.appearance,
+            posture: n.appearance,
             // `Mob::GetOwnerID` (`ownerid`): a pet's, charmed NPC's or merc's owner, while it is there. A swarm
             // pet has none (`GetOwner` asks its swarm info).
             owner: n
@@ -303,7 +305,7 @@ impl Server {
     }
 
     /// shortcut: a charmed player's `IsPet()` is false here (the info has no `is_pet` for a client), where C++ gives true through `HasOwner()` (mob.h:1095)
-    fn client_info(&self, c: &crate::client::Client) -> EntInfo {
+    pub(crate) fn client_info(&self, c: &crate::client::Client) -> EntInfo {
         let mut items = vec![];
         for (_, inst) in c.items.inv.top_items() {
             items.push(inst.id());
@@ -458,7 +460,8 @@ impl Server {
             weight: c.vitals.weight,
             hunger: c.pp.hunger_level,
             thirst: c.pp.thirst_level,
-            appearance: u8::from(c.combat.sitting),
+            appearance: c.combat.appearance,
+            posture: c.combat.playeraction,
             buffs: c
                 .buffs
                 .slots
@@ -555,7 +558,7 @@ impl Server {
     }
 
     /// The doors the scripts of the next event can look at (`EntityList:FindDoor`)
-    fn snap_doors(&self) {
+    pub(crate) fn snap_doors(&self) {
         let Some(q) = self.quests.as_ref() else {
             return;
         };
@@ -1435,13 +1438,14 @@ impl Server {
                     else {
                         return;
                     };
-                    let l = crate::dz_db::DzLockout {
-                        expedition,
-                        event,
-                        expire_time: crate::instances::unix_now() as i64 + i64::from(seconds),
-                        duration: seconds,
-                        uuid,
-                    };
+                    let l = crate::dz_db::DzLockout::create(
+                        &expedition,
+                        &event,
+                        seconds,
+                        &uuid,
+                        self.rules.r("Expedition:LockoutDurationMultiplier"),
+                        crate::unix_now(),
+                    );
                     self.db.dz_add_character_lockout(&[cid], &l).await;
                     self.dz_send_lockout_timers(id as u16).await;
                 }
@@ -2614,7 +2618,11 @@ impl Server {
                     c.queue(eq_rof2::ops::OP_NewTitlesAvailable, vec![]);
                 }
             }
-            HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
+            HostAction::SetAppearance {
+                id,
+                value,
+                ignore_self,
+            } => self.quest_set_appearance(id as u16, value, ignore_self),
             HostAction::RewardFaction {
                 client,
                 faction,
@@ -2838,6 +2846,23 @@ mod mutator_tests {
             .inv
             .get(slot)
             .map(|i| i32::from(i.charges))
+    }
+
+    /// `Mob:IsFeared()` is true for the fear of a spell, not only for the flee at low HP (`Mob::IsFeared`).
+    #[tokio::test]
+    async fn a_mob_feared_by_a_spell_is_feared_to_a_script() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let feared = |s: &crate::Server| {
+            [
+                s.npc_info(&s.entity.npcs[&npc]).state,
+                s.client_info(&s.entity.clients[&client]).state,
+            ]
+            .map(|b| b & eq_quest_lua::STATE_FEARED != 0)
+        };
+        assert_eq!(feared(&s), [false, false]);
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.feared = true;
+        s.entity.clients.get_mut(&client).unwrap().buffs.feared = true;
+        assert_eq!(feared(&s), [true, true]);
     }
 
     /// `Client::DecreaseByID`: false when the possessions and bags hold too few (nothing is taken); otherwise the

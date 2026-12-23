@@ -233,7 +233,7 @@ impl Server {
         let skill_value = need_skill.map(|(s, _)| c.skill_value(s, &self.rules) as i32);
         let far = dist2_no_z(&c.position, &npc.position)
             > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32;
-        let name = String::from_utf8_lossy(&crate::npc::remove_numbers(&npc.name)).to_string();
+        let name = String::from_utf8_lossy(&crate::chat::clean_mob_name(&npc.name)).to_string();
         if let Some((s, what)) = need_skill {
             if !self.has_skill(id, s) {
                 if let Some(c) = self.cl(id) {
@@ -258,7 +258,7 @@ impl Server {
         self.entity
             .npcs
             .get(&chest)
-            .map(|n| crate::npc::remove_numbers(&n.name))
+            .map(|n| crate::chat::clean_mob_name(&n.name))
             .unwrap_or_default()
     }
 
@@ -588,11 +588,10 @@ impl Server {
                 let split = points / 5;
                 let (guk, mir, mmc, ruj, tak) = (split + points % 5, split, split, split, split);
                 if points < 0 {
-                    // an even share from every theme as the C++ does, then what a theme could not give from
-                    // the first themes that still hold points (the C++ recurses with it and, with nothing
-                    // left to take, never ends); what no theme holds comes off the unthemed balance, which
-                    // the check above covers
-                    let have = [
+                    // as upstream: an even share from each theme, what one cannot give is asked of the next,
+                    // and what Tak cannot give is shared out again. What no theme holds comes off the
+                    // unthemed balance, which the check above covers (upstream recurses without end there)
+                    let mut have = [
                         c.pp.ldon_points_guk,
                         c.pp.ldon_points_mir,
                         c.pp.ldon_points_mmc,
@@ -600,28 +599,27 @@ impl Server {
                         c.pp.ldon_points_tak,
                     ]
                     .map(|v| i64::from(v.max(0)));
-                    let mut need: i64 = -i64::from(points);
-                    let shares = [guk, mir, mmc, ruj, tak].map(|v| -i64::from(v));
-                    let mut taken = [0i64; 5];
-                    for i in 0..5 {
-                        taken[i] = shares[i].min(have[i]).max(0);
-                        need -= taken[i];
+                    let mut need = -i64::from(points);
+                    while need > 0 && have.iter().any(|h| *h > 0) {
+                        let split = need / 5;
+                        let mut ask = split + need % 5;
+                        for (i, h) in have.iter_mut().enumerate() {
+                            if i > 0 {
+                                ask += split;
+                            }
+                            let taken = ask.min(*h);
+                            *h -= taken;
+                            ask -= taken;
+                        }
+                        need = ask;
                     }
-                    for i in 0..5 {
-                        let more = (have[i] - taken[i]).min(need).max(0);
-                        taken[i] += more;
-                        need -= more;
-                    }
-                    c.pp.ldon_points_guk =
-                        (i64::from(c.pp.ldon_points_guk.max(0)) - taken[0]) as i32;
-                    c.pp.ldon_points_mir =
-                        (i64::from(c.pp.ldon_points_mir.max(0)) - taken[1]) as i32;
-                    c.pp.ldon_points_mmc =
-                        (i64::from(c.pp.ldon_points_mmc.max(0)) - taken[2]) as i32;
-                    c.pp.ldon_points_ruj =
-                        (i64::from(c.pp.ldon_points_ruj.max(0)) - taken[3]) as i32;
-                    c.pp.ldon_points_tak =
-                        (i64::from(c.pp.ldon_points_tak.max(0)) - taken[4]) as i32;
+                    [
+                        c.pp.ldon_points_guk,
+                        c.pp.ldon_points_mir,
+                        c.pp.ldon_points_mmc,
+                        c.pp.ldon_points_ruj,
+                        c.pp.ldon_points_tak,
+                    ] = have.map(|v| v as i32);
                 } else {
                     c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
                     c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
@@ -654,7 +652,8 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
         }
-        let event = if points < 0 {
+        // upstream counts a loss only for the themes: a purchase (theme 6) raises the gain event
+        let event = if points < 0 && theme_id <= theme::TAK {
             crate::quest::Event::LdonPointsLoss
         } else {
             crate::quest::Event::LdonPointsGain
@@ -1003,6 +1002,22 @@ mod tests {
         assert_eq!({ s.cl(id).unwrap().pp.exp }, base);
     }
 
+    /// The messages name the chest as GetCleanName does (client.cpp:5747): spaces, no spawn number.
+    #[tokio::test]
+    async fn a_chest_is_named_clean_in_its_messages() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, false, 1);
+        s.entity.npcs.get_mut(&npc).unwrap().name = b"a_rotting_barrel001".to_vec();
+        s.cl(id).unwrap().outbox.clear();
+        s.ldon_sense_traps(id, npc, 100, 1);
+        let out = &s.cl(id).unwrap().outbox;
+        assert!(
+            out.iter()
+                .any(|(_, d)| d.windows(17).any(|w| w == b"a rotting barrel\0")),
+            "{out:?}"
+        );
+    }
+
     /// A chest out of range does not open.
     #[tokio::test]
     async fn a_chest_out_of_range_does_not_open() {
@@ -1247,6 +1262,18 @@ mod tests {
         assert!(s.update_ldon_points(id, theme::UNUSED, -30));
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 0);
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_guk }, 0);
+    }
+
+    /// What a theme cannot give goes to the next, and what Tak cannot give is shared out again.
+    #[test]
+    fn an_unthemed_loss_is_shared_out_as_upstream_does() {
+        let (mut s, id, _) = world();
+        let p = &mut s.cl(id).unwrap().pp;
+        p.ldon_points_guk = 100;
+        p.ldon_points_mir = 100;
+        p.ldon_points_available = 200;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -50));
+        assert_eq!(pts(&mut s, id), [70, 80, 0, 0, 0, 150]);
     }
 
     /// LD1 (second look): an unthemed loss takes what the first themes hold when the even share is more than

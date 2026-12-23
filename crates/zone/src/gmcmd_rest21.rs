@@ -189,7 +189,7 @@ impl Server {
             list(self);
             return;
         }
-        self.quest_set_appearance(t.id(), u32::from(anim));
+        self.quest_set_appearance(t.id(), u32::from(anim), false);
         let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,
@@ -242,7 +242,7 @@ mod tests {
             run(&mut s, a, "#set animation 1").await,
             ["Set animation to Sitting (1) for yourself."]
         );
-        assert!(s.entity.clients[&a].combat.sitting);
+        assert_eq!(s.entity.clients[&a].combat.appearance, 1);
         assert_eq!(run(&mut s, a, "#set animation 9").await.len(), 6);
     }
 

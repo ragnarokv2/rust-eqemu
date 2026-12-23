@@ -655,7 +655,13 @@ impl Db {
             e.level = pp.level;
             e.deity = pp.deity;
             e.birthday = pp.birthday;
-            e.last_login = pp.lastlogin;
+            // never back: a save of this row alone holds the value as loaded, older than the entry's stamp.
+            // A value ahead of the clock is from before it stepped back: kept, it would drop every later save
+            e.last_login = if i64::from(e.last_login) <= eq_db_repos::now() {
+                e.last_login.max(pp.lastlogin)
+            } else {
+                pp.lastlogin
+            };
             e.time_played = pp.timePlayedMin;
             e.pvp_status = pp.pvp;
             e.level2 = pp.level2;
@@ -990,8 +996,8 @@ impl Db {
     }
 
     /// Whether the character (`account`: any character of its account) has entered a zone after `at` (unix
-    /// seconds). `last_login` says so: a zone writes it at CompleteConnect and with every character save,
-    /// each with the time the save was queued.
+    /// seconds). `last_login` says so: a zone writes it at every CompleteConnect and with every full save,
+    /// each with the time the write was queued.
     pub async fn entered_a_zone_since(
         &self,
         c: &mut mysql_async::Conn,
@@ -1013,15 +1019,51 @@ impl Db {
         Ok(n.unwrap_or(0) > 0)
     }
 
-    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued.
-    pub async fn update_login_times(&self, cid: u32, at: u32) -> (u32, u32, bool) {
-        let r: R<(u32, u32, bool)> = async {
+    pub async fn set_last_login(&self, cid: u32, at: u32) {
+        let t = self.t("character_data");
+        self.raw(&format!(
+            "UPDATE `{t}` SET `last_login` = {at} WHERE `id` = {cid}"
+        ))
+        .await;
+    }
+
+    /// BuyerRepository::DeleteBuyer: the buyer row of `cid`, its buy lines and their items
+    pub async fn delete_buyer(&self, cid: u32) {
+        let r = async {
+            let mut c = self.conn().await?;
+            self.delete_buyer_on(&mut c, cid).await
+        }
+        .await;
+        crate::db::ok(r, "DeleteBuyer");
+    }
+
+    async fn delete_buyer_on(&self, c: &mut mysql_async::Conn, cid: u32) -> R<bool> {
+        self.repo::<eq_db_repos::tables::buyer::Buyer>()
+            .delete_buyer(
+                c,
+                cid,
+                &self.t("buyer_buy_lines"),
+                &self.t("buyer_trade_items"),
+            )
+            .await
+    }
+
+    /// CompleteConnect's first-login / last_login update of character_data; `at` is when it was queued. A
+    /// first login deletes the trader and buyer rows first and writes first_login last, as the C++ does, so
+    /// a failed delete is tried again.
+    pub async fn update_login_times(&self, cid: u32, at: u32) {
+        let r: R<()> = async {
             let mut c = self.conn().await?;
             let repo = self.rp::<CharacterData>();
             let mut e = repo.find_one(&mut c, cid).await?;
-            let first = e.first_login == 0;
-            let last = e.last_login;
-            if first {
+            if e.first_login == 0 {
+                // TraderRepository::DeleteWhere(char_id), BuyerRepository::DeleteBuyer
+                let trader = format!(
+                    "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
+                    self.t("trader")
+                );
+                eq_db_repos::repo::query_raw(&mut c, &trader).await?;
+                self.delete_buyer_on(&mut c, cid).await?;
                 e.first_login = at;
             }
             e.last_login = at;
@@ -1032,7 +1074,7 @@ impl Db {
                     "Failed to update login time for character_id [{cid}]"
                 );
             }
-            Ok((last, e.first_login, first))
+            Ok(())
         }
         .await;
         ok(r, "CompleteConnect login times")
@@ -1268,6 +1310,78 @@ mod shared_platinum_tests {
                 .await
                 .unwrap();
             assert_eq!(sp, Some(140));
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod login_row_tests {
+    async fn cell(db: &crate::db::Db, col: &str) -> String {
+        let t = db.t("character_data");
+        let rows = db
+            .raw(&format!("SELECT `{col}` FROM {t} WHERE id = 7"))
+            .await;
+        eq_db_repos::latin1_decode(rows[0][0].as_deref().unwrap_or_default())
+    }
+
+    async fn character(db: &crate::db::Db) {
+        let t = db.t("character_data");
+        db.raw(&format!(
+            "INSERT INTO {t} (id, account_id, name) VALUES (7, 1, 'a')"
+        ))
+        .await;
+    }
+
+    /// `last_login` is what the late-save guard reads: a full save does not take it back, unless it is ahead of
+    /// the clock (the clock stepped back).
+    #[tokio::test]
+    async fn a_full_save_keeps_the_later_last_login_unless_it_is_in_the_future() {
+        crate::itest::with_scratch(&[("character_data", "")], |db| async move {
+            character(&db).await;
+            let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+            let epp = crate::pod::zeroed();
+            let now = eq_db_repos::now() as u32;
+            pp.lastlogin = now - 100;
+            for (row, kept) in [(now - 10, now - 10), (now + 3600, now - 100)] {
+                db.set_last_login(7, row).await;
+                assert!(
+                    db.save_character_data(7, 1, &pp, &epp, true, "", false)
+                        .await
+                );
+                assert_eq!(cell(&db, "last_login").await, kept.to_string());
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_failed_trader_delete_is_tried_again_at_the_next_login() {
+        let tables = [
+            ("character_data", ""),
+            ("trader", ""),
+            ("buyer", ""),
+            ("buyer_buy_lines", ""),
+            ("buyer_trade_items", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            character(&db).await;
+            let t = db.t("trader");
+            db.raw(&format!("INSERT INTO {t} (char_id) VALUES (7)"))
+                .await;
+            let rows = async || db.raw(&format!("SELECT char_id FROM {t}")).await.len();
+            db.raw(&format!("RENAME TABLE {t} TO {t}_away")).await;
+            db.update_login_times(7, 500).await;
+            db.raw(&format!("RENAME TABLE {t}_away TO {t}")).await;
+            assert_eq!(
+                (cell(&db, "first_login").await.as_str(), rows().await),
+                ("0", 1)
+            );
+            db.update_login_times(7, 600).await;
+            assert_eq!(
+                (cell(&db, "first_login").await.as_str(), rows().await),
+                ("600", 0)
+            );
         })
         .await;
     }

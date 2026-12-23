@@ -483,6 +483,23 @@ mod tests {
         n.size = n.npc_type.size;
         s.send_zone_appearance(client);
         assert!(sent(&mut s).is_empty());
+        // entity.cpp:4763: a mob that does not stand also sends its animation
+        s.entity.npcs.get_mut(&npc).unwrap().appearance = crate::npc::EA_CROUCHING;
+        s.send_zone_appearance(client);
+        let got = sent(&mut s);
+        assert_eq!(got.len(), 1);
+        let sa: crate::structs::emu::SpawnAppearance_Struct = crate::pod::read(&got[0]).unwrap();
+        assert_eq!((sa.spawn_id, sa.r#type, sa.parameter), (npc, 14, 111));
+        // and so does a client
+        s.entity.npcs.get_mut(&npc).unwrap().appearance = crate::npc::EA_STANDING;
+        let mut other = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.combat.client_action(crate::npc::EA_SITTING);
+        let other = s.entity.add_client(other);
+        s.send_zone_appearance(client);
+        let got = sent(&mut s);
+        assert_eq!(got.len(), 1);
+        let sa: crate::structs::emu::SpawnAppearance_Struct = crate::pod::read(&got[0]).unwrap();
+        assert_eq!((sa.spawn_id, sa.r#type, sa.parameter), (other, 14, 110));
     }
 
     /// Mob::SendWearChange (mob_appearance.cpp:386-428): a look is sent again only when its key changed. Before, every

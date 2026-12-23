@@ -430,12 +430,12 @@ impl Server {
                 n.moving = false;
             }
         }
-        self.quest_set_appearance(id, 1);
+        self.quest_set_appearance(id, 1, true);
     }
 
     /// `Merc::Stand` (zone/merc.cpp:3910)
     pub(crate) fn merc_stand(&mut self, id: u16) {
-        self.quest_set_appearance(id, u32::from(EA_STANDING));
+        self.quest_set_appearance(id, u32::from(EA_STANDING), true);
     }
 
     /// `Merc::MercMeditate(isSitting)` (zone/merc.cpp:3869): a caster that is not full of mana sits, anything else

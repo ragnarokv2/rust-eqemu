@@ -59,6 +59,8 @@ mod gm_commands;
 mod gm_destructive;
 #[path = "scenarios/gm_sub_commands.rs"]
 mod gm_sub_commands;
+#[path = "scenarios/ldon_play.rs"]
+mod ldon_play;
 #[path = "scenarios/lua_names_a.rs"]
 mod lua_names_a;
 #[path = "scenarios/lua_names_b.rs"]

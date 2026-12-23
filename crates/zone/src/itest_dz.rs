@@ -316,3 +316,711 @@ async fn a_lone_leader_who_swaps_out_leaves_a_leader() {
     })
     .await;
 }
+
+/// DynamicZone applies a change to its own object before the call returns (dynamic_zone_base.cpp:743
+/// AddLockout), so a script reads what it has just written: in the same event and in one raised by it.
+#[tokio::test]
+async fn an_expedition_change_is_read_back_in_the_same_event() {
+    use std::sync::Arc;
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id IN ({},{})", chars[0].0, chars[1].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    with_scratch(&tables, move |db| async move {
+        let rules = Rules::default();
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &rules).await;
+        assert!(id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.dz_reload(id).await;
+        let (link, mut to_world) = crate::servertalk::test_link();
+        s.world = link;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = a.0;
+        c.name = a.1.clone().into_bytes();
+        let cid = s.entity.add_client(c);
+        let npc_type = NpcType {
+            npc_id: 77,
+            ..Default::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(npc_type), 0, [0.0; 4], None));
+
+        let dir = std::env::temp_dir().join(format!("zz_dz_same_event_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            format!(
+                r#"
+local function near(v, s) return v > s - 10 and v <= s end
+local function keys(t) local k = {{}} for n in pairs(t) do k[#k + 1] = n end table.sort(k) return table.concat(k, ',') end
+function event_signal(e)
+  local x = eq.get_expedition_by_dz_id({id})
+  local function say(k, ...)
+    local v = {{}}
+    for _, a in ipairs({{...}}) do v[#v + 1] = tostring(a) end
+    e.self:SetEntityVariable(k, table.concat(v, ' '))
+  end
+  if e.signal == 2 then
+    say('later', x:HasLockout('Boss'), keys(x:GetLockouts()))
+    return
+  end
+  if e.signal == 4 then
+    held:AddLockoutDuration('New', 100)
+    return
+  end
+  if e.signal == 3 then
+    held:RemoveAllMembers()
+    held:AddLockout('After', 60)
+    return
+  end
+  held = x
+  x:AddLockout('Boss', 600)
+  say('add', x:HasLockout('Boss'), near(x:GetLockouts()['Boss'], 600), keys(x:GetLockouts()))
+  x:AddLockoutDuration('Boss', 1000)
+  say('longer', near(x:GetLockouts()['Boss'], 1600))
+  x:UpdateLockoutDuration('Boss', 100)
+  x:UpdateLockoutDuration('None', 100)
+  say('update', near(x:GetLockouts()['Boss'], 100), x:HasLockout('None'))
+  x:RemoveLockout('Boss')
+  say('remove', x:HasLockout('Boss'))
+  x:AddReplayLockout(300)
+  say('replay', x:HasReplayLockout())
+  x:RemoveLockout('Replay Timer')
+  x:AddReplayLockoutDuration(300)
+  say('replayd', x:HasReplayLockout())
+  x:AddLockout('Boss', 600)
+  x:SetLocked(true)
+  say('locked', x:IsLocked())
+  x:SetSecondsRemaining(100)
+  -- only world shortens an instance (zone/dynamic_zone.cpp:242): the old time until it answers
+  say('seconds', x:GetSecondsRemaining() > 3000 and x:GetSecondsRemaining() <= 3600)
+  x:RemoveAllMembers()
+  say('members', x:GetMemberCount())
+  eq.signal(77, 2)
+end
+"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            r#"
+local function near(v, s) return v > s - 10 and v <= s end
+function event_signal(e)
+  local function say(k, ...)
+    local v = {}
+    for _, a in ipairs({...}) do v[#v + 1] = tostring(a) end
+    e.self:SetEntityVariable(k, table.concat(v, ' '))
+  end
+  local c = e.self
+  if e.signal == 2 then
+    c:AddExpeditionLockout('Mult', 'script', 100)
+    return
+  end
+  c:AddExpeditionLockout('Other', 'A', 600)
+  say('add', c:HasExpeditionLockout('Other', 'A'), c:GetExpeditionLockouts('Other')['A'] ~= nil)
+  c:AddExpeditionLockoutDuration('Other', 'A', 1000)
+  say('longer', near(c:GetExpeditionLockouts('Other')['A'], 1600))
+  c:RemoveExpeditionLockout('Other', 'A')
+  say('remove', c:HasExpeditionLockout('Other', 'A'))
+  c:AddExpeditionLockout('Other', 'A', 600)
+  c:RemoveAllExpeditionLockouts('Other')
+  say('removeall', c:HasExpeditionLockout('Other', 'A'))
+  -- a removal does not undo an add that follows it
+  c:AddExpeditionLockout('Other', 'B', 600)
+  say('kept', c:HasExpeditionLockout('Other', 'B'))
+  c:AddExpeditionLockout('Other', 'C', 600)
+  c:AddExpeditionLockoutDuration('Other', 'C', 1000)
+end
+"#,
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quests
+            .as_ref()
+            .unwrap()
+            .set_instance_backend(crate::quest_instances::InstanceCfg {
+                db: db.clone(),
+                rules: s.rules.clone(),
+                zones: [("qeynos2".to_string(), 2)].into(),
+            });
+        s.quest_event_player(crate::quest::Event::Signal, cid, "1");
+        s.quest_flush().await;
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "1", 0, &[]);
+        s.quest_flush().await;
+        // the signal it sent itself is due on the next pass
+        s.quest_process().await;
+        s.quest_flush().await;
+
+        let said = |id: u16, keys: &[&str]| -> Vec<String> {
+            keys.iter()
+                .map(|k| {
+                    let v = s.quest_prox.npc_vars.get(&(id, k.to_string()));
+                    format!("{k}: {}", v.map_or("-", String::as_str))
+                })
+                .collect()
+        };
+        assert_eq!(
+            said(cid, &["add", "longer", "remove", "removeall", "kept"]),
+            [
+                "add: true true",
+                "longer: true",
+                "remove: false",
+                "removeall: false",
+                "kept: true",
+            ]
+        );
+        assert_eq!(
+            said(
+                nid,
+                &[
+                    "add", "longer", "update", "remove", "replay", "replayd", "locked", "seconds",
+                    "members", "later",
+                ]
+            ),
+            [
+                "add: true true Boss",
+                "longer: true",
+                "update: true false",
+                "remove: false",
+                "replay: true",
+                "replayd: true",
+                "locked: true",
+                "seconds: true",
+                "members: 0",
+                "later: true Boss,Replay Timer",
+            ]
+        );
+        let sent: Vec<Vec<u8>> = std::iter::from_fn(|| to_world.try_recv().ok())
+            .filter_map(|m| match eq_servertalk::parse_message(&m[5..]) {
+                Some((crate::dz::OP_DZ_SET_SECONDS_REMAINING, d)) => Some(d.to_vec()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, [[id.to_le_bytes(), 100u32.to_le_bytes()].concat()]);
+        let instance = db.dz_load(id).await.unwrap().duration;
+        assert_eq!(instance, 3600, "the zone does not write the instance");
+        // carried out once: one row of each, the character's own rows too
+        let zone = s.dzs.get(&id).unwrap();
+        assert_eq!(zone.lockouts.len(), 2);
+        assert!(zone.locked && zone.members.is_empty());
+        let mut c = db.conn().await.unwrap();
+        for (table, rows) in [("dynamic_zone_lockouts", 2), ("character_expedition_lockouts", 4)] {
+            let n: Option<u32> = c
+                .query_first(format!("SELECT COUNT(*) FROM {}", db.t(table)))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(rows), "{table}");
+        }
+        // an instance past its time is still this dynamic zone: a change is made to its rows, not to the state
+        // before the event, which still has the member
+        db.dz_add_member(&dz, a.0).await;
+        s.dz_reload(id).await;
+        c.query_drop(format!("UPDATE {} SET duration = 0", db.t("instance_list")))
+            .await
+            .unwrap();
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "3", 0, &[]);
+        s.quest_flush().await;
+        for (table, rows) in [("dynamic_zone_lockouts", 1), ("character_expedition_lockouts", 0)] {
+            let n: Option<u32> = c
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {} WHERE event_name = 'After'",
+                    db.t(table)
+                ))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(rows), "{table}");
+        }
+        // the zone's half does not write again: a second write would make it 2600
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT duration FROM {} WHERE event_name = 'C'",
+                db.t("character_expedition_lockouts")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(1600));
+        // every new lockout is scaled by the multiplier and has a uuid (DzLockout::Create)
+        s.rules.set("Expedition:LockoutDurationMultiplier", "2.0");
+        db.dz_add_member(&dz, a.0).await;
+        s.dz_reload(id).await;
+        s.quest_event_player(crate::quest::Event::Signal, cid, "2");
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "4", 0, &[]);
+        s.quest_flush().await;
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: cid.into(),
+            op: eq_quest_lua::MobOp::AddDzLockout {
+                expedition: "Mult".into(),
+                event: "zone".into(),
+                seconds: 100,
+                uuid: String::new(),
+            },
+        })
+        .await;
+        let rows: Vec<(String, u32, bool)> = c
+            .query(format!(
+                "SELECT event_name, duration, from_expedition_uuid <> '' FROM {}
+                 WHERE event_name IN ('New', 'script', 'zone') ORDER BY event_name",
+                db.t("character_expedition_lockouts")
+            ))
+            .await
+            .unwrap();
+        let want = ["New", "script", "zone"].map(|e| (e.to_string(), 200, true));
+        assert_eq!(rows, want);
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT duration FROM {} WHERE event_name = 'New'",
+                db.t("dynamic_zone_lockouts")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(200), "the expedition's own row");
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}
+
+/// DynamicZone::HandleLockoutUpdate / HandleLockoutDuration (zone/dynamic_zone.cpp:1543-1610): in the dz's own
+/// instance an added or longer lockout reaches the players who are no members too, never a removal; whether the
+/// change was made here or in another zone.
+#[tokio::test]
+async fn lockouts_reach_non_members_inside_the_instance() {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_quest_lua::DzOpKind::*;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    // no members row for these two: one stands in the instance, the other outside
+    const INSIDE: u32 = 990_001;
+    const OUTSIDE: u32 = 990_002;
+    with_scratch(&tables, move |db| async move {
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        assert!(id > 0 && dz.instance_id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let zone = async |instance: u32, ids: &[u32]| {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.instance_id = instance as _;
+            s.zone = Some(z);
+            s.dz_reload(id).await;
+            for &char_id in ids {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.character_id = char_id;
+                s.entity.add_client(c);
+            }
+            let (link, to_world) = crate::servertalk::test_link();
+            s.world = link;
+            (s, to_world)
+        };
+        let (mut inside, _w) = zone(dz.instance_id, &[a.0, INSIDE]).await;
+        let (mut outside, mut to_world) = zone(0, &[OUTSIDE]).await;
+
+        let mut c = db.conn().await.unwrap();
+        let sql = format!(
+            "SELECT character_id, duration FROM {} WHERE event_name = ? ORDER BY character_id",
+            db.t("character_expedition_lockouts")
+        );
+        let mut rows = async |event: &str| -> Vec<(u32, u32)> {
+            c.exec(sql.as_str(), (event,)).await.unwrap()
+        };
+        let longer = |event: &str| AddLockoutDuration {
+            event: event.into(),
+            seconds: 1000,
+            members_only: false,
+        };
+        let add = |event: &str| AddLockout {
+            event: event.into(),
+            seconds: 600,
+        };
+
+        // the change is made in the instance
+        inside.dz_apply_op(id, add("Boss")).await;
+        assert_eq!(rows("Boss").await, [(a.0, 600), (INSIDE, 600)]);
+        inside.dz_apply_op(id, longer("Boss")).await;
+        assert_eq!(rows("Boss").await, [(a.0, 1600), (INSIDE, 1600)]);
+        inside.dz_apply_op(id, RemoveLockout("Boss".into())).await;
+        assert_eq!(rows("Boss").await, [(INSIDE, 1600)]);
+
+        // the change is made in another zone, and the instance hears of it from world
+        let mut relay = async |outside: &mut crate::Server, inside: &mut crate::Server, op| {
+            outside.dz_apply_op(id, op).await;
+            while let Ok(m) = to_world.try_recv() {
+                if let Some((op, d)) = eq_servertalk::parse_message(&m[5..]) {
+                    inside.world_handle_dz_message(op, d).await;
+                }
+            }
+        };
+        relay(&mut outside, &mut inside, add("Trash")).await;
+        assert_eq!(rows("Trash").await, [(a.0, 600), (INSIDE, 600)]);
+        assert_eq!(cached(&inside, id, "Trash"), Some(600));
+        relay(&mut outside, &mut inside, longer("Trash")).await;
+        assert_eq!(cached(&inside, id, "Trash"), Some(1600));
+        assert_eq!(rows("Trash").await, [(a.0, 1600), (INSIDE, 1600)]);
+        let update = UpdateLockoutDuration {
+            event: "Trash".into(),
+            seconds: 100,
+            members_only: true,
+        };
+        relay(&mut outside, &mut inside, update).await;
+        assert_eq!(rows("Trash").await, [(a.0, 100), (INSIDE, 100)]);
+        assert_eq!(cached(&inside, id, "Trash"), Some(1600));
+        relay(&mut outside, &mut inside, RemoveLockout("Trash".into())).await;
+        assert_eq!(cached(&inside, id, "Trash"), None);
+        assert_eq!(rows("Trash").await, [(INSIDE, 100)]);
+
+        // RemoveLockout("") is the event with no name, not every event of the expedition
+        relay(&mut outside, &mut inside, add("Keep")).await;
+        relay(&mut outside, &mut inside, RemoveLockout(String::new())).await;
+        assert_eq!(rows("Keep").await, [(a.0, 600), (INSIDE, 600)]);
+
+        // AddLockoutTime scales the added seconds for the expedition's own row too
+        outside
+            .rules
+            .set("Expedition:LockoutDurationMultiplier", "2.0");
+        relay(&mut outside, &mut inside, add("Twice")).await;
+        relay(&mut outside, &mut inside, longer("Twice")).await;
+        let l = outside.dzs[&id]
+            .lockouts
+            .iter()
+            .find(|l| l.event == "Twice");
+        assert_eq!(l.map(|l| l.duration), Some(3200));
+        outside
+            .rules
+            .set("Expedition:LockoutDurationMultiplier", "1.0");
+
+        // every member is removed before the instance hears of the changes: they are still the ones it knows,
+        // whichever message comes first (C++ changes its cached m_members on member messages only), and none gets
+        // the duration a second time
+        outside.dz_apply_op(id, SetLocked(true)).await;
+        outside.dz_apply_op(id, longer("Last")).await;
+        relay(&mut outside, &mut inside, RemoveAllMembers).await;
+        assert_eq!(rows("Last").await, [(a.0, 1000), (INSIDE, 1000)]);
+    })
+    .await;
+}
+
+/// The duration of the zone's own copy of an expedition lockout
+fn cached(s: &crate::Server, dz_id: u32, event: &str) -> Option<u32> {
+    let l = s.dzs[&dz_id].lockouts.iter().find(|l| l.event == event);
+    l.map(|l| l.duration)
+}
+
+/// A database that fails: the zone keeps its own copy of the change (scripts see it) and reads from it, and a
+/// failed write is never made late. A row another zone removed does not come back with its old values.
+#[tokio::test]
+async fn a_script_lockout_survives_a_database_failure() {
+    use std::sync::Arc;
+
+    use eq_quest_lua::DzOpKind::*;
+
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("data_buckets", ""),
+    ];
+    let a = chars[0].clone();
+    with_scratch(&tables, move |db| async move {
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            leader: DzMember {
+                id: a.0,
+                name: a.1.clone(),
+                status: status::ONLINE,
+            },
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        assert!(id > 0);
+        db.dz_add_member(&dz, a.0).await;
+
+        let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.dz_reload(id).await;
+        let npc_type = NpcType {
+            npc_id: 77,
+            ..Default::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(npc_type), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_dz_db_fail_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            format!(
+                r#"
+function event_signal(e)
+  if e.signal == 1 then
+    held = eq.get_expedition_by_dz_id({id})
+  elseif e.signal == 2 then
+    held:AddLockout('Boss', 600)
+  elseif e.signal == 4 then
+    held:AddLockout('Same', 600)
+  elseif e.signal == 5 then
+    held:AddLockout('Gone', 600)
+  elseif e.signal == 6 then
+    if held:HasLockout('Gone') then held:AddLockout('Seen', 60) end
+  elseif e.signal == 7 then
+    if held:HasLockout('Boss') then held:AddLockout('Read', 60) end
+  else
+    held:AddLockoutDuration('Trash', 1000)
+  end
+end
+"#
+            ),
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quests
+            .as_ref()
+            .unwrap()
+            .set_instance_backend(crate::quest_instances::InstanceCfg {
+                db: db.clone(),
+                rules: s.rules.clone(),
+                zones: [("qeynos2".to_string(), 2)].into(),
+            });
+        let mut c = db.conn().await.unwrap();
+        // renames the table away (every query on it fails) or back
+        let mut away = async |table: &str, away: bool| {
+            let (from, to) = (db.t(table), format!("{}_away", db.t(table)));
+            let (from, to) = if away { (from, to) } else { (to, from) };
+            c.query_drop(format!("RENAME TABLE {from} TO {to}"))
+                .await
+                .unwrap();
+        };
+        let rows = async |table: &str, event: &str| -> Vec<u32> {
+            let sql = format!("SELECT duration FROM {} WHERE event_name = ?", db.t(table));
+            let mut c = db.conn().await.unwrap();
+            c.exec(sql, (event,)).await.unwrap()
+        };
+        let signal = |s: &mut crate::Server, n: &str| {
+            s.quest_event_npc(crate::quest::Event::Signal, nid, None, n, 0, &[]);
+        };
+        signal(&mut s, "1");
+        s.quest_flush().await;
+
+        // the other zones are told the expire time that was written, not one taken when the zone hears of it
+        let (link, mut to_world) = crate::servertalk::test_link();
+        s.world = link;
+        signal(&mut s, "4");
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let seq = s.connect_seq.load(std::sync::atomic::Ordering::Relaxed);
+        s.quest_flush().await;
+        assert!(s.connect_seq.load(std::sync::atomic::Ordering::Relaxed) > seq);
+        let written = s.dzs[&id].lockouts.iter().find(|l| l.event == "Same");
+        let written = written.expect("written").expire_time;
+        let mut announced = None;
+        while let Ok(m) = to_world.try_recv() {
+            if let Some((crate::dz::OP_DZ_LOCKOUT, d)) = eq_servertalk::parse_message(&m[5..]) {
+                announced = Some(i64::from_le_bytes(d[20..28].try_into().unwrap()));
+            }
+        }
+        assert_eq!(announced, Some(written));
+
+        // the script's load of the dynamic zone fails, once
+        away("dynamic_zones", true).await;
+        signal(&mut s, "2");
+        away("dynamic_zones", false).await;
+        s.quest_flush().await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Boss").await, [600]);
+        assert_eq!(rows("character_expedition_lockouts", "Boss").await, [600]);
+
+        // a failed read: the getters answer from the zone's copy, and what follows is written at once
+        away("dynamic_zones", true).await;
+        signal(&mut s, "7");
+        away("dynamic_zones", false).await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Read").await, [60]);
+        s.quest_flush().await;
+
+        // one of the two writes fails: the other one stands, and the failed one is not made late
+        away("character_expedition_lockouts", true).await;
+        signal(&mut s, "3");
+        s.quest_flush().await;
+        away("character_expedition_lockouts", false).await;
+        s.process().await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Trash").await, [1000]);
+        assert!(
+            rows("character_expedition_lockouts", "Trash")
+                .await
+                .is_empty()
+        );
+
+        // both writes fail: the script still sees the lockout, after a reload too
+        let mut c = db.conn().await.unwrap();
+        let refused = ["dynamic_zone_lockouts", "character_expedition_lockouts"];
+        for (i, table) in refused.iter().enumerate() {
+            let sql = format!(
+                "CREATE TRIGGER {}_{i} BEFORE INSERT ON {} FOR EACH ROW BEGIN \
+                 IF NEW.event_name = 'Gone' THEN SIGNAL SQLSTATE '45000'; END IF; END",
+                db.t("gone"),
+                db.t(table)
+            );
+            c.query_drop(sql).await.unwrap();
+        }
+        signal(&mut s, "5");
+        s.quest_flush().await;
+        s.dz_reload(id).await;
+        signal(&mut s, "6");
+        s.quest_flush().await;
+        assert!(rows("dynamic_zone_lockouts", "Gone").await.is_empty());
+        assert_eq!(rows("dynamic_zone_lockouts", "Seen").await, [60]);
+
+        // a reduction by more than is left ends the lockout at its start
+        let trash = |s: &crate::Server| {
+            let l = s.dzs[&id].lockouts.iter().find(|l| l.event == "Trash");
+            let l = l.expect("cached").clone();
+            (l.expire_time, l.duration)
+        };
+        let (expire, duration) = trash(&s);
+        let change = |seconds| AddLockoutDuration {
+            event: "Trash".into(),
+            seconds,
+            members_only: false,
+        };
+        s.dz_apply_op(id, change(-5000)).await;
+        assert_eq!(trash(&s), (expire - i64::from(duration), 0));
+
+        assert_eq!(rows("dynamic_zone_lockouts", "Trash").await, [0]);
+
+        // another zone removes a character's row while a duration is added to it: the row written is this zone's
+        // lockout, not the removed one plus the addition
+        let mine = s.dzs[&id].lockouts.iter().find(|l| l.event == "Trash");
+        let mine = crate::dz_db::DzLockout {
+            duration: 700,
+            ..mine.expect("cached").clone()
+        };
+        db.dz_add_character_lockout(&[a.0], &mine).await;
+        let rows_of = db.t("character_expedition_lockouts");
+        for sql in [
+            format!("UPDATE {rows_of} SET duration = 5000 WHERE event_name = 'Trash'"),
+            "BEGIN".into(),
+            format!("DELETE FROM {rows_of} WHERE event_name = 'Trash'"),
+        ] {
+            c.query_drop(sql).await.unwrap();
+        }
+        let ids = [a.0];
+        tokio::join!(
+            db.dz_add_character_lockout_duration(&ids, &mine, 100),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                c.query_drop("COMMIT").await.unwrap();
+            }
+        );
+        assert_eq!(rows("character_expedition_lockouts", "Trash").await, [700]);
+        let _ = std::fs::remove_dir_all(&dir);
+    })
+    .await;
+}

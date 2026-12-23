@@ -543,7 +543,7 @@ impl ItemInstance {
         !self.custom_data.is_empty()
             // a load gives every item its own hero's forge model (shareddb.cpp:713), which a new one gets again
             || ((self.ornament_icon | self.ornament_idfile != 0
-                || ![0, self.item.HerosForgeModel as u32].contains(&self.ornament_hero_model))
+                || ![0, self.item.HerosForgeModel].contains(&self.ornament_hero_model))
                 && self.ornamentation_augment().is_none())
             || self.contents.values().any(|c| c.has_unrecorded())
     }

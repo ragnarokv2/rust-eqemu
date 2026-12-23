@@ -47,7 +47,7 @@ pub struct ZoneEntryReads {
     pub tables: (bool, bool),
     pub aa_rows: Vec<CharacterAlternateAbilities>,
     /// None: the rule is off, nothing was read
-    pub pet: Option<Option<SavedPet>>,
+    pub pet: Option<Result<Option<SavedPet>, ()>>,
     /// the suspended minion's rows (`Err`: the read failed, which is not "no minion")
     pub suspended_pet: Result<Option<SavedPet>, ()>,
     /// the inventory rows, or why they could not be read
@@ -356,7 +356,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         crate::aa::load_aa_rows(&db, cid),
         async {
             let pet = if pet_rule {
-                Some(crate::pets::load_pet_info_of(&db, cid).await)
+                Some(crate::pets::load_pet_row(&db, cid, 0).await)
             } else {
                 None
             };

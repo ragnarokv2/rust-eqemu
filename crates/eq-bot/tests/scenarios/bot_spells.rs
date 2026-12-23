@@ -889,10 +889,11 @@ fn group_cast(user: &'static str, spell: u32, spell_type: u32, gid: u32, ailment
         "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
          VALUES (3002, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
     ));
-    // the poison must land and stay: the level 1 owner could resist it, and it lasted one tick (formula 7: its level)
+    // the poison must land and stay: the level 1 owner could resist it. The owner poisons itself, so its duration is
+    // the PvP one (CalcBuffDuration, spells.cpp:2968), which was one tick (formula 7: its level)
     if let Some(id) = ailment {
         tweaks.push(format!(
-            "UPDATE {{p}}spells_new SET resisttype = 0, buffdurationformula = 3, buffduration = 30 WHERE id = {id}"
+            "UPDATE {{p}}spells_new SET resisttype = 0, pvp_duration = 3, pvp_duration_cap = 30 WHERE id = {id}"
         ));
     }
     run_with(tweaks, move |st| async move {

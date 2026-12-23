@@ -324,6 +324,8 @@ pub struct Client {
     pub suspended_pet: Option<crate::pets::SavedPet>,
     /// the suspended minion could not be read at zone-in: its rows are not written at a save
     pub suspended_pet_unread: bool,
+    /// the current pet's rows could not be read at zone entry: saves without a pet leave them
+    pub pet_unread: bool,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// ability id -> the AA timer slot the client is told for it (`Hooks::aa_timer_slots`); an ability
@@ -616,6 +618,7 @@ impl Client {
             evolve_exp_gain: None,
             suspended_pet: None,
             suspended_pet_unread: false,
+            pet_unread: false,
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

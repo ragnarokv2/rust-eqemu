@@ -156,7 +156,7 @@ impl Server {
                 .and_then(|id| self.spells.get(id))
                 .map(|s| calculate_counters(s))
         });
-        self.set_pet_state(pet, &state);
+        self.set_pet_state(pet, &state).await;
         // CalcBonuses, SetHP, SetMana
         self.recalculate_buffs(pet);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {

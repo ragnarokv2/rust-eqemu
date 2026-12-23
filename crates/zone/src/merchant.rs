@@ -1613,6 +1613,8 @@ impl Server {
         // client_update stays false as in C++ (a client delete packet makes the client
         // print "Tried to sell possessions that were NULL")
         // raised while the item is still there, as upstream: also for a sale the database then refuses
+        // shortcut: the script sees the purse before the price, where C++ has paid already
+        // (client_packet.cpp:14464, :14526); pay first if a script reads or takes money here
         self.quest_merchant_trade(
             id,
             crate::quest::Event::MerchantSell,

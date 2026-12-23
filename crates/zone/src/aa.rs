@@ -2153,8 +2153,9 @@ impl Server {
     }
 }
 
-/// An idempotent write, run up to `tries` times until it is answered. A slow failure (a lock wait runs
-/// out after 50 s) is not tried again: the zone waits.
+/// An idempotent write, run up to `tries` times until it is answered.
+/// shortcut: a failure that comes after 1 s or more is not tried again, as the zone waits on each try;
+/// queue the rows through the writer if that is ever seen
 async fn repeat<F>(tries: u32, what: &str, mut write: impl FnMut() -> F) -> bool
 where
     F: Future<Output = crate::db::R<()>>,

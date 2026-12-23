@@ -295,7 +295,7 @@ impl Db {
         self.dz_load_rows(Some(dz_id)).await?.pop()
     }
 
-    async fn dz_load_rows(&self, id: Option<u32>) -> Option<Vec<Dz>> {
+    pub(crate) async fn dz_load_rows(&self, id: Option<u32>) -> Option<Vec<Dz>> {
         let r = async {
             let mut c = self.conn().await?;
             let repo = self.repo::<DynamicZones>();

@@ -247,9 +247,14 @@ impl Server {
                 .corpses
                 .iter()
                 .filter(|(_, c)| {
-                    c.player
-                        .as_ref()
-                        .is_some_and(|p| p.character_id == char_id && p.db_id == 0)
+                    c.player.as_ref().is_some_and(|p| {
+                        // a refused death save made no row: this corpse is all that holds it
+                        p.character_id == char_id
+                            && p.db_id == 0
+                            && p.death_save.as_ref().is_none_or(|d| {
+                                d.row.load(std::sync::atomic::Ordering::SeqCst) != 0
+                            })
+                    })
                 })
                 .map(|(&i, _)| i)
                 .collect();

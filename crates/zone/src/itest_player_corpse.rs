@@ -1378,6 +1378,39 @@ async fn a_corpse_that_cannot_be_written_is_not_moved_away() {
     .await;
 }
 
+/// A summon leaves up a corpse whose death save was refused: no row holds what it holds.
+#[tokio::test]
+async fn a_summon_keeps_the_corpse_no_row_holds() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", ""), ("character_corpse_items", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let stored = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let stored = s.add_player_corpse(stored, None);
+        s.save_player_corpse(stored).await;
+
+        let mut corpse = s.make_player_corpse(c, 91, 0, 0).await.expect("a corpse");
+        corpse.player.as_mut().unwrap().death_save = Some(crate::player_corpse::DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: c,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        });
+        let unsaved = s.add_player_corpse(corpse, None);
+
+        assert_eq!(s.summon_all_corpses(c, [5.0, 0.0, 0.0, 0.0]).await, 1);
+        assert!(s.entity.corpses.contains_key(&unsaved), "it stays up");
+        assert_eq!(s.entity.corpses.len(), 2);
+    })
+    .await;
+}
+
 /// With Zone:EnableShadowrest an emptied corpse whose rows could not be deleted is deleted by its
 /// decay: its row keeps no coin and is not buried.
 #[tokio::test]

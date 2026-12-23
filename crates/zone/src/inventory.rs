@@ -2289,7 +2289,11 @@ pub(crate) async fn write_inventory(
     let mut c = match db.conn().await {
         Ok(c) => c,
         Err(e) => {
-            crate::db::note_fail();
+            // only a closed pool gives the save up: as `note_err` a server error at connect would too
+            match crate::db::kind(&e) {
+                crate::db::Kind::Closed => crate::db::note_err(&e),
+                _ => crate::db::note_fail(),
+            }
             log!(Error, "MySQL connection failed (inventory save): {e}");
             return;
         }

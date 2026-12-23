@@ -1527,7 +1527,7 @@ async fn a_failed_spawns_id_is_not_reused_while_actions_name_it() {
 }
 
 /// EntityList::MessageClose while the speaker is there: a line queued behind a promised NPC is heard even when
-/// its speaker is gone by the flush. Before, it was lost.
+/// its speaker is gone by the flush, after the lines queued before it. Before, it went out ahead of them.
 #[tokio::test(flavor = "current_thread")]
 async fn a_queued_line_outlives_its_speaker() {
     let (mut s, cid, nid) = with_spawnable(
@@ -1540,8 +1540,8 @@ end"#,
     s.remove_npc(nid);
     s.quest_flush().await;
     let text = said(&mut s, cid);
-    assert!(text.contains("parting words"), "{text}");
-    assert!(text.contains("first words"), "{text}");
+    let (first, parting) = (text.find("first words"), text.find("parting words"));
+    assert!(first.is_some() && first < parting, "{text}");
 }
 
 /// A message queued for a client goes with that client: a later one may get its id. Before, it stayed queued.

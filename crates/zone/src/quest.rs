@@ -75,6 +75,9 @@ pub enum Action {
     DzWritten(Box<DzWrite>),
     /// Lockout rows the script thread wrote for these characters: their clients here get the timers.
     DzLockoutRows(Vec<u32>),
+    /// a queued line whose speaker left before the flush: (id, clean name, position) and the line
+    #[allow(clippy::type_complexity)]
+    Left(Box<((u16, String, [f32; 3]), Action)>),
 }
 
 type DzWrite = (
@@ -127,7 +130,11 @@ impl Action {
     fn is_chat(&self) -> bool {
         matches!(
             self,
-            Action::Say(..) | Action::Shout(..) | Action::Emote(..) | Action::Message(..)
+            Action::Say(..)
+                | Action::Shout(..)
+                | Action::Emote(..)
+                | Action::Message(..)
+                | Action::Left(..)
         )
     }
 
@@ -3624,28 +3631,29 @@ impl Server {
                 | Action::AssignTask { .. }
                 | Action::SpeakWith(..)
                 | Action::DzWritten(..)
-                | Action::DzLockoutRows(..) => self.quest_pending.push(a),
+                | Action::DzLockoutRows(..)
+                | Action::Left(..) => self.quest_pending.push(a),
             }
         }
     }
 
-    /// A line `id` said that still waits behind a spawn goes out before `id` leaves: the C++ said it at once.
-    pub(crate) fn quest_say_before_leaving(&mut self, id: u16) {
-        let (lines, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.quest_pending)
-            .into_iter()
-            .partition(|a| {
-                matches!(a, Action::Say(who, _) | Action::Shout(who, _) | Action::Emote(who, _)
-                    if *who == u32::from(id))
-            });
-        self.quest_pending = rest;
+    /// A line `id` said that still waits behind a spawn outlives `id` (the C++ said it at once): it keeps its place
+    /// in the queue, with the name and position `id` leaves from.
+    pub(crate) fn quest_keep_lines_of(&mut self, id: u16) {
         let pos = (self.entity.npcs.get(&id).map(|n| n.position))
             .or_else(|| self.entity.clients.get(&id).map(|c| c.position));
-        if let Some(p) = pos.filter(|_| !lines.is_empty()) {
-            // as for the NPC of a death event: said under its name, from where it stands, without waiting
-            let leaving = (id, self.mob_clean_name(id), [p[0], p[1], p[2]]);
-            let before = self.quest_prox.departed.replace(leaving);
-            self.quest_apply(lines);
-            self.quest_prox.departed = before;
+        let Some(p) = pos else {
+            return;
+        };
+        let name = self.mob_clean_name(id);
+        for a in &mut self.quest_pending {
+            if matches!(a, Action::Say(who, _) | Action::Shout(who, _) | Action::Emote(who, _)
+                if *who == u32::from(id))
+            {
+                let line = std::mem::replace(a, Action::Var(VarWrite::ZoneClear));
+                let from = (id, name.clone(), [p[0], p[1], p[2]]);
+                *a = Action::Left(Box::new((from, line)));
+            }
         }
     }
 
@@ -3926,6 +3934,12 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
+            } else if let Action::Left(l) = a {
+                // as for the NPC of a death event: said under its name, from where it stood
+                let (from, line) = *l;
+                let before = self.quest_prox.departed.replace(from);
+                self.quest_apply(vec![line]);
+                self.quest_prox.departed = before;
             } else if a.is_chat() {
                 self.quest_apply(vec![a]);
             } else if let Action::SpeakWith(client_id, _, npc) = a

@@ -77,18 +77,10 @@ pub(crate) fn client_faction_con(
     owner: Option<u32>,
     race: u32,
 ) -> i32 {
+    let (me, target) = faction_sides(c, faction_id, Some(npc));
     let me = Mob {
-        // IsInvisible(tnpc)
-        invisible: crate::spell_invis::client_invisible_to(c, npc),
         faction_race: race,
-        ..client_faction_mob(c, faction_id, false)
-    };
-    let target = Mob {
-        is_npc: true,
-        merchant_type: npc.npc_type.merchanttype,
-        check_aggro: npc.combat.hate.contains(c.id),
-        see_invis_undead: npc.mob.see_invis_undead != 0,
-        ..Mob::default()
+        ..me
     };
     let owner_mob = owner.map(|char_id| Mob {
         is_client: true,
@@ -104,12 +96,30 @@ pub(crate) fn client_faction_con(
         c.deity,
         faction_id,
         data.factions.get(&faction_id),
-        Some(FactionTarget {
-            npc: &target,
+        target.as_ref().map(|npc| FactionTarget {
+            npc,
             owner: owner_mob.as_ref(),
         }),
         can_combat,
     )
+}
+
+/// The `this` and `tnpc` of `Client::GetFactionLevel`, with what it asks the two of them.
+fn faction_sides(c: &Client, faction_id: i32, npc: Option<&Npc>) -> (Mob, Option<Mob>) {
+    let me = Mob {
+        // IsInvisible(tnpc): nothing hides from no NPC
+        invisible: npc.is_some_and(|n| crate::spell_invis::client_invisible_to(c, n)),
+        ..client_faction_mob(c, faction_id, false)
+    };
+    let target = npc.map(|n| Mob {
+        is_npc: true,
+        ai_controlled: true,
+        merchant_type: n.npc_type.merchanttype,
+        check_aggro: n.combat.hate.contains(c.id),
+        see_invis_undead: n.mob.see_invis_undead != 0,
+        ..Mob::default()
+    });
+    (me, target)
 }
 
 /// `Client::GetReverseFactionCon(npc)`: what the NPC thinks of the client, for an NPC whose
@@ -304,12 +314,10 @@ impl Server {
         let npc = a
             .npc
             .and_then(|id| self.entity.npcs.get(&(id as u16)).map(|n| (id as u16, n)));
-        let me = client_faction_mob(c, a.faction, false);
-        let target = npc.map(|(id, n)| Mob {
-            check_aggro: n.combat.hate.contains(c.id),
-            merchant_type: n.npc_type.merchanttype,
-            ..self.special_con_mob(id)
-        });
+        let (me, mut target) = faction_sides(c, a.faction, npc.map(|(_, n)| n));
+        if let (Some(t), Some((id, _))) = (target.as_mut(), npc) {
+            t.primary_faction = self.primary_faction_of(id);
+        }
         let owner = npc
             .and_then(|(_, n)| n.pet.as_ref())
             .and_then(|p| self.entity.clients.get(&p.owner))

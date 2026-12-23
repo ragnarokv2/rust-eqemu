@@ -709,6 +709,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The `EVENT_TRADE` hand-over takes a container from the owner; what is in it stays with the owner. Before,
+    /// it was destroyed.
+    #[tokio::test]
+    async fn a_bag_handed_to_the_bot_script_leaves_its_contents() {
+        let (mut s, bot, owner) = gear().await;
+        let dir = event_trade_script(&mut s, "botbag");
+        let mut bag = item(5040, 0, 0);
+        bag.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+        bag.BagSlots = 8;
+        let mut src = DbItems::default();
+        src.insert(bag);
+        src.insert(item(5041, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5040, 5041]).await;
+        let content = ItemInstance::create_base(s.get_item(5041).unwrap(), 0, &mut s.items.serials);
+        let mut bag = ItemInstance::create_base(s.get_item(5040).unwrap(), 0, &mut s.items.serials);
+        bag.contents.insert(0, content);
+        s.cl(owner)
+            .unwrap()
+            .items
+            .inv
+            .put_item(invslot::TRADE_BEGIN, bag);
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        let inv = &s.cl(owner).unwrap().items.inv;
+        assert_eq!(inv.has_item(5040, 0, !0), -1, "the script has the bag");
+        assert!(inv.has_item(5041, 0, !0) != -1);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A trade that fails part way has taken items off the bot: its stats are worked out again (`CalcBotStats`,
     /// bot.cpp:4894-4897, where a return always comes with an accepted item). Before, they were not.
     #[tokio::test]

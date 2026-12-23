@@ -1454,10 +1454,11 @@ impl crate::Server {
     /// What the bot `bot` reads of `tar` (`None` when it is not in the zone).
     fn bot_target_info(&mut self, bot: u16, tar: u16) -> Option<Target> {
         let attack_flagged = self.bot_has_attack_flag(bot, tar);
+        let feared = self.is_feared(tar);
         let allowed = self.attack_allowed(bot, tar);
         let m = self.entity.mob_ref(tar)?;
         let (pos, size, race) = (m.position, m.size, m.race);
-        let (mezzed, feared, rooted) = (m.buffs.mezzed, m.buffs.feared, m.is_rooted());
+        let (mezzed, rooted) = (m.buffs.mezzed, m.is_rooted());
         let owned_by_player = {
             let o = self.ultimate_owner(tar);
             self.entity.clients.contains_key(&o)
@@ -2225,6 +2226,26 @@ mod tests {
         assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
         assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
         assert!(!n.mv.commands.is_empty());
+    }
+
+    /// bot.cpp:2834: a target fleeing at low health is a feared one (mob.h `IsFeared`). Before, only a fear spell
+    /// counted.
+    #[test]
+    fn a_fleeing_target_is_feared_for_a_bot() {
+        let (mut s, _owner, npc) = crate::spell_effects::tests::zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        assert!(!s.bot_target_info(id, npc).unwrap().feared);
+        s.entity.npcs.get_mut(&npc).unwrap().ai.flee_mode = true;
+        assert!(s.bot_target_info(id, npc).unwrap().feared);
     }
 
     /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run

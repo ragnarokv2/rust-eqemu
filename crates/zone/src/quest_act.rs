@@ -240,14 +240,11 @@ impl Server {
                     .await
             }
             ActOp::Mesmerize => {
-                // Mob::Mesmerize: mezzed (until the buffs are summed again), the cast breaks, the path stops
+                // Mob::Mesmerize: mezzed (until the buffs are summed again), the cast or song breaks, the path stops
                 if let Some(b) = self.buffs_mut(id) {
                     b.mezzed = true;
                 }
-                self.interrupt_active_spell(id);
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    crate::movement::stop_navigation(n);
-                }
+                self.mesmerize_interrupts(id);
             }
             ActOp::SetSeeInvisible { level, undead } => {
                 if let Some(m) = self.entity.mob_mut(id) {

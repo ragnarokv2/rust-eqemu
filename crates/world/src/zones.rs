@@ -1967,7 +1967,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod barter_route_tests {
+pub(crate) mod barter_route_tests {
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::*;
@@ -1978,7 +1978,7 @@ mod barter_route_tests {
     use crate::timer::Timer;
     use crate::world::Conn;
 
-    type Rx = UnboundedReceiver<Vec<u8>>;
+    pub(crate) type Rx = UnboundedReceiver<Vec<u8>>;
 
     fn world() -> World {
         let cfg = Config::parse(
@@ -1992,7 +1992,7 @@ mod barter_route_tests {
         World::new(cfg, Rules::default(), Db::offline(), tx)
     }
 
-    fn add_zone(w: &mut World, id: u32, zone: u32, instance: u32) -> Rx {
+    pub(crate) fn add_zone(w: &mut World, id: u32, zone: u32, instance: u32) -> Rx {
         let (tx, rx) = unbounded_channel();
         w.conns.insert(
             u64::from(id),

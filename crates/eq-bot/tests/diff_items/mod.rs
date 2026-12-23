@@ -448,6 +448,17 @@ const KNOWN: &[(&str, &str, &str)] = &[
         // takes it from the purse and keeps it in `m_parcel_platinum` with no window open
         "data-loss guard",
     ),
+    (
+        "itcoin",
+        "coin: gold to the shared bank (no such coin)",
+        "data-loss guard",
+    ),
+    (
+        "itgen",
+        "a move to a bank bag slot with no bag",
+        // `handle_move_item` refuses what `_PutItem` would destroy
+        "data-loss guard",
+    ),
 ];
 
 /// The per-operation table (`ITEMRESULT` lines) and the failure when an operation differs.

@@ -1,9 +1,5 @@
 //! The zone side of the broader Lua API (`eq-quest-lua`'s `api.rs`): the entity snapshot a script
 //! reads and the zone changes it asks for (`HostAction`). Applied from `quest_flush`.
-//!
-//! Not applied (logged only): `Client:Faction` (no faction hits yet),
-//! `Mob:SetAppearance`. `MoveTo` is a teleport (no walking to a place), `eq.spawn2` ignores its
-//! grid and guard arguments, `Client:Ding` and `GotoBind` do nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -169,14 +165,19 @@ impl Server {
                 0
             },
             appearance: n.appearance,
-            // a merc's owner (Merc::GetOwner) and its group (Lua_Merc::GetGroup)
+            // `Mob::GetOwnerID` (`ownerid`): a pet's, charmed NPC's or merc's owner, while it is there. A swarm
+            // pet has none (`GetOwner` asks its swarm info).
             owner: n
-                .merc
-                .as_deref()
-                .filter(|m| self.entity.clients.contains_key(&m.owner))
-                .map_or(0, |m| u32::from(m.owner)),
+                .pet
+                .as_ref()
+                .filter(|_| !n.is_swarm_pet())
+                .map(|p| p.owner)
+                .or_else(|| n.merc.as_deref().map(|m| m.owner))
+                .filter(|&o| self.mob_exists(o))
+                .map_or(0, u32::from),
             // (`Bot::IsPet()` is false, bot.h:325)
             is_pet: self.mob_has_owner(n.id) && n.merc.is_none() && n.bot.is_none(),
+            // a merc's group (Lua_Merc::GetGroup)
             group_id: (n.merc.is_some() || n.bot.is_some())
                 .then_some(())
                 .map_or(0, |()| {
@@ -322,6 +323,11 @@ impl Server {
             deity: c.pp.deity,
             base_race: c.pp.race as u16,
             target: u32::from(c.combat.target.unwrap_or(0)),
+            // the NPC that charmed the player
+            owner: c
+                .charmed_by
+                .filter(|&o| self.mob_exists(o))
+                .map_or(0, u32::from),
             account_id: c.account_id,
             account_name: String::from_utf8_lossy(&crate::pod::cstr_u8(&c.account_name))
                 .into_owned(),
@@ -1439,9 +1445,23 @@ impl Server {
                     self.db.dz_add_character_lockout(&[cid], &l).await;
                     self.dz_send_lockout_timers(id as u16).await;
                 }
+                // `Mob::Kill`: `Death(this, 0, SPELL_UNKNOWN, SkillHandtoHand)`
                 eq_quest_lua::MobOp::Kill => {
-                    let hit = eq_formulas::combat::DamageHitInfo::default();
-                    heap(|| self.npc_death(id as u16, id as u16, &hit, None, None)).await;
+                    let id = id as u16;
+                    let hit = eq_formulas::combat::DamageHitInfo {
+                        skill: eq_formulas::mob::skill::HAND_TO_HAND,
+                        ..Default::default()
+                    };
+                    // Client::Death: not before `ClientFinishedLoading`
+                    // shortcut: what a script queued for the client after this still names the id its corpse takes (as
+                    // after a `Damage` that kills); remap the queue if a script needs it
+                    match self.entity.clients.get(&id).map(|c| c.conn_state) {
+                        Some(crate::client::ConnState::ClientConnectFinished) => {
+                            heap(|| self.client_melee_death(id, id, &hit, None, None)).await;
+                        }
+                        Some(_) => {}
+                        None => heap(|| self.npc_death(id, id, &hit, None, None)).await,
+                    }
                 }
                 eq_quest_lua::MobOp::Damage {
                     from,

@@ -1148,6 +1148,14 @@ async fn run_with_retry_inner(
             }
             return fails.dropped == 0;
         }
+        // asked before `unreachable`, whose own connection may fail for good too
+        if fails.closed {
+            crate::log!(
+                Error,
+                "queued save for character [{cid}] is lost: the database pool is closed"
+            );
+            return false;
+        }
         // an outage does not use up the tries: the save waits
         let away = fails.away > 0 || db.unreachable().await;
         if away {
@@ -1228,6 +1236,26 @@ pub async fn save_currency(w: &DbWriter, cid: u32, pp: &crate::structs::emu::Pla
 
 #[cfg(test)]
 mod tests {
+    /// No server is needed. The job's connection has no options, so the outage ping goes through the
+    /// closed pool too: it used to be asked every second for good.
+    #[tokio::test]
+    async fn a_save_on_a_closed_pool_is_given_up_at_once() {
+        use super::*;
+        let pool = mysql_async::Pool::new(mysql_async::Opts::default());
+        pool.clone().disconnect().await.unwrap();
+        let db = Db::with_prefix(pool, "zz_rustzone_closed_");
+        let job: Job = Box::new(|db| {
+            Box::pin(async move {
+                let c = db.conn().await.map(drop);
+                crate::db::ok::<()>(c, "a save");
+            })
+        });
+        let pending = Pending::default();
+        let run = run_with_retry(&db, 7, &job, None, &pending);
+        let done = tokio::time::timeout(std::time::Duration::from_secs(10), run).await;
+        assert_eq!(done, Ok(false));
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 

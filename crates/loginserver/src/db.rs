@@ -196,7 +196,8 @@ impl Db {
         q += " LIMIT 1";
         let mut c = self.pool.get_conn().await?;
         let row: Option<Row> = c.exec_first(q, params).await?;
-        Ok(row.map(|r| account_row(&r)))
+        // As every C++ caller: a row with id 0 is no account
+        Ok(row.map(|r| account_row(&r)).filter(|a| a.id > 0))
     }
 
     /// LoginAccountsRepository::GetFreeID

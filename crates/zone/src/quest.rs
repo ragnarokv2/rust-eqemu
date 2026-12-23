@@ -3501,11 +3501,16 @@ impl Server {
                     VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
                 },
                 // Lua_Door: what a script changes about a door is there for the click that raised the event.
-                // (The save is async and waits; what follows it waits too, so it saves what C++ saves.)
+                // (The save is async and waits; what follows it waits too, so it saves what C++ saves. So does
+                // eq.create_door, and EntityList::CreateDoor reads the doors again: a change after it waits, or is lost.)
                 Action::Do(HostAction::DoorOp { door_id, op })
                     if op != eq_quest_lua::DoorOp::CreateDatabaseEntry
-                        && !self.quest_pending.iter().any(|p| {
-                            matches!(p, Action::Do(HostAction::DoorOp { door_id: d, op: eq_quest_lua::DoorOp::CreateDatabaseEntry }) if *d == door_id)
+                        && !self.quest_pending.iter().any(|p| match p {
+                            Action::Do(HostAction::DoorOp {
+                                door_id: d,
+                                op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
+                            }) => *d == door_id,
+                            p => matches!(p, Action::Do(HostAction::CreateDoor { .. })),
                         }) =>
                 {
                     self.quest_door_op(door_id, op)

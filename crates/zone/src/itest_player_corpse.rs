@@ -1339,6 +1339,38 @@ async fn an_emptied_corpse_is_not_buried_after_a_failed_delete() {
     .await;
 }
 
+/// The mark is in the database and only its answer is lost: the resurrection goes on.
+#[tokio::test]
+async fn a_rez_mark_with_a_lost_reply_still_resurrects() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        s.db = db.clone();
+        s.cl(c).unwrap().character_id = 9;
+        let corpse = s
+            .make_player_corpse(c, 90, 1000, 0)
+            .await
+            .expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let db_id = s.entity.corpses[&id].player.as_ref().unwrap().db_id;
+        assert_ne!(db_id, 0);
+        let cl = s.cl(c).unwrap();
+        cl.pending_rezz_exp = 1000;
+        cl.pending_rezz_corpse_db_id = db_id;
+        let (proxied, faults) = crate::itest::db_through_proxy(&db).await;
+        s.db = proxied;
+        *faults.lose_reply_to.lock().unwrap() = Some("SET `is_rezzed` = 1");
+
+        assert!(s.mark_rezzed(c).await);
+        assert_eq!(s.entity.clients[&c].pending_rezz_exp, 1000);
+    })
+    .await;
+}
+
 /// A resurrection whose corpse cannot be marked gives nothing and leaves the corpse its
 /// experience, from the answer to a cast and from the hover window.
 #[tokio::test]

@@ -2217,12 +2217,10 @@ impl Server {
             return true;
         }
         let db = self.db.clone();
-        let marked = match db.conn().await {
+        let repo = db.repo::<CharacterCorpses>();
+        let mut marked = match db.conn().await {
             Ok(mut conn) => {
-                let r = db
-                    .repo::<CharacterCorpses>()
-                    .resurrect_corpse(&mut conn, db_id)
-                    .await;
+                let r = repo.resurrect_corpse(&mut conn, db_id).await;
                 crate::db::ok(r.map(Some), "MarkCorpseAsResurrected").is_some()
             }
             Err(e) => {
@@ -2233,6 +2231,12 @@ impl Server {
                 false
             }
         };
+        // the answer may be what was lost: refusing a mark that is there loses the experience
+        if !marked && let Ok(mut conn) = db.conn().await {
+            let filter = format!("`id` = {db_id} AND `is_rezzed` = 1");
+            let n = repo.count(&mut conn, &filter).await;
+            marked = crate::db::ok(n, "MarkCorpseAsResurrected") > 0;
+        }
         // (without a row, or without experience to give, there is nothing to get twice)
         if marked || db_id == 0 || pending == 0 {
             return true;

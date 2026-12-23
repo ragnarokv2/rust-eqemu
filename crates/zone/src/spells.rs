@@ -848,8 +848,9 @@ impl Server {
         else {
             return true;
         };
-        let class_ok =
-            classes == 65535 || c.class_ == 0 || classes & crate::item_scroll::class_bit(c.class_) != 0;
+        let class_ok = classes == 65535
+            || c.class_ == 0
+            || classes & crate::item_scroll::class_bit(c.class_) != 0;
         if !class_ok && kind == CLICK2 {
             // eqstr_us.txt line 181 changed in RoF+: the text is sent instead
             c.message(

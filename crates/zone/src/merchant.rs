@@ -35,7 +35,8 @@ const WONT_SELL_NONSTDRACE2: u32 = 1164;
 const WONT_SELL_NONSTDRACE3: u32 = 1165;
 const WONT_SELL_DEEDS1: u32 = 1166;
 
-pub(crate) const SELL_HOLDS_ITEMS: &str = "Take out the augments or the bag's contents before selling that.";
+pub(crate) const SELL_HOLDS_ITEMS: &str =
+    "Take out the augments or the bag's contents before selling that.";
 
 /// string ids (zone/string_ids.h)
 pub const MERCHANT_BUSY: u32 = 1143;
@@ -2988,7 +2989,8 @@ mod tests {
         d.NoDrop = 1;
         let d = std::sync::Arc::new(d);
         let mut item = ItemInstance::new(d.clone(), 1, &mut s.items.serials);
-        item.contents.insert(0, ItemInstance::new(d, 1, &mut s.items.serials));
+        item.contents
+            .insert(0, ItemInstance::new(d, 1, &mut s.items.serials));
         s.cl(id).unwrap().items.inv.put_item(23, item);
         let sell = Merchant_Purchase_Struct {
             npcid: u32::from(npc),

@@ -57,8 +57,13 @@ impl Link {
             for d in conn.outgoing.drain(..) {
                 let _ = sock.send(&d).await;
             }
-            if tokio::time::Instant::now() >= end || conn.status == Status::Disconnecting {
+            if tokio::time::Instant::now() >= end {
                 return Err(format!("no session with {server}"));
+            }
+            // the stream gives up on an unanswered request after 5 s; a zone that boots longer is asked again
+            if conn.status == Status::Disconnecting {
+                conn = Connection::new_client(rand::random(), Instant::now());
+                continue;
             }
             if let Ok(Ok(n)) =
                 tokio::time::timeout(Duration::from_millis(20), sock.recv(&mut buf)).await
@@ -160,6 +165,28 @@ async fn run(
 mod tests {
     use super::*;
     use eq_stream::Opts;
+
+    /// A zone that takes longer than the stream's 5 s to boot still gets its client.
+    #[tokio::test]
+    async fn connect_waits_for_a_slow_server() {
+        let port = UdpSocket::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let link = tokio::spawn(Link::connect(port, Duration::from_secs(10)));
+        tokio::time::sleep(Duration::from_millis(5500)).await;
+        let sock = UdpSocket::bind(port).await.unwrap();
+        let mut buf = vec![0u8; 4096];
+        let (n, from) = sock.recv_from(&mut buf).await.unwrap();
+        let now = Instant::now();
+        let mut c = Connection::new_server(&buf[..n], 1, now, Opts::default()).unwrap();
+        c.process_packet(&buf[..n], now);
+        for d in c.outgoing.drain(..) {
+            sock.send_to(&d, from).await.unwrap();
+        }
+        assert!(link.await.unwrap().is_ok());
+    }
 
     /// A client and a server Connection wired through a lossy/reordering "wire".
     struct Pair {

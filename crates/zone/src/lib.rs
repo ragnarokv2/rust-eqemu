@@ -646,6 +646,9 @@ pub struct Server {
     pub handin_items_noted: std::collections::HashSet<(u16, u32)>,
     /// The new entity id of a client that died during its own hand-in: the C++ holds the pointer.
     pub handin_moved: HashMap<u16, u16>,
+    /// by serial number, how much of a handed-in item may still go back to a player. Never cleared: a script
+    /// can keep a handed-in item and push it long after the trade.
+    pub handin_left: HashMap<i32, i32>,
     /// the item ids already in `discovered_items` (discovery.rs)
     pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
@@ -844,6 +847,7 @@ impl Server {
             handin_money_noted: Default::default(),
             handin_items_noted: Default::default(),
             handin_moved: HashMap::new(),
+            handin_left: HashMap::new(),
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
             pending_task_selectors: Vec::new(),

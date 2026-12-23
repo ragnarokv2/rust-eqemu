@@ -762,6 +762,10 @@ impl Server {
                     .get(&client)
                     .filter(|_| !kept.contains(&i))
                     .and_then(|c| c.items.inv.get(i).cloned());
+                let inst = inst.map(|mut inst| {
+                    self.handin_note(&mut inst);
+                    inst
+                });
                 items.push(inst.as_ref().map(crate::item_scripts::item_info));
                 if let Some(inst) = inst {
                     self.delete_item_in_inventory(client, i, 0, i == invslot::slotCursor, true)

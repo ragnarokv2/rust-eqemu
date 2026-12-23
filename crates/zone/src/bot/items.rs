@@ -745,6 +745,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A bot script that pushes the handed-in bag back (the stock `items.return_bot_items`) returns the contents
+    /// once: they are with the owner already. Before, the pushed bag held them too.
+    #[tokio::test]
+    async fn a_pushed_bot_trade_bag_does_not_double_its_contents() {
+        let (mut s, bot, owner) = gear().await;
+        let dir = event_trade_script(&mut s, "botpush");
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            "function event_trade(e) e.other:PushItemOnCursor(e.trade.item1) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mut bag = item(5040, 0, 0);
+        bag.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+        bag.BagSlots = 8;
+        let mut src = DbItems::default();
+        src.insert(bag);
+        src.insert(item(5041, 0, 0));
+        s.items.source = Box::new(src);
+        s.load_items(vec![5040, 5041]).await;
+        let content = ItemInstance::create_base(s.get_item(5041).unwrap(), 0, &mut s.items.serials);
+        let mut bag = ItemInstance::create_base(s.get_item(5040).unwrap(), 0, &mut s.items.serials);
+        bag.contents.insert(0, content);
+        s.cl(owner)
+            .unwrap()
+            .items
+            .inv
+            .put_item(invslot::TRADE_BEGIN, bag);
+        s.cl(owner).unwrap().trade = crate::trade::TradeState {
+            with: Some(bot),
+            phase: crate::trade::TradePhase::Accepted,
+            ..Default::default()
+        };
+        s.bot_finish_trade(bot, owner, BotTradeType::ClientNormal, -1)
+            .await;
+        s.quest_flush().await;
+        let inv = &s.cl(owner).unwrap().items.inv;
+        let all = inv
+            .cursor
+            .iter()
+            .chain((invslot::GENERAL_BEGIN..=invslot::GENERAL_END).filter_map(|i| inv.get(i)));
+        let (mut bags, mut contents) = (0, 0);
+        for i in all {
+            bags += usize::from(i.id() == 5040);
+            contents += usize::from(i.id() == 5041) + i.contents.len();
+        }
+        assert_eq!((bags, contents), (1, 1));
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A trade that fails part way has taken items off the bot: its stats are worked out again (`CalcBotStats`,
     /// bot.cpp:4894-4897, where a return always comes with an accepted item). Before, they were not.
     #[tokio::test]

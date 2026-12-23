@@ -96,6 +96,13 @@ impl Server {
             let _ = tx.send(Box::new(move |s: &mut Server| {
                 if s.cl(id).is_some_and(|c| c.character_id == cid) {
                     finish(s, v);
+                    // the reply leaves now, not with the next tick's packets (no socket: tests read the outbox)
+                    if s.net.is_some() {
+                        s.pump_client(id);
+                        if let Some(n) = s.net.as_mut() {
+                            n.flush();
+                        }
+                    }
                 }
             }));
         });
@@ -118,6 +125,29 @@ impl Server {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use std::sync::{Arc, Mutex};
+
+    /// The answer of a search is sent when it is finished. Before, it waited in the client's outbox for the next
+    /// 32 ms tick.
+    #[tokio::test]
+    async fn a_search_answer_does_not_wait_for_the_tick() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            s.writer.set_sync(false);
+            let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let ops = eq_rof2::OpcodeMap::parse("");
+            s.net = Some(crate::net::Net::new(sock, Default::default(), ops));
+            let c = crate::client::Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            let id = s.entity.add_client(c);
+            s.off_loop(id, async {}, move |s, ()| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                c.outbox.push((eq_rof2::EmuOp(1), vec![]));
+            })
+            .await;
+            s.finish_one().await;
+            assert!(s.entity.clients[&id].outbox.is_empty());
+        })
+        .await;
+    }
 
     /// A client's reads run one after another and are answered in order; a flood of them is cut.
     #[tokio::test]

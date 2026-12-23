@@ -1526,6 +1526,24 @@ async fn a_failed_spawns_id_is_not_reused_while_actions_name_it() {
     assert!(s.entity.reserved.lock().unwrap().is_empty());
 }
 
+/// EntityList::MessageClose while the speaker is there: a line queued behind a promised NPC is heard even when
+/// its speaker is gone by the flush. Before, it was lost.
+#[tokio::test(flavor = "current_thread")]
+async fn a_queued_line_outlives_its_speaker() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  eq.spawn2(300, 0, 0, 1, 2, 3, 0):Say("first words")
+  e.self:Say("parting words")
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.remove_npc(nid);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("parting words"), "{text}");
+    assert!(text.contains("first words"), "{text}");
+}
+
 /// Depop on an NPC the same event spawned removes it, as in C++ where it is there at once.
 #[tokio::test(flavor = "current_thread")]
 async fn a_spawned_npc_can_be_depopped_at_once() {

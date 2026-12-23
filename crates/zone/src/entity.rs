@@ -323,6 +323,7 @@ impl Server {
     /// takes an NPC's id over; `release_entity_id` finishes it). The quest side (entity variables,
     /// timers) stays for the death events: the caller ends it with `quest_mob_removed`.
     pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
+        self.quest_say_before_leaving(id);
         // Bot::~Bot and Mob::~Mob: the heal rotations it was in
         self.heal_rotation_entity_gone(id);
         // the /shield of the one that goes, on both sides

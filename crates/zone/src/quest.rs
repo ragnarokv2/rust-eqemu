@@ -3629,6 +3629,26 @@ impl Server {
         }
     }
 
+    /// A line `id` said that still waits behind a spawn goes out before `id` leaves: the C++ said it at once.
+    pub(crate) fn quest_say_before_leaving(&mut self, id: u16) {
+        let (lines, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.quest_pending)
+            .into_iter()
+            .partition(|a| {
+                matches!(a, Action::Say(who, _) | Action::Shout(who, _) | Action::Emote(who, _)
+                    if *who == u32::from(id))
+            });
+        self.quest_pending = rest;
+        let pos = (self.entity.npcs.get(&id).map(|n| n.position))
+            .or_else(|| self.entity.clients.get(&id).map(|c| c.position));
+        if let Some(p) = pos.filter(|_| !lines.is_empty()) {
+            // as for the NPC of a death event: said under its name, from where it stands, without waiting
+            let leaving = (id, self.mob_clean_name(id), [p[0], p[1], p[2]]);
+            let before = self.quest_prox.departed.replace(leaving);
+            self.quest_apply(lines);
+            self.quest_prox.departed = before;
+        }
+    }
+
     pub(crate) fn mob_clean_name(&self, id: u16) -> String {
         if let Some((_, name, _)) = self.quest_prox.departed.as_ref().filter(|d| d.0 == id) {
             name.clone()

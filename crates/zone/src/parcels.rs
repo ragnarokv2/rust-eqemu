@@ -1871,7 +1871,8 @@ mod integrity_tests {
         .await;
     }
 
-    /// A parcel row has no place for custom data: such an item is not sent. Before, it went without it.
+    /// A parcel row has no place for custom data: such an item is not sent. Before, it went without it. An item
+    /// with only the hero's forge model of its own row is sent; before, it was refused after a login.
     #[tokio::test]
     async fn an_item_with_custom_data_is_not_sent() {
         use mysql_async::prelude::Queryable;
@@ -1908,6 +1909,16 @@ mod integrity_tests {
             let rows = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
             assert_eq!(c.query_first::<i64, _>(rows).await.unwrap(), Some(0));
             assert!(s.cl(id).unwrap().items.inv.get(slot).is_some());
+            // the hero's forge model a load gives an item is its own, not an ornament: it is sent
+            let mut armor: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (armor.ID, armor.NoDrop, armor.HerosForgeModel) = (1002, 1, 7);
+            let mut it = ItemInstance::new(std::sync::Arc::new(armor), 1, &mut serials);
+            it.ornament_hero_model = 7;
+            s.cl(id).unwrap().items.inv.put_item(slot + 1, it);
+            p.item_slot = (slot + 1) as u32;
+            s.do_parcel_send(id, &p).await;
+            let rows = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
+            assert_eq!(c.query_first::<i64, _>(rows).await.unwrap(), Some(1));
         })
         .await;
     }

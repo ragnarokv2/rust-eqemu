@@ -541,7 +541,9 @@ impl ItemInstance {
     /// an ornamentation that no augment gives. Such an item is not sold or sent (the C++ loses both).
     pub fn has_unrecorded(&self) -> bool {
         !self.custom_data.is_empty()
-            || ((self.ornament_icon | self.ornament_idfile | self.ornament_hero_model) != 0
+            // a load gives every item its own hero's forge model (shareddb.cpp:713), which a new one gets again
+            || ((self.ornament_icon | self.ornament_idfile != 0
+                || ![0, self.item.HerosForgeModel as u32].contains(&self.ornament_hero_model))
                 && self.ornamentation_augment().is_none())
             || self.contents.values().any(|c| c.has_unrecorded())
     }

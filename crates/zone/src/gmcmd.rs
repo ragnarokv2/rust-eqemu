@@ -1024,6 +1024,7 @@ mod tests {
             sp.formula.buff_duration = 3;
             sp.formula.endurance_cost = cost;
             sp.extra.ints.is_discipline = -1;
+            sp.short_buff = false; // the discipline slot, not the song window
             s.spells.insert_for_test(sp);
         }
         s.spells.records = 12;

@@ -1347,6 +1347,41 @@ async fn an_emptied_corpse_is_not_buried_after_a_failed_delete() {
     .await;
 }
 
+/// The GM who asks for a corpse to be buried is told when its row is not.
+#[tokio::test]
+async fn a_failed_bury_is_told_to_the_gm() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let t = [("character_corpses", "")];
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        use crate::gmcmd_rest::tests::{gm, run};
+        let (mut s, a, b) = gm();
+        s.db = db.clone();
+        s.cl(b).unwrap().character_id = 9;
+        let corpse = s.make_player_corpse(b, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.save_player_corpse(id).await;
+        let corpses = db.t("character_corpses");
+        sql(
+            &db,
+            format!("ALTER TABLE {corpses} ADD CONSTRAINT zz_bury CHECK (is_buried = 0)"),
+        )
+        .await;
+
+        s.cl(a).unwrap().combat.target = Some(id);
+        let said = run(&mut s, a, "#corpse depop 1").await;
+        assert_eq!(said.last().unwrap(), "The corpse could not be buried.");
+        assert!(!s.entity.corpses[&id].loot.depop);
+
+        s.cl(a).unwrap().combat.target = Some(b);
+        let said = run(&mut s, a, "#corpse depopall 1").await;
+        assert_eq!(said.last().unwrap(), "The corpses could not be buried.");
+        assert!(!s.entity.corpses[&id].loot.depop);
+    })
+    .await;
+}
+
 /// The mark is in the database and only its answer is lost: the resurrection goes on.
 #[tokio::test]
 async fn a_rez_mark_with_a_lost_reply_still_resurrects() {

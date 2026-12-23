@@ -794,8 +794,10 @@ impl Server {
             }
             let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {
+                let cid = c.character_id;
                 Box::pin(self.client_save(id, 0)).await;
                 self.merc_save_and_depop(id).await;
+                self.dz_set_member_status(cid, crate::dz_db::status::OFFLINE);
                 return false;
             }
             self.feign_forget_tick(id);
@@ -1009,9 +1011,10 @@ impl Server {
                 c.client_state = ClientState::LinkDead;
             }
             self.send_appearance(id, 18, 1, false);
-            Box::pin(self.on_disconnect(id, true)).await;
+            // LinkDead() says LinkDead, then OnDisconnect(true) has the last word: Offline
             let cid = self.cl(id).map_or(0, |c| c.character_id);
             self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD);
+            Box::pin(self.on_disconnect(id, true)).await;
             self.client_linkdead_ai_start(id);
         }
         true

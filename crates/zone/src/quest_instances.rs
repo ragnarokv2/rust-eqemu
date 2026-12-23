@@ -60,8 +60,13 @@ impl InstanceBackend {
     }
 
     /// The expedition calls (create validates and writes at once); the zone follows up with the actions.
-    pub fn expedition(&self, c: ExpCall) -> (ExpReply, Vec<HostAction>) {
-        self.on_rt(|r, db, cfg| r.block_on(run_expedition(db, cfg, c)))
+    /// `party`: for a create, the requester's group or raid as the zone holds it.
+    pub fn expedition(
+        &self,
+        c: ExpCall,
+        party: Option<crate::dz_db::Party>,
+    ) -> (ExpReply, Vec<HostAction>) {
+        self.on_rt(|r, db, cfg| r.block_on(run_expedition(db, cfg, c, party)))
             .unwrap_or_default()
     }
 
@@ -312,6 +317,7 @@ fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
 
 /// DynamicZone::TryCreate for an expedition: the request checks, then the rows, the members and
 /// the lockouts the request carries
+#[allow(clippy::too_many_arguments)]
 async fn create_expedition(
     db: &Db,
     cfg: &InstanceCfg,
@@ -320,11 +326,12 @@ async fn create_expedition(
     character_name: &str,
     gm: bool,
     disable_messages: bool,
+    party: crate::dz_db::Party,
 ) -> (ExpReply, Vec<HostAction>) {
     use crate::dz_db::{DzMember, RequestMessage, status, str_id};
     let now = crate::instances::unix_now() as i64;
     let req = db
-        .dz_request(&dz, character_id, character_name, gm, now)
+        .dz_request(&dz, character_id, character_name, gm, now, party)
         .await;
     let mut actions = vec![];
     // `disable_messages` (ExpeditionRequest::m_silent): the leader hears none of the request's checks;
@@ -380,7 +387,12 @@ async fn create_expedition(
     (ExpReply { id, info: None }, actions)
 }
 
-async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Vec<HostAction>) {
+async fn run_expedition(
+    db: &Db,
+    cfg: &InstanceCfg,
+    c: ExpCall,
+    party: Option<crate::dz_db::Party>,
+) -> (ExpReply, Vec<HostAction>) {
     use crate::dz_db::{DZ_TYPE_EXPEDITION, Dz};
     let none = (ExpReply::default(), vec![]);
     match c {
@@ -405,6 +417,8 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
             if zone_id == 0 || character_id == 0 {
                 return none;
             }
+            // the zone could not be asked for the group: never go ahead as the requester alone
+            let Some(party) = party else { return none };
             let dz = Dz {
                 name,
                 min_players,
@@ -422,6 +436,7 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 &character_name,
                 gm,
                 disable_messages,
+                party,
             )
             .await
         }
@@ -481,7 +496,8 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 zone_in: loc(0, t.zone_in_x, t.zone_in_y, t.zone_in_z, t.zone_in_h),
                 ..Dz::new_expedition()
             };
-            create_expedition(db, cfg, dz, character_id, &character_name, gm, false).await
+            let Some(party) = party else { return none };
+            create_expedition(db, cfg, dz, character_id, &character_name, gm, false, party).await
         }
         ExpCall::Info(id) => match db.dz_load(id).await {
             Some(d) => (
@@ -521,5 +537,35 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
             };
             (ExpReply { id, info: None }, vec![])
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The zone could not be asked who is in the group: the request must not go ahead as the requester alone.
+    #[tokio::test]
+    async fn an_expedition_whose_party_is_unknown_is_not_made_for_the_requester_alone() {
+        let cfg = InstanceCfg {
+            db: crate::itest::dead_db(),
+            rules: Rules::default(),
+            zones: HashMap::new(),
+        };
+        let call = ExpCall::Create {
+            requester: 1,
+            character_id: 1,
+            character_name: "Aa".into(),
+            gm: false,
+            zone: "2".into(),
+            version: 0,
+            duration: 60,
+            name: "x".into(),
+            min_players: 2,
+            max_players: 6,
+            disable_messages: false,
+        };
+        let (reply, actions) = run_expedition(&cfg.db, &cfg, call, None).await;
+        assert!(reply.id == 0 && actions.is_empty(), "{actions:?}");
     }
 }

@@ -56,7 +56,7 @@ a file with one episode>`. The test fails only when no batch could run; differen
   cannot be invited: the generator puts it before the group more often than after), `act lead <n>` is one act of a leader:
   1 move the first mate to raid group 2, 2 delegate the main assist to it, 3 raid-mark the NPC, 4 make it the group tank, 5
   group-mark the NPC, 6 group chat, 7 raid chat. No roll makes a group or raid packet, so for the windows of `group`,
-  `disband`, `raid`, `lead` and `shop` the number of those ops (`SOCIAL_OPS` in `analyze.rs`) is compared even when the
+  `disband`, `raid`, `lead`, `shop` and `cut` the number of those ops (`SOCIAL_OPS` in `analyze.rs`) is compared even when the
   window's token sets differ (`det <kind> <op> count`; the report shows both stacks' packets in order, a raid's action word
   after the colon: 8 create, 14 leader abilities, 0 add, 1 remove, 30 make leader).
 - Merchants: every episode has a merchant (the first class-41 NPC type with a list of 8 to 40 things) 8 units from its NPC and
@@ -89,9 +89,11 @@ a file with one episode>`. The test fails only when no batch could run; differen
 - Dice-driven outcomes (a death, a level-up, a kill, a fizzle, a resist, a cast cut short) are compared as rates, per episode
   (`stat episode window has died`, also per class); when the two stacks differ in one in an episode, the state it leaves
   (gems, buffs, pet and corpse rows) is not compared in that episode, coin only after a death, experience after a death or a
-  kill, and inventory also when a spell of the episode uses a reagent or makes an item. A corpse row counts as a death the
+  kill, and inventory also when a spell of the episode uses a reagent or makes an item. A spell that hits (a `spelldmg:` token)
+  on one stack only leaves out only `character_buffs` and `character_pet_buffs`. A corpse row counts as a death the
   bot did not see. A death in a window is an OP_Death naming the character; a zone-in on one stack only, with nothing dead, is
-  a difference. No gem holds a discipline (no mana, an endurance cost or upkeep): no spell book does (they are the `disc` action).
+  a difference. A death with no OP_ZonePlayerToBind in its window is reported (`stranded`); the zone at the bind point is not
+  booted here, so the character does not arrive there. No gem holds a discipline (no mana, an endurance cost or upkeep): no spell book does (they are the `disc` action).
 - The experience is seeded with the level (`exp_for_level`, `Client::GetEXPForLevel` without the race and class penalties).
 - Skills are set to `5 * level + 5` or the class's cap at the level, whichever is less, and only the skills the class has a cap for (`Client::HasSkill`, client.cpp:3171-3187, wants a cap, so no real character has more). The character walks 200 units away from the NPC before it camps, so a death in the 30 s of the camp is rarer. Item procs and focus effects are whatever the picked items have.
 - Both stacks draw random numbers unseeded here: a single window can differ by dice, only rates and the windows that

@@ -530,6 +530,30 @@ async fn disarming_needs_the_living_and_ends_invisibility() {
     assert!(c.combat.ability2.active() && c.invisible == 0);
 }
 
+/// `#guild delete` names the guild after deleting it, so one that is gone is "Invalid Guild", as the arm64 build of
+/// gm_commands/guild.cpp does.
+#[tokio::test]
+async fn a_deleted_guild_is_named_invalid_guild() {
+    with_scratch(&GUILD_TABLES, |db| async move {
+        let (mut s, id, _, _) = guild_zone(&db, GUILD_LEADER).await;
+        s.cl(id).unwrap().admin = 255;
+        s.cl(id).unwrap().pp.gm = 1;
+        s.command_dispatch(id, b"#guild delete 7", false).await;
+        let said: String = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect();
+        assert!(
+            said.contains("Guild Successfully Deleted | Name: Invalid Guild (7)"),
+            "{said}"
+        );
+    })
+    .await;
+}
+
 /// `#guild delete` of a guild that stays (its bank holds items) tells nobody it is gone.
 #[tokio::test]
 async fn a_guild_command_that_cannot_delete_changes_nothing() {

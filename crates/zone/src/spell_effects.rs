@@ -1318,16 +1318,7 @@ impl Server {
             }
             // SE_Mez: Mob::Mesmerize ends the cast and stops the walk (the mezzed flag follows the buff)
             if effect == 31 {
-                if self
-                    .entity
-                    .mob_ref(target)
-                    .is_some_and(|m| m.casting.is_casting())
-                {
-                    self.interrupt_active_spell(target);
-                }
-                if let Some(n) = self.entity.npcs.get_mut(&target) {
-                    crate::movement::stop_navigation(n);
-                }
+                self.mesmerize_interrupts(target);
                 continue;
             }
             // SE_SkillAttack: the caster's skill attack on the target, the base value as weapon damage and the limit value the chance
@@ -2371,6 +2362,8 @@ impl Server {
     /// The cast part of `Mob::Stun`: an interruptible spell breaks unless `PersistantCasting` (SE 229, percent)
     /// holds it (`random.Int(0, 99) > persistent_casting`).
     fn stun_interrupts_cast(&mut self, id: u16, mob: &eq_formulas::mob::Mob) {
+        // `bardsong ? bardsong : casting_spell_id` (spells.cpp:5775)
+        let song = self.pulsing_song(id);
         let casting = match self.entity.clients.get(&id) {
             Some(c) => c.casting.casting_spell_id(),
             None => self
@@ -2379,7 +2372,9 @@ impl Server {
                 .get(&id)
                 .and_then(|n| n.mob.casting.casting_spell_id()),
         };
-        let Some(spell) = casting else { return };
+        let Some(spell) = song.or(casting) else {
+            return;
+        };
         if self.spells.get(spell).is_some_and(|s| s.uninterruptible) {
             return;
         }
@@ -2388,8 +2383,59 @@ impl Server {
                 + mob.itembonuses.more.persistant_casting
                 + mob.aabonuses.more.persistant_casting,
         );
-        if i64::from(self.roll_int(0, 99)) > persistent {
+        if i64::from(self.roll_int(0, 99)) <= persistent {
+            return;
+        }
+        match song {
+            Some(song) => self.interrupt_song(id, song),
+            None => self.interrupt_active_spell(id),
+        }
+    }
+
+    fn pulsing_song(&self, id: u16) -> Option<u16> {
+        let song = self.entity.clients.get(&id)?.casting.song.as_ref()?;
+        Some(song.spell.id)
+    }
+
+    /// InterruptSpell(bardsong): the pulse ends, and a cast in the air with it (ZeroCastingVars)
+    fn interrupt_song(&mut self, id: u16, song: u16) {
+        let cast = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.casting.active.take());
+        self.send_cast_interrupt(id, song, 0, crate::spells::INTERRUPTED);
+        if let Some(cast) = cast.filter(|c| c.aa_rank != 0) {
+            self.aa_cast_failed(id, cast.aa_rank);
+        }
+    }
+
+    /// Mob::UnStun (NPC::UnStun is the same) stops a running stun timer; Client::UnStun tells the client with OP_Stun 0 either way
+    pub(crate) fn unstun(&mut self, id: u16) {
+        if let Some(m) = self.mob_mut(id)
+            && m.combat.stun.active()
+        {
+            m.combat.stun.stop();
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            let packet: eq_rof2::structs::emu::Stun_Struct = eq_rof2::pod::zeroed();
+            c.queue(eq_rof2::ops::OP_Stun, eq_rof2::pod::bytes(&packet).to_vec());
+        }
+    }
+
+    /// Mob::Mesmerize (spells.cpp:5833): `bardsong ? bardsong : casting_spell_id` breaks and the walk stops
+    pub(crate) fn mesmerize_interrupts(&mut self, id: u16) {
+        if let Some(song) = self.pulsing_song(id) {
+            self.interrupt_song(id, song);
+        } else if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.casting.is_casting())
+        {
             self.interrupt_active_spell(id);
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            crate::movement::stop_navigation(n);
         }
     }
 
@@ -2410,9 +2456,15 @@ impl Server {
         if duration == 0 {
             return;
         }
-        self.stun_interrupts_cast(id, &mob);
-        if let Some(m) = self.mob_mut(id) {
-            m.combat.stun.start(duration);
+        // Mob::Stun returns early on a longer stun; Client::Stun and NPC::Stun still do their part
+        let longer = self
+            .mob_ref(id)
+            .is_some_and(|m| m.combat.stun.remaining() > duration as u32);
+        if !longer {
+            self.stun_interrupts_cast(id, &mob);
+            if let Some(m) = self.mob_mut(id) {
+                m.combat.stun.start(duration);
+            }
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             let mut packet: Stun_Struct = pod::zeroed();
@@ -2618,8 +2670,10 @@ impl Server {
                     .values_mut()
                     // (`Aura::Process` takes the place of `NPC::Process`: an aura's buffs never tic)
                     .filter(|n| !n.p_depop && !n.asleep && n.aura.is_none())
+                    // the timer is checked before the slots are: it runs from the spawn (NPC::Process, npc.cpp:620),
+                    // so a first buff does not find it expired and tic at once
                     .filter_map(|n| {
-                        (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
+                        (n.buffs.tick.check() && !n.buffs.slots.is_empty()).then_some(n.id)
                     }),
             )
             .collect();
@@ -3334,6 +3388,26 @@ pub(crate) mod tests {
                 .collect();
             assert_eq!(durations, sent, "{tics} tics");
         }
+    }
+
+    /// An NPC's tic timer runs from its spawn (`NPC::Process`, npc.cpp:620): its first buff waits for the next tic.
+    #[tokio::test]
+    async fn an_npcs_first_buff_waits_for_its_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        let buff = spell(996, 2, 5, 100, false);
+        s.spells.insert_for_test(buff.clone());
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &m, &buff).await;
+        let left = |s: &Server| s.entity.npcs[&npc].buffs.slots[0].clone();
+        let tics = left(&s).unwrap().row.ticsremaining;
+        crate::timer::set_for_test(8000);
+        s.process_spell_ticks().await;
+        assert_eq!(left(&s).unwrap().row.ticsremaining, tics);
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        assert_eq!(left(&s).unwrap().row.ticsremaining, tics - 1);
     }
 
     /// `Buffs_Struct::UpdateClient` is the slot's and `Mob::BuffFadeBySlot` leaves it: a flagged buff that fades before

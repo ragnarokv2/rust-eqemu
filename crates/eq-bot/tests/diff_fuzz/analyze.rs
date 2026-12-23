@@ -257,6 +257,13 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
             _ => {}
         }
     }
+    // another's death is a kill; our own is not
+    if entries
+        .iter()
+        .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) != u32::from(me))
+    {
+        w.tokens.insert("kill".into());
+    }
     // our own death (OP_Death naming us) puts us at the bind point by a zone-in of its own: what follows is the dice's, not a
     // byte compare's. (OP_PreLogoutReply cannot be the sign: RoF2 has no number for it. A profile without a death is no death
     // either: `det_diffs` reports it)
@@ -265,6 +272,14 @@ pub fn record(action: &Action, me: u16, entries: Vec<Entry>) -> WinRec {
         .any(|e| e.op == "OP_Death" && u32_at(&e.body, 0) == u32::from(me))
     {
         w.tokens.insert("respawn".into());
+        // and a death the server sends no zone-in after never brings the player home (the bot's own dead flag cannot tell: the
+        // bind zone is not booted here)
+        if !entries
+            .iter()
+            .any(|e| !e.sent && e.op == "OP_ZonePlayerToBind")
+        {
+            w.tokens.insert("stranded".into());
+        }
     }
     w.entries = entries;
     w
@@ -316,7 +331,7 @@ fn window_dice(w: &WinRec) -> BTreeSet<&'static str> {
     let mut d = BTreeSet::new();
     for (tok, name) in [
         ("op:OP_LevelUpdate", "levelled up"),
-        ("op:OP_Death", "a kill"),
+        ("kill", "a kill"),
         ("msg:173", "fizzled"),
         ("msg:180", "fizzled"),
         // TARGET_RESISTED (spells.cpp:4492, 5188): no buff on the NPC, and no recourse on the caster
@@ -874,18 +889,35 @@ pub fn det_diffs(p: &Pair, masks: &[Mask], unordered: &[&str]) -> Vec<Det> {
     if !p.ok() {
         return out;
     }
+    // an OP_Death and no OP_ZonePlayerToBind (the runner waited for one), whatever the other stack did
+    fn stranded(r: &EpRes) -> Option<&WinRec> {
+        r.wins.iter().find(|w| w.tokens.contains("stranded"))
+    }
+    let (sa, sb) = (stranded(&p.cpp), stranded(&p.rust));
+    if let Some(w) = sa.or(sb) {
+        let show = |s: Option<&WinRec>| s.map_or("home", |_| "no zone-in").to_string();
+        out.push(Det {
+            sig: format!("{} stranded", w.kind),
+            cpp: show(sa),
+            rust: show(sb),
+        });
+    }
     // a stack whose character died and came back (its buffs gone, another id, the zone-in of its own) is not the other stack's:
     // what follows is another life, the rates of `died` judge the death
     let mut other_life = false;
     for (a, b) in p.cpp.wins.iter().zip(&p.rust.wins) {
         let dead = |w: &WinRec| w.tokens.contains("respawn");
-        if !other_life && asked_to_die(a) && dead(a) != dead(b) {
+        if !other_life && asked_to_die(a) && !(dead(a) && dead(b)) {
             let show = |w: &WinRec| (if dead(w) { "died" } else { "alive" }).to_string();
             out.push(Det {
                 sig: format!("{} death", a.kind),
                 cpp: show(a),
                 rust: show(b),
             });
+        }
+        // what a cut leaves of its window is no roll either, also when the cut is a death both stacks asked for
+        if !other_life && a.kind == "cut" {
+            social_diffs(a, b, &mut out);
         }
         other_life |= a.tokens.contains("respawn") || b.tokens.contains("respawn");
         if other_life {
@@ -1607,6 +1639,9 @@ mod tests {
         let mut died = mk(true);
         let mut entries = died.wins[0].entries.clone();
         entries.insert(0, entry("OP_Death", &with(32, &[(0, 1)])));
+        died.wins = vec![record(&a, 1, entries.clone())];
+        assert!(died.wins[0].tokens.contains("stranded"));
+        entries.push(entry("OP_ZonePlayerToBind", &[0; 16]));
         died.wins = vec![record(&a, 1, entries)];
         let p = pair(died);
         assert!(p.rust.wins[0].tokens.contains("respawn"));
@@ -1936,7 +1971,7 @@ mod tests {
             set(&["character_currency", "character_data", "character_spells"])
         );
         assert_eq!(
-            tables(&["op:OP_Death"], false),
+            tables(&["kill"], false),
             set(&["character_currency", "character_spells"])
         );
         assert_eq!(tables(&["died"], false), set(&["character_spells"]));
@@ -2125,6 +2160,28 @@ mod tests {
     }
 
     #[test]
+    fn the_social_ops_of_a_cut_are_compared_whatever_the_dice_and_the_death() {
+        for (how, toks) in [(12, "op:OP_Damage"), (11, "respawn")] {
+            let a = Action::Cut(how);
+            let side = |ops: &[&str], extra: &[&str]| {
+                let mut w = win(&a, extra, &[]);
+                w.entries = ops.iter().map(|op| entry(op, &[0; 4])).collect();
+                EpRes {
+                    wins: vec![w],
+                    ..EpRes::default()
+                }
+            };
+            let p = Pair {
+                ep: ep(1, vec![a.clone()]),
+                cpp: side(&["OP_ShopEndConfirm"], &["respawn"]),
+                rust: side(&[], &[toks, "respawn"]),
+            };
+            let d = det_diffs(&p, &[], &[]);
+            assert_eq!(d[0].sig, "cut OP_ShopEndConfirm count", "cut:{how}");
+        }
+    }
+
+    #[test]
     fn a_death_the_episode_asked_for_is_no_roll_and_both_must_die() {
         let a = Action::Cut(21);
         let side = |toks: &[&str], rows: &[&str]| EpRes {
@@ -2153,6 +2210,21 @@ mod tests {
         );
         // one did not die
         assert_eq!(sigs(side(&["respawn"], &[]), side(&[], &[])), ["cut death"]);
+        // neither did: the cut never happened
+        assert_eq!(sigs(side(&[], &[]), side(&[], &[])), ["cut death"]);
+        // an OP_Death that never brought the player home
+        assert_eq!(
+            sigs(side(&["respawn"], &[]), side(&["respawn", "stranded"], &[])),
+            ["cut stranded"]
+        );
+    }
+
+    #[test]
+    fn our_own_death_is_not_a_kill() {
+        let death = |who: u32| entry("OP_Death", &with(32, &[(0, who)]));
+        let dice = |who| window_dice(&record(&Action::Cut(11), 7, vec![death(who)]));
+        assert!(!dice(7).contains("a kill"), "{:?}", dice(7));
+        assert!(dice(9).contains("a kill"));
     }
 
     #[test]

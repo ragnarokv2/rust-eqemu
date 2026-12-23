@@ -857,9 +857,10 @@ fn group3_aa_tribute_feign() {
         let mut bot = st.new_character("skillbot", name).await;
         let mut c = st.conn().await;
         let p = st.prefix.clone();
-        // level 60 for the AA's level requirement, feign death 250, the hotkey AA owned
+        // level 60 for the AA's level requirement, a monk (Client::HasSkill: the class needs a cap for
+        // feign death) with the skill at 250, the hotkey AA owned
         c.query_drop(format!(
-            "UPDATE {p}character_data SET level = 60 WHERE name = '{name}'"
+            "UPDATE {p}character_data SET level = 60, class = 7 WHERE name = '{name}'"
         ))
         .await
         .unwrap();

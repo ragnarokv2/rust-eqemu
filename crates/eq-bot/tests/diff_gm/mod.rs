@@ -179,7 +179,8 @@ fn show(v: &[diff::Entry]) -> String {
 
 /// The ops that differ between two lists of packets, one line each (empty: they agree).
 fn compare(a: &[diff::Entry], b: &[diff::Entry], masks: &[diff::Mask]) -> Vec<String> {
-    let rep = diff::compare(a, b, masks, &[]);
+    let short = |v: &[diff::Entry]| v.iter().map(one_digit_pid).collect::<Vec<_>>();
+    let rep = diff::compare(&short(a), &short(b), masks, &[]);
     let mut out = vec![];
     for (k, d) in &rep.ops {
         let k = k.rsplit(' ').next().unwrap_or(k);
@@ -245,6 +246,25 @@ fn blank_pid(b: &mut [u8]) {
         }
         from = start;
     }
+}
+
+/// "PID (n)" with n cut to one 0. A process id may have 4 digits in one zone and 5 in the other, and a mask cannot
+/// explain a length difference. OP_SpecialMesg only: its text ends the packet, so nothing after it is a fixed offset.
+fn one_digit_pid(e: &diff::Entry) -> diff::Entry {
+    let mut e = e.clone();
+    if e.op == "OP_SpecialMesg" {
+        blank_pid(&mut e.body);
+        let mut i = 0;
+        while i < e.body.len() {
+            if e.body[i..].starts_with(b"PID (0") {
+                while e.body.get(i + 6) == Some(&b'0') {
+                    e.body.remove(i + 6);
+                }
+            }
+            i += 1;
+        }
+    }
+    e
 }
 
 /// Run a scenario on both stacks and judge it. `known`: (step label, why) of the DIFF steps that are understood and
@@ -539,4 +559,20 @@ fn diff_gm_commands_of_a_gm_admin() {
 #[test]
 fn diff_gm_player_chat_and_targeting() {
     agree(scenario("gmt", 0, script_chat, 1300), chat::KNOWN);
+}
+
+#[test]
+fn zones_whose_process_ids_differ_in_length_agree() {
+    let msg = |text: &str| diff::Entry {
+        sent: false,
+        link: "zone",
+        op: "OP_SpecialMesg".into(),
+        body: text.as_bytes().to_vec(),
+    };
+    let (a, b) = (
+        msg("Zone: PID (10159) Qeynos (45)"),
+        msg("Zone: PID (9958) Qeynos (45)"),
+    );
+    assert!(compare(std::slice::from_ref(&a), &[b], &masks()).is_empty());
+    assert!(!compare(&[a], &[msg("Zone: PID (9958) Qeynos (46)")], &masks()).is_empty());
 }

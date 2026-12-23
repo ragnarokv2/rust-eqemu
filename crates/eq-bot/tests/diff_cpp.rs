@@ -2258,6 +2258,9 @@ async fn start_rust(
         "zone_flags",
         "trader",
         "inventory",
+        // saved in the inventory's transaction when a world container changes: without the table the whole
+        // move is rolled back
+        "object_contents",
         "sharedbank",
         "character_item_recast",
         "character_evolving_items",
@@ -2267,6 +2270,9 @@ async fn start_rust(
         "guild_members",
         "guilds",
         "guild_tributes",
+        // a guild is not deleted while its bank holds anything: without the table the check fails and so does
+        // `#guild delete`
+        "guild_bank",
         "tribute_levels",
         "character_pet_name",
         "account_ip",
@@ -2511,6 +2517,16 @@ async fn start_rust(
                 .await
                 .unwrap();
         }
+    }
+    // a world scenario's clock (`diff_world::clock::pre_clock`) means "as of this stack's start": the copy above takes
+    // half a minute on a slow runner, and events a few minutes ahead were overdue when the zone booted. Only a clock
+    // set just now: the dump's own row is old and both stacks read it as it is.
+    if kind == "world" {
+        conn.query_drop(format!(
+            "UPDATE {prefix}eqtime SET realtime = UNIX_TIMESTAMP() WHERE realtime > UNIX_TIMESTAMP() - 600"
+        ))
+        .await
+        .unwrap();
     }
     let ltcp = free_tcp();
     let sod = free_udp();
@@ -3065,6 +3081,15 @@ async fn run(
     split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
+    if kind == "spells" {
+        // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report. The 2 s mana timer makes it, and
+        // whether that falls inside a cast or after it is the timer's phase; SetMana, SetEndurance and the regen tick
+        // make it too, so this also hides their reports (the ones that end a cast, `keepcasting` 0, are compared, as
+        // diff_casting does).
+        let timer_report = |e: &diff::Entry| e.op == "OP_ManaChange" && e.body.get(12) == Some(&1);
+        ta.retain(|e| !timer_report(e));
+        tb.retain(|e| !timer_report(e));
+    }
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {

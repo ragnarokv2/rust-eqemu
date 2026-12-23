@@ -645,6 +645,23 @@ fn blank_task_start_time(b: &mut [u8]) {
     }
 }
 
+/// gm_commands/guild.cpp passes `DeleteGuild()` and `GetGuildNameByID()` to one `fmt::format` call, so C++ orders them
+/// in no defined way: GCC on arm64 (CI and the server's platform, what Rust does) deletes first and names the guild
+/// "Invalid Guild"; GCC on x86_64 reads the name first. Off arm64 the C++ line is read as the arm64 build writes it.
+fn name_read_after_the_delete(e: &mut diff::Entry) {
+    const SAID: &[u8] = b"Guild Successfully Deleted | Name: ";
+    if e.op != "OP_SpecialMesg" {
+        return;
+    }
+    let Some(from) = e.body.windows(SAID.len()).position(|w| w == SAID) else {
+        return;
+    };
+    let from = from + SAID.len();
+    if let Some(len) = e.body[from..].windows(2).position(|w| w == b" (") {
+        e.body.splice(from..from + len, *b"Invalid Guild");
+    }
+}
+
 /// Compare the two runs; returns the number of differences nobody explains.
 pub fn judge(
     tag: &str,
@@ -681,6 +698,9 @@ pub fn judge(
             // the doors of the zone-in come in the standard library's order, a door at a time as a set
             super::split_doors(&mut a);
             super::split_doors(&mut b);
+            if !cfg!(target_arch = "aarch64") {
+                a.iter_mut().for_each(name_read_after_the_delete);
+            }
             let rep = diff::compare(&a, &b, &masks, super::UNORDERED);
             let mut line = vec![];
             for (k, d) in &rep.ops {

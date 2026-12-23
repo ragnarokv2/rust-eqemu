@@ -176,6 +176,30 @@ pub fn new_uuid() -> String {
     )
 }
 
+/// Who a request is for: the requester's raid or group as the zone holds it (`Server::dz_party`), leader
+/// first. The members are not read from the `group_id` table: that is written behind the zone and may not
+/// have a new one yet.
+#[derive(Clone, Debug, Default)]
+pub struct Party {
+    pub is_raid: bool,
+    pub leader: String,
+    pub names: Vec<String>,
+    /// A group whose leader is not in this zone: the zone's name for it may be stale, the request reads
+    /// `group_leaders` (ExpeditionRequest::CanGroupRequest, Group::GetLeaderName).
+    pub leader_group: Option<u32>,
+}
+
+impl Party {
+    pub fn solo(name: &str) -> Self {
+        Party {
+            is_raid: false,
+            leader: name.to_string(),
+            names: vec![name.to_string()],
+            leader_group: None,
+        }
+    }
+}
+
 /// What `ExpeditionRequest::Validate` found.
 #[derive(Clone, Debug, Default)]
 pub struct Request {
@@ -760,53 +784,6 @@ impl Db {
 
     // ---- the request ----
 
-    /// The names of the requester's raid (leader first, then by raid group) or group (leader first), or
-    /// just the requester.
-    /// (`ExpeditionRequest::CanRaidRequest`, `ExpeditionRequest::CanGroupRequest`)
-    async fn request_names(&self, char_id: u32, name: &str) -> (bool, String, Vec<String>) {
-        let Ok(mut c) = self.conn().await else {
-            return (false, name.to_string(), vec![name.to_string()]);
-        };
-        let raid: Vec<(String, u32, i8)> = c
-            .query(format!(
-                "SELECT m.name, m.groupid, m.israidleader FROM {t} m WHERE m.raidid = (SELECT raidid FROM {t} WHERE charid = {char_id} LIMIT 1) ORDER BY m.israidleader DESC, m.groupid, m.id",
-                t = self.t("raid_members")
-            ))
-            .await
-            .unwrap_or_default();
-        if !raid.is_empty() {
-            let leader = raid
-                .iter()
-                .find(|r| r.2 != 0)
-                .map_or(name.to_string(), |r| r.0.clone());
-            return (true, leader, raid.into_iter().map(|r| r.0).collect());
-        }
-        let group: Vec<(String, String)> = c
-            .query(format!(
-                "SELECT g.name, IFNULL((SELECT leadername FROM {l} WHERE gid = g.group_id LIMIT 1), '') FROM {t} g WHERE g.group_id = (SELECT group_id FROM {t} WHERE character_id = {char_id} LIMIT 1)",
-                t = self.t("group_id"),
-                l = self.t("group_leaders")
-            ))
-            .await
-            .unwrap_or_default();
-        if group.is_empty() {
-            return (false, name.to_string(), vec![name.to_string()]);
-        }
-        let leader = if group[0].1.is_empty() {
-            name.to_string()
-        } else {
-            group[0].1.clone()
-        };
-        let mut names = vec![leader.clone()];
-        names.extend(
-            group
-                .into_iter()
-                .map(|g| g.0)
-                .filter(|n| !n.eq_ignore_ascii_case(&leader)),
-        );
-        (false, leader, names)
-    }
-
     /// ExpeditionRequest::Validate for the character `char_id` creating `dz`
     pub async fn dz_request(
         &self,
@@ -815,14 +792,27 @@ impl Db {
         char_name: &str,
         gm_bypass: bool,
         now: i64,
+        mut party: Party,
     ) -> Request {
         use RequestMessage::{Str, Text};
-        let mut req = Request::default();
-        let (is_raid, leader_name, mut names) = self.request_names(char_id, char_name).await;
-        req.is_raid = is_raid;
-        req.leader_name = leader_name;
+        // the database's leader only if still a member: one who has left is never put into the party
+        if let Some(gid) = party.leader_group
+            && let Some(row) = crate::groups::db_get_leader_row(self, gid).await
+            && let Some(i) = party
+                .names
+                .iter()
+                .position(|n| n.eq_ignore_ascii_case(&row.leadername))
+        {
+            party.names[..=i].rotate_right(1);
+            party.leader.clone_from(&party.names[0]);
+        }
+        let mut req = Request {
+            is_raid: party.is_raid,
+            leader_name: party.leader,
+            ..Default::default()
+        };
         // a raid larger than the expedition: the leader and the lowest groups first, all checked
-        let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let name_refs: Vec<&str> = party.names.iter().map(String::as_str).collect();
         // ExpeditionRequest::CanMembersJoin
         let entries = {
             let Ok(mut c) = self.conn().await else {
@@ -843,7 +833,6 @@ impl Db {
             )
             .unwrap_or_default()
         };
-        names.clear();
         if entries.is_empty() {
             return req;
         }

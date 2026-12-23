@@ -468,6 +468,9 @@ impl Server {
         }
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
+        (loot.race, loot.gender, loot.size) = (c.race, c.gender, c.size);
+        // a Client's texture and helm texture are 0xFF
+        (loot.texture, loot.helmtexture) = (0xFF, 0xFF);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
         p.changed = true;
         if self.zone.as_ref().is_some_and(|z| z.graveyard_id != 0.0) {
@@ -1303,6 +1306,9 @@ impl Server {
             cc.level as u8,
             self.rules.i("NPC:CorpseUnlockTimer").max(0) as u32,
         );
+        (loot.race, loot.gender) = (cc.race as u16, cc.gender as u8);
+        (loot.texture, loot.helmtexture) = (cc.texture as u8, cc.helm_texture as u8);
+        loot.size = cc.size as f32;
         loot.coin = Coin {
             copper: cc.copper,
             silver: cc.silver,

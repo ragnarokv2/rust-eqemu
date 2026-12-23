@@ -147,6 +147,7 @@ const STILL_EXCLUDED: &[u32] = &[26, 74, 81, 83, 88, 104, 145];
 const PET_FX: &[u32] = &[33, 71, 106, 108];
 /// backstab, bash, kick, dragon punch, eagle strike, flying kick, round kick, tiger claw, frenzy
 const SKILLS: &[u32] = &[8, 10, 30, 21, 23, 26, 38, 52, 74];
+const FEIGN_DEATH: u32 = 25;
 const GEAR_SLOTS: &[u8] = &[2, 5, 6, 7, 8, 9, 12, 13, 14, 17, 18, 19, 20];
 
 pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
@@ -210,9 +211,11 @@ pub async fn load_catalog(p: &mysql_async::Pool) -> Result<Catalog, String> {
         }
         let q = format!(
             "SELECT skill_id, MIN(level) FROM skill_caps WHERE class_id = {class} AND cap > 0 AND skill_id IN ({}) GROUP BY skill_id",
-            join(SKILLS)
+            join(&[SKILLS, &[FEIGN_DEATH]].concat())
         );
         cc.skills = c.query(&q).await.map_err(|e| format!("{q}: {e}"))?;
+        cc.feign = cc.skills.iter().find(|s| s.0 == FEIGN_DEATH).map(|s| s.1);
+        cc.skills.retain(|s| s.0 != FEIGN_DEATH);
         let m = 1u32 << (class - 1);
         let mask = GEAR_SLOTS.iter().fold(0u32, |a, s| a | 1 << s);
         let q = format!(
@@ -962,6 +965,17 @@ async fn episode(
             &ep.gear,
         )
         .await;
+        // a death: give the server the time to send the character home
+        let dead = || bot.with_model(|m| m.dead.contains_key(&m.me.id));
+        let sent_home = || {
+            since(&cap, from)
+                .iter()
+                .any(|e| !e.sent && e.op == "OP_ZonePlayerToBind")
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while dead() && !sent_home() && std::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
         // (a zone-in gives the character another id)
         let me = bot.with_model(|m| m.me.id);
         let t = since(&cap, from);
@@ -1191,12 +1205,18 @@ async fn offer<'a>(
             }
         }
         None => {
-            bot.wait_op(
-                eq_rof2::ops::OP_TradeRequestAck,
-                acks,
-                Duration::from_secs(5),
-            )
-            .await;
+            // a merchant in a fight does not trade (an area song reaches it): a client has no window to drop an item into, and
+            // the stacks handle a move there differently (the port keeps the item on the cursor, the C++ summons it again)
+            if !bot
+                .wait_op(
+                    eq_rof2::ops::OP_TradeRequestAck,
+                    acks,
+                    Duration::from_secs(5),
+                )
+                .await
+            {
+                return Ok((other, mate));
+            }
         }
     }
     act(bot, Act::Wait(600)).await;

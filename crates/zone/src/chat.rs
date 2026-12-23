@@ -1183,28 +1183,17 @@ impl Server {
                     }
                     return;
                 }
-                let gname = self
-                    .guilds
-                    .get_guild_name(gid)
-                    .unwrap_or("Unknown")
-                    .to_string();
                 // ZoneGuildManager::DeleteGuild: a guild that stays is not told to anybody as gone
                 let ok = self.guilds.delete_guild(&self.db, gid).await;
-                if !ok {
-                    if let Some(c) = self.cl(id) {
-                        c.message(
-                            chat::WHITE,
-                            &format!("Guild Unsuccessfully Deleted | Name: {gname} ({gid})"),
-                        );
-                    }
-                    return;
+                if ok {
+                    crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
                 }
-                crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+                // C++ orders the delete and the name read in no defined way; its arm64 build (the server's platform) deletes first
+                let gname = self.guilds.get_guild_name(gid).unwrap_or("Invalid Guild");
+                let how = if ok { "Successfully" } else { "Unsuccessfully" };
+                let text = format!("Guild {how} Deleted | Name: {gname} ({gid})");
                 if let Some(c) = self.cl(id) {
-                    c.message(
-                        chat::WHITE,
-                        &format!("Guild Successfully Deleted | Name: {} ({})", gname, gid),
-                    );
+                    c.message(chat::WHITE, &text);
                 }
             }
             "list" => {

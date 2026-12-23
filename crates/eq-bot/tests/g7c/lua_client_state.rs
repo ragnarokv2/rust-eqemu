@@ -397,8 +397,9 @@ const ROUND16: &[(&str, &str, &str)] = &[
         "e.self:GetModCharacterFactionLevel(221) .. ',' .. e.self:GetModCharacterFactionLevel(219) .. ',' .. e.self:GetModCharacterFactionLevel(99999999)",
         "50,0,0",
     ),
+    // a feigned client is indifferent to all: stand up first
     (
-        "",
+        "e.self:SetFeigned(false)",
         "e.self:GetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201, 221, nil) .. ',' .. e.self:GetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201, 219, nil)",
         "4,5",
     ),

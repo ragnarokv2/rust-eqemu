@@ -669,12 +669,19 @@ impl Server {
         }
         let slot = u32_at(d, 4) as i16;
         let mut charges = u32_at(d, 8);
-        let Some((item, stackable, held)) = self
+        let Some((item, stackable, held, holds_items)) = self
             .entity
             .clients
             .get(&id)
             .and_then(|c| c.items.inv.get(slot))
-            .map(|i| (i.item.clone(), i.is_stackable(), i.charges))
+            .map(|i| {
+                (
+                    i.item.clone(),
+                    i.is_stackable(),
+                    i.charges,
+                    !i.contents.is_empty(),
+                )
+            })
         else {
             return;
         };
@@ -694,6 +701,14 @@ impl Server {
         else {
             return;
         };
+        // augments and bag contents would go with the item (a guard the C++ `Handle_OP_AltCurrencySell` lacks);
+        // with no reply the client keeps it
+        if holds_items {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, crate::merchant::SELL_HOLDS_ITEMS);
+            }
+            return;
+        }
         let mut cost = self.alt_unit_price(&ml, &item);
         // the share rounded to nothing: nothing is taken (as the adventure merchant refuses)
         if cost == 0 && item.Stackable != 0 && item.MaxCharges > 1 {
@@ -1725,7 +1740,21 @@ mod tests {
         s.cl(id).unwrap().alt_currency[&CURRENCY]
     }
 
-    /// A reload that cannot read keeps the list, so a purchase is still paid for.
+    /// Selling takes the whole item, so one with augments or with things in it is not bought.
+    /// Before, the augments and the bag's contents were destroyed.
+    #[tokio::test]
+    async fn an_item_that_holds_others_is_not_sold() {
+        let (mut s, id, npc) = trading();
+        let held = s.get_item(CURRENCY_ITEM).unwrap();
+        let held = ItemInstance::create_base(held, 1, &mut s.items.serials);
+        let wares = s.cl(id).unwrap().items.inv.inv.get_mut(&23).unwrap();
+        wares.contents.insert(0, held);
+        sell(&mut s, id, npc).await;
+        assert_eq!(count_of(&mut s, id, WARES), 1);
+        assert_eq!(balance(&mut s, id), 150);
+    }
+
+    /// A reload that cannot read, so a purchase is still paid for.
     #[tokio::test]
     async fn a_failed_currency_reload_does_not_make_wares_free() {
         let (mut s, id, npc) = trading();

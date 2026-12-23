@@ -632,7 +632,7 @@ impl Server {
                     .unwrap_or(255)
             })),
             "GetPet" => b(self.pet_of(id).unwrap_or(0)),
-            "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            "GetUltimateOwner" => b(self.cpp_ultimate_owner(id)),
             // Mob::GetMobTypeIdentifier: a client's character id, an NPC's type id
             "GetMobTypeIdentifier" => match (c, t) {
                 (Some(c), _) => b(c.character_id),
@@ -2082,20 +2082,8 @@ impl Server {
                 }
                 return;
             }
-            // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)
-            // NPC::UnStun is Mob::UnStun: the stun timer stops
             "UnStun" => {
-                if let Some(m) = self.mob_mut(id)
-                    && m.combat.stun.active()
-                {
-                    m.combat.stun.stop();
-                    if let Some(c) = self.entity.clients.get_mut(&id) {
-                        let mut packet: eq_rof2::structs::emu::Stun_Struct = eq_rof2::pod::zeroed();
-                        // Client::UnStun: OP_Stun with duration 0
-                        packet.duration = 0;
-                        c.queue(eq_rof2::ops::OP_Stun, eq_rof2::pod::bytes(&packet).to_vec());
-                    }
-                }
+                self.unstun(id);
                 return;
             }
             // Client::Stand / Sit / Duck: SetAppearance(eaStanding / eaSitting / eaCrouching)

@@ -417,6 +417,8 @@ async fn run_expedition(
             if zone_id == 0 || character_id == 0 {
                 return none;
             }
+            // the zone could not be asked for the group: never go ahead as the requester alone
+            let Some(party) = party else { return none };
             let dz = Dz {
                 name,
                 min_players,
@@ -434,7 +436,7 @@ async fn run_expedition(
                 &character_name,
                 gm,
                 disable_messages,
-                party.unwrap_or_else(|| crate::dz_db::Party::solo(&character_name)),
+                party,
             )
             .await
         }
@@ -494,7 +496,7 @@ async fn run_expedition(
                 zone_in: loc(0, t.zone_in_x, t.zone_in_y, t.zone_in_z, t.zone_in_h),
                 ..Dz::new_expedition()
             };
-            let party = party.unwrap_or_else(|| crate::dz_db::Party::solo(&character_name));
+            let Some(party) = party else { return none };
             create_expedition(db, cfg, dz, character_id, &character_name, gm, false, party).await
         }
         ExpCall::Info(id) => match db.dz_load(id).await {
@@ -535,5 +537,35 @@ async fn run_expedition(
             };
             (ExpReply { id, info: None }, vec![])
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The zone could not be asked who is in the group: the request must not go ahead as the requester alone.
+    #[tokio::test]
+    async fn an_expedition_whose_party_is_unknown_is_not_made_for_the_requester_alone() {
+        let cfg = InstanceCfg {
+            db: crate::itest::dead_db(),
+            rules: Rules::default(),
+            zones: HashMap::new(),
+        };
+        let call = ExpCall::Create {
+            requester: 1,
+            character_id: 1,
+            character_name: "Aa".into(),
+            gm: false,
+            zone: "2".into(),
+            version: 0,
+            duration: 60,
+            name: "x".into(),
+            min_players: 2,
+            max_players: 6,
+            disable_messages: false,
+        };
+        let (reply, actions) = run_expedition(&cfg.db, &cfg, call, None).await;
+        assert!(reply.id == 0 && actions.is_empty(), "{actions:?}");
     }
 }

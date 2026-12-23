@@ -861,12 +861,11 @@ impl Server {
             self.levitate_faded(id);
         }
         // BuffFadeBySlot -> SE_Fear / SE_Blind: the NPC stops running about unless the other keeps it up
-        if self
-            .spells
-            .get(buff.row.spell_id)
-            .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 20 | 23)))
-        {
-            self.fear_faded(id);
+        if let Some(fear) = self.spells.get(buff.row.spell_id).and_then(|s| {
+            let e = &s.formula.effect_id;
+            (e.contains(&20) || e.contains(&23)).then(|| e.contains(&23))
+        }) {
+            self.fear_faded(id, fear);
         }
         // BuffFadeBySlot -> SE_SetBodyType
         if let Some(sp) = self.spells.get(buff.row.spell_id).cloned() {

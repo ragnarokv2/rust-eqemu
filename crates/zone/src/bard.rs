@@ -335,6 +335,17 @@ impl Server {
             self.send_cast_interrupt(id, song.spell.id, song.slot, SONG_ENDS_ABRUPTLY);
         }
     }
+
+    /// DoCastingChecksOnCaster: Divine Aura alone is refused with InterruptSpell, which ends a pulsing song without
+    /// a word (spells.cpp:565); stun, mez, fear and silence are refused first and leave it.
+    pub(crate) fn divine_aura_ends_song(&mut self, id: u16) {
+        if self.entity.clients.get_mut(&id).is_some_and(|c| {
+            c.buffs.divine_aura
+                && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared || c.buffs.silenced)
+        }) {
+            self.end_song(id, false);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -586,6 +597,126 @@ mod tests {
                     && d.get(4..8) == Some(&12689u32.to_le_bytes()[..])),
             "those around hear SONG_ENDS_ABRUPTLY_OTHER"
         );
+    }
+
+    /// Mob::Stun interrupts `bardsong` (spells.cpp:5775): a stunned bard's pulsing song ends.
+    #[tokio::test]
+    async fn a_stun_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        // the stun's roll against persistent casting: 0 <= 0 would keep the song
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[99.0]));
+        s.spell_stun(id, 1000, 0, false);
+        let c = &s.entity.clients[&id];
+        assert!(c.casting.song.is_none(), "ended");
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, d)| *o == eq_rof2::ops::OP_InterruptCast
+                    && d.get(4..8) == Some(&12686u32.to_le_bytes()[..]))
+        );
+    }
+
+    /// Divine Aura refuses a cast with InterruptSpell, which ends the song without a word (spells.cpp:565);
+    /// a silenced bard is refused before that and keeps the song.
+    #[tokio::test]
+    async fn a_cast_refused_by_divine_aura_ends_the_song_and_one_by_silence_does_not() {
+        for (silenced, ends) in [(true, false), (false, true)] {
+            let (mut s, id) = bard_fixture();
+            let song = heal_song(801, 10);
+            s.spells.insert_for_test(song.clone());
+            s.spells.insert_for_test(heal_song(802, 1));
+            s.start_song(id, &Arc::new(song), 0, id);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.pp.mem_spells[0] = 802;
+            c.buffs.divine_aura = true;
+            c.buffs.silenced = silenced;
+            c.outbox.clear();
+            let packet: Vec<u8> = [0u32, 802, 0, 0, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .chain([0; 16])
+                .collect();
+            s.cast_spell_request(id, &packet).await;
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.casting.song.is_none(), ends, "silenced {silenced}");
+            assert!(
+                c.outbox
+                    .iter()
+                    .all(|(o, _)| *o != eq_rof2::ops::OP_InterruptCast)
+            );
+        }
+    }
+
+    /// Mob::Mesmerize interrupts `bardsong`, with no persistent casting roll (spells.cpp:5833).
+    #[tokio::test]
+    async fn a_mez_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        let mut mez = crate::spell_effects::tests::spell(805, 31, 1, 3, false);
+        mez.formula.max_value[0] = 100;
+        s.spells.insert_for_test(song.clone());
+        s.spells.insert_for_test(mez);
+        s.start_song(id, &Arc::new(song), 0, id);
+        assert!(s.spell_on_target(id, id, 805).await);
+        assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
+    }
+
+    /// Mob::Mesmerize (spells.cpp:5833) interrupts `bardsong` for a script's call too.
+    #[tokio::test]
+    async fn a_scripts_mesmerize_ends_a_pulsing_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.quest_act(id, eq_quest_lua::ActOp::Mesmerize).await;
+        assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    /// aa.cpp:1338 goes through DoCastingChecksOnCaster: Divine Aura ends the song, silence keeps it.
+    #[tokio::test]
+    async fn an_aa_refused_by_divine_aura_ends_the_song_and_one_by_silence_does_not() {
+        for (silenced, ends) in [(true, false), (false, true)] {
+            let (mut s, id) = bard_fixture();
+            let song = heal_song(801, 10);
+            s.spells.insert_for_test(song.clone());
+            s.start_song(id, &Arc::new(song), 0, id);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.buffs.divine_aura = true;
+            c.buffs.silenced = silenced;
+            assert!(s.aa_caster_checks_fail(id, &Arc::new(heal_song(802, 1))));
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.casting.song.is_none(), ends, "silenced {silenced}");
+        }
+    }
+
+    /// Mob::Stun returns early on a longer stun (spells.cpp:5771): no interrupt, no new time. Client::Stun
+    /// still sends OP_Stun with the short one.
+    #[tokio::test]
+    async fn a_shorter_stun_leaves_the_longer_one_and_the_song() {
+        let (mut s, id) = bard_fixture();
+        let song = heal_song(801, 10);
+        s.spells.insert_for_test(song.clone());
+        s.start_song(id, &Arc::new(song), 0, id);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[99.0]));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.stun.start(5000);
+        c.outbox.clear();
+        s.spell_stun(id, 1000, 0, false);
+        s.stun_mob(id, 500);
+        let c = &s.entity.clients[&id];
+        assert!(c.casting.song.is_some(), "not interrupted");
+        assert_eq!(c.combat.stun.remaining(), 5000);
+        let sent: Vec<&[u8]> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_Stun)
+            .map(|(_, d)| &d[..4])
+            .collect();
+        assert_eq!(sent, [1000u32.to_le_bytes(), 500u32.to_le_bytes()]);
     }
 
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song

@@ -3353,6 +3353,57 @@ mod tests {
         .await;
     }
 
+    /// A move into a trade slot with no trade open, then a camp: the item is in the rows exactly once.
+    #[tokio::test]
+    async fn an_item_put_in_an_unopened_trade_window_survives_the_camp() {
+        const TABLES: &[(&str, &str)] = &[
+            ("inventory", ""),
+            ("sharedbank", ""),
+            ("character_data", ""),
+            ("character_item_recast", ""),
+            ("character_evolving_items", ""),
+        ];
+        crate::itest::with_scratch(TABLES, |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, account_id, name) VALUES (7, 1, 'a')",
+                db.t("character_data")
+            ))
+            .await;
+            let (mut s, _rx) = crate::itest::server(0, db.clone(), vec![]);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.character_id = 7;
+            c.items.loaded = true;
+            let id = s.entity.add_client(c);
+            let ring = test_item(9005, |d| d.Slots = 1 << 13);
+            let mut items = crate::item_data::DbItems::default();
+            items.insert(*ring);
+            s.items.source = Box::new(items);
+            let ring = ItemInstance::new(ring, 0, &mut Default::default());
+            s.cl(id).unwrap().items.inv.put_item(23, ring);
+            s.inv_save(id, Save::Slot(23)).await;
+            let mv = |from: u32, to: u32| {
+                let mut d = from.to_le_bytes().to_vec();
+                d.extend(to.to_le_bytes());
+                d.extend(0u32.to_le_bytes());
+                d
+            };
+            s.handle_move_item(id, &mv(23, 33)).await;
+            s.handle_move_item(id, &mv(33, 3000)).await;
+            s.on_disconnect(id, true).await;
+            assert!(s.load_inventory(id).await);
+            let inv = &s.cl(id).unwrap().items.inv;
+            let held: Vec<u32> = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .filter_map(|slot| inv.get(slot))
+                .chain(inv.cursor.iter())
+                .map(ItemInstance::id)
+                .collect();
+            assert_eq!(held, [9005]);
+        })
+        .await;
+    }
+
     /// The first failed statement ends the job: after a deadlock InnoDB has rolled the transaction back, and
     /// what followed would commit on its own.
     #[tokio::test]

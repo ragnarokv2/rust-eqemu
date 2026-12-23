@@ -865,7 +865,6 @@ functions	zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src
 functions	zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	pub fn is_task_repeatable(
 functions	zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/task_manager.rs	pub async fn load_client_state(
 functions	zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	pub async fn load_tasks_conn(
-functions	zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	pub fn client_state_sql(
 functions	zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_task_to_client(
 functions	zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_tasks_to_client(
 functions	zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_completed_tasks_to_client(

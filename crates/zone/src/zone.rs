@@ -68,6 +68,8 @@ pub struct ClientAuth {
     pub charname: Vec<u8>,
     pub lskey: Vec<u8>,
     pub stale: bool,
+    /// (not in the C++) its client has come: the entry stays in the list until the sweep, see [`Zone::expects_client`]
+    pub used: bool,
 }
 
 /// EQ::constants::WeatherTypes
@@ -428,7 +430,13 @@ impl Zone {
             charname: pod::cstr(&s.charname[..63]),
             lskey: pod::cstr(&s.lskey[..29]),
             stale: false,
+            used: false,
         });
+    }
+
+    /// (guard, not in the C++) someone world sent here has not come yet
+    pub fn expects_client(&self) -> bool {
+        self.client_auth_list.iter().any(|a| !a.used)
     }
 
     /// RemoveAuth(lsid): every entry with that lsid.
@@ -443,6 +451,7 @@ impl Zone {
             .iter_mut()
             .find(|a| a.charname.eq_ignore_ascii_case(name))?;
         a.stale = true;
+        a.used = true;
         Some(a.clone())
     }
 

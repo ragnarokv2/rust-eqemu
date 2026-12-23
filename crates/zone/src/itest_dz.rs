@@ -778,8 +778,9 @@ async fn lockouts_reach_non_members_inside_the_instance() {
     .await;
 }
 
-/// A script's lockout is not lost to a database that fails: not at the load before the write (the change is then
-/// made to the zone's own copy) and not at the write (made later by the write-behind queue, each row once).
+/// A script's lockout and a database that fails: not at the load before the write (the change is then made to the
+/// zone's own copy); a write is tried again at once, never made late, and a try after a lost reply adds nothing
+/// twice.
 #[tokio::test]
 async fn a_script_lockout_survives_a_database_failure() {
     use std::sync::Arc;
@@ -922,26 +923,56 @@ end
         assert_eq!(rows("dynamic_zone_lockouts", "Boss").await, [600]);
         assert_eq!(rows("character_expedition_lockouts", "Boss").await, [600]);
 
-        // one of the two writes fails: it is made later, the other one is not made again
+        // one of the two writes fails: the other one stands, and the failed one is not made late
         away("character_expedition_lockouts", true).await;
         signal(&mut s, "3");
         s.quest_flush().await;
         away("character_expedition_lockouts", false).await;
         s.process().await;
         assert_eq!(rows("dynamic_zone_lockouts", "Trash").await, [1000]);
-        assert_eq!(rows("character_expedition_lockouts", "Trash").await, [1000]);
+        assert!(
+            rows("character_expedition_lockouts", "Trash")
+                .await
+                .is_empty()
+        );
 
-        // the same for a change the zone makes itself, and for the expedition's row
-        away("dynamic_zone_lockouts", true).await;
-        let add = AddLockout {
-            event: "Own".into(),
-            seconds: 60,
+        let change = |seconds| AddLockoutDuration {
+            event: "Trash".into(),
+            seconds,
+            members_only: false,
         };
-        s.dz_apply_op(id, add).await;
-        away("dynamic_zone_lockouts", false).await;
+        // the reply to an added duration is lost (a MyISAM row keeps the change the trigger fails): the try made
+        // again adds nothing more
+        s.dz_apply_op(id, change(2000)).await;
+        let rows_of = db.t("character_expedition_lockouts");
+        let (once, mut c) = (db.t("once"), db.conn().await.unwrap());
+        for sql in [
+            format!("ALTER TABLE {rows_of} ENGINE=MyISAM"),
+            format!("CREATE TABLE {once} (n INT) ENGINE=MyISAM"),
+            format!(
+                "CREATE TRIGGER {once}_u AFTER UPDATE ON {rows_of} FOR EACH ROW BEGIN \
+                 IF (SELECT COUNT(*) FROM {once}) = 0 THEN \
+                 INSERT INTO {once} VALUES (1); SIGNAL SQLSTATE '45000'; END IF; END"
+            ),
+        ] {
+            c.query_drop(sql).await.unwrap();
+        }
+        let before = rows("character_expedition_lockouts", "Trash").await[0];
+        s.dz_apply_op(id, change(1000)).await;
         s.process().await;
-        assert_eq!(rows("dynamic_zone_lockouts", "Own").await, [60]);
-        assert_eq!(rows("character_expedition_lockouts", "Own").await, [60]);
+        assert_eq!(
+            rows("character_expedition_lockouts", "Trash").await,
+            [before + 1000]
+        );
+        let lost: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {once}"))
+            .await
+            .unwrap();
+        assert_eq!(lost, Some(1));
+        c.query_drop(format!("DROP TRIGGER {once}_u"))
+            .await
+            .unwrap();
+        c.query_drop(format!("DROP TABLE {once}")).await.unwrap();
 
         // a removal that fails once (the trigger notes it in a table that keeps it) is tried again
         let (once, mut c) = (db.t("once"), db.conn().await.unwrap());

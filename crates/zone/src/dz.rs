@@ -225,25 +225,7 @@ pub(crate) async fn dz_write(
     Some(lockout)
 }
 
-/// The write-behind key of the lockout writes that failed (no character's: never dropped as late)
-const LOCKOUT_KEY: u32 = 0x6000_0000;
-
 impl Server {
-    /// Lockout rows the database did not take go to the write-behind queue, which waits for it.
-    pub(crate) async fn dz_redo_lockouts(&mut self) {
-        let lost = std::mem::take(&mut *self.db.redo.lock().unwrap_or_else(|e| e.into_inner()));
-        for w in lost {
-            self.writer
-                .submit(LOCKOUT_KEY, move |db| {
-                    let w = w.clone();
-                    async move {
-                        db.dz_lockout_write(&w).await;
-                    }
-                })
-                .await;
-        }
-    }
-
     fn dz_zone_ident(&self) -> (u32, u16) {
         self.zone
             .as_ref()

@@ -1764,7 +1764,12 @@ mod tests {
         sell(&mut s, id, npc).await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(balance(&mut s, id), 150);
-        let resent = s.cl(id).unwrap().outbox.iter().any(|(o, _)| *o == OP_ItemPacket);
+        let resent = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .any(|(o, _)| *o == OP_ItemPacket);
         assert!(resent, "the client took it out of its window");
     }
 

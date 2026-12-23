@@ -1434,7 +1434,11 @@ end"#,
     s.quest_flush().await;
     assert!(s.entity.reserved.lock().unwrap().is_empty());
     assert!(s.quest_pending.is_empty());
-    assert!(s.quest_prox.npc_vars.is_empty(), "{:?}", s.quest_prox.npc_vars);
+    assert!(
+        s.quest_prox.npc_vars.is_empty(),
+        "{:?}",
+        s.quest_prox.npc_vars
+    );
     let text = said(&mut s, cid);
     assert!(!text.contains("ghost"), "{text}");
 }

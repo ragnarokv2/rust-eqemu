@@ -707,6 +707,8 @@ impl Server {
             return;
         };
         let (class, race, deity) = (cl.class_, crate::faction::faction_race(cl) as u16, cl.deity);
+        // the race line and its argument are GetRace(), the mods GetFactionRace()'s
+        let own_race = cl.race;
         let standing = cl
             .combat
             .factions
@@ -734,7 +736,7 @@ impl Server {
         let (string_id, args): (u32, Vec<Vec<u8>>) = if primary_faction <= 0 || lowest == tmp {
             (WONT_SELL_DEEDS1 + roll(0, 5) as u32, vec![])
         } else if lowest == fm.race_mod {
-            if !crate::npc::is_player_race(race) {
+            if !crate::npc::is_player_race(own_race) {
                 let ids = [
                     WONT_SELL_NONSTDRACE1,
                     WONT_SELL_NONSTDRACE2,
@@ -750,7 +752,7 @@ impl Server {
                 ];
                 (
                     ids[(roll(1, 4) - 1) as usize],
-                    vec![race.to_string().into_bytes()],
+                    vec![own_race.to_string().into_bytes()],
                 )
             }
         } else if lowest == fm.class_mod {
@@ -2539,6 +2541,97 @@ mod tests {
         s.merchant_reject_message(id, npc, 5);
         let (sid, _) = said_string_id(&mut s, id).expect("a speech");
         assert!([1154, 1161, 1162, 1163].contains(&sid), "{sid}");
+    }
+
+    /// A customer at `standing` with faction 5, which the merchant's `npc_faction` points to.
+    fn standing_fixture(standing: i32) -> (Server, u16, u16) {
+        let (mut s, id, npc) = shop_fixture(vec![]);
+        s.zone.as_mut().unwrap().can_combat = true;
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(9, 5);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type)
+            .combat
+            .faction = 9;
+        // the classic price mod tells the standings apart at any charisma
+        s.rules.set("Merchant:UseClassicPriceMod", "true");
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.factions.insert(5, standing);
+        (s, id, npc)
+    }
+
+    /// `Client::GetFactionLevel` asks the merchant `SeeInvisibleUndead()` (client.cpp:8187): one that does sees an
+    /// ally, one that does not is indifferent, in the price and in /con. Before, the price was the indifferent one
+    /// with both.
+    #[tokio::test]
+    async fn invisibility_to_undead_hides_the_price_only_from_a_merchant_that_cannot_see_it() {
+        let (mut s, id, npc) = standing_fixture(2000);
+        let visible = s.get_client_price_mod(id, npc, false);
+        let ally = s.client_faction_toward(id, npc, 1);
+        s.entity.clients.get_mut(&id).unwrap().mob.invisible_undead = 1;
+        let hidden = s.get_client_price_mod(id, npc, false);
+        assert_ne!(hidden, visible);
+        assert_eq!(
+            s.client_faction_toward(id, npc, 1),
+            eq_formulas::faction::value::INDIFFERENTLY
+        );
+        s.entity.npcs.get_mut(&npc).unwrap().mob.see_invis_undead = 1;
+        assert_eq!(s.get_client_price_mod(id, npc, false), visible);
+        assert_eq!(s.client_faction_toward(id, npc, 1), ally);
+    }
+
+    /// `IsInvisible(tnpc)` in `GetFactionLevel`: an invisible customer pays the indifferent price, however hated.
+    /// Before, the stored standing still set the price.
+    #[tokio::test]
+    async fn an_invisible_hated_customer_pays_the_indifferent_price() {
+        let (mut s, id, npc) = standing_fixture(0);
+        let indifferent = s.get_client_price_mod(id, npc, false);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.factions.insert(5, -2000);
+        assert_ne!(s.get_client_price_mod(id, npc, false), indifferent);
+        s.entity.clients.get_mut(&id).unwrap().mob.invisible = 1;
+        assert_eq!(s.get_client_price_mod(id, npc, false), indifferent);
+    }
+
+    /// `Client::GetReverseFactionCon` goes through `GetFactionLevel` with the NPC (client.cpp:8157).
+    #[tokio::test]
+    async fn an_npc_is_indifferent_to_a_feigned_or_invisible_player() {
+        let (mut s, id, npc) = standing_fixture(-2000);
+        let indifferent = eq_formulas::faction::value::INDIFFERENTLY;
+        assert_ne!(s.reverse_faction_con(id, npc), indifferent);
+        s.entity.clients.get_mut(&id).unwrap().combat.feigned = true;
+        assert_eq!(s.reverse_faction_con(id, npc), indifferent);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.combat.feigned, c.mob.invisible) = (false, 1);
+        assert_eq!(s.reverse_faction_con(id, npc), indifferent);
+    }
+
+    /// `Client::MerchantRejectMessage` asks `IsPlayerRace(GetRace())` (client.cpp:8485): a wolf illusion is not a
+    /// player race, though its faction race is. Before, the faction race was asked.
+    #[tokio::test]
+    async fn an_illusion_that_is_no_player_race_gets_the_nonstandard_race_speech() {
+        let (mut s, id, npc) = reject_fixture(&[("r1", -500)]);
+        s.entity.clients.get_mut(&id).unwrap().race = 42;
+        s.merchant_reject_message(id, npc, 5);
+        let c = &s.entity.clients[&id];
+        let said: Vec<u32> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_FormattedMessage)
+            .flat_map(|(_, b)| String::from_utf8_lossy(b).into_owned().into_bytes())
+            .collect::<Vec<u8>>()
+            .split(|b| *b == 0)
+            .filter_map(|p| std::str::from_utf8(p).ok()?.parse().ok())
+            .collect();
+        assert!(
+            said.iter().any(|v| [
+                WONT_SELL_NONSTDRACE1,
+                WONT_SELL_NONSTDRACE2,
+                WONT_SELL_NONSTDRACE3
+            ]
+            .contains(v)),
+            "{said:?}"
+        );
     }
 
     /// Soak finding "merchant never opened in 14 tries": the zone keeps nothing per customer on a merchant. Two

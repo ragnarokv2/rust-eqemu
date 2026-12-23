@@ -612,7 +612,7 @@ impl Server {
             .npcs
             .get(&bot)
             .is_some_and(|n| n.appearance == 1);
-        let fleeing = self.entity.npcs.get(&tar).is_some_and(|n| n.ai.is_feared());
+        let fleeing = self.is_feared(tar);
         if !taunting
             && aggro_check
             && self.bot_has_or_may_get_aggro(bot, sitting, spell_id)

@@ -3928,7 +3928,7 @@ end"#,
             all_money: 9999,
             max_mana: 500,
             max_end: 300,
-            appearance: 1,
+            appearance: 0,
             posture: 1,
             ..Default::default()
         },

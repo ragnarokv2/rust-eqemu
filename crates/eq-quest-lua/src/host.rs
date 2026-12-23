@@ -747,6 +747,8 @@ pub enum HostAction {
     SetAppearance {
         id: u32,
         value: u32,
+        /// the client itself does not hear of it (the C++ default)
+        ignore_self: bool,
     },
     /// `Mob:SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm[, client]])`;
     /// `client` is 0 for everyone (zone wide or close by)

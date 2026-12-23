@@ -4245,14 +4245,19 @@ mod tests {
             b.extend(value.to_le_bytes());
             s.animation_appearance(id, value, &b);
             assert_eq!(seen(&s), (ea, value as u8), "packet {value}");
-            s.quest_set_appearance(id, 0);
-            s.quest_set_appearance(id, u32::from(ea));
+            s.quest_set_appearance(id, 0, true);
+            s.quest_set_appearance(id, u32::from(ea), true);
             assert_eq!(seen(&s), (ea, value as u8), "script {ea}");
         }
         // SetAppearance of the appearance it has says nothing (mob.cpp:4448)
         s.cl(id).unwrap().outbox.clear();
-        s.quest_set_appearance(id, 4);
+        s.quest_set_appearance(id, 4, false);
         assert!(s.entity.clients[&id].outbox.is_empty());
+        // ignore_self: the client itself hears only of a change without it
+        s.quest_set_appearance(id, 1, true);
+        assert!(s.entity.clients[&id].outbox.is_empty());
+        s.quest_set_appearance(id, 2, false);
+        assert_eq!(s.entity.clients[&id].outbox.len(), 1);
     }
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
@@ -5308,8 +5313,15 @@ mod tests {
                 .any(|(op, _)| *op == OP_Damage),
             "no swing with melee disabled"
         );
-        s.entity.clients.get_mut(&id).unwrap().combat.melee_disabled = false;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.melee_disabled = false;
+        // client_process.cpp:337: nor while it lies
+        c.combat.appearance = crate::npc::EA_DEAD;
         crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(!c.outbox.iter().any(|(op, _)| *op == OP_Damage), "lying");
+        c.combat.appearance = crate::npc::EA_STANDING;
         s.client_melee_tick(id).await;
         assert!(
             s.entity.clients[&id]

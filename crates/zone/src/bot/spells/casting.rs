@@ -10,7 +10,9 @@ impl Server {
     /// Whether the mob is dead as the bot code reads it: `GetAppearance() == eaDead || GetHP() < 0`.
     fn bot_mob_is_dead(&self, id: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&id) {
-            return c.combat.dead || c.combat_hp() < 0;
+            return c.combat.dead
+                || c.combat.appearance == crate::npc::EA_DEAD
+                || c.combat_hp() < 0;
         }
         self.entity
             .npcs

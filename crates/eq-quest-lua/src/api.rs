@@ -4123,9 +4123,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     m.add_method(
         "SetAppearance",
-        |_, e, (value, _save): (u32, Option<bool>)| {
+        |_, e, (value, ignore_self): (u32, Option<bool>)| {
             if e.r.kind != EntKind::Null {
-                e.host.act(HostAction::SetAppearance { id: e.r.id, value });
+                e.host.act(HostAction::SetAppearance {
+                    id: e.r.id,
+                    value,
+                    ignore_self: ignore_self.unwrap_or(true),
+                });
             }
             Ok(())
         },

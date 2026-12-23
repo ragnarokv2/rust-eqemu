@@ -24,7 +24,7 @@ impl Server {
             c.charmed_by = Some(owner);
         }
         // spell_effects.cpp:801, 833: SetAppearance(eaStanding) before AI_Start
-        self.quest_set_appearance(target, u32::from(crate::npc::EA_STANDING));
+        self.quest_set_appearance(target, u32::from(crate::npc::EA_STANDING), true);
         self.client_ai_start(target);
         if let Some(n) = self
             .entity
@@ -444,10 +444,10 @@ mod tests {
             } else {
                 s.client_ai_start(client);
             }
-            s.quest_set_appearance(client, u32::from(EA_SITTING));
+            s.quest_set_appearance(client, u32::from(EA_SITTING), true);
             let got = sent(&mut s);
             assert!(got.contains(&(14, 102)), "frozen {charm} {got:?}");
-            s.quest_set_appearance(client, u32::from(EA_CROUCHING));
+            s.quest_set_appearance(client, u32::from(EA_CROUCHING), true);
             sent(&mut s);
             if charm {
                 s.client_charm_faded(client);

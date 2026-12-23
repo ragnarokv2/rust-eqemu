@@ -306,9 +306,9 @@ impl Server {
         }
     }
 
-    /// Mob:SetAppearance(eaX): the animation to everyone, the client included; nothing for a client
-    /// that has that appearance already (mob.cpp:4448).
-    pub(crate) fn quest_set_appearance(&mut self, id: u16, value: u32) {
+    /// Mob::SetAppearance(eaX, ignore_self): the animation to everyone, the client itself only without
+    /// `ignore_self`; nothing for a client that has that appearance already (mob.cpp:4448).
+    pub(crate) fn quest_set_appearance(&mut self, id: u16, value: u32, ignore_self: bool) {
         // _eaMaxAppearance = 5
         if value >= 5 {
             return;
@@ -322,7 +322,12 @@ impl Server {
             c.combat.appearance = value as u8;
             // a charmed or feared client also gets the Freeze animation
             if self.client_ai_controlled(id) {
-                self.send_appearance(id, 14, crate::npc::appearance_value(value as u8), true);
+                self.send_appearance(
+                    id,
+                    14,
+                    crate::npc::appearance_value(value as u8),
+                    !ignore_self,
+                );
                 let mut sa: crate::structs::emu::SpawnAppearance_Struct = crate::pod::zeroed();
                 (sa.spawn_id, sa.r#type, sa.parameter) = (id, 14, 102);
                 if let Some(c) = self.cl(id) {
@@ -333,7 +338,12 @@ impl Server {
         } else {
             return;
         }
-        self.send_appearance(id, 14, crate::npc::appearance_value(value as u8), true);
+        self.send_appearance(
+            id,
+            14,
+            crate::npc::appearance_value(value as u8),
+            !ignore_self,
+        );
     }
 
     /// QuestManager::setanim: Mob::SetAppearance of the first NPC of that type
@@ -781,6 +791,7 @@ mod tests {
         s.quest_do(HostAction::SetAppearance {
             id: u32::from(id),
             value: 3,
+            ignore_self: true,
         })
         .await;
         assert_eq!(s.entity.npcs[&id].appearance, 3);

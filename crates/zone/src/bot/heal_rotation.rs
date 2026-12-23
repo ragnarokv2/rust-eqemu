@@ -919,7 +919,7 @@ impl Server {
     /// `GetAppearance() == eaDead`
     fn heal_rotation_is_dead(&self, id: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&id) {
-            return c.combat.dead;
+            return c.combat.dead || c.combat.appearance == crate::npc::EA_DEAD;
         }
         self.entity
             .npcs

@@ -1646,7 +1646,8 @@ pub async fn serve(
         if let Some(st) = &status {
             let loaded = s.is_zone_loaded();
             st.report(&s);
-            if was_loaded && !loaded {
+            // `asleep`: it booted and shut down between two of these looks
+            if s.asleep || was_loaded && !loaded {
                 // a hosted zone does not go back to sleep: its thread ends and the host starts a fresh
                 // one when it wants another sleeping zone (content is shared, a start costs little)
                 log!(Info, "Zone shut down, ending its thread");

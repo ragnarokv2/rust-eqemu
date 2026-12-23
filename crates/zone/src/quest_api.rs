@@ -2616,7 +2616,11 @@ impl Server {
                     c.queue(eq_rof2::ops::OP_NewTitlesAvailable, vec![]);
                 }
             }
-            HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
+            HostAction::SetAppearance {
+                id,
+                value,
+                ignore_self,
+            } => self.quest_set_appearance(id as u16, value, ignore_self),
             HostAction::RewardFaction {
                 client,
                 faction,

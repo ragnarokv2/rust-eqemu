@@ -507,7 +507,7 @@ impl Server {
         }
         let m = self.entity.mob_ref(id)?;
         let dead = if let Some(c) = self.entity.clients.get(&id) {
-            c.combat.dead
+            c.combat.dead || c.combat.appearance == crate::npc::EA_DEAD
         } else {
             self.entity
                 .npcs

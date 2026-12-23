@@ -7067,13 +7067,14 @@ mod tests {
     /// (special_attacks.cpp:975-985): no arrow flies and none is used.
     #[tokio::test]
     async fn a_feared_or_divine_aura_archer_does_not_shoot() {
-        // (feared, divine aura, gm, feigned, shoots)
-        for (feared, aura, gm, feigned, shoots) in [
-            (false, false, false, false, true),
-            (true, false, false, false, false),
-            (false, true, false, false, false),
-            (false, true, true, false, true),
-            (false, false, false, true, false),
+        // (feared, divine aura, gm, feigned, lies, shoots); lies: special_attacks.cpp:982, GetAppearance() == eaDead
+        for (feared, aura, gm, feigned, lies, shoots) in [
+            (false, false, false, false, false, true),
+            (true, false, false, false, false, false),
+            (false, true, false, false, false, false),
+            (false, true, true, false, false, true),
+            (false, false, false, true, false, false),
+            (false, false, false, false, true, false),
         ] {
             let mut s = server_with_zone(&[]);
             let c = archer(&mut s);
@@ -7084,12 +7085,15 @@ mod tests {
             cl.buffs.divine_aura = aura;
             cl.pp.gm = u8::from(gm);
             cl.combat.feigned = feigned;
+            if lies {
+                cl.combat.appearance = crate::npc::EA_DEAD;
+            }
             // (the auto fire reaches it with no earlier fear test: client_process.cpp:363)
             s.ranged_volley(c, n).await;
             assert_eq!(
                 !damage_packets(&mut s, c).is_empty(),
                 shoots,
-                "feared {feared} aura {aura} gm {gm} feigned {feigned}"
+                "feared {feared} aura {aura} gm {gm} feigned {feigned} lies {lies}"
             );
         }
     }

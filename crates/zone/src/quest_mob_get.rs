@@ -2094,7 +2094,8 @@ impl Server {
                         "Sit" => 1,
                         _ => 2,
                     };
-                    self.quest_set_appearance(id, ea);
+                    // client.cpp:2572-2582: ignore_self = false
+                    self.quest_set_appearance(id, ea, false);
                 }
                 return;
             }
@@ -3132,6 +3133,8 @@ mod tests {
         // a script's Sit changes how others see the client, not what it reported (IsSitting)
         assert_eq!(s.entity.clients[&id].combat.appearance, 1);
         assert!(!s.entity.clients[&id].combat.sitting());
+        let info = s.client_info(&s.entity.clients[&id]);
+        assert_eq!((info.appearance, info.posture), (1, 0));
         s.quest_mob_set(id, "Stand", [0.0; 4]);
         assert_eq!(s.entity.clients[&id].combat.appearance, 0);
         s.quest_mob_set(id, "SetAnon", [2.0, 0.0, 0.0, 0.0]);

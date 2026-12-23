@@ -189,7 +189,7 @@ impl Server {
             list(self);
             return;
         }
-        self.quest_set_appearance(t.id(), u32::from(anim));
+        self.quest_set_appearance(t.id(), u32::from(anim), false);
         let d = self.target_desc(id, t, false);
         self.gm_msg(
             id,

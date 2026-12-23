@@ -467,7 +467,7 @@ impl Server {
     }
 
     /// The entity id a hand-in's client has now.
-    fn handin_client(&self, mut id: u16) -> u16 {
+    pub(crate) fn handin_client(&self, mut id: u16) -> u16 {
         while let Some(&new) = self.handin_moved.get(&id) {
             id = new;
         }
@@ -1960,6 +1960,22 @@ end"#,
                 format!("function event_trade(e)\n{push}\ne.self:ReturnHandinItems(e.other)\nend");
             assert_eq!(hand_bag(&script).await, (2, 2), "{push}");
         }
+    }
+
+    /// A push to a client whose death gave it a new id (it left a corpse) reaches it, and only once. Before, it went to
+    /// the dead id and the claimed item was lost.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_push_after_a_kill_reaches_the_client() {
+        let script = "function event_trade(e)\n\
+                      e.self:CheckHandin(e.other, {}, {[900] = 1}, {e.trade.item1})\n\
+                      e.other:Kill()\ne.other:PushItemOnCursor(e.trade.item1)\n\
+                      e.self:ReturnHandinItems(e.other)\nend";
+        let (mut s, cid, nid) = setup(script);
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        hand_item(&mut s, cid, nid, class_bag(900)).await;
+        let new = *s.entity.clients.keys().next().unwrap();
+        assert_ne!(new, cid);
+        assert_eq!(count(&s, new, 900), 1);
     }
 
     /// A push into a slot that takes nothing, or to a client that just died, leaves the item for the return.

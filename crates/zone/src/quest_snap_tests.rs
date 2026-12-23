@@ -2088,3 +2088,19 @@ end"#,
     let text = said(&mut s, cid);
     assert!(text.contains("looted type 100 x"), "{text}");
 }
+
+/// A departed NPC's line queued a second time during the flush keeps the clients that heard its death. Before,
+/// the second wait dropped them.
+#[tokio::test(flavor = "current_thread")]
+async fn a_line_queued_again_keeps_its_listeners() {
+    use crate::quest::Action;
+    let (mut s, cid, _) = with_spawnable("");
+    s.quest_prox.departed = Some((999, "Gone".into(), [0.0; 3]));
+    s.quest_prox.departed_listeners = vec![cid];
+    s.quest_pending = vec![Action::Say(999, "first".into())];
+    s.quest_apply(vec![Action::Say(999, "second".into())]);
+    let Some(Action::Left(l)) = s.quest_pending.last() else {
+        panic!("the line waits");
+    };
+    assert_eq!(l.2, [cid]);
+}

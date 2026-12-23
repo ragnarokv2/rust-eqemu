@@ -2157,13 +2157,15 @@ impl Server {
                 attuned,
                 data,
             } => {
+                // a Kill() earlier in the script may have given the client a new id
+                let client = self.handin_client(client as u16);
                 if let Some(inst) = self
                     .quest_item_instance(item_id, charges, augments, attuned, data)
                     .await
-                    && self.entity.clients.contains_key(&(client as u16))
+                    && self.entity.clients.contains_key(&client)
                     && let Some(inst) = self.handin_take_pushed(inst)
                 {
-                    self.push_item_on_cursor(client as u16, inst, true).await;
+                    self.push_item_on_cursor(client, inst, true).await;
                 }
             }
             HostAction::DropItem { client, slot } => {

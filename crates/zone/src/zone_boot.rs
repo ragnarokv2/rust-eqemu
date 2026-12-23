@@ -322,7 +322,8 @@ impl Server {
         self.zone = Some(z);
         self.zone_instance_timer_init().await;
         self.dz_cache_all().await;
-        if !self.zone_init(is_static).await {
+        // boxed: the boot's future is large, and the small-stack tests run it
+        if !Box::pin(self.zone_init(is_static)).await {
             // safe_delete(zone): the destructor tells world, then Bootup tells it again
             self.zone_destroy();
             log!(Error, "Zone->Init failed");

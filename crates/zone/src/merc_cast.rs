@@ -839,10 +839,11 @@ impl Server {
             return false;
         };
         let now = current_time64();
+        let feared = self.is_feared(id);
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
-        if n.combat.stun.active() || n.buffs.feared || n.buffs.mezzed || n.buffs.amnesiac {
+        if n.combat.stun.active() || feared || n.buffs.mezzed || n.buffs.amnesiac {
             return false;
         }
         let timer = spell.extra.ints.endur_timer_index as u16;
@@ -1502,5 +1503,20 @@ mod tests {
         crate::timer::set_for_test64(start + 3_001);
         assert!(s.merc_recast_ok(id, 900));
         assert!(s.merc_discipline_recast_ok(id, 900, 0));
+    }
+
+    /// merc.cpp:3558: a fleeing mercenary uses no discipline (mob.h `IsFeared`). Before, only a fear spell
+    /// stopped it.
+    #[test]
+    fn a_fleeing_merc_uses_no_discipline() {
+        let (mut s, _, id) = crate::spell_effects::tests::zone_fixture();
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(900, 254, 0, 0, false));
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.merc = Some(Default::default());
+        n.mob.endurance = 100;
+        assert!(s.merc_use_discipline(id, 900, id));
+        s.entity.npcs.get_mut(&id).unwrap().ai.flee_mode = true;
+        assert!(!s.merc_use_discipline(id, 900, id));
     }
 }

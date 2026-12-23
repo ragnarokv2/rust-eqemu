@@ -483,9 +483,14 @@ impl Server {
         tm.step("merchants and mercenaries");
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
+        // Fixed vs C++: an init script's `eq.create_door` has read the table's doors already (only it adds a door
+        // this early), and there they are read again here, every one twice (zone.cpp:1203)
+        let doors_read = !self.entity.doors.is_empty();
         self.load_ground_spawns().await;
         self.load_zone_objects().await;
-        self.load_zone_doors().await;
+        if !doors_read {
+            self.load_zone_doors().await;
+        }
         self.load_zone_blocked_spells().await;
         self.load_traps().await;
         tm.step("objects, doors and traps");

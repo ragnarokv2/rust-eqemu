@@ -48,6 +48,31 @@ pub(crate) fn weather_type_name(weather: u8) -> &'static str {
         .unwrap_or("")
 }
 
+/// The sub commands of `#set`, `#show` or `#find`: name, usage, function, aliases.
+fn sub_table(
+    parent: &str,
+) -> &'static [(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+)] {
+    use crate::gmcmd_table::{FIND_COMMANDS, SET_COMMANDS, SHOW_COMMANDS};
+    match parent {
+        "set" => SET_COMMANDS,
+        "show" => SHOW_COMMANDS,
+        _ => FIND_COMMANDS,
+    }
+}
+
+/// `command` (without the #) is an alias that cmd_parent rewrites to the sub command itself.
+pub(crate) fn sub_alias(parent: &str, command: &str) -> bool {
+    let command = format!("#{}", command.to_lowercase());
+    let mut table = sub_table(parent).iter();
+    // (`#find bot` is there with bots only: without them its alias rewrites nothing)
+    table.any(|t| t.0 != "bot" && t.3.contains(&command.as_str()))
+}
+
 impl Server {
     /// Client::GetTarget as a client or an NPC
     pub(crate) fn gm_target(&self, id: u16) -> Option<Tgt> {
@@ -258,12 +283,7 @@ impl Server {
 
     /// command_set / command_show / command_find: the alias rewrite, then the sub command
     async fn cmd_parent(&mut self, id: u16, sep: &Sep, parent: &str) {
-        use crate::gmcmd_table::{FIND_COMMANDS, SET_COMMANDS, SHOW_COMMANDS};
-        let table = match parent {
-            "set" => SET_COMMANDS,
-            "show" => SHOW_COMMANDS,
-            _ => FIND_COMMANDS,
-        };
+        let table = sub_table(parent);
         // command_find adds `#find bot` only `if (RuleB(Bots, Enabled))`
         let bots = self.rules.b("Bots:Enabled");
         let table: Vec<_> = table
@@ -277,7 +297,9 @@ impl Server {
             return;
         }
         let arg0 = sep.a(0).to_lowercase();
-        for &&(cmd, _usage, func, aliases) in &table {
+        // every alias before any name: the C++ takes them entry by entry, so `#showstats aas` ran `#show aas` with no
+        // look at its level
+        for &&(cmd, _usage, _func, aliases) in &table {
             if aliases.iter().any(|a| !a.is_empty() && *a == arg0) {
                 let args: Vec<String> = (1..=sep.argnum).map(|i| sep.a(i)).collect();
                 let rewrite = format!("#{parent} {cmd} {}", args.join(" "));
@@ -291,6 +313,8 @@ impl Server {
                 );
                 return;
             }
+        }
+        for &&(cmd, _usage, func, _aliases) in &table {
             if cmd == sep.a(1).to_lowercase() {
                 Box::pin(self.run_sub(id, func, sep)).await;
                 return;

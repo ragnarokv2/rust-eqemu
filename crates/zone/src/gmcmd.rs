@@ -176,6 +176,9 @@ pub fn commify(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
+/// The level `command_add` gives `#set`, `#show` and `#find` (AccountStatus::Guide).
+const SUB_LEVEL: i16 = 50;
+
 struct Rec {
     desc: &'static str,
     admin: i16,
@@ -389,14 +392,26 @@ impl Server {
         let status = c.admin;
         let (mut is_sub, mut can_sub) = (false, false);
         if sep.argnum > 0 {
-            let sub = sep.a(1);
-            if let Some(e) = self
-                .gm_commands
-                .subs
-                .iter()
-                .find(|e| e.parent_command == command && e.sub_command == sub)
-            {
+            // The dispatch ignores the case (`Strings::ToLower(sep->arg[1])`) and takes any alias of the parent, so the
+            // level does too. The C++ compares exactly here: `#show Ip_lookup` ran at the level of `#show`.
+            let rec = &self.gm_commands.recs[idx];
+            let has_subs = matches!(rec.func, "command_set" | "command_show" | "command_find");
+            let parent = if has_subs {
+                &rec.func["command_".len()..]
+            } else {
+                command.as_str()
+            };
+            let sub = sep.a(1).to_lowercase();
+            // `#showaas x`: cmd_parent rewrites it to `#show aas x`, which comes back here
+            let rewritten = parent != command && crate::gmcmd_cmds::sub_alias(parent, &command);
+            if let Some(e) = self.gm_commands.subs.iter().find(|e| {
+                !rewritten && e.parent_command == parent && e.sub_command.to_lowercase() == sub
+            }) {
                 (is_sub, can_sub) = (true, status >= e.access_level as i16);
+            } else if has_subs && !rewritten && status >= admin {
+                // `content_flags`, `zone_data` ... have no level of their own (the C++ knows other names for some, and
+                // deletes a row it does not know): a parent opened to players does not open these
+                (is_sub, can_sub) = (true, status >= SUB_LEVEL);
             }
         }
         if !ignore_status {
@@ -803,6 +818,67 @@ mod tests {
         assert_eq!(out[1], "Clients 1, NPCs 0, DB queue 0");
         assert!(out[2].contains("OP_Jump 0.0 ms/1"), "{out:?}");
         assert!(out[3].contains("npc_12 0.9 ms/1"), "{out:?}");
+    }
+
+    /// A server that opens `#show` to everyone (`command_settings` 0) and one sub command with it: the others keep their
+    /// level in any spelling, also behind an alias.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_sub_command_keeps_its_level_in_any_case_and_behind_an_alias() {
+        for (status, runs) in [(0, false), (80, true)] {
+            let (mut s, id) = gm(status);
+            s.command_dispatch(id, b"#show", false).await;
+            let show = s.gm_commands.names["show"];
+            s.gm_commands.recs[show].admin = 0;
+            for (sub, access_level, alias) in [
+                ("ip_lookup", 80, "iplookup"),
+                ("aas", 80, "showaas"),
+                ("stats", 0, "showstats"),
+                ("uptime", 80, "theirs"),
+            ] {
+                s.gm_commands.subs.retain(|e| e.sub_command != sub);
+                s.gm_commands.subs.push(
+                    eq_db_repos::tables::command_subsettings::CommandSubsettings {
+                        parent_command: "show".into(),
+                        sub_command: sub.into(),
+                        access_level,
+                        ..Default::default()
+                    },
+                );
+                s.gm_commands.names.insert(alias.into(), show);
+            }
+            const REFUSED: &str = "Your status is not high enough to use this subcommand.";
+            for line in [
+                "#show ip_lookup",
+                "#show Ip_lookup",
+                "#show IP_LOOKUP",
+                "#iplookup",
+                "#iplookup aas",
+                "#showaas",
+                "#theirs uptime",
+                "#theirs Aas",
+                "#show \"Ip_lookup\"",
+                "#show content_flags",
+                "#show Zone_Data",
+                "#theirs zone_data",
+            ] {
+                said(&mut s, id);
+                s.command_dispatch(id, line.as_bytes(), false).await;
+                let out = said(&mut s, id);
+                assert_eq!(out.iter().any(|t| t == REFUSED), !runs, "{line}: {out:?}");
+                let unknown = out.iter().any(|t| t.starts_with("Command not found"));
+                assert!(!unknown, "{line}: {out:?}");
+            }
+            for line in ["#show stats", "#show STATS", "#showstats", "#showstats aas"] {
+                said(&mut s, id);
+                s.command_dispatch(id, line.as_bytes(), false).await;
+                let out = said(&mut s, id);
+                assert!(out.iter().all(|t| t != REFUSED), "{line}: {out:?}");
+            }
+            // a script may run any of them for the player
+            assert_eq!(s.command_dispatch(id, b"#theirs Ip_lookup", true).await, 0);
+            let out = said(&mut s, id);
+            assert!(out.iter().all(|t| t != REFUSED), "{out:?}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

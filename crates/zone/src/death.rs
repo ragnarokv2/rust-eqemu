@@ -2014,14 +2014,20 @@ pub(crate) fn apply_exp_rez(
     let aa = aa.min(u64::from(u32::MAX)) as u32;
     if !capped {
         let before = c.pp.aapoints;
-        c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
+        let mut points = aa / required;
+        // a bank of a point or more (kept at the cap) converts only up to the cap, or the next kill clamps it away
+        if c.pp.expAA >= required && point_cap >= 0 {
+            points = points.min((point_cap as u32).saturating_sub(c.pp.aapoints));
+        }
+        let rest = aa - points * required;
+        c.pp.aapoints = c.pp.aapoints.saturating_add(points);
         // EVENT_AA_EXP_GAIN: the change of the AA experience (unsigned, like the C++)
-        if c.pp.expAA != aa % required {
-            let change = (aa % required).wrapping_sub(c.pp.expAA);
+        if c.pp.expAA != rest {
+            let change = rest.wrapping_sub(c.pp.expAA);
             c.pending_events
                 .push((crate::quest::Event::AaExpGain, change.to_string()));
         }
-        c.pp.expAA = aa % required;
+        c.pp.expAA = rest;
         let gained = c.pp.aapoints.saturating_sub(before);
         if aa >= required && gained > 0 {
             aa_points_gained(c, rules, gained);
@@ -4156,6 +4162,21 @@ mod tests {
             Default::default(),
         );
         assert_eq!((c.pp.aapoints, c.pp.expAA), (1, 250));
+        // below the cap again, the bank buys up to the cap and no more: the rest is still there after the next kill
+        c.pp.aapoints = 0;
+        for _ in 0..2 {
+            apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &ExpZone::default(),
+                &npc,
+                0,
+                Default::default(),
+            );
+        }
+        assert_eq!({ c.pp.aapoints }, 1);
+        assert!({ c.pp.expAA } >= 150);
     }
 
     #[test]

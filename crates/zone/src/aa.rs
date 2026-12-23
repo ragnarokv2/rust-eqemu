@@ -1382,7 +1382,7 @@ pub fn stats_packet(exp_aa: u32, required: u32, unspent: u32, per_aa: u32) -> Ve
     let bar = if required == 0 {
         0
     } else {
-        (330.0f32 * exp_aa as f32 / required as f32) as u32
+        ((330.0f32 * exp_aa as f32 / required as f32) as u32).min(330)
     };
     b[..4].copy_from_slice(&bar.to_le_bytes());
     b[4..6].copy_from_slice(&(unspent as u16).to_le_bytes());

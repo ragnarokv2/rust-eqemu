@@ -97,6 +97,11 @@ impl Server {
                 + self.focus_effect(caster, crate::spell_mods::FocusKind::BaseEffects, s) / 10)
                 .max(0) as u32;
         }
+        // an AA's song gets no instrument (GetInstrumentMod's casting_spell_aa_id)
+        let c = self.entity.clients.get(&caster);
+        if c.is_some_and(|c| c.casting.finishing_aa != 0) {
+            return 10;
+        }
         self.bard_instrument_mod(caster, s)
     }
 
@@ -1235,6 +1240,10 @@ mod tests {
         assert_eq!(s.instrument_mod(id, &drum), 20);
         drum.song_cap = 0; // no cap from the spell file
         assert_eq!(s.instrument_mod(id, &drum), 30);
+        // an AA's song gets no instrument
+        s.entity.clients.get_mut(&id).unwrap().casting.finishing_aa = 7;
+        assert_eq!(s.instrument_mod(id, &drum), 10);
+        s.entity.clients.get_mut(&id).unwrap().casting.finishing_aa = 0;
         // singing does not need the skill, a song of another instrument gets nothing
         let singing = song(811, 41);
         assert_eq!(s.instrument_mod(id, &singing), 10);

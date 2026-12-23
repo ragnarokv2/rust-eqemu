@@ -2705,7 +2705,7 @@ impl Server {
                     break;
                 };
                 // `caster->CombatRange(this)` of ResistSpell's CastingFromRangeImmunity test
-                let caster = self.spell_mob(buff.caster).map(|mut m| {
+                let caster = self.buff_caster_mob(buff.caster).map(|mut m| {
                     m.in_combat_range = self.in_combat_range_of(buff.caster, id);
                     Box::new(m)
                 });
@@ -2903,6 +2903,10 @@ impl Server {
                     {
                         continue;
                     }
+                    // DoBuffTic passes no caster for a heal over time or a hate tic (spell_effects.cpp:3968, 4009)
+                    let tic_caster = caster
+                        .as_deref()
+                        .filter(|_| !matches!(effect, HEAL_OVER_TIME | 192));
                     let amount = self.rules.f().calc_spell_effect_value(
                         &target,
                         &self.rules.formula,
@@ -2912,8 +2916,8 @@ impl Server {
                         EffectArgs {
                             caster_level: i32::from(buff.row.caster_level),
                             instrument_mod: buff.instrument_mod(),
-                            caster: caster.as_deref(),
-                            buff_caster: caster.as_deref(),
+                            caster: tic_caster,
+                            buff_caster: tic_caster,
                             ticsremaining: buff.row.ticsremaining,
                         },
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
@@ -9243,5 +9247,57 @@ end"#,
         );
         // an effect that has its case says nothing
         assert!(SPELL_EFFECT_CASES.contains(&0) && !SPELL_EFFECT_CASES.contains(&307));
+    }
+
+    /// `GetMob` returns a dead client, and `DoBuffTic` passes no caster to a heal over time: the buff keeps its
+    /// instrument mod once, the caster's focus does not multiply it again. Before, the dead caster was lost and
+    /// a heal over time was multiplied by the mod twice.
+    #[tokio::test]
+    async fn a_dead_casters_buff_keeps_its_mod_and_a_heal_over_time_has_it_once() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut heal = spell(424, HEAL_OVER_TIME, 10, 10, false);
+        heal.formula.good_effect = 1;
+        heal.formula.skill = 70;
+        s.spells.insert_for_test(heal.clone());
+        // IMMUNE_AGGRO, so a beneficial spell lands on the NPC
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &heal).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        assert_eq!(n.buffs.slots.iter().flatten().count(), 1, "landed");
+        for b in n.buffs.slots.iter_mut().flatten() {
+            b.row.instrument_mod = 20;
+        }
+        n.current_hp = 10;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 30);
+        s.entity.clients.get_mut(&caster).unwrap().combat.dead = true;
+        assert_eq!(s.buff_casters(npc).len(), 1);
+    }
+
+    /// C++ multiplies the mod in int arithmetic. Before, a huge row overflowed and panicked in a debug build.
+    #[tokio::test]
+    async fn a_huge_value_times_the_instrument_mod_wraps() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut huge = spell(425, 69, i32::MAX / 2, 10, false);
+        huge.formula.skill = 70;
+        let m = sp_mob(&s, caster);
+        let random = s.zone.as_mut().unwrap().spawns.random.as_mut();
+        let value = s.rules.f().calc_spell_effect_value(
+            &m,
+            &s.rules.formula,
+            huge.id,
+            &huge.formula,
+            0,
+            EffectArgs {
+                caster_level: 10,
+                instrument_mod: 30,
+                caster: None,
+                buff_caster: None,
+                ticsremaining: 0,
+            },
+            &mut FormulaRandom(random),
+        );
+        assert_eq!(value, i64::from((i32::MAX / 2).wrapping_mul(30) / 10));
     }
 }

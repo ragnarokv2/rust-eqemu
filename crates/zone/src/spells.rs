@@ -487,7 +487,17 @@ impl Server {
     /// (an EVENT_DEATH that kept it, one resumed from a zone suspend, or its own death before it goes): spells and bonuses have no hit
     /// point check.
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
-        let mut m = if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
+        let dead = self.entity.clients.get(&id).is_some_and(|c| c.combat.dead);
+        if dead {
+            // an NPC cannot share a client's id
+            return None;
+        }
+        self.buff_caster_mob(id)
+    }
+
+    /// `spell_mob` for the caster of a buff: `GetMob` still finds a dead client.
+    pub(crate) fn buff_caster_mob(&self, id: u16) -> Option<Mob> {
+        let mut m = if let Some(c) = self.entity.clients.get(&id) {
             Some(crate::combat::client_mob(c, &self.combat_data, &self.rules))
         } else {
             self.entity

@@ -1668,7 +1668,6 @@ functions	zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	present	crates/zone/
 functions	zone/zonedb.cpp ZoneDatabase::GetFactionName	present	crates/zone/src/combat_data.rs	/// `faction_list.name` (`GetFactionName`)
 functions	zone/zonedb.cpp ZoneDatabase::GetKarma	present	crates/zone/src/client_packet.rs	// TotalKarma = database.GetKarma(AccountID()) (CompleteConnect)
 functions	zone/zonedb.cpp ZoneDatabase::LoadAltCurrencyValues	present	crates/zone/src/alt_currency.rs	/// `database.LoadAltCurrencyValues`, once. False: the balances are not known (the read failed and
-functions	zone/zonedb.cpp ZoneDatabase::LoadBuffs	present	crates/zone/src/buffs.rs	Err(error) if db.pool.is_some() => crate::log!(Error, "LoadBuffs: {error}"),
 functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	present	crates/zone/src/zonedb.rs	ok(band, "LoadCharacterBandolier"),
 functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	present	crates/zone/src/zonedb.rs	ok(binds, "LoadCharacterBindPoint"),
 functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	//! Save/Delete/Bury, Process, Summon, CastRezz, CompleteResurrection, LoadCharacterCorpse,

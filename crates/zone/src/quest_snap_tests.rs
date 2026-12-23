@@ -1349,6 +1349,30 @@ end"#,
     assert!(text.contains("second says"), "{text}");
 }
 
+/// The NPC `eq.spawn2` returns has its name, position and hit points at once (`EntityList::AddNPC` is inside the
+/// call), for its event and for the next one of the tick. Before, a listed one had no name, stood at 0 0 0 and had
+/// no hit points.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_has_its_name_position_and_hp_at_once() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  if e.signal == 1 then eq.spawn2(300, 0, 0, 1, 2, 3, 0) end
+  for npc in eq.get_entity_list():GetNPCList().entries do
+    if npc:GetNPCTypeID() == 300 then
+      e.self:Say("listed " .. e.signal .. " " .. npc:GetName() .. " " .. math.floor(npc:GetX()) .. " "
+        .. math.floor(npc:GetY()) .. " " .. math.floor(npc:GetZ()) .. " " .. npc:GetHP() .. " " .. npc:GetMaxHP())
+    end
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("listed 1 Made 1 2 3 10 10"), "{text}");
+    assert!(text.contains("listed 2 Made 1 2 3 10 10"), "{text}");
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

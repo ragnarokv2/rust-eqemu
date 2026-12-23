@@ -1221,6 +1221,84 @@ end"#,
     assert_eq!(made.expect("spawned").max_hp, 999);
 }
 
+/// The zone of [`populated_with`] that can make NPC type 300.
+fn with_spawnable(script: &str) -> (Server, u16, u16) {
+    let (mut s, cid, nid) = populated_with(script, 1, 1);
+    let mut zone = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "testzone", 0, 0);
+    let made = NpcType {
+        npc_id: 300,
+        name: "Made".into(),
+        max_hp: 10,
+        current_hp: 10,
+        level: 1,
+        ..Default::default()
+    };
+    zone.spawns.npctable.insert(300, Arc::new(made));
+    s.zone = Some(zone);
+    (s, cid, nid)
+}
+
+/// QuestManager::spawn2 adds the NPC inside the call (`EntityList::AddNPC`): the event that spawned it finds it in
+/// the entity lists, also in one it read before, and what it says to it is not lost. Before, only the calls by entity
+/// id and NPC type knew of it: GetNPCList left it out and its Say went nowhere.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_npc_is_in_the_lists_of_its_event() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local function count()
+    local n = 0
+    for npc in eq.get_entity_list():GetNPCList().entries do
+      if npc:GetNPCTypeID() == 300 then n = n + 1 end
+    end
+    return n
+  end
+  local before = count()
+  local made = eq.spawn2(300, 0, 0, 1, 2, 3, 0)
+  made:Say("made says")
+  e.self:Say("lists " .. before .. " " .. count() .. " " .. eq.count_spawned_npcs({300}) .. " "
+    .. tostring(eq.is_npc_spawned({300})))
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("lists 0 1 1 true"), "{text}");
+    assert!(text.contains("made says"), "{text}");
+}
+
+/// Two signals queued in one tick: the NPC the first one spawns is there for the second (the C++ adds it at once), so
+/// it is not spawned twice, and what the second does to it happens once it is made. Before, the second signal saw no
+/// NPC and spawned another.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawn_is_seen_by_the_next_event_of_the_tick() {
+    let (mut s, cid, nid) = with_spawnable(
+        r#"function event_signal(e)
+  local list = eq.get_entity_list()
+  if not list:IsMobSpawnedByNpcTypeID(300) then
+    eq.spawn2(300, 0, 0, 1, 2, 3, 0)
+  end
+  if e.signal == 2 then
+    local made = list:GetMobByNpcTypeID(300)
+    made:Say("second says")
+    made:SetHP(7)
+  end
+end"#,
+    );
+    s.quest_event_npc(Event::Signal, nid, None, "1", 0, &[]);
+    s.quest_event_npc(Event::Signal, nid, None, "2", 0, &[]);
+    s.quest_flush().await;
+    let made: Vec<_> = s
+        .entity
+        .npcs
+        .values()
+        .filter(|n| n.npc_type.npc_id == 300)
+        .collect();
+    assert_eq!(made.len(), 1, "one spawn");
+    assert_eq!(made[0].current_hp, 7);
+    let text = said(&mut s, cid);
+    assert!(text.contains("second says"), "{text}");
+}
+
 /// EVENT_DEATH_COMPLETE of a spell that kills in one hit, before any AI pass: the spell, the corpse's own name, the
 /// combat record's start and damage, and no `killed` (NPC::Death passes the corpse alone to the NPC's script,
 /// attack.cpp:2988). Before, the spell was 0, `e.corpse` read as the NPC, `combat_start_time` and `damage_received`

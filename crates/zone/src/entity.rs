@@ -106,6 +106,14 @@ impl EntityList {
         Some(SpawnSlot::Reserved(u32::from(id)))
     }
 
+    /// The NPCs promised to a script and not made yet: (entity id, npc type). The C++ has them from the call on.
+    pub fn pending_npcs(&self) -> Vec<(u16, u32)> {
+        let mut r = self.reserved.lock().map(|r| r.clone()).unwrap_or_default();
+        // u32::MAX holds an id for a door or a ground object
+        r.retain(|&(_, t)| t != u32::MAX);
+        r
+    }
+
     /// The reserved id goes to its NPC now.
     pub fn take_reserved(&mut self, id: u16) {
         self.release_reserved(id);

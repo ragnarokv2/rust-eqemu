@@ -35,6 +35,17 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, fleeing: bool, enraged
     .fold(0, |acc, (_, bit)| acc | bit)
 }
 
+/// An NPC `eq.spawn2` has promised and the zone has not made yet, as scripts see it.
+// shortcut: only its type is known until it is made (name, position, hit points read as empty); keep the npc_types
+// row and the spawn position with the reservation if a script needs them
+pub(crate) fn pending_npc_info(npc_type: u32) -> EntInfo {
+    EntInfo {
+        kind: Some(EntKind::Npc),
+        npc_type_id: npc_type,
+        ..Default::default()
+    }
+}
+
 impl Server {
     /// `Client::GetSTR` .. `GetCHA`: the stat as `CalcSTR` .. `CalcCHA` left it (base, items, spells, AAs,
     /// capped)
@@ -631,6 +642,9 @@ impl Server {
         for (&id, c) in &self.entity.corpses {
             snap.insert(u32::from(id), self.corpse_info(c));
         }
+        for (id, npc_type) in self.entity.pending_npcs() {
+            snap.insert(u32::from(id), pending_npc_info(npc_type));
+        }
         snap
     }
 
@@ -643,6 +657,14 @@ impl Server {
         a: super::quest::Action,
         touched: &[u32],
     ) -> Option<Snapshot> {
+        // an NPC still being made: what is done to it waits behind its spawn
+        let pending = self.entity.pending_npcs();
+        if pending
+            .iter()
+            .any(|&(id, _)| touched.contains(&u32::from(id)))
+        {
+            return None;
+        }
         match a {
             super::quest::Action::Do(h) => {
                 if !self.quest_now_ok(&h) {

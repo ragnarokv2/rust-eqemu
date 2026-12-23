@@ -834,8 +834,15 @@ impl QuestHost for ThreadHost {
         if self.npc_type_missing(npc_type) {
             return None;
         }
-        self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
-            .flatten()
+        let slot = self
+            .ask(move |s| s.entity.reserve_spawn(npc_type, unique))
+            .flatten();
+        // EntityList::AddNPC is inside the call: the lists this event has read get it too
+        if let Some(eq_quest_lua::SpawnSlot::Reserved(id)) = slot {
+            let info = crate::quest_api::pending_npc_info(npc_type);
+            self.cur.borrow_mut().insert(id, Rc::new(info));
+        }
+        slot
     }
     fn client_item_at(
         &self,
@@ -2688,6 +2695,10 @@ impl Server {
         self.quests = None;
         std::sync::Arc::make_mut(&mut self.rules.formula).mods = eq_formulas::mods::Mods(None);
         self.quest_pending.clear();
+        // the spawns that were queued with it are not made either
+        if let Ok(mut r) = self.entity.reserved.lock() {
+            r.clear();
+        }
     }
 
     /// QuestParserCollection::EventNPC. `init` is the other party (`e.other`), `extra` the C++
@@ -3368,8 +3379,19 @@ impl Server {
     /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
     /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
     pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
+        let promised = self.entity.pending_npcs();
+        let pending = |id: u32| promised.iter().any(|&(p, _)| u32::from(p) == id);
         for a in actions {
             match a {
+                // said by (or to) an NPC still being made: it waits behind the spawn
+                Action::Say(id, _)
+                | Action::Emote(id, _)
+                | Action::Shout(id, _)
+                | Action::Message(id, ..)
+                    if pending(id) =>
+                {
+                    self.quest_pending.push(a)
+                }
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
                 Action::Var(w) => match w {
                     VarWrite::Entity(id, name, Some(v)) => {
@@ -3722,6 +3744,11 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
+            } else if matches!(
+                a,
+                Action::Say(..) | Action::Emote(..) | Action::Shout(..) | Action::Message(..)
+            ) {
+                self.quest_apply(vec![a]);
             } else if let Action::SpeakWith(client_id, _, npc) = a
                 && self.handle_task_speak_with(client_id as u16, npc).await
             {

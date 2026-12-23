@@ -113,7 +113,10 @@ impl Server {
             .corpses
             .get(&id)
             .and_then(|c| c.player.as_ref())
-            .map_or((0, false), |p| (p.db_id, p.changed || p.queued.is_some()));
+            .map_or((0, false), |p| {
+                let unsaved = p.changed || p.queued.is_some() || p.death_save.is_some();
+                (p.db_id, unsaved)
+            });
         // the save failed: taken out of the zone now, what it holds would be lost
         if unsaved {
             return false;

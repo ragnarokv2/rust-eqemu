@@ -2934,6 +2934,27 @@ mod tests {
         assert!(p.changed, "the corpse is still to be saved");
     }
 
+    /// A new corpse whose owner left before it was written stays: taken out of the zone it is gone.
+    #[tokio::test]
+    async fn a_corpse_with_an_unwritten_death_is_not_moved_away() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        // what save_player_corpse leaves behind then
+        corpse.player.as_mut().unwrap().death_save = Some(DeathSave {
+            inv: vec![],
+            coin: [0; 8],
+            client: c,
+            session: Default::default(),
+            time: 0,
+            row: Default::default(),
+        });
+        corpse.player.as_mut().unwrap().changed = false;
+        let id = s.add_player_corpse(corpse, None);
+        s.zone.as_mut().unwrap().instance_id = 5;
+        assert_eq!(s.move_player_corpses_to_graveyard(true).await, 0);
+        assert!(s.entity.corpses.contains_key(&id));
+    }
+
     /// A death while the database is away: the corpse and what the death took wait in the owner's save
     /// queue, so an item picked up into an emptied slot afterwards is not deleted by them.
     #[tokio::test]

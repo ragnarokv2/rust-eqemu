@@ -767,8 +767,10 @@ async fn lockouts_reach_non_members_inside_the_instance() {
             .rules
             .set("Expedition:LockoutDurationMultiplier", "1.0");
 
-        // every member is removed before the instance hears of the lockout: they are still the ones it knows
-        // (C++ asks its cached m_members), and none gets the duration a second time
+        // every member is removed before the instance hears of the changes: they are still the ones it knows,
+        // whichever message comes first (C++ changes its cached m_members on member messages only), and none gets
+        // the duration a second time
+        outside.dz_apply_op(id, SetLocked(true)).await;
         outside.dz_apply_op(id, longer("Last")).await;
         relay(&mut outside, RemoveAllMembers).await;
         assert_eq!(rows("Last").await, [(a.0, 1000), (INSIDE, 1000)]);

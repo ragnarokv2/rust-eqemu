@@ -299,6 +299,31 @@ pub fn prep(arena: &Arena, plans: &[Plan]) -> Vec<String> {
 }
 
 #[test]
+fn what_came_is_judged_on_the_successes_only() {
+    // `fails` of 32 attempts came to nothing, the rest gave `coin` (type * 1000) 1..=8
+    let side = |coin: i64, fails: usize| {
+        let recs = (0..32)
+            .map(|i| Rec {
+                ok: Some(i >= fails),
+                tag: if i < fails {
+                    0
+                } else {
+                    coin + (i % 8) as i64 + 1
+                },
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        Results::from([((3, 1), recs)])
+    };
+    // a success rate alone is two_prop's to judge (23 of 32 against 32 of 32 is chance at this ALPHA)
+    let bad = compare(&side(1000, 9), &side(1000, 0));
+    assert!(bad.is_empty(), "{bad:?}");
+    // gold where the other gives platinum
+    let bad = compare(&side(1000, 3), &side(2000, 3));
+    assert!(bad.iter().any(|b| b.contains("what came")), "{bad:?}");
+}
+
+#[test]
 fn a_pick_pocket_target_cannot_kill_the_thief() {
     let arena = Arena {
         short: "arena".into(),
@@ -1190,14 +1215,11 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 note(&b)
             ));
         }
-        // what came: the means of the numbers (item ids and coin amounts are not means: compare the sets of values)
+        // what came: the means of the numbers
         let (ma, mb) = (moments(&sa.8), moments(&sb.8));
         if sa.8.len() > 10
             && sb.8.len() > 10
-            && matches!(
-                sp.kind,
-                Kind::Beg | Kind::Pick | Kind::Bind | Kind::Track | Kind::Alcohol
-            )
+            && matches!(sp.kind, Kind::Bind | Kind::Track | Kind::Alcohol)
         {
             let (_, pw) = welch(ma, mb);
             eprintln!(
@@ -1219,7 +1241,9 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 }
             }
         }
-        if matches!(sp.kind, Kind::Forage | Kind::Fish) {
+        // ids and coin (type * 1000 + amount) are no means: a failure is 0, so a mean of them judges the success rate a
+        // second time, and worse than two_prop does
+        if matches!(sp.kind, Kind::Forage | Kind::Fish | Kind::Beg | Kind::Pick) {
             let hist = |v: &Vec<f64>| {
                 let mut m = BTreeMap::<i64, u64>::new();
                 for x in v {
@@ -1227,9 +1251,9 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 }
                 m
             };
-            eprintln!("SKILL {name}: items C++ {:?}", hist(&sa.8));
-            eprintln!("SKILL {name}: items Rust {:?}", hist(&sb.8));
-            // the same mix of items: chi-square on the counts per item (the pick of a catch or a find only)
+            eprintln!("SKILL {name}: what came C++ {:?}", hist(&sa.8));
+            eprintln!("SKILL {name}: what came Rust {:?}", hist(&sb.8));
+            // the same mix: chi-square on the counts per value, successes only
             let (ha, hb) = (hist(&sa.8), hist(&sb.8));
             let keys: Vec<i64> = ha
                 .keys()
@@ -1249,10 +1273,10 @@ pub fn compare(cpp: &Results, rust: &Results) -> Vec<String> {
                 })
                 .unzip();
             let (_, df, pc) = chi2_hist(&va, &vb);
-            eprintln!("SKILL {name}: items chi-square p {pc:.4} ({df} degrees of freedom)");
+            eprintln!("SKILL {name}: what came chi-square p {pc:.4} ({df} degrees of freedom)");
             if pc < ALPHA {
                 bad.push(format!(
-                    "{name}: the items differ between the stacks (chi-square p {pc:.5})"
+                    "{name}: what came differs between the stacks (chi-square p {pc:.5})"
                 ));
             }
         }

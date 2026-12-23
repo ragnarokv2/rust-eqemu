@@ -1890,11 +1890,23 @@ end
                 .await,
             "the other member is told too (world sends the update to every member)"
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        // world sends the packet first and writes the rows after it, here and below: wait for the rows
+        let settled = async |sql: String, want: u32| {
+            for _ in 0..40 {
+                if count(sql.clone()).await == want {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            count(sql).await
+        };
         assert_eq!(
-            count(format!(
-                "SELECT COUNT(*) FROM {prefix}completed_shared_task_members WHERE shared_task_id = {shared_id}"
-            ))
+            settled(
+                format!(
+                    "SELECT COUNT(*) FROM {prefix}completed_shared_task_members WHERE shared_task_id = {shared_id}"
+                ),
+                2
+            )
             .await,
             2,
             "world recorded the completion with both members"
@@ -1908,8 +1920,7 @@ end
                 .await,
             "the quitter task window is cleared"
         );
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        assert_eq!(count(members).await, 1, "one member is left");
+        assert_eq!(settled(members, 1).await, 1, "one member is left");
         // the script of the one still inside the dynamic zone ends the task of that zone: world ends the shared task
         let cancelled = bots[0].op_count(ops::OP_CancelTask);
         bots[1].say("enddz");
@@ -1920,7 +1931,7 @@ end
             "the member left is told the task is over"
         );
         assert_eq!(
-            count(format!("SELECT COUNT(*) FROM {prefix}shared_tasks")).await,
+            settled(format!("SELECT COUNT(*) FROM {prefix}shared_tasks"), 0).await,
             0,
             "the shared task is gone"
         );

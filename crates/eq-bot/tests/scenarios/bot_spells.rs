@@ -532,6 +532,8 @@ fn a_cleric_bot_cures_a_poisoned_owner() {
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (203, 6621)"
             .to_string(),
     );
+    // the level 1 owner could resist the poison by chance
+    tweaks.push("UPDATE {p}spells_new SET resisttype = 0 WHERE id = 6621".to_string());
     // a new bot has no mana to speak of and regains it slowly: the cure costs none here
     tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 203".to_string());
     tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
@@ -592,9 +594,9 @@ fn a_cleric_bot_cures_a_poisoned_owner() {
             .wait_until(|m| creates(m) > c0, Duration::from_secs(20))
             .await
             .expect("the owner is poisoned");
-        let b1 = owner.with_model(begins).max(b0);
+        // counted from before the poison: the bot can begin its cure before this task looks again
         owner
-            .wait_until(|m| begins(m) > b1, Duration::from_secs(60))
+            .wait_until(|m| begins(m) > b0, Duration::from_secs(60))
             .await
             .unwrap_or_else(|e| {
                 panic!(
@@ -887,6 +889,12 @@ fn group_cast(user: &'static str, spell: u32, spell_type: u32, gid: u32, ailment
         "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
          VALUES (3002, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
     ));
+    // the poison must land and stay: the level 1 owner could resist it, and it lasted one tick (formula 7: its level)
+    if let Some(id) = ailment {
+        tweaks.push(format!(
+            "UPDATE {{p}}spells_new SET resisttype = 0, buffdurationformula = 3, buffduration = 30 WHERE id = {id}"
+        ));
+    }
     run_with(tweaks, move |st| async move {
         if st.zid == 3 {
             eq_bot::skip("start zone 3 is the zone the owner zones to");

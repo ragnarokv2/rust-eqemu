@@ -382,10 +382,10 @@ mod tests {
         sp.formula.effect_id[0] = SE_SUMMON_HORSE;
         sp.formula.target_type = 6; // self
         let c = s.entity.clients.get_mut(&id).unwrap();
-        (c.combat.feigned, c.combat.sitting) = (true, true);
+        (c.combat.feigned, c.combat.appearance) = (true, crate::npc::EA_SITTING);
         s.spell_finished(id, id, &Arc::new(sp)).await;
         let c = &s.entity.clients[&id];
-        assert!(!c.combat.feigned && !c.combat.sitting);
+        assert!(!c.combat.feigned && !c.combat.sitting());
         assert_ne!(c.horse_id, 0);
         assert!(
             c.outbox

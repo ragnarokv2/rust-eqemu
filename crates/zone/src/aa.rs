@@ -1088,10 +1088,10 @@ impl Server {
         }
         // a spell that cannot be cast sitting needs us standing
         if !entry.cast_not_standing {
-            if self.entity.clients[&id].combat.sitting {
+            if self.entity.clients[&id].combat.sitting() {
                 self.stand_up(id);
             }
-            if self.entity.clients[&id].combat.sitting {
+            if self.entity.clients[&id].combat.sitting() {
                 if let Some(c) = self.cl(id) {
                     c.message_string(SPELL_FAILURE, STAND_TO_CAST);
                 }
@@ -1363,7 +1363,7 @@ impl Server {
     /// Client::SetAppearance(eaStanding)
     pub(crate) fn stand_up(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
-            c.combat.sitting = false;
+            c.combat.appearance = crate::npc::EA_STANDING;
         }
         let mut b = id.to_le_bytes().to_vec();
         b.extend(14u16.to_le_bytes());

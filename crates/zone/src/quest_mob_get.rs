@@ -3141,9 +3141,9 @@ mod tests {
         c.conn_state = crate::client::ConnState::ClientConnectFinished;
         let id = s.entity.add_client(c);
         s.quest_mob_set(id, "Sit", [0.0; 4]);
-        assert!(s.entity.clients[&id].combat.sitting);
+        assert!(s.entity.clients[&id].combat.sitting());
         s.quest_mob_set(id, "Stand", [0.0; 4]);
-        assert!(!s.entity.clients[&id].combat.sitting);
+        assert!(!s.entity.clients[&id].combat.sitting());
         s.quest_mob_set(id, "SetAnon", [2.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.clients[&id].pp.anon, 2);
         s.quest_mob_set(id, "SetHorseId", [77.0, 0.0, 0.0, 0.0]);

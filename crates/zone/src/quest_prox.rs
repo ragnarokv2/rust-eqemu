@@ -306,8 +306,8 @@ impl Server {
         }
     }
 
-    /// Mob:SetAppearance(eaX): the animation to everyone, the client included. A client's sitting
-    /// flag follows (standing/sitting only); other values are just shown.
+    /// Mob:SetAppearance(eaX): the animation to everyone, the client included; nothing for a client
+    /// that has that appearance already (mob.cpp:4448).
     pub(crate) fn quest_set_appearance(&mut self, id: u16, value: u32) {
         // _eaMaxAppearance = 5
         if value >= 5 {
@@ -316,8 +316,19 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.appearance = value as u8;
         } else if let Some(c) = self.cl(id) {
-            if value <= 1 {
-                c.combat.sitting = value == 1;
+            if c.combat.appearance == value as u8 {
+                return;
+            }
+            c.combat.appearance = value as u8;
+            // a charmed or feared client also gets the Freeze animation
+            if self.client_ai_controlled(id) {
+                self.send_appearance(id, 14, crate::npc::appearance_value(value as u8), true);
+                let mut sa: crate::structs::emu::SpawnAppearance_Struct = crate::pod::zeroed();
+                (sa.spawn_id, sa.r#type, sa.parameter) = (id, 14, 102);
+                if let Some(c) = self.cl(id) {
+                    c.queue(eq_rof2::ops::OP_SpawnAppearance, crate::pod::to_vec(&sa));
+                }
+                return;
             }
         } else {
             return;

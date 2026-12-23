@@ -852,13 +852,11 @@ impl Client {
         s.hairstyle = self.pp.hairstyle;
         s.face = self.pp.face;
         s.beard = self.pp.beard;
-        // GetAppearanceValue(_appearance): sitting 110, lying (feigning death) 115, else standing
-        s.StandState = if self.combat.sitting {
-            110
-        } else if self.combat.feigned {
-            115
+        // GetAppearanceValue(_appearance); a feign the client has not yet lain down for is lying too
+        s.StandState = if self.combat.feigned && self.combat.appearance == crate::npc::EA_STANDING {
+            crate::npc::appearance_value(crate::npc::EA_DEAD) as u8
         } else {
-            ANIM_STAND
+            crate::npc::appearance_value(self.combat.appearance) as u8
         };
         s.drakkin_heritage = self.pp.drakkin_heritage;
         s.drakkin_tattoo = self.pp.drakkin_tattoo;

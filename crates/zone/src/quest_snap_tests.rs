@@ -1494,6 +1494,38 @@ end"#,
     assert!(!text.contains("ghost"), "{text}");
 }
 
+/// An NPC made later in the same flush does not get a failed spawn's id, so what is still queued for that id
+/// does not reach it. Before, it took the id and the actions.
+#[tokio::test(flavor = "current_thread")]
+async fn a_failed_spawns_id_is_not_reused_while_actions_name_it() {
+    use eq_quest_lua::{HostAction, SpawnSlot};
+    let (mut s, _, _) = with_spawnable("");
+    let Some(SpawnSlot::Reserved(r)) = s.entity.reserve_spawn(999, false) else {
+        panic!("no id reserved")
+    };
+    let spawn = |npc_type, id| {
+        crate::quest::Action::Do(HostAction::Spawn {
+            npc_type,
+            pos: [1.0, 2.0, 3.0, 0.0],
+            unique: false,
+            grid: 0,
+            id,
+        })
+    };
+    s.quest_pending = vec![spawn(999, Some(r)), spawn(300, None)];
+    s.quest_flush().await;
+    let made: Vec<u32> = s
+        .entity
+        .npcs
+        .values()
+        .filter(|n| n.npc_type.npc_id == 300)
+        .map(|n| u32::from(n.id))
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert_ne!(made[0], r);
+    assert!(s.entity.reserved.lock().unwrap().is_empty());
+}
+
 /// Depop on an NPC the same event spawned removes it, as in C++ where it is there at once.
 #[tokio::test(flavor = "current_thread")]
 async fn a_spawned_npc_can_be_depopped_at_once() {

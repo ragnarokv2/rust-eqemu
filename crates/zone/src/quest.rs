@@ -3840,6 +3840,11 @@ impl Server {
             }
             self.quest_flush_once().await;
         }
+        // only now: an NPC made meanwhile must not get the id that actions still queued name
+        for id in std::mem::take(&mut self.quest_failed_spawns) {
+            self.entity.release_reserved(id);
+            self.quest_mob_removed(id);
+        }
         if self.quest_pending.is_empty() {
             self.quest_prox.stat_events.clear();
         }

@@ -125,6 +125,18 @@ impl EntityList {
         }
     }
 
+    /// The NPC was not made: the id is still held, but no NPC is promised on it any more.
+    pub fn abandon_reserved(&self, id: u16) {
+        if let Ok(mut r) = self.reserved.lock() {
+            r.iter_mut()
+                .filter(|(r, _)| *r == id)
+                .for_each(|r| r.1 = u32::MAX);
+        }
+        if let Ok(mut i) = self.reserved_info.lock() {
+            i.remove(&id);
+        }
+    }
+
     /// The NPC was not made (unknown type): the id is free again.
     pub fn release_reserved(&self, id: u16) {
         if let Ok(mut r) = self.reserved.lock() {

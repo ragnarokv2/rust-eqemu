@@ -168,7 +168,9 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "e.self:IsEXPEnabled()",
         "false",
     ),
-    ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    // Sit sets how others see the client; IsSitting is the posture the client reports back (client.h:1000), and the
+    // bot reports none
+    ("e.self:Sit()", "tostring(e.self:IsSitting())", "false"),
     // the base race and gender in the middle of other statements: a save in between does not undo them
     (
         "e.self:SetBaseRace(3); e.self:SetBaseGender(1)",

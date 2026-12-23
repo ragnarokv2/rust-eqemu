@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 
+use crate::log;
 use eq_rof2::ops::*;
 
 use crate::Server;
@@ -885,12 +886,22 @@ impl Server {
                 }
             }
             OP_ADVENTURE_FINISH => {
-                let Some(id) = who(self, 0) else { return };
                 if d.len() < 73 {
                     return;
                 }
                 let (win, points, theme) = (d[64] != 0, le(d, 65) as i32, le(d, 69));
+                // world has dropped the result once sent (upstream loses it when the player is not here)
+                let Some(id) = who(self, 0) else {
+                    let name = String::from_utf8_lossy(&name_of(d, 0)).into_owned();
+                    log!(
+                        Info,
+                        "Adventure result of {name} ({points} points, theme {theme}) back to world"
+                    );
+                    self.adv_world_send(OP_ADVENTURE_FINISH, d);
+                    return;
+                };
                 self.update_ldon_points(id, theme, points);
+                self.client_save(id, 1).await;
                 let mut p = vec![0u8; 8];
                 p[0..4].copy_from_slice(&u32::from(win).to_le_bytes());
                 p[4..8].copy_from_slice(&(points as u32).to_le_bytes());
@@ -1927,6 +1938,26 @@ mod tests {
         s.did_adventure_actions = true;
         s.reset_zone_state();
         assert!(s.adv_data.is_none() && !s.did_adventure_actions);
+    }
+
+    /// World has dropped the result once it is sent: the zone saves it at once, or hands it back.
+    #[tokio::test]
+    async fn a_finish_is_saved_or_goes_back_to_world() {
+        let (mut s, mut rx, a, _) = world();
+        s.cl(a).unwrap().client_data_loaded = true;
+        let mut d = named("Alpha");
+        d.extend([1u8, 25, 0, 0, 0, 2, 0, 0, 0]);
+        s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
+        // Client::Save stamps the login time
+        assert_ne!(
+            { s.cl(a).unwrap().pp.lastlogin },
+            0,
+            "the character is saved"
+        );
+        sent(&mut rx);
+        d[..5].copy_from_slice(b"Gamma");
+        s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
+        assert_eq!(sent(&mut rx), [(OP_ADVENTURE_FINISH, d)]);
     }
 
     fn stock(s: &mut Server, merchant: u32) {

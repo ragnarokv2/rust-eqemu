@@ -1196,6 +1196,18 @@ impl World {
                 }
                 self.adv_send_data(&name).await;
             }
+            // a zone that did not find the player hands the result back: it waits for the next zone-in
+            ops::AdventureFinish => {
+                if p.len() >= 73 {
+                    let int = |at| i32::from_le_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+                    self.adventures.finished.push(FinishEvent {
+                        name: name64(p, 0),
+                        win: p[64] != 0,
+                        points: int(65),
+                        theme: int(69),
+                    });
+                }
+            }
             ops::AdventureClickDoor => self.adv_clicked_door(p).await,
             ops::AdventureLeave => self.adv_leave(p).await,
             ops::AdventureCountUpdate => {
@@ -1601,6 +1613,24 @@ pub(crate) mod tests {
         assert!(w.adventures.finished.is_empty(), "handed over once");
         // with nothing active or finished the zone is told to clear
         assert!(got.iter().any(|(o, _)| *o == ops::AdventureDataClear));
+    }
+
+    #[tokio::test]
+    async fn a_result_a_zone_hands_back_is_sent_at_the_next_zone_in() {
+        let mut w = world();
+        let mut rx = add_zone(&mut w, 1, 10, 0);
+        add_player(&mut w, "Leader", 10, 30);
+        let back = finish_packet(b"Leader", true, 25, 1);
+        w.adventure_message(ops::AdventureFinish, &back).await;
+        assert!(drain(&mut rx).is_empty(), "not sent straight back");
+        let mut p = vec![0u8; 64];
+        put_name(&mut p, 0, b"Leader", 64);
+        w.adventure_message(ops::AdventureDataRequest, &p).await;
+        let got = drain(&mut rx);
+        assert!(
+            got.iter()
+                .any(|(o, d)| *o == ops::AdventureFinish && *d == back)
+        );
     }
 
     /// A member inside the instance cannot leave; one outside can (and the last status is sent).

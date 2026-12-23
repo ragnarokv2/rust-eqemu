@@ -1469,7 +1469,7 @@ impl Server {
             &before_str,
         );
 
-        let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete, newly_active) = {
+        let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1503,17 +1503,6 @@ impl Server {
                     }
                 });
 
-            let mut newly_active = Vec::new();
-            for (idx, a) in ti.activity.iter_mut().enumerate() {
-                if idx < task.activities.len()
-                    && a.activity_state == ActivityState::Active
-                    && a.updated
-                {
-                    a.updated = false;
-                    newly_active.push((idx, a.done_count));
-                }
-            }
-
             c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
             (
                 slot,
@@ -1522,7 +1511,6 @@ impl Server {
                 is_act_complete,
                 is_stage_complete,
                 is_task_complete,
-                newly_active,
             )
         };
 
@@ -1566,7 +1554,6 @@ impl Server {
                         .build_task_activity_long(&task, task_id, activity_id, slot, done);
                 c.queue(OP_TaskActivity, pkt);
             }
-            let _ = &newly_active;
         }
 
         // EVENT_TASK_UPDATE (ClientTaskState::IncrementDoneCount): the activity's new done count, its id, the task
@@ -3104,6 +3091,47 @@ mod accept_tests {
         assert!(complete < desc);
         assert_eq!(sent[desc].1[8], 0, "open_window");
         assert_eq!(ops.iter().filter(|o| **o == OP_TaskActivity).count(), 2);
+    }
+
+    /// `TaskManager::SaveClientState`: an activity short of its goal is written with its count. Before, its row
+    /// kept a count of 0 and the progress was lost at the next zone-in.
+    #[tokio::test]
+    async fn an_activity_short_of_its_goal_is_saved_with_its_count() {
+        use mysql_async::prelude::Queryable;
+        if crate::itest::db_pool().await.is_none() {
+            return;
+        }
+        let t = [("character_tasks", ""), ("character_activities", "")];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id) = setup(quest(|t| {
+                for step in [0, 1] {
+                    t.activities.push(crate::tasks::ActivityInformation {
+                        goal_count: 3,
+                        step,
+                        ..Default::default()
+                    });
+                }
+                t.activity_count = 2;
+            }));
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let cid = s.cl(id).unwrap().character_id;
+            s.accept_task(id, TASK, NPC, false).await;
+            let table = db.t("character_activities");
+            let mut c = db.conn().await.unwrap();
+            for (count, want) in [(1, [(0, 1, 0), (1, 0, 0)]), (2, [(0, 3, 1), (1, 0, 0)])] {
+                s.update_task_activity(id, TASK, 0, count).await;
+                s.writer.flush(cid).await.unwrap();
+                let rows: Vec<(i32, i32, i32)> = c
+                    .query(format!(
+                        "SELECT activityid, donecount, completed FROM {table} ORDER BY activityid"
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(rows, want);
+            }
+        })
+        .await;
     }
 
     /// `TaskSystem:UpdateOneElementPerTask`: one update per task, not one per matching element.

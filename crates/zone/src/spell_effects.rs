@@ -320,11 +320,9 @@ impl Server {
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
-            // Mob::CalcBonuses on a buff change: the stats and the maximums follow at once (not at the next tic)
-            // (CalcAC before CalcAGI here too: the AC reads the AGI the calculation before left, see `calc_bonuses`)
-            c.vitals.ac_agi = c.vitals.agi_field;
-            c.calc_max_values(&self.combat_data, &self.rules);
-            c.vitals.agi_field = c.vitals.stats[3];
+            // Mob::CalcBonuses on a buff change: the stats and the maximums follow at once (not at the next tic),
+            // and the items are summed again (eaten food leaves its bonus here)
+            c.calc_bonuses(&self.combat_data, &self.rules);
             // ... and so does `SetAttackTimer`: haste or a slow landing or fading changes the swing time
             self.refresh_client_attack_timers(id);
         }

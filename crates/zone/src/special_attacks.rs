@@ -2724,6 +2724,7 @@ impl Server {
             || c.buffs.feared
             || c.buffs.mezzed
             || c.combat.feigned
+            || c.combat.appearance == crate::npc::EA_DEAD
             || c.combat.dead)
     }
 
@@ -5853,7 +5854,7 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
         // sitting at full mana
         set(&mut s, &|c| {
-            (c.combat.appearance, c.mana) = (crate::npc::EA_SITTING, 500)
+            (c.combat.playeraction, c.mana) = (crate::npc::EA_SITTING, 500)
         });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 5);
@@ -5863,7 +5864,7 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 6);
         // on a horse: standing still, then walking, then attacking
         set(&mut s, &|c| {
-            (c.combat.appearance, c.horse_id) = (crate::npc::EA_STANDING, 9)
+            (c.combat.playeraction, c.horse_id) = (crate::npc::EA_STANDING, 9)
         });
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
@@ -5877,7 +5878,7 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 7);
         // a class without the skill learns nothing
         set(&mut s, &|c| {
-            (c.combat.auto_attack, c.combat.appearance) = (false, crate::npc::EA_SITTING)
+            (c.combat.auto_attack, c.combat.playeraction) = (false, crate::npc::EA_SITTING)
         });
         s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
         s.meditate_skill_check(c);

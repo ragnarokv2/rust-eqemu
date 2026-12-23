@@ -242,7 +242,7 @@ mod tests {
             run(&mut s, a, "#set animation 1").await,
             ["Set animation to Sitting (1) for yourself."]
         );
-        assert!(s.entity.clients[&a].combat.sitting());
+        assert_eq!(s.entity.clients[&a].combat.appearance, 1);
         assert_eq!(run(&mut s, a, "#set animation 9").await.len(), 6);
     }
 

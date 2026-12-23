@@ -62,7 +62,7 @@ fn hp_regen_follows_client_mods_cpp() {
     assert_eq!(c.calc_hp_regen(d, r, true), 4);
     // out of combat and sitting in the rest state: at least 6 * (max HP / 180)
     c.pp.InnateSkills[10] = 255;
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     c.vitals.ooc_regen = true;
     c.max_hp = 1800;
     assert_eq!(c.calc_hp_regen(d, r, false), 60);
@@ -78,7 +78,7 @@ fn the_fast_regen_floor_follows_the_zone() {
         .base
         .push(row(20, 1, 0.0, 0.0));
     let (d, r) = (&s.combat_data, &s.rules);
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     c.vitals.ooc_regen = true;
     (c.max_hp, c.max_mana, c.max_end) = (18_000, 18_000, 18_000);
     // 180 everywhere: 6 * (18000 / 180) = 600
@@ -99,7 +99,7 @@ fn mana_and_endurance_regen() {
         .base
         .push(row(10, 12, 0.0, 4.0));
     let (d, r) = (&s.combat_data, &s.rules);
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     c.pp.skills[31] = 30; // meditate: 1 + 1 + 30 / 15
     assert_eq!(c.calc_mana_regen(r, true), 4);
     c.vitals.item.mana_regen = 2;
@@ -855,7 +855,7 @@ fn a_meditate_modifier_raises_the_mana_regen() {
     c.pp.skills[31] = 150;
     c.pp.hunger_level = 6000;
     c.pp.thirst_level = 6000;
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     let plain = (
         c.calc_mana_regen(&s.rules, false),
         c.calc_base_mana_regen(&s.combat_data, &s.rules),
@@ -874,10 +874,10 @@ fn a_rider_on_a_standing_horse_meditates_like_a_sitter() {
     c.pp.hunger_level = 6000;
     c.pp.thirst_level = 6000;
     let standing = c.calc_mana_regen(&s.rules, false);
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     let sitting = c.calc_mana_regen(&s.rules, false);
     assert!(sitting > standing, "{sitting} > {standing}");
-    c.combat.appearance = crate::npc::EA_STANDING;
+    c.combat.client_action(crate::npc::EA_STANDING);
     c.horse_id = 5;
     assert!(c.can_med_on_horse());
     assert_eq!(c.calc_mana_regen(&s.rules, false), sitting);
@@ -936,7 +936,7 @@ fn a_lich_buff_stops_the_long_sit_regen() {
         .push(row(20, 1, 2.0, 4.0));
     crate::timer::set_for_test(1_000_000);
     c.pp.InnateSkills[10] = 255;
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     c.vitals.tm_sitting = 1_000_000 - 300_000;
     let (d, r) = (&s.combat_data, &s.rules);
     assert_eq!(c.calc_hp_regen(d, r, true), 15);
@@ -951,7 +951,7 @@ fn a_blocked_rest_gives_no_rest_regen() {
     crate::timer::set_for_test(0);
     let (mut c, s) = client(1, 1);
     crate::timer::set_for_test(10);
-    c.combat.appearance = crate::npc::EA_SITTING;
+    c.combat.client_action(crate::npc::EA_SITTING);
     c.vitals_tic(&s.combat_data, &s.rules, false);
     assert!(c.vitals.ooc_regen, "sitting, timer done");
     c.vitals_tic(&s.combat_data, &s.rules, true);

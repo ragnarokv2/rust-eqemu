@@ -1333,7 +1333,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetAllMoney", 0u64, |i| i.all_money);
     read!("GetMaxMana", 0i64, |i| i.max_mana);
     read!("GetMaxEndurance", 0i64, |i| i.max_end);
-    read!("IsSitting", false, |i| i.appearance == 1);
+    read!("IsSitting", false, |i| i.posture == 1);
     read!("GetEyeColor1", 0i32, |i| i32::from(i.eyes[0]));
     read!("GetEyeColor2", 0i32, |i| i32::from(i.eyes[1]));
     read!("GetBeard", 0i32, |i| i32::from(i.beard));
@@ -1864,10 +1864,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(0, |i| i64::from(i.guild_rank)))
     });
     m.add_method("IsStanding", |_, e, ()| {
-        Ok(info(e).is_some_and(|i| i.appearance == 0))
+        Ok(info(e).is_some_and(|i| i.posture == 0))
     });
     m.add_method("IsCrouching", |_, e, ()| {
-        Ok(info(e).is_some_and(|i| i.appearance == 2))
+        Ok(info(e).is_some_and(|i| i.posture == 2))
     });
     // Client::GetWeight, Hungry, Thirsty (a GM or a server without the food requirement is never
     // hungry)

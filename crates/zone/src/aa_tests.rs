@@ -485,6 +485,17 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
         ) > 0
     };
 
+    // aa.cpp:1322-1329: a crouched client is refused (only a sitting one stands up by itself)
+    let id = client(&mut s, 2);
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .combat
+        .client_action(crate::npc::EA_CROUCHING);
+    s.activate_aa(id, 500, 0).await;
+    assert!(!began(&s, id) && !timer_runs(&s, id, 5));
+
     // stock: the 3 s AA starts a cast; a second AA while casting is refused, unless a bard's instant
     for (class, instant) in [(2u8, false), (crate::bard::BARD, true)] {
         let id = client(&mut s, class);

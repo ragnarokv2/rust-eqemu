@@ -208,6 +208,8 @@ pub struct MobInfo {
     /// a cast is under way, the appearance (EmuAppearance) and an NPC's stats by `GetNPCStat` name
     pub casting: bool,
     pub appearance: u8,
+    /// what IsSitting / IsStanding / IsCrouching read: a client's `playeraction`, an NPC's appearance
+    pub posture: u8,
     pub npc_stats: Vec<(&'static str, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,

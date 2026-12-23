@@ -166,6 +166,7 @@ impl Server {
                 0
             },
             appearance: n.appearance,
+            posture: n.appearance,
             // `Mob::GetOwnerID` (`ownerid`): a pet's, charmed NPC's or merc's owner, while it is there. A swarm
             // pet has none (`GetOwner` asks its swarm info).
             owner: n
@@ -460,6 +461,7 @@ impl Server {
             hunger: c.pp.hunger_level,
             thirst: c.pp.thirst_level,
             appearance: c.combat.appearance,
+            posture: c.combat.playeraction,
             buffs: c
                 .buffs
                 .slots

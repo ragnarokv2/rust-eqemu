@@ -166,11 +166,12 @@ pub(crate) async fn dz_write(
                 db.dz_save_lockouts(dz.id, std::slice::from_ref(&l)).await;
             }
         }
-        // DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member
+        // DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member ("" is an event
+        // like any other, not all of them)
         RemoveLockout(event) => {
             db.dz_remove_lockout(dz.id, event).await;
             for id in ids {
-                db.dz_remove_character_lockouts(id, &dz.name, event).await;
+                db.dz_remove_character_lockout(id, &dz.name, event).await;
             }
         }
         // DynamicZone::UpdateLockoutDuration: nothing happens for an event without a lockout

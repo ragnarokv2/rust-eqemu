@@ -97,7 +97,8 @@ pub enum Kind {
     Away,
     /// it may work at the next try (a deadlock, a dropped connection: `Db::unreachable` says more)
     Again,
-    /// the pool was closed on purpose: unlike a database that is away, it never comes back
+    /// the pool is closed (`disconnect`, or its recycler task was dropped, as when the runtime it runs on
+    /// ends): unlike a database that is away, it never comes back
     Closed,
 }
 

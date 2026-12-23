@@ -1250,10 +1250,17 @@ mod tests {
                 crate::db::ok::<()>(c, "a save");
             })
         });
+        // the inventory save looks at its connection itself
+        let inventory: Job = Box::new(|db| {
+            let ops = Default::default();
+            Box::pin(crate::inventory::write_inventory(db, 7, ops, false))
+        });
         let pending = Pending::default();
-        let run = run_with_retry(&db, 7, &job, None, &pending);
-        let done = tokio::time::timeout(std::time::Duration::from_secs(10), run).await;
-        assert_eq!(done, Ok(false));
+        for job in [job, inventory] {
+            let run = run_with_retry(&db, 7, &job, None, &pending);
+            let done = tokio::time::timeout(std::time::Duration::from_secs(10), run).await;
+            assert_eq!(done, Ok(false));
+        }
     }
 
     use super::*;

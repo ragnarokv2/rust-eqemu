@@ -86,9 +86,15 @@ fn s(b: &[i8]) -> String {
     String::from_utf8_lossy(&crate::pod::cstr(b)).into_owned()
 }
 
-/// The error of a statement that has no connection to run on (the pool gave none).
-fn no_connection() -> mysql_async::Error {
-    mysql_async::DriverError::PoolDisconnected.into()
+/// The error of a statement that has no connection to run on: what the pool said, so that only a closed
+/// pool reads as closed (`db::kind`).
+fn no_connection(e: &mut mysql_async::Error) -> mysql_async::Error {
+    use mysql_async::{DriverError::PoolDisconnected, Error};
+    match e {
+        Error::Server(s) => Error::Server(s.clone()),
+        Error::Driver(PoolDisconnected) => PoolDisconnected.into(),
+        e => Error::Other(e.to_string().into()),
+    }
 }
 
 /// Writes a send: the row and, for a bag, its contents in one transaction, so a parcel never sits in a
@@ -433,7 +439,7 @@ impl Server {
         let max = self.parcel_max().max(0) as u32;
         let db = self.db.clone();
         let r = async {
-            let c = conn.as_mut().map_err(|_| no_connection())?;
+            let c = conn.as_mut().map_err(no_connection)?;
             db.repo::<CharacterParcels>()
                 .get_next_free_parcel_slot(c, char_id, max)
                 .await
@@ -557,7 +563,7 @@ impl Server {
         let db = self.db.clone();
         let mut conn = db.conn().await;
         let r = async {
-            let c = conn.as_mut().map_err(|_| no_connection())?;
+            let c = conn.as_mut().map_err(no_connection)?;
             db.repo::<CharacterParcels>()
                 .get_parcel_count_and_character_name(c, &db.t("character_data"), &send_to)
                 .await
@@ -782,7 +788,7 @@ impl Server {
                     })
                     .collect();
                 let r = async {
-                    let c = conn.as_mut().map_err(|_| no_connection())?;
+                    let c = conn.as_mut().map_err(no_connection)?;
                     write_parcel(&db, c, out.clone(), entries).await
                 }
                 .await;
@@ -931,7 +937,7 @@ impl Server {
                     ..Default::default()
                 };
                 let r = async {
-                    let c = conn.as_mut().map_err(|_| no_connection())?;
+                    let c = conn.as_mut().map_err(no_connection)?;
                     write_parcel(&db, c, out.clone(), Vec::new()).await
                 }
                 .await;
@@ -1662,6 +1668,18 @@ pub(crate) fn parcel_coin_move(take: u64, from: u64, to: u64, room: u64) -> (u64
 #[cfg(test)]
 mod integrity_tests {
     use super::*;
+
+    #[test]
+    fn a_missing_connection_is_closed_only_for_a_closed_pool() {
+        use crate::db::{Kind, kind};
+        use mysql_async::{DriverError::PoolDisconnected, Error};
+        let mut closed: Error = PoolDisconnected.into();
+        assert_eq!(kind(&no_connection(&mut closed)), Kind::Closed);
+        let mut down = Error::Io(std::io::Error::other("refused").into());
+        let e = no_connection(&mut down);
+        assert_eq!(kind(&e), Kind::Again);
+        assert!(e.to_string().contains("refused"), "{e}");
+    }
 
     #[test]
     fn a_stack_parcel_carries_no_more_than_the_sender_holds() {

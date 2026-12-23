@@ -17,7 +17,7 @@ use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
 /// `InterruptSpell()` with no message: the spell picks it ("Your song ends abruptly." for a bard song)
-const INTERRUPTED: u32 = 0;
+pub(crate) const INTERRUPTED: u32 = 0;
 /// TARGET_NO_MANA: "Your target has no mana to affect"
 const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
@@ -1332,6 +1332,7 @@ impl Server {
             && !entry.cast_not_standing)
             || c.buffs.feared
         {
+            self.divine_aura_ends_song(id);
             self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
@@ -1350,11 +1351,6 @@ impl Server {
         // Handle_OP_CastSpell: BreakInvisibleSpells
         self.break_invisible_spells(id);
         self.refresh_worn_fx(id);
-        let level = mob
-            .class
-            .checked_sub(1)
-            .and_then(|i| entry.formula.classes.get(usize::from(i)))
-            .copied();
         let f = &entry.formula;
         // silenced: no spells (disciplines are not spells); SILENCED_STRING. The mute focus (SE 357,
         // `focusFcMute`) is a chance to be silenced for this one cast.
@@ -1375,7 +1371,8 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.message_string(13, 207);
             }
-            self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+            // StopCastSpell (spells.cpp:196-199, 550-553): the spell bar, no interrupt
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         let gem = !ability && !discipline;
@@ -1396,12 +1393,6 @@ impl Server {
         }
         // Handle_OP_CastSpell (client_packet.cpp:4396): a gem that does not hold the spell is answered with nothing
         if gem && gems.get(slot as usize) != Some(&u32::from(spell_id)) {
-            return;
-        }
-        if level.is_none_or(|level| level == 255 || mob.level < level)
-            || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
-        {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
         let mut requested = u16::try_from(request.target_id).ok().unwrap_or(0);
@@ -1426,7 +1417,7 @@ impl Server {
         };
         requested = self.cazic_touch_target(requested, entry.id);
         if self.invis_requires_group_fails(id, requested, &entry) {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         // CastSpell: DoCastingChecksOnTarget (spells.cpp:741) stops a cast whose target is nowhere in the zone and says
@@ -2482,7 +2473,7 @@ impl Server {
 
     /// Mob::DoCastingChecksOnCaster for an AA's spell: stun, mez, Divine Aura, fear, silence (and the mute
     /// focus), amnesia, the caster requirement. The caster hears why.
-    fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
+    pub(crate) fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
         // Mob::DoCastingChecksOnCaster
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         let muted = !disc && {
@@ -2496,6 +2487,7 @@ impl Server {
             && !entry.cast_not_standing)
             || c.buffs.feared
         {
+            self.divine_aura_ends_song(id);
             return true;
         }
         // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
@@ -2802,12 +2794,14 @@ impl Server {
         packet.extend(other.to_le_bytes());
         packet.extend_from_slice(&c.name);
         packet.push(0);
-        self.entity.queue_close_clients(
+        self.queue_close_filtered(
             id,
-            true,
-            self.rules.i("Range:SongMessages") as f32,
             OP_InterruptCast,
             &packet,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            None,
+            crate::filtered_msgs::F_PC_SPELLS,
         );
         self.send_spell_bar_enable(id, i32::from(spell_id));
     }
@@ -2877,12 +2871,14 @@ impl Server {
         packet.extend(12478u32.to_le_bytes());
         packet.extend(crate::chat::clean_mob_name(&n.name));
         packet.push(0);
-        self.entity.queue_close_clients(
+        self.queue_close_filtered(
             id,
-            true,
-            self.rules.i("Range:SongMessages") as f32,
             OP_InterruptCast,
             &packet,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            None,
+            crate::filtered_msgs::F_NPC_SPELLS,
         );
     }
 
@@ -3474,6 +3470,52 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// StopCastSpell (spells.cpp:196-199) answers a silenced caster (550-553) and an invisibility spell outside the
+    /// group with the spell bar, not OP_InterruptCast; CastSpell has no level refusal (memorizing has it).
+    #[tokio::test]
+    async fn refusals_before_a_cast_send_no_interrupt() {
+        let sent =
+            |s: &Server, id: u16, op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
+        for invis in [false, true] {
+            let (mut s, client, npc) = world(2);
+            let mut sp = spell(712, -10, 5, !invis);
+            if invis {
+                s.rules.set("Spells:InvisRequiresGroup", "true");
+                sp.formula.effect_id[0] = 12;
+            }
+            s.spells.insert_for_test(sp);
+            let other =
+                s.entity
+                    .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 712;
+            c.buffs.silenced = !invis;
+            c.outbox.clear();
+            let target = if invis { other } else { npc };
+            s.handle_cast_spell(client, &gem_cast(0, 712, target)).await;
+            assert!(
+                !sent(&s, client, eq_rof2::ops::OP_InterruptCast),
+                "invis={invis}"
+            );
+            assert!(
+                sent(&s, client, eq_rof2::ops::OP_ManaChange),
+                "invis={invis}"
+            );
+        }
+
+        let (mut s, client, npc) = world(2);
+        let mut high = spell(712, -10, 5, true);
+        high.formula.classes = [60; 16];
+        s.spells.insert_for_test(high);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 712;
+        s.handle_cast_spell(client, &gem_cast(0, 712, npc)).await;
+        assert!(!sent(&s, client, eq_rof2::ops::OP_InterruptCast));
+        assert!(
+            sent(&s, client, eq_rof2::ops::OP_BeginCast),
+            "the cast begins"
+        );
     }
 
     /// Client::CheckManaEndUpdate (zone/client.cpp:2433): the OP_ManaChange carries `casting_spell_id`, which is still
@@ -5051,8 +5093,23 @@ mod knight_tests {
         bard.formula.classes[7] = 1;
         s.spells.insert_for_test(bard.clone());
         let c = reagent_cast(&s, client, &Arc::new(bard), -1);
+        // those around hear it (12689) by their filter for other PC spells (spells.cpp:1344): shown, hidden, or
+        // only from their group
+        let watchers = [1, 0, 2].map(|filter| {
+            let mut w = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            w.client_state = ClientState::Connected;
+            w.conn_state = ConnState::ClientConnectFinished;
+            w.filters[crate::filtered_msgs::F_PC_SPELLS] = filter;
+            s.entity.add_client(w)
+        });
         s.entity.clients.get_mut(&client).unwrap().outbox.clear();
         assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        let heard = watchers.map(|w| {
+            s.entity.clients[&w].outbox.iter().any(|(o, b)| {
+                *o == eq_rof2::ops::OP_InterruptCast && b.get(4..8) == Some(&12689u32.to_le_bytes())
+            })
+        });
+        assert_eq!(heard, [true, false, false]);
         assert!(s.entity.clients[&client].outbox.iter().any(|(o, b)| {
             *o == eq_rof2::ops::OP_InterruptCast && b.get(4..8) == Some(&12686u32.to_le_bytes())
         }));

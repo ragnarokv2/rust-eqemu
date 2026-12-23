@@ -586,7 +586,7 @@ impl Server {
                         }
                     } else if let Some(n) = self.entity.npcs.get_mut(&id) {
                         let ms = 12000 - (6000 - i64::from(n.regen_tic.remaining()));
-                        n.combat.stun.start(ms.max(0) as i32);
+                        self.stun_mob(id, ms.max(0) as i32);
                     }
                 }
             } else if self.merc_check_confidence(id)

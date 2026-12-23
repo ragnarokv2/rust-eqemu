@@ -93,17 +93,26 @@ impl Server {
                 .map(|b| b.row.ticsremaining)
         {
             // the C++ stuns for the buff's duration instead of running
-            let ms = tics.max(0).saturating_mul(6000);
-            if let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.combat.stun.start(ms);
-            } else if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.combat.stun.start(ms);
-            }
+            // less the part of the tic that has passed
+            let left = match self.entity.clients.get(&target) {
+                Some(c) => c.tic_timer.remaining(),
+                None => self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .map_or(6000, |n| n.regen_tic.remaining()),
+            };
+            let ms = tics.max(0).saturating_mul(6000) - (6000 - left.min(6000) as i32);
+            self.stun_mob(target, ms);
         }
     }
 
     /// `BuffFadeBySlot`: no fear or blind buff left means the NPC stops fleeing.
-    pub(crate) fn fear_faded(&mut self, id: u16) {
+    /// With no fear pathing the fade of a fear (`fear`, not a blind) calls `UnStun()`, whatever else is up.
+    pub(crate) fn fear_faded(&mut self, id: u16, fear: bool) {
+        if fear && !self.rules.b("Combat:EnableFearPathing") {
+            self.unstun(id);
+        }
         let (feared, blind) = self
             .entity
             .mob_ref(id)
@@ -155,5 +164,43 @@ mod tests {
             s.fear_effect(npc, id, &sp, 23, 0);
             assert_eq!(tics(&mut s, None), fear, "fear {id}");
         }
+    }
+
+    /// spell_effects.cpp:930: with no fear pathing a fear is `Stun(tics * 6000 - elapsed part of the tic)`,
+    /// which a client is told with OP_Stun.
+    #[tokio::test]
+    async fn a_fear_without_pathing_stuns_through_mob_stun() {
+        let (mut s, _bot, npc, owner) = crate::bot::spells::casting::tests::world().await;
+        s.rules.set("Combat:EnableFearPathing", "false");
+        let mut sp = crate::spell_effects::tests::spell(600, 0, 0, 100, false);
+        sp.formula.no_resist = 1;
+        let b = s.buffs_mut(owner).expect("buffs");
+        b.slots.resize_with(1, || None);
+        b.slots[0] = Some(crate::buffs::Buff {
+            row: Default::default(),
+            caster: 0,
+        });
+        b.slots[0].as_mut().unwrap().row.ticsremaining = 2;
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        crate::timer::set_for_test(10_000);
+        c.tic_timer = crate::timer::Timer::new(6000);
+        c.outbox.clear();
+        crate::timer::set_for_test(11_000);
+        s.fear_effect(npc, owner, &sp, 23, 0);
+        let c = &s.entity.clients[&owner];
+        let stun = c.outbox.iter().find(|(o, _)| *o == eq_rof2::ops::OP_Stun);
+        assert_eq!(
+            stun.map(|(_, d)| &d[..4]),
+            Some(&11_000u32.to_le_bytes()[..])
+        );
+        // the fade un-stuns (spell_effects.cpp:4564-4567), even with another fear still up
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        c.buffs.feared = true;
+        c.outbox.clear();
+        s.fear_faded(owner, true);
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        assert!(!c.combat.stun.active());
+        let stun = c.outbox.iter().find(|(o, _)| *o == eq_rof2::ops::OP_Stun);
+        assert_eq!(stun.map(|(_, d)| &d[..4]), Some(&[0; 4][..]));
     }
 }

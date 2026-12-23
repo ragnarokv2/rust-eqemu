@@ -652,12 +652,7 @@ impl Server {
                 1.0
             };
         };
-        let primary_faction = self
-            .combat_data
-            .npc_factions
-            .get(&n.npc_type.combat.faction)
-            .copied()
-            .unwrap_or(0);
+        let primary_faction = self.primary_faction_of(npc);
         // CalcNewPriceMod looks at GetFactionRace(), CalcClassicPriceMod at GetRace()
         let race = if self.rules.b("Merchant:UseClassicPriceMod") {
             u32::from(cl.race)
@@ -2591,6 +2586,18 @@ mod tests {
         assert_ne!(s.get_client_price_mod(id, npc, false), indifferent);
         s.entity.clients.get_mut(&id).unwrap().mob.invisible = 1;
         assert_eq!(s.get_client_price_mod(id, npc, false), indifferent);
+    }
+
+    /// `Client::CalcPriceMod` asks `GetPrimaryFaction` (client.cpp:4167, 4244): a negative npc_faction_id is its own
+    /// special faction, here one that players are disliked by. Before, the price was the indifferent one.
+    #[tokio::test]
+    async fn a_special_faction_merchant_prices_by_its_special_standing() {
+        let (mut s, id, npc) = standing_fixture(0);
+        let indifferent = s.get_client_price_mod(id, npc, false);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type)
+            .combat
+            .faction = -4;
+        assert_ne!(s.get_client_price_mod(id, npc, false), indifferent);
     }
 
     /// `Client::GetReverseFactionCon` goes through `GetFactionLevel` with the NPC (client.cpp:8157).

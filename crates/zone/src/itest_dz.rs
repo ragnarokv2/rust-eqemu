@@ -788,8 +788,8 @@ fn cached(s: &crate::Server, dz_id: u32, event: &str) -> Option<u32> {
     l.map(|l| l.duration)
 }
 
-/// A database that fails: the zone keeps its own copy of the change (scripts see it), a write is tried again at
-/// once and never made late, and a try made again after a lost reply adds nothing twice.
+/// A database that fails: the zone keeps its own copy of the change (scripts see it) and reads from it, and a
+/// failed write is never made late. A row another zone removed does not come back with its old values.
 #[tokio::test]
 async fn a_script_lockout_survives_a_database_failure() {
     use std::sync::Arc;
@@ -993,53 +993,33 @@ end
         s.dz_apply_op(id, change(-5000)).await;
         assert_eq!(trash(&s), (expire - i64::from(duration), 0));
 
-        // the reply to an added duration is lost (a MyISAM row keeps the change the trigger fails): the try made
-        // again adds nothing more
-        s.dz_apply_op(id, change(2000)).await;
+        assert_eq!(rows("dynamic_zone_lockouts", "Trash").await, [0]);
+
+        // another zone removes a character's row while a duration is added to it: the row written is this zone's
+        // lockout, not the removed one plus the addition
+        let mine = s.dzs[&id].lockouts.iter().find(|l| l.event == "Trash");
+        let mine = crate::dz_db::DzLockout {
+            duration: 700,
+            ..mine.expect("cached").clone()
+        };
+        db.dz_add_character_lockout(&[a.0], &mine).await;
         let rows_of = db.t("character_expedition_lockouts");
-        let (once, mut c) = (db.t("once"), db.conn().await.unwrap());
         for sql in [
-            format!("ALTER TABLE {rows_of} ENGINE=MyISAM"),
-            format!("CREATE TABLE {once} (n INT) ENGINE=MyISAM"),
-            format!(
-                "CREATE TRIGGER {once}_u AFTER UPDATE ON {rows_of} FOR EACH ROW BEGIN \
-                 IF (SELECT COUNT(*) FROM {once}) = 0 THEN \
-                 INSERT INTO {once} VALUES (1); SIGNAL SQLSTATE '45000'; END IF; END"
-            ),
+            format!("UPDATE {rows_of} SET duration = 5000 WHERE event_name = 'Trash'"),
+            "BEGIN".into(),
+            format!("DELETE FROM {rows_of} WHERE event_name = 'Trash'"),
         ] {
             c.query_drop(sql).await.unwrap();
         }
-        let before = rows("character_expedition_lockouts", "Trash").await[0];
-        s.dz_apply_op(id, change(1000)).await;
-        s.process().await;
-        assert_eq!(
-            rows("character_expedition_lockouts", "Trash").await,
-            [before + 1000]
+        let ids = [a.0];
+        tokio::join!(
+            db.dz_add_character_lockout_duration(&ids, &mine, 100),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                c.query_drop("COMMIT").await.unwrap();
+            }
         );
-        let lost: Option<u32> = c
-            .query_first(format!("SELECT COUNT(*) FROM {once}"))
-            .await
-            .unwrap();
-        assert_eq!(lost, Some(1));
-        c.query_drop(format!("DROP TRIGGER {once}_u"))
-            .await
-            .unwrap();
-        c.query_drop(format!("DROP TABLE {once}")).await.unwrap();
-
-        // a removal that fails once (the trigger notes it in a table that keeps it) is tried again
-        let (once, mut c) = (db.t("once"), db.conn().await.unwrap());
-        let trigger = format!(
-            "CREATE TRIGGER {once}_t BEFORE DELETE ON {} FOR EACH ROW BEGIN \
-             IF (SELECT COUNT(*) FROM {once}) = 0 THEN \
-             INSERT INTO {once} VALUES (1); SIGNAL SQLSTATE '45000'; END IF; END",
-            db.t("dynamic_zone_lockouts")
-        );
-        let table = format!("CREATE TABLE {once} (n INT) ENGINE=MyISAM");
-        c.query_drop(table).await.unwrap();
-        c.query_drop(trigger).await.unwrap();
-        s.dz_apply_op(id, RemoveLockout("Own".into())).await;
-        assert!(rows("dynamic_zone_lockouts", "Own").await.is_empty());
-        c.query_drop(format!("DROP TABLE {once}")).await.unwrap();
+        assert_eq!(rows("character_expedition_lockouts", "Trash").await, [700]);
         let _ = std::fs::remove_dir_all(&dir);
     })
     .await;

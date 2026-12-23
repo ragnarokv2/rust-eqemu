@@ -828,7 +828,7 @@ impl Repo<CharacterExpeditionLockouts> {
             })
             .collect();
         let sql = format!(
-            "INSERT INTO `{}` (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) VALUES {} ON DUPLICATE KEY UPDATE from_expedition_uuid = VALUES(from_expedition_uuid), expire_time = DATE_ADD(expire_time, INTERVAL {seconds} SECOND), duration = GREATEST(0, CAST(duration AS SIGNED) + {seconds})",
+            "INSERT INTO `{}` (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) VALUES {} ON DUPLICATE KEY UPDATE from_expedition_uuid = VALUES(from_expedition_uuid), expire_time = DATE_ADD(expire_time, INTERVAL {seconds} SECOND), duration = LEAST(4294967295, GREATEST(0, CAST(duration AS SIGNED) + {seconds}))",
             self.table_name(),
             values.join(",")
         );

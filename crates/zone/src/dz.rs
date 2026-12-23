@@ -174,7 +174,8 @@ fn dz_change_list(list: &mut Vec<DzLockout>, kind: u8, l: &DzLockout, longer: Op
     match (list.iter_mut().find(|x| x.is_event(&l.event)), longer) {
         (Some(x), Some(seconds)) => {
             // AddLockoutTime: less than nothing left ends it at its start
-            let duration = (i64::from(x.duration) + i64::from(seconds)).max(0);
+            let duration =
+                (i64::from(x.duration) + i64::from(seconds)).clamp(0, i64::from(u32::MAX));
             x.expire_time += duration - i64::from(x.duration);
             x.duration = duration as u32;
         }

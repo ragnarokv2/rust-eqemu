@@ -943,6 +943,15 @@ async fn zone_content_is_read_with_the_content_version() {
             s.load_merchants().await;
             assert_eq!(loaded(&s), want, "hooked {hooked}");
         }
+        // a script's door there takes a door id past the template's
+        let mine = s.create_door("ZZDOOR", [0.0; 4], 0, 100, None).await;
+        let door_id = s.entity.doors[&mine].row.doorid;
+        let doors = s.entity.doors.iter();
+        assert!(
+            doors
+                .filter(|(e, _)| **e != mine)
+                .all(|(_, d)| d.row.doorid < door_id)
+        );
 
         db.raw(&format!(
             "INSERT INTO {} (id, zoneid, item) VALUES (2, {zid}, 1001)",

@@ -589,7 +589,7 @@ impl Server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::bot::spells::types as t;
 
@@ -625,7 +625,7 @@ mod tests {
         );
     }
 
-    fn bot(class: u8, rules: &crate::rules::Rules) -> crate::bot::BotState {
+    pub(crate) fn bot(class: u8, rules: &crate::rules::Rules) -> crate::bot::BotState {
         let defaults = Defaults {
             class,
             rules,

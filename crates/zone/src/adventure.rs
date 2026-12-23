@@ -11,8 +11,8 @@
 //! PVP stat window update. The rescue NPC's hail (`CheckLDoNHail`) and its completion check are `check_ldon_hail`
 //! and `rescue_npc_tic`, the keyring entry of the adventure door item is `adventure_door_click`, EVENT_LDON_POINTS_*
 //! is ldon.rs.
-//! Fixed against the upstream (which charges the wrong price or nothing at all): a purchase that cannot be
-//! afforded stops after the message instead of carrying on to give the item, so no item is ever free.
+//! Fixed against the upstream (which carries on to give the item): a purchase short of PVP points or crystals
+//! stops after the message. A themed LDoN shortfall only warns and the total pays, as upstream.
 
 use std::collections::HashMap;
 
@@ -472,10 +472,11 @@ impl Server {
         }
         // upstream sizes the packet at the text + 2 and copies the text with strn0cpy at the text's own size:
         // the last character (of the last ware's classes) is lost and two NULs end it
+        let len = text.len();
         text.pop();
         let mut p = vec![wares.len() as u8];
         p.extend_from_slice(text.as_bytes());
-        p.extend([0, 0]);
+        p.resize(len + 2, 0);
         if let Some(c) = self.cl(id) {
             c.queue(OP_AdventureMerchantResponse, p);
         }
@@ -1179,7 +1180,7 @@ impl Server {
                 } else {
                     self.do_adventure_assassination_count_increase();
                     // Zone::Process polls this: the kill that fills the count brings the boss
-                    self.do_adventure_actions().await;
+                    crate::client_packet::heap(|| self.do_adventure_actions()).await;
                 }
             }
             _ => {}
@@ -1221,6 +1222,7 @@ impl Server {
                 .iter()
                 .filter(|(_, n)| {
                     n.pet.is_none()
+                        && n.bot.is_none()
                         && n.class_ != crate::ldon::CLASS_LDON_TREASURE
                         && !matches!(n.bodytype, 11 | 60 | 67)
                 })
@@ -1717,7 +1719,7 @@ mod tests {
         assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
     }
 
-    /// EntityList::AddLootToNPCS: nothing goes to an NPC nobody can target (body types 11, 60, 67).
+    /// EntityList::AddLootToNPCS: nothing goes to an NPC nobody can target (body types 11, 60, 67), nor to a bot.
     #[tokio::test]
     async fn collect_items_go_only_to_npcs_that_can_be_targeted() {
         let (mut s, _rx, _, _) = world();
@@ -1729,8 +1731,13 @@ mod tests {
                 s.add_npc(n)
             })
             .collect();
+        let mut n = Npc::new(Arc::default(), 0, [0.0; 4], None);
+        n.bodytype = 1;
+        n.bot = Some(Box::new(crate::bot::spells::state::tests::bot(1, &s.rules)));
+        let bot = s.add_npc(n);
         s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 2, SOLD))
             .await;
+        assert!(s.entity.npcs[&bot].loot_items.is_empty());
         let got = npcs
             .iter()
             .map(|id| s.entity.npcs[id].loot_items.len())
@@ -2068,6 +2075,15 @@ mod tests {
             .unwrap()
             .1;
         assert_eq!(list[0], 2);
+
+        // nothing to sell: the count and one NUL, as upstream's text + 2
+        let empty = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 71);
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, empty as u8, 0, 0, 0])
+            .await;
+        let out = &s.cl(a).unwrap().outbox;
+        let list = out.iter().find(|(o, _)| *o == OP_AdventureMerchantResponse);
+        assert_eq!(list.unwrap().1, [0, 0]);
     }
 
     /// A closed shop sends no list.

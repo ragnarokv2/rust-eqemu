@@ -1238,6 +1238,57 @@ fn with_spawnable(script: &str) -> (Server, u16, u16) {
     (s, cid, nid)
 }
 
+/// QuestManager::spawn2 of a type the zone has not loaded reads its `npc_types` row as the zone reads it for the NPC
+/// it then makes: a name byte that is not UTF-8 (a latin1 connection hands it on as it is; a binary column stands in
+/// for one here) is read. Before, the script thread panicked on it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_type_name_is_read_byte_for_byte() {
+    use mysql_async::prelude::Queryable;
+    itest::with_scratch_at(
+        itest::Scratch("zz_rustzone_qn"),
+        &[("npc_types", "1 LIMIT 1")],
+        |db| async move {
+            let mut c = db.conn().await.unwrap();
+            let table = db.t("npc_types");
+            c.query_drop(format!("ALTER TABLE {table} MODIFY name VARBINARY(64)"))
+                .await
+                .unwrap();
+            c.query_drop(format!(
+                "UPDATE {table} SET id = 999, name = X'5AF665', level = 3"
+            ))
+            .await
+            .unwrap();
+            let (mut s, cid, nid) = with_spawnable(
+                r#"function event_signal(e)
+  if e.signal == 1 then
+    first = eq.spawn2(999, 0, 0, 1, 2, 3, 0):GetName()
+  else
+    for npc in eq.get_entity_list():GetNPCList().entries do
+      if npc:GetNPCTypeID() == 999 then e.self:Say("same " .. tostring(npc:GetName():sub(1, #first) == first)) end
+    end
+  end
+end"#,
+            );
+            s.quests
+                .as_ref()
+                .unwrap()
+                .set_instance_backend(crate::quest_instances::InstanceCfg {
+                    db: db.clone(),
+                    rules: s.rules.clone(),
+                    zones: Default::default(),
+                });
+            s.db = db;
+            for signal in ["1", "2"] {
+                s.quest_event_npc(Event::Signal, nid, None, signal, 0, &[]);
+                s.quest_flush().await;
+            }
+            let text = said(&mut s, cid);
+            assert!(text.contains("same true"), "{text}");
+        },
+    )
+    .await;
+}
+
 /// QuestManager::spawn2 adds the NPC inside the call (`EntityList::AddNPC`): the event that spawned it finds it in
 /// the entity lists, also in one it read before, and what it says to it is not lost. Before, only the calls by entity
 /// id and NPC type knew of it: GetNPCList left it out and its Say went nowhere.

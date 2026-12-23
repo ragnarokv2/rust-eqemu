@@ -715,7 +715,8 @@ impl ThreadHost {
                 use mysql_async::prelude::Queryable;
                 let sql = format!("SELECT name, level, hp FROM {table} WHERE id = {npc_type}");
                 let mut c = db.conn().await.ok()?;
-                c.query_first::<(String, i32, i64), _>(sql).await.ok()
+                let row = c.query_first::<(Vec<u8>, i32, i64), _>(sql).await.ok()?;
+                Some(row.map(|(name, level, hp)| (eq_db_repos::latin1_decode(&name), level, hp)))
             })
             .flatten()
     }
@@ -876,7 +877,10 @@ impl QuestHost for ThreadHost {
             let mut info = crate::quest_api::pending_npc_info(npc_type);
             if let Some((name, level, hp)) = basics {
                 info.type_name.clone_from(&name);
-                (info.name, info.level, info.hp, info.max_hp) = (name, level, hp, hp);
+                // GetName is the name's own bytes, as npc_info reads them once the NPC is added
+                info.name =
+                    String::from_utf8_lossy(&eq_db_repos::latin1_encode(&name)).into_owned();
+                (info.level, info.hp, info.max_hp) = (level, hp, hp);
             }
             self.cur.borrow_mut().insert(id, Rc::new(info));
         }

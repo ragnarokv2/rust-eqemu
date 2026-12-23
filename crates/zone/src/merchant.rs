@@ -3003,6 +3003,28 @@ mod tests {
         assert_eq!(sale_answers(&s, id), [(u32::MAX, 0)]);
     }
 
+    /// A bag with nothing in it and sockets with no augment are nothing to lose: the item sells.
+    #[tokio::test]
+    async fn an_empty_bag_and_empty_sockets_still_sell() {
+        for bag in [true, false] {
+            crate::itest::with_scratch(SELLER_TABLES, |db| async move {
+                let (mut s, id, _, slot, sell) = a_seller(&db, 1).await;
+                let ware = s.cl(id).unwrap().items.inv.inv.get_mut(&slot).unwrap();
+                let d = std::sync::Arc::make_mut(&mut ware.item);
+                if bag {
+                    (d.ItemClass, d.BagSlots) = (1, 10);
+                } else {
+                    d.AugSlotType[0] = 7;
+                }
+                s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+                s.finish_one().await;
+                s.run_deferred().await;
+                assert!(s.cl(id).unwrap().items.inv.get(slot).is_none(), "bag {bag}");
+            })
+            .await;
+        }
+    }
+
     /// EVENT_MERCHANT_SELL runs while the sold item is still in its slot (client_packet.cpp:14526, before
     /// DeleteItemInInventory).
     #[tokio::test]

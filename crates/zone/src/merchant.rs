@@ -3034,6 +3034,41 @@ mod tests {
         }
     }
 
+    /// Two sales from one stack, the second made before the first is answered: each is paid once.
+    #[tokio::test]
+    async fn two_sales_pending_at_once_are_each_paid_once() {
+        crate::itest::with_scratch(SELLER_TABLES, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, id, npc, slot, sell) = a_seller(&db, 5).await;
+            let price_mod = s.get_client_price_mod(id, npc, true);
+            let price = calc_sell_price(1000, 1, price_mod, &s.rules);
+            let before = s.entity.clients[&id].get_carried_money();
+            let mut lock = db.conn().await.unwrap();
+            lock.query_drop("BEGIN").await.unwrap();
+            let cur = db.t("character_currency");
+            lock.query_drop(format!("SELECT id FROM {cur} WHERE id = 991003 FOR UPDATE"))
+                .await
+                .unwrap();
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            s.handle_shop_player_sell(id, pod::bytes(&sell)).await;
+            assert!(sale_answers(&s, id).is_empty());
+            lock.query_drop("COMMIT").await.unwrap();
+            for _ in 0..2 {
+                s.finish_one().await;
+                s.run_deferred().await;
+            }
+            let _ = s.writer.hold_all().await;
+            assert_eq!(coin_row(&db).await, 10_000 + 2 * i64::from(price));
+            let c = &s.entity.clients[&id];
+            assert_eq!(c.get_carried_money(), before + 2 * u64::from(price));
+            assert_eq!(c.items.inv.get(slot).map(|i| i.charges), Some(3));
+            assert_eq!(sale_answers(&s, id), [(sell.itemslot, price); 2]);
+            let sql = format!("SELECT charges FROM {}", db.t("inventory"));
+            assert_eq!(db.raw(&sql).await[0][0].as_deref(), Some(&b"3"[..]));
+        })
+        .await;
+    }
+
     /// A sale whose write waits (a locked row): the zone does not, nobody is paid before the answer,
     /// and then the coin is there once, also for a seller who left or died before it.
     #[tokio::test]

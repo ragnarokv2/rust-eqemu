@@ -725,7 +725,7 @@ async fn lockouts_reach_non_members_inside_the_instance() {
         assert_eq!(rows("Boss").await, [(INSIDE, 1600)]);
 
         // the change is made in another zone, and the instance hears of it from world
-        let mut relay = async |outside: &mut crate::Server, op| {
+        let mut relay = async |outside: &mut crate::Server, inside: &mut crate::Server, op| {
             outside.dz_apply_op(id, op).await;
             while let Ok(m) = to_world.try_recv() {
                 if let Some((op, d)) = eq_servertalk::parse_message(&m[5..]) {
@@ -733,31 +733,35 @@ async fn lockouts_reach_non_members_inside_the_instance() {
                 }
             }
         };
-        relay(&mut outside, add("Trash")).await;
+        relay(&mut outside, &mut inside, add("Trash")).await;
         assert_eq!(rows("Trash").await, [(a.0, 600), (INSIDE, 600)]);
-        relay(&mut outside, longer("Trash")).await;
+        assert_eq!(cached(&inside, id, "Trash"), Some(600));
+        relay(&mut outside, &mut inside, longer("Trash")).await;
+        assert_eq!(cached(&inside, id, "Trash"), Some(1600));
         assert_eq!(rows("Trash").await, [(a.0, 1600), (INSIDE, 1600)]);
         let update = UpdateLockoutDuration {
             event: "Trash".into(),
             seconds: 100,
             members_only: true,
         };
-        relay(&mut outside, update).await;
+        relay(&mut outside, &mut inside, update).await;
         assert_eq!(rows("Trash").await, [(a.0, 100), (INSIDE, 100)]);
-        relay(&mut outside, RemoveLockout("Trash".into())).await;
+        assert_eq!(cached(&inside, id, "Trash"), Some(1600));
+        relay(&mut outside, &mut inside, RemoveLockout("Trash".into())).await;
+        assert_eq!(cached(&inside, id, "Trash"), None);
         assert_eq!(rows("Trash").await, [(INSIDE, 100)]);
 
         // RemoveLockout("") is the event with no name, not every event of the expedition
-        relay(&mut outside, add("Keep")).await;
-        relay(&mut outside, RemoveLockout(String::new())).await;
+        relay(&mut outside, &mut inside, add("Keep")).await;
+        relay(&mut outside, &mut inside, RemoveLockout(String::new())).await;
         assert_eq!(rows("Keep").await, [(a.0, 600), (INSIDE, 600)]);
 
         // AddLockoutTime scales the added seconds for the expedition's own row too
         outside
             .rules
             .set("Expedition:LockoutDurationMultiplier", "2.0");
-        relay(&mut outside, add("Twice")).await;
-        relay(&mut outside, longer("Twice")).await;
+        relay(&mut outside, &mut inside, add("Twice")).await;
+        relay(&mut outside, &mut inside, longer("Twice")).await;
         let l = outside.dzs[&id]
             .lockouts
             .iter()
@@ -772,10 +776,16 @@ async fn lockouts_reach_non_members_inside_the_instance() {
         // the duration a second time
         outside.dz_apply_op(id, SetLocked(true)).await;
         outside.dz_apply_op(id, longer("Last")).await;
-        relay(&mut outside, RemoveAllMembers).await;
+        relay(&mut outside, &mut inside, RemoveAllMembers).await;
         assert_eq!(rows("Last").await, [(a.0, 1000), (INSIDE, 1000)]);
     })
     .await;
+}
+
+/// The duration of the zone's own copy of an expedition lockout
+fn cached(s: &crate::Server, dz_id: u32, event: &str) -> Option<u32> {
+    let l = s.dzs[&dz_id].lockouts.iter().find(|l| l.event == event);
+    l.map(|l| l.duration)
 }
 
 /// A database that fails: the zone keeps its own copy of the change (scripts see it), a write is tried again at
@@ -850,6 +860,10 @@ function event_signal(e)
     held:AddLockout('Boss', 600)
   elseif e.signal == 4 then
     held:AddLockout('Same', 600)
+  elseif e.signal == 5 then
+    held:AddLockout('Gone', 600)
+  elseif e.signal == 6 then
+    if held:HasLockout('Gone') then held:AddLockout('Seen', 60) end
   else
     held:AddLockoutDuration('Trash', 1000)
   end
@@ -934,6 +948,26 @@ end
                 .await
                 .is_empty()
         );
+
+        // both writes fail: the script still sees the lockout, after a reload too
+        let mut c = db.conn().await.unwrap();
+        let refused = ["dynamic_zone_lockouts", "character_expedition_lockouts"];
+        for (i, table) in refused.iter().enumerate() {
+            let sql = format!(
+                "CREATE TRIGGER {}_{i} BEFORE INSERT ON {} FOR EACH ROW BEGIN \
+                 IF NEW.event_name = 'Gone' THEN SIGNAL SQLSTATE '45000'; END IF; END",
+                db.t("gone"),
+                db.t(table)
+            );
+            c.query_drop(sql).await.unwrap();
+        }
+        signal(&mut s, "5");
+        s.quest_flush().await;
+        s.dz_reload(id).await;
+        signal(&mut s, "6");
+        s.quest_flush().await;
+        assert!(rows("dynamic_zone_lockouts", "Gone").await.is_empty());
+        assert_eq!(rows("dynamic_zone_lockouts", "Seen").await, [60]);
 
         // a reduction by more than is left ends the lockout at its start
         let trash = |s: &crate::Server| {

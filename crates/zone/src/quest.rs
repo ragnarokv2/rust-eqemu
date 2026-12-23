@@ -704,18 +704,28 @@ impl ThreadHost {
             } => None,
             HostAction::DzOp { dz_id, op } => {
                 let (id, o) = (*dz_id, op.clone());
-                let (mult, zone_id) = self.ask(move |s| {
+                let (mult, zone_id, lockouts) = self.ask(move |s| {
                     let mult = s.rules.r("Expedition:LockoutDurationMultiplier");
-                    (mult, s.dz_op_zone(&o))
+                    let lockouts = s.dzs.get(&id).map(|d| d.lockouts.clone());
+                    (mult, s.dz_op_zone(&o), lockouts)
                 })?;
                 let op = op.clone();
                 // a failed load: `None`, so the queued action changes the zone's own copy
                 let done = self.instances.write(async move |db| {
-                    let dz = db.dz_load_any(id).await?;
+                    let mut dz = db.dz_load_any(id).await?;
+                    // C++ computes from its own lockouts, which may be ahead of the rows
+                    if let Some(l) = lockouts {
+                        dz.lockouts = l;
+                    }
                     let written = crate::dz::dz_write(&db, &dz, mult, zone_id, &op).await;
                     Some(written.map(|l| Action::DzWritten(Box::new((dz, op, l)))))
                 });
-                done.flatten()
+                let done = done.flatten();
+                if let Some(Some(Action::DzWritten(w))) = &done {
+                    let (op, l) = (w.1.clone(), w.2.clone());
+                    self.ask(move |s| s.dz_keep_change(id, &op, l.as_ref()));
+                }
+                done
             }
             HostAction::DzLockoutOp {
                 character,
@@ -1682,7 +1692,19 @@ impl QuestHost for ThreadHost {
             }
             _ => None,
         };
-        let (reply, actions) = self.instances.expedition(call, party);
+        let info_of = match &call {
+            eq_quest_lua::ExpCall::Info(id) => Some(*id),
+            _ => None,
+        };
+        let (mut reply, actions) = self.instances.expedition(call, party);
+        // HasLockout and the other lockout getters ask the zone's own list, which may be ahead of the rows
+        if let (Some(id), Some(info)) = (info_of, reply.info.as_mut())
+            && let Some(Some(mine)) =
+                self.ask(move |s| s.dzs.get(&id).map(crate::quest_instances::dz_info))
+        {
+            info.lockouts = mine.lockouts;
+            info.lockout_secs = mine.lockout_secs;
+        }
         for a in actions {
             self.act(a);
         }

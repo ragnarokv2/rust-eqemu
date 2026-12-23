@@ -2181,6 +2181,43 @@ const BUYER_TABLES: &[(&str, &str)] = &[
     ("character_data", ""),
 ];
 
+/// The replace of a bought rank is made and its reply lost: the points stay spent. Undone, the rank
+/// would be there for free at the next login.
+#[tokio::test]
+async fn a_purchase_with_a_lost_reply_is_not_undone() {
+    crate::itest::with_scratch(BUYER_TABLES, |db| async move {
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        *faults.lose_reply_to.lock().unwrap() = Some("AA\0\0\0\0\0\0");
+        s.purchase_aa_rank(id, 500).await;
+        assert!(faults.lose_reply_to.lock().unwrap().is_none(), "lost");
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.aapoints }, 2, "spent");
+        assert!(c.aa.ranks.contains_key(&50), "bought");
+        assert_eq!(crate::aa::load_aa_rows(&db, 0x4141).await.len(), 1);
+    })
+    .await;
+}
+
+/// The reset's COMMIT is made and its reply lost: the points come back in this session, and the ranks
+/// do not stay in memory to be written again.
+#[tokio::test]
+async fn a_reset_with_a_lost_commit_reply_still_resets() {
+    use std::sync::atomic::Ordering::SeqCst;
+    crate::itest::with_scratch(BUYER_TABLES, |db| async move {
+        let (through, faults) = crate::itest::db_through_proxy(&db).await;
+        let (mut s, id) = a_buyer(through);
+        s.purchase_aa_rank(id, 500).await;
+        faults.lose_commit_reply.store(true, SeqCst);
+        s.reset_aa(id).await;
+        assert!(!faults.lose_commit_reply.load(SeqCst), "lost");
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.aapoints }, 3, "back");
+        assert!(!c.aa.ranks.contains_key(&50), "no rank");
+    })
+    .await;
+}
+
 /// A delete that is refused only after a long wait is not asked for again: the zone waits.
 #[tokio::test]
 async fn a_slow_refused_aa_delete_is_tried_once() {

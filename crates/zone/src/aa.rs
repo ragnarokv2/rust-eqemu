@@ -1690,17 +1690,19 @@ impl Server {
         if rows.is_empty() {
             return true;
         }
-        let db = self.db.clone();
-        let r = async {
+        let (db, rows) = (&self.db.clone(), &rows);
+        // a lost reply does not say the rows are not there, and a purchase undone over stored rows is
+        // a free rank at the next login: the replace can be repeated
+        // shortcut: two lost tries (the database went down in between) still undo; queue the rows
+        // through the writer if that is ever seen
+        repeat(2, "SaveAA", || async move {
             let mut conn = db.conn().await?;
             db.repo::<CharacterAlternateAbilities>()
-                .replace_many(&mut conn, &rows)
-                .await
-        }
-        .await;
-        let stored = r.is_ok();
-        ok(r, "SaveAA");
-        stored
+                .replace_many(&mut conn, rows)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Client::PurchaseAlternateAdvancementRank
@@ -2127,8 +2129,10 @@ impl Server {
         {
             return false;
         }
-        let db = self.db.clone();
-        let r: crate::db::R<()> = async {
+        let db = &self.db.clone();
+        // the same twice gives the same, so a lost COMMIT reply is answered by doing it again: the
+        // ranks would stay in memory over deleted rows, to come back with the next SaveAA
+        repeat(2, "DeleteCharacterAAs", || async move {
             let mut conn = db.conn().await?;
             let mut tx = conn.start_transaction(Default::default()).await?;
             db.repo::<CharacterAlternateAbilities>()
@@ -2143,11 +2147,8 @@ impl Server {
             }
             tx.commit().await?;
             Ok(())
-        }
-        .await;
-        let done = r.is_ok();
-        ok(r, "DeleteCharacterAAs");
-        done
+        })
+        .await
     }
 }
 

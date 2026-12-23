@@ -480,7 +480,8 @@ impl Server {
         }
         if numeric && zone_id == 0 {
             self.gm_msg(id, "Sending you to the safe coordinates of this zone.");
-            self.zone_pc(id, 0, 0, [0.0; 4], 0, ZoneMode::ZoneToSafeCoords);
+            let instance = self.zone.as_ref().map_or(0, |z| z.instance_id);
+            self.zone_pc(id, 0, instance, [0.0; 4], 0, ZoneMode::ZoneToSafeCoords);
             return;
         }
         let version = self.zone.as_ref().map_or(0, |z| z.instance_version);

@@ -777,7 +777,8 @@ impl Server {
             self.entity
                 .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&p));
         } else if self.entity.clients.contains_key(&id) {
-            self.move_pc(id, 0, 0, pos);
+            // the client and those who see it get its place; no zone request, and its pet stays
+            self.gm_move_client(id, pos);
         }
     }
 

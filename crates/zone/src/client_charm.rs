@@ -274,9 +274,8 @@ impl Server {
 
     fn client_charm_move(&mut self, id: u16, mv: Move) {
         if let Move::Teleport(to) = mv {
-            if let Some((zone, instance)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id)) {
-                self.move_pc(id, zone, instance, to);
-            }
+            // Mob::Teleport(owner->GetPosition()) (mob_ai.cpp:864)
+            self.gm_move_client(id, to);
             return;
         }
         let mut updates = vec![];

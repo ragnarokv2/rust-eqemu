@@ -878,10 +878,11 @@ impl Server {
         }
         let r = c.rewind;
         c.tracking.rewind_timer.start_change(30000, true);
+        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id);
         self.zone_pc(
             id,
             0,
-            0,
+            instance,
             [r[0], r[1], r[2], 0.0],
             2,
             crate::client::ZoneMode::Rewind,

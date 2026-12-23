@@ -2869,6 +2869,23 @@ mod tests {
         s.zone_pc(id, 2, 0, [10.0, 20.0, 5.0, 0.0], 1, GMSummon);
         assert_eq!(at(&s), [25.0, 20.0, 5.0, 0.01]);
 
+        // rewind stays in the zone's own instance
+        s.zone.as_mut().unwrap().instance_id = 7;
+        s.entity.clients.get_mut(&id).unwrap().rewind = [30.0, 40.0, 5.0];
+        s.handle_rewind(id);
+        assert_eq!(at(&s), [45.0, 40.0, 5.0, 0.01]);
+        s.zone.as_mut().unwrap().instance_id = 0;
+
+        // Mob::GMMove of a script places the client alone
+        s.quest_do(eq_quest_lua::HostAction::Teleport {
+            id: u32::from(id),
+            pos: [70.0, 80.0, 5.0, 9.0],
+        })
+        .await;
+        assert_eq!(at(&s), [45.0, 40.0, 5.0, 0.01]);
+        assert_eq!(s.entity.clients[&id].position, [70.0, 80.0, 5.0, 9.0]);
+        s.zone_pc(id, 2, 0, [10.0, 20.0, 5.0, 0.0], 1, GMSummon);
+
         // a client the zone drives (feared) is placed and nothing else: its pet stays
         let run = crate::npc::Npc::new(
             Arc::new(crate::npc_types::NpcType::default()),

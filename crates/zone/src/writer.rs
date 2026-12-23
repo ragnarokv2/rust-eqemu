@@ -88,6 +88,8 @@ impl Mark {
         if !self.queued() {
             return Some(false);
         }
+        // shortcut: another thread's prune between `mark` and the submit renumbers the job and this answers
+        // early; it takes MAX_IDLE idle characters, so number jobs at the mark if that is ever seen.
         let next = self.from + 1;
         self.pending
             .wait(&[(self.cid, next)], false, false)

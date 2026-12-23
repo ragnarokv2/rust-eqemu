@@ -341,11 +341,14 @@ impl Server {
         // what the hand-in kept is gone; what is not left was given back
         let id = self.handin_client(id);
         self.handin_moved.clear();
-        let kept: Vec<u8> = self
-            .handin_items
-            .remove(&id)
-            .map(|v| v.iter().map(|(s, _)| *s).collect())
-            .unwrap_or_default();
+        let mut kept = Vec::new();
+        for (slot, inst) in self.handin_items.remove(&id).unwrap_or_default() {
+            kept.push(slot);
+            // Unlike the C++, what was in a container that the hand-in used up is given back
+            for content in inst.contents.into_values() {
+                self.push_item_on_cursor(id, content, true).await;
+            }
+        }
         let returned: Vec<u8> = given
             .iter()
             .map(|h| h.slot)
@@ -1561,6 +1564,28 @@ end"#,
         let t = texts(&mut s, cid);
         assert!(t.contains("thank you"), "{t}");
         assert!(t.contains("I have no need for this Giver"), "{t}");
+    }
+
+    /// A filled container that the hand-in uses up (taken, or the script summons a fresh one with
+    /// `PushItemOnCursor`) gives its contents back. Before, they were destroyed with it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_used_up_container_gives_its_contents_back() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.self:CheckHandin(e.other, {}, {[1234] = 1}, {e.trade.item1})
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let mut bag = item(1234);
+        bag.contents.insert(0, item(555));
+        s.cl(cid).unwrap().items.inv.put_item(3000, bag);
+        s.handle_trade_accept_click(cid, &[]).await;
+        let c = &s.entity.clients[&cid];
+        let cursor: Vec<u32> = c.items.inv.cursor.iter().map(|i| i.id()).collect();
+        assert_eq!(cursor, vec![555]);
     }
 
     /// NPC_HANDIN's is_quest_handin is HasQuestSub(npc, EVENT_TRADE): false for an NPC whose script has no

@@ -1551,6 +1551,32 @@ fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
     );
 }
 
+/// `Client::AddEXP` at or above `AA:UnusedAAPointCap`: the experience banked toward the next point stays, a
+/// guard the C++ lacks. Before, a kill at the cap set it to 0.
+#[test]
+fn experience_at_the_aa_cap_keeps_the_banked_aa_experience() {
+    use crate::client::Client;
+    let s = fixture();
+    let mut rules = crate::rules::Rules::default();
+    rules.set("AA:UnusedAAPointCap", "10");
+    for points in [10, 12] {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        (c.level, c.pp.level, c.class_, c.pp.race) = (60, 60, 1, 1);
+        (c.pp.aapoints, c.pp.expAA, c.epp.perAA) = (points, 500, 50);
+        assert!(crate::death::apply_exp(
+            &mut c,
+            &s.combat_data,
+            &rules,
+            &Default::default(),
+            1000,
+            (crate::death::EXP_SOURCE_QUEST, 0xFF),
+            0,
+            Default::default(),
+        ));
+        assert_eq!((c.pp.aapoints, c.pp.expAA, c.epp.perAA), (10, 500, 0));
+    }
+}
+
 /// `Client::SetEXP`: gaining one level says GAIN_LEVEL (447, "Welcome to level N"), several levels at once the
 /// yellow "Welcome to level N!" line. Before, a level gained from experience was silent.
 #[test]

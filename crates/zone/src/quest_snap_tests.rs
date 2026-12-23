@@ -1544,6 +1544,19 @@ end"#,
     assert!(text.contains("first words"), "{text}");
 }
 
+/// A message queued for a client goes with that client: a later one may get its id. Before, it stayed queued.
+#[tokio::test(flavor = "current_thread")]
+async fn a_queued_message_leaves_with_its_client() {
+    let (mut s, cid, _) = with_spawnable("");
+    s.quest_pending = vec![crate::quest::Action::Message(
+        u32::from(cid),
+        15,
+        "for the one who left".into(),
+    )];
+    s.remove_entity(cid, None);
+    assert!(s.quest_pending.is_empty());
+}
+
 /// Depop on an NPC the same event spawned removes it, as in C++ where it is there at once.
 #[tokio::test(flavor = "current_thread")]
 async fn a_spawned_npc_can_be_depopped_at_once() {

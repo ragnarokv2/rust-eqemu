@@ -376,6 +376,7 @@ impl Server {
         let client = r.client.is_some();
         self.quest_pending.retain(|a| {
             !a.names_client(u32::from(id))
+                && !matches!(a, crate::quest::Action::Message(to, ..) if *to == u32::from(id))
                 && !matches!(a, crate::quest::Action::Do(h)
                     if client && crate::quest_api::acts_on(h, u32::from(id)))
         });

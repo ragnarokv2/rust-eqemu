@@ -1476,6 +1476,7 @@ impl World {
             ops::AdventureRequest
             | ops::AdventureRequestCreate
             | ops::AdventureDataRequest
+            | ops::AdventureFinish
             | ops::AdventureClickDoor
             | ops::AdventureLeave
             | ops::AdventureCountUpdate

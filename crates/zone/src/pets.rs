@@ -1521,7 +1521,7 @@ impl Server {
         }
         let (aa_cmds, feign_chance) = self.aa_pet_bonuses(id);
         let aa = |c: u32| aa_cmds.contains(&c);
-        let feared = self.pet_feared(pet);
+        let feared = self.is_feared(pet);
         // `zone->random.Int(0, 99)` of PET_FEIGN (client_packet.cpp:11705): drawn for that command only, once the pet
         // has the AA and is not feared; no other pet command draws
         let feign_roll = if command == cmd::FEIGN && aa(cmd::FEIGN) && !feared {
@@ -1689,18 +1689,10 @@ impl Server {
         self.npc_appearance_packet(pet, a, false);
     }
 
-    /// `Mob::IsFeared`: under a fear spell or fleeing at low health
-    fn pet_feared(&self, pet: u16) -> bool {
-        self.entity
-            .npcs
-            .get(&pet)
-            .is_some_and(|n| n.buffs.feared || n.ai.flee_mode)
-    }
-
     /// PET_ATTACK and PET_QATTACK
     async fn pet_attack_command(&mut self, owner: u16, pet: u16, command: u32, target_id: u16) {
         // a feared pet attacks nothing (QATTACK checks it first)
-        if command == cmd::QATTACK && self.pet_feared(pet) {
+        if command == cmd::QATTACK && self.is_feared(pet) {
             return;
         }
         // PET_QATTACK attacks the owner's own target
@@ -1736,7 +1728,7 @@ impl Server {
             }
             return;
         }
-        if self.pet_feared(pet) {
+        if self.is_feared(pet) {
             return;
         }
         // `mypet->IsAttackAllowed(target)` (client_packet.cpp:11228): no-combat zones, immunities, mounts, the owner and other

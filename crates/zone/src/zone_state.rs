@@ -862,6 +862,25 @@ impl Server {
                 self.restore_state_corpse(s).await;
                 continue;
             }
+            // Fixed vs C++: the scripts load before the saved state is read (zone.cpp:1181, :1192), so there a
+            // `unique_spawn` of the boot adds one more of its NPC at every restart. One saved row per NPC it made.
+            // Events of the spawns above (a zone controller's) may have one waiting: it is made first.
+            if self
+                .zone
+                .as_ref()
+                .is_some_and(|z| z.spawns.boot_unique.is_some())
+            {
+                self.quest_flush_boxed().await;
+            }
+            if let Some(made) = self
+                .zone
+                .as_mut()
+                .and_then(|z| z.spawns.boot_unique.as_mut())
+                && let Some(i) = made.iter().position(|&t| t == s.npc_id)
+            {
+                made.swap_remove(i);
+                continue;
+            }
             let disable_last = self.rules.b("NPC:DisableLastNames");
             let Some(z) = self.zone.as_mut() else {
                 return false;

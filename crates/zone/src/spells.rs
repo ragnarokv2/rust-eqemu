@@ -1533,8 +1533,11 @@ impl Server {
                 pod::bytes(&begin),
             );
         }
-        // CastSpell: ZeroBardPulseVars; the new song starts when the cast finishes (CastedSpellFinished)
-        if let Some(c) = self.entity.clients.get_mut(&id) {
+        // CastSpell (spells.cpp:232): a new song stops the old one now and starts when the cast finishes; any
+        // other gem cast leaves it pulsing
+        if crate::bard::is_bard_song(&entry)
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
             c.casting.song = None;
         }
         let cast = Cast {
@@ -2810,11 +2813,18 @@ impl Server {
     /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to
     /// those near (`FilteredMessageCloseString`, spell filter), then `StopCasting` frees the spell bar with an
     /// `OP_ManaChange`. Unlike `InterruptSpell` it sends no `OP_InterruptCast`.
-    fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+    pub(crate) fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.casting.song = None;
+        // a fizzle is no InterruptSpell: only a song that fails ends the song (CastSpell, spells.cpp:232)
+        if self
+            .spells
+            .get(spell_id)
+            .is_some_and(|s| crate::bard::is_bard_song(s))
+        {
+            c.casting.song = None;
+        }
         c.message_string(289, message); // Chat::SpellFailure
         let name = c.name.clone();
         let other = if message == crate::bard::MISS_NOTE {

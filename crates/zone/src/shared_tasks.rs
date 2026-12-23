@@ -239,13 +239,14 @@ impl Server {
             // TaskStr::NO_LONGER_MEMBER_TITLE
             c.message_string_args(crate::worldserver::chat::YELLOW, 8960, &[title.as_bytes()]);
         }
+        // behind the character's queued saves, which would otherwise bring the rows back
         for t in ["character_tasks", "character_activities"] {
-            self.db
-                .raw(&format!(
-                    "DELETE FROM {} WHERE charid = {cid} AND taskid = {task_id}",
-                    self.db.t(t)
-                ))
-                .await;
+            let t = self.db.t(t);
+            self.queue_sql(
+                cid,
+                format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}"),
+            )
+            .await;
         }
     }
 
@@ -802,13 +803,14 @@ impl Server {
                         .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
                         .filter(|&(_, t)| t != TASKSLOTEMPTY)
                     {
+                        // behind the character's queued saves, which would otherwise bring the rows back
                         for t in ["character_tasks", "character_activities"] {
-                            self.db
-                                .raw(&format!(
-                                    "DELETE FROM {} WHERE charid = {cid} AND taskid = {tid}",
-                                    self.db.t(t)
-                                ))
-                                .await;
+                            let t = self.db.t(t);
+                            self.queue_sql(
+                                cid,
+                                format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {tid}"),
+                            )
+                            .await;
                         }
                     }
                     if let Some(c) = self.cl(id) {
@@ -1634,6 +1636,39 @@ mod tests {
         let st = &s.entity.clients[&id].tasks.active_shared_task;
         assert_eq!((st.task_id, st.was_rewarded), (7, true));
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
+    }
+
+    /// The rows of a shared task that ends here are deleted through the character's write queue. Before,
+    /// they were deleted past it and a save still queued wrote them again.
+    #[tokio::test]
+    async fn a_left_shared_task_is_deleted_behind_the_queued_saves() {
+        let (mut s, id, _rx) = world();
+        for purge in [false, true] {
+            s.cl(id).unwrap().requesting_shared_task = true;
+            s.accept_task_at(id, 7, 0, false, Some(5)).await;
+            let before = s.writer.submitted(21);
+            if purge {
+                s.world_shared_task_message(OP_SHARED_TASK_PURGE_ALL_COMMAND, &[])
+                    .await;
+            } else {
+                s.sync_shared_task_remove_local(id).await;
+            }
+            assert_eq!(s.writer.submitted(21), before + 2, "{purge}");
+        }
+    }
+
+    /// A script counting an activity down stops at 0: `donecount` is unsigned. Before, -5 was kept and the
+    /// save of the whole set was refused.
+    #[tokio::test]
+    async fn a_negative_count_stops_at_zero() {
+        let (mut s, id, _rx) = world();
+        let mut task = s.tasks.tasks[&7].clone();
+        (task.id, task.type_) = (9, TaskType::Quest);
+        s.tasks.tasks.insert(9, task);
+        s.accept_task_at(id, 9, 0, false, Some(5)).await;
+        s.update_task_activity(id, 9, 0, -5).await;
+        let t = s.cl(id).unwrap().tasks.get_task_mut(9).unwrap();
+        assert_eq!(t.activity[0].done_count, 0);
     }
 
     /// Leaving asks world, world's quit removes the task and tells the client.

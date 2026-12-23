@@ -1458,6 +1458,8 @@ impl Server {
         // how many of each component the bags hold (up to the count): has_item counts across stacks
         let mut from_inv = [0u8; 10];
         let mut shorts: Vec<(usize, u32, u32)> = vec![];
+        // Guard against duplication: the C++ HasItem (tradeskills.cpp:706, :752) also finds an augment
+        // socketed in a carried item, which DeleteItemInInventory then cannot take: a free result
         let (mut count, mut needcount) = (0u8, 0u8);
         let mut missing: Vec<u32> = vec![];
         for (n, row) in rows.iter().enumerate() {
@@ -1468,7 +1470,7 @@ impl Server {
                 .rev()
                 .find(|k| {
                     self.cl(id).is_some_and(|c| {
-                        c.items.inv.has_item(item, *k, INV_WHERE_PERSONAL) != INVALID_INDEX
+                        c.items.inv.has_loose_item(item, *k, INV_WHERE_PERSONAL) != INVALID_INDEX
                     })
                 })
                 .unwrap_or(0);
@@ -1535,7 +1537,7 @@ impl Server {
             // only the part the bags hold; the rest came from the fork's supply
             for _ in 0..from_inv[r].min(counts[r]) {
                 let slot = self.cl(id).map_or(INVALID_INDEX, |c| {
-                    c.items.inv.has_item(items[r], 1, INV_WHERE_PERSONAL)
+                    c.items.inv.has_loose_item(items[r], 1, INV_WHERE_PERSONAL)
                 });
                 if slot == INVALID_INDEX {
                     // cannot be undone; just quit

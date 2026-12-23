@@ -1101,8 +1101,10 @@ impl Server {
         false
     }
 
-    fn is_feared(&self, id: u16) -> bool {
+    /// `Mob::IsFeared`: under a fear spell or fleeing at low health
+    pub(crate) fn is_feared(&self, id: u16) -> bool {
         self.entity.mob_ref(id).is_some_and(|m| m.buffs.feared)
+            || self.entity.npcs.get(&id).is_some_and(|n| n.ai.flee_mode)
     }
 
     fn is_rooted(&self, id: u16) -> bool {
@@ -2302,8 +2304,8 @@ mod tests {
         );
     }
 
-    /// NPC::AICastSpell SpellType_Root: no root on a target that is feared (`!rootee->IsFeared()`). Before,
-    /// a feared target was rooted too.
+    /// NPC::AICastSpell SpellType_Root: no root on a target that is feared (`!rootee->IsFeared()`), by a spell
+    /// or fleeing at low health. Before, a fleeing NPC was rooted as if it was not feared.
     #[tokio::test]
     async fn an_npc_does_not_root_a_feared_target() {
         let (mut s, client, nid) = fixture();
@@ -2314,6 +2316,9 @@ mod tests {
         s.process_npc_spells().await;
         assert!(!s.entity.npcs[&nid].casting.is_casting(), "feared: no root");
         s.entity.clients.get_mut(&client).unwrap().buffs.feared = false;
+        s.entity.npcs.get_mut(&nid).unwrap().ai.flee_mode = true;
+        assert!(s.is_feared(nid), "fleeing is feared (mob.h IsFeared)");
+        s.entity.npcs.get_mut(&nid).unwrap().ai.flee_mode = false;
         // the next look at the spells comes after the engaged recast pause
         for step in 1..=20 {
             crate::timer::set_for_test(10_000 + step * 700);

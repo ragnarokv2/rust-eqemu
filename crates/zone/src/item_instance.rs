@@ -537,6 +537,17 @@ impl ItemInstance {
                 .all(|c| c.is_droppable(recurse, fv_rule))
     }
 
+    /// What a `trader` or parcel row, or an item made anew from its id, has no place for: custom data and
+    /// an ornamentation that no augment gives. Such an item is not sold or sent (the C++ loses both).
+    pub fn has_unrecorded(&self) -> bool {
+        !self.custom_data.is_empty()
+            // a load gives every item its own hero's forge model (shareddb.cpp:713), which a new one gets again
+            || ((self.ornament_icon | self.ornament_idfile != 0
+                || ![0, self.item.HerosForgeModel].contains(&self.ornament_hero_model))
+                && self.ornamentation_augment().is_none())
+            || self.contents.values().any(|c| c.has_unrecorded())
+    }
+
     /// `EQ::ItemInstance::GetOrnamentationAugment`: the first augment that is an ornamentation
     pub fn ornamentation_augment(&self) -> Option<&ItemInstance> {
         if !self.is_class_common() {

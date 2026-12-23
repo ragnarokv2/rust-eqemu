@@ -111,7 +111,8 @@ impl Server {
             bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| self.bot_expansions(b)),
             // a bot's worn items as `Bot::GetInv()` holds them (the Lua `Inventory` reads of a bot)
             slot_items: n.bot.as_deref().map_or_else(Vec::new, |b| {
-                b.worn
+                let mut v: Vec<_> = b
+                    .worn
                     .iter()
                     .map(|w| {
                         (
@@ -120,7 +121,9 @@ impl Server {
                             w.inst.as_ref().map_or([0; 6], |i| i.augment_ids()),
                         )
                     })
-                    .collect()
+                    .collect();
+                v.sort_by_key(|s| s.0);
+                v
             }),
             equipped: n.bot.as_deref().map_or_else(Vec::new, |b| {
                 b.worn
@@ -443,6 +446,7 @@ impl Server {
                         }
                     }
                 }
+                v.sort_by_key(|s| s.0);
                 v
             },
             equipped: (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
@@ -838,6 +842,14 @@ impl Server {
                     }
                     return;
                 };
+                if unique
+                    && let Some(made) = self
+                        .zone
+                        .as_mut()
+                        .and_then(|z| z.spawns.boot_unique.as_mut())
+                {
+                    made.push(npc_type);
+                }
                 if grid != 0 {
                     self.quest_mob_op(nid, eq_quest_lua::MobOp::AssignWaypoints(grid));
                 }

@@ -536,16 +536,18 @@ impl Spells {
     /// which is where the time goes (decoding the rows).
     pub async fn load_in_lanes(db: &Db, lanes: usize) -> Self {
         let mut failed_reads = 0;
-        let max = match db
-            .raw_ok(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
-            .await
-        {
-            Some(m) => m,
-            None => {
-                failed_reads += 1;
-                vec![]
+        let sql = format!("SELECT MAX(id) FROM {}", db.t("spells_new"));
+        let mut max = None;
+        for _ in 0..Self::READ_TRIES {
+            max = db.raw_ok(&sql).await;
+            if max.is_some() {
+                break;
             }
-        };
+        }
+        let max = max.unwrap_or_else(|| {
+            failed_reads += 1;
+            vec![]
+        });
         let records = max
             .first()
             .and_then(|row| cell(row, 0))
@@ -752,6 +754,26 @@ mod lane_tests {
             assert!(
                 crate::db::query_fails() >= before + 9,
                 "3 tries of 3 blocks"
+            );
+        })
+        .await;
+    }
+
+    /// Without the highest id no block is read at all, so that read is tried again too. Before, one failed
+    /// read left the zone with no spells.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_highest_spell_id_is_read_again() {
+        crate::itest::with_scratch(&[], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!("DROP TABLE IF EXISTS {}", db.t("spells_new")))
+                .await
+                .unwrap();
+            let before = crate::db::query_fails();
+            assert_eq!(Spells::load(&db).await.failed_reads, 1);
+            assert!(
+                crate::db::query_fails() >= before + u64::from(Spells::READ_TRIES),
+                "read again"
             );
         })
         .await;

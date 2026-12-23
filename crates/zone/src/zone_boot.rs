@@ -322,7 +322,8 @@ impl Server {
         self.zone = Some(z);
         self.zone_instance_timer_init().await;
         self.dz_cache_all().await;
-        if !self.zone_init(is_static).await {
+        // boxed: the boot's future is large, and the small-stack tests run it
+        if !Box::pin(self.zone_init(is_static)).await {
             // safe_delete(zone): the destructor tells world, then Bootup tells it again
             self.zone_destroy();
             log!(Error, "Zone->Init failed");
@@ -467,6 +468,9 @@ impl Server {
             z.aa = aa;
         }
         tm.step("zone points and AAs");
+        // before the scripts load, which may make doors and ground objects (Zone::Init loads the zone's after them)
+        self.entity.doors.clear();
+        self.entity.objects.clear();
         if !self.zone_init_npcs().await {
             return false;
         }
@@ -480,8 +484,6 @@ impl Server {
         tm.step("merchants and mercenaries");
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
-        self.entity.doors.clear();
-        self.entity.objects.clear();
         self.load_ground_spawns().await;
         self.load_zone_objects().await;
         self.load_zone_doors().await;

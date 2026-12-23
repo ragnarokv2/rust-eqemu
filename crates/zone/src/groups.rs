@@ -1116,7 +1116,9 @@ impl Server {
                 &pod::read::<[i8; 64]>(new_leader_bytes).unwrap_or([0; 64]),
             ))
             .to_string();
-            if group.has_member(&new_leader) {
+            // the new leader must be a client in this zone (`entity_list.GetClientByName`)
+            if group.has_member(&new_leader) && self.entity.by_name(new_leader.as_bytes()).is_some()
+            {
                 if let Some(g) = self.groups.get_group_mut(gid) {
                     g.leader_name = new_leader.clone();
                 }
@@ -2140,6 +2142,26 @@ mod invite_tests {
         strcpy(&mut g.name1, a);
         strcpy(&mut g.name2, b);
         pod::bytes(&g).to_vec()
+    }
+
+    /// `Handle_OP_GroupMakeLeader` (client_packet.cpp:7519) takes only a member whose client is in this zone.
+    #[tokio::test]
+    async fn leadership_is_not_given_to_a_member_in_another_zone() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let _third = add(&mut s, b"Third");
+        let mut g = Group::new(7, "Host".into());
+        for (i, name) in ["Host", "Third", "Faraway"].into_iter().enumerate() {
+            g.add_member(name.into(), i as u32 + 1, false);
+        }
+        s.groups.groups.insert(7, g);
+        for (name, leader) in [("Faraway", "Host"), ("Third", "Third")] {
+            let mut d = GROUP_ACT_MAKE_LEADER.to_le_bytes().to_vec();
+            d.extend_from_slice(name.as_bytes());
+            d.resize(68, 0);
+            s.handle_group_update(host, &d).await;
+            assert_eq!(s.groups.get_group(7).unwrap().leader_name, leader);
+        }
     }
 
     /// `ServerOP_GroupFollow` (worldserver.cpp:1149) adds the member with `Group::AddMember`, which sends the join

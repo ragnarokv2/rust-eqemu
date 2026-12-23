@@ -1024,3 +1024,92 @@ end
     })
     .await;
 }
+
+/// An instance that runs out sends those inside to the expedition's safe return, not to their bind point, and a
+/// zone elsewhere keeps the emptied expedition until world deletes it. Before, the reload after "remove all
+/// members" dropped a dynamic zone whose instance had expired.
+#[tokio::test]
+async fn an_expired_instance_sends_its_players_to_the_safe_return() {
+    use crate::client::{Client, ClientState, ConnState};
+
+    let Some(chars) = two_characters().await else {
+        eprintln!("test database does not have 2 characters, skipping");
+        return;
+    };
+    let filter = format!("id = {}", chars[0].0);
+    let tables: Vec<(&str, &str)> = vec![
+        ("character_data", filter.as_str()),
+        ("instance_list", ""),
+        ("instance_list_player", ""),
+        ("respawn_times", ""),
+        ("spawn_condition_values", ""),
+        ("dynamic_zones", ""),
+        ("dynamic_zone_members", ""),
+        ("dynamic_zone_lockouts", ""),
+        ("character_expedition_lockouts", ""),
+        ("character_corpses", ""),
+        ("data_buckets", ""),
+        ("zone_state_spawns", ""),
+    ];
+    let a = chars[0].0;
+    with_scratch(&tables, move |db| async move {
+        // no leader: the safe return does not depend on one
+        let mut dz = Dz {
+            kind: crate::dz_db::DZ_TYPE_EXPEDITION,
+            name: "Exp".into(),
+            min_players: 1,
+            max_players: 6,
+            zone_id: 2,
+            duration: 3600,
+            ..Default::default()
+        };
+        let id = db.dz_create(&mut dz, &Rules::default()).await;
+        assert!(id > 0 && dz.instance_id > 0);
+        db.dz_add_member(&dz, a).await;
+        let safe = crate::dz_db::DzLoc {
+            zone_id: 4,
+            x: 11.0,
+            y: 22.0,
+            z: 33.0,
+            heading: 0.0,
+        };
+        db.dz_set_safe_return(id, &safe).await;
+
+        let zone = async |instance: u32| {
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.instance_id = instance as _;
+            s.zone = Some(z);
+            s.dz_reload(id).await;
+            s
+        };
+        let mut inside = zone(dz.instance_id).await;
+        let mut elsewhere = zone(0).await;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &inside.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = a;
+        let cid = inside.entity.add_client(c);
+
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "UPDATE {} SET start_time = 1, duration = 1",
+            db.t("instance_list")
+        ))
+        .await
+        .unwrap();
+        drop(c);
+        inside.zone.as_mut().unwrap().instance_timer = Some(crate::timer::Timer::new(1));
+        crate::timer::set_for_test(crate::timer::current_time() + 1000);
+        // the other zone hears of the removal while the rows are still there
+        elsewhere.dz_reload(id).await;
+        assert!(inside.zone_instance_process().await);
+
+        let c = &inside.entity.clients[&cid];
+        assert_eq!(c.zonesummon_id, 4);
+        assert_eq!(c.zone_summon_location[..3], [11.0, 22.0, 33.0]);
+        assert!(elsewhere.dzs.contains_key(&id));
+    })
+    .await;
+}

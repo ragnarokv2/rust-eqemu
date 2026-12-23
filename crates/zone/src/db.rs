@@ -97,7 +97,8 @@ pub enum Kind {
     Away,
     /// it may work at the next try (a deadlock, a dropped connection: `Db::unreachable` says more)
     Again,
-    /// the pool was closed on purpose: unlike a database that is away, it never comes back
+    /// the pool is closed (`disconnect`, or its recycler task was dropped, as when the runtime it runs on
+    /// ends): unlike a database that is away, it never comes back
     Closed,
 }
 
@@ -292,6 +293,14 @@ impl Db {
             prefix: self.prefix.clone(),
             opts: self.opts.clone(),
             content: self.content.clone(),
+        }
+    }
+
+    /// A connection that is not the pool's: its holder's alone until it is disconnected.
+    pub async fn new_conn(&self) -> R<Conn> {
+        match &self.opts {
+            Some(o) => Conn::new(o.clone()).await,
+            None => self.conn().await,
         }
     }
 

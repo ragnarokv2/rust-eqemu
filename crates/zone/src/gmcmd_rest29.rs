@@ -491,10 +491,12 @@ impl Server {
         let db_id = self
             .scalar(format!("SELECT COALESCE(MAX(id), 0) + 1 FROM {doors}"))
             .await as i32;
+        // past the doors of the zone, which are read with the content version
         let door_id = self
             .scalar(format!(
-                "SELECT COALESCE(MAX(doorid), 0) + 1 FROM {doors} WHERE zone = '{}' AND (version = {version} OR version = -1)",
-                eq_db_repos::escape(&zone)
+                "SELECT COALESCE(MAX(doorid), 0) + 1 FROM {doors} WHERE zone = '{}' AND (version = {} OR version = -1)",
+                eq_db_repos::escape(&zone),
+                self.content_version()
             ))
             .await as i16;
         let row = DoorRow {

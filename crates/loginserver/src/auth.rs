@@ -655,6 +655,28 @@ mod tests {
         .await;
     }
 
+    /// A row with id 0 is no account, as in C++. Before, it could be logged in to.
+    #[tokio::test]
+    async fn a_row_with_id_zero_is_no_account() {
+        with_scratch(|db| async move {
+            let o = Opts {
+                auto_create: false,
+                ..opts()
+            };
+            assert!(create_login_server_account(&db, "zero", "pw", "", "local", 7).await > 0);
+            let mut c = db.pool.get_conn().await.unwrap();
+            c.query_drop(format!("UPDATE {} SET id = 0", db.t.accounts))
+                .await
+                .unwrap();
+            assert_eq!(
+                password_login(&db, &o, "zero", b"pw", "local", "10.1.2.3").await,
+                LoginOutcome::Failed
+            );
+            assert_eq!(check_credentials(&db, &o, "zero", "pw").await, 0);
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn login_paths_against_scratch_tables() {
         with_scratch(|db| async move {

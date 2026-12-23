@@ -1940,7 +1940,8 @@ impl Server {
         };
         let (race, class, deity, level) = {
             let Some(cl) = self.cl(id) else { return false };
-            (cl.race, cl.class_, cl.deity, cl.level)
+            // GetBaseRace: an illusion does not change what may be worn
+            (cl.pp.race as u16, cl.class_, cl.deity, cl.level)
         };
         // Step 5: swap (or stack) items
         if mi.number_in_stack > 0 {
@@ -2289,7 +2290,11 @@ pub(crate) async fn write_inventory(
     let mut c = match db.conn().await {
         Ok(c) => c,
         Err(e) => {
-            crate::db::note_fail();
+            // only a closed pool gives the save up: as `note_err` a server error at connect would too
+            match crate::db::kind(&e) {
+                crate::db::Kind::Closed => crate::db::note_err(&e),
+                _ => crate::db::note_fail(),
+            }
             log!(Error, "MySQL connection failed (inventory save): {e}");
             return;
         }
@@ -2491,6 +2496,25 @@ mod tests {
     }
 
     use std::sync::Arc;
+
+    /// An illusion changes `race`, not what the character may wear (C++ SwapItem takes GetBaseRace).
+    #[tokio::test]
+    async fn an_illusion_does_not_stop_equipping_own_armor() {
+        let (mut s, id) = server_with_client();
+        let c = s.cl(id).unwrap();
+        (c.pp.race, c.race, c.class_) = (1, 60, 1);
+        let ring = test_item(7702, |d| {
+            d.Slots = 1 << 13;
+            d.Races = 1;
+            d.Classes = 1;
+        });
+        put(&mut s, id, 23, ring, 0);
+        let mut d = 23u32.to_le_bytes().to_vec();
+        d.extend(13u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        s.handle_move_item(id, &d).await;
+        assert!(s.cl(id).unwrap().items.inv.get(13).is_some());
+    }
 
     /// A bag's save is the slot cleared, the slot written and its contents written: when a write of it
     /// fails the old rows stay (before, the delete was committed and the bag lost with its contents).

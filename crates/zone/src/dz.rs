@@ -3148,6 +3148,53 @@ mod tests {
         assert!(s.cl(client).unwrap().outbox.is_empty());
     }
 
+    /// OP_DZ_LOCKOUT from another zone: dz id 5, the lockout tail after the 15 byte header, padded to 200 bytes
+    fn lockout_message(zone: u32, inst: u16) -> Vec<u8> {
+        let mut m = 5u32.to_le_bytes().to_vec();
+        m.extend((zone + 1).to_le_bytes());
+        m.extend(inst.to_le_bytes());
+        m.extend([0, 0, 0, 0, status::UNKNOWN, 1]);
+        m.extend(0i32.to_le_bytes());
+        m.extend(1234i64.to_le_bytes());
+        m.extend(600u32.to_le_bytes());
+        m.extend(b"Last");
+        m.resize(200, 0);
+        m
+    }
+
+    /// A message that ends inside the lockout's fixed fields names no lockout.
+    #[tokio::test]
+    async fn a_cut_off_lockout_message_names_no_lockout() {
+        let (mut s, _) = expedition_of_client();
+        let (zone, inst) = s.dz_zone_ident();
+        let m = lockout_message(zone, inst);
+        let (l, seconds) = announced_lockout(&dz(), &m).unwrap();
+        assert_eq!(
+            (l.event.as_str(), l.expire_time, l.duration, seconds),
+            ("Last", 1234, 600, 0)
+        );
+        // 15 header bytes, then the marker, seconds, expire time and duration
+        for len in 0..32 {
+            assert!(announced_lockout(&dz(), &m[..len]).is_none(), "{len} bytes");
+            s.world_handle_dz_message(OP_DZ_LOCKOUT, &m[..len]).await;
+        }
+        assert!(s.dz_of_character(2).is_some());
+    }
+
+    /// A zone without the lockout tail sends the header and padding only: nothing is read as a lockout.
+    #[tokio::test]
+    async fn an_old_lockout_message_names_no_lockout() {
+        let (mut s, _) = expedition_of_client();
+        let (zone, inst) = s.dz_zone_ident();
+        let mut m = lockout_message(zone, inst);
+        m[15..].fill(0);
+        for len in [14, 15, 200] {
+            assert!(announced_lockout(&dz(), &m[..len]).is_none(), "{len} bytes");
+            s.world_handle_dz_message(OP_DZ_LOCKOUT, &m[..len]).await;
+        }
+        assert!(s.dz_of_character(2).is_some());
+    }
+
     /// ServerOP_DzDeleted (dynamic_zone.cpp:673): the dynamic zone leaves the cache at once and its members here are
     /// cleared, with no database read (world drops the rows right after it sends the message).
     #[tokio::test]

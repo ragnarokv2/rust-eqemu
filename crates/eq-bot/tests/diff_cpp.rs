@@ -3082,9 +3082,10 @@ async fn run(
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
     if kind == "spells" {
-        // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report, made by the 2 s mana timer: whether
-        // it falls inside a cast or after it is the timer's phase (the ones that end a cast, `keepcasting` 0, are
-        // compared; as diff_casting does)
+        // OP_ManaChange with `keepcasting` 1 is Client::CheckManaEndUpdate's report. The 2 s mana timer makes it, and
+        // whether that falls inside a cast or after it is the timer's phase; SetMana, SetEndurance and the regen tick
+        // make it too, so this also hides their reports (the ones that end a cast, `keepcasting` 0, are compared, as
+        // diff_casting does).
         let timer_report = |e: &diff::Entry| e.op == "OP_ManaChange" && e.body.get(12) == Some(&1);
         ta.retain(|e| !timer_report(e));
         tb.retain(|e| !timer_report(e));

@@ -1188,7 +1188,7 @@ impl Server {
                 if ok {
                     crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
                 }
-                // gm_commands/guild.cpp reads the name after the delete: a deleted guild is "Invalid Guild"
+                // C++ orders the delete and the name read in no defined way; its arm64 build (the server's platform) deletes first
                 let gname = self.guilds.get_guild_name(gid).unwrap_or("Invalid Guild");
                 let how = if ok { "Successfully" } else { "Unsuccessfully" };
                 let text = format!("Guild {how} Deleted | Name: {gname} ({gid})");

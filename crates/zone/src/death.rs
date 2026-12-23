@@ -209,7 +209,7 @@ impl Server {
         m
     }
 
-    fn mob_exists(&self, id: u16) -> bool {
+    pub(crate) fn mob_exists(&self, id: u16) -> bool {
         self.entity.clients.contains_key(&id) || self.entity.npcs.contains_key(&id)
     }
 
@@ -1594,11 +1594,16 @@ impl Server {
                 .get(&source)
                 .and_then(|n| n.pet.as_ref())
                 .is_some_and(|p| is_client_or_bot(p.owner));
+        // a player who kills itself while dueling ends its own duel and is not a PVP death (attack.cpp:1927-1957)
+        let self_duel = source == target && self.entity.clients[&target].dueling;
         // a duel ends with the death; the opponent's win makes it a duel corpse
         let dueled = self.duel_death(target, source);
         // `killer_mob->IsClient()` (attack.cpp:1955): a player's pet is an NPC to the corpse's killed_by, though its kill costs no
         // experience either (`by_client`, attack.cpp:2006-2013)
-        let killed_by = killed_by_of(dueled, self.entity.clients.contains_key(&source));
+        let killed_by = killed_by_of(
+            dueled,
+            !self_duel && self.entity.clients.contains_key(&source),
+        );
         self.interrupt_active_spell(target);
         if self
             .hooks
@@ -1723,7 +1728,8 @@ impl Server {
                     .make_player_corpse(id, target, exp_loss, killed_by)
                     .await
                 {
-                    self.pvp_corpse_rules(&mut corpse, source);
+                    let killer = if source == target { id } else { source };
+                    self.pvp_corpse_rules(&mut corpse, killer);
                     self.add_player_corpse(corpse, Some(target));
                     Box::pin(self.save_player_corpse(target)).await;
                     // the become corpse packet to everybody else in the zone
@@ -1785,8 +1791,15 @@ impl Server {
         // the NPCs drop the dead player from their hate lists (`DecrementAggroCount`: OP_RestState 0, the rest timer)
         self.sync_aggro();
         self.client_save(id, 0).await;
-        self.pe_death(id, source, hit.damage_done, hit.skill, spell);
-        let killer = self.mob_entref(source);
+        // the player killed itself and its corpse has the id now: C++ reads `killer_mob->GetID()` after `SetID(0)`
+        let gone_self = source == target && id != target;
+        self.pe_death(id, source, gone_self, hit.damage_done, hit.skill, spell);
+        let (death_data, killer) = if gone_self {
+            let data = death_data.split_once(' ').map_or("", |d| d.1);
+            (format!("0 {data}"), None)
+        } else {
+            (death_data, self.mob_entref(source))
+        };
         self.quest_event_player_with(
             crate::quest::Event::DeathComplete,
             id,

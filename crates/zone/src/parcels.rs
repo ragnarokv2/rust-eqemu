@@ -746,6 +746,17 @@ impl Server {
                     self.do_parcel_cancel(id).await;
                     return;
                 }
+                if inst.has_unrecorded() {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            "Unable to send a parcel with custom data or an ornamentation that it would lose.",
+                        );
+                    }
+                    self.send_parcel_ack(id);
+                    self.do_parcel_cancel(id).await;
+                    return;
+                }
                 let db = self.db.clone();
                 let contents: Vec<(u8, &ItemInstance)> =
                     inst.contents.iter().map(|(k, v)| (*k, v)).collect();
@@ -1856,6 +1867,47 @@ mod integrity_tests {
             c.query_drop(format!("ALTER TABLE {items} RENAME COLUMN gone TO Name")).await.unwrap();
             s.do_parcel_retrieve(id, &take(2, 1001)).await;
             assert_eq!(c.query_first::<i64, _>(&rows).await.unwrap(), Some(1));
+        })
+        .await;
+    }
+
+    /// A parcel row has no place for custom data: such an item is not sent. Before, it went without it.
+    #[tokio::test]
+    async fn an_item_with_custom_data_is_not_sent() {
+        use mysql_async::prelude::Queryable;
+        let t = [
+            ("character_data", "id = 0"),
+            ("character_parcels", ""),
+            ("character_parcels_containers", ""),
+            ("inventory", ""),
+        ];
+        crate::itest::with_scratch(&t, |db| async move {
+            let (mut s, id, npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            let mut c = db.conn().await.unwrap();
+            let who = db.t("character_data");
+            c.query_drop(format!("INSERT INTO {who} (id, name) VALUES (77, 'Far')"))
+                .await
+                .unwrap();
+            let mut thing: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            (thing.ID, thing.NoDrop) = (1001, 1);
+            let mut serials = crate::item_instance::Serials::default();
+            let mut it = ItemInstance::new(std::sync::Arc::new(thing), 1, &mut serials);
+            it.custom_data.insert("maker".into(), "me".into());
+            let slot = invslot::GENERAL_BEGIN;
+            let cl = s.cl(id).unwrap();
+            cl.items.loaded = true;
+            cl.parcel.enabled = true;
+            cl.items.inv.put_item(slot, it);
+            let mut p: Parcel_Struct = eq_rof2::pod::zeroed();
+            (p.npc_id, p.item_slot, p.quantity) = (u32::from(npc), slot as u32, 1);
+            p.money_flag = PARCEL_SEND_ITEMS;
+            crate::pod::strn0cpy(&mut p.send_to, b"Far");
+            s.do_parcel_send(id, &p).await;
+            let rows = format!("SELECT COUNT(*) FROM {}", db.t("character_parcels"));
+            assert_eq!(c.query_first::<i64, _>(rows).await.unwrap(), Some(0));
+            assert!(s.cl(id).unwrap().items.inv.get(slot).is_some());
         })
         .await;
     }

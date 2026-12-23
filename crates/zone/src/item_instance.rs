@@ -537,6 +537,15 @@ impl ItemInstance {
                 .all(|c| c.is_droppable(recurse, fv_rule))
     }
 
+    /// What a `trader` or parcel row, or an item made anew from its id, has no place for: custom data and
+    /// an ornamentation that no augment gives. Such an item is not sold or sent (the C++ loses both).
+    pub fn has_unrecorded(&self) -> bool {
+        !self.custom_data.is_empty()
+            || ((self.ornament_icon | self.ornament_idfile | self.ornament_hero_model) != 0
+                && self.ornamentation_augment().is_none())
+            || self.contents.values().any(|c| c.has_unrecorded())
+    }
+
     /// `EQ::ItemInstance::GetOrnamentationAugment`: the first augment that is an ornamentation
     pub fn ornamentation_augment(&self) -> Option<&ItemInstance> {
         if !self.is_class_common() {

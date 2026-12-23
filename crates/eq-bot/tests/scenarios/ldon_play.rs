@@ -1057,6 +1057,8 @@ fn ldon_the_points_buy_at_the_adventure_merchant_and_a_sale_gives_some_back() {
 #[test]
 fn ldon_a_second_adventure_and_the_leaderboard_after_a_win() {
     let mut tweaks = tables(&[KILL, ASSASSINATE]);
+    // the stats of a character who was deleted: ranked nowhere
+    tweaks.push("INSERT INTO adventure_stats (player_id, guk_wins) VALUES (4000000, 9)".into());
     for (i, y) in [-385.0, -370.0].into_iter().enumerate() {
         let at = [-790.0, y, 95.2];
         tweaks.extend(spawn(1_900_200 + i as u32, KILL.trash, KILL.short, 1, at));

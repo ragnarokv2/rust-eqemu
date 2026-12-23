@@ -223,28 +223,26 @@ impl World {
     }
 
     pub async fn adventure_load_leaderboard(&mut self) {
-        let rows: Vec<AdventureStats> = self.db.get_where("1 = 1").await;
+        // one query, as upstream: world's loop waits for it
+        let rows = self
+            .db
+            .rows(&format!(
+                "SELECT ch.name, s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins, \
+                 s.guk_losses, s.mir_losses, s.mmc_losses, s.ruj_losses, s.tak_losses \
+                 FROM {} AS s LEFT JOIN {} AS ch ON s.player_id = ch.id",
+                self.db.t("adventure_stats"),
+                self.db.t("character_data")
+            ))
+            .await;
         let mut out = vec![];
-        for s in rows {
-            let names = self
-                .db
-                .rows(&format!(
-                    "SELECT name FROM {} WHERE id = {}",
-                    self.db.t("character_data"),
-                    s.player_id
-                ))
-                .await;
-            let Some(name) = names.first().and_then(|r| r.get::<String, _>(0)) else {
+        for r in rows {
+            // a deleted character's stats have no name and are not ranked
+            let Some(name) = r.get::<Option<String>, _>(0).flatten() else {
                 continue;
             };
-            let tw = [s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins];
-            let tl = [
-                s.guk_losses,
-                s.mir_losses,
-                s.mmc_losses,
-                s.ruj_losses,
-                s.tak_losses,
-            ];
+            let n = |i| r.get::<u32, _>(i).unwrap_or(0);
+            let tw: [u32; 5] = std::array::from_fn(|i| n(1 + i));
+            let tl: [u32; 5] = std::array::from_fn(|i| n(6 + i));
             out.push(LeaderboardInfo {
                 name: name.into_bytes(),
                 wins: tw.iter().sum(),

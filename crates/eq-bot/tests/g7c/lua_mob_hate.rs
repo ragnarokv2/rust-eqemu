@@ -37,11 +37,12 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetHateClosest():GetName() .. ',' .. e.self:GetHateClosestClient():GetName()",
         "Hategm,Hategm",
     ),
+    // no NPC on the list: the closest pick answers the hate top, a client (GetClosestEntOnHateList, hate_list.cpp:195)
     (
         0,
         "",
         "tostring(e.self:GetHateTopNPC().null) .. ',' .. tostring(e.self:GetHateRandomNPC().null) .. ',' .. tostring(e.self:GetHateClosestNPC().null)",
-        "true,true,true",
+        "true,true,false",
     ),
     (
         0,

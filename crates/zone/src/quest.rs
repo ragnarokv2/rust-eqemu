@@ -3411,6 +3411,16 @@ impl Server {
                     }
                     VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
                 },
+                // Lua_Door: what a script changes about a door is there for the click that raised the event.
+                // (The save is async and waits; what follows it waits too, so it saves what C++ saves.)
+                Action::Do(HostAction::DoorOp { door_id, op })
+                    if op != eq_quest_lua::DoorOp::CreateDatabaseEntry
+                        && !self.quest_pending.iter().any(|p| {
+                            matches!(p, Action::Do(HostAction::DoorOp { door_id: d, op: eq_quest_lua::DoorOp::CreateDatabaseEntry }) if *d == door_id)
+                        }) =>
+                {
+                    self.quest_door_op(door_id, op)
+                }
                 Action::Say(id, msg) => {
                     if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
                         self.say_in_dialogue_windows(id as u16, &msg);

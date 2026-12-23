@@ -1793,6 +1793,36 @@ mod tests {
         assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 2);
     }
 
+    /// Handle_OP_ClickDoor: what EVENT_CLICK_DOOR changes about the door counts for the click that raised it.
+    /// Before, `e.door:SetLockPick(0)` applied after the click, which found the door still locked.
+    #[tokio::test]
+    async fn a_lockpick_set_by_the_click_event_counts_for_that_click() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| r.lockpick = 100)));
+        let dir = std::env::temp_dir().join(format!("zz_click_lockpick_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_click_door(e) e.door:SetLockPick(0) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Doors::HandleClick: an open type 40 door in Corathus Creep opens the evolving item XP
     /// transfer window (Client::SendEvolveXPTransferWindow). Before, nothing.
     #[tokio::test]

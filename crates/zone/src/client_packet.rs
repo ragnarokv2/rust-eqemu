@@ -1187,6 +1187,8 @@ impl Server {
         hooks
             .before_profile_send(self, id, &mut pp, &mut extra_aa)
             .await;
+        let mut buffs = buffs;
+        self.find_buff_casters(&mut buffs);
         let Some(c) = self.cl(id) else { return };
         c.buffs = buffs;
         c.ptimers = ptimers;

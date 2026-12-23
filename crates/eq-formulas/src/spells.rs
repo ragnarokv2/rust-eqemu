@@ -513,19 +513,19 @@ pub(crate) fn calc_spell_effect_value<F: Formulas + ?Sized>(
     if f.is_bard_instrument_skill(s.skill)
         && f.is_instrument_modifier_applied(spell_id, s, s.effect_id[e])
     {
-        effect_value = effect_value * a.instrument_mod as i32 / 10;
+        effect_value = effect_value.wrapping_mul(a.instrument_mod as i32) / 10;
     }
     if let Some(c) = a.caster
         && c.as_ref().class != class::BARD
         && c.as_ref().base_effect_focus
     {
         let m = c.as_ref().focus[focus::FC_BASE_EFFECTS] as i32;
-        effect_value += effect_value * m / 100;
+        effect_value = effect_value.wrapping_add(effect_value.wrapping_mul(m) / 100);
     } else if a.instrument_mod > 10
         && a.buff_caster
             .is_some_and(|c| c.as_ref().class != class::BARD)
     {
-        effect_value = effect_value * a.instrument_mod as i32 / 10;
+        effect_value = effect_value.wrapping_mul(a.instrument_mod as i32) / 10;
     }
     effect_value as i64
 }

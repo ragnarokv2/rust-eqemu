@@ -11526,7 +11526,7 @@ zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/
 zone/zonedb.cpp ZoneDatabase::LoadAltCurrencyValues	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadAuras	present	crates/zone/src/aura.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	
-zone/zonedb.cpp ZoneDatabase::LoadBuffs	present	crates/zone/src/buffs.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::LoadBuffs	present	crates/zone/src/buffs.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv

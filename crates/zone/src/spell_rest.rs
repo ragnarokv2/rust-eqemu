@@ -934,7 +934,8 @@ impl Server {
                     i as i32,
                     eq_formulas::spells::EffectArgs {
                         caster_level: i32::from(level),
-                        instrument_mod: 0,
+                        // ApplySpellsBonuses' default (mob.h:353), no mod
+                        instrument_mod: 10,
                         caster: None,
                         buff_caster: None,
                         ticsremaining: 0,
@@ -1715,5 +1716,32 @@ mod tests {
             .ticsremaining = 1;
         s.land_spell(caster, npc, &mob, &a).await;
         assert!(ids(&s).contains(&481));
+    }
+
+    /// `ApplySpellsBonuses` has an instrument mod of 10: a worn spell of an instrument skill works. Before, it
+    /// gave 0.
+    #[tokio::test]
+    async fn a_worn_spell_of_an_instrument_skill_is_not_zeroed() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, _npc) = zone_fixture();
+        // SE_TotalHP, percussion
+        let mut song = spell(423, 69, 500, 0, false);
+        song.formula.skill = 70;
+        s.spells.insert_for_test(song);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9004;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff_ffff;
+        d.Classes = 0xffff;
+        (d.Worn.Effect, d.Worn.Type, d.Worn.Level) = (423, 2, 10);
+        let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default());
+        let (data, rules) = (s.combat_data.clone(), s.rules.clone());
+        let c = s.entity.clients.get_mut(&caster).unwrap();
+        c.pp.race = 1;
+        c.calc_max_values(&data, &rules);
+        let before = c.max_hp;
+        c.items.inv.put_item(13, inst);
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.entity.clients[&caster].max_hp, before + 500);
     }
 }

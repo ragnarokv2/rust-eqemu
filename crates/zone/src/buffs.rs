@@ -517,6 +517,13 @@ impl Buff {
 }
 
 impl Server {
+    /// `ZoneDatabase::LoadBuffs`: a loaded buff's caster is the client of its caster name, if in the zone.
+    pub(crate) fn find_buff_casters(&self, buffs: &mut Buffs) {
+        for b in buffs.slots.iter_mut().flatten() {
+            b.caster = self.client_by_name_ci(&b.row.caster_name).unwrap_or(0);
+        }
+    }
+
     /// `entity_list.GetMob(caster_id)` for the buffs of `id` with a mod above 10, the only ones
     /// `CalcSpellEffectValue` asks about; read before the zone is borrowed for its rolls.
     pub(crate) fn buff_casters(&self, id: u16) -> Vec<(u16, Box<Mob>)> {
@@ -528,7 +535,7 @@ impl Server {
             if b.caster != 0
                 && b.instrument_mod() > 10
                 && !out.iter().any(|(c, _)| *c == b.caster)
-                && let Some(mob) = self.spell_mob(b.caster)
+                && let Some(mob) = self.buff_caster_mob(b.caster)
             {
                 out.push((b.caster, Box::new(mob)));
             }
@@ -1713,5 +1720,29 @@ mod slot_tests {
         // a persistent illusion stays and ends the pass too
         let v = load(&s, &[(34400, 1), (31913, 0)], &[0, 1]);
         assert_eq!((v[0], v[1]), (Some(34400), Some(31913)));
+    }
+
+    /// `LoadBuffs` finds the caster by name. Before, a loaded buff had no caster until it was recast.
+    #[tokio::test]
+    async fn a_loaded_buff_finds_its_caster_by_name() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, caster, _npc) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().name = b"Aster".to_vec();
+        let mut buffs = Buffs {
+            slots: vec![None; 2],
+            ..Default::default()
+        };
+        for (slot, name) in ["aster", "gone"].into_iter().enumerate() {
+            buffs.slots[slot] = Some(Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    caster_name: name.into(),
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        s.find_buff_casters(&mut buffs);
+        let casters: Vec<u16> = buffs.slots.iter().flatten().map(|b| b.caster).collect();
+        assert_eq!(casters, [caster, 0]);
     }
 }

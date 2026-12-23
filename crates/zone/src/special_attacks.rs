@@ -1741,12 +1741,7 @@ impl Server {
         }
         self.melee_hit_messages(source, target, &hit, stun.is_some());
         if let Some(ms) = stun {
-            if let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.combat.stun.start(ms);
-            }
-            if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.combat.stun.start(ms);
-            }
+            self.stun_mob(target, ms);
         }
         // DoAttack -> DoRiposte: the defender's counter lands before the riposted damage message
         if hit.damage_done == DMG_RIPOSTED && !is_facing(to, from) {
@@ -5031,6 +5026,19 @@ mod tests {
         s.do_melee_skill_attack_dmg(c, n3, 100, sk::KICK, 1000, 0, false)
             .await;
         assert!(!s.entity.npcs[&n3].combat.hate.contains(c));
+    }
+
+    /// A crippling blow's stun is `defender->Stun()` here too: a longer stun is kept.
+    #[tokio::test]
+    async fn a_crippling_skill_attack_keeps_a_longer_stun() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        s.entity.clients.get_mut(&c).unwrap().combat.berserk = true;
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().combat.stun.start(60_000);
+        s.do_melee_skill_attack_dmg(c, n, 100, sk::KICK, 10_000, 0, false)
+            .await;
+        assert_eq!(s.entity.npcs[&n].combat.stun.remaining(), 60_000);
     }
 
     /// `DoMeleeSkillAttackDmg` (special_attacks.cpp:2598): the offense skill (the dummy skill 67 of a script or a spell) is shown as a Tiger

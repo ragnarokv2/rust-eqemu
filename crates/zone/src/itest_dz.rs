@@ -110,6 +110,34 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
             vec![a.0, b.0]
         );
 
+        // a stored name that is no member (gid 3 now) and a group with no row: the zone's order stands
+        let mut c = db.pool.as_ref().unwrap().get_conn().await.unwrap();
+        c.query_drop(format!(
+            "UPDATE {} SET leadername = 'Nobody' WHERE gid = 3",
+            db.t("group_leaders")
+        ))
+        .await
+        .unwrap();
+        drop(c);
+        for gid in [3, 4] {
+            let party = crate::dz_db::Party {
+                leader_group: Some(gid),
+                ..group.clone()
+            };
+            let got = db
+                .dz_request(&template(), a.0, &a.1, false, now, party)
+                .await;
+            assert_eq!(
+                (got.leader_id, got.leader_name),
+                (b.0, b.1.clone()),
+                "gid {gid}"
+            );
+            assert_eq!(
+                got.members.iter().map(|m| m.id).collect::<Vec<_>>(),
+                vec![b.0, a.0]
+            );
+        }
+
         // create it
         let mut dz = template();
         dz.leader = DzMember {

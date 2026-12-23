@@ -1885,6 +1885,22 @@ end"#,
             .collect()
     }
 
+    /// The shared bank holds platinum only: other coin sent there stays in the purse (the C++ takes it and puts
+    /// it nowhere).
+    #[tokio::test(flavor = "current_thread")]
+    async fn gold_for_the_shared_bank_stays_in_the_purse() {
+        let (mut s, cid, nid) = setup("function event_say(e) end");
+        s.entity.npcs.get_mut(&nid).unwrap().class_ = 40;
+        s.entity.clients.get_mut(&cid).unwrap().pp.gold = 9;
+        let packet: Vec<u8> = [1i32, 4, 2, 2, 5]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_move_coin(cid, &packet).await;
+        let pp = &s.entity.clients[&cid].pp;
+        assert_eq!(({ pp.gold }, { pp.platinum_shared }), (9, 0));
+    }
+
     /// OP_MoveCoin slot 4, the shared bank (platinum only), next to a banker. Without `Character:SharedBankPlat`
     /// the platinum is in the bucket for this session and the player is warned by a message and a window;
     /// before, a deposit took the platinum and put it nowhere, with no word, and a withdrawal did nothing.

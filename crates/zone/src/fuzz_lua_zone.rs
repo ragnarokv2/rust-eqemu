@@ -185,7 +185,7 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
         c.class_ = 1;
         c.race = 1;
         c.max_hp = 500;
-        let me = s.entity.add_client(c);
+        let mut me = s.entity.add_client(c);
         let npc = {
             let t = crate::npc_types::NpcType {
                 name: "Fuzz_Guard".into(),
@@ -213,10 +213,14 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
             );
             s.quest_flush().await;
             // the zone still works: the client and the NPC can be read and a packet handled
-            assert!(
-                s.entity.clients.contains_key(&me),
-                "seed {seed} round {round}: the client is gone"
-            );
+            // a script's client:Kill() leaves a corpse under the old id, so the client is found again
+            me = *s
+                .entity
+                .clients
+                .iter()
+                .find(|(_, c)| c.character_id == 1)
+                .unwrap_or_else(|| panic!("seed {seed} round {round}: the client is gone"))
+                .0;
             let out: usize = s.entity.clients.values().map(|c| c.outbox.len()).sum();
             eprintln!("seed {seed} round {round}: {out} packets reached the clients");
             assert!(

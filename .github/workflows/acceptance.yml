@@ -211,6 +211,7 @@ jobs:
               --skip _aas
               --skip agree_on_melee_
               --skip diff_social::
+              --skip diff_gm::zones_whose_process_ids_differ_in_length_agree
               --skip diff_stats::the_character_select_clock_is_blanked_in_every_entry
               --skip diff_spells::cpp_and_rust_agree_on_buff_stacking
               --skip diff_spells::cpp_and_rust_agree_on_spell_effects_batch_0

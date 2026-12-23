@@ -70,6 +70,9 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+/// `DynamicZoneMemberStatus::Offline`
+pub(crate) const OFFLINE: u8 = 2;
+
 impl World {
     /// `DynamicZoneManager::PurgeExpiredDynamicZones` (the boot pass): no members, no instance or an expired one.
     pub async fn dz_purge_expired(&mut self) {
@@ -160,7 +163,7 @@ impl World {
                 self.dz_check_expire_warning(key, expire_at - now, never)
                     .await;
                 if members > 1 {
-                    self.dz_check_leader(key, leader as u32, false).await;
+                    self.dz_check_leader(key, leader as u32).await;
                 }
             }
         }
@@ -196,7 +199,6 @@ impl World {
         character_id: u32,
         status: u8,
     ) {
-        const OFFLINE: u8 = 2;
         const LINKDEAD: u8 = 4;
         if status == OFFLINE {
             self.dz_online.remove(&character_id);
@@ -204,7 +206,7 @@ impl World {
             self.dz_online.insert(character_id);
         }
         if status == OFFLINE || status == LINKDEAD {
-            self.dz_away.insert(character_id);
+            self.dz_away.insert(character_id, status);
         } else {
             self.dz_away.remove(&character_id);
         }
@@ -220,15 +222,13 @@ impl World {
         let Some(r) = rows.first() else { return };
         let (kind, leader, members) = (num(r, 0), num(r, 1) as u32, num(r, 2));
         if kind == DZ_TYPE_EXPEDITION && members > 1 {
-            let leader_gone = character_id == leader && status == OFFLINE;
-            self.dz_check_leader(dz_id, leader, leader_gone).await;
+            self.dz_check_leader(dz_id, leader).await;
         }
     }
 
-    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game (`leader_gone`: a
-    /// zone said so).
-    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32, leader_gone: bool) {
-        if !leader_gone && self.dz_in_game(leader) {
+    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game
+    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32) {
+        if self.dz_in_game(leader) {
             return;
         }
         let cooldown = self.rules.i("Expedition:ChooseLeaderCooldownTime").max(0) as u64;
@@ -249,7 +249,7 @@ impl World {
         // ChooseNewLeader: IsOnline() (not linkdead) and a character list entry in a zone
         let Some(new_leader) = members.into_iter().find(|m| {
             *m != leader
-                && !self.dz_away.contains(m)
+                && !self.dz_away.contains_key(m)
                 && self.dz_cle(*m).is_some_and(|c| c.online == Status::InZone)
         }) else {
             return;
@@ -261,9 +261,10 @@ impl World {
 
     /// A member counts as in the game with a character list entry, or while between zones: the old zone's leave
     /// takes the entry's character away, and upstream's cached status stays online because a zoning client is not
-    /// reported offline.
+    /// reported offline. One a zone reported offline is out, entry or not.
     fn dz_in_game(&self, char_id: u32) -> bool {
-        self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id)
+        self.dz_away.get(&char_id) != Some(&OFFLINE)
+            && (self.dz_cle(char_id).is_some() || self.dz_online.contains(&char_id))
     }
 
     fn dz_cle(&self, char_id: u32) -> Option<&Cle> {
@@ -303,7 +304,7 @@ impl World {
     }
 
     /// `DynamicZone::SendZoneMemberStatuses`: ServerDzMemberStatuses_Struct { dz_id, count, { character_id u32,
-    /// online_status u8 }[] } to the asking zone; 1 online, 2 offline, 3 in the dynamic zone.
+    /// online_status u8 }[] } to the asking zone; 1 online, 2 offline, 3 in the dynamic zone, 4 link-dead.
     pub async fn dz_send_member_statuses(&mut self, dz_id: u32, zone: u32, instance: u32) {
         let rows = self
             .db
@@ -325,13 +326,15 @@ impl World {
             let here = self
                 .dz_cle(m)
                 .map(|c| u32::from(c.instance) == dz_instance && c.zone == dz_zone);
-            let st = match here {
-                Some(here) => {
+            // a link-dead member keeps its list entry and zone: what the zone last said wins over the entry
+            let st = match (self.dz_away.get(&m), here) {
+                (Some(&away), _) => away,
+                (None, Some(here)) => {
                     self.dz_online.insert(m);
                     if here { 3u8 } else { 1 }
                 }
-                None if self.dz_online.contains(&m) => 1,
-                None => 2,
+                (None, None) if self.dz_online.contains(&m) => 1,
+                (None, None) => 2,
             };
             b.extend(m.to_le_bytes());
             b.push(st);
@@ -503,12 +506,18 @@ mod tests {
             w.dz_member_status_changed(2, 22, 4).await;
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 21, "22 is linkdead");
-            w.dz_member_status_changed(2, 22, 1).await;
+            // 21 is still out, so 22 takes the lead at the first report that finds 22 in a zone
             w.cles[1].online = Status::Zoning;
+            w.dz_member_status_changed(2, 22, 1).await;
             w.dz_member_status_changed(2, 21, 2).await;
             assert_eq!(leader(&w).await, 21, "22 is zoning");
             w.cles[1].online = Status::InZone;
+            // refused by the cooldown, the next pass still moves the lead, though 21's list entry is there
+            w.dz_proc.entry(2).or_default().leader_ok_at = u64::MAX;
             w.dz_member_status_changed(2, 21, 2).await;
+            assert_eq!(leader(&w).await, 21, "cooldown");
+            w.dz_proc.entry(2).or_default().leader_ok_at = 0;
+            w.dz_check_leader(2, 21).await;
             assert_eq!(leader(&w).await, 22);
             // a member between zones has no character list entry and is still in the game, until a zone says offline
             w.dz_member_status_changed(2, 22, 1).await;
@@ -516,6 +525,30 @@ mod tests {
             assert!(w.dz_in_game(22));
             w.dz_member_status_changed(2, 22, 2).await;
             assert!(!w.dz_in_game(22));
+            // the statuses a zone asks for: a member between zones is online (1), one who is gone offline (2)
+            w.dz_member_status_changed(2, 22, 1).await;
+            let mut rx = crate::zones::barter_route_tests::add_zone(&mut w, 1, 2, 0);
+            w.dz_send_member_statuses(2, 2, 0).await;
+            let m = rx.try_recv().expect("the asking zone is answered");
+            let mut got: Vec<_> = m[m.len() - 10..]
+                .chunks(5)
+                .map(|e| (u32::from_le_bytes(e[..4].try_into().unwrap()), e[4]))
+                .collect();
+            got.sort_unstable();
+            assert_eq!(got, [(21, 2), (22, 1)]);
+            // a link-dead member still has its list entry in a zone: the answer is link-dead, not online
+            let mut e = crate::cle::Cle::blank(22);
+            e.char_id = 22;
+            e.online = Status::InZone;
+            w.cles.push(e);
+            w.dz_member_status_changed(2, 22, 4).await;
+            w.dz_send_member_statuses(2, 2, 0).await;
+            let m = rx.try_recv().expect("the asking zone is answered");
+            assert!(
+                m[m.len() - 10..]
+                    .chunks(5)
+                    .any(|e| e[..4] == 22u32.to_le_bytes() && e[4] == 4)
+            );
             for t in TABLES {
                 c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
                     .await

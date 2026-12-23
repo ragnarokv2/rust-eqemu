@@ -223,6 +223,8 @@ impl Server {
         &mut self,
         id: u16,
         source: u16,
+        // the dead client was its own killer and has a new id: its name, and id 0
+        gone_self: bool,
         damage: i64,
         skill: usize,
         spell: Option<u16>,
@@ -231,7 +233,7 @@ impl Server {
             return;
         }
         let killer = self
-            .mob_name(source)
+            .mob_name(if gone_self { id } else { source })
             .map(|n| eq_db_repos::latin1_decode(&n));
         let spell_name = spell
             .and_then(|s| self.spells.get(s))
@@ -241,7 +243,7 @@ impl Server {
             .find(|(k, _)| usize::from(*k) == skill)
             .map(|(_, n)| (*n).to_string());
         let data = pe_body!(
-            "killer_id" => if killer.is_some() { u32::from(source) } else { 0 },
+            "killer_id" => if killer.is_some() && !gone_self { u32::from(source) } else { 0 },
             "killer_name" => killer.unwrap_or_else(|| "No Killer".into()),
             "damage" => damage,
             "spell_id" => spell.map_or(0, u32::from),

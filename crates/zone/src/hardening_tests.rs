@@ -530,7 +530,8 @@ async fn disarming_needs_the_living_and_ends_invisibility() {
     assert!(c.combat.ability2.active() && c.invisible == 0);
 }
 
-/// `#guild delete` names the guild after deleting it, so one that is gone is "Invalid Guild" (gm_commands/guild.cpp).
+/// `#guild delete` names the guild after deleting it, so one that is gone is "Invalid Guild", as the arm64 build of
+/// gm_commands/guild.cpp does.
 #[tokio::test]
 async fn a_deleted_guild_is_named_invalid_guild() {
     with_scratch(&GUILD_TABLES, |db| async move {

@@ -1532,8 +1532,11 @@ impl Server {
                 pod::bytes(&begin),
             );
         }
-        // CastSpell: ZeroBardPulseVars; the new song starts when the cast finishes (CastedSpellFinished)
-        if let Some(c) = self.entity.clients.get_mut(&id) {
+        // CastSpell (spells.cpp:232): a new song stops the old one now and starts when the cast finishes; any
+        // other gem cast leaves it pulsing
+        if crate::bard::is_bard_song(&entry)
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
             c.casting.song = None;
         }
         let cast = Cast {
@@ -1986,7 +1989,7 @@ impl Server {
                         "Your GM flag allows you to finish casting even though you're missing a required instrument.",
                     );
                 } else {
-                    self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                    self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
                     return false;
                 }
             }
@@ -2023,7 +2026,7 @@ impl Server {
                 );
             }
             if !gm {
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
                 return false;
             }
             c.message(
@@ -2136,7 +2139,7 @@ impl Server {
                             > f64::from(chance)
                     })));
         if interrupted {
-            self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+            self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
             return false;
         }
         // CastedSpellFinished (spells.cpp:1478): a gem song starts here: its pulses, and its skill ups
@@ -2196,7 +2199,7 @@ impl Server {
                         ),
                     );
                 }
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                self.interrupt_cast(id, entry.id, cast.slot, INTERRUPTED);
                 return false;
             }
         }
@@ -2813,7 +2816,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        c.casting.song = None;
+        // a fizzle is no InterruptSpell: only a song that fails ends the song (CastSpell, spells.cpp:232)
+        if self.spells.get(spell_id).is_some_and(|s| crate::bard::is_bard_song(s)) {
+            c.casting.song = None;
+        }
         c.message_string(289, message); // Chat::SpellFailure
         let name = c.name.clone();
         let other = if message == crate::bard::MISS_NOTE {
@@ -2837,6 +2843,24 @@ impl Server {
 
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
         self.interrupt_active_spell_msg(id, INTERRUPTED);
+    }
+
+    /// `Mob::InterruptSpell()` without a spell id, of a cast that is no song: with a song pulsing it takes the
+    /// song's id, ends the song and returns before anything is sent (spells.cpp:1264, :1291)
+    fn interrupt_cast(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+        let song_cast = self
+            .spells
+            .get(spell_id)
+            .is_some_and(|s| crate::bard::is_bard_song(s));
+        let silent = !song_cast
+            && self
+                .entity
+                .clients
+                .get_mut(&id)
+                .is_some_and(|c| c.casting.song.take().is_some());
+        if !silent {
+            self.send_cast_interrupt(id, spell_id, slot, message);
+        }
     }
 
     /// `Mob::InterruptSpell(spellid)` of a script: the cast stops whatever it is; a valid `spell` names the
@@ -2901,7 +2925,7 @@ impl Server {
             .get_mut(&id)
             .and_then(|c| c.casting.active.take())
         {
-            self.send_cast_interrupt(id, cast.spell.id, cast.slot, message);
+            self.interrupt_cast(id, cast.spell.id, cast.slot, message);
             if cast.aa_rank != 0 {
                 self.aa_cast_failed(id, cast.aa_rank);
             }
